@@ -35,6 +35,8 @@
     type ImportableSummary,
   } from '$lib/utils/cli-chat-import-hint';
   import FeedEntry from './FeedEntry.svelte';
+  import CompareResultsCard from './CompareResultsCard.svelte';
+  import { compareCardsByAnchor } from '$lib/utils/compare-groups';
   import VirtualList from './VirtualList.svelte';
   import ChatLoading from './ChatLoading.svelte';
   import type { FeedEntryLocal } from '$lib/types';
@@ -201,6 +203,9 @@
   });
 
   let filteredFeed = $derived(wsStore.groupedFeed);
+  // Finished compare groups render one card after the row that finished them.
+  // Display only: the virtual list items (and their indexes) are unchanged.
+  let compareCards = $derived(compareCardsByAnchor(filteredFeed));
   let isManagerStreaming = $derived(
     wsStore.managerStatus === 'streaming' || wsStore.managerStatus === 'thinking',
   );
@@ -589,6 +594,9 @@
                 onToggleGroup={() => toggleGroup(entry.id)}
                 onDelete={(_event, target) => deleteSingle(entry, target?.messageId)}
               />
+              {#each compareCards.get(entry.id) ?? [] as group (group.groupId)}
+                <CompareResultsCard {group} />
+              {/each}
             </div>
           {/snippet}
         </VirtualList>
