@@ -7,6 +7,7 @@ import {
   parseUsageLimitReset,
   resetFromAccountUnix,
   USAGE_LIMIT_BACKOFF_MS,
+  usageLimitHintsFromError,
 } from './usage-limit-reset';
 
 /** A fixed local morning so clock-time parsing is deterministic in any timezone. */
@@ -125,5 +126,55 @@ describe('conservative backoff', () => {
       resumeAt: NOW + 15 * MINUTE,
       source: 'backoff',
     });
+  });
+});
+
+describe('provider response headers', () => {
+  const NOW_MS = new Date(2026, 10, 24, 9, 0, 0).getTime();
+
+  test('OpenAI reset headers are Go-style durations', () => {
+    expect(parseResetHeader('6m0s', NOW_MS)).toBe(NOW_MS + 6 * 60_000);
+    expect(parseResetHeader('20ms', NOW_MS)).toBe(NOW_MS + 20);
+    expect(parseResetHeader('1h2m3.5s', NOW_MS)).toBe(NOW_MS + 3_723_500);
+  });
+
+  test('Anthropic reset headers are RFC 3339 timestamps', () => {
+    const at = Date.UTC(2026, 10, 24, 10, 30, 0);
+    expect(parseResetHeader(new Date(at).toISOString(), NOW_MS)).toBe(at);
+  });
+
+  test('a past or malformed reset header is ignored', () => {
+    expect(parseResetHeader('2001-01-01T00:00:00Z', NOW_MS)).toBeNull();
+    expect(parseResetHeader('soon', NOW_MS)).toBeNull();
+    expect(parseResetHeader('ms', NOW_MS)).toBeNull();
+  });
+
+  test('a Fetch Headers instance yields retry-after and the latest reset window', () => {
+    const later = new Date(NOW_MS + 45 * 60_000).toISOString();
+    const headers = new Headers({
+      'retry-after': '120',
+      'x-ratelimit-reset-requests': '1s',
+      'anthropic-ratelimit-tokens-reset': later,
+    });
+    const hints = usageLimitHintsFromError({ status: 429, headers }, NOW_MS);
+    expect(hints).toEqual({ retryAfter: '120', resetHeader: later });
+    expect(parseUsageLimitReset('rate limited', NOW_MS, hints)).toEqual({
+      resumeAt: NOW_MS + 120_000 + 60_000,
+      source: 'retry_after',
+    });
+  });
+
+  test('a plain header record is read case-insensitively and via error.response', () => {
+    const error = { response: { headers: { 'X-RateLimit-Reset-Tokens': '6m0s' } } };
+    const hints = usageLimitHintsFromError(error, NOW_MS);
+    expect(hints).toEqual({ retryAfter: null, resetHeader: '6m0s' });
+    expect(parseUsageLimitReset('Usage limit reached', NOW_MS, hints)).toEqual({
+      resumeAt: NOW_MS + 6 * 60_000 + 60_000,
+      source: 'reset_header',
+    });
+  });
+
+  test('an error with no headers yields no hints, so the text still decides', () => {
+    expect(usageLimitHintsFromError(new Error('usage limit'), NOW_MS)).toEqual({});
   });
 });

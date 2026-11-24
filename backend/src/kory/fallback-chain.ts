@@ -18,6 +18,7 @@ import {
   type FallbackTriggers,
 } from '@koryphaios/shared';
 import { isContextLimitFailureMessage, USAGE_LIMIT_TEXT } from '../providers/provider-diagnostics';
+import type { UsageLimitResetHints } from '../providers/usage-limit-reset';
 
 /** How long a `after_reset` chain keeps a failed primary out of rotation. */
 export const FALLBACK_RESET_COOLDOWN_MS = 60 * 60 * 1000;
@@ -82,6 +83,8 @@ export interface FallbackTurnState {
   hops: FallbackHopRecord[];
   /** Steps skipped at runtime because their provider is not connected. */
   skipped: string[];
+  /** Set once the chain has no step left for this turn and the hook has fired. */
+  exhausted?: boolean;
 }
 
 /**
@@ -178,6 +181,12 @@ export interface FallbackChainExhaustedInfo {
   lastError: string;
   stepCount: number;
   summary: string;
+  /** The route whose failure ran the chain out: what an auto-resume continues. */
+  failedRoute?: { model: string; provider: string };
+  /** The run whose partial output a continuation carries, when the turn had one. */
+  sourceRunId?: string | null;
+  /** Reset hints from the failing response's headers, when it carried any. */
+  resetHints?: UsageLimitResetHints;
 }
 
 export type FallbackChainExhaustedHandler = (sessionId: string, info: FallbackChainExhaustedInfo) => void;
@@ -206,6 +215,11 @@ export function onFallbackChainExhausted(sessionId: string, info: FallbackChainE
       // A subscriber must never turn an exhausted chain into a different failure.
     }
   }
+}
+
+/** Whether the chain has already run out for this turn, so the hook fired. */
+export function fallbackChainExhausted(state: FallbackTurnState | undefined): boolean {
+  return state?.exhausted === true;
 }
 
 /** A live route for one chain step. `P` is the provider handle the caller uses. */
@@ -240,9 +254,11 @@ export type FallbackHopDecision<P> =
 export function decideFallbackHop<P>(input: {
   state: FallbackTurnState;
   sticky?: FallbackStickyState;
-  failure: { message: string; name?: string; status?: number };
+  failure: { message: string; name?: string; status?: number; resetHints?: UsageLimitResetHints };
   current: { model: string; provider: string };
   now: number;
+  /** The run this turn belongs to, carried on the exhaustion payload. */
+  sourceRunId?: string | null;
   resolve: (step: FallbackStep) => FallbackResolvedRoute<P> | undefined;
 }): FallbackHopDecision<P> {
   const { state: input_state, failure, current } = input;
@@ -278,6 +294,7 @@ export function decideFallbackHop<P>(input: {
       state.skipped.length > 0 && state.hops.length > 0
         ? `${base} Skipped (not connected): ${state.skipped.join(', ')}.`
         : base;
+    state.exhausted = true;
     return {
       kind: 'exhausted',
       state,
@@ -288,6 +305,9 @@ export function decideFallbackHop<P>(input: {
         lastError: failure.message,
         stepCount,
         summary,
+        failedRoute: { model: current.model, provider: current.provider },
+        sourceRunId: input.sourceRunId ?? null,
+        ...(failure.resetHints ? { resetHints: failure.resetHints } : {}),
       },
     };
   }
