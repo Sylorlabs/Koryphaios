@@ -433,25 +433,49 @@ async function createSessionRequest(
   return null;
 }
 
+/** Why a fork request was refused, in the reader's terms. */
+function forkRefusal(status: number, detail: string): string {
+  if (detail) return detail;
+  if (status === 400) return 'This chat has no finished message to fork from yet.';
+  if (status === 404) return 'That message is no longer in this chat.';
+  if (status === 409) return 'That turn is still running. Fork once it finishes.';
+  return friendlyHttpError(status, 'fork');
+}
+
+const forksInFlight = new Set<string>();
+
 /**
- * Fork a chat at one message: the backend copies that message and every
- * ancestor into a new chat, which then becomes the active session. The source
- * chat is left untouched.
+ * Fork a chat: the backend copies the lineage up to `messageId` (or, without
+ * one, up to the chat's latest finished point) into a new chat, which becomes
+ * the active session. The source chat is left untouched. A toast links back.
  */
-async function forkSession(sourceSessionId: string, messageId: string): Promise<string | null> {
+async function forkSession(
+  sourceSessionId: string,
+  messageId?: string,
+  options: { title?: string } = {},
+): Promise<string | null> {
+  if (!sourceSessionId) return null;
+  const key = `${sourceSessionId}:${messageId ?? ''}`;
+  if (forksInFlight.has(key)) return null;
+  forksInFlight.add(key);
   try {
     const res = await apiFetch(apiUrl(`/api/sessions/${encodeURIComponent(sourceSessionId)}/fork`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messageId }),
+      body: JSON.stringify({
+        ...(messageId ? { messageId } : {}),
+        ...(options.title ? { title: options.title } : {}),
+      }),
     });
     const text = await res.text();
     const data = parseResponseBody(text);
     const session = (data as { data?: Session }).data;
     if (!res.ok || data.ok !== true || !session?.id) {
-      toastStore.error(responseDetail(data) || friendlyHttpError(res.status, 'fork'));
+      toastStore.error(forkRefusal(res.status, responseDetail(data)));
       return null;
     }
+    const sourceTitle = sessions.find((item) => item.id === sourceSessionId)?.title;
+    rememberVersion(session);
     invalidateSessionFetches();
     sessions = upsertSession(sessions, session, sortActive);
     selectSession(session.id);
@@ -459,11 +483,82 @@ async function forkSession(sourceSessionId: string, messageId: string): Promise<
     if (projectStore.workspaceRoot && projectStore.scope === 'project' && !session.workingDirectory) {
       projectStore.setScope('all');
     }
+    toastStore.success('Forked into a new chat', {
+      duration: 8000,
+      action: {
+        label: sourceTitle ? `Back to ${truncateTitle(sourceTitle)}` : 'Back to source',
+        run: () => openSession(sourceSessionId),
+      },
+    });
     return session.id;
   } catch (err: unknown) {
     console.warn('Failed to fork:', err instanceof Error ? err.message : String(err));
     toastStore.error('Failed to fork');
     return null;
+  } finally {
+    forksInFlight.delete(key);
+  }
+}
+
+function truncateTitle(title: string, max = 28): string {
+  return title.length > max ? `${title.slice(0, max - 1)}…` : title;
+}
+
+/** Open a chat that is in the active list. Returns false when it is not. */
+function openSession(id: string): boolean {
+  if (!sessions.some((session) => session.id === id)) {
+    toastStore.error('That chat is no longer available');
+    return false;
+  }
+  selectSession(id);
+  saveLastSession(id);
+  return true;
+}
+
+export type ForkMergeMode = 'summary' | 'messages';
+
+/**
+ * Merge a fork's new work back into the chat it came from. `forkSessionId` is
+ * the fork. The backend appends one host-authored entry to the source and marks
+ * the fork merged; both rows come back and are applied here.
+ */
+async function mergeFork(forkSessionId: string, mode: ForkMergeMode): Promise<boolean> {
+  if (!forkSessionId) return false;
+  try {
+    const res = await apiFetch(
+      apiUrl(`/api/sessions/${encodeURIComponent(forkSessionId)}/merge-fork`),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      },
+    );
+    const body = parseResponseBody(await res.text());
+    const result = body.data as { fork?: Session; source?: Session } | undefined;
+    if (!res.ok || body.ok !== true) {
+      const detail = responseDetail(body);
+      toastStore.error(
+        detail ||
+          (res.status === 409
+            ? 'Wait for active work in both chats to finish before merging.'
+            : friendlyHttpError(res.status, 'merge the fork')),
+      );
+      return false;
+    }
+    if (result?.fork) handleSessionUpdate(result.fork);
+    if (result?.source) handleSessionUpdate(result.source);
+    const sourceId = result?.source?.id;
+    toastStore.success(
+      mode === 'summary' ? 'Summary merged into the source chat' : 'Messages merged into the source chat',
+      sourceId
+        ? { duration: 8000, action: { label: 'Open source', run: () => openSession(sourceId) } }
+        : undefined,
+    );
+    return true;
+  } catch (err: unknown) {
+    console.warn('Failed to merge fork:', err instanceof Error ? err.message : String(err));
+    toastStore.error('Failed to merge the fork');
+    return false;
   }
 }
 
@@ -923,6 +1018,15 @@ export const sessionStore = {
   fetchArchivedSessions,
   createSession,
   forkSession,
+  mergeFork,
+  openSession,
+  /** A chat from the active or archived projection, by id. */
+  getSession(id: string): LifecycleSession | undefined {
+    return (
+      sessions.find((session) => session.id === id) ??
+      archivedSessions.find((session) => session.id === id)
+    );
+  },
   newChat,
   renameSession,
   archiveSession,

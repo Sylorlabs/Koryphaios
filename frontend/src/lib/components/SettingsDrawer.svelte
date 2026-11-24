@@ -77,6 +77,8 @@
   import WelcomeSettings from './WelcomeSettings.svelte';
   import McpServersSettings from './McpServersSettings.svelte';
   import ArchivedChatsSettings from './ArchivedChatsSettings.svelte';
+  import ScheduledTasksSettings from './ScheduledTasksSettings.svelte';
+  import CalendarClock from 'lucide-svelte/icons/calendar-clock';
   import CustomProviderIconEditor from './settings/CustomProviderIconEditor.svelte';
   import SettingsPage from './settings/SettingsPage.svelte';
   import NotesSettings from './settings/NotesSettings.svelte';
@@ -138,6 +140,7 @@
     notes: StickyNote,
     skills: Layers,
     archived: Archive,
+    schedules: CalendarClock,
     appearance: Palette,
     welcome: House,
     shortcuts: Keyboard,
@@ -4512,6 +4515,12 @@
         {#if open && activeTab === 'archived'}
           <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <ArchivedChatsSettings />
+          </div>
+        {/if}
+
+        {#if open && activeTab === 'schedules'}
+          <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <ScheduledTasksSettings />
           </div>
         {/if}
 
