@@ -42,6 +42,7 @@
   import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
   import CheckCircle from 'lucide-svelte/icons/check-circle';
   import ChoiceCardGroup from './settings/ChoiceCardGroup.svelte';
+  import FallbackChainSettings from './fallback-chain/FallbackChainSettings.svelte';
   import XCircle from 'lucide-svelte/icons/x-circle';
   import Save from 'lucide-svelte/icons/save';
   import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
@@ -155,7 +156,7 @@
     {
       id: 'agents',
       title: 'Agents & coordination',
-      description: 'Messaging between chats, which models each kind of sub-agent may use, and notes for the manager.',
+      description: 'Messaging between chats, which models each kind of sub-agent may use, fallback chains, and notes for the manager.',
       icon: Users,
     },
     {
@@ -1971,6 +1972,7 @@
                         </div>
                       </div>
                     </section>
+                    <FallbackChainSettings />
                     {:else if group.id === 'workflow'}
                     <div class="agent-subgroup">
                       <SettingRow
