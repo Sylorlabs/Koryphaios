@@ -37,6 +37,8 @@
   import FeedEntry from './FeedEntry.svelte';
   import { forkAnchorsForFailedRows, rowIdForMessage } from '$lib/utils/fork-anchors';
   import { messageFocusStore } from '$lib/stores/message-focus.svelte';
+  import CompareResultsCard from './CompareResultsCard.svelte';
+  import { compareCardsByAnchor } from '$lib/utils/compare-groups';
   import VirtualList from './VirtualList.svelte';
   import ChatLoading from './ChatLoading.svelte';
   import type { FeedEntryLocal } from '$lib/types';
@@ -218,6 +220,9 @@
     autoScrollCtl.setFollow(false);
     requestAnimationFrame(() => list.scrollToItem(rowId));
   });
+  // Finished compare groups render one card after the row that finished them.
+  // Display only: the virtual list items (and their indexes) are unchanged.
+  let compareCards = $derived(compareCardsByAnchor(filteredFeed));
   let isManagerStreaming = $derived(
     wsStore.managerStatus === 'streaming' || wsStore.managerStatus === 'thinking',
   );
@@ -609,6 +614,9 @@
                 onDelete={(_event, target) => deleteSingle(entry, target?.messageId)}
                 forkAnchorMessageId={forkAnchors.get(entry.id)}
               />
+              {#each compareCards.get(entry.id) ?? [] as group (group.groupId)}
+                <CompareResultsCard {group} />
+              {/each}
             </div>
           {/snippet}
         </VirtualList>
