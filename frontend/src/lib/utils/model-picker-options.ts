@@ -6,6 +6,8 @@
  */
 
 import type { FusionCatalog, ProviderInfo } from '@koryphaios/shared';
+import { ACP_PROVIDER_PREFIX, acpAgentLabel } from './agent-registry';
+import { agentRegistryStore } from '$lib/stores/agent-registry.svelte';
 
 export interface ModelPickerOption {
   label: string;
@@ -24,6 +26,11 @@ export interface ModelPickerOption {
   reasoningLevels?: string[];
   maxOutputTokens?: number;
   fusion?: FusionCatalog;
+  /** Catalog price fields, USD per 1M tokens (see utils/model-price.ts). */
+  costPerMInputTokens?: number;
+  costPerMOutputTokens?: number;
+  costPerMInputCached?: number;
+  isGeneric?: boolean;
 }
 
 export interface ModelPickerGroup {
@@ -63,8 +70,11 @@ const PROVIDER_LABELS: Record<string, string> = {
   beam: 'Reflection AI',
 };
 
-/** Display name of a provider as the model picker shows it. */
+/** Display name of a provider as the model picker shows it. A user-registered
+ *  ACP agent (`acp:<id>`) is named by its own label once the agent listing is
+ *  loaded. */
 export function providerDisplayLabel(provider: string): string {
+  if (provider.startsWith(ACP_PROVIDER_PREFIX)) return acpAgentLabel(provider, agentRegistryStore.agents);
   return PROVIDER_LABELS[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1);
 }
 
@@ -81,6 +91,10 @@ type CatalogEntry = {
   reasoningLevels?: string[];
   maxOutputTokens?: number;
   fusion?: FusionCatalog;
+  costPerMInputTokens?: number;
+  costPerMOutputTokens?: number;
+  costPerMInputCached?: number;
+  isGeneric?: boolean;
 };
 
 /** Every chat model the user enabled on a connected provider, in provider order. */
@@ -113,6 +127,10 @@ export function buildModelPickerOptions(
             reasoningLevels: m.reasoningLevels,
             maxOutputTokens: m.maxOutputTokens,
             fusion: m.fusion,
+            costPerMInputTokens: m.costPerMInputTokens,
+            costPerMOutputTokens: m.costPerMOutputTokens,
+            costPerMInputCached: m.costPerMInputCached,
+            isGeneric: m.isGeneric,
             // Verified window size kept internally for the switch-overflow
             // guard — deliberately NOT shown in the picker.
             contextWindow: m.contextVerified ? m.contextWindow : undefined,
