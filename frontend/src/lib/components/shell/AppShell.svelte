@@ -35,6 +35,7 @@
     contextBar,
     backgroundShells,
     composer,
+    bottomPanel,
   }: {
     showSidebar?: boolean;
     zenMode?: boolean;
@@ -57,6 +58,8 @@
     contextBar?: Snippet;
     backgroundShells?: Snippet;
     composer?: Snippet;
+    /** Terminal / pull request panel docked under the composer. */
+    bottomPanel?: Snippet;
   } = $props();
 
   // Let the shell respond to the space it actually receives. A parent pane,
@@ -568,6 +571,8 @@
           {@render composer?.()}
         </div>
       {/if}
+
+      {@render bottomPanel?.()}
     </div>
   </div>
 </div>
