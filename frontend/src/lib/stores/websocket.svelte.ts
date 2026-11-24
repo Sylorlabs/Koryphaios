@@ -43,6 +43,7 @@ import {
   type ProcessTerminalReason,
 } from '@koryphaios/shared';
 import { sessionStore } from './sessions.svelte';
+import { applySessionLineageEvent } from './session-lineage-events';
 import { authStore } from './auth.svelte';
 import { browser } from '$app/environment';
 import type { FeedEntry } from '$lib/types';
@@ -1508,6 +1509,30 @@ function handleMessage(msg: WSMessage) {
     case 'session.deleted': {
       const p = msg.payload as { sessionId: string };
       if (p.sessionId) sessionStore.handleSessionDeleted(p.sessionId);
+      break;
+    }
+
+    // Fork lineage and pending resume: session-bound, routed by envelope sessionId.
+    case 'session.forked':
+    case 'session.merged':
+    case 'session.pending_resume': {
+      const sm = msg as SessionWSMessage;
+      applySessionLineageEvent(sm.sessionId, msg.type, msg.payload, {
+        upsertSession: (session) => sessionStore.handleSessionUpdate(session),
+        reloadHistory: (sessionId) => {
+          // Only the displayed chat needs its rows now; others load on open.
+          if (!feedStore.ownsFeed(sessionId)) return;
+          void sessionStore
+            .fetchMessages(sessionId)
+            .then((messages) => loadSessionMessages(sessionId, messages))
+            .catch((error: unknown) =>
+              console.debug(
+                'Reloading history after a fork merge failed:',
+                error instanceof Error ? error.message : String(error),
+              ),
+            );
+        },
+      });
       break;
     }
 

@@ -6,6 +6,7 @@ export type SettingsTab =
   | 'notes'
   | 'skills'
   | 'archived'
+  | 'schedules'
   | 'appearance'
   | 'welcome'
   | 'shortcuts'
@@ -118,6 +119,14 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogEntry[] = [
       'rename',
       'delete',
     ],
+  },
+  {
+    id: 'schedules',
+    label: 'Scheduled tasks',
+    description: 'Recurring and one-time runs that chats in this project scheduled.',
+    scope: 'Current project',
+    group: 'Workspace',
+    keywords: ['schedule', 'monitor', 'cron', 'recurring', 'interval', 'daily', 'weekdays', 'timer'],
   },
   {
     id: 'mcp',

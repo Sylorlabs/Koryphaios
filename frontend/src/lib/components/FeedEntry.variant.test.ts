@@ -260,18 +260,69 @@ describe('FeedEntry response variant actions', () => {
     expect(forkBtn.getAttribute('title')).toBe(
       'Start a new chat that continues from this point, leaving this chat unchanged',
     );
-    expect(forkBtn.getAttribute('aria-label')).toBe('Fork');
-    expect(forkBtn.textContent?.trim()).toBe('Fork');
+    expect(forkBtn.getAttribute('aria-label')).toBe('Fork from here');
+    expect(forkBtn.textContent?.trim()).toBe('Fork from here');
 
     // Click fork on the initially active variant (v0)
     await fireEvent.click(forkBtn);
     expect(mocks.forkSession).toHaveBeenCalledWith('session-1', 'v0');
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Forked into a new chat');
+    // The store owns the success toast (with its link back to the source).
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
 
     // Navigate to variant v1 and click fork
     await fireEvent.click(screen.getByRole('button', { name: 'Next response' }));
     await fireEvent.click(forkBtn);
     expect(mocks.forkSession).toHaveBeenCalledWith('session-1', 'v1');
+  });
+
+  it('offers "Fork from here" on a failed turn, forking at the message the error follows', async () => {
+    mocks.forkSession.mockResolvedValue('session-forked-2');
+    render(FeedEntry, {
+      props: {
+        entry: {
+          id: 'err-1',
+          timestamp: 200,
+          type: 'error',
+          agentId: 'kory-manager',
+          agentName: 'Kory',
+          glowClass: '',
+          text: 'Provider failed',
+          metadata: { sessionId: 'session-1', source: 'agent' },
+        },
+        isSelected: false,
+        isExpanded: false,
+        onSelect: vi.fn(),
+        onToggleGroup: vi.fn(),
+        onDelete: mocks.onDelete,
+        forkAnchorMessageId: 'user-msg-7',
+      },
+    });
+
+    await fireEvent.click(screen.getByTestId('fork-chat-failed-turn'));
+    expect(mocks.forkSession).toHaveBeenCalledWith('session-1', 'user-msg-7');
+  });
+
+  it('offers no failed-turn fork when there is no finished message before the error', () => {
+    render(FeedEntry, {
+      props: {
+        entry: {
+          id: 'err-2',
+          timestamp: 200,
+          type: 'error',
+          agentId: 'kory-manager',
+          agentName: 'Kory',
+          glowClass: '',
+          text: 'Provider failed',
+          metadata: { sessionId: 'session-1', source: 'agent' },
+        },
+        isSelected: false,
+        isExpanded: false,
+        onSelect: vi.fn(),
+        onToggleGroup: vi.fn(),
+        onDelete: mocks.onDelete,
+      },
+    });
+    expect(screen.queryByTestId('fork-chat-failed-turn')).toBeNull();
   });
 
   it.each([
