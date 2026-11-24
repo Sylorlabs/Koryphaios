@@ -19,6 +19,7 @@
   import { apiUrl } from '$lib/utils/api-url';
   import type { ImageInputMode } from '$lib/utils/image-input-fallback';
   import ManagerFeed from '$lib/components/ManagerFeed.svelte';
+  import ChatHeader from '$lib/components/ChatHeader.svelte';
   import AgentThreadFeed from '$lib/components/AgentThreadFeed.svelte';
   import CommandInput from '$lib/components/CommandInput.svelte';
   import DiffEditor from '$lib/components/DiffEditor.svelte';
@@ -121,6 +122,10 @@
    *  context bar, the input, the send controls — would be a dead end there
    *  (there is no project to run in and nothing to attach), so it stays hidden
    *  until a project is shown, then returns exactly as before. */
+  // The open local chat, for the chat header (fork lineage, menu, pending resume).
+  const activeChatSession = $derived(
+    sessionStore.sessions.find((session) => session.id === sessionStore.activeSessionId) ?? null,
+  );
   const startWindowOnly = $derived(
     !projectStore.currentPath &&
       !projectStore.workspaceRoot &&
@@ -2258,6 +2263,9 @@
         onClose={() => void agentRail.closeAgent(agentRail.selectedAgentId)}
       />
     {:else}
+      {#if !startWindowOnly && !deviceStore.activeChat && activeChatSession}
+        <ChatHeader session={activeChatSession} />
+      {/if}
       <PanelErrorBoundary label="Chat history">
         <ManagerFeed onUseSuggestion={loadSuggestionIntoComposer} centered={startWindowOnly} />
       </PanelErrorBoundary>
