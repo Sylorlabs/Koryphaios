@@ -9,6 +9,7 @@ import {
   getMonitor,
   listAllMonitors,
   runDueMonitorsNow,
+  cancelMonitorsForSession,
 } from './monitor-service';
 
 const roots: string[] = [];
@@ -315,3 +316,43 @@ describe('persistence and the schedule listing', () => {
     });
   });
 });
+
+describe('erasing a chat cancels the schedules it created', () => {
+  test('its same-chat and new-chat schedules are cancelled; other chats keep theirs', async () => {
+    const path = await storagePath();
+    const fake = runtime();
+    await configure(fake, path);
+    const own = await createMonitor({
+      sessionId: 'origin',
+      workingDirectory: '/tmp/project',
+      prompt: 'Own check.',
+      schedule: { kind: 'daily', time: '10:00' },
+    });
+    const ownNewChat = await createMonitor({
+      sessionId: 'origin',
+      workingDirectory: '/tmp/project',
+      prompt: 'Own new-chat check.',
+      schedule: { kind: 'interval', intervalMs: 60_000 },
+      target: 'new_chat',
+    });
+    const foreign = await createMonitor({
+      sessionId: 'other',
+      workingDirectory: '/tmp/project',
+      prompt: 'Foreign check.',
+      schedule: { kind: 'daily', time: '11:00' },
+    });
+
+    expect(await cancelMonitorsForSession('origin')).toBe(2);
+    expect(getMonitor(own.id)?.status).toBe('cancelled');
+    expect(getMonitor(ownNewChat.id)?.status).toBe('cancelled');
+    expect(getMonitor(foreign.id)?.status).toBe('active');
+
+    // Cancellation is durable: a reload still shows the chat's schedules cancelled.
+    disposeMonitors();
+    await configure(fake, path);
+    expect(getMonitor(own.id)?.status).toBe('cancelled');
+    expect(getMonitor(foreign.id)?.status).toBe('active');
+    expect(await cancelMonitorsForSession('origin')).toBe(0);
+  });
+});
+

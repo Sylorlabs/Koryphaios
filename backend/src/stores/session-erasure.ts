@@ -16,6 +16,10 @@ const DIRECT_SESSION_TABLES = [
   'session_run_events',
   'session_run_continuations',
   'session_run_handoffs',
+  // Automatic-resume ledgers: a chat's restart-continuation intent and its
+  // pending usage-limit resume are part of the chat and must be erased with it.
+  'session_run_resumes',
+  'session_pending_resumes',
   'session_runs',
   'session_event_causes',
   'session_event_cursors',
