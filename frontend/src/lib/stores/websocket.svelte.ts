@@ -34,6 +34,7 @@ import type {
   SessionActionableWaitsPayload,
 } from '@koryphaios/shared';
 import {
+  fallbackHopNoticeText,
   hasRequiredSessionIdentity,
   isAgentBackgroundProcess,
   type SessionWSMessage,
@@ -84,6 +85,7 @@ import {
   questionResolutionMatches,
 } from '$lib/utils/review-protocol';
 import { onSessionUnsubscribed } from './session-subscriptions';
+import { fallbackChainStore } from './fallback-chain.svelte';
 
 // The session store publishes this notification instead of importing this
 // module, so session lifecycle and the websocket stay one-way.
@@ -1458,6 +1460,42 @@ function handleMessage(msg: WSMessage) {
           },
         });
       }
+      break;
+    }
+
+    case 'session.fallback.hop': {
+      // A fallback-chain hop. A manager hop names its turn and folds into that
+      // turn's parts through the shared reducer, exactly as the backend
+      // persists it; a worker/critic hop names no turn and is a system row.
+      const sm = msg as SessionWSMessage;
+      const hop = fallbackChainStore.noteHop(sm.sessionId, msg.payload);
+      if (!hop) break;
+      if (hop.messageId && !hop.agentId) {
+        feedStore.applyManagerTurnEvent(sm.sessionId, msg);
+        break;
+      }
+      const detail = {
+        fromModel: hop.fromModel,
+        toModel: hop.toModel,
+        reason: hop.reason,
+        stepIndex: hop.stepIndex,
+      };
+      const agentName = hop.agentId
+        ? (agentStore.getAgent(sm.sessionId, hop.agentId)?.identity.name ?? '')
+        : '';
+      feedStore.addFeedEntryForSession(sm.sessionId, {
+        timestamp: msg.timestamp,
+        type: 'system',
+        agentId: 'system',
+        agentName: '',
+        glowClass: '',
+        text: `${agentName ? `${agentName}: ` : ''}${fallbackHopNoticeText(detail)}`,
+        metadata: {
+          ...orderedEventMetadata(msg),
+          fallback: detail,
+          ...(hop.agentId ? { fallbackAgentId: hop.agentId } : {}),
+        },
+      });
       break;
     }
 
