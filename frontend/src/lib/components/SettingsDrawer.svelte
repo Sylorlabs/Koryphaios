@@ -81,6 +81,7 @@
   import CalendarClock from 'lucide-svelte/icons/calendar-clock';
   import CustomProviderIconEditor from './settings/CustomProviderIconEditor.svelte';
   import SettingsPage from './settings/SettingsPage.svelte';
+  import AgentRegistrySettings from './settings/AgentRegistrySettings.svelte';
   import NotesSettings from './settings/NotesSettings.svelte';
   import type {
     CustomProviderIconSelection,
@@ -3461,6 +3462,7 @@
                   {/each}
                 </div>
               {/if}
+              <AgentRegistrySettings active={open && activeTab === 'providers'} />
             </div>
           </SettingsPage>
         </div>
