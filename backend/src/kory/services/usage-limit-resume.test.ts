@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import type { PendingResumePayload } from '@koryphaios/shared';
 import { MIGRATIONS } from '../../db/migrations';
@@ -9,8 +9,13 @@ import {
   type UsageLimitAdmitInput,
   UsageLimitResumeService,
   USAGE_LIMIT_BUSY_RETRY_MS,
+  usageLimitStopFromExhaustion,
 } from './usage-limit-resume';
-import { USAGE_LIMIT_BACKOFF_MS } from '../../providers/usage-limit-reset';
+import {
+  USAGE_LIMIT_BACKOFF_MS,
+  type UsageLimitResetHints,
+} from '../../providers/usage-limit-reset';
+import type { FallbackChainExhaustedInfo } from '../fallback-chain';
 
 const SESSION = 'session-usage-limit';
 const MINUTE = 60_000;
@@ -293,3 +298,99 @@ describe('UsageLimitResumeService', () => {
 async function flush(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+describe('auto-resume after the fallback chain is exhausted', () => {
+  let sqlite: Database;
+  let store: RunResumptionStore;
+
+  beforeEach(() => {
+    ({ sqlite, store } = createStore());
+  });
+
+  afterEach(() => {
+    sqlite.close();
+  });
+
+  function exhaustedService(accountHints = mock(async () => ({}) as UsageLimitResetHints)) {
+    let clock = 2_000_000_000_000;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const service = new UsageLimitResumeService({
+      store,
+      now: () => clock,
+      setTimer: (sessionId, timer) => {
+        const previous = timers.get(sessionId);
+        if (previous !== undefined) clearTimeout(previous);
+        if (timer === undefined) timers.delete(sessionId);
+        else timers.set(sessionId, timer);
+      },
+      getTimer: (sessionId) => timers.get(sessionId),
+      isSessionActive: async () => true,
+      admit: async () => {
+        throw new Error('not admitted in this test');
+      },
+      emit: () => {},
+      accountResetHints: accountHints,
+    });
+    return { service, accountHints, now: () => clock };
+  }
+
+  const exhaustion = (
+    overrides: Partial<FallbackChainExhaustedInfo> = {},
+  ): FallbackChainExhaustedInfo => ({
+    role: 'manager',
+    hops: [],
+    lastReason: 'usage_limit',
+    lastError: LIMIT_TEXT,
+    stepCount: 1,
+    summary: '',
+    failedRoute: { model: 'gpt-5', provider: 'openai' },
+    sourceRunId: 'run-chain',
+    ...overrides,
+  });
+
+  test('an exhausted manager chain on a usage limit schedules one resume for the failed route', async () => {
+    const { service, now } = exhaustedService();
+    const stop = usageLimitStopFromExhaustion(exhaustion());
+    expect(stop).toMatchObject({ provider: 'openai', model: 'gpt-5', sourceRunId: 'run-chain' });
+    const record = await service.scheduleAfterChainExhausted(SESSION, stop!);
+    expect(record).toMatchObject({
+      provider: 'openai',
+      model: 'gpt-5',
+      sourceRunId: 'run-chain',
+      state: 'scheduled',
+    });
+    expect(record!.resumeAt).toBe(now() + USAGE_LIMIT_BACKOFF_MS[0]);
+    expect(store.getPendingResume(SESSION)).not.toBeNull();
+  });
+
+  test('a successful fallback never exhausts the chain, so nothing is scheduled', () => {
+    // A hop that succeeds produces no exhaustion payload, so there is no stop to pass on.
+    expect(usageLimitStopFromExhaustion(exhaustion({ lastReason: 'rate_limit' }))).toBeNull();
+    expect(usageLimitStopFromExhaustion(exhaustion({ role: 'worker' }))).toBeNull();
+    expect(store.getPendingResume(SESSION)).toBeNull();
+  });
+
+  test('a provider reset in the response headers wins, and the account is not asked', async () => {
+    const accountHints = mock(async () => ({ accountResetAtUnix: 1 }));
+    const { service, now } = exhaustedService(accountHints);
+    const record = await service.scheduleAfterChainExhausted(
+      SESSION,
+      usageLimitStopFromExhaustion(exhaustion({ resetHints: { retryAfter: '300' } }))!,
+    );
+    expect(record!.resumeAt).toBe(now() + 300_000 + 60_000);
+    expect(accountHints).not.toHaveBeenCalled();
+  });
+
+  test('without headers, the limited provider account reset is used before the backoff', async () => {
+    const accountHints = mock(async () => ({ accountResetAtUnix: 2_000_000_900 }));
+    const { service } = exhaustedService(accountHints);
+    const record = await service.scheduleAfterChainExhausted(
+      SESSION,
+      usageLimitStopFromExhaustion(
+        exhaustion({ failedRoute: { model: 'sonnet', provider: 'devin' } }),
+      )!,
+    );
+    expect(accountHints).toHaveBeenCalledWith('devin');
+    expect(record!.resumeAt).toBe(2_000_000_900_000 + 60_000);
+  });
+});
