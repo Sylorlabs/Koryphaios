@@ -85,6 +85,7 @@
   import ArchivedChatsSettings from './ArchivedChatsSettings.svelte';
   import CustomProviderIconEditor from './settings/CustomProviderIconEditor.svelte';
   import SettingsPage from './settings/SettingsPage.svelte';
+  import AgentRegistrySettings from './settings/AgentRegistrySettings.svelte';
   import type {
     CustomProviderIconSelection,
     CustomProviderIconShape,
@@ -3514,6 +3515,7 @@
                   {/each}
                 </div>
               {/if}
+              <AgentRegistrySettings active={open && activeTab === 'providers'} />
             </div>
           </SettingsPage>
         </div>

@@ -1815,6 +1815,21 @@
                           in the composer still controls the manager itself.
                         </p>
                       </div>
+                      <div class="mt-4">
+                        <SettingRow
+                          id="restrict-delegation-to-pools"
+                          label="Keep delegation inside these pools"
+                          description={agentSettingsStore.settings.restrictDelegationToPools
+                            ? 'On: a sub-agent only runs on a model enabled for its category below, even when the manager names a specific model. A named model outside the pool is refused.'
+                            : 'Off (default): the manager may name any connected model for a sub-agent, for example to compare several models on one task. Without a named model it still picks from the pool below.'}
+                        >
+                          <SettingsToggle
+                            label="Keep delegation inside these pools"
+                            checked={agentSettingsStore.settings.restrictDelegationToPools === true}
+                            onchange={() => toggleSetting('restrictDelegationToPools')}
+                          />
+                        </SettingRow>
+                      </div>
                       <button
                         type="button"
                         class="flex w-full items-start justify-between gap-4 text-left"
