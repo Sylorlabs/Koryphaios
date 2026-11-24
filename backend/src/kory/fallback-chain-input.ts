@@ -6,7 +6,7 @@
  * so `custom:name:model` keeps its prefix.
  */
 
-import { normalizeFallbackStep, type FallbackStep } from '@koryphaios/shared';
+import { fallbackStepKey, normalizeFallbackStep, type FallbackStep } from '@koryphaios/shared';
 import { splitProviderKey } from '../providers/provider-key';
 
 export function normalizeFallbackStepInput(raw: unknown): FallbackStep | undefined {
@@ -37,4 +37,20 @@ export function normalizeFallbackStepsInput(raw: unknown, max = 20): FallbackSte
     if (steps.length >= max) break;
   }
   return steps;
+}
+
+/**
+ * Per-agent fallback lists keep the legacy wire shape `{ model: 'provider:model',
+ * reasoningLevel }` (manager controls, worker threads, delegate input, stored
+ * controls). Each list is normalized to the unified step type at the boundary,
+ * then written back in the wire shape.
+ */
+export function toAgentFallbackSteps(
+  raw: unknown,
+  max = 20,
+): Array<{ model: string; reasoningLevel?: string }> {
+  return normalizeFallbackStepsInput(raw, max).map((step) => ({
+    model: fallbackStepKey(step),
+    ...(step.reasoningLevel ? { reasoningLevel: step.reasoningLevel } : {}),
+  }));
 }
