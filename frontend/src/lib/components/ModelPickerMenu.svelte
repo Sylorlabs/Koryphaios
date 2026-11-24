@@ -17,6 +17,7 @@
     providerDisplayLabel,
     type ModelPickerOption,
   } from '$lib/utils/model-picker-options';
+  import { modelPriceLabel } from '$lib/utils/model-price';
 
   interface Props {
     options: ModelPickerOption[];
@@ -36,6 +37,9 @@
     noMatch?: Snippet<[string]>;
     rowDetail?: Snippet<[ModelPickerOption]>;
     rowTrailing?: Snippet<[ModelPickerOption]>;
+    /** Show the catalog price per 1M tokens, or "price unknown". Freebuff
+     *  (account-rate) and fusion rows are left to the caller. */
+    showPrices?: boolean;
   }
 
   let {
@@ -54,6 +58,7 @@
     noMatch,
     rowDetail,
     rowTrailing,
+    showPrices = true,
   }: Props = $props();
 
   let query = $state('');
@@ -169,6 +174,18 @@
                     {#if rowDetail}{@render rowDetail(model)}{/if}
                   </span>
                   {#if rowTrailing}{@render rowTrailing(model)}{/if}
+                  {#if showPrices && model.provider !== 'freebuff' && !model.fusion}
+                    {@const price = modelPriceLabel(model)}
+                    <span
+                      class="shrink-0 text-right text-[11px] {price.known
+                        ? 'text-[var(--color-text-secondary)]'
+                        : 'italic text-[var(--color-text-muted)]'}"
+                      title={price.title}
+                      data-testid="model-picker-price"
+                    >
+                      {price.label}
+                    </span>
+                  {/if}
                   {#if selectedValue === model.value}
                     <Check size={14} class="shrink-0" />
                   {/if}
