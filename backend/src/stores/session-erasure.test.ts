@@ -412,7 +412,7 @@ describe('automatic-resume ledgers follow their chat', () => {
   // Before they were erasure-known, every chat delete failed closed with a 500.
   test('deleting a chat removes its restart-resume rows and pending usage-limit resume only', () => {
     const { sqlite } = fixture();
-    for (const version of ['0060', '0061']) {
+    for (const version of ['0062', '0063']) {
       const migration = MIGRATIONS.find((item) => item.version === version);
       if (!migration) throw new Error(`${version} migration missing`);
       sqlite.exec(migration.up);
