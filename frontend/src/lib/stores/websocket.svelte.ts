@@ -84,6 +84,12 @@ import {
   questionResolutionMatches,
 } from '$lib/utils/review-protocol';
 import { onSessionUnsubscribed } from './session-subscriptions';
+import {
+  publishRealtimeEvent,
+  publishRealtimeReconnect,
+  setRealtimeSender,
+  setRealtimeSessionSubscriber,
+} from './realtime-bus';
 
 // The session store publishes this notification instead of importing this
 // module, so session lifecycle and the websocket stay one-way.
@@ -519,6 +525,13 @@ function applyHistoryPruned(msg: WSMessage): void {
 
 const warnedUnscopedEventTypes = new Set<string>();
 
+const BUS_ONLY_EVENT_TYPES = new Set<string>([
+  'terminal.output',
+  'terminal.exit',
+  'session.review_comments',
+  'session.pull_request_status',
+]);
+
 function handleMessage(msg: WSMessage) {
   // Invariant 4: a session-scoped event without its sessionId is dropped before
   // any store is touched. It is never attributed to whichever chat is open.
@@ -527,6 +540,12 @@ function handleMessage(msg: WSMessage) {
       warnedUnscopedEventTypes.add(msg.type);
       console.warn(`Dropped session-scoped realtime event without sessionId (${msg.type}).`);
     }
+    return;
+  }
+  // Integrated terminal and review-loop projections are owned by their own
+  // stores (realtime-bus.ts). They are not run-phase or transcript evidence.
+  if (BUS_ONLY_EVENT_TYPES.has(msg.type)) {
+    publishRealtimeEvent(msg);
     return;
   }
   // The server replays a session's durable log as one fast burst. That is
@@ -1713,6 +1732,8 @@ async function connectAuthenticated(url: string | undefined, generation: number)
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('kory-workspace-refresh'));
       }
+      // Terminal output is never replayed; views refetch their scrollback.
+      publishRealtimeReconnect();
     };
 
     ws.onmessage = (event) => {
@@ -2572,6 +2593,17 @@ function markSessionAgentsStopped(sessionId: string) {
 }
 
 // ─── Exported Store ─────────────────────────────────────────────────────────
+
+setRealtimeSender((message) => {
+  if (wsConnection?.readyState !== WebSocket.OPEN) return false;
+  try {
+    wsConnection.send(JSON.stringify({ ...message, timestamp: Date.now() }));
+    return true;
+  } catch {
+    return false;
+  }
+});
+setRealtimeSessionSubscriber((sessionId) => subscribeToSession(sessionId));
 
 export const wsStore = {
   ingestLinkedMessage: ingestRealtimeMessage,
