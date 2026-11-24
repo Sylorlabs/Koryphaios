@@ -285,7 +285,11 @@ import {
   type FallbackHopRecord,
   type FallbackTurnState,
 } from './fallback-chain';
-import { normalizeFallbackStepsInput } from './fallback-chain-input';
+import {
+  normalizeFallbackStepInput,
+  normalizeFallbackStepsInput,
+  toAgentFallbackSteps,
+} from './fallback-chain-input';
 import {
   DEFAULT_FALLBACK_TRIGGERS,
   fallbackStepKey,
@@ -6742,8 +6746,8 @@ export class KoryManager implements WorkerPipelineHost {
       // A configured manager chain is the next route when the primary manager
       // provider cannot be resolved before the turn starts.
       if (!provider) {
-        for (const step of managerControl.fallbacks) {
-          const parsed = splitProviderKey(step.model);
+        for (const step of normalizeFallbackStepsInput(managerControl.fallbacks)) {
+          const parsed = { provider: step.provider as ProviderName, model: step.model };
           const fallbackProvider = await this.providers.resolveProvider(
             parsed.model,
             parsed.provider as ProviderName,
@@ -11125,12 +11129,9 @@ export class KoryManager implements WorkerPipelineHost {
       }
       if (options.fallbacks !== undefined) {
         fallbacks = [];
-        for (const step of normalizeFallbackStepsInput(options.fallbacks)) {
-          if (!this.resolveFallbackStep(step)) {
-            throw new Error(`Fallback model ${fallbackStepKey(step)} is unavailable for the manager`);
-          }
-          fallbacks.push(step);
-        }
+        // Saved even when not connected yet: an unverifiable step is skipped at
+        // runtime, never rejected at control-setting time.
+        fallbacks.push(...toAgentFallbackSteps(options.fallbacks));
       }
       const nextControl = { model, provider, reasoningLevel, fallbacks: [...fallbacks] };
       const controls = new Map(runtime.managerControls);
@@ -11170,12 +11171,8 @@ export class KoryManager implements WorkerPipelineHost {
     }
     if (options.fallbacks !== undefined) {
       const normalized: AgentFallbackStep[] = [];
-      for (const step of normalizeFallbackStepsInput(options.fallbacks)) {
-        if (!this.resolveFallbackStep(step)) {
-          throw new Error(`Fallback model ${fallbackStepKey(step)} is unavailable for this worker`);
-        }
-        normalized.push(step);
-      }
+      // Saved even when not connected yet; the runtime skips unconnected steps.
+      normalized.push(...toAgentFallbackSteps(options.fallbacks));
       thread.fallbacks = normalized;
     }
     thread.updatedAt = Date.now();
@@ -12398,7 +12395,7 @@ export class KoryManager implements WorkerPipelineHost {
   private agentFallbackChain(thread: AgentThreadState): FallbackChain {
     if (thread.fallbacks.length > 0) {
       return {
-        steps: thread.fallbacks,
+        steps: normalizeFallbackStepsInput(thread.fallbacks),
         triggers: { ...DEFAULT_FALLBACK_TRIGGERS },
         returnToPrimary: 'next_turn',
       };
@@ -12408,6 +12405,19 @@ export class KoryManager implements WorkerPipelineHost {
 
   private agentFallbackStepCount(thread: AgentThreadState): number {
     return this.agentFallbackChain(thread).steps.length;
+  }
+
+  /** Awaited route lookup for worker threads. Provider lookups may answer
+   *  asynchronously, so the worker path must not treat a pending value as a route. */
+  private async resolveFallbackRouteAsync(
+    step: FallbackStep,
+  ): Promise<{ model: string; provider: Provider } | undefined> {
+    const provider = step.provider
+      ? await this.providers.resolveProvider(step.model, step.provider as ProviderName)
+      : await this.providers.resolveProvider(step.model);
+    if (!provider) return undefined;
+    if (step.provider && provider.name !== step.provider) return undefined;
+    return { model: step.model, provider };
   }
 
   private async resolveAgentFallback(
@@ -12425,7 +12435,7 @@ export class KoryManager implements WorkerPipelineHost {
     for (let index = start; index < steps.length; index++) {
       const step = steps[index];
       if (!step) continue;
-      const resolved = this.resolveFallbackStep(step);
+      const resolved = await this.resolveFallbackRouteAsync(step);
       if (!resolved) continue;
       const fromModel = thread.modelId;
       const fromProvider = thread.providerName;
