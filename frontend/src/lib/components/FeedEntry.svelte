@@ -82,6 +82,7 @@ import {
 } from '$lib/utils/streaming-segments';
   import { playVoiceResponse, stopVoicePlayback } from '$lib/utils/voice-playback';
   import { exactModelSelection, observedRunOutcome } from '$lib/utils/message-variants';
+  import FallbackHopNotice, { fallbackHopDetail } from './fallback-chain/FallbackHopNotice.svelte';
 
   hljs.registerLanguage('bash', bash);
   hljs.registerLanguage('cpp', cpp);
@@ -1584,6 +1585,11 @@ import {
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
             <pre class="error-box-body" tabindex="0" aria-label="Error details">{currentText || 'No error details were provided.'}</pre>
           </section>
+        {:else if entry.type === 'system' && fallbackHopDetail(entry.metadata)}
+          {@const hopDetail = fallbackHopDetail(entry.metadata)}
+          {#if hopDetail}
+            <div class="mt-0.5"><FallbackHopNotice detail={hopDetail} text={currentText} /></div>
+          {/if}
         {:else}
           <div class="{getEntryColor(entry.type)} break-words mt-1">
             {currentText}
