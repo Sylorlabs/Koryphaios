@@ -39,7 +39,7 @@ describe('container multiarch OCI scorer', () => {
     const scenario = containerMultiarchScenario();
     const root = workspace();
     const materializer = DELIVERY_PLATFORM_SKILL_EVAL_MATERIALIZERS.find(
-      (candidate) => candidate.id === 'container-engineering/multiarch-oci-index@1',
+      (candidate) => candidate.id === 'container-engineering/multiarch-oci-index@2',
     );
     const scorer = DELIVERY_PLATFORM_SKILL_EVAL_SCORERS.find(
       (candidate) => candidate.id === 'container-engineering/multiarch-oci-index-scorer@2',
