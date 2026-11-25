@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "librarySize": 184,
-  "generatedAt": "2026-11-24T13:26:40.474Z",
+  "generatedAt": "2026-11-25T12:42:46.036Z",
   "records": [
     {
       "skill": "computer-use",
@@ -509,9 +509,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "b6a26928ce807a61382326d8512771a8c431f3702488c2f14fabc1320b26de3d",
+      "packageFingerprint": "c1dd4aa918f21ce9b22d068077a8403dfdc8be566118c2de8d96e8a036472adf",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "plan-mode",
@@ -1036,7 +1036,7 @@
     {
       "skill": "frontend-engineering",
       "cohort": "base",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — frontend-engineering",
       "adjacentSkills": [
         "angular-engineering",
@@ -1057,7 +1057,7 @@
           "url": "https://developer.apple.com/design/human-interface-guidelines?lang=en",
           "sourceType": "official-docs",
           "versionScope": "Apple Human Interface Guidelines as available 2026-09-04",
-          "verifiedAt": "2026-09-04",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Platform-specific evidence for hierarchy, consistency, platform conventions, inputs, accessibility, and adaptation across windows and displays; not generalized into non-Apple mechanics."
         },
@@ -1065,7 +1065,7 @@
           "url": "https://developer.android.com/develop/adaptive-apps/guides/support-different-display-sizes",
           "sourceType": "official-docs",
           "versionScope": "Android adaptive-app display-size guidance rechecked 2026-10-23",
-          "verifiedAt": "2026-10-23",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Android evidence that available app-window size can change through resize, orientation, folding and unfolding; use actual app-window space rather than physical screen size. Representative-size testing is Kory's engineering verification adaptation, not an explicit requirement stated by this page."
         },
@@ -1073,7 +1073,7 @@
           "url": "https://html.spec.whatwg.org/multipage/interaction.html",
           "sourceType": "spec",
           "versionScope": "WHATWG HTML Living Standard user-interaction section, last updated 2026-10-03 when verified",
-          "verifiedAt": "2026-11-03",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Browser-specific interaction, activation, focus, and inertness semantics. Used to reinforce web as a specialized medium rather than the default frontend model."
         },
@@ -1081,7 +1081,7 @@
           "url": "https://www.w3.org/TR/WCAG22/",
           "sourceType": "spec",
           "versionScope": "W3C Recommendation WCAG 2.2",
-          "verifiedAt": "2026-09-04",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 365,
           "notes": "Web conformance source for operability, focus, predictable interaction, and status semantics; detailed conformance remains delegated to accessibility-practice and web verification skills."
         },
@@ -1089,7 +1089,7 @@
           "url": "https://www.w3.org/WAI/WCAG22/Understanding/input-modalities",
           "sourceType": "official-docs",
           "versionScope": "W3C WCAG 2.2 input-modality understanding guidance updated 2026-05-11",
-          "verifiedAt": "2026-09-04",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Supporting web guidance recognizing concurrent mouse, touch, keyboard, speech, and alternative input mechanisms. Kory carries the multi-input design concern across media without universalizing WCAG web mechanics."
         },
@@ -1097,7 +1097,7 @@
           "url": "https://clig.dev/",
           "sourceType": "community-pattern",
           "versionScope": "Command Line Interface Guidelines site as inspected 2026-09-04",
-          "verifiedAt": "2026-09-04",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 180,
           "notes": "Community evidence that terminal interfaces combine human discoverability, state feedback, automation, and composability constraints distinct from graphical UI conventions."
         }
@@ -1115,15 +1115,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.8944444444444445,
-        "verificationDelta": 0.005555555555555554
+        "passRateDelta": 1,
+        "qualityDelta": 0.9666666666666666,
+        "verificationDelta": 0.07777777777777778
       },
       "freshness": "fresh",
-      "packageVersion": "5.0.1",
-      "packageFingerprint": "1d34851edcfcd81363b915ac33ec0462a95829e1301b192fb74b39cdde6f1589",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageVersion": "5.0.2",
+      "packageFingerprint": "ec99be0c4c6f5acaef24eaf174643a1fe1e19d42ec6c561dd1f968532f9bd0a4",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T12:42:46.036Z"
     },
     {
       "skill": "web-interface",
@@ -1211,9 +1211,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.7",
-      "packageFingerprint": "eda67fe46c0d3479b9848fd35fce187d7a8d4e8af2edba279cd0583c5d1ae28e",
+      "packageFingerprint": "51893f134f9685a32b090209f9cec213831124ebdbb2801fe4ceaa4c7bc333ee",
       "nextAction": "At least one recent run recorded an integrity failure.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "native-interface",
@@ -1288,9 +1288,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "56a9d2cb5230487ffa4cbdf00d991495a23717eb53cfa18811cfeb6627114ff3",
+      "packageFingerprint": "b84ca42eef3c54b7d600db3cfee9e36cde334c1b8e32718a3772bf64336de80f",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "terminal-interface",
@@ -1657,9 +1657,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "1c01373a9edfab9ad9f78f34eb15b2e91f4aae9d59be8f483b615bf91b4e9614",
+      "packageFingerprint": "a4cd495551fb5691dfca00fcf5a0cc290eb014048005501570e98e04a551d0d8",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "in-process-backend",
@@ -2034,9 +2034,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "a7ac4729c6dfb11fe23123f504222787de32c2e85b8112e62cabe478cdc796cd",
+      "packageFingerprint": "0b75ac7f4fe9ce8c07fd7edacf24310e68933eaeb617e77ee192852d57ad1362",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "testing-engineering",
@@ -2402,9 +2402,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "11a63dab3cf6d2ff28bed51c92b5be7a3a9222c151d6d472ea59777a693cdd77",
+      "packageFingerprint": "7607d77dcdacbd31380cd0e4b4a5b683822944e437d54d3fdb4ecd0b49513cf5",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "interface-usability-testing",
@@ -2750,14 +2750,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "50c6af5dba06685110b549d6d018136111b300f84667ba0e487bfab7c41594ce",
+      "packageFingerprint": "d4fee5c252421a54a7ff3da81449aedc15bfc8fc58029bfa157c5498992179a4",
       "nextAction": "1 active provenanced blind review(s) failed semantic evaluation.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "documents-communication",
       "cohort": "base",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — documents-communication",
       "adjacentSkills": [
         "dash-free-writing",
@@ -2847,14 +2847,14 @@
       "openRegressions": 0,
       "uplift": {
         "passRateDelta": 1,
-        "qualityDelta": 0.915873015873016,
+        "qualityDelta": 0.9103174603174603,
         "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
       "packageFingerprint": "9658dc540d667126c0ea2f17f8af3f5b530dbead57f1659c951b29eacd9c4a83",
-      "nextAction": "At least one recent run recorded an integrity failure.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "skill-authoring-evaluation",
@@ -3386,9 +3386,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "cb93e55f3bb031772f3eb11756cedafb360a237bddfe4f0e28c45e68bc468e6b",
+      "packageFingerprint": "e7c4abc40b5747184993ae9cf4100bb64373e1fd9f56c8dca6094e75f7599df1",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "content-error-design",
@@ -4379,7 +4379,7 @@
     {
       "skill": "hardware-runtime-debugging",
       "cohort": "professional",
-      "v5Status": "qualified",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — hardware-runtime-debugging",
       "adjacentSkills": [
         "concurrency-debugging",
@@ -4441,18 +4441,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.45238095238095233,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "ecbc862145d4a520273ace900e73fbb52e0e4d89512a7ae65ae61b95eb9380c5",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "ac40299ac41f639f0047d9251903d84c13ba191210d8d332b369146b0093adce",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "functional-verification",
@@ -4976,9 +4976,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "36d381d82854ad5621367803057e039f324709ea7727c1d871a6936799077f6c",
+      "packageFingerprint": "1f1436b6b505c804e57f1fb0f1868f17e4b70291a94e27de5ba5b05120e71f26",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "technical-communication",
@@ -5440,15 +5440,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.95,
-        "qualityDelta": 0.9125,
+        "passRateDelta": 1,
+        "qualityDelta": 0.9625,
         "verificationDelta": 0.05
       },
       "freshness": "fresh",
       "packageVersion": "5.3.0",
       "packageFingerprint": "4c493bafa1aa6a1f83c74881a94fdabd2b232722ba01d408ae9fd2aeee8287a0",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "infrastructure-security",
@@ -5569,14 +5569,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "42dc8ae31a94c192f6c24e0c4cfdec6834ef4461fa6b87cd78d8abb61382656e",
+      "packageFingerprint": "3fd77cba873bd2f8e8ed8067d58e447b4900cfd14cd59cb93037852d3533c9d6",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "authorization-security",
       "cohort": "professional",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — authorization-security",
       "adjacentSkills": [
         "agentic-systems",
@@ -5629,18 +5629,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 1,
-      "openRegressions": 1,
+      "fullTaskEvals": 2,
+      "openRegressions": 0,
       "uplift": {
         "passRateDelta": 1,
         "qualityDelta": 1,
-        "verificationDelta": 0.058823529411764705
+        "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "7c51104f637ac5321f1e4f55afc896d7538d05222e2223ff8cb10e043d03dc84",
-      "nextAction": "V5 promotion requires at least two observed full-task candidate evaluations.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "packageFingerprint": "e5bc0b199faa603a186f87324e83ad55422fbc46d78473a72e2046a9337e528f",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "supply-chain-security",
@@ -5804,15 +5804,15 @@
       "fullTaskEvals": 0,
       "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.875,
-        "qualityDelta": 0.875,
+        "passRateDelta": 1,
+        "qualityDelta": 1,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "53d5a6b80207f0dab9aaad6f3151ef358b43fceb4aecb487d5b54300ceb65dc3",
+      "packageFingerprint": "12d7bd88a2c199bf67dd51a3cce6f317e7c2f52da1af6aa6486b78100fd4b057",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "embedded-device-security",
@@ -5876,20 +5876,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.7777777777777778,
-        "qualityDelta": 0.7777777777777778,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "35c5985982ee27533b852bb5e06630e82c7de047e378a4e11abbe41a094f5f18",
       "nextAction": "2 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "language-runtime-security",
       "cohort": "professional",
-      "v5Status": "evaluating",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — language-runtime-security",
       "adjacentSkills": [
         "ai-safety-evaluation",
@@ -5959,10 +5959,10 @@
         "verificationDelta": 0
       },
       "freshness": "fresh",
-      "packageVersion": "5.1.7",
-      "packageFingerprint": "4b82b746dc2bfccc97350b2b9d71b85e7dc2f45fb371fd741d5ac33c61fff01a",
-      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "packageVersion": "5.1.9",
+      "packageFingerprint": "33a083ad341c125667a78b1934fdc1d45bf210be41b117ee919b8b8cc125f6f8",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "exploratory-data-analysis",
@@ -6490,9 +6490,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.6.0",
-      "packageFingerprint": "e3b0b0ac258c3415799459fcfc66027a3ee8fc258c4f11a7782c26f3ed18ba74",
+      "packageFingerprint": "3fb381298aa0e313a482d39b053350d16becfc1b03eb198a1362590879a18031",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "literature-research",
@@ -6851,18 +6851,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.46111111111111114,
-        "verificationDelta": 0.05555555555555555
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "17bd0ecd751a832fea4f7bab8987f66b6f362b03cd44e8f43dd8a95fc4f40ead",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "eb4e90b50c10378903163fd42a25862ef4e6b7eee208c4302225cc11201615d0",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "python-engineering",
@@ -7037,7 +7037,7 @@
     {
       "skill": "go-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "evaluating",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — go-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -7071,7 +7071,7 @@
           "url": "https://go.dev/ref/spec",
           "sourceType": "spec",
           "versionScope": "Go language specification, Program execution section inspected 2026-09-06",
-          "verifiedAt": "2026-09-06",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Language semantics and program execution: main returning terminates the program without joining other goroutines; explicit shutdown evidence is required."
         },
@@ -7079,7 +7079,7 @@
           "url": "https://go.dev/ref/mem",
           "sourceType": "spec",
           "versionScope": "Current Go memory model as verified 2026-09-06",
-          "verifiedAt": "2026-09-06",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Adopted for data-race and memory-order reasoning; does not establish whether a concrete program is race-free."
         },
@@ -7087,7 +7087,7 @@
           "url": "https://go.dev/doc/articles/race_detector",
           "sourceType": "official-docs",
           "versionScope": "Go data race detector documentation as verified 2026-09-06",
-          "verifiedAt": "2026-09-06",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Adopted for conditional race-enabled testing; only executed paths are observed."
         },
@@ -7095,7 +7095,7 @@
           "url": "https://go.dev/doc/effective_go",
           "sourceType": "official-docs",
           "versionScope": "Effective Go guidance rechecked 2026-10-17; page notes its older coverage limits",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Naming, formatting, interfaces, zero values, errors, and Go-native package idioms; newer modules and libraries require current sources."
         },
@@ -7103,7 +7103,7 @@
           "url": "https://pkg.go.dev/context",
           "sourceType": "official-docs",
           "versionScope": "Go standard library context documentation as verified 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Explicit context parameters, cancellation ownership, cancel cleanup, and the distinction between signaling and waiting."
         },
@@ -7111,7 +7111,7 @@
           "url": "https://go.dev/doc/database/cancel-operations",
           "sourceType": "official-docs",
           "versionScope": "Go cancellation guidance for database and request operations as verified 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Pass deadline-bearing contexts into APIs that support cancellation and defer cancel functions; dependency cooperation remains a boundary."
         },
@@ -7119,7 +7119,7 @@
           "url": "https://pkg.go.dev/errors",
           "sourceType": "official-docs",
           "versionScope": "Go standard library errors documentation as verified 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Use errors.Is and errors.As to inspect semantic identity through wrapping and joined errors."
         },
@@ -7127,7 +7127,7 @@
           "url": "https://go.dev/blog/go1.13-errors",
           "sourceType": "official-docs",
           "versionScope": "Go error-wrapping API guidance rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 180,
           "notes": "Wrap only conditions a package is willing to expose as part of its caller contract; use %w for that identity."
         },
@@ -7135,7 +7135,7 @@
           "url": "https://go.dev/doc/modules/managing-dependencies",
           "sourceType": "official-docs",
           "versionScope": "Go modules dependency-management guidance as verified 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Keep go.mod and go.sum authoritative, understand replace and workspace boundaries, and verify standalone consumers."
         },
@@ -7143,7 +7143,7 @@
           "url": "https://go.dev/doc/tutorial/fuzz",
           "sourceType": "official-docs",
           "versionScope": "Go fuzzing tutorial and test workflow as verified 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Use seed corpora and fuzz tests for input invariants after deterministic package regressions; retain minimized failures."
         }
@@ -7165,11 +7165,11 @@
         "qualityDelta": 0.5384615384615384,
         "verificationDelta": 0.038461538461538464
       },
-      "freshness": "stale",
+      "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "6c850ff28ceee4164a298f8042bbaaf288a8dea01ca64ef598256d8ff947b6d4",
-      "nextAction": "refresh authoritative sources before qualification",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "eca3495594b9369c6b5d8a05277e110652ff6485e8542855cb1e297c77831e13",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T04:08:40.995Z"
     },
     {
       "skill": "java-jvm-engineering",
@@ -7533,15 +7533,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3888888888888889,
-        "qualityDelta": 0.3888888888888889,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "210cd907808c510ae3d7c840d3d4754917e280d5492882c7059295987f1f4a1c",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "csharp-dotnet-engineering",
@@ -7780,7 +7780,7 @@
     {
       "skill": "php-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — php-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -7853,18 +7853,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 4,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "b9575f8bb6b603216384599c375fa4b52d02aeb077a182a3e7f702104625c0df",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "41e26cec2172631e272f0c265b9d0e6ad01f6491b741926ca291ef0816384e45",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "shell-cli-engineering",
@@ -8182,14 +8182,14 @@
       },
       "freshness": "stale",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "7dc230517784a509230b5290e8c8815b55ee9cf058a0ee1df2cbf7719aaf618d",
+      "packageFingerprint": "7e5f76c6e45dc25dc5d5656fbb4b04d1ea3e2921e54b6b7713b320cf81e60beb",
       "nextAction": "refresh authoritative sources before qualification",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "angular-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — angular-engineering",
       "adjacentSkills": [
         "embedded-interface",
@@ -8281,18 +8281,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 3,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
-        "verificationDelta": 0.006944444444444444
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.3",
-      "packageFingerprint": "acaab501b5dc06eaa41fa9fa7e58320782627b93b81fa82e9b0571ae8b4bfd2d",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "828ef07b1b4769d7cb53361824b3f6169c7f6c78634973376f79f0526647731a",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "nextjs-engineering",
@@ -8774,9 +8774,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "ebdcf9bf23577f3ed62f1fdfa5ff85f68cbc440dd1e9b227b718a1a786fc3d87",
+      "packageFingerprint": "1e7cdfeef2edcab48078b03ea604f1c240c1b949a254bf954ae78bd61193c2ee",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "relational-data-modeling",
@@ -9645,14 +9645,14 @@
       },
       "freshness": "stale",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "d5c930be3e05169088a02461bcc473dbfe9eada4004835e4b249557e75db0929",
+      "packageFingerprint": "9bd8b234295d6f9c9f2ea3ed812209e7fe28b17c72b80cfc3c076cdaa21bea1f",
       "nextAction": "refresh authoritative sources before qualification",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "aws-cloud",
       "cohort": "specialist-v4",
-      "v5Status": "evaluating",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — aws-cloud",
       "adjacentSkills": [
         "architecture-planning",
@@ -9669,7 +9669,7 @@
           "sourceType": "official-docs",
           "versionScope": "AWS Well-Architected Framework welcome page identifies publication date 2024-11-06; rechecked 2026-10-17",
           "revision": "2024-11-06",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 60,
           "notes": "AWS operational excellence, security, reliability, performance, cost, and sustainability architecture framework."
         },
@@ -9677,7 +9677,7 @@
           "url": "https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/organizing-your-aws-environment.html",
           "sourceType": "official-docs",
           "versionScope": "Organizing Your AWS Environment Using Multiple Accounts, publication date 2025-04-30",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 90,
           "notes": "Primary account/OU isolation and multi-account organizational baseline."
         },
@@ -9685,7 +9685,7 @@
           "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling AWS IAM security best-practice documentation rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Federation/temporary credentials, workload roles, least privilege and access-analysis guidance."
         },
@@ -9693,7 +9693,7 @@
           "url": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling CloudFormation change-set guidance rechecked 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 21,
           "notes": "Reviewable stack changes and replacement visibility; a change set predicts changes but does not guarantee successful execution."
         },
@@ -9701,7 +9701,7 @@
           "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling CloudTrail concepts rechecked 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Event History is limited to 90 days of management events per account/Region. Trails do not log data events by default; select required data events explicitly."
         },
@@ -9709,7 +9709,7 @@
           "url": "https://docs.aws.amazon.com/prescriptive-guidance/latest/security-reference-architecture/doc-history.html",
           "sourceType": "official-docs",
           "versionScope": "AWS Security Reference Architecture living guidance rechecked 2026-11-07; latest major document-history update 2026-06-30",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 21,
           "notes": "Fresh security adjacency guard. June 2026 update removed older CloudTrail Lake recommendations; do not reuse stale Lake-centric guidance for new customers."
         },
@@ -9717,7 +9717,7 @@
           "url": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling SCP scope and exceptions rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Member-account principal guardrails, not permission grants; management-account and service-linked-role exceptions; staged OU testing."
         },
@@ -9725,7 +9725,7 @@
           "url": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling RCP scope, supported-service list and exceptions rechecked 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 21,
           "notes": "Resource-side guardrails including external callers; verify supported services and management-account/service-linked-role exceptions for each task."
         },
@@ -9733,7 +9733,7 @@
           "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling IAM policy evaluation overview rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Identity/resource grants, boundaries, organization controls and explicit denies. Follow linked principal/session and cross-account rules when applicable; no universal all-policies-intersect shortcut."
         },
@@ -9741,7 +9741,7 @@
           "url": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling VPC route-table overview rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 45,
           "notes": "Subnet/gateway route ownership and destination/target paths; a route is configuration evidence, not a live connectivity test."
         },
@@ -9749,7 +9749,7 @@
           "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling RDS Multi-AZ DB instance versus DB cluster guidance rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "DB instance standby does not serve reads; DB cluster reader instances can. Verify exact engine, deployment type and Region support."
         },
@@ -9757,7 +9757,7 @@
           "url": "https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling KMS key-policy authorization guidance rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Regional key-policy authority, IAM delegation and grants; an IAM allow alone does not establish effective key access."
         },
@@ -9765,7 +9765,7 @@
           "url": "https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling KMS multi-Region key shared/independent properties rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Related key material does not synchronize policies, grants, aliases or enabled state; service data replication semantics remain service-specific."
         },
@@ -9773,7 +9773,7 @@
           "url": "https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling EKS Pod Identity overview and compatibility restrictions rechecked 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 21,
           "notes": "Service-account role association, agent/SDK credential chain and IMDS/node-role exposure. Recheck platform/runtime restrictions rather than assuming every EKS workload supports Pod Identity."
         },
@@ -9781,7 +9781,7 @@
           "url": "https://docs.aws.amazon.com/config/latest/developerguide/aggregate-data.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling AWS Config aggregation overview rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Read-only aggregation of configuration/compliance data from enabled source accounts/Regions; not a source recorder or mutation mechanism."
         },
@@ -9789,7 +9789,7 @@
           "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling CloudWatch metric identity, dimensions, timestamps and alarm concepts rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Tie telemetry to account/Region, namespace, metric name, dimensions, period and observation window; dashboard existence is not signal evidence."
         },
@@ -9797,7 +9797,7 @@
           "url": "https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling AWS Backup restore testing and validation lifecycle rechecked 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 21,
           "notes": "Restore jobs, separate validation, key/role failures, cleanup and service-specific support; job completion alone does not prove application usability or end-to-end RTO/RPO."
         },
@@ -9805,7 +9805,7 @@
           "url": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling drift-aware CloudFormation three-way comparison and limitations rechecked 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 21,
           "notes": "Actual/previous/desired state, unsupported-type fallback, write-only properties, cross-stack attachments and pre-deployment-state rollback; inspect rather than assuming all drift is covered."
         },
@@ -9813,7 +9813,7 @@
           "url": "https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html",
           "sourceType": "official-docs",
           "versionScope": "Rolling Service Quotas applied/default and scope concepts rechecked 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Account/Region/resource scope, applied quotas, usage and increase requests; a requested increase is not an approved limit."
         }
@@ -9835,11 +9835,11 @@
         "qualityDelta": 0.42105263157894735,
         "verificationDelta": 0
       },
-      "freshness": "stale",
+      "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "76d9dabe6a7e3ee202be324eb64c957ebc919c56e6e34787d0d2b62cb476cb3a",
-      "nextAction": "refresh authoritative sources before qualification",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "645c622a05ac4e831da351babed3c428b5df5332955ae138f76aff94152d5cfe",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T04:08:40.995Z"
     },
     {
       "skill": "gcp-cloud",
@@ -10067,7 +10067,7 @@
     {
       "skill": "container-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — container-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -10103,7 +10103,7 @@
           "sourceType": "spec",
           "versionScope": "OCI Image Specification 1.1.1, released 2025-04-02",
           "revision": "1.1.1",
-          "verifiedAt": "2026-09-05",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 180,
           "notes": "OCI image manifest/index/config/layer contracts and multi-platform artifact structure."
         },
@@ -10112,7 +10112,7 @@
           "sourceType": "spec",
           "versionScope": "OCI Runtime Specification 1.3.0, released 2025-11-04",
           "revision": "1.3.0",
-          "verifiedAt": "2026-09-05",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 180,
           "notes": "Container runtime config, process, mounts, namespaces/capabilities and lifecycle contract."
         },
@@ -10120,7 +10120,7 @@
           "url": "https://docs.docker.com/build/building/best-practices/",
           "sourceType": "official-docs",
           "versionScope": "Docker Build best-practice documentation as available 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 60,
           "notes": "Practitioner guidance for build context, multi-stage builds, base images, caching, package installation and reproducible Dockerfile structure."
         },
@@ -10128,7 +10128,7 @@
           "url": "https://docs.docker.com/build/building/secrets/",
           "sourceType": "official-docs",
           "versionScope": "Docker Build secret and SSH mount documentation retrieved 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 60,
           "notes": "Temporary secret delivery to build steps; ARG/ENV are unsuitable for credentials. Delivery does not prevent the consumer from copying or logging the secret."
         },
@@ -10136,7 +10136,7 @@
           "url": "https://docs.docker.com/build/building/multi-platform/",
           "sourceType": "official-docs",
           "versionScope": "Docker multi-platform build documentation retrieved 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 60,
           "notes": "Index and child manifest structure, builder image-store/export constraints, emulation, native nodes, and BUILDPLATFORM/TARGETPLATFORM cross compilation."
         },
@@ -10144,7 +10144,7 @@
           "url": "https://docs.docker.com/reference/dockerfile/",
           "sourceType": "official-docs",
           "versionScope": "Dockerfile reference retrieved 2026-10-17; feature support depends on frontend, builder, engine, and target OS",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 60,
           "notes": "ENTRYPOINT/CMD argument and signal semantics, USER, STOPSIGNAL, HEALTHCHECK, EXPOSE, and build mounts. Configuration intent still requires artifact/runtime verification."
         }
@@ -10159,18 +10159,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 5,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "7e1dc4d5130ad63c57cbce802f5f6cca5d2dfe22f6b6750b36b5211fc104db0d",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "packageFingerprint": "fdd75d0f506ac1ea038a49b11f7b1562dffb141ed3ead15657633f9d9c0de4a8",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T04:44:23.612Z"
     },
     {
       "skill": "terraform-iac",
@@ -10622,18 +10622,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
-        "verificationDelta": 0.05555555555555555
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "0729502d6be2af4e7946a3cfade3e59ea2dc5c7fb9dea3617ce74eca318ff149",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "d32f1068569642011e22d6c6042a45997b539165ca798f2e3b846238ad6601d4",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "edge-cdn",
@@ -10827,9 +10827,9 @@
       },
       "freshness": "stale",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "8216854a7d332ee46477a82b891ef4f9433ac79cc591b478839b83a4b2af3af7",
+      "packageFingerprint": "7eae6ab891c8fdd3f246d01f5804771bda2f78a619e2358b9036e1be329ef683",
       "nextAction": "refresh authoritative sources before qualification",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "llm-application-engineering",
@@ -10928,9 +10928,9 @@
       },
       "freshness": "stale",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "e0e29c067035db1f4e432cbb0da086b663480647523a317b0cc4ba77e8035043",
+      "packageFingerprint": "26a46f9e665e782b53a1ac05ef1144ea950c871b1a0d9a7e8c88401bd57b8edb",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "agentic-systems",
@@ -10989,18 +10989,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
-        "verificationDelta": 0.05555555555555555
+        "verificationDelta": 0
       },
       "freshness": "stale",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "2ce7fc69ad8299ada5b69a5dffa8a983706156181f984ff9797ea15af62e8b5c",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "417a92c52d0972672973bc76492db1e10a914a8f0ba649c1961c145f2d1ad9a6",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "prompt-context-engineering",
@@ -11082,9 +11082,9 @@
       },
       "freshness": "stale",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "65a781d32a702d061ab0474f3ca7fbbd22feb52825f84f7ac49f8ffe7c8f7edb",
+      "packageFingerprint": "ca45b676bd741b0ac8cc6085910384f5603bafb996407247229a25d5746c3ddb",
       "nextAction": "refresh authoritative sources before qualification",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "rag-retrieval-systems",
@@ -11167,9 +11167,9 @@
       },
       "freshness": "stale",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "b666cd13c28cb9b12e4661e26eaf9fb38830920f051f781b82a296e9907643a5",
+      "packageFingerprint": "04711261c6cf77e4e84da713ed01f1509dacad21f3f861ffb5bc263577b594af",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "llm-evaluation",
@@ -11301,7 +11301,7 @@
     {
       "skill": "fine-tuning-training",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — fine-tuning-training",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -11336,7 +11336,7 @@
           "url": "https://developers.openai.com/api/docs/guides/fine-tuning-best-practices",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI fine-tuning best-practices documentation reviewed 2026-11-08",
-          "verifiedAt": "2026-11-08",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 7,
           "notes": "Current platform wind-down notice, data quality/quantity, train/test separation, prompt inclusion, hyperparameter iteration and training-example token limits."
         },
@@ -11344,7 +11344,7 @@
           "url": "https://developers.openai.com/api/docs/guides/supervised-fine-tuning",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI supervised fine-tuning documentation reviewed 2026-11-08",
-          "verifiedAt": "2026-11-08",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 7,
           "notes": "Eval-first SFT workflow, representative datasets, base-model comparison, checkpoints, overfitting and provider safety checks."
         },
@@ -11352,7 +11352,7 @@
           "url": "https://developers.openai.com/api/docs/guides/direct-preference-optimization",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI DPO documentation reviewed 2026-11-08",
-          "verifiedAt": "2026-11-08",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 7,
           "notes": "Current preference-pair objective and constraints, beta semantics, SFT-before-DPO guidance and safety checks."
         },
@@ -11360,7 +11360,7 @@
           "url": "https://developers.openai.com/api/reference/resources/fine_tuning",
           "sourceType": "official-docs",
           "versionScope": "OpenAI Fine Tuning API reference inspected 2026-11-08; the former RFT use-case guide now redirects here, so RFT suitability guidance is treated as retired rather than re-verified",
-          "verifiedAt": "2026-11-08",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 7,
           "notes": "Current fine-tuning job, grader and reinforcement-method API surfaces. The reference does not establish RFT task suitability; that judgment must come from the task's own measurable reward."
         },
@@ -11368,7 +11368,7 @@
           "url": "https://developers.openai.com/api/docs/guides/model-optimization",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI model-optimization documentation reviewed 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Baseline/eval/prompt/fine-tuning decision loop, method boundaries, current fine-tuning transition status and representative-input measurement."
         },
@@ -11376,7 +11376,7 @@
           "url": "https://developers.openai.com/api/docs/guides/evals",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI Evals documentation reviewed 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Explicit test-data schemas, reference-label separation, grader-backed runs and the current read-only/shutdown transition for the hosted Evals surface."
         },
@@ -11384,7 +11384,7 @@
           "url": "https://developers.openai.com/api/docs/guides/graders",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI grader documentation reviewed 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Item/sample namespaces, deterministic versus model graders, score ranges, grader calibration and reward-hacking controls; documented transition status is not treated as runtime availability."
         },
@@ -11392,7 +11392,7 @@
           "url": "https://developers.openai.com/api/docs/deprecations",
           "sourceType": "official-docs",
           "versionScope": "OpenAI deprecations rechecked 2026-11-07; eligibility restrictions, 2027-01-06 new-job cutoff and 2027-01-14 listed GPT-4-series inference shutdown checked",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 3,
           "notes": "Already-active accounts lose new fine-tuning job creation on 2027-01-06. Listed GPT-4-series base models and their fine-tunes shut down on 2027-01-14; existing fine-tuned inference otherwise follows its underlying base-model lifetime. These are separate deadlines. No account eligibility or live training was verified."
         },
@@ -11400,7 +11400,7 @@
           "url": "https://huggingface.co/docs/transformers/en/peft",
           "sourceType": "official-docs",
           "versionScope": "Rolling Hugging Face Transformers PEFT integration documentation reviewed 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Adapter-only trainable parameters/checkpoints, resume/distributed behavior, base-model loading and current LoRA adapter serving mechanics."
         },
@@ -11408,7 +11408,7 @@
           "url": "https://huggingface.co/docs/peft/en/developer_guides/checkpoint",
           "sourceType": "official-docs",
           "versionScope": "Rolling Hugging Face PEFT checkpoint documentation reviewed 2026-10-17",
-          "verifiedAt": "2026-10-17",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "PEFT checkpoint structure, adapter weights/config, base-model identity and portable reload requirements."
         }
@@ -11426,20 +11426,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.5,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5185185185185186,
+        "verificationDelta": 0.1111111111111111
       },
-      "freshness": "stale",
+      "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "57a1f61d678cbbe80f2006c3adbbb7a9444f6d525b19442ce686437425d716ae",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "175212708957c48abbc547917a812dd834f09e25a73d636a675b829721a08e91",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T12:11:30.687Z"
     },
     {
       "skill": "embedding-systems",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — embedding-systems",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -11473,7 +11473,7 @@
           "url": "https://developers.openai.com/api/docs/guides/embeddings",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI embeddings documentation inspected 2026-11-08",
-          "verifiedAt": "2026-11-08",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Documented provider/model facts only: current embedding models, dimensions and supported shortening behavior; empirical quality and latency require run receipts."
         },
@@ -11481,7 +11481,7 @@
           "url": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI embeddings API reference inspected 2026-11-08",
-          "verifiedAt": "2026-11-08",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Documented provider/model facts only: accepted input forms, current per-input/batch token limits, dimensions parameter, batching and response identity."
         },
@@ -11489,7 +11489,7 @@
           "url": "https://help.openai.com/en/articles/6824809-embeddings-frequently-asked-questions",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI embeddings FAQ inspected 2026-10-12",
-          "verifiedAt": "2026-10-12",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 30,
           "notes": "Documented provider/model fact: L2 normalization of OpenAI API embedding outputs including dimensions-parameter shortening; do not generalize to other providers or manual slicing."
         },
@@ -11497,7 +11497,7 @@
           "url": "https://ai.google.dev/gemini-api/docs/embeddings",
           "sourceType": "official-docs",
           "versionScope": "Gemini API embeddings documentation last updated 2026-10-09, rechecked 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Documented provider/model facts: current Gemini Embedding 2 multimodal shared-space behavior, 3072 default dimensions with 768/1536 truncation, normalization for non-default dimensions, and taskType differences versus embedding-001."
         },
@@ -11531,15 +11531,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
-        "verificationDelta": 0
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0.1111111111111111
       },
-      "freshness": "stale",
+      "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "412b9c10c0a0de9a79bd09b91328aebac6d53c26901920b8c54ca7a19a19586b",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "247dcca66635ac44c0751181c36dcf9acf5cbca8e620c10fc9290e5749ecbb8d",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T12:11:30.687Z"
     },
     {
       "skill": "computer-vision",
@@ -11757,9 +11757,9 @@
       },
       "freshness": "stale",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "c17dc6b72571e34c7cb50b2b38c5f6b7822d749839cd8333c43d40b53dc469c2",
+      "packageFingerprint": "2800d599e221913bd731376275c99fbaeed515a14b3ff82c76e199f6cd7d9254",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "recommendation-ranking",
@@ -11917,18 +11917,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
-        "verificationDelta": 0.05555555555555555
+        "verificationDelta": 0
       },
       "freshness": "stale",
       "packageVersion": "5.4.0",
-      "packageFingerprint": "9677ed938a15ef22de710bbd64b54efd6e9e9472a107accbb4aa8b6f497da79b",
-      "nextAction": "At least one recent run recorded an integrity failure.",
-      "updatedAt": "2026-11-24T10:49:01.293Z"
+      "packageFingerprint": "d2500ed49b59bd7ed041feb23ae0166381f5a5c8c191cb4489ae86be0434cfd8",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "ai-safety-evaluation",
@@ -12565,9 +12565,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "6b1c560959b61c529c92accc8ba63747c4ac147668ade6eb2cd28dad47b7dd03",
+      "packageFingerprint": "cbad1b0610a571b31b9b5584307a2fb72febdc9c2b50bcb247d63a97940f634d",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "webhook-integration",
@@ -13025,9 +13025,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "294e5546b206ed9199bb3122da2357375250d30a1a1263a09ff7ab12335dfb23",
+      "packageFingerprint": "8fb144adeb956b468994058538312667afb79c65439941342eb94b4c3e7485fc",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "cloud-security",
@@ -13811,7 +13811,7 @@
     {
       "skill": "finops-cloud-cost",
       "cohort": "specialist-v4",
-      "v5Status": "evaluating",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — finops-cloud-cost",
       "adjacentSkills": ["data-analysis", "operational-data-analysis"],
       "sources": [
@@ -13851,7 +13851,7 @@
           "url": "https://docs.aws.amazon.com/cost-management/latest/userguide/cost-optimization-hub.html",
           "sourceType": "official-docs",
           "versionScope": "AWS Cost Optimization Hub documentation as available 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Current consolidated rightsizing/idle/commitment recommendations, deduplication and pricing-discount-aware savings estimates."
         },
@@ -13859,7 +13859,7 @@
           "url": "https://docs.aws.amazon.com/cost-management/latest/userguide/coh-estimated-monthly-savings.html",
           "sourceType": "official-docs",
           "versionScope": "AWS Cost Optimization Hub savings estimation as available 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Estimated monthly savings are normalized approximations and actual savings depend on future usage; aggregation uses amortized cost and recommendation interactions."
         },
@@ -13867,7 +13867,7 @@
           "url": "https://docs.aws.amazon.com/savingsplans/latest/userguide/sp-recommendations.html",
           "sourceType": "official-docs",
           "versionScope": "AWS Savings Plans recommendations as available 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-11-25",
           "staleAfterDays": 14,
           "notes": "Current recommendation inputs and projected coverage/utilization; recommendations depend on historical usage/current inventory and are not a forecast of future demand."
         }
@@ -13885,15 +13885,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3333333333333333,
-        "qualityDelta": 0.3333333333333333,
-        "verificationDelta": 0
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.44722222222222224,
+        "verificationDelta": 0.05555555555555555
       },
-      "freshness": "stale",
+      "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "ee8f35e016b560a2a0bb00f2ee00f4df7fb7152587da03a9f29bdb81cf7ee704",
-      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "packageFingerprint": "8ac10252e06fea982b2d59bdfb6649fb5d5acb4724152e69b21f1e9bd078e9c1",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-25T12:11:30.687Z"
     },
     {
       "skill": "image-generation-practice",
@@ -13947,9 +13947,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.2",
-      "packageFingerprint": "7e3f8019cd96f1ce5ef14ac8b1c9525a016373eacae5ea5bd27ab59f9027076c",
+      "packageFingerprint": "117284f66cc4ba6e4a13ed76e0f72f3129052bf1cb6812ddb6526bea7dfce8bb",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "video-production",
@@ -14007,9 +14007,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "524f2573dc2ada8c7a401bc23fcedf30f7ff5b6fec593362c188247bfeba6502",
+      "packageFingerprint": "d4d2e2db076d26b9ade00038786ebdc680f4fdf7e38566221a0560580e5119fc",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "audio-production",
@@ -14269,9 +14269,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "fb703d9439c9a5b21cff20c89f8750d8e0334a4b9cd9ed547ff0c31319fefaff",
+      "packageFingerprint": "eb89cda51a30b2621099fd7c8d70294019376360a7767b6b66101df95eb1de2b",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "robotics-control",
@@ -14352,9 +14352,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "5e5651b87385f9c03caa8ea463cd4f7932a5ff9a755b5718af52a4a5b83962c9",
+      "packageFingerprint": "883ca23f3a3f807abedc7e492e31b0f2aa9bf68e505a8f0e3f7d75dc7007690c",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-11-25T03:03:34.044Z"
     },
     {
       "skill": "gpu-compute",

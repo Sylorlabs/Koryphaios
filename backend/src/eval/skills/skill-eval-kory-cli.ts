@@ -517,9 +517,20 @@ export const KORY_CLI_DEVIN_MODEL = 'devin/swe-2';
 /** Operator-named subject for 2026-11: the current logfare flagship. */
 export const KORY_CLI_LOGFARE_GPT_MODEL = 'logfare/gpt-6.1-terra';
 
+/** Operator-named subjects for the 2026-11-25 Logfare rotation: the catalog now
+ * publishes gpt-6.2-astra, grok-4.7 and kimi-k3.1-pro while gpt-6.1-terra and
+ * logfare/auto no longer resolve. The operator directed logfare models for the
+ * remaining qualification batch, so the served ids are recorded explicitly. */
+export const KORY_CLI_LOGFARE_ASTRA_MODEL = 'logfare/gpt-6.2-astra';
+export const KORY_CLI_LOGFARE_GROK_MODEL = 'logfare/grok-4.7';
+export const KORY_CLI_LOGFARE_KIMI_MODEL = 'logfare/kimi-k3.1-pro';
+
 export const KORY_CLI_APPROVED_MODELS = [
   KORY_CLI_DEVIN_MODEL,
   KORY_CLI_LOGFARE_GPT_MODEL,
+  KORY_CLI_LOGFARE_ASTRA_MODEL,
+  KORY_CLI_LOGFARE_GROK_MODEL,
+  KORY_CLI_LOGFARE_KIMI_MODEL,
   KORY_CLI_DEFAULT_MODEL,
   KORY_CLI_FALLBACK_MODEL,
   KORY_CLI_OPERATOR_GLM_MODEL,

@@ -58,8 +58,11 @@ const storeRoot =
     : join(homedir(), '.koryphaios', 'skills');
 
 function yamlList(values: readonly string[] | undefined): string {
-  if (!values || values.length === 0) return '[]';
-  return `\n${values.map((value) => `      - ${JSON.stringify(value)}`).join('\n')}`;
+  // The skill metadata parser (backend/src/kory/skills.ts `list()`) reads only
+  // the value on the key's own line — a block-style YAML list (`\n      - x`)
+  // parses as an empty list and silently kills routing recall. Render inline
+  // JSON arrays, which `scalar()` + `JSON.parse` read back exactly.
+  return JSON.stringify(values ?? []);
 }
 
 function renderInstalledDocument(

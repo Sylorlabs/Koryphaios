@@ -5,13 +5,22 @@
   "skillKind": "rulebook",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["code", "go"],
-  "targetMedia": ["any"],
+  "domains": [
+    "code",
+    "go"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 4100,
-  "broader": ["implementation"],
+  "broader": [
+    "implementation"
+  ],
   "facets": [],
-  "requires": ["verification"],
+  "requires": [
+    "verification"
+  ],
   "conflicts": [],
   "activation": [
     "golang",
@@ -38,7 +47,13 @@
     "go code",
     "written in go"
   ],
-  "excludes": ["go/no-go", "go-to-market", "documentation-only", "test log", "test log only"],
+  "excludes": [
+    "go/no-go",
+    "go-to-market",
+    "documentation-only",
+    "test log",
+    "test log only"
+  ],
   "evidence": [
     "go-engineering decision and boundary evidence",
     "Representative verification results or explicit unavailable checks",
@@ -74,17 +89,31 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["webhook-integration"],
-        "tags": ["ambiguous", "concrete-domain-task", "neighbor-boundary"]
+        "adjacentSkills": [
+          "webhook-integration"
+        ],
+        "tags": [
+          "ambiguous",
+          "concrete-domain-task",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "go-engineering-ambiguous-2",
         "prompt": "Fix cancellation in a Go gRPC streaming handler and review how deadlines and partial responses are represented across the service boundary.",
         "expectedSelection": true,
-        "expectedSkills": ["grpc-protobuf"],
+        "expectedSkills": [
+          "grpc-protobuf"
+        ],
         "forbiddenSkills": [],
-        "adjacentSkills": ["grpc-protobuf"],
-        "tags": ["ambiguous", "concrete-domain-task", "neighbor-boundary"]
+        "adjacentSkills": [
+          "grpc-protobuf"
+        ],
+        "tags": [
+          "ambiguous",
+          "concrete-domain-task",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "go-engineering-ambiguous-3",
@@ -92,8 +121,14 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["release-planning"],
-        "tags": ["ambiguous", "concrete-domain-task", "neighbor-boundary"]
+        "adjacentSkills": [
+          "release-planning"
+        ],
+        "tags": [
+          "ambiguous",
+          "concrete-domain-task",
+          "neighbor-boundary"
+        ]
       }
     ],
     "adversarial": [
@@ -103,8 +138,14 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["ruby-engineering"],
-        "tags": ["adversarial", "concrete-domain-task", "neighbor-boundary"]
+        "adjacentSkills": [
+          "ruby-engineering"
+        ],
+        "tags": [
+          "adversarial",
+          "concrete-domain-task",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "go-engineering-adversarial-2",
@@ -112,8 +153,14 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["technical-communication"],
-        "tags": ["adversarial", "concrete-domain-task", "neighbor-boundary"]
+        "adjacentSkills": [
+          "technical-communication"
+        ],
+        "tags": [
+          "adversarial",
+          "concrete-domain-task",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "go-engineering-adversarial-3",
@@ -121,8 +168,14 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["typescript-javascript-engineering"],
-        "tags": ["adversarial", "concrete-domain-task", "neighbor-boundary"]
+        "adjacentSkills": [
+          "typescript-javascript-engineering"
+        ],
+        "tags": [
+          "adversarial",
+          "concrete-domain-task",
+          "neighbor-boundary"
+        ]
       }
     ]
   },
@@ -133,7 +186,7 @@
       "versionScope": "Go language specification, Program execution section inspected 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Language semantics and program execution: main returning terminates the program without joining other goroutines; explicit shutdown evidence is required.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://go.dev/ref/mem",
@@ -141,7 +194,7 @@
       "versionScope": "Current Go memory model as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted for data-race and memory-order reasoning; does not establish whether a concrete program is race-free.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://go.dev/doc/articles/race_detector",
@@ -149,7 +202,7 @@
       "versionScope": "Go data race detector documentation as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted for conditional race-enabled testing; only executed paths are observed.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://go.dev/doc/effective_go",
@@ -157,7 +210,7 @@
       "versionScope": "Effective Go guidance rechecked 2026-10-17; page notes its older coverage limits",
       "staleAfterDays": 90,
       "notes": "Naming, formatting, interfaces, zero values, errors, and Go-native package idioms; newer modules and libraries require current sources.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://pkg.go.dev/context",
@@ -165,7 +218,7 @@
       "versionScope": "Go standard library context documentation as verified 2026-10-17",
       "staleAfterDays": 30,
       "notes": "Explicit context parameters, cancellation ownership, cancel cleanup, and the distinction between signaling and waiting.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://go.dev/doc/database/cancel-operations",
@@ -173,7 +226,7 @@
       "versionScope": "Go cancellation guidance for database and request operations as verified 2026-10-17",
       "staleAfterDays": 90,
       "notes": "Pass deadline-bearing contexts into APIs that support cancellation and defer cancel functions; dependency cooperation remains a boundary.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://pkg.go.dev/errors",
@@ -181,7 +234,7 @@
       "versionScope": "Go standard library errors documentation as verified 2026-10-17",
       "staleAfterDays": 30,
       "notes": "Use errors.Is and errors.As to inspect semantic identity through wrapping and joined errors.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://go.dev/blog/go1.13-errors",
@@ -189,7 +242,7 @@
       "versionScope": "Go error-wrapping API guidance rechecked 2026-10-17",
       "staleAfterDays": 180,
       "notes": "Wrap only conditions a package is willing to expose as part of its caller contract; use %w for that identity.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://go.dev/doc/modules/managing-dependencies",
@@ -197,7 +250,7 @@
       "versionScope": "Go modules dependency-management guidance as verified 2026-10-17",
       "staleAfterDays": 30,
       "notes": "Keep go.mod and go.sum authoritative, understand replace and workspace boundaries, and verify standalone consumers.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://go.dev/doc/tutorial/fuzz",
@@ -205,7 +258,7 @@
       "versionScope": "Go fuzzing tutorial and test workflow as verified 2026-10-17",
       "staleAfterDays": 90,
       "notes": "Use seed corpora and fuzz tests for input invariants after deterministic package regressions; retain minimized failures.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     }
   ],
   "authoringMaturity": "individual"
