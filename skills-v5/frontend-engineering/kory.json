@@ -1,11 +1,17 @@
 {
   "schemaVersion": 1,
   "name": "frontend-engineering",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "skillKind": "workflow",
   "selectionMode": "conditional",
-  "domains": ["ui", "frontend", "interaction"],
-  "targetMedia": ["any"],
+  "domains": [
+    "ui",
+    "frontend",
+    "interaction"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "contextBudget": 3400,
   "broader": [],
   "facets": [],
@@ -52,8 +58,15 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["web-interface", "native-interface", "terminal-interface"],
-        "tags": ["medium-discovery", "polyglot-repository"]
+        "adjacentSkills": [
+          "web-interface",
+          "native-interface",
+          "terminal-interface"
+        ],
+        "tags": [
+          "medium-discovery",
+          "polyglot-repository"
+        ]
       },
       {
         "id": "frontend-engineering-ambiguous-native",
@@ -61,8 +74,15 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["native-interface", "interaction-design", "accessibility-practice"],
-        "tags": ["native", "child-routing"]
+        "adjacentSkills": [
+          "native-interface",
+          "interaction-design",
+          "accessibility-practice"
+        ],
+        "tags": [
+          "native",
+          "child-routing"
+        ]
       },
       {
         "id": "frontend-engineering-ambiguous-terminal",
@@ -70,8 +90,14 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["terminal-interface", "shell-cli-engineering"],
-        "tags": ["terminal", "child-routing"]
+        "adjacentSkills": [
+          "terminal-interface",
+          "shell-cli-engineering"
+        ],
+        "tags": [
+          "terminal",
+          "child-routing"
+        ]
       }
     ],
     "adversarial": [
@@ -81,8 +107,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["debugging", "concurrency-debugging"],
-        "tags": ["quoted-decoy"]
+        "adjacentSkills": [
+          "debugging",
+          "concurrency-debugging"
+        ],
+        "tags": [
+          "quoted-decoy"
+        ]
       },
       {
         "id": "frontend-engineering-adversarial-negated",
@@ -90,8 +121,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["relational-data-modeling", "performance-engineering"],
-        "tags": ["negation"]
+        "adjacentSkills": [
+          "relational-data-modeling",
+          "performance-engineering"
+        ],
+        "tags": [
+          "negation"
+        ]
       },
       {
         "id": "frontend-engineering-adversarial-pasted",
@@ -99,8 +135,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["capacity-planning", "backup-recovery"],
-        "tags": ["pasted-decoy"]
+        "adjacentSkills": [
+          "capacity-planning",
+          "backup-recovery"
+        ],
+        "tags": [
+          "pasted-decoy"
+        ]
       }
     ]
   },
@@ -109,7 +150,7 @@
       "url": "https://developer.apple.com/design/human-interface-guidelines?lang=en",
       "sourceType": "official-docs",
       "versionScope": "Apple Human Interface Guidelines as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 90,
       "notes": "Platform-specific evidence for hierarchy, consistency, platform conventions, inputs, accessibility, and adaptation across windows and displays; not generalized into non-Apple mechanics."
     },
@@ -117,7 +158,7 @@
       "url": "https://developer.android.com/develop/adaptive-apps/guides/support-different-display-sizes",
       "sourceType": "official-docs",
       "versionScope": "Android adaptive-app display-size guidance rechecked 2026-10-23",
-      "verifiedAt": "2026-10-23",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 90,
       "notes": "Android evidence that available app-window size can change through resize, orientation, folding and unfolding; use actual app-window space rather than physical screen size. Representative-size testing is Kory's engineering verification adaptation, not an explicit requirement stated by this page."
     },
@@ -125,7 +166,7 @@
       "url": "https://html.spec.whatwg.org/multipage/interaction.html",
       "sourceType": "spec",
       "versionScope": "WHATWG HTML Living Standard user-interaction section, last updated 2026-10-03 when verified",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 30,
       "notes": "Browser-specific interaction, activation, focus, and inertness semantics. Used to reinforce web as a specialized medium rather than the default frontend model."
     },
@@ -133,7 +174,7 @@
       "url": "https://www.w3.org/TR/WCAG22/",
       "sourceType": "spec",
       "versionScope": "W3C Recommendation WCAG 2.2",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 365,
       "notes": "Web conformance source for operability, focus, predictable interaction, and status semantics; detailed conformance remains delegated to accessibility-practice and web verification skills."
     },
@@ -141,7 +182,7 @@
       "url": "https://www.w3.org/WAI/WCAG22/Understanding/input-modalities",
       "sourceType": "official-docs",
       "versionScope": "W3C WCAG 2.2 input-modality understanding guidance updated 2026-05-11",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 90,
       "notes": "Supporting web guidance recognizing concurrent mouse, touch, keyboard, speech, and alternative input mechanisms. Kory carries the multi-input design concern across media without universalizing WCAG web mechanics."
     },
@@ -149,7 +190,7 @@
       "url": "https://clig.dev/",
       "sourceType": "community-pattern",
       "versionScope": "Command Line Interface Guidelines site as inspected 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 180,
       "notes": "Community evidence that terminal interfaces combine human discoverability, state feedback, automation, and composability constraints distinct from graphical UI conventions."
     }

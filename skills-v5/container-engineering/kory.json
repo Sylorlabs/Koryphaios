@@ -5,13 +5,24 @@
   "skillKind": "rulebook",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["infrastructure", "containers"],
-  "targetMedia": ["any"],
+  "domains": [
+    "infrastructure",
+    "containers"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 5400,
-  "broader": ["implementation"],
-  "facets": ["supply-chain-security"],
-  "requires": ["verification"],
+  "broader": [
+    "implementation"
+  ],
+  "facets": [
+    "supply-chain-security"
+  ],
+  "requires": [
+    "verification"
+  ],
   "conflicts": [],
   "activation": [
     "docker image",
@@ -83,8 +94,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["implementation"],
-        "tags": ["ambiguous", "neighbor-boundary"]
+        "adjacentSkills": [
+          "implementation"
+        ],
+        "tags": [
+          "ambiguous",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "container-engineering-ambiguous-2",
@@ -92,8 +108,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["supply-chain-security"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "supply-chain-security"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       },
       {
         "id": "container-engineering-ambiguous-3",
@@ -101,8 +122,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["verification"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "verification"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       }
     ],
     "adversarial": [
@@ -112,8 +138,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["implementation"],
-        "tags": ["adversarial", "neighbor-boundary"]
+        "adjacentSkills": [
+          "implementation"
+        ],
+        "tags": [
+          "adversarial",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "container-engineering-adversarial-2",
@@ -121,8 +152,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["supply-chain-security"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "supply-chain-security"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       },
       {
         "id": "container-engineering-adversarial-3",
@@ -130,8 +166,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["verification"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "verification"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       }
     ]
   },
@@ -143,7 +184,7 @@
       "revision": "1.1.1",
       "staleAfterDays": 180,
       "notes": "OCI image manifest/index/config/layer contracts and multi-platform artifact structure.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://specs.opencontainers.org/runtime-spec/?v=v1.3.0",
@@ -152,7 +193,7 @@
       "revision": "1.3.0",
       "staleAfterDays": 180,
       "notes": "Container runtime config, process, mounts, namespaces/capabilities and lifecycle contract.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://docs.docker.com/build/building/best-practices/",
@@ -160,7 +201,7 @@
       "versionScope": "Docker Build best-practice documentation as available 2026-11-07",
       "staleAfterDays": 60,
       "notes": "Practitioner guidance for build context, multi-stage builds, base images, caching, package installation and reproducible Dockerfile structure.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://docs.docker.com/build/building/secrets/",
@@ -168,7 +209,7 @@
       "versionScope": "Docker Build secret and SSH mount documentation retrieved 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Temporary secret delivery to build steps; ARG/ENV are unsuitable for credentials. Delivery does not prevent the consumer from copying or logging the secret.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://docs.docker.com/build/building/multi-platform/",
@@ -176,7 +217,7 @@
       "versionScope": "Docker multi-platform build documentation retrieved 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Index and child manifest structure, builder image-store/export constraints, emulation, native nodes, and BUILDPLATFORM/TARGETPLATFORM cross compilation.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://docs.docker.com/reference/dockerfile/",
@@ -184,7 +225,7 @@
       "versionScope": "Dockerfile reference retrieved 2026-10-17; feature support depends on frontend, builder, engine, and target OS",
       "staleAfterDays": 60,
       "notes": "ENTRYPOINT/CMD argument and signal semantics, USER, STOPSIGNAL, HEALTHCHECK, EXPOSE, and build mounts. Configuration intent still requires artifact/runtime verification.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     }
   ],
   "authoringMaturity": "individual"
