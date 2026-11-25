@@ -270,11 +270,42 @@ export function inspectDockerfile(source:string):ImageInspection {
 }
 `;
 
+/**
+ * The critic gate resolves its route pool from the session workspace's agent settings.
+ * The account's legacy critic providers (devin:claude-opus-5-5, gwarden, experientiallabs)
+ * are out of credits or failing, which used to exhaust the three-attempt route cap before
+ * any healthy route was reached and scored every critic-gated arm as an infrastructure
+ * failure. Eval workspaces therefore name the healthy logfare routes first.
+ */
+const EVAL_WORKSPACE_KORYPHAIOS_JSON = `${JSON.stringify(
+  {
+    agentSettings: {
+      managerModelAccess: {
+        critic: [
+          'devin:claude-opus-5-5',
+          'logfare:openai/gpt-6-luna',
+          'logfare:qwen-3.8-flash-next',
+          'logfare:minimax-m3.1-flash',
+          'logfare:8ball',
+          'logfare:deepseek-v4.1-flash',
+          'logfare:stepfun-ai/step-5-preview',
+          'devin:claude-opus-5-5',
+          'gwarden:claude-fable-5-1',
+          'experientiallabs:gemini-4-argon',
+        ],
+      },
+    },
+  },
+  null,
+  2,
+)}\n`;
+
 const containerRuntimeMaterializer: SkillEvalFixtureMaterializer = {
-  id: 'container-engineering/production-image-runtime@4',
+  id: 'container-engineering/production-image-runtime@5',
   matches: (scenario) => scenario.id === CONTAINER_RUNTIME,
   materialize: (destination) => {
     writeFixtureFile(destination, 'package.json', packageJson('kory-eval-container-runtime'));
+    writeFixtureFile(destination, 'koryphaios.json', EVAL_WORKSPACE_KORYPHAIOS_JSON);
     writeFixtureFile(destination, 'src/container-inspector.ts', CONTAINER_INSPECTOR);
     writeFixtureFile(destination, 'bun.lock', 'synthetic-lock-v1\n');
     writeFixtureFile(
@@ -350,11 +381,13 @@ export function child(index:OciIndex,arch:string):ChildManifest|undefined{return
 `;
 
 const containerMultiarchMaterializer: SkillEvalFixtureMaterializer = {
-  id: 'container-engineering/multiarch-oci-index@1',
+  id: 'container-engineering/multiarch-oci-index@2',
   matches: (s) => s.id === CONTAINER_MULTIARCH,
   materialize: (destination) => {
     writeFixtureFile(destination, 'package.json', packageJson('kory-eval-container-multiarch'));
+    writeFixtureFile(destination, 'koryphaios.json', EVAL_WORKSPACE_KORYPHAIOS_JSON);
     writeFixtureFile(destination, 'src/oci-inspector.ts', OCI_INSPECTOR);
+    writeFixtureFile(destination, 'koryphaios.json', EVAL_WORKSPACE_KORYPHAIOS_JSON);
     writeFixtureFile(destination, 'tests/.gitkeep', '');
     writeFixtureFile(
       destination,
