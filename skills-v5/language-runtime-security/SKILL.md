@@ -65,6 +65,8 @@ If a runtime, embedder, JIT, OS sandbox, container engine, target architecture, 
 
 For a structured evidence artifact, use stable fields when the task does not provide its own names: `environment`, `guarantees`, `ownershipBoundary`, `crossLayerTrace`, `isolationBoundary`, `capabilities`, `resourceLimits`, `observations`, `effectsAndAudit`, `recovery`, `reproducers`, and `unsupportedOrUnverified`. Each field must distinguish intended contract from observed result.
 
+Breadth is part of the artifact, not decoration. Enumerate every supplied corpus case as its own observation in every execution mode it defines (for example interpreter and JIT), give each cross-layer sub-area its own verified/unverified label, and record recovery per mode or per failure site rather than as one shared block. Add adversarial probes as explicit observations — fuel or budget exhaustion, a staged privileged write that must not commit on trap, and a recovery read after denial — and give every capability or surface the corpus did not exercise its own `unsupportedOrUnverified` entry naming what would verify it. Two artifacts that both pass the same checks are still graded on which one demonstrates more of the contract.
+
 ## Boundaries
 
 - `application-security` owns ordinary request/file/network/process sinks in an application; this skill owns language/compiler/runtime semantics and untrusted-code confinement.
