@@ -42,6 +42,7 @@
   import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
   import CheckCircle from 'lucide-svelte/icons/check-circle';
   import ChoiceCardGroup from './settings/ChoiceCardGroup.svelte';
+  import FallbackChainSettings from './fallback-chain/FallbackChainSettings.svelte';
   import XCircle from 'lucide-svelte/icons/x-circle';
   import Save from 'lucide-svelte/icons/save';
   import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
@@ -155,7 +156,7 @@
     {
       id: 'agents',
       title: 'Agents & coordination',
-      description: 'Messaging between chats, which models each kind of sub-agent may use, and notes for the manager.',
+      description: 'Messaging between chats, which models each kind of sub-agent may use, fallback chains, and notes for the manager.',
       icon: Users,
     },
     {
@@ -712,6 +713,8 @@
         { name: 'view_image', label: 'View image' },
         { name: 'fetch_context', label: 'Fetch context' },
         { name: 'get_resource_budget', label: 'Resource budget' },
+        { name: 'get_model_pricing', label: 'Model pricing' },
+        { name: 'get_usage_summary', label: 'Usage summary' },
         { name: 'load_skill_detail', label: 'Load skill detail' },
       ],
     },
@@ -1010,6 +1013,8 @@
     'view_image',
     'fetch_context',
     'get_resource_budget',
+    'get_model_pricing',
+    'get_usage_summary',
     'load_skill_detail',
     'list_notes',
     'search_notes',
@@ -1811,6 +1816,21 @@
                           in the composer still controls the manager itself.
                         </p>
                       </div>
+                      <div class="mt-4">
+                        <SettingRow
+                          id="restrict-delegation-to-pools"
+                          label="Keep delegation inside these pools"
+                          description={agentSettingsStore.settings.restrictDelegationToPools
+                            ? 'On: a sub-agent only runs on a model enabled for its category below, even when the manager names a specific model. A named model outside the pool is refused.'
+                            : 'Off (default): the manager may name any connected model for a sub-agent, for example to compare several models on one task. Without a named model it still picks from the pool below.'}
+                        >
+                          <SettingsToggle
+                            label="Keep delegation inside these pools"
+                            checked={agentSettingsStore.settings.restrictDelegationToPools === true}
+                            onchange={() => toggleSetting('restrictDelegationToPools')}
+                          />
+                        </SettingRow>
+                      </div>
                       <button
                         type="button"
                         class="flex w-full items-start justify-between gap-4 text-left"
@@ -1967,6 +1987,7 @@
                         </div>
                       </div>
                     </section>
+                    <FallbackChainSettings />
                     {:else if group.id === 'workflow'}
                     <div class="agent-subgroup">
                       <SettingRow

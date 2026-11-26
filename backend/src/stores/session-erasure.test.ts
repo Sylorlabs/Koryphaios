@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { eraseCreditUsageTransaction, eraseSessionDataTransaction } from './session-erasure';
+import { MIGRATIONS } from '../db/migrations';
 
 const roots: string[] = [];
 const openDatabases: Database[] = [];
@@ -405,3 +406,43 @@ describe('atomic session erasure', () => {
     sqlite.close();
   });
 });
+
+describe('automatic-resume ledgers follow their chat', () => {
+  // Regression: session_run_resumes and session_pending_resumes carry session_id.
+  // Before they were erasure-known, every chat delete failed closed with a 500.
+  test('deleting a chat removes its restart-resume rows and pending usage-limit resume only', () => {
+    const { sqlite } = fixture();
+    for (const version of ['0062', '0063']) {
+      const migration = MIGRATIONS.find((item) => item.version === version);
+      if (!migration) throw new Error(`${version} migration missing`);
+      sqlite.exec(migration.up);
+    }
+    sqlite.exec("INSERT INTO sessions (id) VALUES ('target'), ('other')");
+    sqlite.exec(`
+      INSERT INTO session_run_resumes
+        (source_run_id, session_id, state, command_key, reason, created_at, updated_at)
+      VALUES
+        ('run-target', 'target', 'admitted', NULL, 'backend_restarted_during_active_run', 1, 1),
+        ('run-other', 'other', 'pending', NULL, 'backend_restarted_during_active_run', 1, 1);
+      INSERT INTO session_pending_resumes
+        (session_id, id, reason, provider, model, resume_at, attempt, state, message, source_run_id, created_at, updated_at)
+      VALUES
+        ('target', 'pr-target', 'usage_limit', 'claude', NULL, 1, 0, 'scheduled', 'limit', 'run-target', 1, 1),
+        ('other', 'pr-other', 'usage_limit', 'claude', NULL, 1, 0, 'scheduled', 'limit', 'run-other', 1, 1);
+    `);
+
+    const report = eraseSessionDataTransaction(sqlite, {
+      kind: 'selected',
+      sessionIds: ['target'],
+    });
+
+    expect(report.deletedSessions).toBe(1);
+    expect(report.deletedRows.session_run_resumes).toBe(1);
+    expect(report.deletedRows.session_pending_resumes).toBe(1);
+    expect(count(sqlite, 'session_run_resumes', 'session_id = ?', 'target')).toBe(0);
+    expect(count(sqlite, 'session_pending_resumes', 'session_id = ?', 'target')).toBe(0);
+    expect(count(sqlite, 'session_run_resumes', 'session_id = ?', 'other')).toBe(1);
+    expect(count(sqlite, 'session_pending_resumes', 'session_id = ?', 'other')).toBe(1);
+  });
+});
+

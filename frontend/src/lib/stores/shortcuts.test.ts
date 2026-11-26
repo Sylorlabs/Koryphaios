@@ -232,3 +232,59 @@ describe('shortcut store voice binding', () => {
     expect(voice?.description).toMatch(/hold to talk, release to transcribe/i);
   });
 });
+
+describe('voice conductor binding', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('defaults to Mod+Shift+Space, distinct from dictation', async () => {
+    const store = await loadStore();
+    expect(store.keys('voice_conductor')).toEqual(['Mod', 'Shift', ' ']);
+    expect(store.matches('voice_conductor', chordKeyEvent(' ', true))).toBe(true);
+    expect(store.matches('voice_conductor', controlSpaceEvent())).toBe(false);
+    expect(store.matches('voice_mode', chordKeyEvent(' ', true))).toBe(false);
+  });
+
+  it('is merged into an older stored list', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([{ id: 'send', keys: ['Mod', 'Enter'], action: 'Send', description: 'x' }]),
+    );
+    const store = await loadStore();
+    expect(store.keys('voice_conductor')).toEqual(['Mod', 'Shift', ' ']);
+  });
+
+  it('keeps a rebound conductor chord when the server copy, which does not know it, is applied', async () => {
+    const store = await loadStore();
+    store.list = store.list.map((s) => (s.id === 'voice_conductor' ? { ...s, keys: ['Mod', 'Alt', 'J'] } : s));
+    store.applyRemote([
+      { id: 'send', keys: ['Mod', 'Enter'], action: 'Send message', description: 'Submit task' },
+    ]);
+    expect(store.keys('voice_conductor')).toEqual(['Mod', 'Alt', 'J']);
+    expect(store.keys('send')).toEqual(['Mod', 'Enter']);
+    // Defaults the server omitted are restored rather than dropped.
+    expect(store.keys('toggle_thinking')).toEqual(['Mod', 'T']);
+  });
+});
+
+describe('terminal panel binding', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('defaults to Mod+J and labels through the platform formatter', async () => {
+    const store = await loadStore();
+    expect(store.keys('toggle_terminal')).toEqual(['Mod', 'J']);
+    expect(store.matches('toggle_terminal', chordKeyEvent('j'))).toBe(true);
+    expect(store.matches('toggle_terminal', chordKeyEvent('j', true))).toBe(false);
+    expect(store.label('toggle_terminal')).toBe(['Mod', 'J'].map(formatKey).join('+'));
+  });
+
+  it('is part of the server-persisted defaults', async () => {
+    const { DEFAULT_DESKTOP_SHORTCUTS } = await import('@koryphaios/shared');
+    expect(DEFAULT_DESKTOP_SHORTCUTS.find((s) => s.id === 'toggle_terminal')?.keys).toEqual(['Mod', 'J']);
+  });
+});

@@ -41,6 +41,9 @@
   import ProjectIconContextMenu from './ProjectIconContextMenu.svelte';
   import MoreHorizontal from 'lucide-svelte/icons/more-horizontal';
   import ChatActionsMenu from './ChatActionsMenu.svelte';
+  import GitFork from 'lucide-svelte/icons/git-fork';
+  import Bot from 'lucide-svelte/icons/bot';
+  import { buildLineageRows, lineageKind, type LineageRow } from '$lib/utils/session-lineage';
   import Pin from 'lucide-svelte/icons/pin';
   import { copyText } from '$lib/utils/clipboard';
   import {
@@ -65,6 +68,7 @@
     type SessionLifecycleAction,
   } from '$lib/utils/session-lifecycle-warning';
   import { goalProgress, type AgentStatus, type Session } from '@koryphaios/shared';
+  import { ChatUnreadTracker } from '$lib/utils/chat-unread';
 
   interface ProjectSessionGroup {
     key: string;
@@ -233,12 +237,34 @@
   let showTeamSidebarShortcut = $state(false);
   let goalClock = $state(Date.now());
   let collapsedProjectKeys = $state<Set<string>>(new Set());
+  // Chats whose forks / agent-created children are folded away in the sidebar.
+  let collapsedLineageIds = $state<Set<string>>(new Set());
+  function toggleLineage(sessionId: string) {
+    const next = new Set(collapsedLineageIds);
+    if (next.has(sessionId)) next.delete(sessionId);
+    else next.add(sessionId);
+    collapsedLineageIds = next;
+  }
   let collapsedWorkspaceRoot = $state<string | null>(null);
   let sessionBilling = $state<Record<string, SessionBillingSummary>>({});
   /** True once the first session-costs payload has landed, so an absent session
    *  means "no metered spend" rather than "not loaded yet". */
   let sessionBillingLoaded = $state(false);
   let hoveredCostSessionId = $state('');
+
+  // "New activity" markers for chats whose turn settled while another chat
+  // was open. View state only; opening the chat clears it.
+  const unreadTracker = new ChatUnreadTracker();
+  let unreadSessionIds = $state<ReadonlySet<string>>(new Set());
+  $effect(() => {
+    const openId = collaborationStore.activeJoinedSession ? null : sessionStore.activeSessionId;
+    let changed = unreadTracker.retain(sessionStore.sessions.map((session) => session.id));
+    for (const session of sessionStore.sessions) {
+      const status = wsStore.getManagerStatusForSession(session.id);
+      if (unreadTracker.observe(session.id, status, session.id === openId)) changed = true;
+    }
+    if (changed) unreadSessionIds = new Set(unreadTracker.unread);
+  });
   /** Viewport coordinates for the fixed tracked-spend popover. */
   let costPopoverAnchor = $state<{ left: number; top: number } | null>(null);
   let statusPopoverAnchor = $state<{ left: number; top: number } | null>(null);
@@ -1370,10 +1396,28 @@
         type="text"
         placeholder="Find a chat or folder"
         aria-label="Search chats and folders"
-        class="sidebar-search h-8 w-full rounded-lg border-0 bg-[var(--color-surface-2)] pl-8 pr-2 text-xs outline-none transition-colors"
+        class="sidebar-search h-8 w-full rounded-lg border-0 bg-[var(--color-surface-2)] pl-8 pr-7 text-xs outline-none transition-colors"
         style="color: var(--color-text-primary);"
         bind:value={sessionStore.searchQuery}
+        onkeydown={(event) => {
+          if (event.key === 'Escape' && sessionStore.searchQuery) {
+            event.preventDefault();
+            event.stopPropagation();
+            sessionStore.searchQuery = '';
+          }
+        }}
       />
+      {#if sessionStore.searchQuery}
+        <button
+          type="button"
+          class="sidebar-search-clear absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md"
+          aria-label="Clear search"
+          title="Clear search"
+          onclick={() => (sessionStore.searchQuery = '')}
+        >
+          <X size={12} />
+        </button>
+      {/if}
     </div>
     <div class="relative shrink-0">
       <button
@@ -1411,7 +1455,7 @@
         {#if projectStore.workspaceRoot || recentProjects.length > 0}
           <div class="my-1 border-t border-[var(--color-border)]"></div>
           <div
-            class="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+            class="px-3 pb-1 pt-1.5 sidebar-section-label text-[var(--color-text-muted)]"
           >
             Recent
           </div>
@@ -1489,7 +1533,7 @@
        the overflow:hidden ancestors make them unreachable. -->
   <div class="session-tree flex-1 overflow-x-hidden overflow-y-auto px-2 pb-3 pt-2">
 
-  {#snippet sessionRow(session: Session, projectPath?: string)}
+  {#snippet sessionRow(session: Session, projectPath?: string, lineage?: LineageRow<Session>)}
                   {@const managerStatus = wsStore.getManagerStatusForSession(session.id)}
                   <!-- A chat the user stopped shows the plain chat glyph, never the
                        done checkmark — stopping is not completing. -->
@@ -1501,6 +1545,9 @@
                   )}
                   <div
                     class="session-item session-row group relative mx-0.5 flex min-h-12 items-center gap-2 rounded-lg border border-transparent px-1.5 py-1.5 transition-colors"
+                    class:lineage-child={(lineage?.depth ?? 0) > 0}
+                    style={lineage && lineage.depth > 0 ? `margin-left: ${lineage.depth * 14}px;` : undefined}
+                    data-lineage-depth={lineage?.depth ?? 0}
                     class:active-session={sessionStore.activeSessionId === session.id &&
                       !collaborationStore.activeJoinedSession}
                     draggable={projectPath !== undefined}
@@ -1634,10 +1681,55 @@
                           {:else}
                             <span
                               class="min-w-0 flex-1 truncate text-xs font-medium"
+                              class:session-title-unread={unreadSessionIds.has(session.id)}
                               style="color: var(--color-text-primary);"
                             >
                               {session.title}
                             </span>
+                            {#if unreadSessionIds.has(session.id)}
+                              <span
+                                class="session-unread-dot shrink-0"
+                                role="img"
+                                aria-label="New activity"
+                                title="Finished while you were away"
+                              ></span>
+                            {/if}
+                          {/if}
+                          {#if lineageKind(session) === 'fork'}
+                            <span
+                              class="lineage-glyph shrink-0"
+                              title={session.forkMergedAt ? 'Fork (merged back)' : 'Fork of another chat'}
+                              data-testid="lineage-glyph-fork"
+                            >
+                              <GitFork size={10} aria-hidden="true" />
+                              <span class="sr-only">Fork</span>
+                            </span>
+                          {:else if lineageKind(session) === 'agent'}
+                            <span
+                              class="lineage-glyph shrink-0"
+                              title="Created by an agent"
+                              data-testid="lineage-glyph-agent"
+                            >
+                              <Bot size={10} aria-hidden="true" />
+                              <span class="sr-only">Created by an agent</span>
+                            </span>
+                          {/if}
+                          {#if lineage && lineage.childCount > 0}
+                            <button
+                              type="button"
+                              class="lineage-toggle pointer-events-auto relative z-20 inline-flex shrink-0 items-center gap-0.5 rounded px-1"
+                              aria-expanded={!lineage.collapsed}
+                              aria-label={`${lineage.collapsed ? 'Show' : 'Hide'} ${lineage.childCount} ${lineage.childCount === 1 ? 'chat' : 'chats'} branched from ${session.title}`}
+                              title={lineage.collapsed ? 'Show branched chats' : 'Hide branched chats'}
+                              onclick={(event) => {
+                                event.stopPropagation();
+                                toggleLineage(session.id);
+                              }}
+                              ondblclick={(event) => event.stopPropagation()}
+                            >
+                              {#if lineage.collapsed}<ChevronRight size={10} aria-hidden="true" />{:else}<ChevronDown size={10} aria-hidden="true" />{/if}
+                              <span class="text-[10px] tabular-nums">{lineage.childCount}</span>
+                            </button>
                           {/if}
                           {#if needsApproval && sessionStore.activeSessionId !== session.id}
                             <span
@@ -1793,7 +1885,7 @@
                               </span>
                             </button>
                           {/if}
-                          <span class="min-w-0 shrink-0 truncate">{session.messageCount} msgs</span>
+                          <span class="min-w-0 shrink-0 truncate">{session.messageCount} {session.messageCount === 1 ? 'msg' : 'msgs'}</span>
                         </div>
                       </div>
 
@@ -1846,7 +1938,7 @@
     <div class="mb-3">
       <div class="mb-1 flex items-center gap-2 px-2.5 py-1.5">
         <span
-          class="text-[10px] font-semibold uppercase tracking-[0.14em]"
+          class="sidebar-section-label"
           style="color: var(--color-text-muted);"
         >
           Pinned chats
@@ -1876,7 +1968,7 @@
     {#if deviceStore.chats.length}
       <div class="mb-3 px-2">
         <p
-          class="flex items-center gap-2 px-2 py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
+          class="flex items-center gap-2 px-2 py-2 sidebar-section-label text-[var(--color-text-muted)]"
         >
           <Monitor size={13} /> Micah’s agents
         </p>
@@ -1908,7 +2000,7 @@
       <div class="mb-3">
         <div class="flex items-center justify-between px-3 py-2">
           <span
-            class="text-xs font-semibold uppercase tracking-[0.14em]"
+            class="sidebar-section-label"
             style="color:var(--color-text-muted)">Team workspaces</span
           ><span
             class="rounded-full px-2 py-0.5 text-[11px]"
@@ -1922,7 +2014,7 @@
     {/if}
     <div class="mb-1 flex items-center justify-between gap-2 px-2.5 py-1.5">
       <span
-        class="text-[10px] font-semibold uppercase tracking-[0.14em]"
+        class="sidebar-section-label"
         style="color: var(--color-text-muted);"
       >
         {projectStore.workspaceRoot ? 'Workspace' : 'Projects'}
@@ -2182,8 +2274,11 @@
                 class="project-children"
               >
                 
-                {#each project.sessions.filter((s) => !chatSidebarPrefs.isPinned(s.id)) as session (session.id)}
-                  {@render sessionRow(session, project.path)}
+                <!-- Forks and agent-created chats nest under the chat they came
+                     from. The rows are this project's only, so nesting never
+                     crosses projects. -->
+                {#each buildLineageRows(project.sessions.filter((s) => !chatSidebarPrefs.isPinned(s.id)), collapsedLineageIds) as row (row.session.id)}
+                  {@render sessionRow(row.session, project.path, row)}
                 {/each}
               </div>
             {/if}
@@ -2371,17 +2466,18 @@
   }
 
   .sidebar-search {
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--color-surface-0) 16%, transparent);
+    box-shadow: inset 0 0 0 1px transparent;
   }
 
   .sidebar-search:hover {
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--color-accent) 12%, transparent);
+    box-shadow: inset 0 0 0 1px var(--color-border);
   }
 
   .sidebar-search:focus {
+    background: var(--color-surface-2);
     box-shadow:
-      0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent),
-      0 3px 12px color-mix(in srgb, var(--color-surface-0) 20%, transparent);
+      inset 0 0 0 1px var(--color-border-bright),
+      0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent);
   }
 
   /* Tracked-price card. It is portalled to <body> (so no ancestor stacking
@@ -2426,14 +2522,33 @@
     color: var(--color-text-muted);
   }
 
-  .sidebar-search:hover {
-    border-color: var(--color-border-bright);
+  .sidebar-search-clear {
+    color: var(--color-text-muted);
   }
 
-  .sidebar-search:focus {
-    border-color: var(--color-border-bright);
-    background: var(--color-surface-2);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 9%, transparent);
+  .sidebar-search-clear:hover {
+    background: var(--color-surface-3);
+    color: var(--color-text-primary);
+  }
+
+  /* Section headings read as quiet sentence-case labels, not tiny shouted caps. */
+  :global(.sidebar-section-label) {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+    letter-spacing: 0;
+  }
+
+  .session-title-unread {
+    font-weight: var(--font-semibold);
+  }
+
+  .session-unread-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 18%, transparent);
   }
 
   .project-row .project-folder-icon {
@@ -2753,6 +2868,38 @@
     border-left: 1px solid var(--color-border);
   }
 
+  /* Lineage: a fork or agent-created chat sits under its source, drawn with a
+     short guide so the nesting reads without a heavy tree. */
+  .session-row.lineage-child::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: -8px;
+    width: 1px;
+    background: var(--color-border);
+  }
+
+  .lineage-glyph {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-text-muted);
+  }
+
+  .lineage-toggle {
+    color: var(--color-text-muted);
+  }
+
+  .lineage-toggle:hover {
+    background: var(--color-surface-3);
+    color: var(--color-text-primary);
+  }
+
+  .lineage-toggle:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+    outline-offset: 1px;
+  }
+
   .session-row {
     isolation: isolate;
     transition:
@@ -2764,9 +2911,9 @@
   .session-row:hover,
   .session-row:focus-within {
     z-index: 1;
+    /* Hover is a quiet fill only; the accent edge is reserved for the open
+       chat so the two states never read alike. */
     background: color-mix(in srgb, var(--color-accent) 4%, var(--color-surface-2));
-    border-color: color-mix(in srgb, var(--color-accent) 24%, transparent);
-    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-accent) 38%, transparent);
   }
 
   .session-row.active-session {
