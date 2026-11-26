@@ -137,6 +137,12 @@ export const DEFAULT_DESKTOP_SHORTCUTS: DesktopShortcut[] = [
     action: 'Voice conductor',
     description: 'Hold to speak a command (stop, status, new chat…)',
   },
+  {
+    id: 'toggle_terminal',
+    keys: ['Mod', 'J'],
+    action: 'Toggle terminal',
+    description: 'Show or hide the terminal panel',
+  },
   { id: 'close', keys: ['Esc'], action: 'Close dialogs', description: 'Back' },
 ];
 

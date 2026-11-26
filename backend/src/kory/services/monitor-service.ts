@@ -437,6 +437,26 @@ export function getMonitor(id: string): SessionMonitor | undefined {
   return monitors.get(id);
 }
 
+/**
+ * Cancel every active schedule that `sessionId` created. Used when the chat is
+ * erased. A `new_chat` schedule's run chats are separate chats and are not
+ * affected by erasing one of them. Returns how many were cancelled.
+ */
+export async function cancelMonitorsForSession(sessionId: string): Promise<number> {
+  let cancelled = 0;
+  for (const monitor of monitors.values()) {
+    if (monitor.sessionId === sessionId && monitor.status === 'active') {
+      monitor.status = 'cancelled';
+      cancelled++;
+    }
+  }
+  if (cancelled > 0) {
+    await persist();
+    arm();
+  }
+  return cancelled;
+}
+
 /** Cancel a monitor owned by `sessionId`; a foreign id is never touched. */
 export async function cancelMonitor(
   id: string,

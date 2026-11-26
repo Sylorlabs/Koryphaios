@@ -35,6 +35,15 @@ describe('Agent behavior layout', () => {
     expect(agentSource).toContain("toggleSetting('automaticGoalDriving')");
   });
 
+  it('offers pool-only delegation as a native switch inside the routing group, off by default', () => {
+    const agentsGroup = agentSource.slice(agentSource.indexOf("group.id === 'agents'"));
+    const routing = agentsGroup.slice(agentsGroup.indexOf('How Kory chooses a sub-agent'));
+    expect(routing).toContain('id="restrict-delegation-to-pools"');
+    expect(routing).toContain("toggleSetting('restrictDelegationToPools')");
+    expect(routing).toContain('checked={agentSettingsStore.settings.restrictDelegationToPools === true}');
+    expect(routing).toMatch(/Off \(default\): the manager may name any connected model/);
+  });
+
   it('keeps old section deep links pointing at the new groups', () => {
     expect(agentSource).toMatch(/permissions: 'essentials'/);
     expect(agentSource).toMatch(/routing: 'agents'/);

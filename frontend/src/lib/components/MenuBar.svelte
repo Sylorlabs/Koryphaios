@@ -21,6 +21,8 @@
   import { projectStore, projectDisplayName } from '$lib/stores/project.svelte';
   import { updater } from '$lib/stores/updater.svelte';
   import FeedbackDialog from './FeedbackDialog.svelte';
+  import CostPopover from './CostPopover.svelte';
+  import { sessionStore } from '$lib/stores/sessions.svelte';
   import { isDemoMode } from '$lib/demo.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
 
@@ -496,6 +498,10 @@
           />
         </button>
       {/if}
+      <CostPopover
+        sessionId={sessionStore.activeSessionId || null}
+        onOpenBilling={() => action('open_settings_billing')}
+      />
       <button
         type="button"
         class="p-2 xl:p-2.5 rounded-lg transition-colors hover:bg-[var(--color-surface-2)] flex items-center justify-center"

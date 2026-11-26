@@ -19,7 +19,7 @@ describe('settings catalog', () => {
     ).toEqual(['memory']);
     expect(
       filterSettingsCatalog(SETTINGS_CATALOG, 'current project').map((entry) => entry.id),
-    ).toEqual(['agent', 'project', 'notes', 'memory', 'skills']);
+    ).toEqual(['agent', 'project', 'schedules', 'notes', 'memory', 'skills']);
     expect(filterSettingsCatalog(SETTINGS_CATALOG, 'PAUSE').map((entry) => entry.id)).toEqual([
       'experimental',
     ]);
