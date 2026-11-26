@@ -5,7 +5,7 @@ import type {
 } from '@koryphaios/shared';
 import { isCriticMode, isValidProvider } from '@koryphaios/shared';
 import { nanoid } from 'nanoid';
-import { normalizeFallbackStepsInput } from '../kory/fallback-chain-input';
+import { toAgentFallbackSteps } from '../kory/fallback-chain-input';
 import { ID, SESSION } from '../constants';
 import { db, sessions, type Session as DbSession } from '../db';
 import { eq, and, desc, isNotNull, isNull, sql } from 'drizzle-orm';
@@ -27,7 +27,7 @@ function sanitizeManagerControls(
     if (!managerId || !raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     const control = raw as Record<string, unknown>;
     if (typeof control.model !== 'string' || !control.model.trim()) continue;
-    const fallbacks: SessionManagerControl['fallbacks'] = normalizeFallbackStepsInput(
+    const fallbacks: SessionManagerControl['fallbacks'] = toAgentFallbackSteps(
       control.fallbacks,
       MAX_MANAGER_FALLBACKS,
     );

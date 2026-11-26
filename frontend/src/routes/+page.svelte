@@ -19,6 +19,7 @@
   import { apiUrl } from '$lib/utils/api-url';
   import type { ImageInputMode } from '$lib/utils/image-input-fallback';
   import ManagerFeed from '$lib/components/ManagerFeed.svelte';
+  import ChatHeader from '$lib/components/ChatHeader.svelte';
   import AgentThreadFeed from '$lib/components/AgentThreadFeed.svelte';
   import CommandInput from '$lib/components/CommandInput.svelte';
   import DiffEditor from '$lib/components/DiffEditor.svelte';
@@ -40,6 +41,8 @@
   import MenuBar from '$lib/components/MenuBar.svelte';
   import ThemePickerModal from '$lib/components/ThemePickerModal.svelte';
   import BackgroundShells from '$lib/components/BackgroundShells.svelte';
+  import BottomPanel from '$lib/components/BottomPanel.svelte';
+  import { bottomPanelStore } from '$lib/stores/bottom-panel.svelte';
   import AppShell from '$lib/components/shell/AppShell.svelte';
   import PanelErrorBoundary from '$lib/components/PanelErrorBoundary.svelte';
   import AgentRail from '$lib/components/shell/AgentRail.svelte';
@@ -121,6 +124,10 @@
    *  context bar, the input, the send controls — would be a dead end there
    *  (there is no project to run in and nothing to attach), so it stays hidden
    *  until a project is shown, then returns exactly as before. */
+  // The open local chat, for the chat header (fork lineage, menu, pending resume).
+  const activeChatSession = $derived(
+    sessionStore.sessions.find((session) => session.id === sessionStore.activeSessionId) ?? null,
+  );
   const startWindowOnly = $derived(
     !projectStore.currentPath &&
       !projectStore.workspaceRoot &&
@@ -131,6 +138,17 @@
   let agentsDismissed = $state(false);
   let showSidebar = $state(true);
   let showNotes = $state(false);
+  // The terminal and pull request panel are local-only and scoped to one chat.
+  const canShowBottomPanel = $derived(
+    !isDemoMode &&
+      !collaborationStore.activeJoinedSession &&
+      !deviceStore.activeChat &&
+      !!sessionStore.activeSessionId &&
+      !sessionStore.activeSessionId.startsWith('linked-'),
+  );
+  const activeSessionHasIsolatedCheckout = $derived(
+    !!sessionStore.sessions.find((item) => item.id === sessionStore.activeSessionId)?.gitWorkspace?.path,
+  );
   let saveFinding = $state<ChatFindingInput | null>(null);
   let showSidebarBeforeZen = $state(true);
   let showAgentsBeforeZen = $state(false);
@@ -574,9 +592,13 @@
       } else if (panel === 'agents') {
         showAgents = true;
         agentsDismissed = false;
+      } else if (panel === 'terminal') {
+        // A terminal belongs to a chat; with none open there is nothing to show,
+        // so the request stays unhandled and the conductor says so.
+        if (!canShowBottomPanel) return;
+        showNotes = false;
+        bottomPanelStore.show('terminal');
       } else {
-        // No terminal panel lives in this shell; leave the request unhandled
-        // so the conductor reports it instead of pretending.
         return;
       }
       event.preventDefault();
@@ -782,6 +804,12 @@
     if (shortcutStore.matches('toggle_zen_mode', e)) {
       e.preventDefault();
       handleMenuAction('toggle_zen_mode');
+      return;
+    }
+
+    if (shortcutStore.matches('toggle_terminal', e)) {
+      e.preventDefault();
+      handleMenuAction('toggle_terminal');
       return;
     }
 
@@ -1598,6 +1626,19 @@
       case 'toggle_notes':
         if (notesStore.settings.enabled) showNotes = !showNotes;
         break;
+      case 'toggle_terminal':
+        if (!canShowBottomPanel) {
+          toastStore.info('Open a chat to use its terminal');
+          break;
+        }
+        if (!bottomPanelStore.open) showNotes = false;
+        bottomPanelStore.toggle('terminal');
+        break;
+      case 'open_pull_request_panel':
+        if (!canShowBottomPanel) break;
+        showNotes = false;
+        bottomPanelStore.show('pull_request');
+        break;
       case 'toggle_theme':
         showThemeQuickMenu = true;
         break;
@@ -2258,6 +2299,9 @@
         onClose={() => void agentRail.closeAgent(agentRail.selectedAgentId)}
       />
     {:else}
+      {#if !startWindowOnly && !deviceStore.activeChat && activeChatSession}
+        <ChatHeader session={activeChatSession} />
+      {/if}
       <PanelErrorBoundary label="Chat history">
         <ManagerFeed onUseSuggestion={loadSuggestionIntoComposer} centered={startWindowOnly} />
       </PanelErrorBoundary>
@@ -2559,6 +2603,17 @@
           );
         }}
       />
+    {/if}
+  {/snippet}
+
+  {#snippet bottomPanel()}
+    {#if canShowBottomPanel && bottomPanelStore.open && !showNotes}
+      <PanelErrorBoundary label="Terminal">
+        <BottomPanel
+          sessionId={sessionStore.activeSessionId}
+          hasProjectFolder={!!activeSessionHasIsolatedCheckout}
+        />
+      </PanelErrorBoundary>
     {/if}
   {/snippet}
 

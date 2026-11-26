@@ -189,9 +189,11 @@ import {
 import type { PendingResumeRecord } from '../runs/run-resumption-store';
 import {
   isUsageLimitMessage,
+  usageLimitStopFromExhaustion,
   UsageLimitResumeService,
   type UsageLimitAdmitInput,
 } from './services/usage-limit-resume';
+import { usageLimitHintsFromError } from '../providers/usage-limit-reset';
 import { ManagerRunLifecycle, type ManagerRunHandle } from './services/ManagerRunLifecycle';
 import { TurnRuntime } from './services/TurnRuntime';
 import type { OutputLoopDetection } from './output-loop-detector';
@@ -212,7 +214,10 @@ import {
 } from './async-children';
 import {
   canDelegateAtDepth,
+  currentAgentId,
+  currentDelegatingAgentId,
   currentDelegationDepth,
+  runAsAgent,
   runAtDelegationDepth,
 } from './delegation-depth';
 import {
@@ -272,13 +277,19 @@ import {
   decideFallbackHop,
   fallbackReasonEnabled,
   FALLBACK_RESET_COOLDOWN_MS,
+  fallbackChainExhausted,
   formatFallbackExhaustedSummary,
   onFallbackChainExhausted,
+  registerFallbackChainExhaustedHandler,
   resolveFallbackChain,
   type FallbackHopRecord,
   type FallbackTurnState,
 } from './fallback-chain';
-import { normalizeFallbackStepsInput } from './fallback-chain-input';
+import {
+  normalizeFallbackStepInput,
+  normalizeFallbackStepsInput,
+  toAgentFallbackSteps,
+} from './fallback-chain-input';
 import {
   DEFAULT_FALLBACK_TRIGGERS,
   fallbackStepKey,
@@ -847,6 +858,8 @@ export class KoryManager implements WorkerPipelineHost {
   /** Services */
   private events: EventEmitterService;
   private usageLimitResumes: UsageLimitResumeService | undefined;
+  /** Detaches the fallback-exhaustion subscriber that schedules auto-resume. */
+  private unsubscribeUsageLimitExhausted: (() => void) | undefined;
   private managerRouting: ManagerRoutingService;
   private workers: WorkerLifecycleService;
   private state: SessionStateService;
@@ -953,6 +966,22 @@ export class KoryManager implements WorkerPipelineHost {
         emit: (sessionId, payload) =>
           this.emitWSMessage(sessionId, 'session.pending_resume', payload),
       });
+      // Auto-resume is scheduled only once the user's fallback chain has run out
+      // for a usage limit. A chain that hopped to a working step never reaches here.
+      this.unsubscribeUsageLimitExhausted = registerFallbackChainExhaustedHandler(
+        (sessionId, info) => {
+          const stop = usageLimitStopFromExhaustion(info);
+          if (!stop || !this.usageLimitResumes) return;
+          this.usageLimitResumes
+            .scheduleAfterChainExhausted(sessionId, stop)
+            .catch((error: unknown) =>
+              koryLog.warn(
+                { sessionId, err: error instanceof Error ? error.message : String(error) },
+                'Could not schedule automatic usage-limit resume',
+              ),
+            );
+        },
+      );
     }
     this.managerRouting = new ManagerRoutingService({
       config: this.config,
@@ -4624,6 +4653,9 @@ export class KoryManager implements WorkerPipelineHost {
     request: DelegatedWorkerRequest,
   ): Promise<string> {
     const childDepth = currentDelegationDepth() + 1;
+    // The delegator is the calling worker when one set its agent frame, and the
+    // manager otherwise (the manager's own delegate hook runs outside any frame).
+    const parentAgentId = currentAgentId() ?? KORY_IDENTITY.id;
     const requestedModel = request.workerModel?.trim();
     if (requestedModel && requestedModel !== 'auto') {
       // Validate before any work starts: an unknown model is an immediate,
@@ -4636,27 +4668,30 @@ export class KoryManager implements WorkerPipelineHost {
       });
     }
     if (!request.wait) {
-      return this.startAsyncWorkerChild(sessionId, request, childDepth);
+      return this.startAsyncWorkerChild(sessionId, request, childDepth, parentAgentId);
     }
     let routedLabel: string | undefined;
-    const text = await runAtDelegationDepth(childDepth, () =>
-      this.runWorkerPipeline(
-        sessionId,
-        request.task,
-        request.preferredModel,
-        request.reasoningLevel,
-        request.domainHint,
-        request.skills,
-        request.workerModel,
-        request.signal,
-        request.worktree,
-        request.fallbacks,
-        {
-          onRouted: (label) => {
-            routedLabel = label;
+    const text = await runAtDelegationDepth(
+      childDepth,
+      () =>
+        this.runWorkerPipeline(
+          sessionId,
+          request.task,
+          request.preferredModel,
+          request.reasoningLevel,
+          request.domainHint,
+          request.skills,
+          request.workerModel,
+          request.signal,
+          request.worktree,
+          request.fallbacks,
+          {
+            onRouted: (label) => {
+              routedLabel = label;
+            },
           },
-        },
-      ),
+        ),
+      { parentAgentId },
     );
     if (!request.compareGroupId) return text;
     const attempt = this.runtimes.get(sessionId).compareGroups.record(request.compareGroupId, {
@@ -4674,6 +4709,7 @@ export class KoryManager implements WorkerPipelineHost {
     sessionId: string,
     request: DelegatedWorkerRequest,
     childDepth: number,
+    parentAgentId: string,
   ): string {
     const runtime = this.runtimes.get(sessionId);
     const agentId = `child-${nanoid(10)}`;
@@ -4684,35 +4720,42 @@ export class KoryManager implements WorkerPipelineHost {
       ...(request.compareGroupId ? { compareGroupId: request.compareGroupId } : {}),
       abort: new AbortController(),
     });
-    void runAtDelegationDepth(childDepth, () =>
-      this.runWorkerPipeline(
-        sessionId,
-        request.task,
-        request.preferredModel,
-        request.reasoningLevel,
-        request.domainHint,
-        request.skills,
-        request.workerModel,
-        child.abort.signal,
-        request.worktree,
-        request.fallbacks,
-        {
-          onRouted: (label) => {
-            child.routedModel = label;
+    void runAtDelegationDepth(
+      childDepth,
+      () =>
+        this.runWorkerPipeline(
+          sessionId,
+          request.task,
+          request.preferredModel,
+          request.reasoningLevel,
+          request.domainHint,
+          request.skills,
+          request.workerModel,
+          child.abort.signal,
+          request.worktree,
+          request.fallbacks,
+          {
+            onRouted: (label) => {
+              child.routedModel = label;
+            },
           },
-        },
-      )
-        .then(
-          (text) => ({ text, failed: text.startsWith('WORKER_FAILED') }),
-          (error: unknown) => ({
-            text: `WORKER_FAILED: ${error instanceof Error ? error.message : String(error)}`,
-            failed: true,
-          }),
         )
-        .then(({ text, failed }) => {
-          const status = child.abort.signal.aborted ? 'cancelled' : failed ? 'failed' : 'completed';
-          this.settleAsyncChild(sessionId, agentId, status, text);
-        }),
+          .then(
+            (text) => ({ text, failed: text.startsWith('WORKER_FAILED') }),
+            (error: unknown) => ({
+              text: `WORKER_FAILED: ${error instanceof Error ? error.message : String(error)}`,
+              failed: true,
+            }),
+          )
+          .then(({ text, failed }) => {
+            const status = child.abort.signal.aborted
+              ? 'cancelled'
+              : failed
+                ? 'failed'
+                : 'completed';
+            this.settleAsyncChild(sessionId, agentId, status, text);
+          }),
+      { parentAgentId },
     ).catch((error: unknown) => {
       koryLog.warn({ sessionId, agentId, error }, 'Async worker settlement failed');
     });
@@ -6006,7 +6049,7 @@ export class KoryManager implements WorkerPipelineHost {
         infraFailure: { route: routeKey, error: message, routeSpecific: false },
       };
     }
-    this.events.emitAgentSpawned(sessionId, identity, 'Review delegated work');
+    this.events.emitAgentSpawned(sessionId, identity, 'Review delegated work', KORY_IDENTITY.id);
     this.appendAgentThreadEntry(thread, 'manager', criticPrompt);
     const reviewCallId = `review-${criticId}`;
     this.emitWSMessage(sessionId, 'stream.tool_call', {
@@ -6582,7 +6625,7 @@ export class KoryManager implements WorkerPipelineHost {
     };
     this.agentThreads.set(id, child);
     await this.recordAgentThreadRunMembership(child, true);
-    this.events.emitAgentSpawned(parent.sessionId, child.identity, task);
+    this.events.emitAgentSpawned(parent.sessionId, child.identity, task, criticId);
     this.appendAgentThreadEntry(child, 'manager', task);
     await this.runAgentThread(id, provider, false);
     return JSON.stringify({
@@ -6711,8 +6754,8 @@ export class KoryManager implements WorkerPipelineHost {
       // A configured manager chain is the next route when the primary manager
       // provider cannot be resolved before the turn starts.
       if (!provider) {
-        for (const step of managerControl.fallbacks) {
-          const parsed = splitProviderKey(step.model);
+        for (const step of normalizeFallbackStepsInput(managerControl.fallbacks)) {
+          const parsed = { provider: step.provider as ProviderName, model: step.model };
           const fallbackProvider = await this.providers.resolveProvider(
             parsed.model,
             parsed.provider as ProviderName,
@@ -7858,12 +7901,21 @@ export class KoryManager implements WorkerPipelineHost {
         // The turn is over with no fallback that succeeded. A usage limit is
         // temporary, so the chat pauses and retries on its own instead of
         // failing for good.
-        if (isUsageLimitMessage(turnFailure.message)) {
-          this.usageLimitResumes?.schedule(sessionId, {
-            message: turnFailure.message,
-            provider: String(routing.provider),
-            model: routing.model,
+        // A usage limit that no fallback hop already ran out on still needs its
+        // exhaustion signal, for example a chain with usage-limit hops disabled
+        // or no chain at all. The subscriber schedules the resume from it.
+        const chainState = this.runtimes.peek(sessionId)?.fallbackTurn;
+        if (isUsageLimitMessage(turnFailure.message) && !fallbackChainExhausted(chainState)) {
+          onFallbackChainExhausted(sessionId, {
+            role: 'manager',
+            hops: [...(chainState?.hops ?? [])],
+            lastReason: 'usage_limit',
+            lastError: turnFailure.message,
+            stepCount: chainState?.chain.steps.length ?? 0,
+            summary: '',
+            failedRoute: { model: routing.model, provider: String(routing.provider) },
             sourceRunId: handle.runId,
+            resetHints: usageLimitHintsFromError(turnFailure, Date.now()),
           });
         }
         throw turnFailure;
@@ -10034,6 +10086,9 @@ export class KoryManager implements WorkerPipelineHost {
     skillReviewContext?: SkillReviewContext;
     usage?: { tokensIn: number; tokensOut: number };
   }> {
+    // Captured before any await: the frame that delegated this worker names its
+    // parent. A top-level worker runs in no delegate frame, so its parent is the manager.
+    const parentAgentId = currentDelegatingAgentId() ?? KORY_IDENTITY.id;
     const workerId = `worker-${nanoid(8)}`;
     const abort = new AbortController();
     const workerWorkingDirectory =
@@ -10114,18 +10169,21 @@ export class KoryManager implements WorkerPipelineHost {
               workerFallbacks?: AgentFallbackStep[],
               options?: DelegateToWorkerOptions,
             ) =>
-              this.delegateWorkerForCaller(sessionId, {
-                task,
-                domainHint,
-                skills,
-                workerModel,
-                reasoningLevel: workerReasoningLevel,
-                worktree: workerWorktree,
-                fallbacks: workerFallbacks,
-                wait: true,
-                compareGroupId: options?.compareGroupId,
-                signal: abort.signal,
-              }),
+              // This worker is the delegator of any sub-worker it starts.
+              runAsAgent(workerId, () =>
+                this.delegateWorkerForCaller(sessionId, {
+                  task,
+                  domainHint,
+                  skills,
+                  workerModel,
+                  reasoningLevel: workerReasoningLevel,
+                  worktree: workerWorktree,
+                  fallbacks: workerFallbacks,
+                  wait: true,
+                  compareGroupId: options?.compareGroupId,
+                  signal: abort.signal,
+                }),
+              ),
           }
         : {}),
     } as ToolContext;
@@ -10240,7 +10298,7 @@ export class KoryManager implements WorkerPipelineHost {
         error: `Could not durably start worker: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
-    this.events.emitAgentSpawned(sessionId, identity, userMessage);
+    this.events.emitAgentSpawned(sessionId, identity, userMessage, parentAgentId);
     this.emitUsageUpdate(
       sessionId,
       workerId,
@@ -11078,14 +11136,9 @@ export class KoryManager implements WorkerPipelineHost {
       }
       if (options.fallbacks !== undefined) {
         fallbacks = [];
-        for (const step of normalizeFallbackStepsInput(options.fallbacks)) {
-          if (!this.resolveFallbackStep(step)) {
-            throw new Error(
-              `Fallback model ${fallbackStepKey(step)} is unavailable for the manager`,
-            );
-          }
-          fallbacks.push(step);
-        }
+        // Saved even when not connected yet: an unverifiable step is skipped at
+        // runtime, never rejected at control-setting time.
+        fallbacks.push(...toAgentFallbackSteps(options.fallbacks));
       }
       const nextControl = { model, provider, reasoningLevel, fallbacks: [...fallbacks] };
       const controls = new Map(runtime.managerControls);
@@ -11125,12 +11178,8 @@ export class KoryManager implements WorkerPipelineHost {
     }
     if (options.fallbacks !== undefined) {
       const normalized: AgentFallbackStep[] = [];
-      for (const step of normalizeFallbackStepsInput(options.fallbacks)) {
-        if (!this.resolveFallbackStep(step)) {
-          throw new Error(`Fallback model ${fallbackStepKey(step)} is unavailable for this worker`);
-        }
-        normalized.push(step);
-      }
+      // Saved even when not connected yet; the runtime skips unconnected steps.
+      normalized.push(...toAgentFallbackSteps(options.fallbacks));
       thread.fallbacks = normalized;
     }
     thread.updatedAt = Date.now();
@@ -12354,7 +12403,7 @@ export class KoryManager implements WorkerPipelineHost {
   private agentFallbackChain(thread: AgentThreadState): FallbackChain {
     if (thread.fallbacks.length > 0) {
       return {
-        steps: thread.fallbacks,
+        steps: normalizeFallbackStepsInput(thread.fallbacks),
         triggers: { ...DEFAULT_FALLBACK_TRIGGERS },
         returnToPrimary: 'next_turn',
       };
@@ -12364,6 +12413,19 @@ export class KoryManager implements WorkerPipelineHost {
 
   private agentFallbackStepCount(thread: AgentThreadState): number {
     return this.agentFallbackChain(thread).steps.length;
+  }
+
+  /** Awaited route lookup for worker threads. Provider lookups may answer
+   *  asynchronously, so the worker path must not treat a pending value as a route. */
+  private async resolveFallbackRouteAsync(
+    step: FallbackStep,
+  ): Promise<{ model: string; provider: Provider } | undefined> {
+    const provider = step.provider
+      ? await this.providers.resolveProvider(step.model, step.provider as ProviderName)
+      : await this.providers.resolveProvider(step.model);
+    if (!provider) return undefined;
+    if (step.provider && provider.name !== step.provider) return undefined;
+    return { model: step.model, provider };
   }
 
   private async resolveAgentFallback(
@@ -12381,7 +12443,7 @@ export class KoryManager implements WorkerPipelineHost {
     for (let index = start; index < steps.length; index++) {
       const step = steps[index];
       if (!step) continue;
-      const resolved = this.resolveFallbackStep(step);
+      const resolved = await this.resolveFallbackRouteAsync(step);
       if (!resolved) continue;
       const fromModel = thread.modelId;
       const fromProvider = thread.providerName;
@@ -12804,9 +12866,14 @@ export class KoryManager implements WorkerPipelineHost {
     const decision = decideFallbackHop<Provider>({
       state: prior,
       sticky: runtime.fallbackSticky,
-      failure: { message: failure.message, name: failure.name },
+      failure: {
+        message: failure.message,
+        name: failure.name,
+        resetHints: usageLimitHintsFromError(failure, Date.now()),
+      },
       current,
       now: Date.now(),
+      sourceRunId: this.runContext.getStore()?.runId ?? null,
       resolve: (step) => {
         const route = this.resolveFallbackStep(step);
         return (
@@ -13363,6 +13430,8 @@ export class KoryManager implements WorkerPipelineHost {
   }
 
   private async shutdownInternal(): Promise<void> {
+    this.unsubscribeUsageLimitExhausted?.();
+    this.unsubscribeUsageLimitExhausted = undefined;
     koryLog.info('Shutting down KoryManager');
 
     const activeAgentFollowups = [...this.agentThreads.values()]

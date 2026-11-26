@@ -3,7 +3,6 @@
   import { clipboardMarkdown } from '$lib/utils/rich-paste';
   import Send from 'lucide-svelte/icons/send';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
-  import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import Sparkles from 'lucide-svelte/icons/sparkles';
   import { agentModeMetaFor } from '$lib/utils/agent-mode-meta';
   import Square from 'lucide-svelte/icons/square';
@@ -19,7 +18,6 @@
   import Mic from 'lucide-svelte/icons/mic';
   import X from 'lucide-svelte/icons/x';
   import Check from 'lucide-svelte/icons/check';
-  import Search from 'lucide-svelte/icons/search';
   import Plus from 'lucide-svelte/icons/plus';
   import Target from 'lucide-svelte/icons/target';
   import Settings from 'lucide-svelte/icons/settings';
@@ -47,6 +45,9 @@
   import ProviderIcon from '$lib/components/icons/ProviderIcon.svelte';
   import FreebuffBalance from './FreebuffBalance.svelte';
   import ImageInputFallbackDialog from './ImageInputFallbackDialog.svelte';
+  import ModelPickerMenu from './ModelPickerMenu.svelte';
+  import FallbackChainButton from './fallback-chain/FallbackChainButton.svelte';
+  import { buildModelPickerOptions, providerDisplayLabel } from '$lib/utils/model-picker-options';
   import SettingsSwitch from './SettingsSwitch.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
@@ -373,8 +374,8 @@
     forcedModel = '',
   }: Props = $props();
   let showModelPicker = $state(false);
-  let modelSearchQuery = $state('');
-  let expandedProviders = $state<Set<string>>(new Set());
+  /** Provider the model picker opens expanded on (the selected model's). */
+  let modelPickerExpandedProvider = $state<string | undefined>(undefined);
   const MODEL_STORAGE_KEY = 'koryphaios-selected-model';
   let _storedModel =
     typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null;
@@ -900,35 +901,7 @@
     | { type: 'file'; key: string; label: string; value: string; description: string };
 
   function providerLabel(provider: string): string {
-    if (provider === 'openai') return 'OpenAI';
-    if (provider === 'codex') return 'Codex CLI';
-    if (provider === 'codex-auth') return 'OpenAI Codex';
-    if (provider === 'anthropic') return 'Anthropic';
-    if (provider === 'claude') return 'Claude Code';
-    if (provider === 'antigravity') return 'Antigravity';
-    if (provider === 'google') return 'Google';
-    if (provider === 'aistudio') return 'Google AI Studio';
-    if (provider === 'xai') return 'xAI';
-    if (provider === 'openrouter') return 'OpenRouter';
-    if (provider === 'unorouter') return 'UnoRouter';
-    if (provider === 'hundredmillionseek') return '100MillionSeek';
-    if (provider === 'numes') return 'Numes';
-    if (provider === 'coarena') return 'Coarena';
-    if (provider === 'crowllm') return 'CrowLLM';
-    if (provider === 'radeon') return 'AMD Radeon Cloud';
-    if (provider === 'runcrate') return 'Runcrate';
-    if (provider === 'tokenharbor') return 'Token Harbor';
-    if (provider === 'logfare') return 'Logfare';
-    if (provider === 'apinex') return 'APInex';
-    if (provider === 'gwarden') return 'Gwarden AI';
-    if (provider === 'respan') return 'Respan';
-    if (provider === 'vertexai') return 'Vertex AI';
-    if (provider === 'copilot') return 'Copilot';
-    if (provider === 'kimicode') return 'Kimi Code';
-    if (provider === 'grok') return 'Grok Build';
-    if (provider === 'opencode') return 'OpenCode';
-    if (provider === 'beam') return 'Reflection AI';
-    return provider.charAt(0).toUpperCase() + provider.slice(1);
+    return providerDisplayLabel(provider);
   }
 
   // Reasoning state - now tracks provider AND model
@@ -1522,82 +1495,7 @@
     return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
   }
 
-  let availableModels = $derived.by(() => {
-    const models: Array<{
-      label: string;
-      value: string;
-      provider: string;
-      name: string;
-      contextWindow?: number;
-      supportsAttachments?: boolean;
-      vision?: boolean;
-      accountId?: string;
-      apiModelId?: string;
-      freebuckCost?: number;
-      reasoningLevels?: string[];
-      maxOutputTokens?: number;
-      fusion?: FusionCatalog;
-    }> = [];
-    for (const p of wsStore.providers) {
-      if (p.enabled && (p.adapterAvailable ?? p.authenticated)) {
-        const enabledIds = new Set(p.models);
-        const catalog = (p as any).allAvailableModels as
-          | Array<{
-              id: string;
-              name: string;
-              contextWindow?: number;
-              contextVerified?: boolean;
-              supportsAttachments?: boolean;
-              vision?: boolean;
-              accountId?: string;
-              apiModelId?: string;
-              freebuckCost?: number;
-              reasoningLevels?: string[];
-              maxOutputTokens?: number;
-              fusion?: FusionCatalog;
-            }>
-          | undefined;
-        if (catalog && catalog.length > 0) {
-          for (const m of catalog) {
-            // 'cli-default' is the CLI's managed-selection policy, not a model.
-            // The backend keeps it valid for existing sessions; the picker hides it.
-            if (p.name === 'freebuff' && m.id === 'freebuff/cli-default') continue;
-            if (enabledIds.size === 0 || enabledIds.has(m.id)) {
-              models.push({
-                label: `(${providerLabel(p.name)}) ${m.name}`,
-                value: `${p.name}:${m.id}`,
-                provider: p.name,
-                name: m.name,
-                supportsAttachments: m.supportsAttachments,
-                vision: m.vision,
-                accountId: m.accountId,
-                apiModelId: m.apiModelId,
-                freebuckCost: m.freebuckCost,
-                reasoningLevels: m.reasoningLevels,
-                maxOutputTokens: m.maxOutputTokens,
-                fusion: m.fusion,
-                // Verified window size kept internally for the switch-overflow
-                // guard — deliberately NOT shown in the picker.
-                contextWindow: m.contextVerified ? m.contextWindow : undefined,
-              });
-            }
-          }
-        } else {
-          for (const m of p.models) {
-            // Same "(Provider) model" labeling as the rich-catalog branch —
-            // bare-id providers shouldn't render as anonymous raw strings.
-            models.push({
-              label: `(${providerLabel(p.name)}) ${m}`,
-              value: `${p.name}:${m}`,
-              provider: p.name,
-              name: m,
-            });
-          }
-        }
-      }
-    }
-    return models;
-  });
+  let availableModels = $derived(buildModelPickerOptions(wsStore.providers, providerLabel));
 
   // The catalog is the authority, but provider status arrives incrementally
   // (refreshModels flights return models:[] / detected / unknown). Only clear
@@ -1624,39 +1522,15 @@
     if (typeof localStorage !== 'undefined') localStorage.removeItem(MODEL_STORAGE_KEY);
   });
 
-  let filteredQuickModels = $derived.by(() => {
-    const candidates = modelPickerVisionOnly
+  /** The picker's catalog: everything, or only image-capable models when the
+   *  picker was opened to resolve an image attachment. */
+  let pickerOptions = $derived(
+    modelPickerVisionOnly
       ? availableModels.filter(
           (model) => modelHasVerifiedImageInput(model) || hasImageAllowConsent(model.value),
         )
-      : availableModels;
-    const query = modelSearchQuery.trim().toLowerCase();
-    if (!query) return candidates;
-    return candidates.filter((model) => {
-      const haystack =
-        `${model.name} ${providerLabel(model.provider)} ${model.provider} ${model.value}`.toLowerCase();
-      return haystack.includes(query);
-    });
-  });
-
-  let isSearchingModels = $derived(modelSearchQuery.trim().length > 0);
-
-  let groupedModels = $derived.by(() => {
-    const map = new Map<string, (typeof availableModels)[number][]>();
-    const order: string[] = [];
-    for (const model of filteredQuickModels) {
-      if (!map.has(model.provider)) {
-        order.push(model.provider);
-        map.set(model.provider, []);
-      }
-      map.get(model.provider)!.push(model);
-    }
-    return order.map((provider) => ({
-      provider,
-      label: providerLabel(provider),
-      models: map.get(provider)!,
-    }));
-  });
+      : availableModels,
+  );
 
   function freebuffSnapshotForModel(
     modelId: string | undefined,
@@ -3417,28 +3291,10 @@
   function openModelPicker(visionOnly = false) {
     modelPickerVisionOnly = visionOnly;
     showModelPicker = true;
-    modelSearchQuery = '';
     void refreshFreebuffAccount();
-    if (selectedModel) {
-      const provider =
-        parseProviderModelSelection(selectedModel, providerNames).provider ?? currentProvider;
-      expandedProviders = new Set(provider ? [provider] : []);
-    } else if (groupedModels.length === 1) {
-      expandedProviders = new Set([groupedModels[0].provider]);
-    } else {
-      expandedProviders = new Set();
-    }
-  }
-
-  function toggleProvider(provider: string) {
-    if (isSearchingModels) return;
-    const next = new Set(expandedProviders);
-    if (next.has(provider)) {
-      next.delete(provider);
-    } else {
-      next.add(provider);
-    }
-    expandedProviders = next;
+    modelPickerExpandedProvider = selectedModel
+      ? (parseProviderModelSelection(selectedModel, providerNames).provider ?? currentProvider)
+      : undefined;
   }
 
   function overflowAskAgentPrune() {
@@ -4266,30 +4122,25 @@
             class="absolute bottom-full left-0 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl z-50"
             style="background: var(--color-surface-2); border-color: var(--color-border);"
           >
-            {#if modelPickerVisionOnly}
-              <div
-                class="border-b border-[var(--color-border)] bg-[var(--color-accent)]/8 px-3 py-2 text-xs text-[var(--color-text-secondary)]"
-              >
-                Showing models with verified image input
-              </div>
-            {/if}
-            <div class="relative border-b p-2.5" style="border-color: var(--color-border);">
-              <Search
-                class="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2"
-                size={15}
-                style="color: var(--color-text-muted);"
-              />
-              <input
-                type="search"
-                bind:value={modelSearchQuery}
-                aria-label="Search quick models"
-                placeholder="Search models…"
-                class="w-full rounded-lg border bg-[var(--color-surface-1)] py-2 pr-3 text-sm text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent)]"
-                style="border-color: var(--color-border); padding-left: 2.25rem;"
-              />
-            </div>
-            <div class="max-h-72 overflow-y-auto">
-              {#if availableModels.length === 0}
+            <ModelPickerMenu
+              options={pickerOptions}
+              selectedValue={selectedModel}
+              onSelect={(value) => void selectModel(value)}
+              {providerLabel}
+              initialExpandedProvider={modelPickerExpandedProvider}
+              catalogSize={availableModels.length}
+              searchLabel="Search quick models"
+            >
+              {#snippet header()}
+                {#if modelPickerVisionOnly}
+                  <div
+                    class="border-b border-[var(--color-border)] bg-[var(--color-accent)]/8 px-3 py-2 text-xs text-[var(--color-text-secondary)]"
+                  >
+                    Showing models with verified image input
+                  </div>
+                {/if}
+              {/snippet}
+              {#snippet empty()}
                 <div
                   class="px-4 py-4 text-xs leading-relaxed"
                   style="color: var(--color-text-muted);"
@@ -4313,119 +4164,64 @@
                     </button>
                   {/if}
                 </div>
-              {:else if filteredQuickModels.length === 0}
-                <div class="px-4 py-5 text-center text-xs" style="color: var(--color-text-muted);">
-                  {#if modelPickerVisionOnly && !modelSearchQuery.trim()}
-                    No enabled models report verified image input.
-                  {:else}
-                    No models match “{modelSearchQuery}”.
+              {/snippet}
+              {#snippet noMatch(query)}
+                {#if modelPickerVisionOnly && !query.trim()}
+                  No enabled models report verified image input.
+                {:else}
+                  No models match “{query}”.
+                {/if}
+              {/snippet}
+              {#snippet groupDetail(provider)}
+                {#if provider === 'freebuff' && freebuffAccountRows[0]?.snapshot}
+                  <div class="px-3 pb-1.5 pl-10">
+                    <FreebuffBalance account={freebuffAccountRows[0].snapshot} variant="compact" />
+                  </div>
+                {/if}
+              {/snippet}
+              {#snippet rowDetail(model)}
+                {#if model.fusion}
+                  <span
+                    class="block truncate text-[11px] font-normal"
+                    style="color: var(--color-text-muted);"
+                  >
+                    Two models: lead + sidekick{#if fusionSelection}
+                      {' '}· {model.fusion.leads.find((l) => l.id === fusionSelection?.lead)
+                        ?.name ?? fusionSelection.lead} + {model.fusion.sidekicks.find(
+                        (sk) => sk.id === fusionSelection?.sidekick,
+                      )?.name ?? fusionSelection.sidekick}{/if}
+                  </span>
+                {/if}
+              {/snippet}
+              {#snippet rowTrailing(model)}
+                {#if model.provider === 'freebuff'}
+                  {@const providerRate = formatFreebuffProviderRate(
+                    freebuffProviderRateForSelection(model.value, model.freebuckCost),
+                  )}
+                  {#if providerRate !== undefined}
+                    <span
+                      class="shrink-0 text-right text-[11px] font-medium text-[var(--color-accent)]"
+                      title="Provider-reported model rate"
+                    >
+                      {providerRate}
+                    </span>
                   {/if}
-                </div>
-              {:else}
-                <div class="py-1">
-                  {#each groupedModels as group (group.provider)}
-                    <div>
-                      <button
-                        type="button"
-                        class="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[var(--color-surface-3)] {selectedModel?.startsWith(
-                          `${group.provider}:`,
-                        )
-                          ? 'bg-[var(--color-surface-3)]/50'
-                          : ''}"
-                        style="color: var(--color-text-primary);"
-                        onclick={() => toggleProvider(group.provider)}
-                        aria-expanded={isSearchingModels || expandedProviders.has(group.provider)}
-                      >
-                        <div class="flex min-w-0 flex-1 items-center gap-2">
-                          <ProviderIcon provider={group.provider} size={16} class="shrink-0" />
-                          <span class="min-w-0 truncate text-sm font-medium">{group.label}</span>
-                          <span class="text-xs text-[var(--color-text-muted)]"
-                            >({group.models.length})</span
-                          >
-                        </div>
-                        <div class="ml-auto flex shrink-0 items-center gap-1.5">
-                          <span
-                            class="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--color-text-muted)]"
-                          >
-                            {#if isSearchingModels || expandedProviders.has(group.provider)}
-                              <ChevronDown size={14} />
-                            {:else}
-                              <ChevronRight size={14} />
-                            {/if}
-                          </span>
-                        </div>
-                      </button>
-                      {#if group.provider === 'freebuff' && freebuffAccountRows[0]?.snapshot}
-                        <div class="px-3 pb-1.5 pl-10">
-                          <FreebuffBalance
-                            account={freebuffAccountRows[0].snapshot}
-                            variant="compact"
-                          />
-                        </div>
-                      {/if}
-                      {#if isSearchingModels || expandedProviders.has(group.provider)}
-                        <div class="pb-1">
-                          {#each group.models as model (model.value)}
-                            {@const providerRate =
-                              model.provider === 'freebuff'
-                                ? formatFreebuffProviderRate(
-                                    freebuffProviderRateForSelection(
-                                      model.value,
-                                      model.freebuckCost,
-                                    ),
-                                  )
-                                : undefined}
-                            <button
-                              type="button"
-                              class="w-full text-left pl-10 pr-3 py-2 text-sm leading-tight transition-colors hover:bg-[var(--color-surface-3)] flex items-center gap-2 {selectedModel ===
-                              model.value
-                                ? 'text-[var(--color-accent)]'
-                                : ''}"
-                              style="color: {selectedModel === model.value
-                                ? 'var(--color-accent)'
-                                : 'var(--color-text-secondary)'};"
-                              onclick={() => selectModel(model.value)}
-                            >
-                              <span class="min-w-0 flex-1 truncate">
-                                {model.name}
-                                {#if model.fusion}
-                                  <span
-                                    class="block truncate text-[11px] font-normal"
-                                    style="color: var(--color-text-muted);"
-                                  >
-                                    Two models: lead + sidekick{#if fusionSelection}
-                                      {' '}· {model.fusion.leads.find((l) => l.id === fusionSelection?.lead)
-                                        ?.name ?? fusionSelection.lead} + {model.fusion.sidekicks.find(
-                                        (sk) => sk.id === fusionSelection?.sidekick,
-                                      )?.name ?? fusionSelection.sidekick}{/if}
-                                  </span>
-                                {/if}
-                              </span>
-                              {#if model.provider === 'freebuff'}
-                                {#if providerRate !== undefined}
-                                  <span
-                                    class="shrink-0 text-right text-[11px] font-medium text-[var(--color-accent)]"
-                                    title="Provider-reported model rate"
-                                  >
-                                    {providerRate}
-                                  </span>
-                                {/if}
-                              {/if}
-                              {#if selectedModel === model.value}
-                                <Check size={14} class="shrink-0" />
-                              {/if}
-                            </button>
-                          {/each}
-                        </div>
-                      {/if}
-                    </div>
-                  {/each}
-                </div>
-              {/if}
-            </div>
+                {/if}
+              {/snippet}
+            </ModelPickerMenu>
           </div>
         {/if}
       </div>
+
+      <!-- Fallback chain: what runs after this model runs out or errors -->
+      <FallbackChainButton
+        sessionId={sessionStore.activeSessionId}
+        primaryValue={selectedModel}
+        primaryLabel={selectedModel ? selectedModelShortLabel : ''}
+        primaryProvider={selectedModel ? currentProvider : ''}
+        options={availableModels}
+        {providerLabel}
+      />
 
       <!-- Devin Fusion: one model, two editable slots -->
       {#if fusionCatalog && fusionSelection}

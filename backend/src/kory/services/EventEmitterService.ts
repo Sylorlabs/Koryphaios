@@ -136,8 +136,20 @@ export class EventEmitterService {
     this.emit(sessionId, 'agent.status', { agentId, status, detail });
   }
 
-  emitAgentSpawned(sessionId: string, agent: AgentIdentity, task: string): void {
-    this.emit(sessionId, 'agent.spawned', { agent, task });
+  /** `parentAgentId` is the agent that started this one: the manager for a
+   *  top-level worker, the delegating worker for a sub-worker, the critic for a
+   *  review specialist. The frontend draws the agent tree from it. */
+  emitAgentSpawned(
+    sessionId: string,
+    agent: AgentIdentity,
+    task: string,
+    parentAgentId?: string,
+  ): void {
+    this.emit(sessionId, 'agent.spawned', {
+      agent,
+      task,
+      ...(parentAgentId ? { parentAgentId } : {}),
+    });
   }
 
   // ─── Stream Events ───────────────────────────────────────────────────────────

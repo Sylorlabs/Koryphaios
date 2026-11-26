@@ -1,4 +1,4 @@
-import { normalizeFallbackStepsInput } from '../kory/fallback-chain-input';
+import { toAgentFallbackSteps } from '../kory/fallback-chain-input';
 import type { Tool, ToolContext, ToolCallInput, ToolCallOutput } from './registry';
 import { serverLog } from '../logger';
 import { normalizeSkillAssignment } from '../kory/skill-assignment';
@@ -349,7 +349,7 @@ export class DelegateToWorkerTool implements Tool {
     // Current `{provider, model, reasoningLevel, label}` steps and the legacy
     // `{ model: 'provider:model' }` form both normalize to the chain step type.
     const fallbacks = Array.isArray(call.input.fallbacks)
-      ? normalizeFallbackStepsInput(call.input.fallbacks)
+      ? toAgentFallbackSteps(call.input.fallbacks)
       : undefined;
     if (!task || typeof task !== 'string' || !task.trim()) {
       return {

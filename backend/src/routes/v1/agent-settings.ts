@@ -85,7 +85,6 @@ import {
   type FallbackChainSettings,
 } from '@koryphaios/shared';
 import { checkFallbackSteps } from '../../kory/fallback-chain-check';
-import { normalizeFallbackStepsInput } from '../../kory/fallback-chain-input';
 import { describeFallbackChain, runtimeFallbackLookup } from '../../kory/fallback-chain-lookup';
 import { hasIndependentGoalEvidence } from '../../stores/goal-store';
 import {
@@ -1231,7 +1230,7 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
         const data = await kory.updateAgentControls(body.sessionId, agentId, {
           model: body.model,
           reasoningLevel: body.reasoningLevel,
-          fallbacks: body.fallbacks ? normalizeFallbackStepsInput(body.fallbacks) : undefined,
+          fallbacks: body.fallbacks,
         });
         return { ok: true, data };
       } catch (err: unknown) {

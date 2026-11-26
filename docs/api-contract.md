@@ -252,6 +252,7 @@ emitting code, not the contract.
 | `session.pull_request_status`      | `{ sessionId, status }`                                                     |
 | `terminal.output`                  | `{ terminalId, seq, data }` (base64, live only)                             |
 | `terminal.exit`                    | `{ terminalId, exitCode, signal }`                                          |
+| `session.pending_resume`           | `{ pendingResume: {id, reason, provider, model, resumeAt, attempt, maxAttempts, state, message} \| null, clearedReason? }` |
 
 Remote-protocol envelopes (`RemoteOperationEnvelope`, `RemoteReplayRequest`) are separate from
 these events and are defined in the same file.

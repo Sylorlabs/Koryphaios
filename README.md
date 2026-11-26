@@ -47,7 +47,8 @@ curl.exe -fsSL https://koryphaios.com/install.ps1 | powershell.exe -NoProfile -E
 Downloads and opens the setup executable; the installer adds the Start-menu entry.
 
 The macOS build is ad-hoc signed, not notarized, so macOS treats a DMG downloaded in a
-browser as quarantined and may refuse the first launch. Two ways past that prompt:
+browser as quarantined and refuses the first launch; on macOS 15 and later control-click →
+Open no longer bypasses that. Two ways past that prompt:
 
 - Use the terminal installer above (it does the quarantine step for you), or
 - Download the DMG and open the **"If macOS says the app can't be opened"** guide inside it.

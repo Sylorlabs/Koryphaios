@@ -1,3 +1,4 @@
+import { cancelMonitorsForSession } from '../kory/services/monitor-service';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Session } from '@koryphaios/shared';
@@ -79,6 +80,8 @@ export interface SessionErasureDependencies {
   eraseCredit(scope: SessionErasureScope): void;
   eraseCheckpoints(root: string, sessionId: string): Promise<void>;
   revokeBridgeGrants(sessionId: string): void;
+  /** Cancel schedules this chat created (monitors.json, outside SQLite). */
+  cancelSchedules(sessionId: string): Promise<number>;
   wsManager: Pick<WSManager, 'forgetSession' | 'broadcastEphemeral'>;
   receiptRoot: string;
 }
@@ -200,6 +203,7 @@ function productionDependencies(): SessionErasureDependencies {
       await new CheckpointStore(root).eraseSession(sessionId);
     },
     revokeBridgeGrants: (sessionId) => revokeKoryBridgeGrantsForSession(sessionId),
+    cancelSchedules: (sessionId) => cancelMonitorsForSession(sessionId),
     wsManager,
     receiptRoot: PROJECT_ROOT,
   };
@@ -353,6 +357,12 @@ async function eraseSessionsCoordinatedWithLease(
     // From this point onward, stale producers and WS publications must be
     // rejected even if checkpoint/file finalization needs restart recovery.
     installLiveTombstones();
+    // Schedules outlive the database row, so cancel them with the chat. A
+    // schedule that fires after erasure is refused anyway (no active chat), but
+    // cancelling keeps the list honest.
+    for (const sessionId of ids) {
+      await deps.cancelSchedules(sessionId);
+    }
     deps.eraseCredit(databaseScope);
     for (const root of fileLease.projectRoots) {
       for (const sessionId of fileLease.sessionIds) {
