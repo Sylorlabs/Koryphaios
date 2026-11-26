@@ -4,10 +4,18 @@
   "version": "5.0.0",
   "skillKind": "workflow",
   "selectionMode": "conditional",
-  "domains": ["developer-experience", "engineering", "ux"],
-  "targetMedia": ["any"],
+  "domains": [
+    "developer-experience",
+    "engineering",
+    "ux"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "contextBudget": 3600,
-  "broader": ["human-experience"],
+  "broader": [
+    "human-experience"
+  ],
   "facets": [],
   "requires": [],
   "conflicts": [],
@@ -66,7 +74,11 @@
           "content-error-design",
           "instructional-communication"
         ],
-        "tags": ["api", "integration", "cross-surface"]
+        "tags": [
+          "api",
+          "integration",
+          "cross-surface"
+        ]
       },
       {
         "id": "developer-experience-ambiguous-cli-workflow",
@@ -74,8 +86,16 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["terminal-interface", "content-error-design", "usability-evaluation"],
-        "tags": ["cli", "journey", "automation"]
+        "adjacentSkills": [
+          "terminal-interface",
+          "content-error-design",
+          "usability-evaluation"
+        ],
+        "tags": [
+          "cli",
+          "journey",
+          "automation"
+        ]
       },
       {
         "id": "developer-experience-ambiguous-language-tooling",
@@ -88,7 +108,11 @@
           "content-error-design",
           "repository-environment-discovery"
         ],
-        "tags": ["compiler", "language-server", "workflow"]
+        "tags": [
+          "compiler",
+          "language-server",
+          "workflow"
+        ]
       }
     ],
     "adversarial": [
@@ -98,8 +122,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["debugging", "performance-engineering"],
-        "tags": ["quoted-decoy"]
+        "adjacentSkills": [
+          "debugging",
+          "performance-engineering"
+        ],
+        "tags": [
+          "quoted-decoy"
+        ]
       },
       {
         "id": "developer-experience-adversarial-negated",
@@ -107,8 +136,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["migration-planning", "database-design"],
-        "tags": ["negation"]
+        "adjacentSkills": [
+          "migration-planning",
+          "database-design"
+        ],
+        "tags": [
+          "negation"
+        ]
       },
       {
         "id": "developer-experience-adversarial-pasted",
@@ -116,8 +150,14 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["capacity-planning", "data-analysis"],
-        "tags": ["pasted-decoy", "marketing-copy"]
+        "adjacentSkills": [
+          "capacity-planning",
+          "data-analysis"
+        ],
+        "tags": [
+          "pasted-decoy",
+          "marketing-copy"
+        ]
       }
     ]
   },
@@ -126,7 +166,7 @@
       "url": "https://getdx.com/research/devex-what-actually-drives-productivity/",
       "sourceType": "community-pattern",
       "versionScope": "Author-hosted summary of DevEx: What Actually Drives Productivity, inspected 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 180,
       "notes": "Research-backed developer-experience dimensions: feedback loops, cognitive load, flow state, and combined developer-feedback/system-data measurement. Used as a diagnostic framework, not a universal score."
     },
@@ -134,7 +174,7 @@
       "url": "https://www.microsoft.com/en-us/research/publication/the-space-of-developer-productivity-theres-more-to-it-than-you-think/",
       "sourceType": "official-docs",
       "versionScope": "Microsoft Research publication record for ACM Queue SPACE framework, inspected 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 365,
       "notes": "Primary-author research record supporting multidimensional developer-productivity measurement and the rejection of single activity metrics."
     },
@@ -142,7 +182,7 @@
       "url": "https://docs.cloud.google.com/apis/design",
       "sourceType": "official-docs",
       "versionScope": "Google Cloud API Design Guide last updated 2026-08-26 UTC",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 90,
       "notes": "Official living API design guide covering coherent resource/method conventions, errors, documentation, versioning, and backward compatibility; used as an API-specific evidence source rather than a universal interface model."
     },
@@ -150,7 +190,7 @@
       "url": "https://docs.github.com/en/rest/about-the-rest-api/breaking-changes?apiVersion=2026-03-10",
       "sourceType": "official-docs",
       "versionScope": "GitHub REST API version 2026-03-10 breaking-change and upgrade guidance",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 90,
       "notes": "Current concrete model for classifying breaking versus additive changes, communicating migration, preserving an explicit support window, and testing upgrades."
     },
@@ -158,7 +198,7 @@
       "url": "https://docs.stripe.com/error-handling?lang=node",
       "sourceType": "official-docs",
       "versionScope": "Stripe Node.js error-handling guidance as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 90,
       "notes": "Concrete developer-facing error patterns including error categories, parameter/doc context, request identifiers, idempotent recovery, and explicit indeterminate outcomes for connection/API failures."
     },
@@ -166,7 +206,7 @@
       "url": "https://clig.dev/",
       "sourceType": "community-pattern",
       "versionScope": "Command Line Interface Guidelines site as inspected 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 180,
       "notes": "Community patterns for human-first CLI discoverability, composability, state feedback, errors, machine-readable output, and recovery. Applied only to terminal surfaces."
     },
@@ -174,7 +214,7 @@
       "url": "https://diataxis.fr/start-here/",
       "sourceType": "community-pattern",
       "versionScope": "Diátaxis start-here guidance as inspected 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 180,
       "notes": "Community documentation pattern separating tutorials, how-to guides, reference, and explanation according to developer need; not imposed as a rigid site structure."
     }

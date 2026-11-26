@@ -156,8 +156,12 @@ export const AGENT = {
   /** Max time a single LLM stream can run before being aborted (prevents stuck requests) */
   LLM_STREAM_TIMEOUT_MS: 600_000, // 10 minutes
 
-  /** Max total wall-clock time for processTask before hard abort (prevents indefinite hangs) */
-  PROCESS_TASK_TIMEOUT_MS: 1_800_000, // 30 minutes
+  /** Max total wall-clock time for processTask before hard abort (prevents indefinite hangs).
+   *  45 min: skill-guided full-task runs legitimately need more than 30 min; at 30 min the
+   *  turn was aborted after the work was done but before the final message, which blind
+   *  reviewers then scored as a failed completion claim. Matches the V5 campaign's
+   *  per-run wall-clock budget. */
+  PROCESS_TASK_TIMEOUT_MS: 2_700_000, // 45 minutes
 
   /** Max time to wait for a single user input response before auto-resolving (prevents indefinite hangs) */
   USER_INPUT_TIMEOUT_MS: 300_000, // 5 minutes
