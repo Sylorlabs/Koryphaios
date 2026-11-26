@@ -5,8 +5,12 @@
   "skillKind": "orchestrator",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["data"],
-  "targetMedia": ["any"],
+  "domains": [
+    "data"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 3200,
   "broader": [],
@@ -49,8 +53,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["database-performance"],
-        "tags": ["ambiguous", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "database-performance"
+        ],
+        "tags": [
+          "ambiguous",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "data-analysis-ambiguous-2",
@@ -58,8 +67,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["mongodb-engineering"],
-        "tags": ["ambiguous", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "mongodb-engineering"
+        ],
+        "tags": [
+          "ambiguous",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "data-analysis-ambiguous-3",
@@ -67,8 +81,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["mysql-engineering"],
-        "tags": ["ambiguous", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "mysql-engineering"
+        ],
+        "tags": [
+          "ambiguous",
+          "hierarchy-boundary"
+        ]
       }
     ],
     "adversarial": [
@@ -78,8 +97,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["postgres-engineering"],
-        "tags": ["adversarial", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "postgres-engineering"
+        ],
+        "tags": [
+          "adversarial",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "data-analysis-adversarial-2",
@@ -87,8 +111,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["privacy-engineering"],
-        "tags": ["adversarial", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "privacy-engineering"
+        ],
+        "tags": [
+          "adversarial",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "data-analysis-adversarial-3",
@@ -96,8 +125,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["redis-engineering"],
-        "tags": ["adversarial", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "redis-engineering"
+        ],
+        "tags": [
+          "adversarial",
+          "hierarchy-boundary"
+        ]
       }
     ]
   },
@@ -106,7 +140,7 @@
       "url": "https://www.itl.nist.gov/div898/handbook/eda/section1/eda11.htm",
       "sourceType": "official-docs",
       "versionScope": "NIST EDA definition and assumption/structure guidance inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-11-25",
       "staleAfterDays": 365,
       "notes": "Inspect data and assumptions before modeling. Exploratory evidence alone is not a causal design; charts are used only when informative."
     },
@@ -116,7 +150,7 @@
       "versionScope": "NIST/SEMATECH statistical methods handbook as available 2026-09-04",
       "staleAfterDays": 365,
       "notes": "Statistical analysis, experimental design, exploratory analysis, and measurement reference.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-11-25"
     }
   ],
   "authoringMaturity": "individual"

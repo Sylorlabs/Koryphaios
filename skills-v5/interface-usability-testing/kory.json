@@ -5,12 +5,24 @@
   "skillKind": "workflow",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["test", "ui", "ux"],
-  "targetMedia": ["any"],
+  "domains": [
+    "test",
+    "ui",
+    "ux"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 4500,
-  "broader": ["testing-engineering", "usability-evaluation"],
-  "facets": ["frontend-engineering", "accessibility-practice"],
+  "broader": [
+    "testing-engineering",
+    "usability-evaluation"
+  ],
+  "facets": [
+    "frontend-engineering",
+    "accessibility-practice"
+  ],
   "requires": [],
   "conflicts": [],
   "activation": [
@@ -56,8 +68,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["testing-engineering"],
-        "tags": ["ambiguous", "neighbor-boundary"]
+        "adjacentSkills": [
+          "testing-engineering"
+        ],
+        "tags": [
+          "ambiguous",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "interface-usability-testing-ambiguous-2",
@@ -65,8 +82,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["usability-evaluation"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "usability-evaluation"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       },
       {
         "id": "interface-usability-testing-ambiguous-3",
@@ -74,8 +96,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["visual-verification"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "visual-verification"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       }
     ],
     "adversarial": [
@@ -85,8 +112,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["testing-engineering"],
-        "tags": ["adversarial", "neighbor-boundary"]
+        "adjacentSkills": [
+          "testing-engineering"
+        ],
+        "tags": [
+          "adversarial",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "interface-usability-testing-adversarial-2",
@@ -94,8 +126,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["usability-evaluation"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "usability-evaluation"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       },
       {
         "id": "interface-usability-testing-adversarial-3",
@@ -103,8 +140,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["visual-verification"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "visual-verification"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       }
     ]
   },
@@ -115,7 +157,7 @@
       "versionScope": "GOV.UK Service Manual moderated usability testing guidance available 2026-09-05",
       "staleAfterDays": 180,
       "notes": "Representative participants, realistic neutral tasks, observation discipline, recovery, recording, and assistive-technology participant setup.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://www.gov.uk/service-manual/measuring-success/usability-benchmarking-a-website-or-whole-service",
@@ -123,7 +165,7 @@
       "versionScope": "GOV.UK Service Manual usability benchmarking guidance available 2026-09-05",
       "staleAfterDays": 180,
       "notes": "Stable believable tasks, clear task-success criteria, repeated measurement, and benchmark comparability.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://www.w3.org/WAI/test-evaluate/tools/selecting/",
@@ -131,7 +173,7 @@
       "versionScope": "W3C WAI Selecting Web Accessibility Evaluation Tools guidance available 2026-09-05",
       "staleAfterDays": 180,
       "notes": "Automated accessibility tools identify some potential issues but cannot determine accessibility; knowledgeable human judgment remains necessary.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://www.nngroup.com/articles/usability-testing-101/",
@@ -139,7 +181,7 @@
       "versionScope": "Nielsen Norman Group Usability Testing 101, last reviewed 2026-07-15",
       "staleAfterDays": 180,
       "notes": "Practitioner pattern for realistic participants/tasks, observation, neutral facilitation, think-aloud, and follow-up questioning.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     }
   ],
   "authoringMaturity": "individual"

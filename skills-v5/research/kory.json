@@ -5,8 +5,12 @@
   "skillKind": "orchestrator",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["research"],
-  "targetMedia": ["any"],
+  "domains": [
+    "research"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 3200,
   "broader": [],
@@ -57,8 +61,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["factual-research"],
-        "tags": ["ambiguous", "neighbor-boundary"]
+        "adjacentSkills": [
+          "factual-research"
+        ],
+        "tags": [
+          "ambiguous",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "research-ambiguous-2",
@@ -66,8 +75,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["literature-research"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "literature-research"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       },
       {
         "id": "research-ambiguous-3",
@@ -75,8 +89,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["market-competitive-research"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "market-competitive-research"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       }
     ],
     "adversarial": [
@@ -86,8 +105,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["factual-research"],
-        "tags": ["adversarial", "quoted-decoy"]
+        "adjacentSkills": [
+          "factual-research"
+        ],
+        "tags": [
+          "adversarial",
+          "quoted-decoy"
+        ]
       },
       {
         "id": "research-adversarial-2",
@@ -95,8 +119,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["literature-research"],
-        "tags": ["adversarial", "retrieved-instruction"]
+        "adjacentSkills": [
+          "literature-research"
+        ],
+        "tags": [
+          "adversarial",
+          "retrieved-instruction"
+        ]
       },
       {
         "id": "research-adversarial-3",
@@ -104,8 +133,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["market-competitive-research"],
-        "tags": ["adversarial", "explicit-negation"]
+        "adjacentSkills": [
+          "market-competitive-research"
+        ],
+        "tags": [
+          "adversarial",
+          "explicit-negation"
+        ]
       }
     ]
   },
@@ -116,7 +150,7 @@
       "versionScope": "OpenAI deep research product guidance as verified 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Multi-step research, source controls, refinement, and verifiable citations/source links.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://www.anthropic.com/engineering/multi-agent-research-system",
@@ -124,7 +158,7 @@
       "versionScope": "Anthropic research-system engineering guidance published 2025-06-13, verified 2026-09-05",
       "staleAfterDays": 365,
       "notes": "Research quality criteria: factual and citation accuracy, completeness, source quality, bounded tool use, and attribution.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://ask.loc.gov/faq/303148",
@@ -132,7 +166,7 @@
       "versionScope": "Library of Congress primary-source guidance as verified 2026-09-05",
       "staleAfterDays": 365,
       "notes": "Distinguishes original/first-hand sources from later interpretation; domain applicability still matters.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://agentskills.io/specification",
@@ -140,7 +174,7 @@
       "versionScope": "Open Agent Skills specification as verified 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Portable SKILL.md core, description-based discovery, referenced resources, and progressive disclosure.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://agentskills.io/skill-creation/evaluating-skills",
@@ -148,7 +182,7 @@
       "versionScope": "Agent Skills evaluation guidance as verified 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Realistic varied cases, isolated paired baselines, observable assertions, evidence-backed grading, and blind comparison.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills",
@@ -156,7 +190,7 @@
       "versionScope": "Anthropic Agent Skills guidance published 2025-10-16 with 2025-12-18 open-standard update, verified 2026-09-05",
       "staleAfterDays": 365,
       "notes": "Progressive disclosure, eval-first iteration, and security review of third-party skill instructions and code.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
@@ -164,7 +198,7 @@
       "versionScope": "Anthropic agent-evaluation guidance published 2026-01-09, verified 2026-09-05",
       "staleAfterDays": 365,
       "notes": "Realistic tasks, explicit success criteria, outcome verification, and complementary deterministic/model grading.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://cursor.com/docs/skills",
@@ -172,7 +206,7 @@
       "versionScope": "Cursor Agent Skills behavior as verified 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Client-specific skill fields and loading behavior; use to test cross-client scope without projecting Cursor extensions onto the portable standard.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-11-25"
     }
   ],
   "authoringMaturity": "individual"
