@@ -211,3 +211,48 @@ describe('EventEmitterService usage context metadata', () => {
     expect(typeof originalPublish).toBe('function');
   });
 });
+
+describe('EventEmitterService agent.spawned lineage', () => {
+  test('publishes the parent agent id when the spawner names one', () => {
+    capturePublished();
+    service.emitAgentSpawned(
+      'session-lineage',
+      {
+        id: 'worker-1',
+        name: 'Coder',
+        role: 'coder',
+        model: 'm1',
+        provider: 'codex',
+        domain: 'code',
+        glowColor: '#fff',
+      } as never,
+      'edit the file',
+      'kory-manager',
+    );
+    const message = published.at(-1);
+    expect(message?.type).toBe('agent.spawned');
+    expect(message?.payload).toMatchObject({
+      task: 'edit the file',
+      parentAgentId: 'kory-manager',
+    });
+  });
+
+  test('omits parentAgentId when no parent is supplied', () => {
+    capturePublished();
+    service.emitAgentSpawned(
+      'session-lineage',
+      {
+        id: 'critic-1',
+        name: 'Critic',
+        role: 'critic',
+        model: 'm1',
+        provider: 'codex',
+        domain: 'critic',
+        glowColor: '#fff',
+      } as never,
+      'review',
+    );
+    const payload = published.at(-1)?.payload as Record<string, unknown>;
+    expect('parentAgentId' in payload).toBe(false);
+  });
+});

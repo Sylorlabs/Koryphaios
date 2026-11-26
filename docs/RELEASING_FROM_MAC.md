@@ -263,11 +263,13 @@ gh release download v0.5.1 --pattern latest.json --dir /tmp/kory-release
 jq '{version, platforms: (.platforms | keys)}' /tmp/kory-release/latest.json
 ```
 
-The manifest must list these six targets:
+The manifest must list these seven targets (`scripts/verify-updater-manifest.ts`
+`REQUIRED_UPDATER_PLATFORMS` is the authority; the release job runs it before upload):
 
 - `darwin-aarch64`
 - `darwin-x86_64`
 - `windows-x86_64`
+- `linux-x86_64` (generic fallback, points at the AppImage)
 - `linux-x86_64-appimage`
 - `linux-x86_64-deb`
 - `linux-x86_64-rpm`

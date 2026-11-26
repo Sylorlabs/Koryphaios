@@ -18,6 +18,8 @@
   import ArrowUp from 'lucide-svelte/icons/arrow-up';
   import Square from 'lucide-svelte/icons/square';
   import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+  import SquareTerminal from 'lucide-svelte/icons/square-terminal';
+  import GitPullRequest from 'lucide-svelte/icons/git-pull-request';
   import { formatChord } from '$lib/utils/platform';
   import { notesStore } from '$lib/stores/notes.svelte';
 
@@ -58,6 +60,8 @@
     { id: 'toggle_theme', label: 'Switch Theme', description: 'Open quick theme preset picker', icon: SunMoon, category: 'View' },
     { id: 'open_settings', label: 'Settings', description: 'Configure providers and preferences', icon: Settings, shortcut: ',', category: 'System' },
     { id: 'clear_feed', label: 'Clear Feed', description: 'Remove all messages from view', icon: Trash2, category: 'System' },
+    { id: 'toggle_terminal', label: 'Toggle Terminal', description: 'Show or hide this chat’s terminal panel', icon: SquareTerminal, shortcut: 'J', category: 'View' },
+    { id: 'open_pull_request_panel', label: 'Pull Request Status', description: 'Show checks and review feedback for the linked pull request', icon: GitPullRequest, category: 'View' },
     { id: 'toggle_notes', label: 'Toggle Notes', description: 'Show or hide the project notes panel', icon: FileCode, shortcut: 'Shift+N', category: 'View' },
     { id: 'goal_create', label: 'Create Goal', description: 'Create a workspace, project, or chat goal', icon: Target, category: 'Goals' },
     { id: 'goal_open', label: 'Open Active Goal', description: 'Open the selected goal checklist and activity', icon: Target, category: 'Goals' },
