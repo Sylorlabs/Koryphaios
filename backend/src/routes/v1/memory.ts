@@ -319,6 +319,28 @@ export const memoryRoutes = new Elysia({ prefix: '/api/memory' })
     return { ok: true, data: DEFAULT_MEMORY_SETTINGS };
   })
 
+  // Semantic recall status: whether a local embedding server is detected and
+  // which mode the project is configured for. Detection is read-only and
+  // on-machine; the UI uses this to offer one-click local semantic recall.
+  .get('/semantic-status', async ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    const { detectLocalEmbeddings } = await import('../../memory/semantic-embeddings');
+    const settings = loadMemorySettings(getRequestProjectRoot(request));
+    const local = await detectLocalEmbeddings();
+    return {
+      ok: true,
+      data: {
+        mode: settings.semanticMemoryMode,
+        local,
+        custom: {
+          endpoint: settings.semanticMemoryEndpoint,
+          model: settings.semanticMemoryModel,
+          hasKey: Boolean(process.env.KORY_EMBEDDING_API_KEY),
+        },
+      },
+    };
+  })
+
   // External long-term memory (Mem0 / Letta). Local memory files remain the
   // source of truth; these mirror and recall through an optional provider.
   .get('/external/providers', async ({ request, set }) => {

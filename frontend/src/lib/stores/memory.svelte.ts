@@ -47,6 +47,9 @@ export interface MemorySettings {
   externalMemoryProvider: string;
   externalMemoryScope: string;
   externalMemoryInContext: boolean;
+  semanticMemoryMode: '' | 'off' | 'local' | 'custom';
+  semanticMemoryEndpoint: string;
+  semanticMemoryModel: string;
 }
 
 export interface MemoryState {
@@ -104,6 +107,9 @@ export const DEFAULT_SETTINGS: MemorySettings = {
   externalMemoryProvider: '',
   externalMemoryScope: '',
   externalMemoryInContext: false,
+  semanticMemoryMode: '',
+  semanticMemoryEndpoint: '',
+  semanticMemoryModel: '',
 };
 
 // ============================================================================
