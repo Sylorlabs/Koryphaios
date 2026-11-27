@@ -193,14 +193,31 @@ describe('compaction memory merge retry', () => {
     expect(merged).toContain('User additions preserved during compaction');
   });
 
-  it('respects user deletions — deleted lines stay deleted', () => {
+  it('respects user deletions — deleted lines stay deleted even inside the compaction output', () => {
     const current = '# Memory\n- fact alpha\n- user note\n';
     const merged = mergeCompactionMemoryForRetry(prior, current, durable)!;
     expect(merged).toContain('user note');
-    // The merge output is the compaction memory plus the addition, so beta
-    // appears only if the compaction itself kept it — the user's deletion is
-    // not reverted by re-adding their lines, because beta is part of durable.
-    expect(merged).not.toContain('- user note\n- fact beta');
+    // Beta was deleted by the user but carried verbatim into the compaction
+    // document. The subtraction pass strips it — deletion is intent.
+    expect(merged).not.toContain('fact beta');
+    expect(merged).toContain('fact alpha');
+    expect(merged).toContain('compaction decision gamma');
+  });
+
+  it('an edit-in-place does not leave the stale version behind', () => {
+    const current = '# Memory\n- fact alpha v2\n- fact beta\n';
+    const merged = mergeCompactionMemoryForRetry(prior, current, durable)!;
+    // The correction arrives as an addition; the stale verbatim original is
+    // subtracted out of the compaction document. No contradiction survives.
+    expect(merged).toContain('fact alpha v2');
+    expect(merged).not.toContain('- fact alpha\n');
+    expect(merged).toContain('fact beta');
+  });
+
+  it('never strips structural header lines even if the user removed them', () => {
+    const current = '- fact alpha\n- fact beta\n';
+    const merged = mergeCompactionMemoryForRetry(prior, current, durable)!;
+    expect(merged).toContain('# Memory');
   });
 
   it('abstains when the user wholesale rewrote the file', () => {
