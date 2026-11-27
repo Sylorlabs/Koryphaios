@@ -17,15 +17,18 @@
 import { randomUUID } from 'node:crypto';
 import type { PendingResumePayload } from '@koryphaios/shared';
 import { serverLog } from '../../logger';
+import { accountResetHintsForProvider } from '../../providers/usage-limit-account';
 import { USAGE_LIMIT_TEXT } from '../../providers/provider-diagnostics';
 import {
   nextUsageLimitResume,
   parseUsageLimitReset,
   USAGE_LIMIT_MAX_ATTEMPTS,
   type UsageLimitReset,
+  type UsageLimitResetHints,
 } from '../../providers/usage-limit-reset';
 import type { PendingResumeRecord, RunResumptionStore } from '../../runs/run-resumption-store';
 import type { SessionTurnResult, SessionTurnSubmission } from '../manager';
+import type { FallbackChainExhaustedInfo } from '../fallback-chain';
 
 /** A session that is busy at fire time retries after this, without using an attempt. */
 export const USAGE_LIMIT_BUSY_RETRY_MS = 60_000;
@@ -49,6 +52,8 @@ export interface UsageLimitResumeDeps {
   admit(input: UsageLimitAdmitInput): Promise<SessionTurnSubmission>;
   emit(sessionId: string, payload: PendingResumePayload): void;
   now?: () => number;
+  /** Account-level reset hints for the limited provider (Devin/Freebuff quota resets). */
+  accountResetHints?: (provider: string | null) => Promise<UsageLimitResetHints>;
 }
 
 export interface UsageLimitStop {
@@ -64,6 +69,23 @@ export interface UsageLimitStop {
 
 export function isUsageLimitMessage(message: string): boolean {
   return USAGE_LIMIT_TEXT.test(message);
+}
+
+/**
+ * The auto-resume stop for a fallback chain that ran out on a usage limit. Null
+ * for any other exhaustion: only a usage limit is worth waiting out.
+ */
+export function usageLimitStopFromExhaustion(
+  info: FallbackChainExhaustedInfo,
+): UsageLimitStop | null {
+  if (info.role !== 'manager' || info.lastReason !== 'usage_limit') return null;
+  return {
+    message: info.lastError,
+    provider: info.failedRoute?.provider ?? null,
+    model: info.failedRoute?.model ?? null,
+    sourceRunId: info.sourceRunId ?? null,
+    ...(info.resetHints ? { hints: info.resetHints } : {}),
+  };
 }
 
 function bounded(message: string): string {
@@ -89,13 +111,32 @@ function toPayload(record: PendingResumeRecord): PendingResumePayload {
 
 export class UsageLimitResumeService {
   private readonly now: () => number;
+  private readonly accountHints: (provider: string | null) => Promise<UsageLimitResetHints>;
 
   constructor(private readonly deps: UsageLimitResumeDeps) {
     this.now = deps.now ?? Date.now;
+    this.accountHints =
+      deps.accountResetHints ?? ((provider) => accountResetHintsForProvider(provider));
   }
 
   get(sessionId: string): PendingResumeRecord | null {
     return this.deps.store.getPendingResume(sessionId);
+  }
+
+  /**
+   * Schedule after the user's fallback chain has run out, never before. Header
+   * hints win; without them the limited provider's account quota reset is asked
+   * for. Resolves to the record it wrote, or null when a continuation is running.
+   */
+  async scheduleAfterChainExhausted(
+    sessionId: string,
+    stop: UsageLimitStop,
+  ): Promise<PendingResumeRecord | null> {
+    const hints = stop.hints ?? {};
+    const hasHeaderReset =
+      (hints.retryAfter ?? null) !== null || (hints.resetHeader ?? null) !== null;
+    const account = hasHeaderReset ? {} : await this.accountHints(stop.provider);
+    return this.schedule(sessionId, { ...stop, hints: { ...hints, ...account } });
   }
 
   /**

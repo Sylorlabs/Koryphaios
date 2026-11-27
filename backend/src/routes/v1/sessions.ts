@@ -1,4 +1,5 @@
 import { Elysia, t } from 'elysia';
+import { USAGE_LIMIT_MAX_ATTEMPTS } from '../../providers/usage-limit-reset';
 import type { SessionAgentOverrides } from '@koryphaios/shared';
 import { getContext } from '../../context';
 import { requireLocalRouteAuth } from '../../auth/local-route-auth';
@@ -388,7 +389,10 @@ export const sessionRoutes = new Elysia({ prefix: '/api/sessions' })
     if (!requireLocalRouteAuth(request)) throw new AuthenticationError('Unauthorized');
     const { kory } = getContext();
     const record = kory.getPendingUsageLimitResume(id);
-    return { ok: true, pendingResume: record };
+    return {
+      ok: true,
+      pendingResume: record ? { ...record, maxAttempts: USAGE_LIMIT_MAX_ATTEMPTS } : null,
+    };
   })
   .post('/:id/resume-now', async ({ request, params: { id } }) => {
     if (!requireLocalRouteAuth(request)) throw new AuthenticationError('Unauthorized');

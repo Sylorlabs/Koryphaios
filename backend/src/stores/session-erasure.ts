@@ -16,8 +16,9 @@ const DIRECT_SESSION_TABLES = [
   'session_run_events',
   'session_run_continuations',
   'session_run_handoffs',
-  // Durable resumption rows re-arm an interrupted run after restart; left
-  // behind they would resurrect an erased session, so erasure must drop them.
+  // Automatic-resume ledgers: a chat's restart-continuation intent and its
+  // pending usage-limit resume are part of the chat and must be erased with it;
+  // left behind they would re-arm and resurrect an erased session after restart.
   'session_run_resumes',
   // At most one pending usage-limit resume per session, keyed by session_id.
   'session_pending_resumes',

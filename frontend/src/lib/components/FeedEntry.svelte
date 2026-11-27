@@ -82,6 +82,7 @@ import {
 } from '$lib/utils/streaming-segments';
   import { playVoiceResponse, stopVoicePlayback } from '$lib/utils/voice-playback';
   import { exactModelSelection, observedRunOutcome } from '$lib/utils/message-variants';
+  import FallbackHopNotice, { fallbackHopDetail } from './fallback-chain/FallbackHopNotice.svelte';
 
   hljs.registerLanguage('bash', bash);
   hljs.registerLanguage('cpp', cpp);
@@ -240,6 +241,7 @@ import {
     onToggleGroup,
     onDelete,
     onUserVisibilityChanged,
+    forkAnchorMessageId,
   } = $props<{
     entry: FeedEntryLocal;
     isSelected: boolean;
@@ -249,6 +251,9 @@ import {
     onToggleGroup: () => void;
     onDelete: (e: MouseEvent, target?: VisibleMessageTarget) => void | Promise<void>;
     onUserVisibilityChanged?: () => void;
+    /** For a row with no message of its own (a failed turn's error): the
+     *  persisted message it follows, so "Fork from here" still has a point. */
+    forkAnchorMessageId?: string;
   }>();
 
   let copied = $state(false);
@@ -306,6 +311,8 @@ import {
     currentVariant?.id ??
       (typeof entry.metadata?.messageId === 'string' ? entry.metadata.messageId : undefined),
   );
+  // A row's own message, else the message a failed turn's error follows.
+  let forkMessageId = $derived(currentMessageId ?? forkAnchorMessageId);
   let currentModel = $derived(
     currentVariant?.model ??
       (typeof entry.metadata?.model === 'string' ? entry.metadata.model : undefined),
@@ -580,13 +587,13 @@ import {
       (entry.metadata?.sessionId as string | undefined) ?? sessionStore.activeSessionId;
     // Fork at the response currently shown. When the picker is on a sibling
     // variant, that variant (not the active branch) becomes the fork's head.
-    const messageId = currentMessageId;
+    const messageId = forkMessageId;
     if (!sessionId || !messageId || forking) return;
     forking = true;
     contextMenu = null;
     try {
-      const forkedId = await sessionStore.forkSession(sessionId, messageId);
-      if (forkedId) toastStore.success('Forked into a new chat');
+      // The store opens the fork and offers a toast link back to this chat.
+      await sessionStore.forkSession(sessionId, messageId);
     } finally {
       forking = false;
     }
@@ -1461,7 +1468,7 @@ import {
                   }}
                   disabled={forking || regenerating || activatingVariant || deleting}
                   title="Start a new chat that continues from this point, leaving this chat unchanged"
-                  aria-label="Fork"
+                  aria-label="Fork from here"
                   data-testid="fork-chat"
                 >
                   {#if forking}
@@ -1469,7 +1476,7 @@ import {
                   {:else}
                     <GitFork size={10} />
                   {/if}
-                  Fork
+                  Fork from here
                 </button>
               {/if}
 
@@ -1583,7 +1590,31 @@ import {
             </div>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
             <pre class="error-box-body" tabindex="0" aria-label="Error details">{currentText || 'No error details were provided.'}</pre>
+            {#if forkAnchorMessageId && !currentMessageId}
+              <div class="response-actions flex flex-wrap items-center gap-1 px-3 pb-1.5">
+                <button
+                  type="button"
+                  class="response-action disabled:opacity-40"
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    void forkChat();
+                  }}
+                  disabled={forking}
+                  title="Start a new chat from the last finished message before this failure"
+                  aria-label="Fork from here"
+                  data-testid="fork-chat-failed-turn"
+                >
+                  {#if forking}<LoaderCircle size={10} class="animate-spin" />{:else}<GitFork size={10} />{/if}
+                  Fork from here
+                </button>
+              </div>
+            {/if}
           </section>
+        {:else if entry.type === 'system' && fallbackHopDetail(entry.metadata)}
+          {@const hopDetail = fallbackHopDetail(entry.metadata)}
+          {#if hopDetail}
+            <div class="mt-0.5"><FallbackHopNotice detail={hopDetail} text={currentText} /></div>
+          {/if}
         {:else}
           <div class="{getEntryColor(entry.type)} break-words mt-1">
             {currentText}
@@ -1702,7 +1733,7 @@ import {
       class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)]"
       onclick={() => void copyEntryText()}><Copy size={13} /> Copy</button
     >
-    {#if currentMessageId}
+    {#if forkMessageId}
       <button
         type="button"
         role="menuitem"
@@ -1710,7 +1741,7 @@ import {
         onclick={() => {
           contextMenu = null;
           void forkChat();
-        }}><GitFork size={13} /> Fork</button
+        }}><GitFork size={13} /> Fork from here</button
       >
     {/if}
     {#if isToolActivity || rawTaskTranscript}

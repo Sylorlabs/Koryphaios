@@ -283,3 +283,23 @@ describe('voice conductor binding', () => {
     expect(store.keys('toggle_thinking')).toEqual(['Mod', 'T']);
   });
 });
+
+describe('terminal panel binding', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('defaults to Mod+J and labels through the platform formatter', async () => {
+    const store = await loadStore();
+    expect(store.keys('toggle_terminal')).toEqual(['Mod', 'J']);
+    expect(store.matches('toggle_terminal', chordKeyEvent('j'))).toBe(true);
+    expect(store.matches('toggle_terminal', chordKeyEvent('j', true))).toBe(false);
+    expect(store.label('toggle_terminal')).toBe(['Mod', 'J'].map(formatKey).join('+'));
+  });
+
+  it('is part of the server-persisted defaults', async () => {
+    const { DEFAULT_DESKTOP_SHORTCUTS } = await import('@koryphaios/shared');
+    expect(DEFAULT_DESKTOP_SHORTCUTS.find((s) => s.id === 'toggle_terminal')?.keys).toEqual(['Mod', 'J']);
+  });
+});

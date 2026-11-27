@@ -288,10 +288,10 @@ const CONNECTED_DEMO_PROVIDERS = [
       'claude-code-haiku',
     ],
     allAvailableModels: [
-      ['claude-code-fable', 'Claude Fable 5'],
-      ['claude-code-opus', 'Claude Opus 4.8'],
-      ['claude-code-sonnet', 'Claude Sonnet 5'],
-      ['claude-code-haiku', 'Claude Haiku 4.5'],
+      ['claude-code-fable', 'Claude Fable 5.2'],
+      ['claude-code-opus', 'Claude Opus 5.5'],
+      ['claude-code-sonnet', 'Claude Sonnet 5.5'],
+      ['claude-code-haiku', 'Claude Haiku 5.5'],
     ].map(([id, name]) => ({
       id,
       name,
@@ -438,7 +438,7 @@ function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
       agentId: 'kory-manager',
       agentName: 'Kory',
       glowClass: 'glow-kory',
-      text: 'Routing: frontend → Codex CLI / GPT-5.6-Sol · backend → Claude Code / Claude Opus 4.8 · tests → Claude Code / Claude Sonnet 5',
+      text: 'Routing: frontend → Codex CLI / GPT-5.6-Sol · backend → Claude Code / Claude Opus 5.5 · tests → Claude Code / Claude Sonnet 5.5',
       metadata: { phase: 'routing' },
     });
     // Workers spawn now — they fly in from the top of the agent rail.
