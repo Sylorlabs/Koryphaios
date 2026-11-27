@@ -842,10 +842,28 @@ export function mergeCompactionMemoryForRetry(
     .filter(Boolean);
   const anyPriorSurvives = currentLines.some((line) => priorLines.has(line));
   if (!anyPriorSurvives) return null;
-  if (additions.length === 0) return durable;
-  if (additions.every((line) => durable.includes(line))) return durable;
-  const missing = additions.filter((line) => !durable.includes(line));
-  return `${durable}\n\n## User additions preserved during compaction\n${missing
+  // Deletions are user intent, not collateral damage. A content line the user
+  // removed (or rewrote — the rewrite arrives via additions) must not survive
+  // inside the compaction document merely because the summarizer carried it
+  // forward verbatim before the edit happened. Headers and structural lines
+  // are exempt: they are scaffolding, not facts, and stripping them would
+  // mangle the document the summarizer produced.
+  const currentLineSet = new Set(currentLines);
+  const deletedContentLines = new Set(
+    [...priorLines].filter(
+      (line) => !currentLineSet.has(line) && !line.startsWith('#') && line.length > 3,
+    ),
+  );
+  const durableStripped = durable
+    .split('\n')
+    .filter((line) => !deletedContentLines.has(line.trim()))
+    .join('\n')
+    .trim();
+  if (!durableStripped) return null;
+  if (additions.length === 0) return durableStripped;
+  if (additions.every((line) => durableStripped.includes(line))) return durableStripped;
+  const missing = additions.filter((line) => !durableStripped.includes(line));
+  return `${durableStripped}\n\n## User additions preserved during compaction\n${missing
     .map((line) => `- ${line}`)
     .join('\n')}`;
 }
