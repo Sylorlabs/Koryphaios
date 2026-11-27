@@ -9,7 +9,6 @@ const OPAQUE_CONTEXT_PROVIDERS = new Set([
   'cursor',
   'devin',
   'freebuff',
-  'gemini-cli',
   'codebuff',
   'opencode',
 ]);

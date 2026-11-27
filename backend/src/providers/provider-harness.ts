@@ -27,7 +27,6 @@ const NATIVE_PROVIDERS = new Set([
   'grok',
   'codebuddy',
   'antigravity',
-  'gemini-cli',
   'cursor',
   'devin',
   'kimicode',
@@ -35,11 +34,11 @@ const NATIVE_PROVIDERS = new Set([
   'opencode',
 ]);
 
-// These harnesses cannot invoke arbitrary Kory control-plane tools. Codebuff's
-// supported filesystem/command overrides still use the Kory boundary, but SDK
-// 0.10.7 cannot extend the pinned store agent's toolNames with Notes/delegation.
-// Do not advertise a custom-tool option as a working bridge.
-const PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE = new Set(['gemini-cli', 'codebuff']);
+// Harnesses that cannot invoke arbitrary Kory control-plane tools. Empty today:
+// CLI providers bridge through MCP or hooks, and Codebuff composes the pinned
+// store agent with the Kory tool names at turn time. Keep the capability honest
+// — a provider must never be advertised as bridged when it is not.
+const PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE = new Set<string>();
 
 export function supportsKoryControlPlaneTools(provider: ProviderName | string): boolean {
   return !PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE.has(String(provider));
@@ -83,11 +82,6 @@ export function getProviderHarnessCapabilities(
             ...(!freebuff.available
               ? [freebuff.reason ?? 'Freebuff isolation has not been verified.']
               : []),
-          ]
-        : []),
-      ...(provider === 'codebuff'
-        ? [
-            'The pinned Codebuff store agent supports Kory filesystem/command overrides, not arbitrary Notes or delegation tools.',
           ]
         : []),
     ],

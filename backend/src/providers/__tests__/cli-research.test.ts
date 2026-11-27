@@ -11,7 +11,7 @@ describe('CLI native research boundary', () => {
     expect(cliResearchBoundary('claude').eligible).toBe(true);
     expect(cliResearchBoundary('devin').eligible).toBe(true);
 
-    for (const provider of ['codex', 'antigravity', 'cursor', 'cline', 'gemini-cli']) {
+    for (const provider of ['codex', 'antigravity', 'cursor', 'cline']) {
       expect(cliResearchBoundary(provider).eligible).toBe(false);
       expect(cliResearchBoundary(provider).reason.length).toBeGreaterThan(0);
     }

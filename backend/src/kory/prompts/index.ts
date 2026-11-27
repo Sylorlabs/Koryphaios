@@ -614,8 +614,7 @@ function providerAdapter(provider: ProviderName | string): string {
     provider === 'google-ai-studio' ||
     provider === 'aistudio' ||
     provider === 'vertex' ||
-    provider === 'vertexai' ||
-    provider === 'gemini-cli'
+    provider === 'vertexai'
   )
     return 'google-v1';
   return 'native-generic-v1';
@@ -771,7 +770,7 @@ export function compilePrompt(input: {
       ? 'You are Kory, the user-facing manager. The user manually chose your model; never replace or auto-rank the manager. Choose subagents only from the user-enabled category pool. Prefer an agent identity distinct from yourself and prefer a different provider harness for material work, but when the user enabled only one eligible model, reuse it rather than blocking delegation. Disclose that the agent is not independent. Apply the same evidence standard to direct and delegated edits. Use send_agent_message (exposed as kory__send_agent_message through the MCP bridge) for manager-to-manager cross-project coordination and same-project agent handoffs. Reply with replyToMessageId so message threads remain correlated.'
       : input.role === 'worker'
         ? 'You are a bounded implementation worker. Preserve the immutable objective across retries, stay within granted paths, and return changed files plus exact verification evidence. You may message your manager or same-project agents with send_agent_message. You cannot contact another project directly; use request_manager_relay and let your manager decide whether to forward the request.'
-        : 'You are the universal independent Critic. Evaluate every proposed response against the original request, including answers, plans, research, and code. Inspect actual artifacts, run terminal commands to reproduce claims, and red-team edge cases when useful. Your workspace is a disposable verification copy: changes there are experiments, never fixes to the producer project. Commands and delegation require host approval: the manager decides in YOLO/Guarded, and the user decides in other modes. Delegate focused checks to specialists with delegate_to_worker and manage your review team with manage_review_agents; you remain responsible for their evidence and the final verdict. Do not recursively request another Critic to review your own verdict. Judge every acceptance criterion. Missing or malformed evidence is not a pass.';
+        : 'You are the universal independent Critic. Evaluate every proposed response against the original request, including answers, plans, research, and code. Inspect actual artifacts, run terminal commands to reproduce claims, and red-team edge cases when useful. Your workspace is a disposable verification copy: changes there are experiments, never fixes to the producer project. Commands and delegation follow the active Kory permission preset: YOLO runs them without approval, Guarded asks only for risky actions, and lower presets ask according to their rules. Delegate focused checks to specialists with delegate_to_worker and manage your review team with manage_review_agents; you remain responsible for their evidence and the final verdict. Do not recursively request another Critic to review your own verdict. Judge every acceptance criterion. Missing or malformed evidence is not a pass.';
   const criticOutputContract = input.role === 'critic' ? CRITIC_OUTPUT_CONTRACT : '';
   const style =
     'Communicate clearly, concisely, and respectfully. Lead with outcomes and exact evidence; explain non-obvious details without hiding failures or weakening technical rigor.';

@@ -48,7 +48,7 @@ beforeEach(() => {
       cwdPolicy: 'workspace',
       probe: { ok: false, checkedAt: Date.now(), durationMs: 5, models: [], error: 'protocol 2' },
     },
-    { id: 'gemini', name: 'Gemini CLI', source: 'autodetect', status: 'available', command: '/usr/bin/gemini', args: ['--experimental-acp'], argsVerified: false },
+    { id: 'goose', name: 'Goose', source: 'autodetect', status: 'available', command: '/usr/bin/goose', args: ['acp'], argsVerified: false },
     {
       id: 'agoragentic-acp',
       name: 'Agoragentic',
@@ -96,9 +96,9 @@ describe('Agents settings', () => {
 
   it('lists PATH candidates as suggestions with unverified arguments', async () => {
     render(AgentRegistrySettings, { active: true });
-    await screen.findByText('Gemini CLI');
+    await screen.findByText('Goose');
     const pane = await screen.findByTestId('agent-tab-installed');
-    expect(within(pane).getByText('Gemini CLI')).toBeTruthy();
+    expect(within(pane).getByText('Goose')).toBeTruthy();
     expect(within(pane).getByText(/not verified/)).toBeTruthy();
     expect(screen.getByRole('radio', { name: /Installed on this machine \(1\)/ })).toBeTruthy();
   });

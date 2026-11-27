@@ -7,18 +7,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGenericModel } from './models';
 import type { Provider, ProviderEvent, StreamRequest } from './types';
+import { resolveKoryCodebuffAgent } from './codebuff-base-agent';
 
 export const CODEBUFF_BASE_AGENT = 'codebuff/base@0.0.16';
 
-// SDK 0.10.7's additionalToolDefinitions filters custom definitions by the
-// agent template's toolNames; executeCustomToolCall also rejects unlisted names.
-// The public API cannot append toolNames to a published store agent. Supplying
-// customToolDefinitions alone (as the legacy adapter did for base) is not Notes
-// support. A custom AgentDefinition would replace, not extend, the pinned agent.
-export const CODEBUFF_NOTES_UNAVAILABLE =
-  'Koryphaios Notes tools are unavailable in this Codebuff store-agent integration. ' +
-  'Do not claim to search, read, create, or review Kory Notes through tools. ' +
-  'SDK custom Notes tools require a separately configured custom agent, not just customToolDefinitions.';
+// The pinned store agent is fetched at turn time and extended with Kory's
+// control-plane tool names, so the SDK's template-membership filter admits
+// the bridged custom tools instead of dropping them. Nothing is vendored:
+// prompts, step logic, spawnable agents and the model remain upstream-owned.
+export const CODEBUFF_KORY_TOOLS_NOTE =
+  'Koryphaios Notes, memory, retrieval, and worker-delegation tools are available as kory_* tools. ' +
+  'Use kory_retrieve_note_context to navigate the note network, kory_record_work_note to persist ' +
+  'results so later chats inherit them, and kory_propose_note_relationship for typed evidence links.';
 
 export class CodebuffProvider implements Provider {
   readonly imageInputTransport = 'none' as const;
@@ -38,7 +38,7 @@ export class CodebuffProvider implements Provider {
   }
 
   getModelDiscoveryError(): string | undefined {
-    return `The Codebuff SDK exposes runnable store agent IDs, not a model catalog. This adapter pins the documented codebuff/base@0.0.16 agent. ${CODEBUFF_NOTES_UNAVAILABLE}`;
+    return 'The Codebuff SDK exposes runnable store agent IDs, not a model catalog. This adapter pins the documented codebuff/base@0.0.16 agent, fetched at turn time and extended with the Kory control-plane tools.';
   }
 
   async *streamResponse(request: StreamRequest): AsyncGenerator<ProviderEvent> {
@@ -62,7 +62,13 @@ export class CodebuffProvider implements Provider {
     // reads need neither; load them only when an actual Codebuff turn begins.
     const [
       { CodebuffClient },
-      { buildKoryToolContext, buildOverrideTools, buildPrompt, translateSdkEvent },
+      {
+        buildKoryToolContext,
+        buildOverrideTools,
+        buildCustomToolDefinitions,
+        buildPrompt,
+        translateSdkEvent,
+      },
     ] = await Promise.all([import('@codebuff/sdk'), import('./freebuff')]);
     const cwd = request.workingDirectory?.trim() || process.cwd();
     const role = request.harnessRole ?? 'manager';
@@ -80,6 +86,22 @@ export class CodebuffProvider implements Provider {
     // view disposable; only the explicit overrides below can reach the real
     // Kory workspace.
     const sdkWorkspace = mkdtempSync(join(tmpdir(), 'kory-codebuff-'));
+    // Compose the agent before any SDK work begins. Fail closed: silently
+    // running without the Notes tools would be exactly the capability lie the
+    // pinned-store integration used to document.
+    let agentDefinition;
+    try {
+      agentDefinition = await resolveKoryCodebuffAgent(apiKey, CODEBUFF_BASE_AGENT, {
+        signal: request.signal,
+      });
+    } catch (error) {
+      rmSync(sdkWorkspace, { recursive: true, force: true });
+      yield {
+        type: 'error',
+        error: `Codebuff agent composition failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
+      return;
+    }
     const eventQueue: ProviderEvent[] = [];
     let wake: (() => void) | null = null;
     let settled = false;
@@ -97,11 +119,12 @@ export class CodebuffProvider implements Provider {
       apiKey,
       cwd: sdkWorkspace,
       overrideTools: buildOverrideTools(toolContext, 'codebuff'),
+      customToolDefinitions: buildCustomToolDefinitions(toolContext),
       fileFilter: () => ({ status: 'blocked' }),
       knowledgeFiles: {
         'knowledge.md': [
           request.systemPrompt,
-          CODEBUFF_NOTES_UNAVAILABLE,
+          CODEBUFF_KORY_TOOLS_NOTE,
           'Koryphaios owns authoritative filesystem and command execution. Supported SDK filesystem and terminal tools are overridden and routed through Kory ToolRegistry and permission policy. Any provider-local planning artifact is confined to a disposable workspace and does not change the real project.',
         ]
           .filter(Boolean)
@@ -114,7 +137,7 @@ export class CodebuffProvider implements Provider {
     });
     const runPromise = client
       .run({
-        agent: request.model || CODEBUFF_BASE_AGENT,
+        agent: agentDefinition,
         prompt: buildPrompt(request.systemPrompt, request.messages),
         signal: request.signal,
       })

@@ -319,15 +319,9 @@ function buildAgentDefinition(
       'add_subgoal',
       'update_subgoal',
       'add_message',
-      // Custom tools (bridged from Kory)
-      'kory_record_work_note',
-      'kory_create_note',
-      'kory_search_notes',
-      'kory_list_notes',
-      'kory_read_note',
-      'kory_delegate_to_worker',
-      'kory_get_resource_budget',
-      'kory_ask_user',
+      // Custom tools (bridged from Kory) — the SDK filters both exposure and
+      // invocation by this list, so it must match buildCustomToolDefinitions.
+      ...KORY_CUSTOM_TOOL_NAMES,
     ],
     mcpServers: {},
     systemPrompt: '',
@@ -975,7 +969,33 @@ export function buildOverrideTools(toolCtx: ToolContext, callPrefix = 'freebuff'
 // call them as native tools — each call dispatches through Kory's
 // ToolRegistry, getting the same permission gating and change recording.
 
-function buildCustomToolDefinitions(toolCtx: ToolContext): CustomToolDefinition[] {
+/** Every Kory control-plane tool bridged into SDK agents as a custom tool.
+ *  The agent definition's toolNames MUST list these exact names — the SDK
+ *  filters both exposed definitions and invocations by template membership,
+ *  so a custom tool absent here is silently unavailable to the agent. */
+export const KORY_CUSTOM_TOOL_NAMES = [
+  'kory_record_work_note',
+  'kory_create_note',
+  'kory_read_note',
+  'kory_update_note',
+  'kory_delete_note',
+  'kory_search_notes',
+  'kory_list_notes',
+  'kory_recall_notes',
+  'kory_retrieve_note_context',
+  'kory_render_note',
+  'kory_link_notes',
+  'kory_unlink_notes',
+  'kory_propose_note_relationship',
+  'kory_review_note_relationship',
+  'kory_get_note_backlinks',
+  'kory_get_note_graph_summary',
+  'kory_delegate_to_worker',
+  'kory_get_resource_budget',
+  'kory_ask_user',
+] as const;
+
+export function buildCustomToolDefinitions(toolCtx: ToolContext): CustomToolDefinition[] {
   const ctx = getContext();
   const dispatch = async (
     koryToolName: string,
@@ -1151,6 +1171,257 @@ function buildCustomToolDefinitions(toolCtx: ToolContext): CustomToolDefinition[
       execute: async () => {
         const output = await dispatch('get_resource_budget', {});
         return [{ type: 'json', value: { budget: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: update content/metadata ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_update_note',
+      inputSchema: z.object({
+        id: z.string().optional().describe('Note ID (preferred when known)'),
+        title: z.string().optional().describe('Note title to look up when no ID'),
+        newTitle: z.string().optional().describe('Rename the note to this title'),
+        content: z.string().optional().describe('Replacement markdown content'),
+        tags: z.array(z.string()).optional(),
+        folderPath: z.string().optional(),
+        pinned: z.boolean().optional(),
+        includeInContext: z
+          .boolean()
+          .optional()
+          .describe('Whether the note is injected into future agent context'),
+      }),
+      description:
+        'Update a note in the Koryphaios knowledge network. Revision-checked: concurrent edits are never silently overwritten.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('update_note', input);
+        return [{ type: 'json', value: { message: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: delete (permission-gated by the registry) ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_delete_note',
+      inputSchema: z.object({
+        id: z.string().optional().describe('Note ID (preferred when known)'),
+        title: z.string().optional().describe('Note title when ID is unknown'),
+      }),
+      description:
+        'Move a note to the recoverable trash. Requires the chat to permit note deletion.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('delete_note', input);
+        return [{ type: 'json', value: { message: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: recall by exact title/id or keyword ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_recall_notes',
+      inputSchema: z.object({
+        query: z.string().optional().describe('Search title/content/tags'),
+        titles: z.array(z.string()).optional().describe('Exact note titles'),
+        ids: z.array(z.string()).optional().describe('Note IDs'),
+        limit: z.number().optional().describe('Max notes to return (default 10)'),
+      }),
+      description:
+        'Recall notes by exact title, ID, or keyword. Returns note bodies with metadata for grounded reading.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('recall_notes', input);
+        return [{ type: 'json', value: { results: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: bounded associative retrieval — the primary network navigation op ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_retrieve_note_context',
+      inputSchema: z.object({
+        query: z.string().describe('Task or question to retrieve evidence for'),
+        seedIds: z
+          .array(z.string())
+          .optional()
+          .describe('Optional known note IDs to seed graph expansion'),
+        limit: z.number().optional().describe('Max notes (1-12, default 6)'),
+        maxHops: z.number().optional().describe('Graph expansion depth (0-2, default 1)'),
+        maxChars: z.number().optional().describe('Output character budget'),
+        excerptChars: z.number().optional().describe('Per-note excerpt size'),
+        semantic: z
+          .boolean()
+          .optional()
+          .describe('Enable opt-in semantic seeding when an embedding provider is configured'),
+      }),
+      description:
+        'Retrieve bounded, explainable evidence from the note network: lexical matches plus accepted typed relationships expanded up to 2 hops, with paths and truncation honestly reported. This is the primary way to navigate large note networks.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('retrieve_note_context', input);
+        return [{ type: 'json', value: { context: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: rendered excerpt or document ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_render_note',
+      inputSchema: z.object({
+        id: z.string().optional().describe('Note ID from the catalog (preferred)'),
+        title: z.string().optional().describe('Exact title when ID is unavailable'),
+        mode: z
+          .enum(['excerpt', 'document'])
+          .optional()
+          .describe('excerpt for context; document for full rendered output'),
+        query: z.string().optional().describe('Text to center the excerpt around'),
+        heading: z.string().optional().describe('Markdown heading whose section to extract'),
+        maxChars: z.number().optional(),
+      }),
+      description:
+        'Render a note as a focused excerpt (centered on a query or heading) or a full document.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('render_note', input);
+        return [{ type: 'json', value: { content: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: explicit link creation ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_link_notes',
+      inputSchema: z.object({
+        fromId: z.string().optional(),
+        fromTitle: z.string().optional(),
+        toId: z.string().optional(),
+        toTitle: z.string().optional(),
+        syncContent: z
+          .boolean()
+          .optional()
+          .describe('Append [[wikilink]] to the source note (default true)'),
+      }),
+      description:
+        'Create a durable association between two notes. The link survives body edits and reparsing independently of wikilink text.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('link_notes', input);
+        return [{ type: 'json', value: { message: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: remove a link ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_unlink_notes',
+      inputSchema: z.object({
+        fromId: z.string().optional(),
+        fromTitle: z.string().optional(),
+        toId: z.string().optional(),
+        toTitle: z.string().optional(),
+        syncContent: z
+          .boolean()
+          .optional()
+          .describe('Remove the wikilink from the source note (default true)'),
+      }),
+      description: 'Remove a durable association between two notes.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('unlink_notes', input);
+        return [{ type: 'json', value: { message: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: propose a typed evidence relationship ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_propose_note_relationship',
+      inputSchema: z.object({
+        fromId: z.string().describe('Source note ID'),
+        toId: z.string().describe('Target note ID'),
+        type: z
+          .enum(['related_to', 'depends_on', 'supports', 'contradicts', 'supersedes'])
+          .describe('Typed relationship kind'),
+        evidence: z
+          .string()
+          .describe('Grounded evidence for the relationship, citing what both notes say'),
+        expectedSourceRevision: z
+          .number()
+          .describe('Revision of the source note the evidence was read from'),
+        expectedTargetRevision: z
+          .number()
+          .describe('Revision of the target note the evidence was read from'),
+        weight: z.number().optional().describe('Retrieval strength 0-1, not calibrated confidence'),
+      }),
+      description:
+        'Propose one typed, revision-bound evidence relationship between notes. Does not accept it as fact — proposals are reviewed before they participate in traversal. Read both endpoints first; never infer support or contradiction from similarity alone.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('propose_note_relationship', input);
+        return [{ type: 'json', value: { result: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: review a proposed relationship ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_review_note_relationship',
+      inputSchema: z.object({
+        fromId: z.string(),
+        toId: z.string(),
+        status: z.enum(['accepted', 'rejected']),
+        expectedRevision: z
+          .number()
+          .describe('The proposal revision being reviewed; stale evidence cannot be accepted'),
+      }),
+      description:
+        'Accept or reject one proposed relationship at its expected revision. Only accepted relationships participate in retrieval traversal.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('review_note_relationship', input);
+        return [{ type: 'json', value: { result: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: backlinks ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_get_note_backlinks',
+      inputSchema: z.object({
+        title: z.string().optional(),
+        id: z.string().optional(),
+      }),
+      description: 'List notes that link to a given note.',
+      endsAgentStep: false,
+      execute: async (input) => {
+        const output = await dispatch('get_note_backlinks', input);
+        return [{ type: 'json', value: { backlinks: output } }];
+      },
+    }),
+  );
+
+  // ── Notes: network graph summary ──
+  tools.push(
+    getCustomToolDefinition({
+      toolName: 'kory_get_note_graph_summary',
+      inputSchema: z.object({}),
+      description:
+        'Summarize the note network: most-connected notes, structure, and coverage. Useful for orienting in a large vault before targeted retrieval.',
+      endsAgentStep: false,
+      execute: async () => {
+        const output = await dispatch('get_note_graph_summary', {});
+        return [{ type: 'json', value: { summary: output } }];
       },
     }),
   );
