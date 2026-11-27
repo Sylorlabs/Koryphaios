@@ -5,6 +5,7 @@ import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { serverLog } from '../logger';
 import { reportStartupPhase } from '../runtime/startup-status';
+import { createDatabaseBackup } from './backup';
 
 export interface Migration {
   /** Unique version number (e.g., 20240101_001) */
@@ -2321,10 +2322,12 @@ const STRONG_CHECKSUM_PREFIX = 'sha256:';
 
 export class MigrationRunner {
   private db: Database;
+  private dbPath?: string;
   private migrationsTable = '_migrations';
 
-  constructor(db: Database) {
+  constructor(db: Database, dbPath?: string) {
     this.db = db;
+    this.dbPath = dbPath;
     const busyTimeout = this.db
       .query<{ timeout: number }, []>('PRAGMA busy_timeout')
       .get()?.timeout;
@@ -3823,6 +3826,18 @@ export class MigrationRunner {
 
     serverLog.info({ count: pending.length }, 'Running pending migrations');
 
+    // Snapshot before the first pending migration touches the file. A backup
+    // that cannot be written (full disk, permissions) must never block the
+    // migration itself.
+    if (this.dbPath && this.dbPath !== ':memory:') {
+      const backup = createDatabaseBackup(this.dbPath, 'pre-migration');
+      if (backup.ok) {
+        serverLog.info({ path: backup.path }, 'Pre-migration database backup created');
+      } else {
+        serverLog.warn({ err: backup.error }, 'Pre-migration database backup failed — continuing');
+      }
+    }
+
     let applied = 0;
     for (const migration of pending) {
       // The desktop reads this marker while the port is still unbound — a slow
@@ -3883,8 +3898,8 @@ export class MigrationRunner {
 /**
  * Run migrations on database initialization
  */
-export async function runMigrations(db: Database): Promise<void> {
-  const runner = new MigrationRunner(db);
+export async function runMigrations(db: Database, dbPath?: string): Promise<void> {
+  const runner = new MigrationRunner(db, dbPath);
   const count = await runner.migrate();
 
   if (count > 0) {
