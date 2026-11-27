@@ -23,12 +23,12 @@ const custom: AgentListing = {
   args: ['acp'],
 };
 const detected: AgentListing = {
-  id: 'gemini',
-  name: 'Gemini CLI',
+  id: 'goose',
+  name: 'Goose',
   source: 'autodetect',
   status: 'available',
-  command: '/usr/local/bin/gemini',
-  args: ['--experimental-acp'],
+  command: '/usr/local/bin/goose',
+  args: ['acp'],
   argsVerified: false,
 };
 const registry: AgentListing = {
@@ -46,7 +46,7 @@ describe('agent registry helpers', () => {
   it('splits the merged listing into the three tabs in order', () => {
     const p = partitionAgentListing([registry, custom, detected]);
     expect(p.custom.map((a) => a.id)).toEqual(['my-agent']);
-    expect(p.installed.map((a) => a.id)).toEqual(['gemini']);
+    expect(p.installed.map((a) => a.id)).toEqual(['goose']);
     expect(p.registry.map((a) => a.id)).toEqual(['agoragentic-acp']);
   });
 

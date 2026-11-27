@@ -139,16 +139,6 @@ Returns the merged listing. `refresh=1` bypasses the registry cache.
         }
       },
       {
-        "id": "gemini",
-        "name": "Gemini CLI",
-        "source": "autodetect",
-        "status": "available",
-        "binaryPath": "/usr/local/bin/gemini",
-        "command": "/usr/local/bin/gemini",
-        "args": ["--experimental-acp"],
-        "argsVerified": false
-      },
-      {
         "id": "agoragentic-acp",
         "name": "Agoragentic",
         "source": "registry",

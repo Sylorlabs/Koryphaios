@@ -43,7 +43,6 @@ const NATIVE: Record<string, string> = {
     "CodeBuddy's native edit and write tools are pre-approved and run without Kory's check.",
   cursor: 'Cursor runs with --trust; its native tools are not checked by Kory.',
   grok: "Grok's built-in tools stay enabled and are not checked by Kory.",
-  'gemini-cli': 'Gemini CLI cannot call Kory tools; its own tools follow its own policy.',
 };
 
 /** CLI harness ids, so an unknown one is reported as unverified, not enforced. */

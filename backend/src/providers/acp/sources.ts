@@ -253,13 +253,6 @@ export interface AutodetectCandidate {
 /** Known ACP-capable agent CLIs that are not already a built-in Kory provider.
  *  Argument sets are candidates; a successful probe is the only verdict. */
 export const AUTODETECT_CANDIDATES: readonly AutodetectCandidate[] = [
-  {
-    id: 'gemini',
-    label: 'Gemini CLI',
-    binary: 'gemini',
-    args: ['--experimental-acp'],
-    argsVerified: false,
-  },
   { id: 'goose', label: 'Goose', binary: 'goose', args: ['acp'], argsVerified: false },
   {
     id: 'copilot',

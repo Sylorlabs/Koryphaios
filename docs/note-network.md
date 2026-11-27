@@ -81,23 +81,25 @@ Invoke it as `retrieve_note_context` in native agents or
   evidence from verified execution. Host identity is supplied by Koryphaios,
   while the tool's commands/tests/evidence descriptions are still agent-supplied.
 - Use `propose_note_relationship` with evidence and both endpoint revisions.
-  `review_note_relationship` always requires a separate human approval, including
-  under YOLO. It cannot silently approve its own inference.
+  `review_note_relationship` follows the active permission tier: YOLO executes it
+  without a Kory prompt, while prompting tiers require the configured approval. Explicit
+  Blocks still prevent self-approval.
 
 Host project/role context owns scope. Callers cannot select another project through
 retrieval arguments. The registry composes Notes read and retrieval permissions;
-explicit Ask and Block cannot be bypassed with a reused approval receipt. A
+applicable Ask and Block decisions cannot be bypassed with a reused approval receipt. A
 standalone knowledge MCP connection without an approval channel fails closed on
 approval-required actions. Available tool sets differ by provider and transport;
 use the runtime catalog, not assumptions based on a provider's name.
 
-**Codebuff limitation:** the required `codebuff/base@0.0.16` store agent on SDK
-0.10.7 does not allow this adapter to extend its published `toolNames`. It retains
-real Kory filesystem/command overrides but cannot invoke the Notes/control-plane
-tools. The adapter and capability reporting explicitly disclose this; merely
-passing custom definitions would not make them callable. Supporting it requires
-an upstream extension API or a separately approved custom-agent product change.
-Gemini CLI likewise has no Kory control-plane bridge in this implementation.
+**Codebuff composition:** the pinned `codebuff/base@0.0.16` store template is
+fetched over the authenticated store API at turn time and extended with the Kory
+control-plane tool names before being handed to the SDK in object form. Nothing
+is vendored — prompts, step logic, spawnable agents, and the model stay
+upstream-owned — while Notes, retrieval, memory, and delegation tools dispatch
+through the same ToolRegistry permission pipeline as the filesystem/command
+overrides. A store fetch failure fails the turn closed rather than silently
+running without Notes.
 
 ### Retrieval bounds
 

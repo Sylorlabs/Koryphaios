@@ -57,7 +57,7 @@ describe('workflow architecture', () => {
     });
     const google = compilePrompt({
       role: 'manager',
-      provider: 'gemini-cli',
+      provider: 'google',
       workingDirectory: root,
       taskContract: contract,
     });

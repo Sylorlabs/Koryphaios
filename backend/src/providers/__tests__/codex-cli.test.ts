@@ -56,8 +56,6 @@ describe('Codex CLI Kory control-plane bridge', () => {
     for (const provider of ['codex', 'claude', 'grok', 'antigravity', 'cursor', 'devin', 'cline']) {
       expect(supportsKoryControlPlaneTools(provider)).toBe(true);
     }
-    expect(supportsKoryControlPlaneTools('gemini-cli')).toBe(false);
-    expect(supportsKoryControlPlaneTools('codebuff')).toBe(false);
   });
 
   it('requests and surfaces the official Codex reasoning summary', () => {

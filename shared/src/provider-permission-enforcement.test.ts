@@ -16,7 +16,7 @@ describe('providerPermissionEnforcement', () => {
   });
 
   test('native-policy CLIs say the mode applies to Kory tools only', () => {
-    for (const name of ['codebuddy', 'cursor', 'grok', 'gemini-cli']) {
+    for (const name of ['codebuddy', 'cursor', 'grok']) {
       const result = providerPermissionEnforcement(name);
       expect(result.level).toBe('native');
       expect(result.detail).toContain('Kory tools only');

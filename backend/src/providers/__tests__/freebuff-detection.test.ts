@@ -59,6 +59,6 @@ describe('Freebuff material detection versus runtime verification', () => {
     expect(capabilities.isolationMechanism).toBe('unverified-freebuff-runtime');
     expect(capabilities.limitations.join(' ')).toContain('Native Freebuff tools remain enabled');
     expect(supportsKoryControlPlaneTools('freebuff')).toBe(true);
-    expect(supportsKoryControlPlaneTools('codebuff')).toBe(false);
+    expect(supportsKoryControlPlaneTools('codebuff')).toBe(true);
   });
 });

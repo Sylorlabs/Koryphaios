@@ -195,8 +195,6 @@ mock.module('../../../providers/auth-utils', () => ({
   isAntigravityCLIAuthMarker: (value: string | null | undefined) =>
     typeof value === 'string' && value.startsWith('cli:antigravity:'),
   detectAntigravityApiKey: () => null,
-  isGeminiCLIAuthMarker: () => false,
-  createGeminiCLIAuthMarker: () => 'cli:gemini:test',
   detectCodexCLILogin: () => false,
   detectCursorCLILogin: () => false,
   createCursorCLIAuthMarker: () => 'cursor-cli-session',

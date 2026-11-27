@@ -26,6 +26,7 @@ mock.module('../../agent-settings', () => ({
 let constructorOptions: CodebuffClientOptions;
 let runOptions: RunOptions & CodebuffClientOptions;
 let invocationOutput: unknown;
+let customToolOutput: unknown;
 let approvals = 0;
 let executions = 0;
 let executedContext: ToolContext | undefined;
@@ -47,6 +48,22 @@ registry.register({
       name: call.name,
       output: scenario === 'tool-error' ? 'host tool failed' : 'host-owned write output',
       isError: scenario === 'tool-error',
+      durationMs: 0,
+    };
+  },
+});
+registry.register({
+  name: 'search_notes',
+  description: 'Fixture notes search (no store side effects)',
+  inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
+  async run(ctx, call) {
+    executions++;
+    executedContext = ctx;
+    return {
+      callId: call.id,
+      name: call.name,
+      output: `notes-found:${(call.input as { query?: string }).query ?? ''}`,
+      isError: false,
       durationMs: 0,
     };
   },
@@ -80,6 +97,30 @@ mock.module('../../tools/approval-queue', () => ({
     return getContext().kory.requestToolApproval('host-session', question, options);
   },
 }));
+
+// The store-agent composition is controlled here: a pinned-looking template
+// already extended with the Kory control-plane names, or a failure for the
+// fail-closed scenario. The real fetch/extend logic has its own unit tests.
+mock.module('../codebuff-base-agent', () => ({
+  resolveKoryCodebuffAgent: async () => {
+    if (scenario === 'agent-fetch-fails') {
+      throw new Error('store returned 503');
+    }
+    const { KORY_CUSTOM_TOOL_NAMES } = await import('../freebuff');
+    return {
+      id: 'kory-codebuff-base',
+      version: '0.0.16',
+      displayName: 'Codebuff Base',
+      model: 'pinned/model',
+      systemPrompt: 'pinned system prompt',
+      instructionsPrompt: 'pinned instructions',
+      stepPrompt: 'pinned step',
+      toolNames: ['read_files', 'write_file', 'run_terminal_command', ...KORY_CUSTOM_TOOL_NAMES],
+      mcpServers: {},
+    };
+  },
+}));
+
 mock.module('@codebuff/sdk', () => ({
   CodebuffClient: class {
     constructor(options: CodebuffClientOptions) {
@@ -97,17 +138,26 @@ mock.module('@codebuff/sdk', () => ({
           content: 'fixture',
           instructions: 'write fixture',
         });
+        // Prove the bridged control-plane tools dispatch through Kory's
+        // registry with the same context as the overridden native tools.
+        const searchTool = constructorOptions.customToolDefinitions?.find(
+          (tool) => tool.toolName === 'kory_search_notes',
+        );
+        assert.ok(searchTool, 'kory_search_notes must be bridged as a custom tool');
+        customToolOutput = await searchTool.execute({ query: 'evidence' });
       }
       return { output: { type: 'lastMessage', value: [] } };
     }
   },
-  getCustomToolDefinition: () => {
-    throw new Error('Do not pretend custom tools extend the pinned store agent');
-  },
+  getCustomToolDefinition: (definition: Record<string, unknown>) => ({
+    exampleInputs: [],
+    ...definition,
+  }),
 }));
 
-const { CodebuffProvider, CODEBUFF_BASE_AGENT, CODEBUFF_NOTES_UNAVAILABLE } =
-  await import('../codebuff');
+const { CodebuffProvider, CODEBUFF_BASE_AGENT, CODEBUFF_KORY_TOOLS_NOTE } = await import(
+  '../codebuff'
+);
 const provider = new CodebuffProvider({ name: 'codebuff', apiKey: 'test-codebuff-key' });
 const events = [];
 const signal = new AbortController().signal;
@@ -123,28 +173,81 @@ for await (const event of provider.streamResponse({
 }))
   events.push(event);
 
+if (scenario === 'agent-fetch-fails') {
+  assert.match(
+    events.find((event) => event.type === 'error')!.error!,
+    /agent composition failed.*503/is,
+  );
+  assert.equal(
+    events.some((event) => event.type === 'complete'),
+    false,
+    'a turn that cannot compose its agent must never run degraded',
+  );
+  console.log(`PASS ${scenario}`);
+  process.exit(0);
+}
+
 assert.equal(constructorOptions!.apiKey, 'test-codebuff-key');
 assert.notEqual(constructorOptions!.cwd, process.env.PROJECT_ROOT);
 assert.equal(existsSync(constructorOptions!.cwd!), false, 'disposable workspace must be removed');
 assert.deepEqual(constructorOptions!.fileFilter!('/secret.txt'), { status: 'blocked' });
-assert.equal(runOptions!.agent, CODEBUFF_BASE_AGENT);
 assert.equal(runOptions!.signal, signal);
 assert.equal(runOptions!.prompt, 'Hello');
-assert.match(constructorOptions!.knowledgeFiles!['knowledge.md'], /Host instructions/);
-assert.ok(constructorOptions!.knowledgeFiles!['knowledge.md'].includes(CODEBUFF_NOTES_UNAVAILABLE));
-assert.ok(provider.getModelDiscoveryError()!.includes(CODEBUFF_NOTES_UNAVAILABLE));
-for (const options of [constructorOptions!, runOptions!]) {
-  assert.equal(
-    options.customToolDefinitions,
-    undefined,
-    'unused tool definitions are not Notes support',
+
+// ── The capability contract: object-form pinned agent + bridged Kory tools ──
+const agent = runOptions!.agent as {
+  id: string;
+  version: string;
+  systemPrompt: string;
+  toolNames: string[];
+};
+assert.equal(typeof agent, 'object', 'the agent must be the extended pinned template object');
+assert.equal(agent.id, 'kory-codebuff-base');
+assert.equal(agent.version, '0.0.16');
+assert.equal(agent.systemPrompt, 'pinned system prompt', 'upstream prompts are preserved');
+for (const required of [
+  'read_files',
+  'kory_retrieve_note_context',
+  'kory_record_work_note',
+  'kory_create_note',
+  'kory_update_note',
+  'kory_link_notes',
+  'kory_propose_note_relationship',
+  'kory_review_note_relationship',
+  'kory_delegate_to_worker',
+]) {
+  assert.ok(
+    agent.toolNames.includes(required),
+    `extended toolNames must admit ${required} past the SDK template filter`,
   );
-  assert.equal(options.agentDefinitions, undefined, 'do not silently replace the store agent');
+}
+const customNames = (constructorOptions!.customToolDefinitions ?? []).map((tool) => tool.toolName);
+for (const required of [
+  'kory_retrieve_note_context',
+  'kory_record_work_note',
+  'kory_propose_note_relationship',
+]) {
+  assert.ok(customNames.includes(required), `customToolDefinitions must bridge ${required}`);
 }
 assert.equal(
-  calls.some((name) => name.includes('note')),
-  false,
+  customNames.every((name) => agent.toolNames.includes(name)),
+  true,
+  'every bridged custom tool must be admitted by the template toolNames',
 );
+
+assert.match(constructorOptions!.knowledgeFiles!['knowledge.md'], /Host instructions/);
+assert.ok(constructorOptions!.knowledgeFiles!['knowledge.md'].includes(CODEBUFF_KORY_TOOLS_NOTE));
+assert.equal(
+  constructorOptions!.knowledgeFiles!['knowledge.md'].includes('unavailable'),
+  false,
+  'no capability disclaimers may survive in the prompt',
+);
+assert.equal(
+  provider.getModelDiscoveryError()!.includes('unavailable'),
+  false,
+  'discovery text must not claim Notes are unavailable',
+);
+
 if (scenario === 'throws' || scenario === 'error-output') {
   assert.equal(
     events.some((event) => event.type === 'complete'),
@@ -157,7 +260,7 @@ if (scenario === 'throws' || scenario === 'error-output') {
 } else {
   assert.equal(events.at(-1)!.type, 'complete');
   if (scenario === 'allow' || scenario === 'tool-error') {
-    assert.equal(executions, 1);
+    assert.equal(executions, 2, 'both the override and the custom tool reach the registry');
     assert.equal(executedContext!.sessionId, 'host-session');
     assert.equal(executedContext!.agentId, 'codebuff:worker');
     assert.equal(executedContext!.activeProvider, 'codebuff');
@@ -166,10 +269,22 @@ if (scenario === 'throws' || scenario === 'error-output') {
       JSON.stringify(invocationOutput),
       scenario === 'tool-error' ? /host tool failed/ : /host-owned write output/,
     );
+    assert.match(
+      JSON.stringify(customToolOutput),
+      /notes-found:evidence/,
+      'the bridged notes tool dispatches through Kory permission routing',
+    );
   } else if (scenario !== 'config') {
-    assert.equal(executions, 0, 'denied calls must not reach the tool handler');
-    assert.deepEqual(calls, ['write_file']);
+    // write_file is denied before reaching its handler, but the read-only
+    // notes search legitimately executes — plan/ask gates never block reads.
+    assert.equal(executions, 1, 'only the denied write must be stopped before its handler');
+    assert.deepEqual(calls, ['write_file', 'search_notes']);
     assert.match(JSON.stringify(invocationOutput), /blocked|disabled|denied|reject|plan/i);
+    assert.match(
+      JSON.stringify(customToolOutput),
+      /notes-found:evidence/,
+      'read-only notes tools stay available in every permission posture',
+    );
   }
 }
 assert.equal(approvals, scenario === 'rejected' ? 1 : 0);

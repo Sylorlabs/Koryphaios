@@ -14,6 +14,7 @@ describe('Codebuff pinned store agent', () => {
     'rejected',
     'throws',
     'error-output',
+    'agent-fetch-fails',
   ]) {
     it(`keeps the actual SDK run boundary honest: ${scenario}`, async () => {
       const home = mkdtempSync(join(tmpdir(), 'codebuff-sdk-test-'));
