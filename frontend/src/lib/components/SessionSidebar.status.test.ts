@@ -210,3 +210,22 @@ describe('project activity uses live chat outcomes', () => {
     expect(runStateStore.getPhase('two')).toBe('error');
   });
 });
+
+describe('project status pie', () => {
+  it('renders two wedges when running and cancelled chats share a color', () => {
+    // Regression for the production each_key_duplicate crash: 'running' and
+    // 'cancelled' both render var(--color-text-muted), so keying wedges by
+    // color produced duplicate keys and the throw replaced the whole app.
+    // Wedges are keyed by their status slice key now.
+    sessionStore.handleSessionUpdate(chat('two'));
+    runStateStore.startRun('one');
+    phase('two', 'cancelled');
+    const { container } = render(SessionSidebar);
+    const paths = container.querySelectorAll('.status-orb svg path');
+    expect(paths).toHaveLength(2);
+    expect([...paths].map((path) => path.getAttribute('fill'))).toEqual([
+      'var(--color-text-muted)',
+      'var(--color-text-muted)',
+    ]);
+  });
+});

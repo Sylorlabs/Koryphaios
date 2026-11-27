@@ -5,6 +5,7 @@
     import { onDestroy, onMount, untrack } from 'svelte';
     import type { Snippet } from 'svelte';
     import { EXPAND_ANCHOR_EVENT } from '$lib/utils/expand-anchor';
+    import { findDuplicateKeys } from '$lib/utils/keyed-identity';
     import {
         getTranscriptScrollState,
         saveTranscriptScrollState,
@@ -454,6 +455,8 @@
             top += height;
         }
 
+        if (import.meta.env.DEV) auditItemKeys(rows);
+
         return { rows, indexById, itemById, totalHeight: top };
     });
 
@@ -461,6 +464,29 @@
     let indexById = $derived(layout.indexById);
     let itemById = $derived(layout.itemById);
     let totalHeight = $derived(layout.totalHeight);
+
+    // Dev-only identity audit. A duplicated item.id crashes the keyed {#each}
+    // with `each_key_duplicate` and silently corrupts indexById (the last
+    // duplicate wins). The check lives inside `layout` so it fires while the
+    // each block is still evaluating its array — strictly before Svelte's own
+    // key validation throws — and reports the offending ids once per distinct
+    // set without changing production runtime behavior.
+    let lastDuplicateKeySig = '';
+    function auditItemKeys(rows: { id: string }[]): void {
+        const dupes = findDuplicateKeys(rows, (row) => row.id);
+        if (dupes.length === 0) {
+            lastDuplicateKeySig = '';
+            return;
+        }
+        const sig = [...dupes].sort().join(',');
+        if (sig === lastDuplicateKeySig) return;
+        lastDuplicateKeySig = sig;
+        console.error(
+            `[Koryphaios] VirtualList received duplicate item id${dupes.length > 1 ? 's' : ''}: ` +
+                `${sig} — keyed rows require a stable unique identity per item ` +
+                `(transcript ${transcriptId || 'default'})`,
+        );
+    }
 
     // A new `items` array is a new layout: an older page prepended, a reload
     // merging tool rows, or a live entry arriving. Put the row the reader was

@@ -30,6 +30,28 @@
   let loadError = $state<string | null>(null);
   let appReady = $state(false);
   let retrying = $state(false);
+  const reportedBoundaryErrors = new WeakSet<object>();
+
+  // The root boundary is the last resort, not a black hole. Keep the full
+  // error in the local console; the error monitor's transport remains
+  // structural-only and never forwards prompt/tool content.
+  function reportRenderBoundaryError(error: unknown): string {
+    if (typeof error === 'object' && error !== null) {
+      if (!reportedBoundaryErrors.has(error)) {
+        reportedBoundaryErrors.add(error);
+        if (typeof window !== 'undefined') {
+          (window as unknown as { __koryBoundaryError?: unknown }).__koryBoundaryError =
+            error instanceof Error
+              ? { name: error.name, message: error.message, stack: error.stack }
+              : error;
+        }
+        console.error('Koryphaios render boundary caught an error', error);
+      }
+    } else {
+      console.error('Koryphaios render boundary caught an error', error);
+    }
+    return '';
+  }
 
   onMount(() => {
     // Direct DOM fallback for hiding loading screen
@@ -269,6 +291,7 @@
     {@render children()}
     {#snippet failed(error, reset)}
       <div class="app-render-error" role="alert">
+        <span class="sr-only">{reportRenderBoundaryError(error)}</span>
         <h1>Koryphaios hit a rendering error</h1>
         <p>Reload the window to restore the workspace.</p>
         <button type="button" onclick={reset}>Retry</button>
