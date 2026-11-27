@@ -509,6 +509,29 @@
   // client never guesses a provider list.
   let externalMemoryProviders = $state<ExternalMemoryProviderInfo[]>([]);
 
+  interface SemanticStatus {
+    mode: '' | 'off' | 'local' | 'custom';
+    local: {
+      available: boolean;
+      endpoint: string;
+      model: string | null;
+      dimensions: number;
+      reason?: 'no-server' | 'no-model';
+    };
+    custom: { endpoint: string; model: string; hasKey: boolean };
+  }
+  let semanticStatus = $state<SemanticStatus | null>(null);
+
+  async function loadSemanticStatus() {
+    try {
+      const response = await apiFetch(apiUrl('/api/memory/semantic-status'));
+      const result = await response.json();
+      semanticStatus = response.ok && result.data ? result.data : null;
+    } catch {
+      semanticStatus = null;
+    }
+  }
+
   let selectedExternalNeedsScope = $derived(
     externalMemoryProviders.some(
       (provider) =>
@@ -802,6 +825,7 @@
 
   onMount(() => {
     void loadExternalMemoryProviders();
+    void loadSemanticStatus();
     const flushWhenHidden = () => {
       if (
         document.visibilityState === 'hidden' &&
@@ -1429,6 +1453,105 @@
                 onchange={(value) => void memoryStore.saveSettings({ maxContextTokens: value })}
               />
             </div>{/if}
+        </section>
+        <section class="mt-5 border-b border-[var(--color-border)] pb-5">
+          <h5 class="text-sm font-medium text-[var(--color-text-primary)]">Semantic recall</h5>
+          <p class="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
+            When memory grows beyond the budget above, agents recall the parts relevant to the
+            current task. Lexical recall matches words; semantic recall matches meaning, so a memory
+            written in different words is still found. Semantic recall embeds memory content through
+            the provider you choose here — a local server keeps everything on this device.
+          </p>
+          <div class="mt-3">
+            <span class="text-xs font-medium text-[var(--color-text-secondary)]">Recall mode</span>
+            <div class="mt-1.5">
+              <KorySelect
+                value={memoryStore.settings?.semanticMemoryMode ?? ''}
+                onchange={(value: string) => {
+                  void memoryStore.saveSettings({
+                    semanticMemoryMode: value as '' | 'off' | 'local' | 'custom',
+                  });
+                  void loadSemanticStatus();
+                }}
+                options={[
+                  {
+                    value: '',
+                    label: 'Automatic',
+                    description: 'Use a configured provider integration when one is enabled',
+                  },
+                  { value: 'off', label: 'Lexical only', description: 'Word matching, fully offline' },
+                  {
+                    value: 'local',
+                    label: 'Local server',
+                    description: 'On-device embeddings via Ollama — nothing leaves this machine',
+                  },
+                  {
+                    value: 'custom',
+                    label: 'Custom endpoint',
+                    description: 'OpenAI-compatible embeddings API; content is sent to that endpoint',
+                  },
+                ]}
+              />
+            </div>
+          </div>
+          {#if memoryStore.settings?.semanticMemoryMode === 'local'}
+            <div class="mt-3 text-xs leading-5">
+              {#if semanticStatus?.local.available}
+                <p class="text-[var(--color-text-secondary)]">
+                  Local server detected — <span class="font-medium">{semanticStatus.local.model}</span>
+                  ({semanticStatus.local.dimensions} dimensions) at {semanticStatus.local.endpoint}.
+                  Recall runs entirely on this device.
+                </p>
+              {:else if semanticStatus}
+                <p class="text-[var(--color-text-muted)]">
+                  {#if semanticStatus.local.reason === 'no-model'}
+                    Ollama is running, but no embedding model is installed. Run
+                    <code class="text-[var(--color-text-secondary)]">ollama pull nomic-embed-text</code>
+                    to enable local semantic recall.
+                  {:else}
+                    No local embedding server detected. Install Ollama and run
+                    <code class="text-[var(--color-text-secondary)]">ollama pull nomic-embed-text</code>;
+                    recall falls back to lexical matching until then.
+                  {/if}
+                </p>
+              {/if}
+            </div>
+          {/if}
+          {#if memoryStore.settings?.semanticMemoryMode === 'custom'}
+            <div class="mt-3 space-y-3">
+              <div>
+                <span class="text-xs font-medium text-[var(--color-text-secondary)]">Endpoint</span>
+                <input
+                  type="text"
+                  class="mt-1.5 w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)]"
+                  placeholder="https://api.example.com/v1/embeddings"
+                  value={memoryStore.settings?.semanticMemoryEndpoint ?? ''}
+                  onchange={(e) =>
+                    void memoryStore.saveSettings({
+                      semanticMemoryEndpoint: (e.target as HTMLInputElement).value,
+                    })}
+                />
+              </div>
+              <div>
+                <span class="text-xs font-medium text-[var(--color-text-secondary)]">Model</span>
+                <input
+                  type="text"
+                  class="mt-1.5 w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)]"
+                  placeholder="text-embedding-3-small"
+                  value={memoryStore.settings?.semanticMemoryModel ?? ''}
+                  onchange={(e) =>
+                    void memoryStore.saveSettings({
+                      semanticMemoryModel: (e.target as HTMLInputElement).value,
+                    })}
+                />
+              </div>
+              <p class="text-xs leading-5 text-[var(--color-text-muted)]">
+                The API key is read from the <code>KORY_EMBEDDING_API_KEY</code> environment variable
+                and never stored in the settings file.
+                {semanticStatus && !semanticStatus.custom.hasKey ? 'No key is currently set — remote endpoints that require one will fall back to lexical recall.' : ''}
+              </p>
+            </div>
+          {/if}
         </section>
         <section class="mt-5 border-b border-[var(--color-border)] pb-5">
           <h5 class="text-sm font-medium text-[var(--color-text-primary)]">

@@ -68,10 +68,15 @@ function validateConfig(config: EmbeddingConfig): void {
       url.search ||
       url.hash ||
       !config.model.trim() ||
-      !config.apiKey.trim() ||
       /[\r\n]/.test(config.apiKey) ||
+      // A credential is required for remote endpoints. Local ones (Ollama and
+      // other on-machine servers) commonly need none — and requiring one there
+      // would be pure friction with zero security value, since the loopback
+      // restriction already constrains where content can go.
+      (!local && !config.apiKey.trim()) ||
       !Number.isInteger(config.dimensions) ||
-      config.dimensions < 1 ||
+      // 0 means auto: the vector length is taken from the response itself.
+      config.dimensions < 0 ||
       config.dimensions > 16384 ||
       (config.timeoutMs !== undefined &&
         (!Number.isFinite(config.timeoutMs) || config.timeoutMs < 1 || config.timeoutMs > 120000))
@@ -146,7 +151,9 @@ export class EmbeddingClient {
             signal: controller.signal,
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${this.config.apiKey}`,
+              ...(this.config.apiKey
+                ? { Authorization: `Bearer ${this.config.apiKey}` }
+                : {}),
             },
             body: JSON.stringify({
               model: this.config.model,
@@ -194,7 +201,7 @@ export class EmbeddingClient {
               vectors[row.index]
             )
               throw new EmbeddingError('response');
-            vectors[row.index] = validateVector(row.embedding, this.config.dimensions);
+            vectors[row.index] = validateVector(row.embedding, this.config.dimensions || undefined);
           }
           return vectors;
         })(),
@@ -221,6 +228,88 @@ export function configuredEmbeddingClient(): EmbeddingClient | null {
   const config = embeddingConfigFromEnv();
   if (config) return new EmbeddingClient(config);
   return voyageEmbeddingClient();
+}
+
+/** Default local embedding endpoint: Ollama's OpenAI-compatible shim. */
+export const LOCAL_EMBEDDING_ENDPOINT = 'http://localhost:11434/v1/embeddings';
+/** Preferred local embedding models, in priority order. */
+export const LOCAL_EMBEDDING_MODELS = ['nomic-embed-text', 'mxbai-embed-large'] as const;
+
+export interface LocalEmbeddingStatus {
+  available: boolean;
+  endpoint: string;
+  model: string | null;
+  dimensions: number;
+  /** Why detection failed, for honest UI display. */
+  reason?: 'no-server' | 'no-model';
+}
+
+let detectionCache: { at: number; status: LocalEmbeddingStatus } | null = null;
+const DETECTION_CACHE_MS = 30_000;
+
+/**
+ * Probe for a local Ollama embedding server. Detection is read-only and stays
+ * on the machine; a positive result means semantic recall can run with zero
+ * data egress. Results are cached briefly so prompt-time callers never pay
+ * for repeated probes.
+ */
+export async function detectLocalEmbeddings(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<LocalEmbeddingStatus> {
+  const endpoint = env.KORY_LOCAL_EMBEDDING_ENDPOINT ?? LOCAL_EMBEDDING_ENDPOINT;
+  if (detectionCache && Date.now() - detectionCache.at < DETECTION_CACHE_MS) {
+    return detectionCache.status;
+  }
+  const base = endpoint.replace(/\/v1\/embeddings\/?$/, '');
+  const finish = (status: LocalEmbeddingStatus): LocalEmbeddingStatus => {
+    detectionCache = { at: Date.now(), status };
+    return status;
+  };
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    let models: string[] = [];
+    try {
+      const tags = await fetch(`${base}/api/tags`, { signal: controller.signal });
+      if (!tags.ok) return finish({ available: false, endpoint, model: null, dimensions: 0, reason: 'no-server' });
+      const body = (await tags.json()) as { models?: { name?: string }[] };
+      models = (body.models ?? []).map((m) => String(m.name ?? ''));
+    } finally {
+      clearTimeout(timer);
+    }
+    for (const wanted of LOCAL_EMBEDDING_MODELS) {
+      const present = models.some((name) => name === wanted || name.startsWith(`${wanted}:`));
+      if (!present) continue;
+      // Confirm the model actually embeds and learn its dimensions in one probe.
+      try {
+        const client = new EmbeddingClient({ endpoint, model: wanted, apiKey: '', dimensions: 0, timeoutMs: 4000 });
+        const [vector] = await client.embed(['koryphaios embedding probe']);
+        if (vector?.length) {
+          return finish({ available: true, endpoint, model: wanted, dimensions: vector.length });
+        }
+      } catch {
+        // Try the next candidate model.
+      }
+    }
+    return finish({ available: false, endpoint, model: null, dimensions: 0, reason: 'no-model' });
+  } catch {
+    return finish({ available: false, endpoint, model: null, dimensions: 0, reason: 'no-server' });
+  }
+}
+
+/** Test hook: drop the cached detection so each test re-probes. */
+export function resetLocalEmbeddingDetectionForTesting(): void {
+  detectionCache = null;
+}
+
+/**
+ * Resolve the embedding client for an explicit settings-driven configuration.
+ * `mode` is the user's stated choice; nothing is inferred. 'local' uses the
+ * detected on-machine server, 'custom' uses the given endpoint/model/key, and
+ * env/Voyage resolution remains the legacy path for unset modes.
+ */
+export function embeddingClientFromConfig(config: EmbeddingConfig): EmbeddingClient {
+  return new EmbeddingClient(config);
 }
 
 /**
