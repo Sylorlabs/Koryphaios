@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { whichBinary } from './cli-detection';
 import { providerLog } from '../logger';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
+import { terminateChildProcess } from './terminate-child';
 import { resolveSpeedVariant, SPEED_TIER_FAST_DEVIN } from './speed-tiers';
 import {
   splitFusionSlug,
@@ -100,19 +101,21 @@ function runCli(
       clearTimeout(timer);
       resolve({ stdout, stderr, code });
     };
-    child.stdout.on('data', (c: Buffer) => (stdout += c.toString()));
-    child.stderr.on('data', (c: Buffer) => (stderr += c.toString()));
+    // Cap retained output — a flooding CLI must not grow these buffers for
+    // the whole probe window. Help text and `devin models` output are a few
+    // KB at most.
+    child.stdout.on('data', (c: Buffer) => {
+      if (stdout.length < 64 * 1024) stdout += c.toString();
+    });
+    child.stderr.on('data', (c: Buffer) => {
+      if (stderr.length < 64 * 1024) stderr += c.toString();
+    });
     child.once('error', () => finish(-1));
     child.once('exit', (code) => finish(code ?? 0));
     const timer = setTimeout(() => {
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Devin capability probe child already gone on timeout',
-        );
-      }
+      // Escalating termination: a probe child that ignores SIGTERM must not
+      // linger as an unreaped process.
+      void terminateChildProcess(child, { label: 'devin' });
       finish(-1);
     }, timeoutMs);
     timer.unref?.();

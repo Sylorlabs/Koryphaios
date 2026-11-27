@@ -124,6 +124,7 @@ import {
 import { z } from 'zod';
 import { dirname, join, resolve } from 'node:path';
 import { canonicalizePath } from '../runtime/platform';
+import { laneWrap } from '../runtime/lanes';
 import { db, sessions } from '../db';
 import { eq } from 'drizzle-orm';
 import type { ISessionStore } from '../stores/session-store';
@@ -2391,10 +2392,15 @@ export class KoryManager implements WorkerPipelineHost {
     if (!claimed) return;
     const userMessageId = `restart-user-${claimed.id}`;
     const responseMessageId = `restart-response-${claimed.id}`;
-    const renew = setInterval(() => {
-      const renewed = this.runs?.renewRestartHandoff(claimed.id, claimed.claimToken, LEASE_MS);
-      if (!renewed) clearInterval(renew);
-    }, LEASE_MS / 3);
+    // Lane-contained: a throwing renewal must degrade the handoff lane, never
+    // reach the process as an uncaught timer exception.
+    const renew = setInterval(
+      laneWrap('manager.restart-handoff-renew', () => {
+        const renewed = this.runs?.renewRestartHandoff(claimed.id, claimed.claimToken, LEASE_MS);
+        if (!renewed) clearInterval(renew);
+      }),
+      LEASE_MS / 3,
+    );
     renew.unref?.();
 
     let admission: SessionTurnAdmission | null = null;
@@ -14451,14 +14457,19 @@ export class KoryManager implements WorkerPipelineHost {
   private startHeartbeat(sessionId: string): void {
     this.stopHeartbeat(sessionId);
     const interval = 5_000 + (Math.random() * 1_000 - 500);
-    const timer = setInterval(() => {
-      const phase = this.runtimes.peek(sessionId)?.heartbeatPhase ?? 'streaming';
-      this.emitWSMessage(sessionId, 'agent.heartbeat', {
-        agentId: KORY_IDENTITY.id,
-        sessionId,
-        phase,
-      });
-    }, interval);
+    // Lane-contained: heartbeat is per-session but the lane is the duty, not
+    // the subject — a throwing emit degrades this lane, never the process.
+    const timer = setInterval(
+      laneWrap('manager.heartbeat', () => {
+        const phase = this.runtimes.peek(sessionId)?.heartbeatPhase ?? 'streaming';
+        this.emitWSMessage(sessionId, 'agent.heartbeat', {
+          agentId: KORY_IDENTITY.id,
+          sessionId,
+          phase,
+        });
+      }),
+      interval,
+    );
     timer.unref?.();
     this.runtimes.get(sessionId).heartbeat = timer;
   }

@@ -6,6 +6,7 @@
  */
 
 import { serverLog } from '../logger';
+import { laneRun } from '../runtime/lanes';
 import { resolveTeamJoinCode } from './join-code';
 import { ValidationError } from '../errors/types';
 import { sharedTeamFolders, type CollaborationPolicy } from '@koryphaios/shared';
@@ -68,7 +69,8 @@ class HybridPeerTransport {
       });
     });
     pc.connectionStateChange.subscribe((state) => {
-      if (state === 'failed' || state === 'closed') void this.closePeer(guestId);
+      if (state === 'failed' || state === 'closed')
+        laneRun('collab.peer-close', () => this.closePeer(guestId));
     });
     return peer;
   }
@@ -407,7 +409,9 @@ export class RelayClient {
             return;
           }
           if (msg.type === 'guest-left' && msg.guestId)
-            void this.peerTransport.closePeer(String(msg.guestId));
+            laneRun('collab.peer-close', () =>
+              this.peerTransport.closePeer(String(msg.guestId)),
+            );
           this.dispatch(msg);
         } catch (err) {
           // Malformed relay frames must not tear down the signaling socket.

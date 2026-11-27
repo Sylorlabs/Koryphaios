@@ -65,6 +65,18 @@ which OS the server is on. It exposes `hostOS()`, `isMac()` / `isLinux()` /
 
 `AGENTS.md` records the reasoning; the modules are the contract.
 
+## Backend fault isolation (lanes)
+
+The backend is one process with many independent duties. The bulkhead contract: a lane-scoped fault degrades only its lane and self-heals; a systemic or core failure kills the process fast so the OS supervisor resurrects a clean backend. Half-dead is worse than down.
+
+- **`backend/src/runtime/lanes.ts` is the only correct way to run background work.** `laneInterval(name, ms, fn)` for periodic duties (serial ticks, no overlap, failure-count cooldown with automatic recovery), `laneRun(name, fn)` for intentional floating promises, `laneWrap(name, fn)` for callbacks invoked by foreign event sources (PTY data, subscriber fan-out, stream hooks). A raw `setInterval`/`setTimeout` callback that can throw — or a floating promise that can reject — is a process-level fault and a review finding. Lane names must be STATIC duty names, never session ids or user input: the registry is process-lifetime state.
+- **`backend/src/runtime/fault-net.ts` is the process-level last resort**, installed as the first runtime import in `server.ts`. Unhandled rejections are always contained (no synchronous state was half-mutated). Uncaught exceptions are contained individually but escalate to a fast exit when repeated inside a window — systemic corruption must restart, not continue. The net owns the secure-memory wipe hooks; `SecureBuffer` instances live in one registry (`wipeAllSecureBuffers`) and must never register their own process handlers, because any `uncaughtException` listener suppresses the runtime's default fatal-exit behavior process-wide.
+- **The fan-out is isolated per subscriber.** WS session-event listeners, the broker bridge pump (which resubscribes with backoff instead of dying permanently), and PTY data callbacks each contain faults to their own lane — one throwing subscriber or event must never break delivery for anyone else.
+- **CLI provider children are terminated with escalation**, `backend/src/providers/terminate-child.ts`: SIGTERM (process group first) → grace → SIGKILL, bounded reap wait, never throws. A bare `child.kill()` on an inference stream is a finding — a SIGTERM-resistant child defeats every timeout in the system (idle, stream, user stop, erasure). Consume loops must end on a termination flag, not only on child exit.
+- **The wedged-backend escape hatch is external.** `backend/src/runtime/self-watchdog-child.ts` probes `/api/health` and kills the backend after a sustained unbroken failure window (default ~60s) once armed — a permanently blocked event loop cannot restart itself because it never runs JavaScript again. launchd `KeepAlive` / systemd `Restart=always` resurrection takes seconds and the frontend sentinel recovers automatically. `KORY_WATCHDOG_DISABLED=1` opts out; timings are env-tunable for tests.
+- **Lane health is additive diagnostics, never a liveness input.** `/api/health` reports `lanes.summary`, degraded lane details, and fault-net counters. The compatibility gate reads only the `compat` block — a degraded lane must never make the backend report itself dead.
+- Chaos proof: `backend/src/runtime/self-watchdog.test.ts` kills a real wedged backend; `lanes.test.ts`/`fault-net.test.ts` cover containment, cooldown, recovery, and classification. A change that weakens one of these tests is the bug.
+
 ## Transcript integrity and chat isolation
 
 Two bug classes kept coming back — reasoning reordered or lost after reload, and
@@ -128,6 +140,17 @@ OSes. Release builds always own their backend: they ignore inherited
 `KORYPHAIOS_PORT`/`KORYPHAIOS_HOST` (eval scripts export them) and fail closed
 when the backend resource is missing rather than falling into dev-supervisor
 mode.
+
+Packaged compatibility is fail-closed and payload-manifest driven. The static
+frontend build writes `frontend/build/client/kory-bundle.json`; the desktop
+shell requires that manifest before service startup, requires `/api/health` to
+prove the same enforced `compat.bundleHash` before reporting ready, the
+backend refuses to serve a mismatched static frontend, and the frontend boot
+gate throws `Frontend and backend are incompatible. Restart Koryphaios.` when
+either side is unpinned or the hashes differ. The shell's compile-time
+`EMBEDDED_BUNDLE_HASH` is only a diagnostic payload-name stamp, not the compat
+authority, because release shells and backend resources are built in separate
+jobs.
 
 ## Releasing an update
 
@@ -328,3 +351,35 @@ Hook decision output is **per-event** and is not interchangeable. Claude Code an
 - **opencode** (verified live against `opencode` 2.0.32, ACP `protocolVersion: 1`) — resolves everything from `HOME`: `~/.config/opencode/opencode.json` (providers/permissions/plugins), `~/.local/share/opencode/auth.json` (credentials) and `opencode.db`, `~/.local/state/opencode/service.json`, `~/.cache/opencode`. Env layering is **not** honored in 2.0.32: `OPENCODE_CONFIG_CONTENT` is ignored entirely, `OPENCODE_CONFIG_DIR` rewrites `debug paths` output but the loaded config documents still come from the default locations, and `OPENCODE_CONFIG` is ignored. Never gate enforcement on a variable that layering-style caching ignores — it fails silently. The provider therefore runs **local turns with the user's real `HOME`** (like the user's own terminal — this is deliberate; a managed home would strip the providers, plugins and login the user configured), and **sandboxed turns** bind only `.config/opencode`, `.local/share/opencode`, `.local/state/opencode` and `.cache/opencode` into a `buildSoftJail` home via `homeLinks` plus `configDirs` (read-write; the CLI owns those paths), with `inferenceSandboxPolicy` keeping the child's inference network up. Kory's MCP bridge is **never written to disk**: it is passed per ACP session as `session/new.mcpServers` with a session-scoped grant, so there is no config drift and no cross-contamination with the user's other opencode sessions. Model discovery reads the CLI's authenticated live catalog (`opencode api model.list`, `--standalone` fallback) for real `limit.context`/`limit.output` and reasoning-effort variants — no static tables. Native-tool permissions stay with the user's OpenCode config; anything the config _asks_ about is vetoed at the ACP layer (`session/request_permission`): read-like kinds (read/search/fetch/think/other) are allowed, native edit/delete/move/execute are rejected (they belong on the kory__* bridge, which is permission-enforced by Kory). Research-only and `nativeToolsDisabled` turns run ACP `mode: "plan"`; the latter in a private temp workspace. Context occupancy uses the ACP `usage_update` `used`/`size` receipt; the final `session/prompt` usage is billing evidence only (cumulative across internal requests, marked `estimated`).
 
 `cursor` and `grok` are **unverified** — neither CLI is installed on the authoring host, and both write `mcp.json` relative to a config root whose environment variable semantics are unconfirmed. Rather than guess one path, `cli-config-paths.ts` writes and links at every candidate resolution point, so a turn cannot silently end up with no `kory__*` tools or an unauthenticated child. When either CLI becomes measurable, replace the hedge with the single verified path and record it here. Note also that `cursor.ts` passes `--trust` unconditionally and `grok-build.ts` leaves its built-in tools enabled, so neither provider's native surface is denied by a list.
+
+## Skill store installs and the V5 evidence windows
+
+V5 skill packages are installed with `scripts/install-skill-v5-package.ts --root=personal`.
+The flag is load-bearing: the default root is **project**, and a skill that exists in both
+stores (or a leftover `~/.koryphaios/skills/.<skill>.retired/` shadow that still holds a
+readable SKILL.md) is a resolver **collision** — `resolveSkills` returns `blocked: true` for
+every prompt, `run-skill-v5-routing-evidence.ts` fails hundreds of cases across *unrelated*
+skills (the children report the skill as a missing broader/facet), and the audit reads
+"Observed pass rate is below 80%" for skills whose own evidence never changed. The signature
+is a `collisions` entry in the resolver result and `blocked: true` with empty per-arm
+`hierarchyErrors`; the fix is to delete the duplicate store copy (keep the one whose hash the
+ledger evidence is bound to), not to re-run anything. Verified 2026-11-25: a project-store
+`frontend-engineering` copy plus an invalid `.language-runtime-security.retired` shadow took
+routing from 2961/2961 to 2435/2961; removing both restored 2961/2961.
+
+Routing-evidence runs are recorded into `.koryphaios/skills/evaluations.json` and count in the
+promotion gate's newest-3-runs-per-case window. One collided routing run therefore poisons
+every held-out case it touched until newer clean runs flush it — after fixing a collision, run
+`run-skill-v5-routing-evidence.ts` twice (each run contributes one run per case) before
+re-auditing.
+
+The promotion gate's candidate window filters by the **installed SKILL.md hash** (`listSkills`
+hash), while the audit ledger's staleness guard fingerprints the **source package**
+(`skills-v5/<skill>/` including `kory.json`). They move independently: refreshing an expired
+source `verifiedAt` in `kory.json` makes the package `fresh` again without changing the
+installed bytes, so qualification evidence recorded at the old hash stays valid — re-verify
+each URL first (all stale sources must return HTTP 200), then re-run `sync-skill-v5-audit.ts`;
+its reconcile pass re-applies the promotion gate over the fingerprint bump and the skill lands
+`qualified`, not blocked. Conversely, editing SKILL.md content (or reinstalling different
+bytes) changes the revision hash and orphans every prior pair, blind review and regression
+closure for that skill.

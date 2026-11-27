@@ -3,6 +3,8 @@ import { basename } from 'node:path';
 import { VERSION, COMPAT } from '../../constants';
 import { PROJECT_ROOT } from '../../runtime/paths';
 import { resolveBundleHash, isBundleHashEnforced } from '../../config/compat';
+import { getLaneSummary, getLaneReport } from '../../runtime/lanes';
+import { getFaultNetStats } from '../../runtime/fault-net';
 
 const SERVER_STARTED_AT = Date.now();
 const BACKEND_SERVICE_ID = 'koryphaios';
@@ -33,6 +35,16 @@ export const systemRoutes = new Elysia()
         bundleHashEnforced: isBundleHashEnforced(),
         serverStartedAt: SERVER_STARTED_AT,
       },
+      // Lane-runtime diagnostics. Purely additive: the compatibility gate
+      // reads only the compat block, so degraded lanes never change the
+      // health verdict — they are evidence for operators, not liveness input.
+      // A lane failure must never make the backend report itself dead; the
+      // point of lanes is that the rest of the process is fine.
+      lanes: {
+        summary: getLaneSummary(),
+        degraded: getLaneReport().filter((lane) => lane.state === 'degraded' || lane.state === 'cooling-down'),
+      },
+      faultNet: getFaultNetStats(),
     },
   }))
   .get('/api/project', () => {

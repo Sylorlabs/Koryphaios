@@ -15,6 +15,7 @@ import type { CliMcpServerConfig } from './cli-bridge';
 import { readBridgeGrantScopeFromFile } from './bridge-grant';
 import { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS } from './kory-mcp-bridge';
 import { isCompiledStandalone } from '../runtime/standalone';
+import { terminateChildProcess } from './terminate-child';
 
 const CATALOG = '/api/v1/mcp-bridge/catalog';
 const EXECUTE = '/api/v1/mcp-bridge/execute';
@@ -376,7 +377,9 @@ export async function prepareFreebuffBridge(
         },
       );
       const cancelBuild = () => {
-        build.kill();
+        // Escalating termination: a bundler child that ignores SIGTERM must
+        // not linger past abort or the staging deadline.
+        void terminateChildProcess(build, { label: 'freebuff' });
       };
       options.signal?.addEventListener('abort', cancelBuild, { once: true });
       const buildDeadline = setTimeout(cancelBuild, BRIDGE_CATALOG_TIMEOUT_MS);

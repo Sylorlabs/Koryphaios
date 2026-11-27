@@ -12,6 +12,7 @@ import {
 } from './cleanup';
 import { getTotalBrokerSubscribers } from '../pubsub';
 import { serverLog } from '../logger';
+import { laneInterval, type LaneTimer } from '../runtime/lanes';
 import { getOrderedEventLog } from '../ws/ordered-event-log';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -33,8 +34,8 @@ export interface BackgroundCleanupConfig {
 // ─── Background Cleanup Service ───────────────────────────────────────────────────
 
 export class BackgroundCleanupService {
-  private cleanupInterval: Timer | null = null;
-  private pruneInterval: Timer | null = null;
+  private cleanupTimer: LaneTimer | null = null;
+  private pruneTimer: LaneTimer | null = null;
   private isRunning = false;
   private config: Required<BackgroundCleanupConfig>;
 
@@ -66,27 +67,56 @@ export class BackgroundCleanupService {
     // Start session tracker cleanup
     sessionTracker.startCleanup(this.config.cleanupIntervalMs);
 
-    // Start memory monitoring
-    initMemoryMonitor(() => this.getMemoryStats(), createDefaultMemoryPressureHandler());
+    // Start memory monitoring. Critical pressure gets real relief, not just a
+    // log line: the same abandoned-session sweep the periodic timer runs, this
+    // service's own resource cleanup, and the notes caches that exist to be
+    // invalidated. Each action is individually contained inside the handler.
+    initMemoryMonitor(
+      () => this.getMemoryStats(),
+      createDefaultMemoryPressureHandler([
+        {
+          name: 'abandoned-session-sweep',
+          run: () => {
+            sessionTracker.sweepAbandonedSessions();
+          },
+        },
+        {
+          name: 'abandoned-resource-cleanup',
+          run: () => this.performCleanup(),
+        },
+        {
+          name: 'notes-cache-invalidation',
+          // Lazy import keeps this module free of the notes-service import graph.
+          run: async () => {
+            (await import('../notes/notes-service')).invalidateNotesCache();
+          },
+        },
+      ]),
+      this.config.memoryCheckIntervalMs,
+    );
 
-    // Start periodic resource cleanup (session cleanup — every 5 min)
-    this.cleanupInterval = setInterval(() => {
-      this.performCleanup();
-    }, this.config.cleanupIntervalMs);
+    // Start periodic resource cleanup (session cleanup — every 5 min). The
+    // lane contains a throwing tick; performCleanup also catches internally.
+    this.cleanupTimer = laneInterval('memory.resource-cleanup', this.config.cleanupIntervalMs, () =>
+      this.performCleanup(),
+    );
 
     // Start periodic git resource pruning (checkpoint/worktree refs — every 1 hour).
     // Runs on a slower interval because it scans git refs, which is more expensive
-    // than the in-memory session cleanup.
-    this.pruneInterval = setInterval(() => {
-      void this.kory.pruneResources(this.config.checkpointRetentionDays).catch((err) => {
+    // than the in-memory session cleanup. laneInterval awaits the task serially,
+    // so a slow prune can never overlap the next tick.
+    this.pruneTimer = laneInterval('memory.resource-prune', this.config.pruneIntervalMs, async () => {
+      try {
+        await this.kory.pruneResources(this.config.checkpointRetentionDays);
+      } catch (err) {
         serverLog.warn(
           { err: err instanceof Error ? err.message : String(err) },
           'Periodic prune failed',
         );
-      });
+      }
       // Ordered session event log retention (B7) runs on the same hourly tick.
       this.pruneEventLog();
-    }, this.config.pruneIntervalMs);
+    });
 
     serverLog.info(
       {
@@ -119,16 +149,16 @@ export class BackgroundCleanupService {
 
     this.isRunning = false;
 
-    // Stop cleanup interval
-    if (this.cleanupInterval) {
-      clearInterval(this.cleanupInterval);
-      this.cleanupInterval = null;
+    // Stop cleanup timer
+    if (this.cleanupTimer) {
+      this.cleanupTimer.stop();
+      this.cleanupTimer = null;
     }
 
-    // Stop prune interval
-    if (this.pruneInterval) {
-      clearInterval(this.pruneInterval);
-      this.pruneInterval = null;
+    // Stop prune timer
+    if (this.pruneTimer) {
+      this.pruneTimer.stop();
+      this.pruneTimer = null;
     }
 
     // Stop session tracker

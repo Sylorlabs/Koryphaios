@@ -4,6 +4,11 @@
 // Must stay the first import so the launch marker exists while the rest of the
 // import graph evaluates.
 import './runtime/startup-launch-marker';
+// The fault net is installed before any other module can evaluate timers,
+// promises, or subscribers: lane-scoped faults are absorbed with diagnostics,
+// systemic failure exits fast for the OS supervisor to restart a clean backend.
+import { installFaultNet } from './runtime/fault-net';
+installFaultNet();
 import 'reflect-metadata';
 import { Elysia, t } from 'elysia';
 import { cors } from '@elysiajs/cors';
@@ -13,7 +18,10 @@ import { join, resolve } from 'node:path';
 import type { Server } from 'bun';
 
 import { bootstrap } from './bootstrap';
-import { killOwnerDisplayProcesses } from './security/owner-display-guard';
+import {
+  killOwnerDisplayProcesses,
+  killOwnerDisplayProcessesAsync,
+} from './security/owner-display-guard';
 import { setContext } from './context';
 import { serverLog } from './logger';
 import { VERSION, ID, RATE_LIMIT, SECURITY } from './constants';
@@ -34,10 +42,14 @@ import { getRequestProjectRoot } from './runtime/request-project';
 import { startRemoteInstanceHost, stopRemoteInstanceHost } from './remote-instance';
 import { deviceService } from './devices/service';
 import { setDeviceWorkbenchHandler } from './devices/workbench';
-import { isContainedBy } from './runtime/platform';
+import { isContainedBy, isUnix } from './runtime/platform';
 import { recordRequestPeer } from './auth/request-peer';
 import { deviceRoutes } from './routes/v1/devices';
 import { systemRoutes } from './routes/v1/system';
+import {
+  evaluateFrontendBundleCompatibility,
+  incompatibleFrontendHtml,
+} from './runtime/frontend-bundle';
 
 // Routes
 import { sessionRoutes } from './routes/v1/sessions';
@@ -77,6 +89,8 @@ import { runRoutes } from './routes/v1/runs';
 import { updateRoutes } from './routes/v1/updates';
 import { cliChatImportRoutes } from './routes/v1/cli-chat-import';
 import { errorHandlingMiddleware, errorHandler } from './middleware/error-handling';
+import { laneInterval, laneRun } from './runtime/lanes';
+import { startSelfWatchdog } from './runtime/self-watchdog';
 
 // Define base Elysia App for export
 const baseApp = new Elysia()
@@ -177,23 +191,28 @@ async function main() {
 
   // A window that announces Koryphaios operations work belongs on the isolated evaluation machine.
   // Anything of that shape already running on this Mac is stopped, and the reason is recorded so the
-  // stop is never mistaken for a crash.
-  const stoppedOwnerDisplay = killOwnerDisplayProcesses();
-  if (stoppedOwnerDisplay.length) {
-    serverLog.warn(
-      { stopped: stoppedOwnerDisplay },
-      'Stopped Kory operations processes on the owner desktop',
-    );
-  }
-  // A window can also appear after startup, from a helper or an older build, so the rule is enforced
-  // for as long as this server runs rather than only once at boot.
-  const ownerDisplaySweep = setInterval(() => {
-    const stopped = killOwnerDisplayProcesses();
-    if (stopped.length) {
-      serverLog.warn({ stopped }, 'Stopped Kory operations processes on the owner desktop');
+  // stop is never mistaken for a crash. The guard reads a POSIX `ps` listing, so the whole duty only
+  // exists where that process table exists; on Windows there is nothing to sweep.
+  if (isUnix()) {
+    const stoppedOwnerDisplay = killOwnerDisplayProcesses();
+    if (stoppedOwnerDisplay.length) {
+      serverLog.warn(
+        { stopped: stoppedOwnerDisplay },
+        'Stopped Kory operations processes on the owner desktop',
+      );
     }
-  }, 5_000);
-  ownerDisplaySweep.unref();
+    // A window can also appear after startup, from a helper or an older build, so the rule is
+    // enforced for as long as this server runs rather than only once at boot. The repeating pass
+    // runs in a lane on the asynchronous variant: a synchronous `ps` spawn every few seconds
+    // would stall the event loop for the life of the process, and the lane contains and reports
+    // any sweep failure instead of letting it reach the process.
+    laneInterval('owner-display-sweep', 5_000, async () => {
+      const stopped = await killOwnerDisplayProcessesAsync();
+      if (stopped.length) {
+        serverLog.warn({ stopped }, 'Stopped Kory operations processes on the owner desktop');
+      }
+    });
+  }
 
   // Bootstrap dependencies
   const ctx = await bootstrap();
@@ -378,6 +397,17 @@ async function main() {
       process.env.KORYPHAIOS_FRONTEND_DIST?.trim() ||
         join(PROJECT_ROOT, 'frontend', 'build', 'client'),
     );
+    const frontendCompatibility = evaluateFrontendBundleCompatibility(frontendBuildDir);
+    if (!frontendCompatibility.compatible) {
+      return new Response(incompatibleFrontendHtml(), {
+        status: 503,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Koryphaios-Frontend-Incompatible': frontendCompatibility.reason,
+        },
+      });
+    }
     let filePath = resolve(join(frontendBuildDir, url.pathname));
 
     if (url.pathname === '/' || url.pathname.endsWith('/')) {
@@ -489,6 +519,12 @@ async function main() {
   // The port is bound: health checks take over from the startup marker.
   markStartupReady();
 
+  // The wedged-backend escape hatch: an external watchdog child now owns
+  // kill-on-sustained-unresponsiveness. It is deliberately started only after
+  // the bind — startup silence is the shell's readiness-wait lane, and the
+  // watchdog's own grace window covers migrations.
+  startSelfWatchdog(serverConfig.host === '0.0.0.0' ? '127.0.0.1' : serverConfig.host, actualPort);
+
   serverLog.info(
     { host: serverConfig.host, port: actualPort, startupMs: Math.round(process.uptime() * 1000) },
     'Server running',
@@ -496,10 +532,13 @@ async function main() {
 
   // File-backed notes compaction (migration 0059): background, resumable, and
   // a no-op on databases that predate the schema. Started only after the port
-  // is bound so its batches can never block /api/health.
-  void import('./notes/notes-compaction').then(({ startNotesCompaction }) =>
-    startNotesCompaction(),
-  );
+  // is bound so its batches can never block /api/health. Routed through the
+  // lane runtime so a compaction failure is contained to its lane rather than
+  // surfacing as a process-level unhandled rejection.
+  laneRun('notes-compaction', async () => {
+    const { startNotesCompaction } = await import('./notes/notes-compaction');
+    startNotesCompaction();
+  });
 
   function clearActivePortFile() {
     try {
@@ -516,42 +555,85 @@ async function main() {
   }
 
   // ─── Graceful Shutdown ──────────────────────────────────────────────
+  // A shutdown that never completes is worse than a fast kill: the process
+  // holds the port but serves nothing. kory.shutdown() waits on provider and
+  // agent stacks whose consume loops can park on a child process that never
+  // exits, so the whole sequence races a hard deadline. 20s is generous —
+  // normal shutdown finishes in low seconds — and stays well under the
+  // external watchdog's ~60s+10s kill window, which remains the last resort
+  // for a wedged process rather than the only bound on a slow one.
+  const GRACEFUL_SHUTDOWN_TIMEOUT_MS = 20_000;
   let shutdownPromise: Promise<void> | null = null;
   async function gracefulShutdown(signal: string) {
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
       serverLog.info({ signal }, 'Graceful shutdown');
-      server.stop(true);
-      clearActivePortFile();
-      // Stop the adaptive catalog poller so a shutdown never leaves a timer or
-      // a half-finished provider refresh behind.
-      stopCatalogRefresh();
-      // Stop monitor timers before sessions are frozen; definitions persist for
-      // the next startup to re-arm.
-      disposeMonitors();
-      // Freeze local lifecycle writers first. Durable user/process waits survive
-      // restart; only provider/compaction work that cannot survive is failed.
-      await kory.shutdown();
-      await runs.recoverInterruptedRuns({
-        resumeInterruptedRuns: resumeInterruptedRunsEnabled(PROJECT_ROOT),
-      });
-      await runs.drainOutbox();
-      runs.stopOutboxPump();
-      await stopRemoteInstanceHost();
-      deviceService.stop();
-      shutdownAllBrokers();
-      // Dispose the local auth manager so its session-cleanup interval is
-      // cleared and the master key buffer is zeroed before exit.
+      // The step being awaited when the deadline fires is recorded so the
+      // fatal log names the work that parked instead of a bare timeout.
+      let step = 'initiate';
+      const deadline = setTimeout(() => {
+        serverLog.fatal(
+          { signal, step, timeoutMs: GRACEFUL_SHUTDOWN_TIMEOUT_MS },
+          'Graceful shutdown exceeded its deadline — forcing exit',
+        );
+        // Abnormal exit: a bounded shutdown must never hang, and supervisors
+        // must treat a forced exit differently from a clean one.
+        process.exit(1);
+      }, GRACEFUL_SHUTDOWN_TIMEOUT_MS);
       try {
-        const { localAuth } = await import('./auth/local-auth');
-        localAuth.dispose();
-      } catch {
-        /* ignore — auth module may not be loaded */
-      }
-      try {
-        getDb().close();
-      } catch (e) {
-        /* ignore */
+        step = 'stop http server';
+        server.stop(true);
+        step = 'clear active port file';
+        clearActivePortFile();
+        // Stop the adaptive catalog poller so a shutdown never leaves a timer or
+        // a half-finished provider refresh behind.
+        step = 'stop catalog refresh';
+        stopCatalogRefresh();
+        // Stop monitor timers before sessions are frozen; definitions persist for
+        // the next startup to re-arm.
+        step = 'dispose monitors';
+        disposeMonitors();
+        // Freeze local lifecycle writers first. Durable user/process waits survive
+        // restart; only provider/compaction work that cannot survive is failed.
+        step = 'kory shutdown';
+        await kory.shutdown();
+        step = 'recover interrupted runs';
+        await runs.recoverInterruptedRuns({
+          resumeInterruptedRuns: resumeInterruptedRunsEnabled(PROJECT_ROOT),
+        });
+        step = 'drain outbox';
+        await runs.drainOutbox();
+        runs.stopOutboxPump();
+        step = 'stop remote instance host';
+        await stopRemoteInstanceHost();
+        deviceService.stop();
+        shutdownAllBrokers();
+        // Dispose the local auth manager so its session-cleanup interval is
+        // cleared and the master key buffer is zeroed before exit.
+        step = 'dispose local auth';
+        try {
+          const { localAuth } = await import('./auth/local-auth');
+          localAuth.dispose();
+        } catch {
+          /* ignore — auth module may not be loaded */
+        }
+        step = 'close database';
+        try {
+          getDb().close();
+        } catch (e) {
+          /* ignore */
+        }
+      } catch (error) {
+        // A step that throws can no longer reach exit(0) below; failing fast
+        // here keeps the shutdown bounded instead of leaving the process
+        // alive on a rejected shutdownPromise.
+        serverLog.fatal(
+          { signal, step, err: error instanceof Error ? error.message : String(error) },
+          'Graceful shutdown step failed — forcing exit',
+        );
+        process.exit(1);
+      } finally {
+        clearTimeout(deadline);
       }
       process.exit(0);
     })();

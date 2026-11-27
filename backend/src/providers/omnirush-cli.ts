@@ -50,6 +50,7 @@ import {
   terminateProviderProcessGroup,
   hostOS,
 } from '../runtime/platform';
+import { terminateChildProcess } from './terminate-child';
 import {
   appendPrivateDiagnostic,
   isTransientStreamErrorText,
@@ -57,6 +58,7 @@ import {
   safeProviderFailureMessage,
 } from './provider-diagnostics';
 import { recordedToolOutput } from './recorded-tool';
+import { laneWrap } from '../runtime/lanes';
 import type { Provider, ProviderEvent, StreamRequest } from './types';
 
 const CATALOG_TTL_MS = 5 * 60_000;
@@ -747,6 +749,10 @@ export function updateOmnirushCli(
         resolve(success);
       };
       const timer = setTimeout(() => {
+        // Deliberately a process-group SIGKILL only (no SIGTERM stage, no
+        // direct kill): the self-updater's timeout discipline is pinned by
+        // test — a simulated kill-resistant updater must keep the shared
+        // in-flight lock held until its own 'close' event.
         terminateProviderProcessGroup(child.pid);
       }, UPDATE_TIMEOUT_MS);
       child.once('error', () => {
@@ -1364,15 +1370,10 @@ async function* runOmnirushPrint(
         });
       };
       const terminateChild = () => {
-        terminateProviderProcessGroup(child.pid);
-        // The process-group kill is authoritative on Unix, but the direct kill
-        // closes the gap when the child exits between pid lookup and group kill
-        // (and is the fallback for a platform-specific group failure).
-        try {
-          child.kill('SIGKILL');
-        } catch {
-          // The child may already have exited; close/error will settle it.
-        }
+        // Deliberate immediate kill (SIGTERM grace 0): the SIGKILL stage still
+        // covers the POSIX process group and the Windows tree, and the reap
+        // wait is bounded.
+        void terminateChildProcess(child, { label: 'omnirush', graceMs: 0 });
       };
       const readTelemetry = () => {
         let contents = '';
@@ -1455,14 +1456,18 @@ async function* runOmnirushPrint(
           }
         }
       };
-      const telemetryTimer = setInterval(readTelemetry, 20);
+      // laneWrap rather than laneInterval: this interval is per-turn and
+      // cleared by finish()/close, and LaneTimer.stop() would mark the shared
+      // lane record stopped for every later concurrent turn.
+      const readTelemetryContained = laneWrap('omnirush.telemetry-print', readTelemetry);
+      const telemetryTimer = setInterval(readTelemetryContained, 20);
       telemetryTimer.unref?.();
       const finish = (result: { ok: true } | { ok: false; error: Error }) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         clearInterval(telemetryTimer);
-        readTelemetry();
+        readTelemetryContained();
         signal.removeEventListener('abort', abort);
         if (result.ok) {
           queue.end();
@@ -1755,12 +1760,10 @@ finally:
       });
     };
     const terminateChild = () => {
-      terminateProviderProcessGroup(child?.pid);
-      try {
-        child?.kill('SIGKILL');
-      } catch {
-        // The PTY wrapper may already have exited after the engine became idle.
-      }
+      // Deliberate immediate kill (SIGTERM grace 0): the SIGKILL stage still
+      // covers the POSIX process group and the Windows tree, and the reap
+      // wait is bounded.
+      if (child) void terminateChildProcess(child, { label: 'omnirush', graceMs: 0 });
     };
     let stderr = '';
     let terminalOutput = '';
@@ -1905,7 +1908,8 @@ finally:
         }
       }
     };
-    const telemetryTimer = setInterval(readTelemetry, 20);
+    const readTelemetryContained = laneWrap('omnirush.telemetry-pty', readTelemetry);
+    const telemetryTimer = setInterval(readTelemetryContained, 20);
     telemetryTimer.unref?.();
     const timer = setTimeout(
       () => {
@@ -1927,7 +1931,7 @@ finally:
     child.once('close', (code) => {
       childExitObserved = true;
       childExitResolve();
-      readTelemetry();
+      readTelemetryContained();
       clearTimeout(timer);
       clearTimeout(promptTimer);
       clearInterval(telemetryTimer);
@@ -2453,7 +2457,8 @@ export class OmnirushRpc {
       await this.initialization.catch(() => {});
       const child = this.child;
       if (child && !this.childExitObserved) {
-        terminateProviderProcessGroup(child.pid);
+        // Deliberate immediate kill (SIGTERM grace 0) with bounded reap wait.
+        void terminateChildProcess(child, { label: 'omnirush', graceMs: 0 });
         child.stdin.destroy();
         child.stdout.destroy();
         child.stderr.destroy();

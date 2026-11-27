@@ -32,6 +32,9 @@ import {
   type AcpSessionEvent,
   type AcpStdioMcpServer,
 } from './protocol';
+import { appendBoundedProviderFrames } from '../bounded-provider-stream';
+import { terminateChildProcess } from '../terminate-child';
+import { isUnix } from '../../runtime/platform';
 
 export interface AcpClientOptions {
   /** Executable to spawn (the agent itself, or the OS sandbox wrapper). */
@@ -100,6 +103,10 @@ export class AcpClient {
       cwd: this.cwd,
       env: this.env,
       stdio: ['pipe', 'pipe', 'pipe'],
+      // POSIX process-group leader so terminateChildProcess's negative-pid
+      // signal reaches the agent's MCP/tool subprocesses too. No detached
+      // mode on Windows.
+      detached: isUnix(),
     });
     // Writes to a child that exited (or never started) emit EPIPE on stdin.
     this.child.stdin?.on('error', () => undefined);
@@ -221,7 +228,9 @@ export class AcpClient {
       }
     }
     this.child?.stdin?.end();
-    this.child?.kill('SIGTERM');
+    // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so a
+    // SIGTERM-resistant agent cannot linger past disconnect().
+    if (this.child) void terminateChildProcess(this.child, { label: this.providerName });
     this.child = null;
     this.initialized = false;
     this.rejectAllPending(new Error(`${this.label} ACP client disconnected`));
@@ -266,10 +275,22 @@ export class AcpClient {
   }
 
   private onStdout(chunk: string): void {
-    this.buffer += chunk;
-    const lines = this.buffer.split('\n');
-    this.buffer = lines.pop() ?? '';
-    for (const rawLine of lines) {
+    let bounded: { frames: string[]; remainder: string };
+    try {
+      bounded = appendBoundedProviderFrames(this.buffer, chunk);
+    } catch {
+      // A newline-free flood or a single oversized frame must not grow the
+      // retained buffer without bound — drop the remainder; skipped bytes
+      // only degrade unparsed events.
+      providerLog.debug(
+        { provider: this.providerName },
+        `${this.providerName} acp: stream frame exceeded the structural limit`,
+      );
+      this.buffer = '';
+      return;
+    }
+    this.buffer = bounded.remainder;
+    for (const rawLine of bounded.frames) {
       const line = rawLine.trim();
       if (!line) continue;
       let msg: Record<string, unknown>;

@@ -20,6 +20,12 @@ import { providerLog } from '../logger';
 
 const MODELS_DEV_URL = 'https://models.dev/api.json';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+/**
+ * The `inflight` latch below releases in .finally, so a fetch with no deadline
+ * could wedge enrichment for the process lifetime. 30 s matches the
+ * OpenRouter pricing fetch's budget.
+ */
+const FETCH_TIMEOUT_MS = 30_000;
 
 /** Koryphaios provider name → models.dev provider key.
  *  Used for capability enrichment (reasoning tiers, real context windows).
@@ -297,7 +303,7 @@ function kickRefresh(force = false): void {
   if (inflight) return;
   if (!force && cache && Date.now() - fetchedAt < CACHE_TTL_MS) return;
   inflight = true;
-  inflightPromise = fetch(MODELS_DEV_URL)
+  inflightPromise = fetch(MODELS_DEV_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
     .then(async (res) => {
       if (!res.ok) throw new Error(`models.dev ${res.status}`);
       cache = (await res.json()) as typeof cache;

@@ -19,6 +19,7 @@ import { nanoid } from 'nanoid';
 import type { ProviderName } from '@koryphaios/shared';
 import { whichBinary } from './cli-detection';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
+import { terminateChildProcess } from './terminate-child';
 
 /** A native slash command a user can invoke from the composer. */
 export interface NativeSlashCommand {
@@ -104,15 +105,18 @@ function runCli(
     });
     const flush = (data: string, stream: 'stdout' | 'stderr') => {
       if (!data) return;
-      if (stream === 'stdout') stdout += data;
-      else stderr += data;
+      // Cap the retained buffers — a flooding CLI must not grow them for the
+      // whole 60s window. Chunks still stream to the frontend uncapped.
+      if (stream === 'stdout') {
+        if (stdout.length < 256 * 1024) stdout += data;
+      } else if (stderr.length < 256 * 1024) stderr += data;
       // Stream incrementally so long output (e.g. `devin models list`) appears live.
       ctx.emit(data, { isPartial: true });
       firstChunk = false;
     };
     child.stdout?.on('data', (d: Buffer) => flush(d.toString(), 'stdout'));
     child.stderr?.on('data', (d: Buffer) => {
-      stderr += d.toString();
+      if (stderr.length < 256 * 1024) stderr += d.toString();
       // Surface stderr too — many CLIs write status/progress to stderr.
       ctx.emit(d.toString(), { isPartial: true });
     });
@@ -136,7 +140,9 @@ function runCli(
     // Guard against hangs — cap at 60s for headless status/list commands.
     setTimeout(() => {
       if (!child.killed) {
-        child.kill('SIGTERM');
+        // SIGTERM → grace → SIGKILL: a hung status/list command must not
+        // linger as an unreaped process.
+        void terminateChildProcess(child, { label: 'native-slash-commands' });
         ctx.emit('\n(timed out after 60s)', { isError: true });
       }
     }, 60_000);

@@ -34,6 +34,7 @@ import { buildDeviceProviderBundle, stageDeviceProviders } from './provider-bund
 import { withProviderExecutionScope } from '../providers/execution-scope';
 import { executeDeviceWorkbench } from './workbench';
 import { getOrderedEventLog, prunedBoundaryAhead } from '../ws/ordered-event-log';
+import { laneRun, laneWrap } from '../runtime/lanes';
 import type { SessionHistoryPrunedPayload, WSMessage } from '@koryphaios/shared';
 import { parseDevicePrompt } from './prompt';
 import {
@@ -197,11 +198,12 @@ export class DeviceService {
     } catch (error) {
       this.error = error instanceof Error ? error.message : 'Relay unavailable';
     }
-    this.heartbeat = setInterval(() => {
-      void this.probePeers();
-    }, 15_000);
+    this.heartbeat = setInterval(
+      laneWrap('devices.peer-probe', () => this.probePeers()),
+      15_000,
+    );
     this.heartbeat.unref?.();
-    void this.probePeers();
+    laneRun('devices.peer-probe', () => this.probePeers());
   }
   private async probePeers() {
     if (!this.client?.connected) return;
@@ -993,7 +995,7 @@ export class DeviceService {
     // revoke its credential scope mid-run. The lease is released only once the
     // turn is quiet; the timer is a stale-grant sweep, never a work deadline.
     let leaseTimer: ReturnType<typeof setTimeout> | undefined;
-    const releaseWhenQuiet = () => {
+    const releaseWhenQuiet = laneWrap('devices.lease-release', () => {
       if (this.providerRuns.get(sessionId)?.staged !== staged) return;
       const status = ctx.runs.get(sessionId)?.status;
       if (status === 'active' || status === 'waiting') {
@@ -1004,7 +1006,7 @@ export class DeviceService {
       if (leaseTimer) clearTimeout(leaseTimer);
       staged.cleanup();
       this.providerRuns.delete(sessionId);
-    };
+    });
     leaseTimer = setTimeout(releaseWhenQuiet, 30 * 60_000);
     leaseTimer.unref?.();
     this.providerRuns.set(sessionId, { peerId, staged, timer: leaseTimer });

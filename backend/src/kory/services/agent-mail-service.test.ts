@@ -1,6 +1,10 @@
 import { describe, expect, test, afterEach } from 'bun:test';
+import { nanoid } from 'nanoid';
 import { SessionStore } from '../../stores/session-store';
 import { listDueForDelivery } from '../../stores/agent-message-store';
+import { db } from '../../db';
+import { agentMessages } from '../../db/schema';
+import { getLaneReport } from '../../runtime/lanes';
 import {
   AgentMessageTargetError,
   AgentMessagingDisabledError,
@@ -611,5 +615,83 @@ describe('agent mail targeting by chat id', () => {
         body: 'body',
       }),
     ).rejects.toThrow('archived');
+  });
+});
+
+describe('delivery poll lane', () => {
+  const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const lane = () => getLaneReport().find((rec) => rec.name === 'agent-mail.delivery');
+
+  /** Insert an already-due queued cross-chat message straight into the store;
+   *  messages sent through sendAgentMessage only become due after the 3s
+   *  backoff window, which is too slow to observe in a test. */
+  async function seedDueMessage(fromSessionId: string, toSessionId: string) {
+    const id = nanoid(16);
+    await db.insert(agentMessages).values({
+      id,
+      threadId: id,
+      fromSessionId,
+      fromAgentId: 'kory-manager',
+      fromRole: 'manager',
+      fromLabel: '(a) manager',
+      toSessionId,
+      toAgentId: null,
+      toRole: 'manager',
+      toLabel: '(b) manager',
+      crossProject: true,
+      isRelayRequest: false,
+      subject: 'Lane tick',
+      body: 'body',
+      status: 'queued',
+      createdAt: new Date(Date.now() - 60_000),
+    });
+    return id;
+  }
+
+  test('configure replaces the timer and reset stops the lane', async () => {
+    configureAgentMail({ kory: mailKory(), sessions, pollIntervalMs: 10 });
+    configureAgentMail({ kory: mailKory(), sessions, pollIntervalMs: 10 });
+    await settle(40); // let the lane tick at least once so it registers
+
+    resetAgentMail();
+
+    const rec = lane();
+    expect(rec).toBeDefined();
+    expect(rec!.state).toBe('stopped');
+  });
+
+  test('a slow delivery never overlaps the next poll tick', async () => {
+    const sender = await seedProjectSession('Lane sender', '/tmp/kory-lane-a');
+    const target = await seedProjectSession('Lane target', '/tmp/kory-lane-b');
+    await seedDueMessage(sender.id, target.id);
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let calls = 0;
+    const kory = {
+      emitAgentMessageEvent: () => undefined,
+      settingsForSession: () => ({
+        permissionMode: 'yolo',
+        messagingPermissionsByTier: {},
+      }),
+      agentControlSnapshots: () => [],
+      startSessionTurn: async () => {
+        calls++;
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await settle(60);
+        inFlight--;
+        // 'queued' keeps the message due so every tick retries the delivery.
+        return { accepted: 'queued' };
+      },
+    } as unknown as KoryManager;
+
+    // Poll every 15ms while each delivery takes ~60ms: without the lane's
+    // serial ticks, up to four deliveries would run concurrently.
+    configureAgentMail({ kory, sessions, pollIntervalMs: 15 });
+    await settle(230);
+
+    expect(calls).toBeGreaterThanOrEqual(2); // the lane kept ticking
+    expect(maxInFlight).toBe(1); // one delivery at a time
   });
 });

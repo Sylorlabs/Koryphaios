@@ -66,6 +66,8 @@ import {
 } from './provider-diagnostics';
 import { writeManagedCliFile } from './managed-cli-storage';
 import { buildProviderCliEnv } from './cli-environment';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 
 const DEVIN_STREAM_TIMEOUT_MS = 300_000;
 const EXPORT_POLL_MS = 250;
@@ -563,27 +565,38 @@ export class DevinProvider implements Provider {
           cwd,
           stdio: ['ignore', 'pipe', 'pipe'],
           env,
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches CLI grandchildren too. No detached
+          // mode on Windows (and no shell: argv quoting must stay exact).
+          detached: isUnix(),
         }),
       [promptArtifact, agentConfigArtifact],
       () => bridgeGrantLease?.cleanup(),
     );
     bridgeGrantLease?.bindToChild(child);
 
-    const onAbort = () => {
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Devin CLI child already gone on abort',
-        );
-      }
+    // A SIGTERM-resistant child must not hold the turn open: termination runs
+    // in parallel (SIGTERM → grace → SIGKILL via terminateChildProcess) while
+    // the poll loop below exits on the flag — the generator ends promptly even
+    // if the exit event never arrives.
+    let terminationRequested = false;
+    const requestTermination = () => {
+      if (terminationRequested) return;
+      terminationRequested = true;
+      void terminateChildProcess(child, { label: 'devin' });
     };
+    const onAbort = () => requestTermination();
     request.signal?.addEventListener('abort', onAbort, { once: true });
-    child.once('close', () => {
+    // The child may legitimately never emit 'close' (SIGKILL-survivor), so
+    // resource cleanup is idempotent and also runs on the early-return path.
+    let resourcesCleaned = false;
+    const cleanupResources = () => {
+      if (resourcesCleaned) return;
+      resourcesCleaned = true;
       jail?.cleanup();
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
-    });
+    };
+    child.once('close', cleanupResources);
     const timeout = setTimeout(() => {
       providerLog.warn({ provider: 'devin' }, 'Devin harness timed out — killing CLI');
       onAbort();
@@ -606,6 +619,15 @@ export class DevinProvider implements Provider {
     });
 
     while (true) {
+      if (terminationRequested) {
+        // Termination proceeds in the background; end the generator now
+        // instead of parking on an exit event a resistant child never sends.
+        clearTimeout(timeout);
+        request.signal?.removeEventListener('abort', onAbort);
+        cleanupResources();
+        exportArtifact.cleanup();
+        return;
+      }
       const settled = await Promise.race([
         exitPromise.then((code) => ({ done: true as const, code })),
         new Promise<{ done: false }>((r) => setTimeout(() => r({ done: false }), EXPORT_POLL_MS)),

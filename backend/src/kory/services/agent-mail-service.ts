@@ -22,6 +22,7 @@ import {
 } from '../../stores/agent-message-store';
 import type { SessionStore } from '../../stores/session-store';
 import type { KoryManager } from '../manager';
+import { laneInterval, type LaneTimer } from '../../runtime/lanes';
 
 const MAX_BODY_LENGTH = 20_000;
 const MAX_SUBJECT_LENGTH = 200;
@@ -61,30 +62,31 @@ export interface SendAgentMessageInput {
 interface AgentMailConfig {
   kory: KoryManager;
   sessions: SessionStore;
+  /** Delivery poll cadence; defaults to DELIVERY_POLL_INTERVAL_MS. Tests shrink it. */
+  pollIntervalMs?: number;
 }
 
 let config: AgentMailConfig | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollTimer: LaneTimer | null = null;
 const deliveryAttempts = new Map<string, number>();
 
 /** Wire the runtime dependencies. Called once during backend bootstrap. */
 export function configureAgentMail(next: AgentMailConfig): void {
   config = next;
-  if (pollTimer) clearInterval(pollTimer);
-  pollTimer = setInterval(() => {
-    void deliverDueMessages().catch((err: unknown) => {
-      serverLog.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'agent mail delivery tick failed',
-      );
-    });
-  }, DELIVERY_POLL_INTERVAL_MS);
-  if (typeof pollTimer.unref === 'function') pollTimer.unref();
+  if (pollTimer) pollTimer.stop();
+  // The lane owns containment: ticks are serialized (a slow delivery pass can
+  // never overlap the next poll), a throwing tick is recorded and cooled down,
+  // and the timer is unref'd so it never keeps the process alive.
+  pollTimer = laneInterval(
+    'agent-mail.delivery',
+    next.pollIntervalMs ?? DELIVERY_POLL_INTERVAL_MS,
+    () => deliverDueMessages(),
+  );
 }
 
 /** Stop the delivery loop (tests, shutdown). */
 export function resetAgentMail(): void {
-  if (pollTimer) clearInterval(pollTimer);
+  if (pollTimer) pollTimer.stop();
   pollTimer = null;
   config = null;
   deliveryAttempts.clear();

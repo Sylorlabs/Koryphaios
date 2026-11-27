@@ -9,6 +9,7 @@ import { getWorkflowDefinition, listWorkflowRuns, workflowNextInstruction } from
 import { lstatSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { processSupervisor, type AgentToolBarrierLease } from '../process-supervisor/supervisor';
+import { laneWrap } from '../runtime/lanes';
 import type { CheckpointStore } from './checkpoint-store';
 
 const ACTIVE_STATUSES = new Set(['queued', 'planning', 'running']);
@@ -424,8 +425,11 @@ export class GoalDriveService {
    */
   private startCheckpointTimer(goalId: string): void {
     if (this.checkpointTimers.has(goalId)) return;
+    // laneWrap rather than laneInterval: the timer is per-goal and its lane
+    // name must stay static, and LaneTimer.stop() would mark the shared
+    // 'goal.checkpoint' record stopped for every other goal's timer.
     const timer = setInterval(
-      () => void this.createGoalCheckpoint(goalId),
+      laneWrap('goal.checkpoint', () => this.createGoalCheckpoint(goalId)),
       this.options.checkpointIntervalMs ?? GoalDriveService.CHECKPOINT_INTERVAL_MS,
     );
     timer.unref?.();

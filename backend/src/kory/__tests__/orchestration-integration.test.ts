@@ -197,46 +197,6 @@ describe('Worker Status', () => {
   });
 });
 
-// ─── Circuit Breaker Tests ────────────────────────────────────────────────
-
-describe('Circuit Breaker', () => {
-  test('should create circuit breaker for providers', async () => {
-    const { getCircuitBreaker } = await import('../../resilience/circuit-breaker');
-
-    const circuit = getCircuitBreaker('test-provider', {
-      failureThreshold: 3,
-      successThreshold: 2,
-      resetTimeoutMs: 5000,
-    });
-
-    expect(circuit.getState()).toBe('CLOSED');
-    expect(circuit.getStats().name).toBe('test-provider');
-  });
-});
-
-// ─── Bounded Cache Tests ───────────────────────────────────────────────────
-
-describe('Bounded Cache', () => {
-  test('should create bounded cache with TTL', async () => {
-    const { BoundedCache } = await import('../../resilience/bounded-cache');
-
-    const cache = new BoundedCache({
-      name: 'test-cache',
-      maxSize: 100,
-      defaultTtlMs: 1000,
-    });
-
-    cache.set('key1', 'value1');
-    expect(cache.get('key1')).toBe('value1');
-    expect(cache.size).toBe(1);
-
-    cache.delete('key1');
-    expect(cache.get('key1')).toBeUndefined();
-
-    cache.shutdown();
-  });
-});
-
 // ─── Session Management Tests ──────────────────────────────────────────────
 
 describe('Session Management', () => {

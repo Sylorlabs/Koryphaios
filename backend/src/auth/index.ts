@@ -40,15 +40,29 @@ import { initializeTokenService } from './token-service';
 import { initializeSessionStore, createSessionAuthTable } from './session-store';
 import { initializeDefaultUser } from './routes';
 import { authLog } from '../logger';
+import { laneInterval, type LaneTimer } from '../runtime/lanes';
+
+export interface InitializeAuthOptions {
+  /** Expired-session sweep cadence for JWT mode. Default hourly; tests shrink it. */
+  sessionCleanupIntervalMs?: number;
+}
+
+let sessionCleanupTimer: LaneTimer | null = null;
 
 /**
  * Initialize the authentication system
  * Must be called before using any auth features
  */
-export function initializeAuth(): void {
+export function initializeAuth(options: InitializeAuthOptions = {}): void {
   const mode = (process.env.KORYPHAIOS_AUTH_MODE as AuthConfig['mode']) || 'none';
 
   authLog.info({ mode }, 'Initializing authentication');
+
+  // A (re)initialization owns the cleanup duty from scratch: never stack a
+  // second sweep on top of a previous generation's, and stop it when auth is
+  // re-initialized into a mode that has no session store to sweep.
+  sessionCleanupTimer?.stop();
+  sessionCleanupTimer = null;
 
   if (mode === 'none') {
     authLog.warn('Authentication is DISABLED. All endpoints are publicly accessible.');
@@ -114,22 +128,23 @@ export function initializeAuth(): void {
     // Initialize default admin user
     initializeDefaultUser();
 
-    // Start session cleanup interval
-    const cleanupInterval = setInterval(async () => {
-      try {
+    // Hourly expired-session sweep, lane-contained: ticks are serialized, a
+    // throwing sweep is recorded and cooled down instead of reaching the
+    // process, and the timer is unref'd so it never keeps the event loop
+    // alive. The lane name is distinct from local-auth's in-memory session
+    // cleanup lane so one duty's failures can't cool the other down.
+    sessionCleanupTimer = laneInterval(
+      'auth.jwt-session-cleanup',
+      options.sessionCleanupIntervalMs ?? 3600000, // Every hour
+      async () => {
         const { getSessionStore } = require('./session-store');
         const store = getSessionStore();
         const count = await store.deleteExpired();
         if (count > 0) {
           authLog.debug({ count }, 'Cleaned up expired sessions');
         }
-      } catch (error) {
-        authLog.error({ error }, 'Session cleanup error');
-      }
-    }, 3600000); // Every hour
-
-    // Ensure cleanup doesn't prevent process exit
-    cleanupInterval.unref?.();
+      },
+    );
 
     authLog.info('JWT authentication initialized');
     return;
