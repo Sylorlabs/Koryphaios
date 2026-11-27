@@ -80,6 +80,8 @@ describe('CI backend compile route', () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
     const step = workflow.slice(start, end);
+    expect(workflow).toContain('bun --no-env-file run scripts/write-compat-hash.ts --release');
+    expect(workflow).toContain('bun --no-env-file run build:frontend:static');
     expect(step).toContain(
       'bun --no-env-file run scripts/compile-backend.ts --target=${{ matrix.bun-target }}',
     );

@@ -2,8 +2,10 @@ use std::{env, fs, path::PathBuf};
 
 /// Resolve the build-coherent bundle hash from `<repo-root>/compat-hash.json`
 /// (written by `scripts/write-compat-hash.ts`). Falls back to "dev" when the
-/// file is absent — both the frontend Vite define and the backend runtime do
-/// the same, so dev builds never false-trip the strong-coupling comparator.
+/// file is absent. This value is only a cached-shell payload-name stamp: the
+/// compatibility authority is the frontend `kory-bundle.json` manifest plus
+/// the backend's own compiled health response, because release shells and
+/// backend resources are often produced by separate jobs.
 fn resolve_bundle_hash() -> String {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     // desktop/src-tauri -> repo root
@@ -35,10 +37,10 @@ fn main() {
     let generated = out_dir.join("embedded_backend.rs");
     let bundle_hash = resolve_bundle_hash();
 
-    // The generated file no longer contains the backend bytes — only the
-    // bundle hash constant used by the compat sentinel. EMBEDDED_BACKEND
-    // is kept as None for backwards compatibility with any code that
-    // references it; the runtime path uses resolve_bundled_backend instead.
+    // The generated file no longer contains the backend bytes. The hash
+    // constant remains part of the cached payload's diagnostic/name stamp;
+    // compatibility itself is validated at runtime from payload manifests and
+    // /api/health, never trusted to this potentially cached shell constant.
     fs::write(
         &generated,
         format!(

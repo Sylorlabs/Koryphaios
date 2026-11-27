@@ -25,6 +25,27 @@ vi.mock('$lib/utils/api-url', () => ({
 }));
 vi.mock('$lib/api.svelte', () => ({ setApiHalted }));
 
+
+function healthResponse(compat?: Record<string, unknown>): Response {
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      data: {
+        version: '0.5.0',
+        ...(compat ? { compat } : {}),
+      },
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+}
+
+const MATCHING_COMPAT = {
+  minFrontend: '0.5.0',
+  currentFrontend: '0.5.0',
+  bundleHash: 'test-hash',
+  bundleHashEnforced: true,
+};
+
 const STARTING = {
   phase: 'database-vacuum',
   detail: 'Compacting the database (one-time)',
@@ -131,16 +152,71 @@ describe('backend-health starting state', () => {
     expect(settled).toBeNull();
 
     // The backend finally binds: the next poll is healthy and the gate opens.
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, data: { version: '0.5.0' } }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    fetchMock.mockResolvedValue(healthResponse(MATCHING_COMPAT));
     await vi.advanceTimersByTimeAsync(1_000);
     await wait;
     expect(rejection).toBeNull();
     expect(settled).toBe('resolved');
     expect(store.backendHealth.status).toBe('healthy');
+  });
+});
+
+
+describe('backend-health strong compatibility coupling', () => {
+  it('accepts a backend only when enforcement and the exact bundle hash match', async () => {
+    vi.mocked(fetch).mockResolvedValue(healthResponse(MATCHING_COMPAT));
+    const store = await loadStore();
+
+    store.recheckBackendHealth();
+    await vi.waitFor(() => expect(store.backendHealth.status).toBe('healthy'));
+    expect(setApiHalted).toHaveBeenLastCalledWith(false);
+    store.stopBackendHealthSentinel();
+  });
+
+  it('rejects a production frontend against a backend with no compat block', async () => {
+    vi.mocked(fetch).mockResolvedValue(healthResponse());
+    const store = await loadStore();
+
+    store.recheckBackendHealth();
+    await vi.waitFor(() => expect(store.backendHealth.status).toBe('mismatch'));
+    expect(store.backendHealth.reason).toBe('bundle-hash');
+    expect(setApiHalted).toHaveBeenLastCalledWith(true);
+    store.stopBackendHealthSentinel();
+  });
+
+
+  it('the startup gate hard-fails with the exact incompatibility message', async () => {
+    vi.mocked(fetch).mockResolvedValue(healthResponse());
+    const store = await loadStore();
+
+    await expect(store.waitForBackendHealthy(5_000)).rejects.toThrow(
+      'Frontend and backend are incompatible. Restart Koryphaios.',
+    );
+    store.stopBackendHealthSentinel();
+  });
+
+  it('rejects an unpinned backend even when it echoes the frontend hash', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      healthResponse({ ...MATCHING_COMPAT, bundleHashEnforced: false }),
+    );
+    const store = await loadStore();
+
+    store.recheckBackendHealth();
+    await vi.waitFor(() => expect(store.backendHealth.status).toBe('mismatch'));
+    expect(store.backendHealth.reason).toBe('bundle-hash');
+    store.stopBackendHealthSentinel();
+  });
+
+  it('rejects a differing bundle hash', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      healthResponse({ ...MATCHING_COMPAT, bundleHash: 'other-hash' }),
+    );
+    const store = await loadStore();
+
+    store.recheckBackendHealth();
+    await vi.waitFor(() => expect(store.backendHealth.status).toBe('mismatch'));
+    expect(store.backendHealth.reason).toBe('bundle-hash');
+    expect(store.backendHealth.backendBundleHash).toBe('other-hash');
+    store.stopBackendHealthSentinel();
   });
 });

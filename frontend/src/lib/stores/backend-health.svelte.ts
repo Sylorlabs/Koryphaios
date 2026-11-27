@@ -269,11 +269,19 @@ function evaluate(
   if (minFrontend && compareVersions(frontendVersion(), minFrontend) < 0) {
     return { status: 'mismatch', reason: 'min-frontend' };
   }
-  // 2. bundle-hash gate: only enforced in production when both sides report
-  //    a real (non-null, non-'dev') hash.
+  // 2. bundle-hash gate: fail closed whenever either side carries a real
+  //    production hash. The old check required all three of (enforced,
+  //    backend hash, frontend hash) before comparing, so a stale frontend
+  //    missing its hash — or an older backend missing its compat block —
+  //    silently bypassed the strong-coupling contract. A production frontend
+  //    must never boot against an unpinned backend, and a pinned backend must
+  //    never accept an unpinned frontend. Dev remains the one exception: both
+  //    sides resolve no real hash, so nothing is enforced.
   const feHash = frontendBundleHash();
-  if (enforced && bundleHash && feHash && bundleHash !== feHash) {
-    return { status: 'mismatch', reason: 'bundle-hash' };
+  if (enforced || feHash !== null) {
+    if (!enforced || !bundleHash || !feHash || bundleHash !== feHash) {
+      return { status: 'mismatch', reason: 'bundle-hash' };
+    }
   }
   return { status: 'healthy', reason: null };
 }

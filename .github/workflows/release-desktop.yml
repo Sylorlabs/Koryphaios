@@ -174,12 +174,10 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      - name: Write build compatibility hash
+        run: bun --no-env-file run scripts/write-compat-hash.ts --release
       - name: Build frontend
-        working-directory: ./frontend
-        run: bun run build
-        env:
-          BUILD_MODE: static
-          NODE_ENV: production
+        run: bun --no-env-file run build:frontend:static
       - uses: actions/upload-artifact@v7
         with:
           name: frontend-build
@@ -212,6 +210,8 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      - name: Write build compatibility hash
+        run: bun --no-env-file run scripts/write-compat-hash.ts --release
       - name: Compile backend for ${{ matrix.target }}
         env:
           RELAY_URL: ${{ secrets.RELAY_URL }}
