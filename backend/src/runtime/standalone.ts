@@ -19,6 +19,9 @@ export const KORY_MCP_BRIDGE_ARG = '--kory-mcp-bridge';
 /** argv sentinel the compiled binary dispatches on to run the hook bridge. */
 export const KORY_HOOK_BRIDGE_ARG = '--kory-hook-bridge';
 
+/** argv sentinel the compiled binary dispatches on to run an isolated CLI-chat scan. */
+export const KORY_CLI_CHAT_SCAN_ARG = '--kory-cli-chat-scan';
+
 /**
  * Wire the CLI bridge environment for the current layout. The CLI bridges
  * (cli-bridges.ts, devin-bridge.ts) read these env vars to spawn the kory MCP

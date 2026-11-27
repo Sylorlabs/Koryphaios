@@ -91,17 +91,19 @@ class CliChatImportStore {
 
   /** Forced rescan. Joins a scan already running rather than starting a second one. */
   refresh(): Promise<void> {
-    return this.#load();
+    return this.#load(true);
   }
 
-  #load(): Promise<void> {
+  #load(force = false): Promise<void> {
     if (this.#inflight) return this.#inflight;
     const generation = this.#generation;
     this.loading = true;
     this.error = null;
     const run = (async () => {
       try {
-        const res = await apiFetch(apiUrl('/api/cli-chat-import/discover'));
+        const res = await apiFetch(
+          apiUrl(`/api/cli-chat-import/discover${force ? '?force=1' : ''}`),
+        );
         if (!res.ok) throw new Error(`Discovery failed (${res.status})`);
         const body = (await res.json()) as {
           data?: {
