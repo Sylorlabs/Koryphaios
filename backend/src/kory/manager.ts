@@ -5865,13 +5865,22 @@ export class KoryManager implements WorkerPipelineHost {
       )
       .join('\n')
       .slice(0, 2000);
+    // Same small-window parity: the critic's route may differ from both the
+    // manager's and the worker's, so consult the shared hint store for its
+    // own key before choosing full recall or the floor.
+    const criticRouteHint =
+      this.runtimes.peek(sessionId)?.contextShrinkHints.get(`${provider.name} ${criticRouting.model}`) ??
+      0;
+    const criticFloorChars = criticRouteHint >= 3 ? 800 : criticRouteHint >= 2 ? 1600 : undefined;
     const criticMemory = automaticMemoryPrompt(
-      await formatMemoryForContextWithRecall(
-        criticMemoryContext,
-        reviewDirectory,
-        sessionId,
-        criticRecallQuery,
-      ),
+      criticFloorChars !== undefined
+        ? formatMemoryForContext(criticMemoryContext, { maxCharsOverride: criticFloorChars })
+        : await formatMemoryForContextWithRecall(
+            criticMemoryContext,
+            reviewDirectory,
+            sessionId,
+            criticRecallQuery,
+          ),
       criticMemoryContext.settings,
     );
     const criticSupplementalContext =
@@ -6018,7 +6027,7 @@ export class KoryManager implements WorkerPipelineHost {
       waitForUserInput: (question, options, opts) =>
         this.waitForUserInputInternal(sessionId, question, options, opts),
       requestToolApproval: (call, reason) =>
-        this.approveCriticAction(
+        this.approveAgentAction(
           sessionId,
           criticId,
           task ?? 'Review response',
@@ -6464,23 +6473,23 @@ export class KoryManager implements WorkerPipelineHost {
     });
   }
 
-  private async approveCriticAction(
+  private async approveAgentAction(
     sessionId: string,
-    criticId: string,
+    agentId: string,
     objective: string,
     call: ToolCallInput,
     reason: string,
     signal: AbortSignal,
   ): Promise<boolean> {
     signal.throwIfAborted();
-    const thread = this.agentThreads.get(criticId);
+    const thread = this.agentThreads.get(agentId);
     const action = redactSecretsInText(
       JSON.stringify({ tool: call.name, input: call.input }),
       12_000,
     );
     const answer = await this.waitForUserInputInternal(
       sessionId,
-      `Critic requests permission while verifying: ${objective}\n\n${reason}\n\n${action}`,
+      `Agent requests permission for: ${objective}\n\n${reason}\n\n${action}`,
       ['Allow once', 'Reject'],
       { allowOther: false, allowKeepChatting: false },
     );
@@ -9993,9 +10002,6 @@ export class KoryManager implements WorkerPipelineHost {
   private installWorkerSessionGetters(
     ctx: ToolContext,
     sessionId: string,
-    workerId: string,
-    userMessage: string,
-    abort: AbortController,
     isSandboxed: boolean,
   ): void {
     Object.defineProperties(ctx, {
@@ -10003,26 +10009,6 @@ export class KoryManager implements WorkerPipelineHost {
         get: () => {
           const s = this.settingsForSession(sessionId);
           return resolveSubAgentPermissionPolicy(s, s.subAgentApproval);
-        },
-        enumerable: true,
-        configurable: true,
-      },
-      requestToolApproval: {
-        get: () => {
-          const s = this.settingsForSession(sessionId);
-          // Guarded keeps the optional manager-review path. Other presets use
-          // their normal user-facing approval behavior (or auto-allow in YOLO).
-          return s.subAgentApproval === 'manager' && s.permissionMode === 'guarded'
-            ? (call: ToolCallInput, reason: string) =>
-                this.approveCriticAction(
-                  sessionId,
-                  workerId,
-                  userMessage,
-                  call,
-                  reason,
-                  abort.signal,
-                )
-            : undefined;
         },
         enumerable: true,
         configurable: true,
@@ -10180,7 +10166,7 @@ export class KoryManager implements WorkerPipelineHost {
     // prompts AND confinement alike. A YOLO chat runs its workers unsandboxed,
     // exactly like the manager's own tools; any other preset keeps the worker
     // inside the kernel-enforced workspace grant.
-    this.installWorkerSessionGetters(ctx, sessionId, workerId, userMessage, abort, isSandboxed);
+    this.installWorkerSessionGetters(ctx, sessionId, isSandboxed);
     // Workers get only their dedicated context. The manager's transcript is not
     // replayed into a sub-agent: it carries the task contract, worker skills,
     // durable memory/notes and its own tool history, nothing from the manager's
@@ -10194,14 +10180,23 @@ export class KoryManager implements WorkerPipelineHost {
       workerSupplementalContext += `\n\n## Durable user preferences\n${workerGuidance.preferences.trim()}`;
     }
     const workerMemory = assembleMemoryContext(workerWorkingDirectory, sessionId);
+    // Small-window parity with the manager: context-shrink hints are learned
+    // per route and shared across the session, so a worker on a route that
+    // already overflowed gets the same memory floor instead of repeating the
+    // failure with a full injection.
+    const workerRouteHint =
+      this.runtimes.peek(sessionId)?.contextShrinkHints.get(`${provider.name} ${modelId}`) ?? 0;
+    const workerFloorChars = workerRouteHint >= 3 ? 800 : workerRouteHint >= 2 ? 1600 : undefined;
     const automaticWorkerMemory = automaticMemoryPrompt(
-      await formatMemoryForContextWithRecall(
-        workerMemory,
-        workerWorkingDirectory,
-        sessionId,
-        userMessage,
-        { signal: abort.signal },
-      ),
+      workerFloorChars !== undefined
+        ? formatMemoryForContext(workerMemory, { maxCharsOverride: workerFloorChars })
+        : await formatMemoryForContextWithRecall(
+            workerMemory,
+            workerWorkingDirectory,
+            sessionId,
+            userMessage,
+            { signal: abort.signal },
+          ),
       workerMemory.settings,
     );
     if (automaticWorkerMemory) workerSupplementalContext += `\n\n${automaticWorkerMemory}`;
@@ -12064,7 +12059,7 @@ export class KoryManager implements WorkerPipelineHost {
           reviewWorkspaceRoot: directory,
           settingsRoot,
           requestToolApproval: (call, reason) =>
-            this.approveCriticAction(
+            this.approveAgentAction(
               sessionId,
               agentId,
               trimmed,
