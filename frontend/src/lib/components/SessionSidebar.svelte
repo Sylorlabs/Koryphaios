@@ -66,6 +66,13 @@
   } from '$lib/utils/session-lifecycle-warning';
   import { goalProgress, type AgentStatus, type Session } from '@koryphaios/shared';
   import { ChatUnreadTracker } from '$lib/utils/chat-unread';
+  import {
+    statusCategoryForAgentStatus,
+    statusChartBackground,
+    statusPieWedges,
+    statusSliceCounts,
+    type StatusSlice,
+  } from '$lib/utils/status-pie';
 
   interface ProjectSessionGroup {
     key: string;
@@ -78,13 +85,6 @@
     statusSlices: StatusSlice[];
     latestActivity: number;
     projectIdentity?: ReturnType<typeof projectIdentityProjection>;
-  }
-
-  interface StatusSlice {
-    key: 'running' | 'failed' | 'compacting' | 'waiting' | 'completed' | 'cancelled' | 'idle';
-    label: string;
-    count: number;
-    color: string;
   }
 
   interface SessionBillingModel {
@@ -451,15 +451,6 @@
     return session.title.trim() === DEFAULT_SESSION_TITLE;
   }
 
-  function statusCategory(status: AgentStatus): StatusSlice['key'] | null {
-    if (status === 'idle') return 'idle';
-    if (status === 'error') return 'failed';
-    if (status === 'compacting') return 'compacting';
-    if (status === 'waiting' || status === 'waiting_user') return 'waiting';
-    if (status === 'done') return 'completed';
-    return 'running';
-  }
-
   // A chat the user stopped (or whose run was cancelled) is not a completed
   // run. The done-linger reverts legacy terminal icons to idle, but a user
   // stop mutates phase directly and a canonical cancelled snapshot never
@@ -473,96 +464,13 @@
   }
 
   function statusSlicesForSessions(sessions: Session[]): StatusSlice[] {
-    const counts: Record<StatusSlice['key'], number> = {
-      running: 0,
-      failed: 0,
-      compacting: 0,
-      waiting: 0,
-      completed: 0,
-      cancelled: 0,
-      idle: 0,
-    };
-
     // The pie represents chats, not retained worker cards from earlier turns.
     // Canonical run outcomes include failure/cancellation and survive navigation.
-    for (const session of sessions) {
-      const category = isSessionStopped(session.id)
+    return statusSliceCounts(sessions, (session) =>
+      isSessionStopped(session.id)
         ? 'cancelled'
-        : statusCategory(wsStore.getManagerStatusForSession(session.id));
-      if (category) counts[category] += 1;
-    }
-
-    return [
-      { key: 'running', label: 'Running', count: counts.running, color: 'var(--color-text-muted)' },
-      { key: 'failed', label: 'Failed', count: counts.failed, color: 'var(--color-error)' },
-      {
-        key: 'compacting',
-        label: 'Compacting',
-        count: counts.compacting,
-        color: 'var(--color-warning)',
-      },
-      { key: 'waiting', label: 'Waiting', count: counts.waiting, color: 'var(--color-accent)' },
-      {
-        key: 'completed',
-        label: 'Completed',
-        count: counts.completed,
-        color: 'var(--color-success)',
-      },
-      {
-        key: 'cancelled',
-        label: 'Cancelled',
-        count: counts.cancelled,
-        color: 'var(--color-text-muted)',
-      },
-      { key: 'idle', label: 'Idle', count: counts.idle, color: 'var(--color-surface-3)' },
-    ].filter((slice) => slice.count > 0) as StatusSlice[];
-  }
-
-  interface PieWedge {
-    d: string;
-    color: string;
-  }
-
-  function statusPieWedges(slices: StatusSlice[]): PieWedge[] {
-    const total = slices.reduce((sum, slice) => sum + slice.count, 0);
-    if (total === 0) return [];
-    const cx = 16;
-    const cy = 16;
-    const r = 16;
-    let offset = 0;
-    return slices.map((slice) => {
-      const start = (offset / total) * Math.PI * 2 - Math.PI / 2;
-      offset += slice.count;
-      const end = (offset / total) * Math.PI * 2 - Math.PI / 2;
-      let d: string;
-      if (end - start >= Math.PI * 2 - 1e-6) {
-        d = `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx} ${cy + r} A ${r} ${r} 0 1 1 ${cx} ${cy - r} Z`;
-      } else {
-        const x1 = cx + r * Math.cos(start);
-        const y1 = cy + r * Math.sin(start);
-        const x2 = cx + r * Math.cos(end);
-        const y2 = cy + r * Math.sin(end);
-        const largeArc = end - start > Math.PI ? 1 : 0;
-        d = `M ${cx} ${cy} L ${x1.toFixed(3)} ${y1.toFixed(3)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)} Z`;
-      }
-      return { d, color: slice.color };
-    });
-  }
-
-  function statusChartBackground(slices: StatusSlice[]): string {
-    if (slices.length === 0) return 'var(--color-surface-3)';
-    const total = Math.max(
-      1,
-      slices.reduce((sum, slice) => sum + slice.count, 0),
+        : statusCategoryForAgentStatus(wsStore.getManagerStatusForSession(session.id)),
     );
-    let offset = 0;
-    return `conic-gradient(${slices
-      .map((slice) => {
-        const start = (offset / total) * 360;
-        offset += slice.count;
-        return `${slice.color} ${start}deg ${(offset / total) * 360}deg`;
-      })
-      .join(', ')})`;
   }
 
   function projectStatusText(project: ProjectSessionGroup): string {
@@ -2113,7 +2021,7 @@
                         tabindex="0"
                       >
                         <svg viewBox="0 0 32 32">
-                          {#each statusPieWedges(project.statusSlices) as wedge (wedge.color)}
+                          {#each statusPieWedges(project.statusSlices) as wedge (wedge.key)}
                             <path
                               d={wedge.d}
                               fill={wedge.color}
@@ -2136,7 +2044,7 @@
                           <span class="status-popover-heading">
                             <span class="status-pie" aria-hidden="true">
                               <svg viewBox="0 0 32 32">
-                                {#each statusPieWedges(project.statusSlices) as wedge (wedge.color)}
+                                {#each statusPieWedges(project.statusSlices) as wedge (wedge.key)}
                                   <path
                                     d={wedge.d}
                                     fill={wedge.color}

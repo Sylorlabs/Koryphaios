@@ -42,6 +42,7 @@
   import BackgroundShells from '$lib/components/BackgroundShells.svelte';
   import AppShell from '$lib/components/shell/AppShell.svelte';
   import PanelErrorBoundary from '$lib/components/PanelErrorBoundary.svelte';
+  import ScopedErrorBoundary from '$lib/components/ScopedErrorBoundary.svelte';
   import AgentRail from '$lib/components/shell/AgentRail.svelte';
   import { useAgentRail } from '$lib/components/shell/useAgentRail.svelte';
   import { useSessionSync } from '$lib/hooks/useSessionSync.svelte';
@@ -2258,9 +2259,9 @@
         onClose={() => void agentRail.closeAgent(agentRail.selectedAgentId)}
       />
     {:else}
-      <PanelErrorBoundary label="Chat history">
+      <ScopedErrorBoundary label="Chat history">
         <ManagerFeed onUseSuggestion={loadSuggestionIntoComposer} centered={startWindowOnly} />
-      </PanelErrorBoundary>
+      </ScopedErrorBoundary>
     {/if}
   {/snippet}
 

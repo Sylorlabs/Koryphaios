@@ -6,6 +6,7 @@
   import Plus from 'lucide-svelte/icons/plus';
   import StickyNote from 'lucide-svelte/icons/sticky-note';
   import SessionSidebar from '$lib/components/SessionSidebar.svelte';
+  import ScopedErrorBoundary from '$lib/components/ScopedErrorBoundary.svelte';
   import FileEditPreview from '$lib/components/FileEditPreview.svelte';
   import VoiceWaveform from '$lib/components/VoiceWaveform.svelte';
   import VoiceConductorHud from '$lib/components/VoiceConductorHud.svelte';
@@ -205,11 +206,13 @@
       </div>
 
       <div class="flex-1 min-h-0 overflow-hidden">
-        <SessionSidebar
-          currentSessionId={activeSessionId ?? undefined}
-          {recentProjects}
-          onAction={onSidebarAction}
-        />
+        <ScopedErrorBoundary label="Sidebar">
+          <SessionSidebar
+            currentSessionId={activeSessionId ?? undefined}
+            {recentProjects}
+            onAction={onSidebarAction}
+          />
+        </ScopedErrorBoundary>
       </div>
 
       <div
@@ -318,11 +321,13 @@
     </div>
 
     <div class="flex-1 min-h-0 overflow-hidden">
-      <SessionSidebar
-        currentSessionId={activeSessionId ?? undefined}
-        {recentProjects}
-        onAction={onSidebarAction}
-      />
+      <ScopedErrorBoundary label="Sidebar">
+        <SessionSidebar
+          currentSessionId={activeSessionId ?? undefined}
+          {recentProjects}
+          onAction={onSidebarAction}
+        />
+      </ScopedErrorBoundary>
     </div>
 
     <div
@@ -394,12 +399,16 @@
 
   <div class="flex-1 flex min-h-0 min-w-0">
     <div class="relative flex flex-1 min-h-0 min-w-0 flex-col">
-      {@render menubar?.()}
+      <ScopedErrorBoundary label="Menu bar">
+        {@render menubar?.()}
+      </ScopedErrorBoundary>
 
       {@render fileInputs?.()}
 
       {#if !zenMode && !showNotes}
-        {@render agentRailSlot?.()}
+        <ScopedErrorBoundary label="Agent rail">
+          {@render agentRailSlot?.()}
+        </ScopedErrorBoundary>
       {/if}
 
       {#if showNotes}
@@ -470,7 +479,9 @@
           aria-label="Chat feed"
           data-testid="chat-feed"
         >
-          {@render feed?.()}
+          <ScopedErrorBoundary label="Workspace">
+            {@render feed?.()}
+          </ScopedErrorBoundary>
         </section>
 
         <!-- Live agent file-edit preview. Anchored just above the context bar, next
@@ -478,13 +489,16 @@
            at the top it pushed the feed down and stole reading room. Height is
            capped and scrolls so a long edit list can never displace the composer. -->
         <div class="shrink-0 max-h-[38vh] overflow-y-auto">
-          <FileEditPreview />
+          <ScopedErrorBoundary label="Edit preview">
+            <FileEditPreview />
+          </ScopedErrorBoundary>
         </div>
 
         <!-- Live voice capture, in flow directly above the context bar. It takes
            real space instead of overlaying it: an absolutely positioned bubble
            covered the Context row and the capture was unreadable while it ran.
            Collapsed to zero height when idle so the composer does not move. -->
+        <ScopedErrorBoundary label="Voice capture">
         <div
           class="shrink-0 overflow-hidden px-4"
           style="background: var(--color-surface-1); transition: padding var(--duration-normal); {voiceRecorder.active
@@ -557,15 +571,24 @@
             </span>
           {/if}
         </div>
+        </ScopedErrorBoundary>
 
-        <VoiceConductorHud />
+        <ScopedErrorBoundary label="Voice HUD">
+          <VoiceConductorHud />
+        </ScopedErrorBoundary>
 
-        {@render contextBar?.()}
+        <ScopedErrorBoundary label="Context bar">
+          {@render contextBar?.()}
+        </ScopedErrorBoundary>
 
-        {@render backgroundShells?.()}
+        <ScopedErrorBoundary label="Background shells">
+          {@render backgroundShells?.()}
+        </ScopedErrorBoundary>
 
         <div class="shrink-0" style="background: var(--color-surface-1);">
-          {@render composer?.()}
+          <ScopedErrorBoundary label="Composer">
+            {@render composer?.()}
+          </ScopedErrorBoundary>
         </div>
       {/if}
     </div>
