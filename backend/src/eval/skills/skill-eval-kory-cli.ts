@@ -525,12 +525,18 @@ export const KORY_CLI_LOGFARE_ASTRA_MODEL = 'logfare/gpt-6.2-astra';
 export const KORY_CLI_LOGFARE_GROK_MODEL = 'logfare/grok-4.7';
 export const KORY_CLI_LOGFARE_KIMI_MODEL = 'logfare/kimi-k3.1-pro';
 
+/** Operator-directed channel discovery for 2026-11-26: numes withholds long turns
+ *  and logfare serves only a slow kimi, so the served opencode subjects were probed
+ *  with a real multi-step task and recorded for the remaining qualification batch. */
+export const KORY_CLI_OPENCODE_NEMOTRON_MODEL = 'opencode/opencode/nemotron-3.5-super-vl-free';
+
 export const KORY_CLI_APPROVED_MODELS = [
   KORY_CLI_DEVIN_MODEL,
   KORY_CLI_LOGFARE_GPT_MODEL,
   KORY_CLI_LOGFARE_ASTRA_MODEL,
   KORY_CLI_LOGFARE_GROK_MODEL,
   KORY_CLI_LOGFARE_KIMI_MODEL,
+  KORY_CLI_OPENCODE_NEMOTRON_MODEL,
   KORY_CLI_DEFAULT_MODEL,
   KORY_CLI_FALLBACK_MODEL,
   KORY_CLI_OPERATOR_GLM_MODEL,
