@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "librarySize": 184,
-  "generatedAt": "2026-11-26T14:40:44.539Z",
+  "generatedAt": "2026-11-27T02:09:10.180Z",
   "records": [
     {
       "skill": "computer-use",
@@ -1218,7 +1218,7 @@
     {
       "skill": "native-interface",
       "cohort": "base",
-      "v5Status": "qualified",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — native-interface",
       "adjacentSkills": [
         "accessibility-practice",
@@ -1289,8 +1289,8 @@
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "b84ca42eef3c54b7d600db3cfee9e36cde334c1b8e32718a3772bf64336de80f",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-25T03:03:34.044Z"
+      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
+      "updatedAt": "2026-11-27T00:36:18.008Z"
     },
     {
       "skill": "terminal-interface",
@@ -2041,7 +2041,7 @@
     {
       "skill": "testing-engineering",
       "cohort": "base",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — testing-engineering",
       "adjacentSkills": [
         "deterministic-contract-testing",
@@ -2107,17 +2107,17 @@
         "scaffold": 0
       },
       "fullTaskEvals": 2,
-      "openRegressions": 1,
+      "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.875,
-        "verificationDelta": -0.05555555555555555
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9305555555555556,
+        "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "556bbd224a58ac1386d80a003daca03a4ba9d56a24c97d662ab97b96c8d3e34d",
-      "nextAction": "1 active provenanced blind review(s) failed semantic evaluation.",
-      "updatedAt": "2026-11-26T08:44:06.392Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-27T01:09:27.806Z"
     },
     {
       "skill": "deterministic-contract-testing",
@@ -3473,7 +3473,7 @@
     {
       "skill": "accessibility-practice",
       "cohort": "professional",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — accessibility-practice",
       "adjacentSkills": [
         "accessibility-verification",
@@ -3553,15 +3553,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.9230769230769231,
-        "qualityDelta": 0.9230769230769231,
-        "verificationDelta": 0
+        "passRateDelta": 0.9615384615384616,
+        "qualityDelta": 0.9403846153846154,
+        "verificationDelta": 0.038461538461538464
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
       "packageFingerprint": "8b5ec697cfe7d23a29d436abb4c568f707a91711d4863fa561b25c9b360d5eb9",
-      "nextAction": "2 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-26T08:44:06.392Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-27T01:09:27.806Z"
     },
     {
       "skill": "usability-evaluation",
@@ -3734,14 +3734,14 @@
       "openRegressions": 0,
       "uplift": {
         "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
+        "qualityDelta": 0.9027777777777778,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "4bc3a6c92609c0febfc5a547fadb6be2ef4fe04ccd5ba7044a0dba837635753c",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-26T06:48:38.302Z"
+      "updatedAt": "2026-11-27T01:09:27.806Z"
     },
     {
       "skill": "architecture-planning",
@@ -4087,7 +4087,7 @@
     {
       "skill": "integration-implementation",
       "cohort": "professional",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — integration-implementation",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -4150,15 +4150,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
-        "verificationDelta": 0
+        "passRateDelta": 1,
+        "qualityDelta": 0.9722222222222222,
+        "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "13293e268f0715bdd20654df07ec493a843c7d4054bd4dbbc4bba6b184d788d6",
-      "nextAction": "2 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-26T08:44:06.392Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-27T02:09:10.180Z"
     },
     {
       "skill": "deterministic-debugging",
@@ -6693,7 +6693,7 @@
     {
       "skill": "repository-research",
       "cohort": "professional",
-      "v5Status": "qualified",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — repository-research",
       "adjacentSkills": [
         "factual-research",
@@ -6772,8 +6772,8 @@
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "acb241d7b68ea2189e45d645219e6a0545e0fb787bbd7ea06c4ba17b1eefee3e",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "2 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
+      "updatedAt": "2026-11-27T00:17:09.490Z"
     },
     {
       "skill": "typescript-javascript-engineering",
@@ -7174,7 +7174,7 @@
     {
       "skill": "java-jvm-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — java-jvm-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -7266,15 +7266,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
-        "verificationDelta": 0
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5555555555555556,
+        "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
       "packageFingerprint": "513556d7b24cd7e3c974af5a2d2e2395b5a8cdde6c39a1070daa5db77339de70",
-      "nextAction": "At least one recent run recorded an integrity failure.",
-      "updatedAt": "2026-11-26T08:44:06.392Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-27T01:09:27.806Z"
     },
     {
       "skill": "kotlin-engineering",
@@ -7360,7 +7360,7 @@
     {
       "skill": "swift-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — swift-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -7428,15 +7428,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
-        "verificationDelta": 0
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "d39041460f755da9f6bc55c0ed27db2c4e0c8880e522a33b6e3cade45c8064da",
-      "nextAction": "At least one recent run recorded an integrity failure.",
-      "updatedAt": "2026-11-26T08:44:06.392Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-27T01:18:30.649Z"
     },
     {
       "skill": "c-cpp-systems-engineering",
@@ -10834,7 +10834,7 @@
     {
       "skill": "llm-application-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — llm-application-engineering",
       "adjacentSkills": [
         "agentic-systems",
@@ -10922,15 +10922,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
-        "verificationDelta": 0
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9074074074074073,
+        "verificationDelta": 0.05555555555555555
       },
       "freshness": "stale",
       "packageVersion": "5.1.2",
       "packageFingerprint": "26a46f9e665e782b53a1ac05ef1144ea950c871b1a0d9a7e8c88401bd57b8edb",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-25T03:03:34.044Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-11-27T01:09:27.806Z"
     },
     {
       "skill": "agentic-systems",
@@ -11089,7 +11089,7 @@
     {
       "skill": "rag-retrieval-systems",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — rag-retrieval-systems",
       "adjacentSkills": [
         "agentic-systems",
@@ -11168,8 +11168,8 @@
       "freshness": "stale",
       "packageVersion": "5.1.4",
       "packageFingerprint": "04711261c6cf77e4e84da713ed01f1509dacad21f3f861ffb5bc263577b594af",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-25T03:03:34.044Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-11-27T01:09:27.806Z"
     },
     {
       "skill": "llm-evaluation",
@@ -11933,7 +11933,7 @@
     {
       "skill": "ai-safety-evaluation",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — ai-safety-evaluation",
       "adjacentSkills": [
         "application-security",
@@ -12033,15 +12033,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
-        "verificationDelta": 0
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "536ec5a996c85f0c3c549daf340ecf9b6613cd544e4fb6530437d843fb8b79cf",
-      "nextAction": "2 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-26T08:44:06.392Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-27T02:09:10.180Z"
     },
     {
       "skill": "api-contract-design",
