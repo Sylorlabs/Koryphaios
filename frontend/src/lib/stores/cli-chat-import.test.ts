@@ -108,6 +108,7 @@ describe('cliChatImportStore', () => {
 
     await cliChatImportStore.refresh();
     expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
+    expect(mocks.apiFetch).toHaveBeenLastCalledWith('/api/cli-chat-import/discover?force=1');
     expect(cliChatImportStore.projects[0].chats.map((c) => c.id)).toEqual(['claude:a', 'claude:b']);
   });
 

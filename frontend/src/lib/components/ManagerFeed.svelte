@@ -23,12 +23,11 @@
   import WelcomeBackground from './WelcomeBackground.svelte';
   import CliChatImportPanel from './CliChatImportPanel.svelte';
   import Download from 'lucide-svelte/icons/download';
-  import { apiFetch } from '$lib/api.svelte';
-  import { apiUrl } from '$lib/utils/api-url';
+  import { cliChatImportStore } from '$lib/stores/cli-chat-import.svelte';
   import {
     NO_IMPORTABLE_CHATS,
     dismissImportHint,
-    fetchImportableSummary,
+    summarizeImportable,
     importHintText,
     isImportHintDismissed,
     shouldShowImportHint,
@@ -69,9 +68,11 @@
   const showImportHint = $derived(shouldShowImportHint(importSummary, importDismissed));
 
   async function refreshImportHint() {
-    importSummary = await fetchImportableSummary(() =>
-      apiFetch(apiUrl('/api/cli-chat-import/discover')),
-    );
+    await cliChatImportStore.prefetch();
+    importSummary =
+      cliChatImportStore.loadedAt === null
+        ? NO_IMPORTABLE_CHATS
+        : summarizeImportable({ data: { projects: cliChatImportStore.projects } });
   }
 
   function dismissImport() {
@@ -649,7 +650,10 @@
 
   .feed-reading-column {
     width: 100%;
-    max-width: 54rem;
+    /* Fluid transcript: the feed owns the workspace width, so the reading
+       column fills it instead of clamping to a mobile-style centered strip.
+       The scroll container's padding supplies the outer gutter. */
+    max-width: none;
     margin-inline: auto;
   }
 

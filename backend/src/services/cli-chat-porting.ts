@@ -170,6 +170,24 @@ const MAX_DISCOVERY_JSONL_BYTES = 8 * 1024 * 1024;
 const MAX_IMPORT_JSON_BYTES = 64 * 1024 * 1024;
 /** Import reads a whole transcript: a head/tail splice silently drops the middle of a long chat. */
 const MAX_IMPORT_JSONL_BYTES = 256 * 1024 * 1024;
+/**
+ * Discovery never parses a single-JSON transcript past this size; a larger
+ * `.json` store is listed from a bounded head sample plus a chunked role
+ * count, and only the import lane parses it whole.
+ */
+const MAX_DISCOVERY_JSON_BYTES = 32 * 1024 * 1024;
+/** Head window used to salvage metadata from an over-cap `.json` transcript. */
+const DISCOVERY_JSON_HEAD_BYTES = 64 * 1024;
+/**
+ * Bytes of one Devin `chat_message` blob discovery may touch. The Devin
+ * sessions store keeps multi-hundred-MiB message payloads; listing chats
+ * reads only this head window of the first few main-tree nodes.
+ */
+const DEVIN_DISCOVERY_HEAD_BYTES = 32 * 1024;
+/** Main-tree nodes (in node order) a Devin session's discovery sample may peek at. */
+const DEVIN_DISCOVERY_HEAD_NODES = 24;
+/** Head window of a Devin `transcripts/*.json` fallback file. */
+const DEVIN_TRANSCRIPT_HEAD_BYTES = 256 * 1024;
 const MAX_SAMPLE_MESSAGES = 4;
 const MAX_SAMPLE_CONTENT_CHARS = 600;
 /**
@@ -559,6 +577,160 @@ function readTranscriptText(filePath: string, forImport: boolean): string {
     filePath,
     forImport ? MAX_IMPORT_JSONL_BYTES : MAX_DISCOVERY_JSONL_BYTES,
   );
+}
+
+/** Read only the first `maxBytes` of a file — the discovery lane's primitive. */
+function readHeadText(filePath: string, maxBytes: number): string {
+  const fd = openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(maxBytes);
+    const bytesRead = readSync(fd, buf, 0, maxBytes, 0);
+    return buf.subarray(0, bytesRead).toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Decode the leading characters of a JSON string literal whose opening quote
+ * is at `openQuote`, stopping at the closing quote or `maxChars`. Used on
+ * truncated JSON heads where `JSON.parse` cannot run: only as much of the
+ * value as survives in the head window is recovered.
+ */
+function decodeJsonStringPrefix(src: string, openQuote: number, maxChars: number): string {
+  if (openQuote < 0 || src[openQuote] !== '"') return '';
+  let out = '';
+  let i = openQuote + 1;
+  while (i < src.length && out.length < maxChars) {
+    const ch = src[i];
+    if (ch === '"') break;
+    if (ch === '\\' && i + 1 < src.length) {
+      const esc = src[i + 1];
+      if (esc === 'u' && i + 5 < src.length) {
+        const code = Number.parseInt(src.slice(i + 2, i + 6), 16);
+        if (Number.isFinite(code)) {
+          out += String.fromCharCode(code);
+          i += 6;
+          continue;
+        }
+      }
+      const simple: Record<string, string> = {
+        n: '\n',
+        t: '\t',
+        r: '\r',
+        b: '\b',
+        f: '\f',
+        '"': '"',
+        '\\': '\\',
+        '/': '/',
+      };
+      const rep = simple[esc];
+      if (rep !== undefined) {
+        out += rep;
+        i += 2;
+        continue;
+      }
+      // Unknown escape: drop the backslash.
+      out += esc;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * A `"field": "value"` string's leading text from a JSON head window, or the
+ * leading text of the first `"text"` block when the field holds an array of
+ * content blocks. Empty when the field is absent or not string-shaped.
+ */
+function headJsonString(src: string, field: string, fromIndex = 0): string {
+  const match = new RegExp(`"${field}"\\s*:`).exec(src.slice(fromIndex));
+  if (!match) return '';
+  const valueStart = fromIndex + match.index + match[0].length;
+  const rest = src.slice(valueStart);
+  const nonWs = rest.search(/\S/);
+  if (nonWs < 0) return '';
+  const at = valueStart + nonWs;
+  if (src[at] === '"') {
+    return decodeJsonStringPrefix(src, at, MAX_SAMPLE_CONTENT_CHARS + 64);
+  }
+  if (src[at] === '[') {
+    // Content-block array: the first "text" string inside it.
+    const textMatch = /"text"\s*:\s*"/.exec(src.slice(at));
+    if (!textMatch) return '';
+    return decodeJsonStringPrefix(
+      src,
+      at + textMatch.index + textMatch[0].length - 1,
+      MAX_SAMPLE_CONTENT_CHARS + 64,
+    );
+  }
+  return '';
+}
+
+/** A `"field": <number-or-string>` scalar from a JSON head window. */
+function headJsonScalar(src: string, field: string): string | number | undefined {
+  const match = new RegExp(`"${field}"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)`).exec(src);
+  if (match) return Number(match[1]);
+  const str = headJsonString(src, field);
+  return str || undefined;
+}
+
+/**
+ * Count `"role":"user"|"assistant"` markers in a file by scanning it in
+ * bounded chunks — never materializing a huge transcript. Overlapping tail
+ * handling plus an absolute cursor keeps a marker straddling a chunk
+ * boundary counted exactly once.
+ */
+function countJsonRoleMarkers(filePath: string): number {
+  let fd: number;
+  try {
+    fd = openSync(filePath, 'r');
+  } catch {
+    return 0;
+  }
+  const marker = /"role"\s*:\s*"(?:user|assistant)"/g;
+  try {
+    const buf = Buffer.alloc(4 * 1024 * 1024);
+    let count = 0;
+    let tail = '';
+    let base = 0; // Character index where the current `text` begins.
+    let lastCounted = -1;
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      const text = tail + buf.subarray(0, n).toString('utf8');
+      for (const m of text.matchAll(marker)) {
+        const at = base + (m.index ?? 0);
+        if (at >= lastCounted) {
+          count += 1;
+          lastCounted = at + 1;
+        }
+      }
+      const newTail = text.slice(-64);
+      base += text.length - newTail.length;
+      tail = newTail;
+    }
+    return count;
+  } catch {
+    return 0;
+  } finally {
+    try {
+      closeSync(fd);
+    } catch {}
+  }
+}
+
+/** Column-existence probe: scanners run against external stores whose schema drifts. */
+function sqliteColumnExists(conn: Database, table: string, column: string): boolean {
+  try {
+    const cols = conn.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    return cols.some((c) => c.name === column);
+  } catch {
+    return false;
+  }
 }
 
 function capText(text: string, max: number): string {
@@ -3036,6 +3208,444 @@ function scanAntigravityRoot(root: string, maxChats: number): InternalDiscovered
 // ─── 5. Devin CLI Scanner (sessions.db + transcripts/*.json) ────────────────
 
 /**
+ * Discovery is deliberately metadata-first for Devin: `sessions.db` runs to
+ * multiple gigabytes because `message_nodes.chat_message` rows embed whole
+ * message trees (hundreds of MiB each). Listing chats reads only:
+ *
+ *  - the `sessions` row (title, model, working directory, timestamps), and
+ *  - the `(session_id, node_id, parent_node_id)` link columns of
+ *    `message_nodes` — never the `chat_message` payload — to pick the
+ *    main-conversation tree exactly the way the import reader roots it, and
+ *  - a bounded `substr` head window of each main-tree node: folding the head
+ *    roles yields the same persisted-turn count `buildImportTurns` produces,
+ *    and the first nodes' heads yield the title/preview/sample data — all
+ *    without materializing a blob.
+ *
+ * The full forest walk in `readDevinMainTreeMessages` still runs, but only in
+ * the import lane via `loadMessages` for a chat the user actually selected.
+ */
+
+/** A message_nodes row reduced to its tree links — `chat_message` is never selected. */
+interface DevinNodeLink {
+  nodeId: string;
+  parentId: string | null;
+}
+
+/**
+ * The whole node forest as parent links, grouped per session. Reads one small
+ * column set in a single ordered scan: SQLite never touches the overflow
+ * pages `chat_message` spills into.
+ */
+function readDevinNodeGraph(sqlite: Database): Map<string, DevinNodeLink[]> {
+  const rows = sqlite
+    .query(
+      `SELECT session_id, node_id, parent_node_id
+       FROM message_nodes
+       ORDER BY node_id ASC
+       LIMIT ?`,
+    )
+    .all(MAX_RAW_SOURCE_ROWS) as Array<{
+    session_id: unknown;
+    node_id: unknown;
+    parent_node_id: unknown;
+  }>;
+  const graph = new Map<string, DevinNodeLink[]>();
+  for (const row of rows) {
+    const sessionId = String(row.session_id ?? '');
+    if (!sessionId) continue;
+    const link: DevinNodeLink = {
+      nodeId: String(row.node_id ?? ''),
+      parentId:
+        row.parent_node_id === null || row.parent_node_id === undefined
+          ? null
+          : String(row.parent_node_id),
+    };
+    const list = graph.get(sessionId);
+    if (list) list.push(link);
+    else graph.set(sessionId, [link]);
+  }
+  return graph;
+}
+
+/**
+ * Node ids of the session's main-conversation tree, in node order. Mirrors
+ * the rooting `readDevinMainTreeMessages` performs — `main_chain_id` when the
+ * schema records it, the largest tree otherwise — so the advertised count is
+ * the user's conversation, not sub-agent or Summarizer runs.
+ */
+function devinMainTreeNodeIds(links: readonly DevinNodeLink[], mainChainId: unknown): string[] {
+  const byId = new Map(links.map((link) => [link.nodeId, link]));
+  const rootCache = new Map<string, string>();
+  const rootOf = (nodeId: string): string => {
+    const cached = rootCache.get(nodeId);
+    if (cached !== undefined) return cached;
+    let current = nodeId;
+    const seen = new Set<string>();
+    while (!seen.has(current)) {
+      seen.add(current);
+      const parent = byId.get(current)?.parentId;
+      if (parent === null || parent === undefined || !byId.has(parent)) break;
+      current = parent;
+    }
+    for (const id of seen) rootCache.set(id, current);
+    return current;
+  };
+
+  const chainKey = mainChainId === null || mainChainId === undefined ? null : String(mainChainId);
+  let mainRoot: string | null = chainKey !== null && byId.has(chainKey) ? rootOf(chainKey) : null;
+  if (mainRoot === null) {
+    // Older sessions without a main chain pointer: the largest tree is the
+    // conversation the user drove.
+    const sizes = new Map<string, number>();
+    for (const link of links) {
+      const root = rootOf(link.nodeId);
+      sizes.set(root, (sizes.get(root) ?? 0) + 1);
+    }
+    let best = -1;
+    for (const [root, size] of sizes) {
+      if (size > best) {
+        best = size;
+        mainRoot = root;
+      }
+    }
+  }
+
+  const ids: string[] = [];
+  for (const link of links) {
+    if (rootOf(link.nodeId) === mainRoot) ids.push(link.nodeId);
+  }
+  return ids;
+}
+
+/**
+ * Salvage `role` and leading `content` text from a `chat_message` blob that is
+ * larger than the discovery head window. `isUserInputFalse` reports an
+ * explicit `"is_user_input": false` seen inside the window — the same filter
+ * `devinMessagesToRows` applies to parsed rows.
+ */
+function devinHeadSalvage(head: string): {
+  role: string;
+  content: string;
+  isUserInputFalse: boolean;
+} | null {
+  const role = /"role"\s*:\s*"([^"]+)"/.exec(head)?.[1];
+  if (!role) return null;
+  return {
+    role,
+    content: headJsonString(head, 'content') || headJsonString(head, 'text'),
+    isUserInputFalse: /"is_user_input"\s*:\s*(?:false|null|0)\b/.test(head),
+  };
+}
+
+/** The bounded head window of one `chat_message` blob. */
+interface DevinHeadRow {
+  head: string | null;
+  /** Non-null when the blob extends past the window. */
+  more: string | null;
+  created_at: number | null;
+}
+
+/**
+ * `substr` head windows for a session's main-tree nodes, in node order.
+ * substr() only pulls the head of each blob: SQLite does not read a TEXT
+ * value's overflow pages for the bytes past the window. The IN list is
+ * chunked so huge trees stay under the SQLite bind-variable ceiling.
+ */
+function readDevinHeadRows(
+  sqlite: Database,
+  sessionId: string,
+  nodeIds: readonly string[],
+): DevinHeadRow[] {
+  const out: DevinHeadRow[] = [];
+  const CHUNK = 500;
+  for (let i = 0; i < nodeIds.length; i += CHUNK) {
+    const chunk = nodeIds.slice(i, i + CHUNK);
+    const placeholders = chunk.map(() => '?').join(',');
+    try {
+      const rows = sqlite
+        .query(
+          `SELECT substr(chat_message, 1, ?) AS head,
+                  substr(chat_message, ? + 1, 1) AS more,
+                  created_at
+           FROM message_nodes
+           WHERE session_id = ? AND node_id IN (${placeholders})
+           ORDER BY node_id ASC`,
+        )
+        .all(DEVIN_DISCOVERY_HEAD_BYTES, DEVIN_DISCOVERY_HEAD_BYTES, sessionId, ...chunk) as Array<{
+        head: string | null;
+        more: string | null;
+        created_at: number | null;
+      }>;
+      out.push(...rows);
+    } catch {
+      return out;
+    }
+  }
+  return out;
+}
+
+/**
+ * The role a head window reveals for one node, applying the same
+ * `is_user_input` exclusion as import. Null when the blob's `role` sits past
+ * the window or the row is a role discovery does not turn into a chat row.
+ */
+function devinHeadRole(row: DevinHeadRow): 'user' | 'assistant' | 'tool' | 'other' | null {
+  const head = row.head;
+  if (!head) return null;
+  if (!row.more) {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(head) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+    const role = typeof msg.role === 'string' ? msg.role : null;
+    if (role === 'user') {
+      const metadata = devinMetadata(msg);
+      if (metadata && 'is_user_input' in metadata && !metadata.is_user_input) return 'other';
+    }
+    if (role === 'user' || role === 'assistant' || role === 'tool') return role;
+    return role ? 'other' : null;
+  }
+  const salvaged = devinHeadSalvage(head);
+  if (!salvaged) return null;
+  if (salvaged.role === 'user' && salvaged.isUserInputFalse) return 'other';
+  if (salvaged.role === 'user' || salvaged.role === 'assistant' || salvaged.role === 'tool') {
+    return salvaged.role;
+  }
+  return 'other';
+}
+
+/**
+ * Persisted-turn count for the main tree, folded from per-node head windows
+ * the way `buildImportTurns` folds the parsed rows: a user node opens a turn;
+ * assistant and tool nodes extend the run of assistant work that follows one.
+ * Roles import drops (system, filtered user input) leave the fold unchanged,
+ * and a node whose role sits past its head window cannot be counted without
+ * reading the blob — the advertised count then trends under, never over.
+ */
+function devinTurnCountFromHeadRows(rows: readonly DevinHeadRow[]): number {
+  let count = 0;
+  let inAssistantRun = false;
+  for (const row of rows) {
+    const role = devinHeadRole(row);
+    if (role === 'user') {
+      count += 1;
+      inAssistantRun = false;
+    } else if (role === 'assistant' || role === 'tool') {
+      if (!inAssistantRun) {
+        count += 1;
+        inAssistantRun = true;
+      }
+    }
+    // 'other' and unknown roles produce no persisted row of their own.
+  }
+  return count;
+}
+
+/**
+ * Text samples from a bounded head window of a session's first main-tree
+ * nodes. Rows smaller than the window parse as normal Devin messages (with
+ * the same is_user_input / noise filters as import); larger rows yield only
+ * what their head holds — deep content stays in the import lane.
+ */
+function devinSamplesFromHeadRows(
+  rows: readonly DevinHeadRow[],
+  defaultModel: string | undefined,
+  fallbackTs: number,
+): DiscoveredCliChatMessage[] {
+  const msgs: ImportedCliMessage[] = [];
+  for (const row of rows) {
+    const head = row.head;
+    if (!head) continue;
+    const complete = !row.more;
+    let role: string | undefined;
+    let content = '';
+    let model = defaultModel;
+    let sourceTs = sourceTimestampMs(row.created_at);
+
+    if (complete) {
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(head) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      role = typeof msg.role === 'string' ? msg.role : undefined;
+      const metadata = devinMetadata(msg);
+      if (role === 'user' && metadata && 'is_user_input' in metadata && !metadata.is_user_input) {
+        continue;
+      }
+      sourceTs = sourceTimestampMs(metadata?.created_at) ?? sourceTs;
+      if (typeof metadata?.generation_model === 'string' && metadata.generation_model) {
+        model = metadata.generation_model;
+      }
+      content = devinContentText(msg);
+    } else {
+      const salvaged = devinHeadSalvage(head);
+      if (!salvaged) continue;
+      role = salvaged.role;
+      if (role === 'user' && salvaged.isUserInputFalse) continue;
+      content = salvaged.content;
+    }
+
+    const ts = sourceTs ?? fallbackTs;
+    if (role === 'user') {
+      const text = cleanMessageText(content);
+      if (!text || isNoiseUserPrompt(text)) continue;
+      msgs.push({ role: 'user', content: text, createdAt: ts, model });
+    } else if (role === 'assistant') {
+      const text = cleanMessageText(content);
+      if (!text) continue;
+      msgs.push({ role: 'assistant', content: text, createdAt: ts, model });
+    }
+  }
+  return toPublicSamples(msgs);
+}
+
+/**
+ * Samples from the head of a Devin `transcripts/*.json` (ATIF) file, for
+ * sessions whose message_nodes are absent. The file is one JSON document, so
+ * only `"source"/"message"` pairs inside the head window are recovered.
+ */
+function devinTranscriptHeadSamples(
+  transcriptPath: string,
+  fallbackTs: number,
+  model: string | undefined,
+): DiscoveredCliChatMessage[] {
+  if (!existsSync(transcriptPath)) return [];
+  let head: string;
+  try {
+    head = readHeadText(transcriptPath, DEVIN_TRANSCRIPT_HEAD_BYTES);
+  } catch {
+    return [];
+  }
+  const msgs: DiscoveredCliChatMessage[] = [];
+  const stepRe = /"source"\s*:\s*"(user|agent)"[\s\S]{0,4000}?"message"\s*:\s*"/g;
+  let match: RegExpExecArray | null;
+  while ((match = stepRe.exec(head)) !== null && msgs.length < MAX_SAMPLE_MESSAGES) {
+    const text = cleanMessageText(
+      decodeJsonStringPrefix(
+        head,
+        match.index + match[0].length - 1,
+        MAX_SAMPLE_CONTENT_CHARS + 64,
+      ),
+    );
+    if (!text) continue;
+    msgs.push({
+      role: match[1] === 'user' ? 'user' : 'assistant',
+      content: text,
+      createdAt: fallbackTs,
+      ...(model ? { model } : {}),
+    });
+  }
+  return msgs;
+}
+
+function scanDevinRoot(root: string, maxChats: number): InternalDiscoveredChat[] {
+  const dbPath = join(root, 'sessions.db');
+  const results: InternalDiscoveredChat[] = [];
+  if (!existsSync(dbPath)) return results;
+
+  let sqlite: Database | null = null;
+  try {
+    sqlite = openReadonlySqlite(dbPath);
+    if (!sqlite) return results;
+
+    // `main_chain_id` lets discovery count the same main tree import reads;
+    // the column postdates some stores, so it is probed, not assumed.
+    const hasMainChain = sqliteColumnExists(sqlite, 'sessions', 'main_chain_id');
+    const rows = sqlite
+      .query(
+        `SELECT s.id, s.working_directory, s.model, s.created_at, s.last_activity_at, s.title${hasMainChain ? ', s.main_chain_id' : ''}
+         FROM sessions s
+         WHERE COALESCE(s.hidden, 0) = 0
+         ORDER BY s.last_activity_at DESC
+         LIMIT ?`,
+      )
+      .all(maxChats) as Array<{
+      id: string;
+      working_directory: string | null;
+      model: string | null;
+      created_at: number | null;
+      last_activity_at: number | null;
+      title: string | null;
+      main_chain_id?: number | string | null;
+    }>;
+    if (rows.length === 0) return results;
+
+    // A transcript-only store has no message_nodes table; sessions still get
+    // the ATIF head-sample fallback below.
+    let graph: Map<string, DevinNodeLink[]>;
+    try {
+      graph = readDevinNodeGraph(sqlite);
+    } catch {
+      graph = new Map();
+    }
+
+    for (const row of rows) {
+      const createdAt = normalizeTimestampMs(row.created_at);
+      const updatedAt = normalizeTimestampMs(row.last_activity_at, createdAt);
+      const links = graph.get(String(row.id)) ?? [];
+      const mainIds = links.length > 0 ? devinMainTreeNodeIds(links, row.main_chain_id) : [];
+
+      // One bounded head read feeds both the turn count and the text samples.
+      const headRows = mainIds.length > 0 ? readDevinHeadRows(sqlite, String(row.id), mainIds) : [];
+      const turnCount = devinTurnCountFromHeadRows(headRows);
+      let sampleMessages = devinSamplesFromHeadRows(
+        headRows.slice(0, DEVIN_DISCOVERY_HEAD_NODES),
+        row.model ?? undefined,
+        createdAt,
+      );
+      if (links.length === 0 && sampleMessages.length === 0) {
+        // Message forest absent: fall back to the ATIF transcript head.
+        sampleMessages = devinTranscriptHeadSamples(
+          join(root, 'transcripts', `${row.id}.json`),
+          createdAt,
+          row.model ?? undefined,
+        );
+      }
+      if (links.length === 0 && sampleMessages.length === 0 && !(row.title ?? '').trim()) {
+        continue;
+      }
+
+      const projectPath = canonicalizeProjectPath(row.working_directory, root);
+      const firstUser =
+        sampleMessages.find((m) => m.role === 'user')?.content ?? sampleMessages[0]?.content ?? '';
+      const title = deriveChatTitle(row.title, firstUser);
+      const preview = derivePreview(row.title, sampleMessages);
+
+      results.push({
+        id: `devin:${row.id}`,
+        externalId: row.id,
+        provider: 'devin',
+        providerDisplayName: 'Devin CLI',
+        projectPath,
+        projectName: projectNameFromPath(projectPath),
+        title,
+        preview,
+        model: row.model ?? undefined,
+        messageCount: Math.max(turnCount, sampleMessages.length, 1),
+        createdAt,
+        updatedAt,
+        alreadyImported: false,
+        sampleMessages,
+        loadMessages: () =>
+          loadDevinSessionMessages(dbPath, root, row.id, row.model ?? undefined, createdAt),
+      });
+    }
+  } catch {
+    // Ignore SQLite read errors
+  } finally {
+    try {
+      sqlite?.close();
+    } catch {}
+  }
+
+  return results;
+}
+
+/**
  * Read a Devin session's message forest.
  *
  * `message_nodes` is a forest, not a list. The user's conversation is the tree
@@ -3628,79 +4238,6 @@ function loadDevinSessionMessages(
     }
   }
   return [];
-}
-
-function scanDevinRoot(root: string, maxChats: number): InternalDiscoveredChat[] {
-  const dbPath = join(root, 'sessions.db');
-  const results: InternalDiscoveredChat[] = [];
-  if (!existsSync(dbPath)) return results;
-
-  let sqlite: Database | null = null;
-  try {
-    sqlite = openReadonlySqlite(dbPath);
-    if (!sqlite) return results;
-    const rows = sqlite
-      .query(
-        `SELECT s.id, s.working_directory, s.model, s.created_at, s.last_activity_at, s.title
-         FROM sessions s
-         WHERE COALESCE(s.hidden, 0) = 0
-         ORDER BY s.last_activity_at DESC
-         LIMIT ?`,
-      )
-      .all(maxChats) as Array<{
-      id: string;
-      working_directory: string | null;
-      model: string | null;
-      created_at: number | null;
-      last_activity_at: number | null;
-      title: string | null;
-    }>;
-
-    for (const row of rows) {
-      const createdAt = normalizeTimestampMs(row.created_at);
-      const updatedAt = normalizeTimestampMs(row.last_activity_at, createdAt);
-      const msgs = loadDevinSessionMessages(
-        dbPath,
-        root,
-        row.id,
-        row.model ?? undefined,
-        createdAt,
-      );
-      if (msgs.length === 0 && !(row.title ?? '').trim()) continue;
-
-      const projectPath = canonicalizeProjectPath(row.working_directory, root);
-      const firstUser = msgs.find((m) => m.role === 'user')?.content ?? msgs[0]?.content ?? '';
-      const title = deriveChatTitle(row.title, firstUser);
-      const preview = derivePreview(row.title, msgs);
-
-      results.push({
-        id: `devin:${row.id}`,
-        externalId: row.id,
-        provider: 'devin',
-        providerDisplayName: 'Devin CLI',
-        projectPath,
-        projectName: projectNameFromPath(projectPath),
-        title,
-        preview,
-        model: row.model ?? undefined,
-        messageCount: Math.max(countImportTurns(msgs), 1),
-        createdAt,
-        updatedAt,
-        alreadyImported: false,
-        sampleMessages: toPublicSamples(msgs),
-        loadMessages: () =>
-          loadDevinSessionMessages(dbPath, root, row.id, row.model ?? undefined, createdAt),
-      });
-    }
-  } catch {
-    // Ignore SQLite read errors
-  } finally {
-    try {
-      sqlite?.close();
-    } catch {}
-  }
-
-  return results;
 }
 
 // ─── 6. Freebuff CLI Scanner (~/.config/manicode/projects/<slug>/chats/*) ───
@@ -4560,33 +5097,38 @@ function scanOpenCodeSqliteDb(
     const loadSessionMsgs = loadOpenCodeSessionMessages;
 
     // Advertised count matches what import persists: user turns plus one
-    // merged assistant turn per run of assistant steps.
-    const countTurnsStmt = (() => {
-      try {
-        return sqlite.query(
-          `SELECT json_extract(data, '$.role') AS role FROM message
-           WHERE session_id = ? ORDER BY time_created ASC`,
-        );
-      } catch {
-        return null;
-      }
-    })();
-    const countSessionTurns = (sessionId: string): number => {
-      if (!countTurnsStmt) return 0;
-      try {
-        const roles = countTurnsStmt.all(sessionId) as Array<{ role: string | null }>;
-        let count = 0;
-        let previous: string | null = null;
-        for (const { role } of roles) {
-          if (role !== 'user' && role !== 'assistant') continue;
-          if (role === 'user' || previous !== 'assistant') count += 1;
-          previous = role;
+    // merged assistant turn per run of assistant steps. Roles come from one
+    // ordered scan of the small per-message `data` documents for the whole
+    // store rather than a per-session query; part payloads are never touched.
+    const turnCounts = new Map<string, number>();
+    try {
+      const countRows = sqlite
+        .query(
+          `SELECT session_id, json_extract(data, '$.role') AS role
+           FROM message ORDER BY session_id, time_created ASC`,
+        )
+        .all() as Array<{ session_id: string; role: string | null }>;
+      let lastSession: string | null = null;
+      let count = 0;
+      let previous: string | null = null;
+      const flush = () => {
+        if (lastSession !== null) turnCounts.set(lastSession, count);
+      };
+      for (const { session_id, role } of countRows) {
+        if (session_id !== lastSession) {
+          flush();
+          lastSession = session_id;
+          count = 0;
+          previous = null;
         }
-        return count;
-      } catch {
-        return 0;
+        if (role !== 'user' && role !== 'assistant') continue;
+        if (role === 'user' || previous !== 'assistant') count += 1;
+        previous = role;
       }
-    };
+      flush();
+    } catch {
+      // No message table in this store.
+    }
 
     for (const sRow of sessionRows) {
       const createdAt = normalizeTimestampMs(sRow.time_created);
@@ -4615,7 +5157,7 @@ function scanOpenCodeSqliteDb(
         title,
         preview,
         model,
-        messageCount: Math.max(countSessionTurns(sessionId), sampleMessages.length),
+        messageCount: Math.max(turnCounts.get(sessionId) ?? 0, sampleMessages.length),
         createdAt,
         updatedAt,
         alreadyImported: false,
@@ -4795,6 +5337,195 @@ function scanOmnirushRoot(root: string, maxChats: number): InternalDiscoveredCha
 
 // ─── 8. Generic Multi-Format CLI Scanner (Cursor, Grok, Kimi Code, etc.) ────
 
+/** The `{id, cwd, title, messages: [...]}` shape the generic `.json` scan understands. */
+interface GenericJsonChatData {
+  id?: string;
+  cwd?: string;
+  workingDirectory?: string;
+  projectPath?: string;
+  title?: string;
+  model?: string;
+  createdAt?: number | string;
+  updatedAt?: number | string;
+  messages?: Array<{
+    role?: string;
+    content?: unknown;
+    createdAt?: number | string;
+    timestamp?: number | string;
+  }>;
+}
+
+/**
+ * Metadata a `.json` transcript head reveals without parsing the document:
+ * the scalar fields plus the first user message's leading text.
+ */
+interface GenericJsonHeadMeta {
+  id?: string;
+  cwd?: string;
+  title?: string;
+  model?: string;
+  createdAt?: number | string;
+  updatedAt?: number | string;
+  hasMessages: boolean;
+  firstUser?: string;
+}
+
+function genericJsonHeadMeta(head: string): GenericJsonHeadMeta {
+  const userIdx = head.search(/"role"\s*:\s*"user"/);
+  const firstUser =
+    userIdx >= 0 ? headJsonString(head, 'content', userIdx) || undefined : undefined;
+  return {
+    id: headJsonString(head, 'id') || undefined,
+    cwd:
+      headJsonString(head, 'cwd') ||
+      headJsonString(head, 'workingDirectory') ||
+      headJsonString(head, 'projectPath') ||
+      undefined,
+    title: headJsonString(head, 'title') || undefined,
+    model: headJsonString(head, 'model') || undefined,
+    createdAt: headJsonScalar(head, 'createdAt'),
+    updatedAt: headJsonScalar(head, 'updatedAt'),
+    hasMessages: /"messages"\s*:\s*\[/.test(head),
+    firstUser,
+  };
+}
+
+/**
+ * Full-parse loader for a `.json` transcript — the deep import lane. The file
+ * is read whole here because a head splice would silently drop the middle of
+ * a long chat.
+ */
+function loadGenericJsonChatMessages(
+  filePath: string,
+  provider: ProviderName,
+  extId: string,
+  model: string | undefined,
+  chatStartMs: number | undefined,
+  chatEndMs: number | undefined,
+  fallback: readonly DiscoveredCliChatMessage[],
+): ImportedCliMessage[] {
+  let rawMsgs: unknown[] = [];
+  try {
+    const data = JSON.parse(readFileSync(filePath, 'utf8')) as { messages?: unknown };
+    rawMsgs = Array.isArray(data?.messages) ? data.messages : [];
+  } catch {
+    rawMsgs = [];
+  }
+  // OpenAI / Anthropic / AI-SDK message shapes with tool calls, results and
+  // reasoning; messages without a time stay timeUnknown.
+  const full = genericMessagesToRows(rawMsgs, portingHelpers(), {
+    model,
+    idPrefix: `${provider}:${extId}`,
+    chatStartMs,
+    chatEndMs,
+  });
+  return full.length > 0 ? full : fallback.slice(0, MAX_IMPORTED_MESSAGES_PER_CHAT);
+}
+
+/**
+ * Discover one `.json` transcript file. Files within the discovery cap parse
+ * normally; a file past it is listed from head-salvaged metadata plus a
+ * chunked role-marker count — its full parse is reserved for import.
+ */
+function readGenericJsonChatFile(
+  filePath: string,
+  defaultId: string,
+  mtimeMs: number,
+  provider: ProviderName,
+  providerDisplayName: string,
+  root: string,
+): InternalDiscoveredChat | null {
+  let data: GenericJsonChatData | null = null;
+  let meta: GenericJsonHeadMeta | null = null;
+  let roleMarkerCount = 0;
+  try {
+    const st = statSync(filePath);
+    if (st.size <= MAX_DISCOVERY_JSON_BYTES) {
+      data = JSON.parse(readFileSync(filePath, 'utf8')) as GenericJsonChatData;
+    } else {
+      // A pathological transcript must not be parsed just to list the chat.
+      meta = genericJsonHeadMeta(readHeadText(filePath, DISCOVERY_JSON_HEAD_BYTES));
+      roleMarkerCount = meta.hasMessages ? countJsonRoleMarkers(filePath) : 0;
+    }
+  } catch {
+    return null;
+  }
+
+  const rawMsgs = Array.isArray(data?.messages) ? data.messages : [];
+  const parsedMsgs: DiscoveredCliChatMessage[] = [];
+  for (const m of rawMsgs) {
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    const text = cleanMessageText(extractTextFromContentField(m.content));
+    if (!text) continue;
+    parsedMsgs.push({
+      role: m.role,
+      content: text,
+      createdAt: normalizeTimestampMs(m.createdAt ?? m.timestamp, mtimeMs),
+      model: data?.model,
+    });
+  }
+
+  const extId = (typeof data?.id === 'string' && data.id.trim()) || meta?.id || defaultId;
+  const titleText = data?.title ?? meta?.title;
+  const model = data?.model ?? meta?.model;
+
+  let sampleMessages = parsedMsgs.slice(0, MAX_SAMPLE_MESSAGES);
+  if (sampleMessages.length === 0 && meta?.firstUser) {
+    sampleMessages = [
+      {
+        role: 'user',
+        content: cleanMessageText(meta.firstUser),
+        createdAt: normalizeTimestampMs(meta.createdAt, mtimeMs),
+        model,
+      },
+    ];
+  }
+  const messageCount =
+    parsedMsgs.length > 0 ? parsedMsgs.length : Math.max(roleMarkerCount, sampleMessages.length);
+  if (messageCount === 0) return null;
+
+  const projectPath = canonicalizeProjectPath(
+    data?.cwd ?? data?.workingDirectory ?? data?.projectPath ?? meta?.cwd,
+    root,
+  );
+  const createdAt = normalizeTimestampMs(
+    data?.createdAt ?? meta?.createdAt,
+    parsedMsgs[0]?.createdAt ?? mtimeMs,
+  );
+  const updatedAt = normalizeTimestampMs(
+    data?.updatedAt ?? meta?.updatedAt,
+    parsedMsgs[parsedMsgs.length - 1]?.createdAt ?? mtimeMs,
+  );
+  const firstUser = parsedMsgs.find((m) => m.role === 'user')?.content ?? meta?.firstUser ?? '';
+
+  return {
+    id: `${provider}:${extId}`,
+    externalId: extId,
+    provider,
+    providerDisplayName,
+    projectPath,
+    projectName: projectNameFromPath(projectPath),
+    title: deriveChatTitle(titleText, firstUser),
+    preview: derivePreview(titleText, sampleMessages),
+    model,
+    messageCount,
+    createdAt,
+    updatedAt,
+    alreadyImported: false,
+    sampleMessages,
+    loadMessages: () =>
+      loadGenericJsonChatMessages(
+        filePath,
+        provider,
+        extId,
+        model,
+        sourceTimestampMs(data?.createdAt ?? meta?.createdAt),
+        sourceTimestampMs(data?.updatedAt ?? meta?.updatedAt),
+        parsedMsgs.length > 0 ? parsedMsgs : sampleMessages,
+      ),
+  };
+}
+
 function scanGenericCliRoot(
   root: string,
   provider: ProviderName,
@@ -4863,81 +5594,15 @@ function scanGenericCliRoot(
             parsed.messages,
         });
       } else if (file.endsWith('.json')) {
-        try {
-          const data = JSON.parse(readFileSync(filePath, 'utf8')) as {
-            id?: string;
-            cwd?: string;
-            workingDirectory?: string;
-            projectPath?: string;
-            title?: string;
-            model?: string;
-            createdAt?: number | string;
-            updatedAt?: number | string;
-            messages?: Array<{
-              role?: string;
-              content?: unknown;
-              createdAt?: number | string;
-              timestamp?: number | string;
-            }>;
-          };
-          const rawMsgs = Array.isArray(data.messages) ? data.messages : [];
-          const parsedMsgs: DiscoveredCliChatMessage[] = [];
-          for (const m of rawMsgs) {
-            if (m.role !== 'user' && m.role !== 'assistant') continue;
-            const text = cleanMessageText(extractTextFromContentField(m.content));
-            if (!text) continue;
-            parsedMsgs.push({
-              role: m.role,
-              content: text,
-              createdAt: normalizeTimestampMs(m.createdAt ?? m.timestamp, mtimeMs),
-              model: data.model,
-            });
-          }
-          if (parsedMsgs.length === 0) continue;
-          const extId = (typeof data.id === 'string' && data.id.trim()) || defaultId;
-          const projectPath = canonicalizeProjectPath(
-            data.cwd ?? data.workingDirectory ?? data.projectPath,
-            root,
-          );
-          const createdAt = normalizeTimestampMs(
-            data.createdAt,
-            parsedMsgs[0]?.createdAt ?? mtimeMs,
-          );
-          const updatedAt = normalizeTimestampMs(
-            data.updatedAt,
-            parsedMsgs[parsedMsgs.length - 1]?.createdAt ?? mtimeMs,
-          );
-          const firstUser = parsedMsgs.find((m) => m.role === 'user')?.content ?? '';
-          results.push({
-            id: `${provider}:${extId}`,
-            externalId: extId,
-            provider,
-            providerDisplayName,
-            projectPath,
-            projectName: projectNameFromPath(projectPath),
-            title: deriveChatTitle(data.title, firstUser),
-            preview: derivePreview(data.title, parsedMsgs),
-            model: data.model,
-            messageCount: parsedMsgs.length,
-            createdAt,
-            updatedAt,
-            alreadyImported: false,
-            sampleMessages: parsedMsgs.slice(0, MAX_SAMPLE_MESSAGES),
-            loadMessages: () => {
-              // OpenAI / Anthropic / AI-SDK message shapes with tool calls,
-              // results and reasoning; messages without a time stay timeUnknown.
-              const full = genericMessagesToRows(rawMsgs, portingHelpers(), {
-                model: data.model,
-                idPrefix: `${provider}:${extId}`,
-                chatStartMs: sourceTimestampMs(data.createdAt),
-                chatEndMs: sourceTimestampMs(data.updatedAt),
-              });
-              return full.length > 0 ? full : parsedMsgs.slice(0, MAX_IMPORTED_MESSAGES_PER_CHAT);
-            },
-          });
-        } catch {
-          continue;
-        }
+        const chat = readGenericJsonChatFile(
+          filePath,
+          defaultId,
+          mtimeMs,
+          provider,
+          providerDisplayName,
+          root,
+        );
+        if (chat) results.push(chat);
       }
     }
   }
@@ -4947,15 +5612,24 @@ function scanGenericCliRoot(
 
 // ─── Dedicated parsers (cli-chat-porting-providers.ts) ──────────────────────
 
-/** The importer's own helpers, handed to the dedicated parsers as they are. */
-function portingHelpers(): PortingHelpers {
+/**
+ * The importer's own helpers, handed to the dedicated parsers as they are.
+ * `forDiscovery` clamps transcript reads to the bounded head/tail splice: the
+ * dedicated scanners eagerly read transcripts to build their `sample`, and a
+ * discovery scan must never pull a multi-hundred-MiB file whole. A chat built
+ * under a clamped helper re-resolves through the same scan with full helpers
+ * when it is imported (see `scanDedicatedCliRoot`).
+ */
+function portingHelpers(opts?: { forDiscovery?: boolean }): PortingHelpers {
   return {
     cleanMessageText,
     isNoiseUserPrompt,
     toolOutputText,
     toolInputRecord,
     sourceTimestampMs,
-    readTranscriptText,
+    readTranscriptText: opts?.forDiscovery
+      ? (filePath: string) => readTranscriptText(filePath, false)
+      : readTranscriptText,
     openReadonlySqlite,
   };
 }
@@ -4997,9 +5671,37 @@ function scanDedicatedCliRoot(
 ): InternalDiscoveredChat[] {
   if (!existsSync(root)) return [];
   const byId = new Map<string, InternalDiscoveredChat>();
+
+  // The eager scan runs under discovery helpers, so its sample reads stay
+  // bounded. The `load` closures it produced capture those clamped helpers,
+  // so a selected chat resolves again through a full-fidelity rescan — once
+  // per root, and only on the import lane.
+  let fullScan: PortedChat[] | null = null;
+  const deepLoad = (externalId: string): ImportedCliMessage[] => {
+    if (!fullScan) {
+      try {
+        fullScan = scan(root, portingHelpers());
+      } catch {
+        fullScan = [];
+      }
+    }
+    const found = fullScan.find((c) => c.externalId === externalId);
+    if (!found) return [];
+    try {
+      return found.load();
+    } catch {
+      return [];
+    }
+  };
+
   try {
-    for (const chat of scan(root, portingHelpers())) {
+    for (const chat of scan(root, portingHelpers({ forDiscovery: true }))) {
       const internal = internalChatFromPorted(provider, providerDisplayName, root, chat);
+      const bounded = internal.loadMessages;
+      internal.loadMessages = () => {
+        const deep = deepLoad(chat.externalId);
+        return deep.length > 0 ? deep : bounded();
+      };
       byId.set(internal.id, internal);
     }
   } catch (err) {

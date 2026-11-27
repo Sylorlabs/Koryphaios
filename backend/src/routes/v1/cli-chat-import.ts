@@ -2,13 +2,18 @@ import { Elysia, t } from 'elysia';
 import { getContext } from '../../context';
 import { requireLocalRouteAuth } from '../../auth/local-route-auth';
 import { AuthenticationError, ConflictError } from '../../errors/types';
-import { discoverCliChats, importCliChats } from '../../services/cli-chat-porting';
+import {
+  discoverCliChatsIsolated,
+  importCliChatsIsolated,
+  invalidateCliChatDiscoveryCache,
+} from '../../services/cli-chat-discovery-runner';
 import { tryAcquireSessionCreationLease } from '../../services/session-erasure-service';
 
 export const cliChatImportRoutes = new Elysia({ prefix: '/api/cli-chat-import' })
   .get('/discover', async ({ request }) => {
     if (!requireLocalRouteAuth(request)) throw new AuthenticationError('Unauthorized');
-    const data = discoverCliChats();
+    const force = new URL(request.url).searchParams.get('force') === '1';
+    const data = await discoverCliChatsIsolated({ force });
     return { ok: true, data };
   })
   .post(
@@ -22,7 +27,8 @@ export const cliChatImportRoutes = new Elysia({ prefix: '/api/cli-chat-import' }
         );
       }
       try {
-        const result = await importCliChats({ chatIds: body.chatIds });
+        const result = await importCliChatsIsolated(body.chatIds);
+        invalidateCliChatDiscoveryCache();
         try {
           const { wsManager } = getContext();
           for (const session of result.sessions) {

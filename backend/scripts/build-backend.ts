@@ -26,6 +26,22 @@ for (const name of ['kory-mcp-bridge', 'kory-hook-bridge'] as const) {
     console.log(`Built ${output.path} (${output.size} bytes)`);
 }
 
+// CLI-chat discovery is spawned as a separate process so large local CLI
+// databases cannot starve the backend event loop. Ship its entrypoint beside
+// server.js in build/ just like the bridge scripts.
+{
+  const scanResult = await Bun.build({
+    entrypoints: [resolve(import.meta.dir, '../src/services/cli-chat-import-scan-child.ts')],
+    outdir: resolve(import.meta.dir, '../build'),
+    target: 'bun',
+    naming: 'cli-chat-import-scan-child.js',
+  });
+  if (!scanResult.success)
+    throw new AggregateError(scanResult.logs, 'cli-chat-import-scan-child build failed');
+  for (const output of scanResult.outputs)
+    console.log(`Built ${output.path} (${output.size} bytes)`);
+}
+
 // The error-detection MCP server must also ship as a runnable sibling: the
 // backend spawns it for the detect-errors/analyze-error/suggest-fixes tools,
 // and a packaged install has no mcp-server/ source tree under PROJECT_ROOT
