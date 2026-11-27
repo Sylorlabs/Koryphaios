@@ -10,8 +10,10 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+const PROJECT_ROOT = join(import.meta.dir, '..', '..');
 
 const FRONTEND_DIR = join(import.meta.dir, '..', '..', 'frontend');
 export const PACKAGED_FRONTEND_DIST = join(FRONTEND_DIR, 'build', 'client');
@@ -32,6 +34,64 @@ export function createPackagedFrontendEnvironment(
     BUILD_MODE: 'static',
     NODE_ENV: 'production',
   };
+}
+
+
+export interface PackagedFrontendBundleManifest {
+  schemaVersion: 1;
+  kind: 'koryphaios-frontend-bundle';
+  version: string;
+  bundleHash: string;
+}
+
+function readJsonFile(path: string): Record<string, unknown> | null {
+  if (!existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The compile-time frontend package version. */
+export function readFrontendPackageVersion(frontendDir: string = FRONTEND_DIR): string {
+  const parsed = readJsonFile(join(frontendDir, 'package.json'));
+  const version = parsed?.version;
+  return typeof version === 'string' && version.trim() ? version.trim() : '0.0.0';
+}
+
+/** The build-coherent hash the just-built frontend embedded through Vite. */
+export function readPackagedCompatHash(projectRoot: string = PROJECT_ROOT): string {
+  const parsed = readJsonFile(join(projectRoot, 'compat-hash.json'));
+  const hash = parsed?.hash;
+  return typeof hash === 'string' && hash.trim() ? hash.trim() : 'dev';
+}
+
+/**
+ * Write the machine-readable payload identity the desktop shell and backend
+ * use before any application JavaScript is allowed to run. The minified JS
+ * also embeds these values, but a runtime must never have to execute or
+ * reverse-engineer application code merely to decide whether it is coherent.
+ */
+export function writePackagedFrontendManifest(
+  frontendDist: string = PACKAGED_FRONTEND_DIST,
+  projectRoot: string = PROJECT_ROOT,
+): PackagedFrontendBundleManifest {
+  const manifest: PackagedFrontendBundleManifest = {
+    schemaVersion: 1,
+    kind: 'koryphaios-frontend-bundle',
+    version: readFrontendPackageVersion(),
+    bundleHash: readPackagedCompatHash(projectRoot),
+  };
+  writeFileSync(
+    join(frontendDist, 'kory-bundle.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    'utf8',
+  );
+  return manifest;
 }
 
 /** Fail the desktop build before Tauri can package an asset-only directory. */
@@ -59,6 +119,7 @@ export function buildPackagedFrontend(): number {
 
   try {
     assertPackagedFrontendArtifact();
+    writePackagedFrontendManifest();
     return 0;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

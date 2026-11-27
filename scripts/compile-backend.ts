@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { compileEmbeddedBackend } from './build-embedded-backend';
+import { compileEmbeddedBackend, readCompileTimeBundleHash } from './build-embedded-backend';
 
 export const CI_BACKEND_COMPILE_TARGETS: readonly Bun.Build.CompileTarget[] = Object.freeze([
   'bun-windows-x64',
@@ -50,6 +50,11 @@ export async function compileBackendForCI(
       outfile: staged,
       bunTarget,
       relayUrl,
+      // CI backend artifacts are assembled into cached native shells later.
+      // The strong compatibility contract therefore has to travel inside the
+      // backend binary itself; a shell compile-time constant cannot represent
+      // a payload that was compiled in another job.
+      bundleHash: readCompileTimeBundleHash(),
     });
     const artifact = statSync(staged);
     if (!artifact.isFile() || artifact.size === 0) {

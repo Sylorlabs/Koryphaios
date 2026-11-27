@@ -624,26 +624,89 @@ impl std::fmt::Display for BundledBackendError {
 
 impl std::error::Error for BundledBackendError {}
 
+/// The service-start outcome plus the frontend payload identity the shell
+/// validated before allowing the backend to start. Dev mode has no packaged
+/// frontend contract and therefore carries no expected hash.
+#[derive(Debug, Clone)]
+struct BundledBackendStart {
+    owned: bool,
+    frontend_bundle_hash: Option<String>,
+}
+
+/// Read the machine-readable identity of the frontend resource. A production
+/// shell must not launch application JavaScript merely to discover whether it
+/// is allowed to run; missing, malformed, or explicitly `dev` metadata is a
+/// broken packaged payload, not a fallback to permissive mode.
+fn bundled_frontend_bundle_hash(app_handle: &tauri::AppHandle) -> Result<String, String> {
+    let frontend_dir = app_handle
+        .path()
+        .resolve("frontend", tauri::path::BaseDirectory::Resource)
+        .map_err(|e| format!("Failed to resolve frontend resource directory: {e}"))?;
+    let manifest_path = frontend_dir.join("kory-bundle.json");
+    let raw = std::fs::read_to_string(&manifest_path).map_err(|e| {
+        format!(
+            "Bundled frontend compatibility manifest is missing or unreadable ({}): {e}",
+            manifest_path.display()
+        )
+    })?;
+    parse_frontend_bundle_hash(&raw)
+}
+
+fn parse_frontend_bundle_hash(raw: &str) -> Result<String, String> {
+    let manifest: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|e| format!("Bundled frontend compatibility manifest is invalid JSON: {e}"))?;
+    if manifest.get("schemaVersion").and_then(|v| v.as_u64()) != Some(1)
+        || manifest.get("kind").and_then(|v| v.as_str()) != Some("koryphaios-frontend-bundle")
+    {
+        return Err("Bundled frontend compatibility manifest has an unsupported schema".into());
+    }
+    let hash = manifest
+        .get("bundleHash")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("");
+    if hash.is_empty() || hash == "dev" {
+        return Err(
+            "Bundled frontend compatibility manifest does not pin a production bundle hash".into(),
+        );
+    }
+    Ok(hash.to_string())
+}
+
 /// Register and start the backend in the signed-in user's login manager.
-/// Returns false only when the development launcher owns the backend.
-fn start_bundled_backend(app_handle: &tauri::AppHandle) -> Result<bool, BundledBackendError> {
+/// Returns `owned: false` only when the development launcher owns the backend.
+fn start_bundled_backend(
+    app_handle: &tauri::AppHandle,
+) -> Result<BundledBackendStart, BundledBackendError> {
     let backend_path = match resolve_bundled_backend(app_handle)
         .map_err(BundledBackendError::MissingResource)?
     {
         Some(path) => path,
         None => {
             println!("[Koryphaios] Dev mode: launcher owns the backend");
-            return Ok(false);
+            return Ok(BundledBackendStart {
+                owned: false,
+                frontend_bundle_hash: None,
+            });
         }
     };
 
+    let frontend_bundle_hash =
+        bundled_frontend_bundle_hash(app_handle).map_err(BundledBackendError::MissingResource)?;
+
     println!("[Koryphaios] Starting background login service");
-    start_backend_login_service(app_handle, &backend_path).map_err(BundledBackendError::Service)
+    start_backend_login_service(app_handle, &backend_path, &frontend_bundle_hash)
+        .map_err(BundledBackendError::Service)?;
+    Ok(BundledBackendStart {
+        owned: true,
+        frontend_bundle_hash: Some(frontend_bundle_hash),
+    })
 }
 
 fn start_backend_login_service(
     app_handle: &tauri::AppHandle,
     backend_path: &std::path::Path,
+    frontend_bundle_hash: &str,
 ) -> Result<bool, String> {
     let mut cmd = std::process::Command::new(backend_path);
     // NEVER pipe without a reader: the backend logs heavily and a full 64KB
@@ -687,12 +750,11 @@ fn start_backend_login_service(
         }
     }
 
-    // Pin the build-coherent bundle hash so the bundled backend reports it on
-    // /api/health (compat.bundleHash). The frontend sentinel compares this to
-    // its own compile-time hash and halts if they differ — production builds
-    // cannot run a stale frontend against a fresh backend (or vice versa).
-    // In dev this resolves to "dev" on both sides, which skips the check.
-    cmd.env("KORYPHAIOS_FRONTEND_BUNDLE_HASH", EMBEDDED_BUNDLE_HASH);
+    // Pin the frontend payload's validated manifest hash. Rebuilt backends
+    // also carry their own compiled-in hash, which takes precedence inside the
+    // backend; this env var keeps older/unstamped binary shapes honest and
+    // gives the runtime service one explicit contract value.
+    cmd.env("KORYPHAIOS_FRONTEND_BUNDLE_HASH", frontend_bundle_hash);
 
     // Set data directory — also the service's cwd so relative paths (SQLite
     // dbs, koryphaios.json) never land in whatever dir launched the AppImage.
@@ -726,7 +788,7 @@ fn start_backend_login_service(
             let persistent_frontend = data_dir.join("runtime").join(format!(
                 "frontend-{}-{}-{}",
                 env!("CARGO_PKG_VERSION"),
-                EMBEDDED_BUNDLE_HASH,
+                frontend_bundle_hash,
                 frontend_stamp
             ));
             if !persistent_frontend.is_dir() {
@@ -877,6 +939,23 @@ pub fn run_background_service_if_requested() -> bool {
     background_service::run_if_requested()
 }
 
+/// Does a health response prove that the live backend is the exact coherent
+/// payload paired with this frontend? The shell requires both the hash itself
+/// and the backend's enforcement bit. A stale backend that omits the compat
+/// block — or an unpinned backend that merely happens to answer health — is
+/// not compatible with a production frontend.
+fn backend_health_matches_frontend(body: &serde_json::Value, expected_hash: &str) -> bool {
+    let compat = body.get("data").and_then(|data| data.get("compat"));
+    compat
+        .and_then(|value| value.get("bundleHash"))
+        .and_then(|value| value.as_str())
+        == Some(expected_hash)
+        && compat
+            .and_then(|value| value.get("bundleHashEnforced"))
+            .and_then(|value| value.as_bool())
+            == Some(true)
+}
+
 /// Wait for backend to be ready by polling health endpoint.
 ///
 /// The backend may bind to a different port than `port` if the requested
@@ -889,6 +968,7 @@ async fn wait_for_backend_ready(
     max_wait_ms: u64,
     expected_pid: Option<u32>,
     process: Option<Arc<std::sync::Mutex<std::process::Child>>>,
+    expected_bundle_hash: Option<String>,
     app: Option<&tauri::AppHandle>,
 ) -> Result<u16, String> {
     let start = std::time::Instant::now();
@@ -1013,6 +1093,13 @@ async fn wait_for_backend_ready(
                         expected_pid.is_none() || responding_pid == expected_pid
                     };
                     if healthy && correct_process {
+                        if let Some(expected_hash) = expected_bundle_hash.as_deref() {
+                            if !backend_health_matches_frontend(&body, expected_hash) {
+                                return Err(format!(
+                                    "Frontend and backend are incompatible. Restart Koryphaios. Backend health does not prove the expected bundle hash {expected_hash}."
+                                ));
+                            }
+                        }
                         println!("[Koryphaios] Backend is ready on port {}!", current_port);
                         return Ok(current_port);
                     }
@@ -1178,7 +1265,7 @@ async fn spawn_and_wait_dev_backend(
             if let Ok(mut guard) = BACKEND_PROCESS.lock() {
                 *guard = Some(proc.clone());
             }
-            match wait_for_backend_ready(host, port, 60_000, pid, Some(proc.clone()), Some(app_handle)).await {
+            match wait_for_backend_ready(host, port, 60_000, pid, Some(proc.clone()), None, Some(app_handle)).await {
                 Ok(actual_port) => {
                     emit_backend_ready(app_handle, pid, host.to_string(), actual_port);
                 }
@@ -2916,7 +3003,7 @@ pub fn run() {
             let app_handle = app.handle().clone();
 
             match start_bundled_backend(&app_handle) {
-                Ok(true) => {
+                Ok(start) if start.owned => {
                     // Login-item registration is best-effort: a failure here
                     // must never abort the app launch.
                     if let Err(error) = lifecycle_platform::enable_login_guard(&app_handle) {
@@ -2927,6 +3014,7 @@ pub fn run() {
                     let nav_handle = app_handle.clone();
                     let nav_host = host.clone();
                     let ready_handle = app_handle.clone();
+                    let expected_bundle_hash = start.frontend_bundle_hash.clone();
                     tauri::async_runtime::spawn(async move {
                         let ready_result = wait_for_backend_ready(
                             &nav_host,
@@ -2934,6 +3022,7 @@ pub fn run() {
                             120_000,
                             None,
                             None,
+                            expected_bundle_hash.clone(),
                             Some(&nav_handle),
                         )
                         .await;
@@ -2967,7 +3056,7 @@ pub fn run() {
                     // The OS supervises the service even after the UI quits.
                     // The frontend health sentinel reconnects after recovery.
                 }
-                Ok(false) => {
+                Ok(_) => {
                     // Dev mode: the launcher owns the backend. But the Tauri
                     // app can outlive the launcher — when the terminal that ran
                     // `bun run dev` closes, the launcher dies and SIGTERMs its
@@ -3906,6 +3995,50 @@ mod tests {
             std::fs::read(&outside).expect("outside file should remain readable"),
             b"do not touch\n"
         );
+    }
+
+    #[test]
+    fn frontend_bundle_manifest_requires_a_pinned_production_hash() {
+        let valid = r#"{
+            "schemaVersion": 1,
+            "kind": "koryphaios-frontend-bundle",
+            "version": "0.5.0",
+            "bundleHash": "abc123"
+        }"#;
+        assert_eq!(super::parse_frontend_bundle_hash(valid).as_deref(), Ok("abc123"));
+
+        for raw in [
+            r#"{"schemaVersion":1,"kind":"koryphaios-frontend-bundle","version":"0.5.0","bundleHash":"dev"}"#,
+            r#"{"schemaVersion":1,"kind":"koryphaios-frontend-bundle","version":"0.5.0","bundleHash":""}"#,
+            r#"{"schemaVersion":2,"kind":"koryphaios-frontend-bundle","version":"0.5.0","bundleHash":"abc123"}"#,
+            r#"not json"#,
+        ] {
+            assert!(super::parse_frontend_bundle_hash(raw).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn backend_health_must_prove_the_exact_enforced_bundle_hash() {
+        let matching = serde_json::json!({
+            "ok": true,
+            "data": {
+                "compat": {
+                    "bundleHash": "abc123",
+                    "bundleHashEnforced": true
+                }
+            }
+        });
+        assert!(super::backend_health_matches_frontend(&matching, "abc123"));
+        assert!(!super::backend_health_matches_frontend(&matching, "def456"));
+
+        for body in [
+            serde_json::json!({"ok":true,"data":{}}),
+            serde_json::json!({"ok":true,"data":{"compat":{"bundleHash":"abc123"}}}),
+            serde_json::json!({"ok":true,"data":{"compat":{"bundleHash":"abc123","bundleHashEnforced":false}}}),
+            serde_json::json!({"ok":true,"data":{"compat":{"bundleHash":"def456","bundleHashEnforced":true}}}),
+        ] {
+            assert!(!super::backend_health_matches_frontend(&body, "abc123"));
+        }
     }
 
     #[test]

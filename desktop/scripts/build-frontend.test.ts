@@ -7,6 +7,7 @@ import {
   PACKAGED_FRONTEND_DIST,
   assertPackagedFrontendArtifact,
   createPackagedFrontendEnvironment,
+  writePackagedFrontendManifest,
 } from './build-frontend';
 
 const temporaryDirectories: string[] = [];
@@ -51,6 +52,24 @@ describe('packaged frontend contract', () => {
     rmSync(directoryNamedIndex, { recursive: true });
     writeFileSync(directoryNamedIndex, '<!doctype html><title>Koryphaios</title>');
     expect(() => assertPackagedFrontendArtifact(frontendDist)).not.toThrow();
+  });
+
+
+  test('writes the machine-readable compatibility manifest into the packaged artifact', () => {
+    const frontendDist = makeTemporaryDirectory();
+    const projectRoot = makeTemporaryDirectory();
+    writeFileSync(join(frontendDist, 'index.html'), '<!doctype html><title>Koryphaios</title>');
+    writeFileSync(join(projectRoot, 'compat-hash.json'), JSON.stringify({ hash: 'abc123def456' }));
+
+    const manifest = writePackagedFrontendManifest(frontendDist, projectRoot);
+    const written = JSON.parse(readFileSync(join(frontendDist, 'kory-bundle.json'), 'utf8'));
+
+    expect(manifest.kind).toBe('koryphaios-frontend-bundle');
+    expect(manifest.schemaVersion).toBe(1);
+    expect(manifest.bundleHash).toBe('abc123def456');
+    expect(written).toEqual(manifest);
+    expect(typeof manifest.version).toBe('string');
+    expect(manifest.version.length).toBeGreaterThan(0);
   });
 
   test('keeps CI, Tauri, and the backend resource on the same static artifact', () => {

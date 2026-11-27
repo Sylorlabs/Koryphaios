@@ -7,13 +7,18 @@
  *
  *   1. frontend/vite.config.ts           -> __KORYPHAIOS_FRONTEND_BUNDLE_HASH__
  *   2. backend/src/config/compat.ts       -> /api/health compat.bundleHash
- *   3. desktop/src-tauri/build.rs         -> embedded const used when spawning
- *                                            the embedded backend to set
- *                                            KORYPHAIOS_FRONTEND_BUNDLE_HASH env
+ *   3. desktop/scripts/build-frontend.ts  -> frontend/build/client/kory-bundle.json
  *
- * If the frontend build doesn't match the backend's reported hash, the frontend
- * backend-health sentinel halts normal operation via the BackendDownOverlay —
- * no silent version skew can ever run in production.
+ * The desktop shell validates the frontend manifest before service startup and
+ * then requires /api/health to prove the same enforced hash before it reports
+ * the backend ready. The backend also refuses to serve an incompatible static
+ * frontend. The shell's compile-time hash is only a payload-name stamp: native
+ * shells are cached and cannot be the compatibility authority for resources
+ * compiled in separate CI jobs.
+ *
+ * If either side carries a production hash, the other side must carry the same
+ * production hash. Missing, `dev`, malformed, or differing metadata is
+ * incompatible; there is no permissive fallback in a packaged payload.
  *
  * Source of the hash:
  *   - In a git checkout: a SHA-256 digest of the actual tracked and

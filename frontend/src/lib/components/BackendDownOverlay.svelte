@@ -52,13 +52,13 @@
 
   const title = $derived(
     status === 'mismatch'
-      ? 'Backend and frontend are out of sync'
+      ? 'Koryphaios needs its backend'
       : 'Koryphaios backend is unavailable',
   );
 
   const subtitle = $derived(
     status === 'mismatch'
-      ? 'This frontend build cannot safely run against the running backend. Restart Koryphaios to update.'
+      ? 'Frontend and backend are incompatible. Restart Koryphaios.'
       : 'The local backend stopped responding. The UI is paused until it comes back.',
   );
 
