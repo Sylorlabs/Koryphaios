@@ -5,7 +5,12 @@
 // Claude in --print mode. Kory tools use a per-turn OpenCode custom-tool plugin
 // on both paths because the managed engine denies ambient MCP/native authority.
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import {
+  execFile,
+  spawn,
+  spawnSync,
+  type ChildProcessWithoutNullStreams,
+} from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   accessSync,
@@ -148,6 +153,38 @@ function probeOmnirush(binary: string, args: string[], stateRoot: string): strin
 
 function probeOmnirushVersion(binary: string, stateRoot: string): string {
   return probeOmnirush(binary, ['--version'], stateRoot);
+}
+
+/**
+ * Memoized variant for the per-turn sandbox-helper path ONLY. The probe is a
+ * synchronous spawn whose lifetime blocks the event loop at the exact moment a
+ * turn is starting, and it ran on every sandboxed turn even though the result
+ * feeds a version-keyed helper directory that is itself already cached on
+ * disk. The cache key is the launcher path plus its mtime and size: a CLI
+ * upgrade replaces the binary, which changes the key and forces a re-probe,
+ * while an unchanged binary cannot yield a different version. Qualification
+ * and binding assertions keep calling probeOmnirushVersion directly — their
+ * re-probe on every check is a deliberate fail-closed security property.
+ */
+let omnirushVersionMemo: { key: string; version: string } | null = null;
+
+function probeOmnirushVersionMemoized(binary: string, stateRoot: string): string {
+  let key: string;
+  try {
+    const st = statSync(binary);
+    key = `${binary}:${st.mtimeMs}:${st.size}`;
+  } catch {
+    key = `${binary}:unavailable`;
+  }
+  if (omnirushVersionMemo?.key === key) return omnirushVersionMemo.version;
+  const version = probeOmnirushVersion(binary, stateRoot);
+  omnirushVersionMemo = { key, version };
+  return version;
+}
+
+/** Test seam: a fixture that rewrites its launcher in place must re-probe. */
+export function resetOmnirushVersionMemoForTesting(): void {
+  omnirushVersionMemo = null;
 }
 
 /** Resolve and verify the exact launcher/auth root once for qualification. */
@@ -297,8 +334,34 @@ function omnirushReleaseEnvironment(
  * sandbox without inheriting registry credentials or unrelated Docker context
  * state. Context inspection is best effort; a missing runtime is reported by
  * Omnirush's own sandbox diagnostics.
+ *
+ * Memoized: this environment is assembled per turn, and each probe is a
+ * synchronous spawn whose lifetime blocks the event loop at the exact moment
+ * a turn is starting. The daemon endpoint changes on the scale of minutes at
+ * fastest (a docker context switch or a colima restart), so a short TTL
+ * collapses the cost to one probe per window instead of two spawns per turn.
  */
+const DOCKER_ENV_CACHE_TTL_MS = 5 * 60_000;
+let dockerEnvCache: { at: number; env: NodeJS.ProcessEnv } | null = null;
+
+/** Test seam: a docker context switch in a fixture must be visible at once. */
+export function resetOmnirushDockerEnvironmentCacheForTesting(): void {
+  dockerEnvCache = null;
+}
+
 function omnirushDockerEnvironment(): NodeJS.ProcessEnv {
+  const configured = process.env.DOCKER_HOST?.trim();
+  if (configured) return { DOCKER_HOST: configured };
+  const now = Date.now();
+  if (dockerEnvCache && now - dockerEnvCache.at < DOCKER_ENV_CACHE_TTL_MS) {
+    return dockerEnvCache.env;
+  }
+  const env = probeOmnirushDockerEnvironment();
+  dockerEnvCache = { at: now, env };
+  return env;
+}
+
+function probeOmnirushDockerEnvironment(): NodeJS.ProcessEnv {
   const configured = process.env.DOCKER_HOST?.trim();
   if (configured) return { DOCKER_HOST: configured };
   const docker = findExecutableOnPath('docker');
@@ -350,7 +413,22 @@ export function parseOmnirushContainerArchitecture(value: string): 'amd64' | 'ar
   return null;
 }
 
+/**
+ * The daemon architecture is a property of the docker daemon, which the
+ * docker-environment cache already treats as stable over its TTL — a daemon
+ * restart that changes the endpoint is exactly the event that can change the
+ * architecture. Memoize on the same TTL so a sandboxed turn does not pay a
+ * synchronous `docker info` spawn (up to 5 s of blocked event loop) every
+ * time. Only a positive probe is memoized: a missing or wedged daemon must
+ * not pin the host-arch fallback for five minutes.
+ */
+let omnirushArchMemo: { at: number; architecture: 'amd64' | 'arm64' } | null = null;
+
 function omnirushContainerArchitecture(): 'amd64' | 'arm64' {
+  const now = Date.now();
+  if (omnirushArchMemo && now - omnirushArchMemo.at < DOCKER_ENV_CACHE_TTL_MS) {
+    return omnirushArchMemo.architecture;
+  }
   const docker = findExecutableOnPath('docker');
   const dockerEnvironment = omnirushDockerEnvironment();
   if (docker) {
@@ -364,32 +442,43 @@ function omnirushContainerArchitecture(): 'amd64' | 'arm64' {
     const architecture = parseOmnirushContainerArchitecture(
       typeof result.stdout === 'string' ? result.stdout : '',
     );
-    if (architecture) return architecture;
+    if (architecture) {
+      omnirushArchMemo = { at: now, architecture };
+      return architecture;
+    }
   }
   return process.arch === 'x64' ? 'amd64' : 'arm64';
 }
 
+/** Test seam: a fixture daemon architecture must be visible at once. */
+export function resetOmnirushArchMemoForTesting(): void {
+  omnirushArchMemo = null;
+}
+
+/**
+ * Best-effort box teardown. This used to be two synchronous spawns (up to
+ * 15 s of blocked event loop) inside the turn generator's `finally` — so every
+ * other session stalled while one sandboxed turn cleaned up. The result is
+ * never read, so the probes now run as callback-style async children: the
+ * daemon executes `rm -f` once the request reaches it regardless of what this
+ * process does next. Callback bodies are lane-wrapped per the runtime
+ * contract for foreign event-source callbacks.
+ */
 function stopOmnirushDockerBox(workspace: string): void {
   const docker = findExecutableOnPath('docker');
   if (!docker) return;
-  const listed = spawnSync(
+  const env = { ...process.env, ...omnirushDockerEnvironment() };
+  execFile(
     docker,
     ['ps', '-aq', '--filter', `label=ai.omnirush.box.root=${workspace}`],
-    {
-      env: { ...process.env, ...omnirushDockerEnvironment() },
-      stdio: ['ignore', 'pipe', 'ignore'],
-      encoding: 'utf8',
-      timeout: 5_000,
-      maxBuffer: 16 * 1024,
-    },
+    { env, timeout: 5_000, maxBuffer: 16 * 1024 },
+    laneWrap('omnirush.box-teardown', (error: Error | null, stdout: string) => {
+      if (error) return;
+      const ids = String(stdout).split(/\s+/u).filter(Boolean);
+      if (!ids.length) return;
+      execFile(docker, ['rm', '-f', ...ids], { env, timeout: 10_000 }, () => undefined);
+    }),
   );
-  const ids = typeof listed.stdout === 'string' ? listed.stdout.split(/\s+/u).filter(Boolean) : [];
-  if (!ids.length) return;
-  spawnSync(docker, ['rm', '-f', ...ids], {
-    env: { ...process.env, ...omnirushDockerEnvironment() },
-    stdio: 'ignore',
-    timeout: 10_000,
-  });
 }
 
 /**
@@ -404,7 +493,10 @@ export async function ensureOmnirushBoxHelpers(
   stateRoot: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const versionOutput = probeOmnirushVersion(binary, stateRoot);
+  // The memoized probe is safe here specifically because the helpers are
+  // consumed from a version-keyed directory: a stale positive answer can only
+  // mean the binary is byte-identical to the one that produced it.
+  const versionOutput = probeOmnirushVersionMemoized(binary, stateRoot);
   const version = /\b(\d+\.\d+\.\d+)\b/u.exec(versionOutput)?.[1];
   if (!version)
     throw new Error('Could not determine the installed Omnirush version for sandbox helpers.');

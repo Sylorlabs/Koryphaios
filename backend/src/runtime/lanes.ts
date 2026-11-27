@@ -46,6 +46,15 @@ export interface LaneRecord {
   lastSuccessAt: number | null;
   /** While in the future, task invocations are skipped (cooldown). */
   cooldownUntil: number | null;
+  /** Wall time of the most recent completed invocation, when measured. */
+  lastDurationMs: number | null;
+  /** Slowest invocation ever recorded. Lanes are where event-loop pressure
+   *  hides: a lane whose ticks grow long over uptime is the smoking gun for
+   *  degradation that health probes only feel as lag. */
+  maxDurationMs: number | null;
+  /** Cumulative wall time across measured invocations; pair with
+   *  successes + totalFailures for a mean. */
+  totalDurationMs: number;
   /**
    * Ticks abandoned because their promise never settled within
    * tickTimeoutMs. A hung tick is also counted as a normal failure, so the
@@ -94,6 +103,9 @@ function recordFor(name: string): LaneRecord {
       lastSuccessAt: null,
       cooldownUntil: null,
       timedOutTicks: 0,
+      lastDurationMs: null,
+      maxDurationMs: null,
+      totalDurationMs: 0,
     };
     lanes.set(name, rec);
   }
@@ -106,14 +118,30 @@ function boundedError(error: unknown): string {
   return raw.length > MAX_ERROR_DETAIL ? `${raw.slice(0, MAX_ERROR_DETAIL)}…` : raw;
 }
 
-function recordSuccess(rec: LaneRecord): void {
+function recordDuration(rec: LaneRecord, durationMs: number | undefined): void {
+  if (durationMs === undefined || !Number.isFinite(durationMs)) return;
+  rec.lastDurationMs = durationMs;
+  rec.totalDurationMs += durationMs;
+  if (rec.maxDurationMs === null || durationMs > rec.maxDurationMs) {
+    rec.maxDurationMs = durationMs;
+  }
+}
+
+function recordSuccess(rec: LaneRecord, durationMs?: number): void {
   rec.successes++;
   rec.consecutiveFailures = 0;
   rec.lastSuccessAt = Date.now();
   if (rec.state !== 'stopped') rec.state = 'healthy';
+  recordDuration(rec, durationMs);
 }
 
-function recordFailure(rec: LaneRecord, error: unknown, opts: Required<LaneOptions>): void {
+function recordFailure(
+  rec: LaneRecord,
+  error: unknown,
+  opts: Required<LaneOptions>,
+  durationMs?: number,
+): void {
+  recordDuration(rec, durationMs);
   rec.consecutiveFailures++;
   rec.totalFailures++;
   rec.lastFailureAt = Date.now();
@@ -185,12 +213,13 @@ export async function runContained(
   // lane permanently dead because an earlier timer generation was stopped.
   if (rec.state === 'stopped') rec.state = 'healthy';
   if (laneCoolingDown(rec)) return false;
+  const startedAt = performance.now();
   try {
     await fn();
-    recordSuccess(rec);
+    recordSuccess(rec, performance.now() - startedAt);
     return true;
   } catch (error) {
-    recordFailure(rec, error, o);
+    recordFailure(rec, error, o, performance.now() - startedAt);
     return false;
   }
 }
@@ -220,21 +249,22 @@ export function laneWrap<T extends unknown[], R>(
     // static lane dead because an earlier generation was stopped.
     if (rec.state === 'stopped') rec.state = 'healthy';
     if (laneCoolingDown(rec)) return undefined;
+    const startedAt = performance.now();
     try {
       const result = fn(...args);
       // A callback may sneakily return a promise; contain its rejection too
       // so a sync-looking hook cannot become an unhandled rejection.
       if (result instanceof Promise) {
         result.then(
-          () => recordSuccess(rec),
-          (error) => recordFailure(rec, error, o),
+          () => recordSuccess(rec, performance.now() - startedAt),
+          (error) => recordFailure(rec, error, o, performance.now() - startedAt),
         );
         return undefined;
       }
-      recordSuccess(rec);
+      recordSuccess(rec, performance.now() - startedAt);
       return result;
     } catch (error) {
-      recordFailure(rec, error, o);
+      recordFailure(rec, error, o, performance.now() - startedAt);
       return undefined;
     }
   };
@@ -316,13 +346,15 @@ export function laneInterval(
       account();
     };
 
+    const startedAt = performance.now();
+    const elapsed = (): number => performance.now() - startedAt;
     try {
       Promise.resolve(task()).then(
-        () => settle(() => recordSuccess(rec)),
-        (error) => settle(() => recordFailure(rec, error, o)),
+        () => settle(() => recordSuccess(rec, elapsed())),
+        (error) => settle(() => recordFailure(rec, error, o, elapsed())),
       );
     } catch (error) {
-      settle(() => recordFailure(rec, error, o));
+      settle(() => recordFailure(rec, error, o, elapsed()));
     }
   };
 

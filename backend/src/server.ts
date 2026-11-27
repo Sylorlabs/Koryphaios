@@ -91,6 +91,7 @@ import { cliChatImportRoutes } from './routes/v1/cli-chat-import';
 import { errorHandlingMiddleware, errorHandler } from './middleware/error-handling';
 import { laneInterval, laneRun } from './runtime/lanes';
 import { startSelfWatchdog } from './runtime/self-watchdog';
+import { startLoopLagMonitor } from './runtime/loop-lag';
 
 // Define base Elysia App for export
 const baseApp = new Elysia()
@@ -518,6 +519,11 @@ async function main() {
 
   // The port is bound: health checks take over from the startup marker.
   markStartupReady();
+
+  // Event-loop lag evidence. Started with the watchdog: both measure the same
+  // resource, and starting at ready-time keeps migration/startup cost out of
+  // the steady-state windows (the watchdog has its own grace window for that).
+  startLoopLagMonitor();
 
   // The wedged-backend escape hatch: an external watchdog child now owns
   // kill-on-sustained-unresponsiveness. It is deliberately started only after

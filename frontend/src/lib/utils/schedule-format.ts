@@ -23,6 +23,10 @@ export interface ScheduleRow {
   lastChatId: string | null;
   runCount: number;
   createdAt: number;
+  /** Consecutive fatal-configuration strikes; the backend cancels at the cap. */
+  consecutiveFailures: number;
+  /** Why the most recent strike (or the auto-cancellation) happened. */
+  lastError: string | null;
 }
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -141,5 +145,7 @@ export function parseScheduleRow(value: unknown): ScheduleRow | null {
     lastChatId: typeof row.lastChatId === 'string' ? row.lastChatId : null,
     runCount: typeof row.runCount === 'number' ? row.runCount : 0,
     createdAt: typeof row.createdAt === 'number' ? row.createdAt : 0,
+    consecutiveFailures: typeof row.consecutiveFailures === 'number' ? row.consecutiveFailures : 0,
+    lastError: typeof row.lastError === 'string' ? row.lastError : null,
   };
 }

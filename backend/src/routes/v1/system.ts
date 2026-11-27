@@ -4,6 +4,7 @@ import { VERSION, COMPAT } from '../../constants';
 import { PROJECT_ROOT } from '../../runtime/paths';
 import { resolveBundleHash, isBundleHashEnforced } from '../../config/compat';
 import { getLaneSummary, getLaneReport } from '../../runtime/lanes';
+import { getLoopLagReport } from '../../runtime/loop-lag';
 import { getFaultNetStats } from '../../runtime/fault-net';
 
 const SERVER_STARTED_AT = Date.now();
@@ -43,7 +44,30 @@ export const systemRoutes = new Elysia()
       lanes: {
         summary: getLaneSummary(),
         degraded: getLaneReport().filter((lane) => lane.state === 'degraded' || lane.state === 'cooling-down'),
+        // Cost visibility, separate from fault state: the lanes with the
+        // slowest single invocations regardless of health. A healthy lane
+        // whose ticks take seconds is exactly the degradation a fault report
+        // cannot see — nothing failed, the work itself is the pressure.
+        slowest: getLaneReport()
+          .filter((lane) => lane.maxDurationMs !== null)
+          .sort((a, b) => (b.maxDurationMs ?? 0) - (a.maxDurationMs ?? 0))
+          .slice(0, 5)
+          .map((lane) => ({
+            name: lane.name,
+            maxDurationMs: lane.maxDurationMs,
+            lastDurationMs: lane.lastDurationMs,
+            meanDurationMs:
+              lane.successes + lane.totalFailures > 0
+                ? Math.round((lane.totalDurationMs / (lane.successes + lane.totalFailures)) * 100) / 100
+                : null,
+            invocations: lane.successes + lane.totalFailures,
+          })),
       },
+      // Event-loop delay histogram — the direct measurement of the resource
+      // every lane and request shares. `worst` survives the window it happened
+      // in, so a one-off multi-second stall stays visible instead of being
+      // averaged away. Additive diagnostics, never a liveness input.
+      eventLoop: getLoopLagReport(),
       faultNet: getFaultNetStats(),
     },
   }))

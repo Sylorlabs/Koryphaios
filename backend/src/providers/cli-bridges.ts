@@ -22,7 +22,7 @@
 import type { ProviderName } from '@koryphaios/shared';
 import { basename, dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, symlinkSync, rmSync, lstatSync, statSync } from 'node:fs';
 import { serverLog } from '../logger';
 import {
@@ -51,6 +51,7 @@ import { credentialLinkCandidates } from './cli-config-paths';
 import { currentProviderExecutionScope } from './execution-scope';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
 import { isMac } from '../runtime/platform';
+import { laneWrap } from '../runtime/lanes';
 
 // ─── Shared harness note ─────────────────────────────────────────────────────
 
@@ -289,16 +290,44 @@ export function hasAntigravityPortableLogin(home: string = antigravityRealHome()
  *  — it never decrypts the secret and never pops an unlock prompt (a locked
  *  keychain simply errors, which maps to the safe no-login direction). The
  *  result is cached briefly: this gate is evaluated on catalog ticks and
- *  status renders, and spawning `security` is cheap but not free. */
+ *  status renders, and spawning `security` is cheap but not free.
+ *
+ *  Stale-while-revalidate: a synchronous spawn blocks the event loop for the
+ *  full lifetime of the child, so once a cached answer exists it is served
+ *  stale while the refresh runs asynchronously — the blocking probe can happen
+ *  at most once per process (the very first call), never on a catalog tick or
+ *  status render in steady state. */
 let keychainLoginCache: { at: number; present: boolean } | null = null;
+let keychainRefreshInFlight = false;
 const KEYCHAIN_LOGIN_CACHE_TTL_MS = 60_000;
 
-function hasAntigravityKeychainLogin(): boolean {
-  if (!isMac()) return false;
-  const now = Date.now();
-  if (keychainLoginCache && now - keychainLoginCache.at < KEYCHAIN_LOGIN_CACHE_TTL_MS) {
-    return keychainLoginCache.present;
+const recordKeychainProbe = laneWrap(
+  'cli-bridges.keychain-probe',
+  (error: Error | null): void => {
+    keychainRefreshInFlight = false;
+    keychainLoginCache = { at: Date.now(), present: !error };
+  },
+);
+
+function refreshKeychainLoginCache(): void {
+  if (keychainRefreshInFlight) return;
+  keychainRefreshInFlight = true;
+  try {
+    execFile(
+      'security',
+      ['find-generic-password', '-s', 'gemini', '-a', 'antigravity'],
+      { timeout: 5_000 },
+      recordKeychainProbe,
+    );
+  } catch {
+    // A spawn-time failure (missing binary, resource exhaustion) must not
+    // wedge the cache in flight forever — record the safe direction.
+    keychainRefreshInFlight = false;
+    keychainLoginCache = { at: Date.now(), present: false };
   }
+}
+
+function probeKeychainLoginSync(): boolean {
   let present = false;
   try {
     const result = spawnSync(
@@ -310,6 +339,24 @@ function hasAntigravityKeychainLogin(): boolean {
   } catch {
     present = false;
   }
+  return present;
+}
+
+function hasAntigravityKeychainLogin(): boolean {
+  if (!isMac()) return false;
+  const now = Date.now();
+  if (keychainLoginCache && now - keychainLoginCache.at < KEYCHAIN_LOGIN_CACHE_TTL_MS) {
+    return keychainLoginCache.present;
+  }
+  if (keychainLoginCache) {
+    // Stale but present: refresh in the background, serve the last answer.
+    // Login material rarely changes within a minute, and the next tick sees
+    // the refreshed value — a wrong-direction stale read lasts seconds, not
+    // a blocked event loop per tick.
+    refreshKeychainLoginCache();
+    return keychainLoginCache.present;
+  }
+  const present = probeKeychainLoginSync();
   keychainLoginCache = { at: now, present };
   return present;
 }

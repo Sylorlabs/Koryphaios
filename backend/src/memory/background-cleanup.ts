@@ -115,7 +115,9 @@ export class BackgroundCleanupService {
         );
       }
       // Ordered session event log retention (B7) runs on the same hourly tick.
-      this.pruneEventLog();
+      // Awaited inside the lane: serial ticks never overlap, and a rejection is
+      // contained by the lane rather than floating.
+      await this.pruneEventLog();
     });
 
     serverLog.info(
@@ -128,10 +130,12 @@ export class BackgroundCleanupService {
     );
   }
 
-  /** Delete event-log rows past the retention window, keeping each session's newest events. */
-  private pruneEventLog(): void {
+  /** Delete event-log rows past the retention window, keeping each session's newest events.
+   *  The yielding variant spreads the work across macrotasks: a heavy retention pass
+   *  must never wedge the one event loop every stream and request shares. */
+  private async pruneEventLog(): Promise<void> {
     try {
-      const { deleted } = getOrderedEventLog().prune();
+      const { deleted } = await getOrderedEventLog().pruneYielding();
       if (deleted > 0) serverLog.info({ deleted }, 'Pruned ordered session events');
     } catch (err) {
       serverLog.warn(
