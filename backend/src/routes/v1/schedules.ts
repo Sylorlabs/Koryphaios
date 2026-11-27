@@ -21,6 +21,8 @@ function serializeSchedule(monitor: SessionMonitor) {
     lastChatId: monitor.lastChatId ?? null,
     runCount: monitor.runCount,
     createdAt: monitor.createdAt,
+    consecutiveFailures: monitor.consecutiveFailures ?? 0,
+    lastError: monitor.lastError ?? null,
   };
 }
 

@@ -31,7 +31,7 @@
   import GitConflictDialog from '$lib/components/GitConflictDialog.svelte';
   import TimeTravelPanel from '$lib/components/TimeTravelPanel.svelte';
 
-  import SettingsDrawer from '$lib/components/SettingsDrawer.svelte';
+
   import OnboardingWalkthrough from '$lib/components/OnboardingWalkthrough.svelte';
   import { onboardingStore } from '$lib/stores/onboarding.svelte';
   import ToastContainer from '$lib/components/ToastContainer.svelte';
@@ -117,6 +117,28 @@
   import { OPEN_PANEL_EVENT } from '$lib/voice-conductor/store-actions';
 
   let showSettings = $state(false);
+  // Lazy-loaded on first open: the drawer plus its nested settings surfaces
+  // (AgentSettings, editors, dashboards) are ~600 KB of the page bundle that
+  // cold-start users pay for even though the drawer starts closed. The chunk
+  // is prefetched on idle after boot, so first open is usually instant while
+  // the initial parse cost drops off the critical path.
+  let settingsDrawerComponent = $state<
+    (typeof import('$lib/components/SettingsDrawer.svelte'))['default'] | null
+  >(null);
+  let settingsDrawerLoading = false;
+  function loadSettingsDrawer(): void {
+    if (settingsDrawerComponent || settingsDrawerLoading) return;
+    settingsDrawerLoading = true;
+    void import('$lib/components/SettingsDrawer.svelte')
+      .then((module) => {
+        settingsDrawerComponent = module.default;
+      })
+      .catch(() => {
+        // A failed chunk load must not wedge the settings entry point
+        // forever — the next open attempt retries the import.
+        settingsDrawerLoading = false;
+      });
+  }
   const showOnboarding = $derived(!isDemoMode && authStore.isAuthenticated && onboardingStore.shouldShow);
 
   /** Nothing is set up yet: no project, no workspace, no chat.
@@ -295,6 +317,10 @@
   });
 
   $effect(() => {
+    if (showSettings) loadSettingsDrawer();
+  });
+
+  $effect(() => {
     const revision = gitStore.state.conflictRevision;
     if (revision <= lastConflictRevision) return;
     lastConflictRevision = revision;
@@ -457,6 +483,15 @@
 
   onMount(() => {
     const cleanupTheme = theme.init();
+    // Warm the settings chunk off the critical path: by the time the user
+    // opens the drawer it is usually already parsed, yet cold start never
+    // pays for it.
+    const prefetchSettings = () => loadSettingsDrawer();
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(prefetchSettings, { timeout: 4_000 });
+    } else {
+      setTimeout(prefetchSettings, 2_000);
+    }
     if (!isDemoMode) {
       appStore.initialize(authStore, sessionStore).then(async () => {
         await refreshWorkspaceNavigation({ restoreFromActiveSession: true });
@@ -2868,16 +2903,19 @@
   />
 {/if}
 <PanelErrorBoundary label="Settings">
-  <SettingsDrawer
-    open={showSettings}
-    initialTab={settingsInitialTab}
-    initialAgentSection={settingsInitialAgentSection}
-    onClose={() => {
-      showSettings = false;
-      settingsInitialTab = undefined;
-      settingsInitialAgentSection = undefined;
-    }}
-  />
+  {#if settingsDrawerComponent}
+    {@const LazySettingsDrawer = settingsDrawerComponent}
+    <LazySettingsDrawer
+      open={showSettings}
+      initialTab={settingsInitialTab}
+      initialAgentSection={settingsInitialAgentSection}
+      onClose={() => {
+        showSettings = false;
+        settingsInitialTab = undefined;
+        settingsInitialAgentSection = undefined;
+      }}
+    />
+  {/if}
 </PanelErrorBoundary>
 <PanelErrorBoundary label="Command palette">
   <CommandPalette bind:open={showCommandPalette} onAction={handleMenuAction} />

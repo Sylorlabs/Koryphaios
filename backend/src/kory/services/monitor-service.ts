@@ -42,6 +42,10 @@ export interface SessionMonitor {
   pendingChatId?: string;
   runCount: number;
   status: 'active' | 'cancelled' | 'completed';
+  /** Consecutive fatal-configuration failures; reset on any successful run. */
+  consecutiveFailures?: number;
+  /** The most recent fatal error, surfaced so a cancelled monitor explains itself. */
+  lastError?: string;
 }
 
 export interface CreateMonitorInput {
@@ -78,6 +82,27 @@ const FILE_VERSION = 2;
 const MAX_PROMPT_LENGTH = 8_000;
 /** A busy chat retries soon without changing the monitor's cadence. */
 const BUSY_RETRY_MS = 15_000;
+/**
+ * Fatal-configuration failure policy. A missing project folder or workspace
+ * is deterministic — it cannot heal inside a retry loop — yet a mount or
+ * checkout CAN return, so the monitor is not cancelled on the first strike.
+ * Three consecutive fatal failures cancel the monitor and surface `lastError`
+ * in the schedules list, ending the retry storm production hit (hundreds of
+ * futile turns per deleted folder). Transient failures (provider outages,
+ * busy chats) never count: a temporary outage must not kill every schedule.
+ */
+const MAX_FATAL_FAILURES = 3;
+
+/** Errors that cannot resolve inside a retry loop without outside intervention. */
+function isFatalConfigurationError(message: string): boolean {
+  const msg = message.toLowerCase();
+  return (
+    msg.includes('project folder is unavailable') ||
+    msg.includes('workspace is unavailable') ||
+    msg.includes('unsupported chat workspace mode') ||
+    msg.includes('git metadata has been redirected')
+  );
+}
 /** Floor that keeps a typo from creating a timer that spins the event loop. */
 const MIN_INTERVAL_MS = 1_000;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
@@ -179,6 +204,39 @@ function nextAfterFire(monitor: SessionMonitor, firedAt: number): void {
   monitor.nextRunAt = next;
 }
 
+/**
+ * One strike against a monitor whose turn failed. Only fatal-configuration
+ * errors count — anything else (provider outage, rate limit, model error)
+ * is transient by nature and the cadence contract says the monitor keeps
+ * firing. At MAX_FATAL_FAILURES consecutive fatal strikes the monitor is
+ * cancelled with `lastError` surfaced, because a deleted project folder does
+ * not come back inside a retry loop and the storm it otherwise produces
+ * writes hundreds of dead turns, transcript rows, and log lines.
+ */
+function recordTurnFailure(monitor: SessionMonitor, message: string): void {
+  if (monitor.status !== 'active') return;
+  if (!isFatalConfigurationError(message)) return;
+  monitor.consecutiveFailures = (monitor.consecutiveFailures ?? 0) + 1;
+  monitor.lastError = message;
+  if (monitor.consecutiveFailures >= MAX_FATAL_FAILURES) {
+    monitor.status = 'cancelled';
+    serverLog.warn(
+      { monitorId: monitor.id, sessionId: monitor.sessionId, err: message },
+      'Cancelled monitor after repeated fatal-configuration failures; fix the chat folder and recreate the schedule',
+    );
+  } else {
+    serverLog.warn(
+      {
+        monitorId: monitor.id,
+        consecutiveFailures: monitor.consecutiveFailures,
+        err: message,
+      },
+      'Scheduled monitor hit a fatal-configuration error',
+    );
+  }
+  void persist();
+}
+
 async function fire(monitor: SessionMonitor): Promise<void> {
   if (!config || firing.has(monitor.id) || monitor.status !== 'active') return;
   firing.add(monitor.id);
@@ -209,15 +267,26 @@ async function fire(monitor: SessionMonitor): Promise<void> {
       return;
     }
 
-    void submission.completion.catch((error: unknown) => {
-      serverLog.warn(
-        {
-          monitorId: monitor.id,
-          err: error instanceof Error ? error.message : String(error),
-        },
-        'Scheduled monitor turn failed',
-      );
-    });
+    void submission.completion.then(
+      (result) => {
+        if (result.status === 'failed') {
+          recordTurnFailure(monitor, result.reason ?? 'turn failed');
+        } else if (result.status === 'completed' || result.status === 'waiting') {
+          // A successful run proves the target configuration is healthy again
+          // (remounted folder, restored checkout) — the strike count resets.
+          if (monitor.consecutiveFailures) {
+            monitor.consecutiveFailures = 0;
+            monitor.lastError = undefined;
+            void persist();
+          }
+        }
+      },
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        serverLog.warn({ monitorId: monitor.id, err: message }, 'Scheduled monitor turn failed');
+        recordTurnFailure(monitor, message);
+      },
+    );
 
     const firedAt = Date.now();
     monitor.lastRunAt = firedAt;
@@ -229,14 +298,15 @@ async function fire(monitor: SessionMonitor): Promise<void> {
     nextAfterFire(monitor, firedAt);
     await persist();
   } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     serverLog.warn(
-      {
-        monitorId: monitor.id,
-        err: error instanceof Error ? error.message : String(error),
-      },
+      { monitorId: monitor.id, err: message },
       'Scheduled monitor could not start its turn; will retry',
     );
-    monitor.nextRunAt = Date.now() + BUSY_RETRY_MS;
+    recordTurnFailure(monitor, message);
+    if (monitor.status === 'active') {
+      monitor.nextRunAt = Date.now() + BUSY_RETRY_MS;
+    }
     await persist();
   } finally {
     firing.delete(monitor.id);
@@ -327,6 +397,10 @@ function parseMonitor(value: unknown): SessionMonitor | null {
     ...(typeof value.lastRunAt === 'number' ? { lastRunAt: value.lastRunAt } : {}),
     ...(typeof value.lastChatId === 'string' ? { lastChatId: value.lastChatId } : {}),
     ...(typeof value.pendingChatId === 'string' ? { pendingChatId: value.pendingChatId } : {}),
+    ...(typeof value.consecutiveFailures === 'number'
+      ? { consecutiveFailures: value.consecutiveFailures }
+      : {}),
+    ...(typeof value.lastError === 'string' ? { lastError: value.lastError } : {}),
     runCount,
     status,
   };

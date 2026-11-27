@@ -1,10 +1,8 @@
-import { spawnSync } from 'bun';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve, relative, isAbsolute, parse } from 'node:path';
+import { dirname, join, resolve, relative, isAbsolute, parse } from 'node:path';
 import { koryLog, serverLog } from '../logger';
 import { GitExecutor } from './git-executor';
-import { getSafeSubprocessEnv } from '../runtime/safe-env';
 import { canonicalizePath } from '../runtime/platform';
 import { gitWorkspaceOwnership, isIndependentChatGitRepository } from './git-owned-workspace';
 
@@ -48,6 +46,59 @@ export function isContainerGitRoot(toplevel: string): boolean {
   );
 }
 
+/**
+ * Filesystem-only worktree discovery, matching what
+ * `git rev-parse --show-toplevel` reports for real-world layouts: the nearest
+ * ancestor of `start` carrying a valid `.git` marker. A `.git` directory must
+ * look like a gitdir (HEAD + objects, symlink-followed the way git follows
+ * them); a `.git` file must be a `gitdir:` redirect (linked worktrees,
+ * submodules). An invalid marker ends the walk the way rev-parse errors out
+ * instead of falling through to an outer repository.
+ *
+ * This must stay a pure filesystem probe: the previous implementation spawned
+ * a synchronous `git rev-parse` per call, and isGitRepo() sits on per-turn and
+ * per-render paths — each probe blocked the event loop for the full lifetime
+ * of a child process. Repository-controlled configuration is never consulted
+ * here; authoritative runtime queries go through the sandboxed GitExecutor.
+ */
+export function findGitWorktreeToplevel(start: string): string | null {
+  let cursor = resolve(start);
+  for (;;) {
+    const marker = join(cursor, '.git');
+    let markerStat: ReturnType<typeof statSync> | null = null;
+    try {
+      // statSync (not lstatSync): git follows a symlinked .git the same way.
+      markerStat = statSync(marker);
+    } catch {
+      markerStat = null;
+    }
+    if (markerStat?.isDirectory()) {
+      let valid = false;
+      try {
+        valid =
+          statSync(join(marker, 'HEAD')).isFile() && statSync(join(marker, 'objects')).isDirectory();
+      } catch {
+        valid = false;
+      }
+      // A present-but-invalid marker is what rev-parse errors on; do not adopt
+      // an outer repository over it.
+      return valid ? cursor : null;
+    }
+    if (markerStat?.isFile()) {
+      let valid = false;
+      try {
+        valid = readFileSync(marker, 'utf8').startsWith('gitdir:');
+      } catch {
+        valid = false;
+      }
+      return valid ? cursor : null;
+    }
+    const parent = dirname(cursor);
+    if (parent === cursor) return null;
+    cursor = parent;
+  }
+}
+
 export class GitManager {
   private git: GitExecutor;
   private owner: ReturnType<typeof gitWorkspaceOwnership>;
@@ -62,19 +113,6 @@ export class GitManager {
     return this.git.execCombined(args);
   }
 
-  /** Sync git execution — ONLY for constructor/startup checks (isGitRepo).
-   *  All runtime operations must use the async runGit() via GitExecutor. */
-  private runGitSync(args: string[]): { success: boolean; output: string } {
-    const proc = spawnSync(['git', ...args], {
-      cwd: this.workingDirectory,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: getSafeSubprocessEnv(),
-    });
-    const output = proc.stdout.toString() + proc.stderr.toString();
-    return { success: proc.exitCode === 0, output };
-  }
-
   isGitRepo(): boolean {
     const owner = this.owner ?? gitWorkspaceOwnership(this.workingDirectory);
     if (owner) {
@@ -84,9 +122,8 @@ export class GitManager {
       // through the mandatory sandbox in GitExecutor, never unrestricted Git.
       return isIndependentChatGitRepository(owner.checkout);
     }
-    const top = this.runGitSync(['rev-parse', '--show-toplevel']);
-    const toplevel = top.output.trim();
-    return top.success && toplevel.length > 0 && !isContainerGitRoot(toplevel);
+    const toplevel = findGitWorktreeToplevel(this.workingDirectory);
+    return toplevel !== null && !isContainerGitRoot(toplevel);
   }
 
   async getStatus(): Promise<GitFileStatus[]> {

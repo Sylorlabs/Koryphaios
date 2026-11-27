@@ -28,7 +28,7 @@
 // into one base model each and the composer's effort picks the tier at spawn time.
 
 import type { ProviderConfig, ModelDef, ModelQuota } from '@koryphaios/shared';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   readFileSync,
@@ -95,6 +95,7 @@ import { buildProviderCliEnv } from './cli-environment';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
+import { laneWrap } from '../runtime/lanes';
 import { applyModelsDevMetadata } from './models-dev';
 import { currentProviderExecutionScope } from './execution-scope';
 import { createIdleAbortSignal } from './utils';
@@ -106,8 +107,23 @@ const LOG_POLL_INTERVAL_MS = 150;
  *  Without this the freshness timestamp is never advanced on failure, so every
  *  single `listModels()` — which `getStatus()` calls per provider — retries a
  *  subprocess. A signed-out or broken CLI must cost one attempt per
- *  cooldown, not one per status render. */
+ *  cooldown, not one per status render.
+ *
+ *  Consecutive failures back off exponentially: a CLI that is broken for hours
+ *  (signed out, uninstalled mid-session, vendor outage) otherwise costs a
+ *  subprocess spawn every minute forever — thousands of futile probes a day,
+ *  each one burning process creation, keychain unlock and a network call on a
+ *  catalog nobody can use. Recovery latency stays bounded by the cap, and a
+ *  successful probe or an explicit user refresh resets the backoff at once. */
 const MODELS_PROBE_FAILURE_COOLDOWN_MS = 60_000;
+const MODELS_PROBE_FAILURE_COOLDOWN_MAX_MS = 30 * 60_000;
+let consecutiveModelsProbeFailures = 0;
+
+function modelsProbeCooldownMs(): number {
+  const backoff =
+    MODELS_PROBE_FAILURE_COOLDOWN_MS * 2 ** Math.min(consecutiveModelsProbeFailures, 10);
+  return Math.min(backoff, MODELS_PROBE_FAILURE_COOLDOWN_MAX_MS);
+}
 
 /** Budget for the read-only `agy models` discovery probe. It authenticates
  *  (keychain/D-Bus unlock) and then calls Google's account backend, so it needs
@@ -193,7 +209,7 @@ export function canResumeAntigravityConversation(
     (contextFingerprint === undefined || cached.contextFingerprint === contextFingerprint)
   );
 }
-let cachedPrivatePromptFileSupport: boolean | undefined;
+let cachedPrivatePromptFileSupport: Promise<boolean> | undefined;
 
 export interface AntigravityMcpProbeInput {
   runtime: string;
@@ -279,20 +295,47 @@ function hostUserBusSocket(): {
   return { socket, address: address ?? `unix:path=${socket}`, runtimeDir };
 }
 
-function supportsPrivateTransport(bin: string): boolean {
+/**
+ * Promise-cached probe: the result is a property of the installed binary and
+ * never changes within a process, but the probe itself is a child process
+ * whose lifetime would otherwise block the event loop inside the first agy
+ * turn (up to the 4 s timeout — a watchdog-scale wedge). Caching the promise
+ * rather than the outcome also coalesces concurrent first-turn callers onto
+ * one probe, and a failed probe stays cached for the process just as the
+ * synchronous version's negative result did.
+ */
+function supportsPrivateTransport(bin: string): Promise<boolean> {
   if (cachedPrivatePromptFileSupport !== undefined) return cachedPrivatePromptFileSupport;
-  try {
-    const result = spawnSync(bin, ['--help'], {
-      encoding: 'utf8',
-      timeout: 4_000,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: getSafeSubprocessEnv(),
-    });
-    const combinedOutput = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
-    cachedPrivatePromptFileSupport = antigravityHelpSupportsPrivatePromptFile(combinedOutput);
-  } catch {
-    cachedPrivatePromptFileSupport = false;
-  }
+  cachedPrivatePromptFileSupport = new Promise<boolean>((resolveProbe) => {
+    let settled = false;
+    const settle = (value: boolean) => {
+      if (!settled) {
+        settled = true;
+        resolveProbe(value);
+      }
+    };
+    try {
+      execFile(
+        bin,
+        ['--help'],
+        {
+          encoding: 'utf8',
+          timeout: 4_000,
+          env: getSafeSubprocessEnv(),
+          maxBuffer: 1024 * 1024,
+        },
+        laneWrap(
+          'antigravity.help-probe',
+          (error: Error | null, stdout: string, stderr: string) => {
+            if (error) return settle(false);
+            settle(antigravityHelpSupportsPrivatePromptFile(`${stdout ?? ''}\n${stderr ?? ''}`));
+          },
+        ),
+      );
+    } catch {
+      settle(false);
+    }
+  });
   return cachedPrivatePromptFileSupport;
 }
 
@@ -473,7 +516,7 @@ function refreshModelsInBackground(forceRefresh = false): Promise<ModelDef[]> {
   // The cooldown gate has to come first: the no-login early return used to
   // sit above it, so the negative-cache stamp never throttled anything and
   // the skip was re-logged on every catalog tick — thousands of lines a day.
-  if (!forceRefresh && Date.now() - lastModelsProbeAt < MODELS_PROBE_FAILURE_COOLDOWN_MS) {
+  if (!forceRefresh && Date.now() - lastModelsProbeAt < modelsProbeCooldownMs()) {
     return Promise.resolve(cachedModels ?? []);
   }
   lastModelsProbeAt = Date.now();
@@ -532,12 +575,18 @@ function refreshModelsInBackground(forceRefresh = false): Promise<ModelDef[]> {
   modelsFetchPromise = fetchAgyModels(bin)
     .then((models) => {
       if (models.length === 0) {
+        consecutiveModelsProbeFailures++;
         providerLog.warn(
-          { provider: 'antigravity' },
+          {
+            provider: 'antigravity',
+            consecutiveFailures: consecutiveModelsProbeFailures,
+            nextProbeCooldownMs: modelsProbeCooldownMs(),
+          },
           'agy models returned no models; keeping the previous catalog',
         );
         return cachedModels ?? [];
       }
+      consecutiveModelsProbeFailures = 0;
       cachedModels = buildAntigravityModels(models, cachedQuota);
       cachedModelsAt = Date.now();
       providerLog.debug(
@@ -547,6 +596,7 @@ function refreshModelsInBackground(forceRefresh = false): Promise<ModelDef[]> {
       return cachedModels;
     })
     .catch((err) => {
+      consecutiveModelsProbeFailures++;
       /* best-effort; an empty list truthfully represents unavailable discovery */
       providerLog.warn({ provider: 'antigravity', err }, 'Antigravity model discovery failed');
       return cachedModels ?? [];
@@ -1111,7 +1161,7 @@ export class AntigravityProvider implements Provider {
       };
       return;
     }
-    if (!supportsPrivateTransport(bin)) {
+    if (!(await supportsPrivateTransport(bin))) {
       yield {
         type: 'error',
         error:

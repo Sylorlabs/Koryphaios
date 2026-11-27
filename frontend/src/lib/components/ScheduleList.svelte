@@ -70,6 +70,11 @@
               {#if row.runCount > 0}· ran {row.runCount}×{/if}
             {/if}
           </div>
+          {#if row.lastError && (inactive || row.consecutiveFailures > 0)}
+            <div class="schedule-error" title={row.lastError}>
+              {row.status === 'cancelled' ? 'Stopped: ' : 'Failing: '}{row.lastError}
+            </div>
+          {/if}
         </div>
         {#if !inactive}
           <button
@@ -167,6 +172,15 @@
     font: inherit;
     text-decoration: underline;
     text-underline-offset: 2px;
+  }
+
+  .schedule-error {
+    margin-top: 2px;
+    color: var(--color-error);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .schedule-cancel {

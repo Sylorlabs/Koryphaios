@@ -15,6 +15,11 @@ import {
 import { terminalLog } from '../logger';
 import { laneWrap } from '../runtime/lanes';
 
+/** Micro-batch window for PTY output (~one frame at 60fps). Interactive echo
+ *  stays immediate to the eye while bulk output collapses into one frame per
+ *  window instead of one message per read. */
+export const TERMINAL_OUTPUT_FLUSH_MS = 16;
+
 /** Byte-capped FIFO of PTY output chunks. Evicts whole chunks from the front. */
 export class ScrollbackRing {
   private chunks: Array<{ seq: number; bytes: Uint8Array }> = [];
@@ -115,6 +120,15 @@ export class TerminalSession {
   private readonly ring = new ScrollbackRing();
   private readonly publish: (message: WSMessage) => void;
   private readonly now: () => number;
+  // Output batching. A noisy build produces hundreds of PTY chunks a second;
+  // publishing each as its own base64 frame put the whole broker → broadcast →
+  // xterm pipeline on the hot path per chunk. Chunks merge over a frame-scale
+  // window into one ring entry and one published message. The sequence numbers
+  // flushes, not raw chunks, so it stays dense — the client resyncs on gaps,
+  // and a gap that is really a merge must never be fabricated.
+  private pendingOutput: Uint8Array[] = [];
+  private pendingOutputBytes = 0;
+  private outputFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private terminal: {
     write(data: string | Uint8Array): number;
     resize(cols: number, rows: number): void;
@@ -186,17 +200,59 @@ export class TerminalSession {
   // before publish: if live delivery faults, scrollback still has the bytes.
   private readonly onData = laneWrap('terminal.pty-data', (bytes: Uint8Array): void => {
     if (this.status !== 'running') return;
-    this.seq += 1;
     // Copy: the runtime may reuse the buffer after the callback returns.
-    const chunk = new Uint8Array(bytes);
-    this.ring.append(this.seq, chunk);
+    this.pendingOutput.push(new Uint8Array(bytes));
+    this.pendingOutputBytes += bytes.byteLength;
+    if (this.outputFlushTimer !== null) return;
+    // The timer opens once per batch and is never reset by later chunks: a
+    // steady stream flushes every window instead of being debounced into one
+    // big blob. Clearing the handle ahead of the lane-wrapped flush keeps a
+    // dropped flush (lane cooldown) from wedging the batcher — the next chunk
+    // simply opens a new window and the buffered bytes ride along.
+    this.outputFlushTimer = setTimeout(() => {
+      this.outputFlushTimer = null;
+      this.flushPendingOutput();
+    }, TERMINAL_OUTPUT_FLUSH_MS);
+  });
+
+  private readonly flushPendingOutput = laneWrap('terminal.pty-flush', (): void => {
+    this.drainPendingOutput();
+  });
+
+  /** Concatenate the open batch into one buffer, clearing the accumulator. */
+  private takePendingOutput(): Uint8Array | null {
+    if (this.pendingOutputBytes === 0) return null;
+    const merged = new Uint8Array(this.pendingOutputBytes);
+    let offset = 0;
+    for (const part of this.pendingOutput) {
+      merged.set(part, offset);
+      offset += part.byteLength;
+    }
+    this.pendingOutput = [];
+    this.pendingOutputBytes = 0;
+    return merged;
+  }
+
+  /** Retain the batch in scrollback under the next dense sequence. */
+  private retainPendingOutput(): Uint8Array | null {
+    const merged = this.takePendingOutput();
+    if (!merged) return null;
+    this.seq += 1;
+    this.ring.append(this.seq, merged);
+    return merged;
+  }
+
+  /** Merge the open batch into one ring entry and one published frame. */
+  private drainPendingOutput(): void {
+    const merged = this.retainPendingOutput();
+    if (!merged) return;
     this.publish({
       type: 'terminal.output',
       sessionId: this.sessionId,
       timestamp: this.now(),
-      payload: { terminalId: this.id, seq: this.seq, data: Buffer.from(chunk).toString('base64') },
+      payload: { terminalId: this.id, seq: this.seq, data: Buffer.from(merged).toString('base64') },
     });
-  });
+  }
 
   // Contained for the same reason as onData: onExit runs inside the
   // proc.exited .then() callback, where a throw becomes an unhandled
@@ -209,6 +265,15 @@ export class TerminalSession {
     this.exitCode = code;
     this.signal = signal;
     this.exitedAt = this.now();
+    // Drain ahead of the exit event: bytes already read from the PTY must
+    // reach the client before the terminal frame, never after it — output
+    // that overtakes the exit is both visually wrong and unordered against
+    // the dense sequence the client resyncs on.
+    if (this.outputFlushTimer) {
+      clearTimeout(this.outputFlushTimer);
+      this.outputFlushTimer = null;
+    }
+    this.drainPendingOutput();
     try {
       this.terminal?.close();
     } catch {
@@ -247,6 +312,13 @@ export class TerminalSession {
 
   /** Forced teardown used when the owning chat is deleted or the backend stops. */
   dispose(): void {
+    if (this.outputFlushTimer) {
+      clearTimeout(this.outputFlushTimer);
+      this.outputFlushTimer = null;
+    }
+    // No live delivery survives a teardown, but the bytes already read still
+    // belong to the scrollback a resync would serve.
+    this.retainPendingOutput();
     if (this.status === 'running') {
       try {
         this.proc?.kill('SIGKILL');
