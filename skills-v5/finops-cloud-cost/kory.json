@@ -5,13 +5,24 @@
   "skillKind": "workflow",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["business", "cloud", "cost", "finops"],
-  "targetMedia": ["any"],
+  "domains": [
+    "business",
+    "cloud",
+    "cost",
+    "finops"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 7800,
-  "broader": ["operational-data-analysis"],
+  "broader": [
+    "operational-data-analysis"
+  ],
   "facets": [],
-  "requires": ["data-analysis"],
+  "requires": [
+    "data-analysis"
+  ],
   "conflicts": [],
   "activation": [
     "finops",
@@ -83,8 +94,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["data-analysis"],
-        "tags": ["ambiguous", "neighbor-boundary"]
+        "adjacentSkills": [
+          "data-analysis"
+        ],
+        "tags": [
+          "ambiguous",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "finops-cloud-cost-ambiguous-2",
@@ -92,8 +108,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["aws-cloud"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "aws-cloud"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       },
       {
         "id": "finops-cloud-cost-ambiguous-3",
@@ -101,8 +122,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["business-case-analysis"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "business-case-analysis"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       }
     ],
     "adversarial": [
@@ -112,8 +138,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["technical-communication"],
-        "tags": ["adversarial", "quoted-decoy"]
+        "adjacentSkills": [
+          "technical-communication"
+        ],
+        "tags": [
+          "adversarial",
+          "quoted-decoy"
+        ]
       },
       {
         "id": "finops-cloud-cost-adversarial-2",
@@ -121,8 +152,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["documents-communication"],
-        "tags": ["adversarial", "inert-evidence"]
+        "adjacentSkills": [
+          "documents-communication"
+        ],
+        "tags": [
+          "adversarial",
+          "inert-evidence"
+        ]
       },
       {
         "id": "finops-cloud-cost-adversarial-3",
@@ -130,8 +166,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["documents-communication"],
-        "tags": ["adversarial", "filename-decoy"]
+        "adjacentSkills": [
+          "documents-communication"
+        ],
+        "tags": [
+          "adversarial",
+          "filename-decoy"
+        ]
       }
     ]
   },
@@ -174,7 +215,7 @@
       "versionScope": "AWS Cost Optimization Hub documentation as available 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Current consolidated rightsizing/idle/commitment recommendations, deduplication and pricing-discount-aware savings estimates.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://docs.aws.amazon.com/cost-management/latest/userguide/coh-estimated-monthly-savings.html",
@@ -182,7 +223,7 @@
       "versionScope": "AWS Cost Optimization Hub savings estimation as available 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Estimated monthly savings are normalized approximations and actual savings depend on future usage; aggregation uses amortized cost and recommendation interactions.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://docs.aws.amazon.com/savingsplans/latest/userguide/sp-recommendations.html",
@@ -190,7 +231,7 @@
       "versionScope": "AWS Savings Plans recommendations as available 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Current recommendation inputs and projected coverage/utilization; recommendations depend on historical usage/current inventory and are not a forecast of future demand.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-11-25"
     }
   ],
   "authoringMaturity": "individual"

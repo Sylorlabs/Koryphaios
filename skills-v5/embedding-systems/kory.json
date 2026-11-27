@@ -5,13 +5,23 @@
   "skillKind": "rulebook",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["ai", "ml", "embeddings"],
-  "targetMedia": ["any"],
+  "domains": [
+    "ai",
+    "ml",
+    "embeddings"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 7000,
-  "broader": ["implementation"],
+  "broader": [
+    "implementation"
+  ],
   "facets": [],
-  "requires": ["ml-evaluation"],
+  "requires": [
+    "ml-evaluation"
+  ],
   "conflicts": [],
   "activation": [
     "embedding model",
@@ -87,8 +97,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["vector-search-systems"],
-        "tags": ["ambiguous", "neighbor-boundary"]
+        "adjacentSkills": [
+          "vector-search-systems"
+        ],
+        "tags": [
+          "ambiguous",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "embedding-systems-ambiguous-2",
@@ -96,8 +111,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["rag-retrieval-systems"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "rag-retrieval-systems"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       },
       {
         "id": "embedding-systems-ambiguous-3",
@@ -105,8 +125,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["computer-vision"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "computer-vision"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       }
     ],
     "adversarial": [
@@ -116,8 +141,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["implementation"],
-        "tags": ["adversarial", "quoted-decoy"]
+        "adjacentSkills": [
+          "implementation"
+        ],
+        "tags": [
+          "adversarial",
+          "quoted-decoy"
+        ]
       },
       {
         "id": "embedding-systems-adversarial-2",
@@ -125,8 +155,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["incident-response"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "incident-response"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       },
       {
         "id": "embedding-systems-adversarial-3",
@@ -134,8 +169,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["documentation"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "documentation"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       }
     ]
   },
@@ -146,7 +186,7 @@
       "versionScope": "Rolling OpenAI embeddings documentation inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "Documented provider/model facts only: current embedding models, dimensions and supported shortening behavior; empirical quality and latency require run receipts.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
@@ -154,7 +194,7 @@
       "versionScope": "Rolling OpenAI embeddings API reference inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "Documented provider/model facts only: accepted input forms, current per-input/batch token limits, dimensions parameter, batching and response identity.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://help.openai.com/en/articles/6824809-embeddings-frequently-asked-questions",
@@ -162,7 +202,7 @@
       "versionScope": "Rolling OpenAI embeddings FAQ inspected 2026-10-12",
       "staleAfterDays": 30,
       "notes": "Documented provider/model fact: L2 normalization of OpenAI API embedding outputs including dimensions-parameter shortening; do not generalize to other providers or manual slicing.",
-      "verifiedAt": "2026-10-12"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://ai.google.dev/gemini-api/docs/embeddings",
@@ -170,7 +210,7 @@
       "versionScope": "Gemini API embeddings documentation last updated 2026-10-09, rechecked 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Documented provider/model facts: current Gemini Embedding 2 multimodal shared-space behavior, 3072 default dimensions with 768/1536 truncation, normalization for non-default dimensions, and taskType differences versus embedding-001.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/embeddings/task-types",
