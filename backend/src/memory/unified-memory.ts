@@ -1541,7 +1541,7 @@ export async function formatMemoryForContextWithRecall(
       pushSection(
         'Relevant Memory Recall',
         body,
-        '[Partial recall: memory files exceed the context budget. These are the most relevant excerpts for the current task, not the complete memory.]',
+        `[Partial recall using ${result.mode} retrieval: memory files exceed the context budget. These are the most relevant excerpts for the current task, not the complete memory.]`,
       );
     }
     if (externalHits.length) {
