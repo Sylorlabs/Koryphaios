@@ -5,6 +5,7 @@ import {
   beginFallbackTurnState,
   classifyFallbackFailure,
   decideFallbackHop,
+  fallbackChainExhausted,
   FALLBACK_RESET_COOLDOWN_MS,
   fallbackReasonEnabled,
   formatFallbackExhaustedSummary,
@@ -444,5 +445,69 @@ describe('save-time step checks', () => {
     const result = checkFallbackSteps([{ provider: 'voyageai', model: 'voyage-3' }], lookup);
     expect(result).toMatchObject({ ok: false });
     if (!result.ok) expect(result.error).toContain('cannot run chat turns');
+  });
+});
+
+describe('fallback exhaustion gates the usage-limit auto-resume', () => {
+  const chain = chainOf([STEP_A]);
+
+  test('a hop onto a working step is not exhaustion, so no resume is scheduled', () => {
+    const decision = decideFallbackHop({
+      state: stateFor(chain),
+      failure: { message: 'usage limit reached' },
+      current: PRIMARY,
+      now: NOW,
+      sourceRunId: 'run-1',
+      resolve: connected(['openai']),
+    });
+    expect(decision.kind).toBe('hop');
+    expect(fallbackChainExhausted(decision.state)).toBe(false);
+    if (decision.kind === 'exhausted')
+      throw new Error('a successful hop must not exhaust the chain');
+  });
+
+  test('the chain runs out after its last hop fails: exhaustion names the failed route and run', () => {
+    const first = decideFallbackHop({
+      state: stateFor(chain),
+      failure: { message: 'usage limit reached' },
+      current: PRIMARY,
+      now: NOW,
+      sourceRunId: 'run-1',
+      resolve: connected(['openai']),
+    });
+    if (first.kind !== 'hop') throw new Error('expected a hop');
+    const exhausted = decideFallbackHop({
+      state: first.state,
+      sticky: first.sticky,
+      failure: { message: 'usage limit reached again', resetHints: { retryAfter: '60' } },
+      current: { model: 'gpt-5', provider: 'openai' },
+      now: NOW + 1,
+      sourceRunId: 'run-1',
+      resolve: connected(['openai']),
+    });
+    expect(exhausted.kind).toBe('exhausted');
+    if (exhausted.kind !== 'exhausted') return;
+    expect(fallbackChainExhausted(exhausted.state)).toBe(true);
+    expect(exhausted.info).toMatchObject({
+      lastReason: 'usage_limit',
+      failedRoute: { model: 'gpt-5', provider: 'openai' },
+      sourceRunId: 'run-1',
+      resetHints: { retryAfter: '60' },
+    });
+  });
+
+  test('a usage limit the chain may not hop on leaves the exhaustion flag unset for the turn to fire', () => {
+    const triggersOff = chainOf([STEP_A], {
+      triggers: { usageLimit: false, rateLimit: true, providerError: true, timeout: true },
+    });
+    const decision = decideFallbackHop({
+      state: stateFor(triggersOff),
+      failure: { message: 'usage limit reached' },
+      current: PRIMARY,
+      now: NOW,
+      resolve: connected(['openai']),
+    });
+    expect(decision.kind).toBe('none');
+    expect(fallbackChainExhausted(decision.state)).toBe(false);
   });
 });

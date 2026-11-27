@@ -68,17 +68,109 @@ export function parseRetryAfter(value: string | null | undefined, now: number): 
 }
 
 /**
- * `x-ratelimit-reset` and kin. Providers disagree on the unit, so the magnitude
- * decides: values past 1e12 are epoch ms, past 1e9 epoch seconds, anything
- * smaller is a delta in seconds.
+ * A Go-style duration as OpenAI sends it in `x-ratelimit-reset-*`: "6m0s",
+ * "1s", "20ms", "1h2m3.5s". Null when the text is not a duration.
+ */
+export function parseDurationMs(value: string): number | null {
+  const match =
+    /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/.exec(
+      value,
+    );
+  if (!match || value.length === 0) return null;
+  const [, hours, minutes, seconds, millis] = match;
+  if (
+    hours === undefined &&
+    minutes === undefined &&
+    seconds === undefined &&
+    millis === undefined
+  ) {
+    return null;
+  }
+  return (
+    Number(hours ?? 0) * 3_600_000 +
+    Number(minutes ?? 0) * 60_000 +
+    Number(seconds ?? 0) * 1_000 +
+    Number(millis ?? 0)
+  );
+}
+
+/**
+ * `x-ratelimit-reset` and kin. Providers disagree on the format, so the shape
+ * decides: a bare number's magnitude gives its unit (past 1e12 epoch ms, past
+ * 1e9 epoch seconds, otherwise a delta in seconds); a Go-style duration ("6m0s")
+ * is a delta; anything else is an RFC 3339 timestamp (Anthropic's `*-reset`).
  */
 export function parseResetHeader(value: string | null | undefined, now: number): number | null {
   const raw = value?.trim();
-  if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return null;
-  const n = Number(raw);
-  if (n > 1e12) return usableFuture(n, now);
-  if (n > 1e9) return usableFuture(n * 1_000, now);
-  return usableFuture(now + n * 1_000, now);
+  if (!raw) return null;
+  if (/^\d+(\.\d+)?$/.test(raw)) {
+    const n = Number(raw);
+    if (n > 1e12) return usableFuture(n, now);
+    if (n > 1e9) return usableFuture(n * 1_000, now);
+    return usableFuture(now + n * 1_000, now);
+  }
+  const duration = parseDurationMs(raw);
+  if (duration !== null) return usableFuture(now + duration, now);
+  const date = Date.parse(raw);
+  return Number.isNaN(date) ? null : usableFuture(date, now);
+}
+
+/** Reset headers the providers attach to a limited response. The limit clears only
+ *  once every exhausted window has reset, so the latest future reset wins. */
+const RESET_HEADER_NAMES = [
+  'x-ratelimit-reset-requests',
+  'x-ratelimit-reset-tokens',
+  'x-ratelimit-reset',
+  'ratelimit-reset',
+  'anthropic-ratelimit-requests-reset',
+  'anthropic-ratelimit-tokens-reset',
+  'anthropic-ratelimit-input-tokens-reset',
+  'anthropic-ratelimit-output-tokens-reset',
+] as const;
+
+type HeaderBag = { get?: (name: string) => string | null | undefined } & Record<string, unknown>;
+
+/** Case-insensitive read from a Fetch `Headers`, a Node header record, or a plain record. */
+function readHeader(headers: HeaderBag, name: string): string | null {
+  if (typeof headers.get === 'function') return headers.get(name) ?? null;
+  const key = Object.keys(headers).find((candidate) => candidate.toLowerCase() === name);
+  const value = key === undefined ? undefined : headers[key];
+  if (Array.isArray(value)) return typeof value[0] === 'string' ? value[0] : null;
+  return typeof value === 'string' ? value : null;
+}
+
+/** The response headers an SDK or adapter error carries, wherever it keeps them. */
+function headersOf(error: unknown): HeaderBag | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 3 && current && typeof current === 'object'; depth++) {
+    const record = current as Record<string, unknown>;
+    const response = record.response as Record<string, unknown> | undefined;
+    const candidate = record.headers ?? response?.headers;
+    if (candidate && typeof candidate === 'object') return candidate as HeaderBag;
+    current = record.cause;
+  }
+  return null;
+}
+
+/**
+ * The structured reset hints an error carries in its HTTP response headers
+ * (`Retry-After`, the OpenAI/Anthropic/`ratelimit-reset` families). Returns
+ * empty hints when the error has no headers, so text parsing still applies.
+ */
+export function usageLimitHintsFromError(error: unknown, now: number): UsageLimitResetHints {
+  const headers = headersOf(error);
+  if (!headers) return {};
+  let resetHeader: string | null = null;
+  let latest = Number.NEGATIVE_INFINITY;
+  for (const name of RESET_HEADER_NAMES) {
+    const raw = readHeader(headers, name);
+    const at = parseResetHeader(raw, now);
+    if (at !== null && at > latest) {
+      latest = at;
+      resetHeader = raw;
+    }
+  }
+  return { retryAfter: readHeader(headers, 'retry-after'), resetHeader };
 }
 
 /** Account quota reset fields are epoch seconds (Devin GetUserStatus, Freebuff account). */

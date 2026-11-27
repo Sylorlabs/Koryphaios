@@ -34,6 +34,10 @@
     type ImportableSummary,
   } from '$lib/utils/cli-chat-import-hint';
   import FeedEntry from './FeedEntry.svelte';
+  import { forkAnchorsForFailedRows, rowIdForMessage } from '$lib/utils/fork-anchors';
+  import { messageFocusStore } from '$lib/stores/message-focus.svelte';
+  import CompareResultsCard from './CompareResultsCard.svelte';
+  import { compareCardsByAnchor } from '$lib/utils/compare-groups';
   import VirtualList from './VirtualList.svelte';
   import ChatLoading from './ChatLoading.svelte';
   import type { FeedEntryLocal } from '$lib/types';
@@ -202,6 +206,24 @@
   });
 
   let filteredFeed = $derived(wsStore.groupedFeed);
+  const forkAnchors = $derived(forkAnchorsForFailedRows(filteredFeed));
+
+  // A fork's "Forked from" link asks this chat to show one message. Scroll to it
+  // once its row is loaded; rows are matched by message id only.
+  $effect(() => {
+    const request = messageFocusStore.pendingFor(sessionStore.activeSessionId);
+    if (!request || wsStore.isLoadingSession || !virtualList) return;
+    const rowId = rowIdForMessage(filteredFeed, request.messageId);
+    if (!rowId) return;
+    messageFocusStore.complete(request);
+    const list = virtualList;
+    // Stop following the newest row, or the next delta would scroll away.
+    autoScrollCtl.setFollow(false);
+    requestAnimationFrame(() => list.scrollToItem(rowId));
+  });
+  // Finished compare groups render one card after the row that finished them.
+  // Display only: the virtual list items (and their indexes) are unchanged.
+  let compareCards = $derived(compareCardsByAnchor(filteredFeed));
   let isManagerStreaming = $derived(
     wsStore.managerStatus === 'streaming' || wsStore.managerStatus === 'thinking',
   );
@@ -591,7 +613,11 @@
                 onSelect={(e) => handleEntryClick(entry, e)}
                 onToggleGroup={() => toggleGroup(entry.id)}
                 onDelete={(_event, target) => deleteSingle(entry, target?.messageId)}
+                forkAnchorMessageId={forkAnchors.get(entry.id)}
               />
+              {#each compareCards.get(entry.id) ?? [] as group (group.groupId)}
+                <CompareResultsCard {group} />
+              {/each}
             </div>
           {/snippet}
         </VirtualList>

@@ -34,6 +34,7 @@ import type {
   SessionActionableWaitsPayload,
 } from '@koryphaios/shared';
 import {
+  fallbackHopNoticeText,
   hasRequiredSessionIdentity,
   isAgentBackgroundProcess,
   type SessionWSMessage,
@@ -42,6 +43,7 @@ import {
   type ProcessTerminalReason,
 } from '@koryphaios/shared';
 import { sessionStore } from './sessions.svelte';
+import { applySessionLineageEvent } from './session-lineage-events';
 import { authStore } from './auth.svelte';
 import { browser } from '$app/environment';
 import type { FeedEntry } from '$lib/types';
@@ -84,6 +86,13 @@ import {
   questionResolutionMatches,
 } from '$lib/utils/review-protocol';
 import { onSessionUnsubscribed } from './session-subscriptions';
+import { fallbackChainStore } from './fallback-chain.svelte';
+import {
+  publishRealtimeEvent,
+  publishRealtimeReconnect,
+  setRealtimeSender,
+  setRealtimeSessionSubscriber,
+} from './realtime-bus';
 
 // The session store publishes this notification instead of importing this
 // module, so session lifecycle and the websocket stay one-way.
@@ -519,6 +528,13 @@ function applyHistoryPruned(msg: WSMessage): void {
 
 const warnedUnscopedEventTypes = new Set<string>();
 
+const BUS_ONLY_EVENT_TYPES = new Set<string>([
+  'terminal.output',
+  'terminal.exit',
+  'session.review_comments',
+  'session.pull_request_status',
+]);
+
 function handleMessage(msg: WSMessage) {
   // Invariant 4: a session-scoped event without its sessionId is dropped before
   // any store is touched. It is never attributed to whichever chat is open.
@@ -527,6 +543,12 @@ function handleMessage(msg: WSMessage) {
       warnedUnscopedEventTypes.add(msg.type);
       console.warn(`Dropped session-scoped realtime event without sessionId (${msg.type}).`);
     }
+    return;
+  }
+  // Integrated terminal and review-loop projections are owned by their own
+  // stores (realtime-bus.ts). They are not run-phase or transcript evidence.
+  if (BUS_ONLY_EVENT_TYPES.has(msg.type)) {
+    publishRealtimeEvent(msg);
     return;
   }
   // The server replays a session's durable log as one fast burst. That is
@@ -1461,6 +1483,42 @@ function handleMessage(msg: WSMessage) {
       break;
     }
 
+    case 'session.fallback.hop': {
+      // A fallback-chain hop. A manager hop names its turn and folds into that
+      // turn's parts through the shared reducer, exactly as the backend
+      // persists it; a worker/critic hop names no turn and is a system row.
+      const sm = msg as SessionWSMessage;
+      const hop = fallbackChainStore.noteHop(sm.sessionId, msg.payload);
+      if (!hop) break;
+      if (hop.messageId && !hop.agentId) {
+        feedStore.applyManagerTurnEvent(sm.sessionId, msg);
+        break;
+      }
+      const detail = {
+        fromModel: hop.fromModel,
+        toModel: hop.toModel,
+        reason: hop.reason,
+        stepIndex: hop.stepIndex,
+      };
+      const agentName = hop.agentId
+        ? (agentStore.getAgent(sm.sessionId, hop.agentId)?.identity.name ?? '')
+        : '';
+      feedStore.addFeedEntryForSession(sm.sessionId, {
+        timestamp: msg.timestamp,
+        type: 'system',
+        agentId: 'system',
+        agentName: '',
+        glowClass: '',
+        text: `${agentName ? `${agentName}: ` : ''}${fallbackHopNoticeText(detail)}`,
+        metadata: {
+          ...orderedEventMetadata(msg),
+          fallback: detail,
+          ...(hop.agentId ? { fallbackAgentId: hop.agentId } : {}),
+        },
+      });
+      break;
+    }
+
     case 'session.updated': {
       const p = msg.payload as { session: Session };
       if (p.session) sessionStore.handleSessionUpdate(p.session);
@@ -1470,6 +1528,30 @@ function handleMessage(msg: WSMessage) {
     case 'session.deleted': {
       const p = msg.payload as { sessionId: string };
       if (p.sessionId) sessionStore.handleSessionDeleted(p.sessionId);
+      break;
+    }
+
+    // Fork lineage and pending resume: session-bound, routed by envelope sessionId.
+    case 'session.forked':
+    case 'session.merged':
+    case 'session.pending_resume': {
+      const sm = msg as SessionWSMessage;
+      applySessionLineageEvent(sm.sessionId, msg.type, msg.payload, {
+        upsertSession: (session) => sessionStore.handleSessionUpdate(session),
+        reloadHistory: (sessionId) => {
+          // Only the displayed chat needs its rows now; others load on open.
+          if (!feedStore.ownsFeed(sessionId)) return;
+          void sessionStore
+            .fetchMessages(sessionId)
+            .then((messages) => loadSessionMessages(sessionId, messages))
+            .catch((error: unknown) =>
+              console.debug(
+                'Reloading history after a fork merge failed:',
+                error instanceof Error ? error.message : String(error),
+              ),
+            );
+        },
+      });
       break;
     }
 
@@ -1713,6 +1795,8 @@ async function connectAuthenticated(url: string | undefined, generation: number)
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('kory-workspace-refresh'));
       }
+      // Terminal output is never replayed; views refetch their scrollback.
+      publishRealtimeReconnect();
     };
 
     ws.onmessage = (event) => {
@@ -2572,6 +2656,17 @@ function markSessionAgentsStopped(sessionId: string) {
 }
 
 // ─── Exported Store ─────────────────────────────────────────────────────────
+
+setRealtimeSender((message) => {
+  if (wsConnection?.readyState !== WebSocket.OPEN) return false;
+  try {
+    wsConnection.send(JSON.stringify({ ...message, timestamp: Date.now() }));
+    return true;
+  } catch {
+    return false;
+  }
+});
+setRealtimeSessionSubscriber((sessionId) => subscribeToSession(sessionId));
 
 export const wsStore = {
   ingestLinkedMessage: ingestRealtimeMessage,
