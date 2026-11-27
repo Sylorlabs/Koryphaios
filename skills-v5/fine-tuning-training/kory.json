@@ -5,13 +5,24 @@
   "skillKind": "workflow",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["ai", "ml", "training"],
-  "targetMedia": ["any"],
+  "domains": [
+    "ai",
+    "ml",
+    "training"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 8000,
-  "broader": ["implementation"],
+  "broader": [
+    "implementation"
+  ],
   "facets": [],
-  "requires": ["verification", "ml-evaluation"],
+  "requires": [
+    "verification",
+    "ml-evaluation"
+  ],
   "conflicts": [],
   "activation": [
     "fine tuning",
@@ -88,8 +99,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["llm-evaluation"],
-        "tags": ["ambiguous", "neighbor-boundary"]
+        "adjacentSkills": [
+          "llm-evaluation"
+        ],
+        "tags": [
+          "ambiguous",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "fine-tuning-training-ambiguous-2",
@@ -97,8 +113,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["rag-retrieval-systems"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "rag-retrieval-systems"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       },
       {
         "id": "fine-tuning-training-ambiguous-3",
@@ -106,8 +127,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["mlops"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "mlops"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       }
     ],
     "adversarial": [
@@ -117,8 +143,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["documentation"],
-        "tags": ["adversarial", "quoted-decoy"]
+        "adjacentSkills": [
+          "documentation"
+        ],
+        "tags": [
+          "adversarial",
+          "quoted-decoy"
+        ]
       },
       {
         "id": "fine-tuning-training-adversarial-2",
@@ -126,8 +157,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["incident-response"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "incident-response"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       },
       {
         "id": "fine-tuning-training-adversarial-3",
@@ -135,8 +171,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["documentation"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "documentation"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       }
     ]
   },
@@ -147,7 +188,7 @@
       "versionScope": "Rolling OpenAI fine-tuning best-practices documentation reviewed 2026-11-08",
       "staleAfterDays": 7,
       "notes": "Current platform wind-down notice, data quality/quantity, train/test separation, prompt inclusion, hyperparameter iteration and training-example token limits.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/supervised-fine-tuning",
@@ -155,7 +196,7 @@
       "versionScope": "Rolling OpenAI supervised fine-tuning documentation reviewed 2026-11-08",
       "staleAfterDays": 7,
       "notes": "Eval-first SFT workflow, representative datasets, base-model comparison, checkpoints, overfitting and provider safety checks.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/direct-preference-optimization",
@@ -163,7 +204,7 @@
       "versionScope": "Rolling OpenAI DPO documentation reviewed 2026-11-08",
       "staleAfterDays": 7,
       "notes": "Current preference-pair objective and constraints, beta semantics, SFT-before-DPO guidance and safety checks.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/reference/resources/fine_tuning",
@@ -171,7 +212,7 @@
       "versionScope": "OpenAI Fine Tuning API reference inspected 2026-11-08; the former RFT use-case guide now redirects here, so RFT suitability guidance is treated as retired rather than re-verified",
       "staleAfterDays": 7,
       "notes": "Current fine-tuning job, grader and reinforcement-method API surfaces. The reference does not establish RFT task suitability; that judgment must come from the task's own measurable reward.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/model-optimization",
@@ -179,7 +220,7 @@
       "versionScope": "Rolling OpenAI model-optimization documentation reviewed 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Baseline/eval/prompt/fine-tuning decision loop, method boundaries, current fine-tuning transition status and representative-input measurement.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/evals",
@@ -187,7 +228,7 @@
       "versionScope": "Rolling OpenAI Evals documentation reviewed 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Explicit test-data schemas, reference-label separation, grader-backed runs and the current read-only/shutdown transition for the hosted Evals surface.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/graders",
@@ -195,7 +236,7 @@
       "versionScope": "Rolling OpenAI grader documentation reviewed 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Item/sample namespaces, deterministic versus model graders, score ranges, grader calibration and reward-hacking controls; documented transition status is not treated as runtime availability.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://developers.openai.com/api/docs/deprecations",
@@ -203,7 +244,7 @@
       "versionScope": "OpenAI deprecations rechecked 2026-11-07; eligibility restrictions, 2027-01-06 new-job cutoff and 2027-01-14 listed GPT-4-series inference shutdown checked",
       "staleAfterDays": 3,
       "notes": "Already-active accounts lose new fine-tuning job creation on 2027-01-06. Listed GPT-4-series base models and their fine-tunes shut down on 2027-01-14; existing fine-tuned inference otherwise follows its underlying base-model lifetime. These are separate deadlines. No account eligibility or live training was verified.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://huggingface.co/docs/transformers/en/peft",
@@ -211,7 +252,7 @@
       "versionScope": "Rolling Hugging Face Transformers PEFT integration documentation reviewed 2026-10-17",
       "staleAfterDays": 30,
       "notes": "Adapter-only trainable parameters/checkpoints, resume/distributed behavior, base-model loading and current LoRA adapter serving mechanics.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     },
     {
       "url": "https://huggingface.co/docs/peft/en/developer_guides/checkpoint",
@@ -219,7 +260,7 @@
       "versionScope": "Rolling Hugging Face PEFT checkpoint documentation reviewed 2026-10-17",
       "staleAfterDays": 30,
       "notes": "PEFT checkpoint structure, adapter weights/config, base-model identity and portable reload requirements.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-11-25"
     }
   ],
   "authoringMaturity": "individual"
