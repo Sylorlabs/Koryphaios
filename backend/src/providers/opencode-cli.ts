@@ -220,6 +220,13 @@ export class OpenCodeCliProvider implements Provider {
   }
 
   async *streamResponse(request: StreamRequest): AsyncGenerator<ProviderEvent> {
+    // `openrouter/upstage/solar-mini-4-5` — the segment before the first slash
+    // is the upstream the CLI will route through; models without a slash are
+    // served by opencode itself and keep the plain provider label.
+    const upstreamName =
+      typeof request.model === 'string' && request.model.includes('/')
+        ? request.model.split('/')[0]
+        : undefined;
     const bin = whichBinary('opencode');
     if (!bin) {
       yield {
@@ -349,6 +356,7 @@ export class OpenCodeCliProvider implements Provider {
         type: 'error',
         error: safeProviderFailureMessage('opencode', diagnostic, {
           authenticationAction: 'Make sure `opencode acp` runs on this machine, then reconnect.',
+          upstreamName,
         }),
       };
       return;
@@ -399,7 +407,7 @@ export class OpenCodeCliProvider implements Provider {
       providerLog.warn(diagnostic, 'OpenCode ACP session negotiation failed');
       yield {
         type: 'error',
-        error: safeProviderFailureMessage('opencode', diagnostic),
+        error: safeProviderFailureMessage('opencode', diagnostic, { upstreamName }),
       };
       return;
     }
@@ -547,6 +555,7 @@ export class OpenCodeCliProvider implements Provider {
             'stream',
             err instanceof Error ? err.message : String(err),
           ),
+          { upstreamName },
         );
       })
       .finally(() => {

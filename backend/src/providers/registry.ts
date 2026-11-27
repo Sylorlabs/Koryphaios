@@ -174,10 +174,12 @@ import {
   providerStreamFailure,
   safeProviderDiagnostic,
   safeProviderFailureMessage,
+  safeUpstreamDetail,
   transientExhaustedMessage,
 } from './provider-diagnostics';
 import {
   isRetriableProviderFailure,
+  providerRetryDelayMs,
   SAME_MODEL_MAX_RETRIES,
   waitForProviderRetry,
 } from './provider-retry';
@@ -2051,6 +2053,13 @@ class ProviderRegistry {
                 { provider: provider.name, model: currentModel, attempt, cause: retryCause },
                 'Transient provider throw — retrying same model',
               );
+              yield {
+                type: 'retry_scheduled',
+                retryAttempt: attempt,
+                retryMax: SAME_MODEL_MAX_RETRIES,
+                retryDelayMs: providerRetryDelayMs(attempt),
+                retryReason: safeUpstreamDetail(streamError),
+              };
               await this.waitForSameModelRetry(attempt, request.signal);
               continue;
             }
@@ -2070,6 +2079,13 @@ class ProviderRegistry {
               },
               'Transient provider error — retrying same model',
             );
+            yield {
+              type: 'retry_scheduled',
+              retryAttempt: attempt,
+              retryMax: SAME_MODEL_MAX_RETRIES,
+              retryDelayMs: providerRetryDelayMs(attempt),
+              retryReason: safeUpstreamDetail(yieldedRetriable),
+            };
             await this.waitForSameModelRetry(attempt, request.signal);
             continue;
           }

@@ -110,12 +110,17 @@ export function isRetriableProviderFailure(error: unknown): boolean {
   return isTransientCodexFailure(rawMsg);
 }
 
+/** Delay before a 1-based retry attempt (750ms, 1500ms). */
+export function providerRetryDelayMs(retryIndex: number): number {
+  return SAME_MODEL_RETRY_BASE_MS * 2 ** Math.max(0, retryIndex - 1);
+}
+
 /**
  * Backoff between retries (750ms, 1500ms). Abort-aware: resolves early on
  * cancel so a user stop is never stuck behind a sleep.
  */
 export function waitForProviderRetry(retryIndex: number, signal?: AbortSignal): Promise<void> {
-  const delayMs = SAME_MODEL_RETRY_BASE_MS * 2 ** Math.max(0, retryIndex - 1);
+  const delayMs = providerRetryDelayMs(retryIndex);
   return new Promise((resolve) => {
     if (signal?.aborted) {
       resolve();

@@ -59,6 +59,9 @@ const PUBLIC_FIELDS = [
   'fileOperation',
   'toolOutput',
   'isError',
+  'retryAttempt',
+  'retryMax',
+  'retryDelayMs',
 ] as const;
 const STREAM_FIELDS = ['content', 'thinking', 'toolInput'] as const;
 

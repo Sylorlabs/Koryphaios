@@ -35,6 +35,25 @@ function safeParseJson(s?: string): Record<string, unknown> {
   }
 }
 
+function formatRetryDelay(ms: number | undefined): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return 'a moment';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const seconds = ms / 1000;
+  return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}s`;
+}
+
+function retryScheduledMessage(event: ProviderEvent): string {
+  const retryMax = typeof event.retryMax === 'number' ? event.retryMax : 0;
+  const totalAttempts = retryMax > 0 ? retryMax + 1 : undefined;
+  const nextAttempt =
+    typeof event.retryAttempt === 'number' && totalAttempts
+      ? Math.min(event.retryAttempt + 1, totalAttempts)
+      : undefined;
+  const progress = nextAttempt && totalAttempts ? ` (attempt ${nextAttempt}/${totalAttempts})` : '';
+  const reason = event.retryReason?.trim();
+  return `Request failed — retrying in ${formatRetryDelay(event.retryDelayMs)}${progress}.${reason ? ` Reason: ${reason}` : ''}`;
+}
+
 /**
  * Executes one manager provider stream and assembles its tool requests and usage.
  * The caller retains admission, durable waits, compaction and tool scheduling.
@@ -183,6 +202,15 @@ export class TurnRuntime {
         // Any event means the producer is alive — push the idle deadline forward
         // so an actively-streaming model is never cut mid-generation.
         idle.reset();
+        if (event.type === 'retry_scheduled') {
+          // Retries used to be silent: the registry swallowed the failed attempt,
+          // slept, and only spoke again if the next attempt produced an event.
+          // Surface the backoff as transcript evidence without churning the
+          // durable lifecycle phase for a sub-second provider retry.
+          assertActive();
+          effects.emit('system.info', { message: retryScheduledMessage(event) });
+          continue;
+        }
         if (event.type === 'error') {
           throw new Error(event.error ?? 'LLM stream error');
         }

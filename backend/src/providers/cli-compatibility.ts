@@ -346,7 +346,7 @@ export const CLI_ADAPTER_COMPATIBILITY = [
         'Catalog fetch chain: authenticated api model.list, then --standalone fallback, then the bare id list.',
       ),
       source(
-        'opencode-acp',
+        'acp/client',
         'session/set_config_option',
         'Model, effort and plan-mode negotiation are ACP-native; no config files are written.',
       ),

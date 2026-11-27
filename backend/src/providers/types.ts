@@ -29,6 +29,8 @@ export type ProviderEventType =
   | 'usage_update'
   /** The provider is still alive but temporarily queued for capacity. */
   | 'waiting'
+  /** A transient attempt failed and the registry is backing off before retrying it. */
+  | 'retry_scheduled'
   // Emitted by AGENTIC providers (CLI harnesses like claude-code) that execute their own
   // tools internally. Unlike tool_use_*, these are already-done actions to DISPLAY, not to
   // execute — the manager surfaces them (live file preview / tool feed) without re-running.
@@ -74,6 +76,14 @@ export interface ProviderEvent {
   usagePrecision?: 'provider-reported' | 'input-context-only';
   /** Human-readable provider wait reason, such as a CLI seat queue. */
   waitingReason?: string;
+  /** 1-based retry being scheduled after a transient failure. */
+  retryAttempt?: number;
+  /** Maximum number of retries after the first attempt. */
+  retryMax?: number;
+  /** Delay before the scheduled retry starts. */
+  retryDelayMs?: number;
+  /** Sanitized, bounded provider reason for the retry. */
+  retryReason?: string;
   // Cached prompt tokens NOT already counted in tokensIn (Anthropic-style
   // usage, where input_tokens excludes cache reads/writes). Consumers add
   // tokensIn + tokensCache to get real context occupancy. Providers whose

@@ -188,6 +188,13 @@ describe('executeWithRetry yielded-error retry', () => {
         .map((e) => e.content)
         .join(''),
     ).toBe('hello');
+    expect(events.filter((e) => e.type === 'retry_scheduled')).toEqual([
+      expect.objectContaining({
+        retryAttempt: 1,
+        retryMax: 2,
+        retryDelayMs: 750,
+      }),
+    ]);
   });
 
   test('does not retry a yielded auth error', async () => {
