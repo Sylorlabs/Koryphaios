@@ -27,10 +27,13 @@
  *     refresh that leaves an available provider with no models is treated as a
  *     soft failure and exponentially backed off, so an unreachable provider
  *     costs one attempt per backoff step rather than one per tick.
- *   - Bounded work. One timer, chained with `setTimeout` so a slow refresh can
- *     never overlap the next tick, jittered so many clients do not hit the same
- *     provider on the same second, and capped per tick so a large provider
- *     configuration cannot burst.
+ *   - Bounded work. One timer, re-armed before each tick runs rather than in
+ *     the tick promise's `finally`, so a tick that never settles cannot kill
+ *     the scheduler (the in-flight guard keeps ticks from overlapping).
+ *     Each provider's discovery is raced against a per-tier budget so one
+ *     hung endpoint fails only itself for that tick; ticks are jittered so
+ *     many clients do not hit the same provider on the same second, and
+ *     capped per tick so a large provider configuration cannot burst.
  *
  * The scheduler never authors models. It only asks providers to re-run their
  * own discovery through `refreshModels`, so the "no bundled catalog" and
@@ -176,6 +179,21 @@ const SHARED_REGISTRY_INTERVAL_MS = CHEAP_INTERVAL_MS;
 /** A manual/connect-time refresh suppresses the scheduler briefly. */
 const MANUAL_REFRESH_SUPPRESSION_MS = 60_000;
 
+/**
+ * Per-provider refresh budget, by tier. Refreshes are awaited sequentially
+ * within a tick, so a discovery that never settles would otherwise starve
+ * every provider behind it — and with the old chained timer, stall the whole
+ * scheduler forever. A timeout counts as that provider's failure for the
+ * tick (failure backoff) rather than as a tick failure. Cheap catalogs are
+ * one HTTP GET; cli discovery may need to spawn a subprocess, so it gets the
+ * widest margin.
+ */
+const PROVIDER_REFRESH_TIMEOUT_MS: Record<CatalogRefreshTier, number> = {
+  cheap: 30_000,
+  hourly: 45_000,
+  cli: 60_000,
+};
+
 export type CatalogRefreshOutcome = 'refreshed' | 'unchanged' | 'failed' | 'skipped';
 
 export interface CatalogRefreshState {
@@ -258,6 +276,8 @@ export interface CatalogRefreshSchedulerOptions {
   now?: () => number;
   /** Test-only jitter source. Defaults to `Math.random`. */
   random?: () => number;
+  /** Test-only override for the per-provider refresh budgets. */
+  providerRefreshTimeoutMs?: Partial<Record<CatalogRefreshTier, number>>;
 }
 
 export class CatalogRefreshScheduler {
@@ -265,6 +285,7 @@ export class CatalogRefreshScheduler {
   private readonly onCatalogsChanged: ((changed: ProviderName[]) => void) | undefined;
   private readonly now: () => number;
   private readonly random: () => number;
+  private readonly providerTimeoutMs: Record<CatalogRefreshTier, number>;
 
   private readonly schedules = new Map<ProviderName, ProviderSchedule>();
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -283,6 +304,10 @@ export class CatalogRefreshScheduler {
     this.onCatalogsChanged = options.onCatalogsChanged;
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
+    this.providerTimeoutMs = {
+      ...PROVIDER_REFRESH_TIMEOUT_MS,
+      ...options.providerRefreshTimeoutMs,
+    };
   }
 
   start(): void {
@@ -383,7 +408,12 @@ export class CatalogRefreshScheduler {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.runTick({}).finally(() => this.scheduleTick(TICK_MS));
+      // Arm the next tick before this one runs, not in its .finally(): a tick
+      // whose promise never settles must not stop the scheduler. Overlap is
+      // still impossible — runTick's tickInFlight guard makes a tick that
+      // fires while the previous one is working a no-op.
+      this.scheduleTick(TICK_MS);
+      void this.runTick({});
     }, delayMs);
     // Never hold the process open just to poll a catalog.
     this.timer.unref?.();
@@ -536,8 +566,22 @@ export class CatalogRefreshScheduler {
     schedule.lastAttemptAt = now;
     const beforeSignature = catalogSignature(provider.listModels());
 
+    // Race the refresh against a per-tier budget. A discovery that never
+    // settles would otherwise starve every provider queued behind it in this
+    // tick; the race's losing arm stays handled, so a late rejection cannot
+    // surface as an unhandled rejection.
+    const budgetMs = this.providerTimeoutMs[schedule.tier];
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
     try {
-      await this.registry.refreshModelCatalog(provider.name);
+      timedOut =
+        (await Promise.race([
+          this.registry.refreshModelCatalog(provider.name).then(() => 'ok' as const),
+          new Promise<'timeout'>((resolve) => {
+            timeoutTimer = setTimeout(() => resolve('timeout'), budgetMs);
+            timeoutTimer.unref?.();
+          }),
+        ])) === 'timeout';
     } catch (err: unknown) {
       // refreshModelCatalog already swallows per-provider failures; this only
       // catches a defect in the scheduler itself.
@@ -546,6 +590,7 @@ export class CatalogRefreshScheduler {
         'Scheduled catalog refresh threw (non-fatal)',
       );
     } finally {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
       schedule.inFlight = false;
     }
 
@@ -554,10 +599,11 @@ export class CatalogRefreshScheduler {
     schedule.lastRefreshAt = this.now();
     schedule.modelCount = after.length;
 
-    if (schedule.modelCount === 0 && provider.isAvailable()) {
+    if (timedOut || (schedule.modelCount === 0 && provider.isAvailable())) {
       // Adapters negative-cache a failed discovery instead of throwing, so an
       // available provider that still has no models is the only honest failure
-      // signal available here.
+      // signal available here. A timeout is the other: the provider's refresh
+      // may still be running in the registry, but for this tick it failed.
       schedule.consecutiveFailures += 1;
       schedule.failureBackoffMs = Math.min(
         schedule.failureBackoffMs > 0 ? schedule.failureBackoffMs * 2 : FAILURE_BACKOFF_BASE_MS,
@@ -569,8 +615,9 @@ export class CatalogRefreshScheduler {
           provider: provider.name,
           consecutiveFailures: schedule.consecutiveFailures,
           backoffMs: schedule.failureBackoffMs,
+          reason: timedOut ? `refresh exceeded ${budgetMs}ms budget` : 'no models after refresh',
         },
-        'Catalog refresh left no models; backing off',
+        'Catalog refresh failed; backing off',
       );
       return 'failed';
     }

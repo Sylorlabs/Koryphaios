@@ -50,6 +50,8 @@ import {
 } from './provider-diagnostics';
 import { healManagedCliFile, writeManagedCliFile } from './managed-cli-storage';
 import { appendBoundedProviderFrames } from './bounded-provider-stream';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 import { prepareCodeBuddyCliEnvironment } from './codebuddy-environment';
 import { productModelCreditLabel, productModelDisplayNames } from './product-model-names';
 import {
@@ -163,16 +165,16 @@ function detectEffortLevelsFromHelp(): Promise<string[]> | null {
       resolve(levels.length > 0 ? levels : []);
     };
     child.stdout.on('data', (chunk: Buffer) => {
-      out += chunk.toString();
+      // Cap the retained buffer — a flooding CLI must not grow it for the
+      // whole probe window. Help text is a few KB.
+      if (out.length < 64 * 1024) out += chunk.toString();
     });
     child.once('exit', finish);
     child.once('error', finish);
     setTimeout(() => {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        /* child already gone */
-      }
+      // Escalating termination: a probe child that ignores SIGTERM must not
+      // linger as an unreaped process.
+      void terminateChildProcess(child, { label: 'codebuddy' });
       finish();
     }, 10_000);
   });
@@ -838,21 +840,25 @@ export class CodeBuddyProvider implements Provider {
 
     assertPrivateValuesAbsentFromArgv(spawnArgs, [prompt, systemPrompt, request.systemPrompt]);
     const child = spawnWithPrivateArtifactCleanup(
-      () => spawn(spawnBin, spawnArgs, { cwd, stdio: ['pipe', 'pipe', 'pipe'], env }),
+      () =>
+        spawn(spawnBin, spawnArgs, {
+          cwd,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          env,
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches codebuddy's MCP/tool subprocesses
+          // too. No detached mode on Windows.
+          detached: isUnix(),
+        }),
       [systemPromptArtifact, ...(mcpArtifact ? [mcpArtifact] : []), ...attachmentScope.artifacts],
       () => bridgeGrantLease?.cleanup(),
     );
     bridgeGrantLease?.bindToChild(child);
 
     const onAbort = () => {
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'codebuddy: harness child already gone on abort',
-        );
-      }
+      // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so the
+      // abort path never waits on a SIGTERM-resistant CLI.
+      void terminateChildProcess(child, { label: 'codebuddy' });
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
     const runtimeMs =

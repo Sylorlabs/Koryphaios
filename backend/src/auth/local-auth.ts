@@ -3,6 +3,7 @@ import { timingSafeEqual, randomBytes, createHmac, scryptSync } from 'crypto';
 import { readFileSync, writeFileSync, existsSync, chmodSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import { serverLog } from '../logger';
+import { laneWrap } from '../runtime/lanes';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { ensureSecureDir } from '../security/fs-permissions';
 
@@ -37,7 +38,13 @@ export class LocalAuthManager {
     this.config = { ...DEFAULT_CONFIG, ...config };
     this.masterKey = this.loadOrGenerateMasterKey();
     this.initialized = true;
-    this.cleanupTimer = setInterval(() => this.cleanupExpiredSessions(), 60 * 60 * 1000);
+    // laneWrap rather than laneInterval: each LocalAuthManager instance owns a
+    // timer with the same static lane name, and LaneTimer.stop() would mark the
+    // shared record stopped for every later instance after a dispose().
+    this.cleanupTimer = setInterval(
+      laneWrap('auth.session-cleanup', () => this.cleanupExpiredSessions()),
+      60 * 60 * 1000,
+    );
     // Don't keep the event loop alive solely for session cleanup. The
     // backend has plenty of other keep-alive handles; this timer should
     // not be the reason `process.exit(0)` hangs in tests or scripted runs.

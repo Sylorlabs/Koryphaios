@@ -4,6 +4,37 @@
 import { randomBytes } from 'crypto';
 import { serverLog } from '../logger';
 import { isLinux, isMac, isWindows } from '../runtime/platform';
+import { registerFaultCleanupHook } from '../runtime/fault-net';
+
+// Every live SecureBuffer is tracked in one module-level registry. The fault
+// net and a single process-exit hook wipe the whole registry, so secrets are
+// never left in a crashing heap. The previous design registered a fresh pair
+// of process.on('exit')/process.on('uncaughtException') listeners PER BUFFER
+// INSTANCE: because installing any uncaughtException listener suppresses the
+// runtime's default fatal-exit behavior process-wide, one SecureBuffer
+// silently reclassified every uncaught exception in the backend as survivable
+// — and the listeners leaked without bound. Cleanup ownership now lives in
+// exactly one place.
+const liveBuffers = new Set<SecureBuffer>();
+let registryHooksInstalled = false;
+
+/** Wipe every live secure buffer. Idempotent per buffer; never throws. */
+export function wipeAllSecureBuffers(): void {
+  for (const buffer of liveBuffers) {
+    try {
+      buffer.destroy();
+    } catch {
+      // Best-effort at the fatal boundary.
+    }
+  }
+}
+
+function installRegistryHooks(): void {
+  if (registryHooksInstalled) return;
+  registryHooksInstalled = true;
+  registerFaultCleanupHook(wipeAllSecureBuffers);
+  process.on('exit', wipeAllSecureBuffers);
+}
 
 /**
  * Secure buffer that attempts to lock memory and securely wipe on cleanup
@@ -23,8 +54,8 @@ export class SecureBuffer {
     // Attempt to lock memory (best effort without native addons)
     this.attemptLock();
 
-    // Register cleanup
-    this.registerCleanup();
+    installRegistryHooks();
+    liveBuffers.add(this);
   }
 
   /**
@@ -47,19 +78,6 @@ export class SecureBuffer {
     } catch (err) {
       serverLog.warn({ err }, 'Failed to lock secure memory');
     }
-  }
-
-  /**
-   * Register cleanup handlers
-   */
-  private registerCleanup(): void {
-    // Cleanup on process exit
-    process.on('exit', () => this.destroy());
-
-    // Cleanup on uncaught exceptions
-    process.on('uncaughtException', () => {
-      this.destroy();
-    });
   }
 
   /**
@@ -143,6 +161,7 @@ export class SecureBuffer {
     // Release reference for GC
     this.buffer = Buffer.alloc(0);
     this.destroyed = true;
+    liveBuffers.delete(this);
 
     serverLog.debug('SecureBuffer destroyed');
   }

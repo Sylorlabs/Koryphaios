@@ -33,6 +33,9 @@ import {
 } from './provider-diagnostics';
 import { buildProviderCliEnv } from './cli-environment';
 import { recordedToolIdentity, recordedToolInput, recordedToolName } from './recorded-tool';
+import { appendBoundedProviderFrames } from './bounded-provider-stream';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 
 // ─── JSON-RPC types ────────────────────────────────────────────────────────
 
@@ -107,6 +110,10 @@ export class DevinAcpClient {
         HOME: this.devinHome,
         USERPROFILE: this.devinHome,
       }),
+      // POSIX process-group leader so terminateChildProcess's negative-pid
+      // signal reaches the agent's tool subprocesses too. No detached mode
+      // on Windows.
+      detached: isUnix(),
     });
 
     this.child.stdout?.setEncoding('utf-8');
@@ -143,7 +150,9 @@ export class DevinAcpClient {
       }
     }
     this.child?.stdin?.end();
-    this.child?.kill('SIGTERM');
+    // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so a
+    // SIGTERM-resistant agent cannot linger past disconnect().
+    if (this.child) void terminateChildProcess(this.child, { label: 'devin' });
     this.child = null;
     this.initialized = false;
     this.rejectAllPending(new Error('Disconnected'));
@@ -366,10 +375,22 @@ export class DevinAcpClient {
   }
 
   private onStdout(chunk: string): void {
-    this.buffer += chunk;
-    const lines = this.buffer.split('\n');
-    this.buffer = lines.pop() ?? '';
-    for (const line of lines) {
+    let bounded: { frames: string[]; remainder: string };
+    try {
+      bounded = appendBoundedProviderFrames(this.buffer, chunk);
+    } catch {
+      // A newline-free flood or a single oversized frame must not grow the
+      // retained buffer without bound — drop the remainder; skipped bytes
+      // only degrade unparsed events.
+      providerLog.debug(
+        { provider: 'devin' },
+        'Devin ACP stream frame exceeded the structural limit',
+      );
+      this.buffer = '';
+      return;
+    }
+    this.buffer = bounded.remainder;
+    for (const line of bounded.frames) {
       const raw = line.trim();
       if (!raw) continue;
       try {

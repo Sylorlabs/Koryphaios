@@ -21,6 +21,13 @@ import {
   hasAntigravityPortableLogin,
   markAntigravityProbeAuthBlocked,
 } from './cli-bridges';
+import { terminateChildProcess } from './terminate-child';
+
+/** Retained-stdout cap for the /usage probe — a flooding CLI must not grow
+ *  this buffer for the whole probe window. The usage JSON is a few KB;
+ *  truncation only degrades this probe's own parse, which already fails
+ *  closed to null. */
+const AGY_USAGE_STDOUT_CAP = 64 * 1024;
 
 /** Quota info for a group of models (e.g. "Gemini Models", "Claude and GPT models"). */
 export interface AntigravityQuotaGroup {
@@ -96,11 +103,8 @@ export async function fetchAntigravityQuotaGroups(
     // The agy CLI can hang on network/auth prompts. Never let one stuck
     // quota probe block the whole Billing CLI-usage scan.
     const timer = setTimeout(() => {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // Process already exited; resolving null below is sufficient.
-      }
+      // SIGTERM → grace → SIGKILL; a stuck probe must not linger unreaped.
+      void terminateChildProcess(child, { label: 'antigravity' });
       providerLog.debug('antigravity-quota: /usage timed out, resolving null');
       finish(null);
     }, timeoutMs);
@@ -108,7 +112,9 @@ export async function fetchAntigravityQuotaGroups(
 
     let out = '';
     let errOut = '';
-    child.stdout.on('data', (c: Buffer) => (out += c.toString()));
+    child.stdout.on('data', (c: Buffer) => {
+      if (out.length < AGY_USAGE_STDOUT_CAP) out += c.toString();
+    });
     child.stderr?.on('data', (c: Buffer) => {
       if (errOut.length < 4096) errOut += c.toString();
     });

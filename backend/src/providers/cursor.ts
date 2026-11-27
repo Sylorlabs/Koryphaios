@@ -46,6 +46,8 @@ import {
 } from './managed-cli-storage';
 import { appendBoundedProviderFrames } from './bounded-provider-stream';
 import { buildProviderCliEnv } from './cli-environment';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 import { applyModelsDevMetadata, refreshModelsDevCache } from './models-dev';
 import {
   recordedToolIdentity,
@@ -376,8 +378,13 @@ export class CursorProvider implements Provider {
       });
 
       let out = '';
-      child.stdout.on('data', (c: Buffer) => (out += c.toString()));
-      child.stderr.on('data', (c: Buffer) => (out += c.toString()));
+      // Cap the retained buffer — a flooding CLI must not grow it for the
+      // whole probe window. The model catalog is a few KB.
+      const appendOut = (c: Buffer) => {
+        if (out.length < 64 * 1024) out += c.toString();
+      };
+      child.stdout.on('data', appendOut);
+      child.stderr.on('data', appendOut);
 
       let finished = false;
       const finish = () => {
@@ -412,14 +419,9 @@ export class CursorProvider implements Provider {
       child.once('error', finish);
       child.once('exit', finish);
       setTimeout(() => {
-        try {
-          child.kill('SIGTERM');
-        } catch (err: unknown) {
-          providerLog.debug(
-            { err: err instanceof Error ? err.message : String(err) },
-            'Cursor model probe child already gone on timeout',
-          );
-        }
+        // Escalating termination: a probe child that ignores SIGTERM must not
+        // linger as an unreaped process.
+        void terminateChildProcess(child, { label: 'cursor' });
       }, 20_000).unref?.();
     };
 
@@ -579,6 +581,10 @@ export class CursorProvider implements Provider {
           cwd,
           stdio: ['pipe', 'pipe', 'pipe'],
           env: cursorEnv,
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches cursor-agent's MCP/tool subprocesses
+          // too. No detached mode on Windows.
+          detached: isUnix(),
         }),
       [],
       () => bridgeGrantLease?.cleanup(),
@@ -587,14 +593,9 @@ export class CursorProvider implements Provider {
     writePrivatePromptToStdin(child, prompt);
 
     const onAbort = () => {
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Cursor CLI child already gone on abort',
-        );
-      }
+      // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so the
+      // abort path never waits on a SIGTERM-resistant CLI.
+      void terminateChildProcess(child, { label: 'cursor' });
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
     child.once('close', () => {

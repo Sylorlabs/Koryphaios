@@ -30,6 +30,7 @@ import { homedir } from 'node:os';
 import { existsSync, symlinkSync, rmSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { providerLog } from '../logger';
+import { laneInterval } from '../runtime/lanes';
 import { safeProviderDiagnostic, safeProviderFailureMessage } from './provider-diagnostics';
 import { createCliAttachmentScope, type CliAttachmentScope } from './cli-attachments';
 import { ensureManagedCliDirectory, writeManagedCliFile } from './managed-cli-storage';
@@ -127,7 +128,9 @@ let idleReaperStarted = false;
 function ensureIdleReaper(): void {
   if (idleReaperStarted) return;
   idleReaperStarted = true;
-  const timer = setInterval(() => {
+  // Started once for the process lifetime and never stopped, so laneInterval's
+  // static lane name is safe here (default unref matches the old timer).
+  laneInterval('workbuddy.runtime-reaper', 60_000, () => {
     const now = Date.now();
     for (const [cwd, entry] of runtimePool) {
       if (now - entry.lastUsedAt > RUNTIME_IDLE_REAP_MS) {
@@ -141,8 +144,7 @@ function ensureIdleReaper(): void {
         sidecarRuntimePool.delete(cwd);
       }
     }
-  }, 60_000);
-  timer.unref?.();
+  });
 }
 
 async function acquireRuntime(

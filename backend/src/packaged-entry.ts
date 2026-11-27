@@ -9,7 +9,11 @@
 // tsyringe decorators evaluate at module scope; the polyfill must load before
 // any bundled module that uses them (server.ts carries the same first import).
 import 'reflect-metadata';
-import { KORY_HOOK_BRIDGE_ARG, KORY_MCP_BRIDGE_ARG } from './runtime/standalone';
+import {
+  KORY_CLI_CHAT_SCAN_ARG,
+  KORY_HOOK_BRIDGE_ARG,
+  KORY_MCP_BRIDGE_ARG,
+} from './runtime/standalone';
 
 export interface PackagedEntryImporters {
   mcpBridge?: () => Promise<{ runBridge: () => Promise<void> }>;
@@ -58,6 +62,32 @@ export async function dispatchPackagedEntry(
           ),
         ),
       );
+    }
+    return;
+  }
+  if (argv[2] === KORY_CLI_CHAT_SCAN_ARG) {
+    removeDispatchArg(KORY_CLI_CHAT_SCAN_ARG);
+    const module = await import('./services/cli-chat-import-scan-child');
+    try {
+      await module.runCliChatImportScanChild();
+    } catch {
+      process.stderr.write('[kory-cli-chat-scan] fatal error\n');
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (argv[2] === '--kory-backend-watchdog') {
+    // The watchdog child is dependency-free; re-invoking the compiled binary
+    // with this sentinel is how packaged installs run it without shipping a
+    // second artifact. removeDispatchArg aligns argv with the plain-script
+    // layout the child expects: pid, host, port.
+    removeDispatchArg('--kory-backend-watchdog');
+    const module = await import('./runtime/self-watchdog-child');
+    try {
+      await module.runSelfWatchdogChild();
+    } catch {
+      process.stderr.write('[kory-backend-watchdog] fatal error\n');
+      process.exitCode = 1;
     }
     return;
   }

@@ -42,6 +42,8 @@ import { createKoryBridgeGrantLease } from './bridge-grant';
 import { buildProviderCliEnv } from './cli-environment';
 import { readAllCodexModelsCaches, enrichCodexModelsWithCliCache } from './codex-models-cache';
 import { recordedToolInput, recordedToolName, recordedToolOutput } from './recorded-tool';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 
 const CODEX_TIMEOUT_MS = 300_000;
 const CODEX_MODEL_LIST_TIMEOUT_MS = 15_000;
@@ -279,6 +281,9 @@ async function queryCliModels(
   return await new Promise((resolve, reject) => {
     const child = spawnChild(binary, ['app-server', '--stdio'], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      // POSIX process-group leader so the kill in finish() reaches the
+      // app-server's own children. No detached mode on Windows.
+      detached: isUnix(),
       // This is the actual profile boundary. A second account is not just a
       // display label: the official CLI reads its own auth store from here.
       env: buildProviderCliEnv('codex', {
@@ -294,14 +299,9 @@ async function queryCliModels(
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Codex CLI child already exited on finish',
-        );
-      }
+      // SIGTERM → grace → SIGKILL; fire-and-forget so discovery resolution
+      // never waits on a child that resists termination.
+      void terminateChildProcess(child, { label: 'codex' });
       error ? reject(error) : resolve(result ?? []);
     };
     const send = (id: number, method: string, params: Record<string, unknown>) =>
@@ -1060,6 +1060,10 @@ export class CodexCliProvider implements Provider {
           cwd,
           stdio: ['pipe', 'pipe', 'pipe'],
           env: jail?.env ?? baseEnv,
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches CLI grandchildren (MCP servers, tool
+          // subprocesses) too. No detached mode on Windows.
+          detached: isUnix(),
         }),
       [...attachmentScope.artifacts],
       () => {
@@ -1081,16 +1085,6 @@ export class CodexCliProvider implements Provider {
     // yielded before stderr can contradict it.
     let pendingTurnFailure: ProviderEvent[] | null = null;
     const allowedToolNames = (request.tools ?? []).map((tool) => tool.name);
-    const onAbort = () => child.kill('SIGTERM');
-    request.signal?.addEventListener('abort', onAbort, { once: true });
-    child.once('close', () => {
-      jail?.cleanup();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
-    });
-    const timeout = setTimeout(() => child.kill('SIGTERM'), CODEX_TIMEOUT_MS);
-    timeout.unref?.();
-
-    child.stderr.on('data', (chunk: Buffer) => (stderr = appendPrivateDiagnostic(stderr, chunk)));
     const queue: ProviderEvent[] = [];
     let resolveWaiter: (() => void) | null = null;
     let exited = false;
@@ -1099,6 +1093,27 @@ export class CodexCliProvider implements Provider {
       resolveWaiter?.();
       resolveWaiter = null;
     };
+    // A SIGTERM-resistant child must not hold the turn open: termination runs
+    // in parallel (SIGTERM → grace → SIGKILL via terminateChildProcess) while
+    // the drain loop below exits on the flag — the generator ends promptly
+    // even if the 'close' event never arrives to wake it.
+    let terminationRequested = false;
+    const requestTermination = () => {
+      if (terminationRequested) return;
+      terminationRequested = true;
+      void terminateChildProcess(child, { label: 'codex' });
+      wake();
+    };
+    const onAbort = () => requestTermination();
+    request.signal?.addEventListener('abort', onAbort, { once: true });
+    child.once('close', () => {
+      jail?.cleanup();
+      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+    });
+    const timeout = setTimeout(requestTermination, CODEX_TIMEOUT_MS);
+    timeout.unref?.();
+
+    child.stderr.on('data', (chunk: Buffer) => (stderr = appendPrivateDiagnostic(stderr, chunk)));
     const consumeLine = (line: string) => {
       if (!line.trim()) return;
       try {
@@ -1127,8 +1142,7 @@ export class CodexCliProvider implements Provider {
         for (const line of bounded.frames) consumeLine(line);
       } catch (error) {
         streamFrameFailure = error;
-        child.kill('SIGTERM');
-        wake();
+        requestTermination();
       }
     });
 
@@ -1146,20 +1160,20 @@ export class CodexCliProvider implements Provider {
     // Drain Codex's JSONL while the CLI is still running. Waiting for process
     // exit here used to buffer every reasoning, tool, and answer event behind
     // the misleading "Analyzing request..." row for the entire turn.
-    while (!exited || queue.length > 0) {
+    while ((!exited || queue.length > 0) && !terminationRequested) {
       if (queue.length > 0) {
         yield queue.shift()!;
         continue;
       }
       await new Promise<void>((resolve) => {
-        if (queue.length > 0 || exited) {
+        if (queue.length > 0 || exited || terminationRequested) {
           resolve();
           return;
         }
         resolveWaiter = resolve;
-        // A stdout/exit callback can land between the first check and
-        // installing the waiter. Recheck to avoid waiting for a later event.
-        if (queue.length > 0 || exited) wake();
+        // A stdout/exit/termination callback can land between the first check
+        // and installing the waiter. Recheck to avoid waiting for a later event.
+        if (queue.length > 0 || exited || terminationRequested) wake();
       });
     }
     clearTimeout(timeout);

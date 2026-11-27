@@ -6,6 +6,7 @@
 
 import Redis, { RedisOptions, Cluster as RedisCluster } from 'ioredis';
 import { serverLog } from '../logger';
+import { laneInterval, type LaneTimer } from '../runtime/lanes';
 
 export interface RedisConfig {
   url?: string;
@@ -27,6 +28,15 @@ export interface RedisConfig {
   enableReadyCheck?: boolean;
   maxLoadingTimeout?: number;
   fallbackToMemory?: boolean;
+  /**
+   * Hand the manager an already-constructed client instead of dialing out.
+   * A real ioredis client still gets the normal event wiring and ready-wait;
+   * anything else (e.g. a test double) is used as-is and only `ping()` is
+   * invoked on it by the health-check lane.
+   */
+  client?: Redis | RedisCluster | InMemoryRedis;
+  /** Health-check ping cadence for real connections. Default 30s. */
+  healthCheckIntervalMs?: number;
 }
 
 // Simple in-memory fallback for development
@@ -349,7 +359,7 @@ class RedisManager {
   private config: RedisConfig = {};
   private isConnected = false;
   private reconnectTimer: NodeJS.Timeout | null = null;
-  private healthCheckInterval: NodeJS.Timeout | null = null;
+  private healthCheckLane: LaneTimer | null = null;
 
   async initialize(config: RedisConfig = {}): Promise<void> {
     this.config = {
@@ -360,7 +370,13 @@ class RedisManager {
       ...config,
     };
 
-    if (!this.config.url && !this.config.host && !this.config.sentinel && !this.config.cluster) {
+    if (
+      !this.config.url &&
+      !this.config.host &&
+      !this.config.sentinel &&
+      !this.config.cluster &&
+      !this.config.client
+    ) {
       if (this.config.fallbackToMemory) {
         serverLog.warn(
           'No Redis configuration provided, using in-memory fallback (NOT FOR PRODUCTION)',
@@ -407,7 +423,11 @@ class RedisManager {
 
   private async connect(): Promise<void> {
     try {
-      if (this.config.cluster) {
+      if (this.config.client) {
+        // Caller-provided client: no dial-out. setupEventHandlers and
+        // waitForReady below still apply when it is a real ioredis instance.
+        this.client = this.config.client;
+      } else if (this.config.cluster) {
         this.client = new RedisCluster(
           this.config.cluster.startupNodes,
           this.config.cluster.options,
@@ -521,26 +541,35 @@ class RedisManager {
   }
 
   private startHealthChecks(): void {
-    this.healthCheckInterval = setInterval(async () => {
-      if (!this.client || this.client instanceof InMemoryRedis) return;
+    // Re-initialization replaces the previous lane instead of stacking a
+    // second pinger on top of it.
+    this.stopHealthChecks();
+    // The lane owns containment: ticks are serialized (a hung ping can never
+    // overlap the next check), a throwing tick is recorded and cooled down,
+    // and the timer is unref'd by default so it never keeps the process alive.
+    this.healthCheckLane = laneInterval(
+      'redis.health-check',
+      this.config.healthCheckIntervalMs ?? 30_000,
+      async () => {
+        if (!this.client || this.client instanceof InMemoryRedis) return;
 
-      try {
-        await this.client.ping();
-      } catch (error) {
-        serverLog.error({ error }, 'Redis health check failed');
-        this.isConnected = false;
-      }
-    }, 30000);
-    // Don't keep the process alive just for health checks.
-    if (typeof this.healthCheckInterval.unref === 'function') {
-      this.healthCheckInterval.unref();
-    }
+        try {
+          await this.client.ping();
+        } catch (error) {
+          serverLog.error({ error }, 'Redis health check failed');
+          this.isConnected = false;
+          // The lane must see the failure too, so a sustained outage marks
+          // the duty degraded instead of reporting a healthy lane.
+          throw error;
+        }
+      },
+    );
   }
 
   private stopHealthChecks(): void {
-    if (this.healthCheckInterval) {
-      clearInterval(this.healthCheckInterval);
-      this.healthCheckInterval = null;
+    if (this.healthCheckLane) {
+      this.healthCheckLane.stop();
+      this.healthCheckLane = null;
     }
   }
 }

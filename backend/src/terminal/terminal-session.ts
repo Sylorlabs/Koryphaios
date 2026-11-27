@@ -13,6 +13,7 @@ import {
   TERMINAL_SCROLLBACK_BYTES,
 } from '@koryphaios/shared';
 import { terminalLog } from '../logger';
+import { laneWrap } from '../runtime/lanes';
 
 /** Byte-capped FIFO of PTY output chunks. Evicts whole chunks from the front. */
 export class ScrollbackRing {
@@ -178,7 +179,12 @@ export class TerminalSession {
     return this.seq;
   }
 
-  private onData(bytes: Uint8Array): void {
+  // Bun's PTY subsystem invokes this synchronously on its own internals —
+  // nothing in this path may throw. The lane wrap (created once, a registry
+  // lookup per chunk) contains any fault in the copy, ring append, or publish
+  // so it can never escape into Bun. Inside the lane, the ring append runs
+  // before publish: if live delivery faults, scrollback still has the bytes.
+  private readonly onData = laneWrap('terminal.pty-data', (bytes: Uint8Array): void => {
     if (this.status !== 'running') return;
     this.seq += 1;
     // Copy: the runtime may reuse the buffer after the callback returns.
@@ -190,9 +196,14 @@ export class TerminalSession {
       timestamp: this.now(),
       payload: { terminalId: this.id, seq: this.seq, data: Buffer.from(chunk).toString('base64') },
     });
-  }
+  });
 
-  private onExit(code: number | null, signal: string | null): void {
+  // Contained for the same reason as onData: onExit runs inside the
+  // proc.exited .then() callback, where a throw becomes an unhandled
+  // rejection — a process-level fault — with no PTY subsystem in between.
+  private readonly onExit = laneWrap(
+    'terminal.pty-exit',
+    (code: number | null, signal: string | null): void => {
     if (this.status === 'exited') return;
     this.status = 'exited';
     this.exitCode = code;
@@ -211,7 +222,7 @@ export class TerminalSession {
       payload: { terminalId: this.id, exitCode: code, signal },
     });
     terminalLog.info({ terminalId: this.id, exitCode: code, signal }, 'Terminal exited');
-  }
+  });
 
   /** Writes keystrokes to the PTY. Returns false once the shell has exited. */
   write(data: string): boolean {

@@ -5,6 +5,7 @@ import {
   type WSMessage,
 } from '@koryphaios/shared';
 import { serverLog } from '../logger';
+import { laneInterval, laneWrap, type LaneTimer } from '../runtime/lanes';
 import {
   getOrderedEventLog,
   prunedBoundaryAhead,
@@ -104,6 +105,22 @@ const DELTA_RESUME_THRESHOLD = DELTA_BACKPRESSURE_THRESHOLD / 2;
 // A merged frame carries at most about this much text, so one flush cannot queue an unbounded frame.
 const MERGED_DELTA_FRAME_CHARS = 64 * 1024;
 
+// Per-client backlog caps. A truly dead connection is reaped by the heartbeat,
+// but a LIVE-but-throttled client (a background browser tab that still answers
+// pings yet never drains its socket buffer) would otherwise accumulate queued
+// terminal events and held deltas without bound for the whole run — a slow
+// leak proportional to session activity. Past these caps a client can never
+// catch up usefully, so it is closed instead: the frontend reconnects and
+// resubscribes with its ordered cursor, replaying whatever it missed from the
+// durable event log.
+//
+// A normal turn produces tens of terminal events at most; 500 is far beyond
+// any legitimate backlog while still trivial in memory. The delivery queue
+// holds merged delta runs and sequenced events — count underlying messages
+// (a run of a thousand merged deltas is one entry but real memory).
+const MAX_PENDING_TERMINAL_EVENTS_PER_CLIENT = 500;
+const MAX_DELIVERY_QUEUED_EVENTS_PER_CLIENT = 1000;
+
 /** A contiguous run of stream deltas that share one agent, kind and turn. */
 interface DeltaRun {
   kind: 'delta';
@@ -135,7 +152,23 @@ interface WSClient {
 }
 
 function bufferedBytes(client: WSClient): number {
-  return client.ws.getBufferedAmount?.() ?? 0;
+  // A malformed socket handle must never break the broadcast loop: treat a
+  // throwing getBufferedAmount as "no measured backlog" rather than letting
+  // the exception escape into the per-client fan-out.
+  try {
+    return client.ws.getBufferedAmount?.() ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Total undelivered messages held in a client's delivery queue (delta runs count their messages). */
+function deliveryQueueDepth(client: WSClient): number {
+  let depth = 0;
+  for (const item of client.deliveryQueue) {
+    depth += item.kind === 'delta' ? item.messages.length : 1;
+  }
+  return depth;
 }
 
 /** Only sequenced stream deltas can merge: their sequence positions the merged frame. */
@@ -198,8 +231,8 @@ export class WSManager {
   private clients = new Map<string, WSClient>();
   private erasedSessions = new Set<string>();
   private readonly maxClients = 1000;
-  private heartbeatInterval: Timer | null = null;
-  private terminalRetryInterval: Timer | null = null;
+  private heartbeatTimer: LaneTimer | null = null;
+  private terminalRetryTimer: LaneTimer | null = null;
   private isShutdown = false;
   private readonly sessionEventListeners = new Map<string, Set<(message: WSMessage) => void>>();
 
@@ -215,25 +248,35 @@ export class WSManager {
     };
   }
 
+  /**
+   * Per-subscriber containment for the fan-out. One throwing listener is
+   * recorded against the lane and skipped; the loop still completes for every
+   * other subscriber and nothing propagates into the publishing lane (often a
+   * PTY callback or timer). Async listeners are contained too — a returned
+   * promise that rejects is recorded, never an unhandled rejection.
+   */
+  private readonly invokeSessionListener = laneWrap(
+    'ws.session-event-subscriber',
+    (listener: (message: WSMessage) => void, message: WSMessage): void => {
+      listener(message);
+    },
+  );
+
   private notifySessionListeners(message: WSMessage): void {
     if (!message.sessionId) return;
     for (const listener of this.sessionEventListeners.get(message.sessionId) ?? []) {
-      try {
-        listener(message);
-      } catch (error) {
-        serverLog.error({ error, sessionId: message.sessionId }, 'Session event listener failed');
-      }
+      this.invokeSessionListener(listener, message);
     }
   }
 
   constructor() {
     // Heartbeat checks for stale connections every 10s. This is a separate
-    // timer from the terminal-event retry — do not couple them.
-    this.heartbeatInterval = setInterval(() => this.heartbeat(), 10_000);
+    // timer from the terminal-event retry — do not couple them. Both run in
+    // lanes so a throwing tick is contained and recorded, never process-level.
+    this.heartbeatTimer = laneInterval('ws.heartbeat', 10_000, () => this.heartbeat());
     // Drain queued terminal events on a 2s timer, independent of the heartbeat.
-    this.terminalRetryInterval = setInterval(
-      () => this.drainPendingTerminalEvents(),
-      TERMINAL_RETRY_MS,
+    this.terminalRetryTimer = laneInterval('ws.terminal-retry', TERMINAL_RETRY_MS, () =>
+      this.drainPendingTerminalEvents(),
     );
   }
 
@@ -385,6 +428,9 @@ export class WSManager {
       if (events.length === 0) break;
       for (const event of events) {
         if (client.ws.readyState !== 1) return;
+        // Backlog-cap enforcement inside deliverToClient may have dropped the
+        // client — stop replaying to a client that is no longer connected.
+        if (this.clients.get(clientId) !== client) return;
         const replayed: WSMessage =
           !replayFilter || replayFilter(event)
             ? { ...event, replayed: true }
@@ -464,8 +510,62 @@ export class WSManager {
    * getBufferedAmount.
    */
   private isClientOverloaded(client: WSClient): boolean {
-    const buffered = client.ws.getBufferedAmount?.() ?? 0;
-    return buffered > BACKPRESSURE_THRESHOLD;
+    return bufferedBytes(client) > BACKPRESSURE_THRESHOLD;
+  }
+
+  /**
+   * Bound the per-client undelivered backlog. A client past the cap is closed
+   * and removed: thousands of queued events behind, it can never catch up
+   * usefully, and its reconnect resubscribes with a cursor for clean replay.
+   * Called only from points that just grew a queue, and never throws — a
+   * malformed socket handle must not break the broadcast loop.
+   */
+  private enforceQueueCaps(client: WSClient): void {
+    const terminalCount = client.pendingTerminalEvents.length;
+    const deliveryDepth = deliveryQueueDepth(client);
+    if (
+      terminalCount <= MAX_PENDING_TERMINAL_EVENTS_PER_CLIENT &&
+      deliveryDepth <= MAX_DELIVERY_QUEUED_EVENTS_PER_CLIENT
+    ) {
+      return;
+    }
+    this.dropBackloggedClient(client, terminalCount, deliveryDepth);
+  }
+
+  private dropBackloggedClient(client: WSClient, terminalCount: number, deliveryDepth: number): void {
+    const id = client.ws?.data?.id;
+    try {
+      serverLog.warn(
+        {
+          clientId: id,
+          pendingTerminalEvents: terminalCount,
+          deliveryQueueDepth: deliveryDepth,
+          maxPendingTerminalEvents: MAX_PENDING_TERMINAL_EVENTS_PER_CLIENT,
+          maxDeliveryQueuedEvents: MAX_DELIVERY_QUEUED_EVENTS_PER_CLIENT,
+        },
+        'Dropping WebSocket client: undelivered backlog exceeded cap; client must reconnect and replay from cursor',
+      );
+    } catch {
+      /* logging must never take down enforcement */
+    }
+    try {
+      client.subscribedSessions.clear();
+      client.pendingTerminalEvents.length = 0;
+      client.deliveryQueue.length = 0;
+    } catch {
+      /* malformed client state — removal below still applies */
+    }
+    try {
+      // 1013 (Try Again Later) — same reconnect-inviting code used for
+      // max-clients rejection; the frontend's reconnect path resubscribes
+      // with its cursor and replays the gap.
+      client.ws?.close?.(1013, 'Client backlog exceeded cap');
+    } catch {
+      /* Expected: socket may already be closed or the handle malformed */
+    }
+    // Same removal path as any other close. Deleting during the broadcast
+    // loop's Map iteration is safe — the entry was already yielded.
+    if (id !== undefined) this.clients.delete(id);
   }
 
   /**
@@ -493,12 +593,14 @@ export class WSManager {
     if (queuedIn === 'delivery') {
       this.enqueueDelivery(client, message);
       this.drainDeliveryQueue(client);
+      this.enforceQueueCaps(client);
       return false;
     }
     if (queuedIn === 'terminal') {
       this.retryTerminalEvents(client.ws.data.id, client);
       if (this.queueHolding(client, message.sessionId!) === 'terminal') {
         client.pendingTerminalEvents.push(message);
+        this.enforceQueueCaps(client);
         return false;
       }
     }
@@ -507,11 +609,13 @@ export class WSManager {
       // Deltas keep flowing up to the delta threshold, then accumulate for a merged flush.
       if (buffered > DELTA_BACKPRESSURE_THRESHOLD) {
         this.enqueueDelivery(client, message);
+        this.enforceQueueCaps(client);
         return false;
       }
     } else if (client.overloaded) {
       if (isTerminalEvent(message)) {
         client.pendingTerminalEvents.push(message);
+        this.enforceQueueCaps(client);
       }
       // Non-terminal events are intentionally dropped for overloaded clients.
       return false;
@@ -572,6 +676,7 @@ export class WSManager {
         'Failed to deliver lifecycle event immediately; queued for retry',
       );
       client.pendingTerminalEvents.push(message);
+      this.enforceQueueCaps(client);
       return false;
     }
   }
@@ -797,13 +902,13 @@ export class WSManager {
     this.sessionEventListeners.clear();
 
     // Stop heartbeat and terminal-event retry timers.
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
+    if (this.heartbeatTimer) {
+      this.heartbeatTimer.stop();
+      this.heartbeatTimer = null;
     }
-    if (this.terminalRetryInterval) {
-      clearInterval(this.terminalRetryInterval);
-      this.terminalRetryInterval = null;
+    if (this.terminalRetryTimer) {
+      this.terminalRetryTimer.stop();
+      this.terminalRetryTimer = null;
     }
 
     // Close all connections

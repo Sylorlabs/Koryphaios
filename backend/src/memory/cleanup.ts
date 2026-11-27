@@ -2,6 +2,7 @@
 // Domain: Centralized cleanup orchestration, memory leak prevention, resource disposal
 
 import { serverLog } from '../logger';
+import { laneInterval, type LaneTimer } from '../runtime/lanes';
 import { getHeapStatistics } from 'node:v8';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -86,7 +87,7 @@ class CleanupRegistry {
  * Memory usage monitoring with configurable thresholds.
  */
 class MemoryMonitor {
-  private checkInterval: Timer | null = null;
+  private checkTimer: LaneTimer | null = null;
   private lastAlertTime = 0;
   private readonly ALERT_COOLDOWN_MS = 60000; // 1 minute
   // nodeHeap.percentage is expressed on a 0-100 scale. Keep these thresholds
@@ -101,23 +102,21 @@ class MemoryMonitor {
   ) {}
 
   start(intervalMs = 30000): void {
-    if (this.checkInterval) return;
+    if (this.checkTimer) return;
 
-    this.checkInterval = setInterval(() => {
-      try {
-        this.checkMemory();
-      } catch (err) {
-        serverLog.error(err, 'Memory check failed');
-      }
-    }, intervalMs);
+    // The lane contains a throwing check (records it, cools down on repeated
+    // failure) — no inner catch needed.
+    this.checkTimer = laneInterval('memory.pressure-monitor', intervalMs, () => {
+      this.checkMemory();
+    });
 
     serverLog.debug({ intervalMs }, 'Memory monitor started');
   }
 
   stop(): void {
-    if (this.checkInterval) {
-      clearInterval(this.checkInterval);
-      this.checkInterval = null;
+    if (this.checkTimer) {
+      this.checkTimer.stop();
+      this.checkTimer = null;
       serverLog.debug('Memory monitor stopped');
     }
   }
@@ -190,7 +189,7 @@ class SessionTracker {
     string,
     { lastActivity: number; data: Record<string, unknown> }
   >();
-  private cleanupInterval: Timer | null = null;
+  private cleanupTimer: LaneTimer | null = null;
   private readonly SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
   register(sessionId: string, data: Record<string, unknown> = {}): void {
@@ -220,40 +219,49 @@ class SessionTracker {
   }
 
   /**
+   * One abandoned-session sweep: remove every tracked session idle beyond
+   * SESSION_TIMEOUT_MS. This is the same work the periodic lane tick runs and
+   * what critical memory pressure triggers on demand. Returns the removed ids.
+   */
+  sweepAbandonedSessions(now = Date.now()): string[] {
+    const toRemove: string[] = [];
+
+    for (const [id, session] of this.activeSessions) {
+      const idleTime = now - session.lastActivity;
+      if (idleTime > this.SESSION_TIMEOUT_MS) {
+        toRemove.push(id);
+      }
+    }
+
+    if (toRemove.length > 0) {
+      serverLog.info(
+        { count: toRemove.length, sessions: toRemove },
+        'Cleaning up abandoned sessions',
+      );
+      for (const id of toRemove) {
+        this.activeSessions.delete(id);
+      }
+    }
+    return toRemove;
+  }
+
+  /**
    * Start periodic cleanup of abandoned sessions.
    */
   startCleanup(intervalMs = 5 * 60 * 1000): void {
-    if (this.cleanupInterval) return;
+    if (this.cleanupTimer) return;
 
-    this.cleanupInterval = setInterval(() => {
-      const now = Date.now();
-      const toRemove: string[] = [];
-
-      for (const [id, session] of this.activeSessions) {
-        const idleTime = now - session.lastActivity;
-        if (idleTime > this.SESSION_TIMEOUT_MS) {
-          toRemove.push(id);
-        }
-      }
-
-      if (toRemove.length > 0) {
-        serverLog.info(
-          { count: toRemove.length, sessions: toRemove },
-          'Cleaning up abandoned sessions',
-        );
-        for (const id of toRemove) {
-          this.activeSessions.delete(id);
-        }
-      }
-    }, intervalMs);
+    this.cleanupTimer = laneInterval('memory.session-cleanup', intervalMs, () => {
+      this.sweepAbandonedSessions();
+    });
 
     serverLog.debug({ intervalMs }, 'Session cleanup started');
   }
 
   stopCleanup(): void {
-    if (this.cleanupInterval) {
-      clearInterval(this.cleanupInterval);
-      this.cleanupInterval = null;
+    if (this.cleanupTimer) {
+      this.cleanupTimer.stop();
+      this.cleanupTimer = null;
       serverLog.debug('Session cleanup stopped');
     }
   }
@@ -272,17 +280,19 @@ let memoryMonitorInstance: MemoryMonitor | null = null;
 
 /**
  * Initialize memory monitoring with stats collector.
+ * `intervalMs` defaults to the monitor's own 30s cadence.
  */
 export function initMemoryMonitor(
   getStats: () => MemoryStats,
   onMemoryPressure: (level: 'warning' | 'critical', stats: MemoryStats) => void,
+  intervalMs?: number,
 ): MemoryMonitor {
   if (memoryMonitorInstance) {
     memoryMonitorInstance.stop();
   }
 
   memoryMonitorInstance = new MemoryMonitor(getStats, onMemoryPressure);
-  memoryMonitorInstance.start();
+  memoryMonitorInstance.start(intervalMs);
 
   return memoryMonitorInstance;
 }
@@ -294,29 +304,68 @@ export function getMemoryMonitor(): MemoryMonitor | null {
 // ─── Memory Response Handler ─────────────────────────────────────────────────────
 
 /**
- * Default memory pressure handler.
- * - Warning: Log and optionally force GC
- * - Critical: Log, force GC, and optionally trigger gentle cleanup
+ * One unit of real relief work run on critical memory pressure — e.g. the
+ * abandoned-session cleanup sweep or an explicitly evictable cache flush.
+ * Actions must only drop state that is designed to be dropped.
  */
-export function createDefaultMemoryPressureHandler(): (
-  level: 'warning' | 'critical',
-  stats: MemoryStats,
-) => void {
+export interface MemoryPressureReliefAction {
+  /** Static name for logging/diagnostics. */
+  name: string;
+  /** Perform relief. May return a promise; failures are contained and logged. */
+  run: () => void | Promise<unknown>;
+}
+
+/**
+ * Default memory pressure handler.
+ * - Warning: log and force GC when the runtime exposes it.
+ * - Critical: log, force GC, then run every relief action — the abandoned-
+ *   session cleanup sweep and any explicitly evictable caches the caller wired.
+ *   The handler runs inside a monitoring callback: it must never throw, so
+ *   every action is individually contained (sync throws caught, async
+ *   rejections caught — never an unhandled rejection).
+ */
+export function createDefaultMemoryPressureHandler(
+  reliefActions: MemoryPressureReliefAction[] = [],
+): (level: 'warning' | 'critical', stats: MemoryStats) => void {
   return (level: 'warning' | 'critical', stats: MemoryStats) => {
-    // Force GC if available
-    if (typeof global.gc === 'function') {
-      global.gc();
+    // Force GC if available — a GC failure must not escape either.
+    try {
+      if (typeof global.gc === 'function') {
+        global.gc();
+      }
+    } catch (err) {
+      serverLog.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'Forced GC failed during memory pressure',
+      );
     }
 
-    // For critical pressure, we could trigger more aggressive cleanup
-    if (level === 'critical') {
-      serverLog.warn(
-        {
-          activeSessions: stats.resources.activeSessions,
-          pendingInputs: stats.resources.pendingInputs,
-        },
-        'Critical memory pressure: consider session cleanup',
-      );
+    if (level !== 'critical') return;
+
+    serverLog.warn(
+      {
+        activeSessions: stats.resources.activeSessions,
+        pendingInputs: stats.resources.pendingInputs,
+        reliefActions: reliefActions.length,
+      },
+      'Critical memory pressure: running relief actions',
+    );
+
+    for (const action of reliefActions) {
+      try {
+        // Promise.resolve also covers thenables that are not Promise instances.
+        Promise.resolve(action.run()).catch((err) => {
+          serverLog.error(
+            { action: action.name, err: err instanceof Error ? err.message : String(err) },
+            'Memory-pressure relief action failed',
+          );
+        });
+      } catch (err) {
+        serverLog.error(
+          { action: action.name, err: err instanceof Error ? err.message : String(err) },
+          'Memory-pressure relief action failed',
+        );
+      }
     }
   };
 }

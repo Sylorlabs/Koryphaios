@@ -36,6 +36,8 @@ import {
 import { SPEED_TIER_FAST_CODEX } from './speed-tiers';
 import { createKoryBridgeGrantLease } from './bridge-grant';
 import { writeManagedCliFile } from './managed-cli-storage';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 
 const CODEX_TIMEOUT_MS = 300_000;
 /** A non-secret Koryphaios configuration marker; the app-server owns OAuth tokens. */
@@ -257,6 +259,10 @@ export class CodexAuthProvider implements Provider {
             HOME: codexHome,
             USERPROFILE: codexHome,
           }),
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches CLI grandchildren (MCP servers, tool
+          // subprocesses) too. No detached mode on Windows.
+          detached: isUnix(),
         }),
       [...attachmentScope.artifacts],
       () => {
@@ -304,13 +310,16 @@ export class CodexAuthProvider implements Provider {
         for (const line of bounded.frames) consume(line);
       } catch (error) {
         streamFrameFailure = error;
-        child.kill('SIGTERM');
+        void terminateChildProcess(child, { label: 'codex' });
         wake();
       }
     });
-    const onAbort = () => child.kill('SIGTERM');
+    const onAbort = () => void terminateChildProcess(child, { label: 'codex' });
     request.signal?.addEventListener('abort', onAbort, { once: true });
-    const timeout = setTimeout(() => child.kill('SIGTERM'), CODEX_TIMEOUT_MS);
+    const timeout = setTimeout(
+      () => void terminateChildProcess(child, { label: 'codex' }),
+      CODEX_TIMEOUT_MS,
+    );
     timeout.unref?.();
     child.once('error', () => {
       exitCode = -1;

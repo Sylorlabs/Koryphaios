@@ -6,6 +6,8 @@ import { getKoryCodexHome } from './auth-utils';
 import { whichBinary } from './cli-detection';
 import { buildProviderCliEnv } from './cli-environment';
 import { ensureManagedCliDirectory } from './managed-cli-storage';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 
 export interface CodexAppServerModel {
   model?: string;
@@ -207,7 +209,9 @@ export class CodexAppServer {
     const child = this.child;
     this.child = null;
     this.started = null;
-    if (child && !child.killed) child.kill('SIGTERM');
+    // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so a
+    // SIGTERM-resistant app-server cannot linger past close().
+    if (child && !child.killed) void terminateChildProcess(child, { label: 'codex' });
   }
 
   async listModels(): Promise<CodexAppServerModel[]> {
@@ -235,6 +239,10 @@ export class CodexAppServer {
       const child = spawn(binary, ['app-server', '--stdio'], {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: buildProviderCliEnv('codex', { CODEX_HOME: codexHome }),
+        // POSIX process-group leader so terminateChildProcess's negative-pid
+        // signal reaches the app-server's own children too. No detached mode
+        // on Windows.
+        detached: isUnix(),
       });
       this.child = child;
       let stderrBytes = 0;
@@ -383,7 +391,7 @@ export class CodexAppServer {
       'Codex app-server exceeded its JSONL frame limit',
     );
     const child = this.child;
-    if (child && !child.killed) child.kill('SIGTERM');
+    if (child && !child.killed) void terminateChildProcess(child, { label: 'codex' });
     this.fail(new Error('Codex app-server closed an invalid protocol stream'));
   }
 

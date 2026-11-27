@@ -92,6 +92,8 @@ import {
   writeManagedCliFile,
 } from './managed-cli-storage';
 import { buildProviderCliEnv } from './cli-environment';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
 import { applyModelsDevMetadata } from './models-dev';
 import { currentProviderExecutionScope } from './execution-scope';
@@ -111,6 +113,13 @@ const MODELS_PROBE_FAILURE_COOLDOWN_MS = 60_000;
  *  (keychain/D-Bus unlock) and then calls Google's account backend, so it needs
  *  the same allowance as `agy --print /usage`. */
 const AGY_MODELS_PROBE_TIMEOUT_MS = 8_000;
+
+/** Retained-stdout cap for short discovery/readiness probes. A broken or
+ *  flooding CLI must not grow these buffers for the whole probe window;
+ *  truncation only degrades that probe's own parse, which already fails
+ *  closed. 64 KiB is far above any legitimate `agy models` list or single
+ *  readiness receipt line. */
+const AGY_PROBE_STDOUT_CAP = 64 * 1024;
 
 // ── Session → agy conversation continuity ────────────────────────────────────
 // agy supports `--conversation <id>` to resume. Without it every Koryphaios turn
@@ -215,15 +224,15 @@ export async function probeAntigravityMcpBridge(
       let text = '';
       child!.stdout?.setEncoding('utf8');
       child!.stdout?.on('data', (chunk) => {
-        text += String(chunk);
+        if (text.length < AGY_PROBE_STDOUT_CAP) text += String(chunk);
       });
       child!.once('error', reject);
       child!.once('close', (code) => resolve({ code, text }));
       timer = setTimeout(() => {
-        child?.kill('SIGTERM');
-        setTimeout(() => {
-          if (child?.exitCode === null) child.kill('SIGKILL');
-        }, 500).unref?.();
+        // Escalating termination (SIGTERM → grace → SIGKILL): a probe child
+        // that ignores SIGTERM must not linger as an unreaped process. The
+        // 500ms grace preserves the previous escalation cadence.
+        if (child) void terminateChildProcess(child, { label: 'antigravity', graceMs: 500 });
       }, input.timeoutMs ?? 35_000);
       timer.unref?.();
     });
@@ -243,7 +252,8 @@ export async function probeAntigravityMcpBridge(
     return { ok: false, reason: 'bridge probe timed out or failed' };
   } finally {
     if (timer) clearTimeout(timer);
-    if (child && child.exitCode === null) child.kill('SIGTERM');
+    // Idempotent no-op when the child already exited.
+    if (child) void terminateChildProcess(child, { label: 'antigravity' });
   }
 }
 
@@ -590,10 +600,12 @@ async function fetchAgyModels(bin: string): Promise<ModelDef[]> {
       resolve(value);
     };
     const timer = setTimeout(() => {
-      child.kill('SIGTERM');
+      void terminateChildProcess(child, { label: 'antigravity' });
       finish([]);
     }, AGY_MODELS_PROBE_TIMEOUT_MS);
-    child.stdout.on('data', (c: Buffer) => (out += c.toString()));
+    child.stdout.on('data', (c: Buffer) => {
+      if (out.length < AGY_PROBE_STDOUT_CAP) out += c.toString();
+    });
     child.stderr?.on('data', (c: Buffer) => {
       if (errOut.length < 4096) errOut += c.toString();
     });
@@ -1501,6 +1513,10 @@ export class AntigravityProvider implements Provider {
           cwd: cwd || tmpdir(),
           stdio: ['pipe', 'pipe', 'pipe'],
           env: agyEnv,
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches agy's MCP bridge and tool
+          // subprocesses too. No detached mode on Windows.
+          detached: isUnix(),
         }),
       [promptArtifact, ...attachmentScope.artifacts],
       () => {
@@ -1528,23 +1544,9 @@ export class AntigravityProvider implements Provider {
       abortHandled = true;
       resolveAbort?.();
       bridgeGrantLease?.cleanup();
-      try {
-        child.kill('SIGTERM');
-        const killEscalation = setTimeout(() => {
-          try {
-            if (child.exitCode === null) child.kill('SIGKILL');
-          } catch {
-            /* already gone */
-          }
-        }, 500);
-        killEscalation.unref?.();
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'child already gone on abort',
-        );
-        /* already gone */
-      }
+      // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so the
+      // abort path never waits on a SIGTERM-resistant CLI.
+      void terminateChildProcess(child, { label: 'antigravity' });
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
     if (request.signal?.aborted) onAbort();

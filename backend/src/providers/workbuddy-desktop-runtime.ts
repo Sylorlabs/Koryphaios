@@ -44,6 +44,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { hostOS } from '../runtime/platform';
 import { providerLog } from '../logger';
+import { terminateChildProcess } from './terminate-child';
 import type { ModelDef, ProviderName } from '@koryphaios/shared';
 import { productModelCreditLabel, productModelDisplayNames } from './product-model-names';
 import {
@@ -738,7 +739,9 @@ export async function spawnDesktopRuntime(
       exited.then((code) => code ?? -1),
       new Promise<number>((r) => setTimeout(() => r(-2), 1_000).unref?.()),
     ]);
-    child.kill('SIGTERM');
+    // SIGTERM → grace → SIGKILL: a runtime child that ignores SIGTERM must
+    // not linger as an unreaped process after a failed start.
+    void terminateChildProcess(child, { label: 'workbuddy-desktop' });
     options.onStderr?.(stderrTail);
     throw new Error(
       `WorkBuddy Desktop runtime did not start on port ${port} ` +
@@ -751,11 +754,8 @@ export async function spawnDesktopRuntime(
     pid: child.pid,
     acpEndpoint: `http://127.0.0.1:${port}/api/v1/acp`,
     kill() {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        /* already gone */
-      }
+      // SIGTERM → grace → SIGKILL; fire-and-forget and idempotent.
+      void terminateChildProcess(child, { label: 'workbuddy-desktop' });
     },
     exited,
   };

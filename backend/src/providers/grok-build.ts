@@ -60,6 +60,8 @@ import {
   recordedToolName,
   recordedToolOutput,
 } from './recorded-tool';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 
 const GROK_STREAM_TIMEOUT_MS = 300_000;
 
@@ -334,6 +336,10 @@ export class GrokBuildProvider implements Provider {
           cwd,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: grokEnv,
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches grok's MCP/tool subprocesses too.
+          // No detached mode on Windows.
+          detached: isUnix(),
         }),
       [promptArtifact],
       () => bridgeGrantLease?.cleanup(),
@@ -341,14 +347,9 @@ export class GrokBuildProvider implements Provider {
     bridgeGrantLease?.bindToChild(child);
 
     const onAbort = () => {
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'grok-build: harness child already gone on abort',
-        );
-      }
+      // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so the
+      // abort path never waits on a SIGTERM-resistant CLI.
+      void terminateChildProcess(child, { label: 'grok' });
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
     child.once('close', () => {
@@ -433,6 +434,9 @@ export class GrokBuildProvider implements Provider {
           );
         }
       }
+      // A newline-free flood must not grow the retained remainder without
+      // bound — drop it; skipped bytes only degrade unparsed lines.
+      if (lineBuf.length > 1024 * 1024) lineBuf = '';
       wake();
     });
     child.stderr.on('data', (c: Buffer) => {
@@ -724,7 +728,11 @@ async function probeGrokReasoningLevels(bin: string): Promise<string[] | null> {
       }),
     });
     let err = '';
-    child.stderr.on('data', (c: Buffer) => (err += c.toString()));
+    // Cap the retained buffer — a flooding CLI must not grow it for the whole
+    // probe window. The clap error line is a few hundred bytes.
+    child.stderr.on('data', (c: Buffer) => {
+      if (err.length < 64 * 1024) err += c.toString();
+    });
     child.once('error', () => done(null));
     child.once('exit', () => {
       const m = err.match(/expected one of:\s*([a-z0-9_\-,\s]+)\)/i);
@@ -738,14 +746,9 @@ async function probeGrokReasoningLevels(bin: string): Promise<string[] | null> {
       );
     });
     setTimeout(() => {
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'grok-build: effort probe child already gone on timeout kill',
-        );
-      }
+      // Escalating termination: a probe child that ignores SIGTERM must not
+      // linger as an unreaped process.
+      void terminateChildProcess(child, { label: 'grok' });
       done(null);
     }, 8_000);
   });
@@ -762,7 +765,11 @@ async function fetchGrokModels(bin: string): Promise<ModelDef[]> {
       }),
     });
     let out = '';
-    child.stdout.on('data', (c: Buffer) => (out += c.toString()));
+    // Cap the retained buffer — a flooding CLI must not grow it indefinitely.
+    // The `grok models` listing is a few KB.
+    child.stdout.on('data', (c: Buffer) => {
+      if (out.length < 64 * 1024) out += c.toString();
+    });
     child.once('error', reject);
     child.once('exit', (code) => {
       if (code !== 0) {

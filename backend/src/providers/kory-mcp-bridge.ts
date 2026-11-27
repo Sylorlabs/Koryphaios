@@ -28,6 +28,7 @@ import {
 } from '../tools/note-relationship-schema';
 import { validatedToolImages, type ToolImage } from '../tools/tool-images';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { laneWrap } from '../runtime/lanes';
 import { roleIncludesTool } from '../tools/tool-roles';
 import { MCP_DISCOVERY_SCHEMA, MCP_INVOCATION_SCHEMA } from '../tools/external-mcp-schemas';
 import { readBridgeGrantScopeFromFile, signedBridgeHeadersFromFile } from './bridge-grant';
@@ -1716,9 +1717,10 @@ export function buildServer(
   };
   updateBridgeToolCatalog(server, allowedTools, dispatch);
   if (options.loadCatalog) {
-    const timer = setInterval(() => {
-      void refresh();
-    }, options.refreshIntervalMs ?? 2_000);
+    const timer = setInterval(
+      laneWrap('mcp-bridge.catalog-refresh', () => refresh()),
+      options.refreshIntervalMs ?? 2_000,
+    );
     timer.unref?.();
     const previousClose = server.server.onclose;
     server.server.onclose = () => {

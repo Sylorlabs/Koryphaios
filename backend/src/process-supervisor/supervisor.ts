@@ -6,6 +6,7 @@ import { nanoid } from 'nanoid';
 import { readFileSync, readlinkSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { serverLog } from '../logger';
+import { laneWrap } from '../runtime/lanes';
 import { requireBash } from '../runtime/shell';
 import { isLinux, isWindows } from '../runtime/platform';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
@@ -370,7 +371,9 @@ export class ProcessSupervisor {
     await cleanupOldProcesses(this.config.logRetentionDays);
     if (this.config.orphanCheckOnStartup) await this.cleanupOrphans();
     this.cleanupTimer = setInterval(
-      () => cleanupOldProcesses(this.config.logRetentionDays),
+      laneWrap('process-supervisor.log-cleanup', () =>
+        cleanupOldProcesses(this.config.logRetentionDays),
+      ),
       3600000,
     );
     this.isRunning = true;
@@ -1595,7 +1598,7 @@ export class ProcessSupervisor {
     const proc = this.processes.get(id);
     if (!proc || proc.healthCheckTimer) return;
     proc.healthCheckTimer = setInterval(
-      () => this.checkHealth(id),
+      laneWrap('process-supervisor.health-check', () => this.checkHealth(id)),
       this.config.healthCheckIntervalMs,
     );
   }

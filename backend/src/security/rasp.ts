@@ -2,6 +2,7 @@
 // Detects and prevents attacks in real-time through behavioral analysis
 
 import { serverLog } from '../logger';
+import { laneInterval, type LaneTimer } from '../runtime/lanes';
 import EventEmitter from 'events';
 
 export interface SecurityEvent {
@@ -214,7 +215,7 @@ export class RASPEngine extends EventEmitter {
   private eventHistory: SecurityEvent[] = [];
   private blockedSessions = new Set<string>();
   private lockdownMode = false;
-  private checkInterval?: NodeJS.Timeout;
+  private checkInterval?: LaneTimer;
 
   constructor(config: Partial<RASPConfig> = {}) {
     super();
@@ -232,9 +233,9 @@ export class RASPEngine extends EventEmitter {
    * Start periodic monitoring
    */
   private startMonitoring(): void {
-    this.checkInterval = setInterval(() => {
-      this.runChecks();
-    }, 5000); // Check every 5 seconds
+    // Check every 5 seconds. runChecks → emitEvent → emit() can throw via a
+    // listener, so the tick must run inside a lane rather than a raw interval.
+    this.checkInterval = laneInterval('security.rasp-checks', 5000, () => this.runChecks());
   }
 
   /**
@@ -485,7 +486,8 @@ export class RASPEngine extends EventEmitter {
    */
   stop(): void {
     if (this.checkInterval) {
-      clearInterval(this.checkInterval);
+      this.checkInterval.stop();
+      this.checkInterval = undefined;
     }
   }
 }

@@ -32,6 +32,7 @@ import {
 } from './freebuff-bundled-catalog';
 import { freebuffSlotPidAlive, readFreebuffSlotInfo } from './freebuff-session-slots';
 import { discoverFreebuffAccounts, freebuffConfigDir } from './auth-utils';
+import { terminateChildProcess } from './terminate-child';
 import {
   FREEBUFF_MIN_RUNTIME_VERSION,
   KNOWN_FREEBUFF_ARCHIVE_SHA256,
@@ -242,7 +243,9 @@ async function command(
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    child.kill('SIGKILL');
+    // SIGTERM → grace → SIGKILL: a control-plane child that ignores SIGTERM
+    // must not linger as an unreaped process.
+    void terminateChildProcess(child, { label: 'freebuff' });
   }, timeout);
   const read = async (stream: ReadableStream<Uint8Array>): Promise<string> => {
     const reader = stream.getReader();
@@ -254,7 +257,7 @@ async function command(
         if (done) break;
         size += value.byteLength;
         if (size > 2 * 1024 * 1024) {
-          child.kill('SIGKILL');
+          void terminateChildProcess(child, { label: 'freebuff' });
           throw new Error('Freebuff runtime output exceeded its transport limit');
         }
         chunks.push(value);
@@ -326,7 +329,10 @@ async function buildFreebuffRuntimeImage(
     ],
     { env, stdin: new Blob([dockerfile]), stdout: 'ignore', stderr: 'ignore' },
   );
-  const timer = setTimeout(() => child.kill(), 10 * 60_000);
+  const timer = setTimeout(
+    () => void terminateChildProcess(child, { label: 'freebuff' }),
+    10 * 60_000,
+  );
   try {
     if ((await child.exited) !== 0)
       throw new Error('Freebuff runtime installation failed. Reconnect to retry.');

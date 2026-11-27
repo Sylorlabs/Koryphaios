@@ -23,6 +23,7 @@ import {
   mkdtempSync,
   rmSync,
 } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { whichBinary } from './cli-detection';
@@ -67,6 +68,8 @@ import {
 } from './managed-cli-storage';
 import { appendBoundedProviderFrames } from './bounded-provider-stream';
 import { buildProviderCliEnv } from './cli-environment';
+import { terminateChildProcess } from './terminate-child';
+import { isUnix } from '../runtime/platform';
 
 const CLAUDE_STREAM_TIMEOUT_MS = 300_000;
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
@@ -103,6 +106,7 @@ function detectEffortLevels(spawnChild: typeof spawn = spawn): Promise<string[] 
       const claudeConfigDir = getKoryphaiosClaudeConfigDir();
       const child = spawnChild('claude', ['--help'], {
         stdio: ['ignore', 'pipe', 'ignore'],
+        detached: isUnix(),
         env: buildProviderCliEnv('claude', {
           CLAUDE_CONFIG_DIR: claudeConfigDir,
           HOME: claudeConfigDir,
@@ -130,19 +134,16 @@ function detectEffortLevels(spawnChild: typeof spawn = spawn): Promise<string[] 
         resolve(cachedEffortLevels);
       };
       child.stdout.on('data', (chunk: Buffer) => {
-        out += chunk.toString();
+        // Cap the retained buffer — a flooding CLI must not grow it for the
+        // whole probe window. Help text is a few KB.
+        if (out.length < 64 * 1024) out += chunk.toString();
       });
       child.once('exit', finish);
       child.once('error', finish);
       setTimeout(() => {
-        try {
-          child.kill('SIGTERM');
-        } catch (err: unknown) {
-          providerLog.debug(
-            { err: err instanceof Error ? err.message : String(err) },
-            'claude-code: effort probe child already gone on timeout kill',
-          );
-        }
+        // Escalating termination: a probe child that ignores SIGTERM must not
+        // linger as an unreaped process.
+        void terminateChildProcess(child, { label: 'claude' });
         finish();
       }, 10_000);
     });
@@ -271,15 +272,17 @@ function parseCatalogFromBuffer(buf: Buffer): Map<string, CliCatalogEntry> {
 }
 
 /** Parse the model catalog out of the installed CLI binary. Cached per
- *  binary path+mtime so a CLI update transparently re-extracts. */
-function getCliModelCatalog(): Map<string, CliCatalogEntry> | null {
+ *  binary path+mtime so a CLI update transparently re-extracts. The binary is
+ *  multi-megabyte, so the read is async — a synchronous readFileSync of the
+ *  whole binary on the catalog-refresh chain blocked the event loop. */
+async function getCliModelCatalog(): Promise<Map<string, CliCatalogEntry> | null> {
   for (const path of findClaudeBinaries()) {
     try {
       const stat = statSync(path);
       if (stat.size < 1_000_000) continue; // shims/wrappers can't hold the catalog
       const key = `${path}:${stat.mtimeMs}:${stat.size}`;
       if (cachedCatalog && cachedCatalogKey === key) return cachedCatalog;
-      const catalog = parseCatalogFromBuffer(readFileSync(path));
+      const catalog = parseCatalogFromBuffer(await readFile(path));
       if (catalog.size > 0) {
         cachedCatalog = catalog;
         cachedCatalogKey = key;
@@ -359,6 +362,9 @@ async function probeAlias(alias: string): Promise<string | null> {
       ['-p', '.', '--output-format', 'stream-json', '--verbose', '--model', alias],
       {
         stdio: ['ignore', 'pipe', 'ignore'],
+        // This probe is a real (if trivial) inference run — it can spawn
+        // grandchildren, so give it a POSIX process group for tree kill.
+        detached: isUnix(),
         env: buildProviderCliEnv('claude', {
           CLAUDE_CONFIG_DIR: getKoryphaiosClaudeConfigDir(),
           HOME: getKoryphaiosClaudeConfigDir(),
@@ -373,22 +379,25 @@ async function probeAlias(alias: string): Promise<string | null> {
     const done = (id: string | null) => {
       if (settled) return;
       settled = true;
-      try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'claude-code: model probe child already gone on done',
-        );
-      }
+      // SIGTERM → grace → SIGKILL; fire-and-forget so resolution never waits
+      // on a probe child that resists termination.
+      void terminateChildProcess(child, { label: 'claude' });
       resolve(id);
     };
 
     child.stdout.on('data', (chunk: Buffer) => {
-      buf += chunk.toString();
-      const lines = buf.split('\n');
-      buf = lines.pop() ?? '';
-      for (const line of lines) {
+      let bounded: { frames: string[]; remainder: string };
+      try {
+        bounded = appendBoundedProviderFrames(buf, chunk.toString());
+      } catch {
+        // A newline-free flood or a single oversized line must not grow the
+        // retained buffer for the whole probe window — give up on the probe;
+        // the model stays unprobed rather than holding unbounded memory.
+        done(null);
+        return;
+      }
+      buf = bounded.remainder;
+      for (const line of bounded.frames) {
         try {
           const d = JSON.parse(line.trim()) as Record<string, unknown>;
           if (d.type === 'system' && d.subtype === 'init' && typeof d.model === 'string') {
@@ -499,7 +508,7 @@ function refreshModelsInBackground(spawnChild: typeof spawn = spawn): Promise<vo
   refreshInProgress = true;
 
   refreshPromise = Promise.all([detectEffortLevels(spawnChild)])
-    .then(([effortLevels]) => {
+    .then(async ([effortLevels]) => {
       const base = readCliExtraModels();
       // Server-driven extras from the CLI's own cache (skip any that duplicate a
       // model an alias already resolved to).
@@ -510,7 +519,7 @@ function refreshModelsInBackground(spawnChild: typeof spawn = spawn): Promise<vo
       // the CLI silently ACCEPTS --effort for models that don't support it
       // (e.g. Haiku 4.5), so the catalog's capability flags are the only
       // accurate source. [] = the picker shows no effort control.
-      const catalog = getCliModelCatalog();
+      const catalog = await getCliModelCatalog();
       const models: ModelDef[] = [...base, ...extras].map((m) => {
         const entry = catalogEntryFor(m.realModelId ?? m.apiModelId, catalog);
         if (entry) {
@@ -1082,21 +1091,40 @@ export class ClaudeCodeProvider implements Provider {
           cwd,
           stdio: ['pipe', 'pipe', 'pipe'],
           env,
+          // POSIX process-group leader so terminateChildProcess's
+          // negative-pid signal reaches CLI grandchildren (tool subprocesses)
+          // too. No detached mode on Windows.
+          detached: isUnix(),
         }),
       [systemPromptArtifact, ...attachmentScope.artifacts],
       () => bridgeGrantLease?.cleanup(),
     );
     bridgeGrantLease?.bindToChild(child);
 
+    // A SIGTERM-resistant child must not hold the turn open. Abort/timeout
+    // sets the flag, ends the stdout for-await below by destroying the pipe,
+    // and runs the SIGTERM → grace → SIGKILL escalation in parallel — the
+    // generator finishes even if the child never exits.
+    let terminationRequested = false;
+    let resolveTerminated!: () => void;
+    const terminated = new Promise<void>((resolve) => {
+      resolveTerminated = resolve;
+    });
     const onAbort = () => {
+      if (terminationRequested) return;
+      terminationRequested = true;
+      resolveTerminated();
       try {
-        child.kill('SIGTERM');
-      } catch (err: unknown) {
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'claude-code: harness child already gone on abort',
-        );
+        child.stdout?.destroy();
+      } catch {
+        /* already closed */
       }
+      try {
+        child.stderr?.destroy();
+      } catch {
+        /* already closed */
+      }
+      void terminateChildProcess(child, { label: 'claude' });
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -1182,10 +1210,15 @@ export class ClaudeCodeProvider implements Provider {
       return;
     }
 
-    const exitCode: number = await new Promise((resolve) => {
-      if (child.exitCode !== null) return resolve(child.exitCode);
-      child.once('exit', (code) => resolve(code ?? 0));
-    });
+    // Exit-code wait is raced against termination: after abort/timeout the
+    // exit event may never arrive, and this await must not re-park the turn.
+    const exitCode: number = await Promise.race([
+      new Promise<number>((resolve) => {
+        if (child.exitCode !== null) return resolve(child.exitCode);
+        child.once('exit', (code) => resolve(code ?? 0));
+      }),
+      terminated.then(() => -1),
+    ]);
 
     clearTimeout(timeout);
     request.signal?.removeEventListener('abort', onAbort);

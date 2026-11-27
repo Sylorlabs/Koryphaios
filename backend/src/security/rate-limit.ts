@@ -5,6 +5,7 @@
 import { getRedisClient, type InMemoryRedis } from '../redis';
 import { randomBytes } from 'node:crypto';
 import { serverLog } from '../logger';
+import { laneWrap } from '../runtime/lanes';
 
 // ============================================================================
 // RATE LIMITING STRATEGIES
@@ -70,13 +71,19 @@ export class RateLimiter {
     private maxRequests: number = 60,
     private windowMs: number = 60_000,
   ) {
-    // Auto-prune stale entries every 5 minutes to prevent unbounded memory growth
-    this.pruneTimer = setInterval(() => {
-      const now = Date.now();
-      for (const [key, entry] of this.hits) {
-        if (now >= entry.resetAt) this.hits.delete(key);
-      }
-    }, 5 * 60_000);
+    // Auto-prune stale entries every 5 minutes to prevent unbounded memory growth.
+    // laneWrap rather than laneInterval: each RateLimiter owns a timer under the
+    // same static lane name, and LaneTimer.stop() would mark the shared record
+    // stopped for every other limiter after one destroy().
+    this.pruneTimer = setInterval(
+      laneWrap('rate-limit.prune', () => {
+        const now = Date.now();
+        for (const [key, entry] of this.hits) {
+          if (now >= entry.resetAt) this.hits.delete(key);
+        }
+      }),
+      5 * 60_000,
+    );
 
     // Don't keep the process alive just for pruning
     if (this.pruneTimer.unref) this.pruneTimer.unref();
