@@ -16,6 +16,11 @@ const DIRECT_SESSION_TABLES = [
   'session_run_events',
   'session_run_continuations',
   'session_run_handoffs',
+  // Durable resumption rows re-arm an interrupted run after restart; left
+  // behind they would resurrect an erased session, so erasure must drop them.
+  'session_run_resumes',
+  // At most one pending usage-limit resume per session, keyed by session_id.
+  'session_pending_resumes',
   'session_runs',
   'session_event_causes',
   'session_event_cursors',
