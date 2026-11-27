@@ -22,6 +22,7 @@
 import type { ProviderName } from '@koryphaios/shared';
 import { basename, dirname, join } from 'node:path';
 import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { existsSync, symlinkSync, rmSync, lstatSync, statSync } from 'node:fs';
 import { serverLog } from '../logger';
 import {
@@ -265,7 +266,58 @@ function antigravityRealHome(): string {
  *  real user home because that is the home `antigravityProbeEnv` hands agy.
  */
 export function hasAntigravityPortableLogin(home: string = antigravityRealHome()): boolean {
-  return ANTIGRAVITY_CREDENTIAL_FILES.some((file) => existsSync(join(home, '.gemini', file)));
+  if (ANTIGRAVITY_CREDENTIAL_FILES.some((file) => existsSync(join(home, '.gemini', file)))) {
+    return true;
+  }
+  // Modern agy stores the OAuth credential ONLY in the OS credential store —
+  // the on-disk token files above are legacy markers it never writes. On macOS
+  // the login keychain item (service "gemini", account "antigravity") is the
+  // credential, so a keychain-only login must count as login material or the
+  // catalog probe is skipped forever despite a healthy `agy models` in the
+  // user's terminal. The keychain is user-scoped, not home-scoped, so it is
+  // only consulted for the real user home — a staged or test home must keep
+  // relying on its own copied marker files.
+  if (home === antigravityRealHome() && hasAntigravityKeychainLogin()) {
+    return true;
+  }
+  return false;
+}
+
+/** Passive macOS keychain probe for the antigravity OAuth item.
+ *
+ *  `security find-generic-password` without `-w`/`-g` reads item metadata only
+ *  — it never decrypts the secret and never pops an unlock prompt (a locked
+ *  keychain simply errors, which maps to the safe no-login direction). The
+ *  result is cached briefly: this gate is evaluated on catalog ticks and
+ *  status renders, and spawning `security` is cheap but not free. */
+let keychainLoginCache: { at: number; present: boolean } | null = null;
+const KEYCHAIN_LOGIN_CACHE_TTL_MS = 60_000;
+
+function hasAntigravityKeychainLogin(): boolean {
+  if (!isMac()) return false;
+  const now = Date.now();
+  if (keychainLoginCache && now - keychainLoginCache.at < KEYCHAIN_LOGIN_CACHE_TTL_MS) {
+    return keychainLoginCache.present;
+  }
+  let present = false;
+  try {
+    const result = spawnSync(
+      'security',
+      ['find-generic-password', '-s', 'gemini', '-a', 'antigravity'],
+      { timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    present = result.status === 0 && !result.error;
+  } catch {
+    present = false;
+  }
+  keychainLoginCache = { at: now, present };
+  return present;
+}
+
+/** Test seam: a fresh login or logout must be visible without waiting out the
+ *  cache TTL. */
+export function resetAntigravityKeychainLoginCacheForTesting(): void {
+  keychainLoginCache = null;
 }
 
 /** Environment for a passive agy probe.

@@ -466,9 +466,18 @@ function withUpstreamDetail(message: string, diagnostic: SafeProviderDiagnostic)
 export function safeProviderFailureMessage(
   provider: string,
   diagnostic: SafeProviderDiagnostic,
-  options: { authenticationAction?: string } = {},
+  options: { authenticationAction?: string; upstreamName?: string } = {},
 ): string {
-  const label = providerLabel(provider);
+  // CLI-gateway providers (opencode, etc.) route to an upstream named inside
+  // the model id (`openrouter/...`). When the caller passes that upstream,
+  // the user-facing label names the party that is actually failing — the
+  // gateway is only the carrier, and "reconnect OpenCode" is the wrong action
+  // when the dead credential belongs to the upstream account.
+  const baseLabel = providerLabel(provider);
+  const upstreamLabel = options.upstreamName
+    ? options.upstreamName.charAt(0).toUpperCase() + options.upstreamName.slice(1)
+    : undefined;
+  const label = upstreamLabel ? `${upstreamLabel} (via ${baseLabel})` : baseLabel;
   switch (diagnostic.category) {
     case 'context_limit':
       return `${label} reported the request exceeds its context limit. Koryphaios shrinks skills, memory, tools, and history automatically and retries; if this persists, choose a larger-context model or shorten the latest input.`;

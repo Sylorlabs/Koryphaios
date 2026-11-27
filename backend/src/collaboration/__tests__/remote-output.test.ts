@@ -71,6 +71,24 @@ describe('remote inference credential boundary', () => {
     expect(encoded).toContain('host can check');
   });
 
+  test('retains retry progress while withholding host-side failure detail', async () => {
+    const result = await collect(
+      [
+        {
+          type: 'retry_scheduled',
+          retryAttempt: 1,
+          retryMax: 2,
+          retryDelayMs: 750,
+          retryReason: 'provider host detail',
+        },
+      ],
+      [],
+    );
+    expect(result).toEqual([
+      { type: 'retry_scheduled', retryAttempt: 1, retryMax: 2, retryDelayMs: 750 },
+    ]);
+  });
+
   test('does not leak recognized login tokens when streamed in small pieces', async () => {
     const text = 'Bearer abcdef1234567890-private-login-token';
     const events: ProviderEvent[] = [...text].map((content) => ({

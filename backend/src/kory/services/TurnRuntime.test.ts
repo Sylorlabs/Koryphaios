@@ -96,6 +96,26 @@ describe('TurnRuntime provider stream', () => {
     });
   });
 
+  test('announces a scheduled provider retry without changing the lifecycle phase', async () => {
+    const f = await fixture([
+      {
+        type: 'retry_scheduled',
+        retryAttempt: 1,
+        retryMax: 2,
+        retryDelayMs: 750,
+        retryReason: 'gateway dropped the stream',
+      },
+      { type: 'content_delta', content: 'Recovered.' },
+    ]);
+    const result = await f.runtime.stream(f.input);
+    expect(result.content).toBe('Recovered.');
+    expect(f.input.effects.emit).toHaveBeenCalledWith('system.info', {
+      message:
+        'Request failed — retrying in 750ms (attempt 2/3). Reason: gateway dropped the stream',
+    });
+    expect(f.phase.mock.calls.every(([, phase]) => phase === 'streaming')).toBe(true);
+  });
+
   test('retains verbatim reasoning on a tool-only turn and resets it for the next stream', async () => {
     const events: ProviderEvent[] = [
       { type: 'thinking_delta', thinking: '  Inspect\n' },
