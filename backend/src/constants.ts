@@ -153,8 +153,12 @@ export const AGENT = {
     'o4-mini': ['gpt-5-mini', 'gemini-3-flash'],
   } as Record<string, string[]>,
 
-  /** Max time a single LLM stream can run before being aborted (prevents stuck requests) */
-  LLM_STREAM_TIMEOUT_MS: 600_000, // 10 minutes
+  /** Max time a single LLM stream can run before being aborted (prevents stuck requests).
+   *  30 min: skill-guided full-task runs compose large final deliverables in one stream;
+   *  at 10 min the stream was aborted mid-write, ending the turn terminal with no final
+   *  message — the signature of every long-turn campaign failure on slow providers.
+   *  PROCESS_TASK_TIMEOUT_MS still bounds the whole turn. */
+  LLM_STREAM_TIMEOUT_MS: 1_800_000, // 30 minutes
 
   /** Max total wall-clock time for processTask before hard abort (prevents indefinite hangs).
    *  45 min: skill-guided full-task runs legitimately need more than 30 min; at 30 min the
