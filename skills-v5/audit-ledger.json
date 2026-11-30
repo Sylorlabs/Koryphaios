@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "librarySize": 184,
-  "generatedAt": "2026-11-29T12:56:57.174Z",
+  "generatedAt": "2026-11-30T04:14:16.180Z",
   "records": [
     {
       "skill": "computer-use",
@@ -288,7 +288,7 @@
     {
       "skill": "repository-environment-discovery",
       "cohort": "base",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — repository-environment-discovery",
       "adjacentSkills": ["repository-research"],
       "sources": [
@@ -342,11 +342,11 @@
         "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.0.1",
       "packageFingerprint": "df41194ad22b2266e722851a7f9918442e23edcd134c20d3bea67efc1cf82e2f",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-11-30T02:47:44.623Z"
     },
     {
       "skill": "research",
@@ -439,20 +439,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9012345679012346,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.845679012345679,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
       "packageFingerprint": "d6dd6df5f85c2146887f641574eb719c4e74410b9ba3b90f12189b3dc76fa6a9",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-29T04:37:47.377Z"
+      "updatedAt": "2026-11-30T02:47:44.623Z"
     },
     {
       "skill": "planning",
       "cohort": "base",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — planning",
       "adjacentSkills": [
         "architecture-planning",
@@ -504,14 +504,14 @@
       "openRegressions": 0,
       "uplift": {
         "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9166666666666666,
+        "qualityDelta": 0.9305555555555556,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "c1dd4aa918f21ce9b22d068077a8403dfdc8be566118c2de8d96e8a036472adf",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-25T20:23:32.381Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-29T23:18:12.223Z"
     },
     {
       "skill": "plan-mode",
@@ -1664,7 +1664,7 @@
     {
       "skill": "in-process-backend",
       "cohort": "base",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — in-process-backend",
       "adjacentSkills": [
         "backend-engineering",
@@ -1728,15 +1728,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.4527777777777778,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5555555555555556,
+        "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
       "packageFingerprint": "0c9ae1f8c102fa51eb4859e8934d86a25ebe34d258367f5694e3b711d711fd51",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T03:31:09.036Z"
     },
     {
       "skill": "local-service-backend",
@@ -2859,7 +2859,7 @@
     {
       "skill": "skill-authoring-evaluation",
       "cohort": "base",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — skill-authoring-evaluation",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -2968,11 +2968,11 @@
         "qualityDelta": 0.5555555555555556,
         "verificationDelta": 0.1111111111111111
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.2.6",
       "packageFingerprint": "1979037c144108a2e5d7be1b0273f54d8ee93f4d06f2c9a9808d2abe611d4969",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-11-30T02:47:44.623Z"
     },
     {
       "skill": "human-experience",
@@ -3148,7 +3148,7 @@
     {
       "skill": "interaction-design",
       "cohort": "professional",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — interaction-design",
       "adjacentSkills": [
         "accessibility-practice",
@@ -3210,14 +3210,14 @@
       "openRegressions": 0,
       "uplift": {
         "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9166666666666666,
-        "verificationDelta": 0
+        "qualityDelta": 0.9444444444444444,
+        "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "bbb373b7cf6c73d2f231461925765cc5dfac1a16f3eb6f44b8d7576c2afd4ad2",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-26T07:02:12.568Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T02:47:44.623Z"
     },
     {
       "skill": "information-architecture",
@@ -3746,7 +3746,7 @@
     {
       "skill": "architecture-planning",
       "cohort": "professional",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — architecture-planning",
       "adjacentSkills": [
         "aws-cloud",
@@ -3803,14 +3803,14 @@
       "openRegressions": 0,
       "uplift": {
         "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9027777777777778,
-        "verificationDelta": 0
+        "qualityDelta": 0.9444444444444444,
+        "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "e811cafe8dda7c11cdfbc8d97f8d7f8729ceabe819a6e210dce984fb3c2aaa36",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-26T08:44:06.392Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T02:47:44.623Z"
     },
     {
       "skill": "migration-planning",
@@ -9424,7 +9424,7 @@
     {
       "skill": "stream-processing",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — stream-processing",
       "adjacentSkills": [
         "distributed-backend",
@@ -9462,8 +9462,8 @@
       "freshness": "fresh",
       "packageVersion": "5.2.1",
       "packageFingerprint": "94afc86ff1875cea46a20795d0617aa1b3963d3ca36d704e78e4b30177b0a394",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-29T23:18:12.223Z"
     },
     {
       "skill": "analytics-engineering",
@@ -9994,7 +9994,7 @@
     {
       "skill": "kubernetes-operations",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — kubernetes-operations",
       "adjacentSkills": [
         "architecture-planning",
@@ -10061,8 +10061,8 @@
       "freshness": "fresh",
       "packageVersion": "5.1.3",
       "packageFingerprint": "60852880500d5d8f159d80a375289c1267b977c45a82277041084533add8d823",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-25T15:20:15.682Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T04:14:16.180Z"
     },
     {
       "skill": "container-engineering",
@@ -10989,18 +10989,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 1,
-      "openRegressions": 2,
+      "fullTaskEvals": 2,
+      "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.4117647058823529,
-        "qualityDelta": 0.4117647058823529,
-        "verificationDelta": -0.058823529411764705
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.42592592592592593,
+        "verificationDelta": 0
       },
       "freshness": "stale",
       "packageVersion": "5.1.3",
       "packageFingerprint": "417a92c52d0972672973bc76492db1e10a914a8f0ba649c1961c145f2d1ad9a6",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-29T12:56:57.174Z"
+      "updatedAt": "2026-11-29T23:18:12.223Z"
     },
     {
       "skill": "prompt-context-engineering",
@@ -11174,7 +11174,7 @@
     {
       "skill": "llm-evaluation",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — llm-evaluation",
       "adjacentSkills": [
         "agentic-systems",
@@ -11206,7 +11206,7 @@
           "url": "https://developers.openai.com/api/docs/guides/evaluation-best-practices",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI evaluation best-practices documentation inspected 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 14,
           "notes": "Task-specific eval design, representative datasets, automation, human calibration, continuous evaluation and model-judge practices; not a platform-retirement authority."
         },
@@ -11214,7 +11214,7 @@
           "url": "https://developers.openai.com/api/docs/guides/graders",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI grader documentation as available 2026-11-07; legacy Evals lifecycle is tracked separately",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 14,
           "notes": "Current deterministic/text/model grader types, grader-prompt iteration, calibration examples and reward/grader-hacking cautions."
         },
@@ -11222,7 +11222,7 @@
           "url": "https://developers.openai.com/api/docs/guides/agent-evals",
           "sourceType": "official-docs",
           "versionScope": "Rolling OpenAI agent-evaluation documentation as available 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 14,
           "notes": "Trace grading, workflow-level evidence, datasets and repeatable eval runs for agent systems."
         },
@@ -11230,7 +11230,7 @@
           "url": "https://developers.openai.com/api/docs/deprecations",
           "sourceType": "official-docs",
           "versionScope": "OpenAI official platform deprecations inspected 2026-11-07",
-          "verifiedAt": "2026-11-07",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 14,
           "notes": "OpenAI legacy Evals platform announced deprecated June 3, 2026; read-only from October 31, 2026; dashboard/API scheduled to shut down November 30, 2026. Distinguishes legacy Evals APIs from current Datasets and trace workflows."
         },
@@ -11238,7 +11238,7 @@
           "url": "https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo",
           "sourceType": "official-docs",
           "versionScope": "OpenAI migration cookbook published 2026-06-03 and inspected 2026-10-10",
-          "verifiedAt": "2026-10-10",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 90,
           "notes": "Manual translation of OpenAI Evals tasks, prompts, providers and graders into portable Promptfoo configurations; independently validate migrated grader behavior and scores."
         },
@@ -11246,7 +11246,7 @@
           "url": "https://developers.openai.com/cookbook/examples/partners/harness_aware_plugin_evals/harness_aware_plugin_evals",
           "sourceType": "official-docs",
           "versionScope": "OpenAI/deepsense.ai harness-aware plugin evaluation cookbook published 2026-09-23 and inspected 2026-10-10",
-          "verifiedAt": "2026-10-10",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 90,
           "notes": "Same-case comparison across standalone and product-harness levels, tool bridge traces, preserved failures, and distinguishing harness effects from model behavior."
         },
@@ -11254,7 +11254,7 @@
           "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests",
           "sourceType": "official-docs",
           "versionScope": "Rolling Claude Platform evaluation guidance as available 2026-10-04",
-          "verifiedAt": "2026-11-03",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 30,
           "notes": "Task-distribution fidelity, edge cases and automation across exact, code, semantic and LLM-based grading approaches."
         },
@@ -11262,7 +11262,7 @@
           "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
           "sourceType": "official-docs",
           "versionScope": "Anthropic engineering guidance published 2026-01-09",
-          "verifiedAt": "2026-09-06",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 90,
           "notes": "Task, agent harness, evaluation harness, outcome and infrastructure separation; adapted to distinguish invalid measurements from in-scope product reliability failures."
         },
@@ -11270,7 +11270,7 @@
           "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
           "sourceType": "official-docs",
           "versionScope": "NIST AI 600-1 Generative AI Profile, July 2024",
-          "verifiedAt": "2026-09-05",
+          "verifiedAt": "2026-11-30",
           "staleAfterDays": 180,
           "notes": "Lifecycle measurement, internal/external evaluation, assurance thresholds and continual improvement for generative-AI risks."
         }
@@ -11292,11 +11292,11 @@
         "qualityDelta": 0.9444444444444444,
         "verificationDelta": 0.05555555555555555
       },
-      "freshness": "stale",
+      "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "89ee66ac4a64d0348ab05e3c7604bb4d7baff061126513eb66ffba386099bc7d",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "packageFingerprint": "f5eb687e8d411d3111f3a4c73a1ed28b667c522e44895332101e6f1543aa31ce",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T03:07:19.647Z"
     },
     {
       "skill": "fine-tuning-training",
@@ -13481,7 +13481,7 @@
     {
       "skill": "market-strategy",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — market-strategy",
       "adjacentSkills": [
         "market-competitive-research",
@@ -13521,19 +13521,19 @@
       "openRegressions": 0,
       "uplift": {
         "passRateDelta": 0.5555555555555556,
-        "qualityDelta": 0.49444444444444446,
+        "qualityDelta": 0.5333333333333334,
         "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "edca35233c59db77481f051201dffe957eb8e2610684ea913a86bf61f6acaf47",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T04:14:16.180Z"
     },
     {
       "skill": "pricing-monetization",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — pricing-monetization",
       "adjacentSkills": [
         "market-competitive-research",
@@ -13580,15 +13580,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.44999999999999996,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.48888888888888893,
+        "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "b07a128c83f661e4e5ed5056407f39684f26f35abfaa9ce612bdeb6778c066e9",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T03:42:24.217Z"
     },
     {
       "skill": "startup-operations",
@@ -13954,7 +13954,7 @@
     {
       "skill": "video-production",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — video-production",
       "adjacentSkills": [
         "accessibility-practice",
@@ -13998,18 +13998,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 0,
-      "openRegressions": 3,
+      "fullTaskEvals": 2,
+      "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.5,
-        "verificationDelta": 0
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4684343434343434,
+        "verificationDelta": 0.023989898989898988
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
       "packageFingerprint": "d4d2e2db076d26b9ade00038786ebdc680f4fdf7e38566221a0560580e5119fc",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-11-25T03:03:34.044Z"
+      "updatedAt": "2026-11-30T02:47:44.623Z"
     },
     {
       "skill": "audio-production",
@@ -14693,7 +14693,7 @@
     {
       "skill": "marketing-strategy",
       "cohort": "specialist-v4",
-      "v5Status": "blocked",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — marketing-strategy",
       "adjacentSkills": [
         "market-competitive-research",
@@ -14741,14 +14741,14 @@
       "openRegressions": 0,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.44999999999999996,
+        "qualityDelta": 0.4833333333333333,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "0fd11f8ee8dd880cbbda72e6b27d3337bc5d05a10b1b8db0366e4b1619f81c5e",
-      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-11-26T00:50:47.315Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-11-30T02:47:44.623Z"
     },
     {
       "skill": "procurement-vendor-evaluation",
