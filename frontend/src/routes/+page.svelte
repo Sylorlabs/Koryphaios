@@ -17,14 +17,18 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import { apiFetch } from '$lib/api.svelte';
   import { apiUrl } from '$lib/utils/api-url';
-  import type { ImageInputMode } from '$lib/utils/image-input-fallback';
   import ManagerFeed from '$lib/components/ManagerFeed.svelte';
   import ChatHeader from '$lib/components/ChatHeader.svelte';
   import AgentThreadFeed from '$lib/components/AgentThreadFeed.svelte';
   import CommandInput from '$lib/components/CommandInput.svelte';
+  import ContextCacheBar from '$lib/components/ContextCacheBar.svelte';
+  import { createComposerWiring } from '$lib/page/composer-wiring.svelte';
+  import { createProjectActions } from '$lib/page/project-actions.svelte';
+  import { createMenuActions } from '$lib/page/menu-actions.svelte';
+  import { createSendOrchestrator } from '$lib/page/send-orchestrator.svelte';
   import NextStepCard from '$lib/components/NextStepCard.svelte';
   import DiffEditor from '$lib/components/DiffEditor.svelte';
-  import type { FusionSelection, ChatFindingInput } from '@koryphaios/shared';
+  import type { ChatFindingInput } from '@koryphaios/shared';
   import PermissionDialog from '$lib/components/PermissionDialog.svelte';
   import QuestionDialog from '$lib/components/QuestionDialog.svelte';
   import RewindDialog from '$lib/components/RewindDialog.svelte';
@@ -38,7 +42,6 @@
   import ToastContainer from '$lib/components/ToastContainer.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
   import WorkflowPanel from '$lib/components/WorkflowPanel.svelte';
-  import { parseGoalSlashCommand, type GoalActionRequest } from '$lib/utils/goal-actions';
   import MenuBar from '$lib/components/MenuBar.svelte';
   import ThemePickerModal from '$lib/components/ThemePickerModal.svelte';
   import BackgroundShells from '$lib/components/BackgroundShells.svelte';
@@ -64,53 +67,19 @@
   import DeviceNewChat from '$lib/components/DeviceNewChat.svelte';
   import Monitor from 'lucide-svelte/icons/monitor';
   import { deviceStore } from '$lib/stores/devices.svelte';
-  import { invoke } from '@tauri-apps/api/core';
   import {
-    type RecentProject,
     parseRecentProjects,
     pruneRecentProjects,
-    pathExists,
-    addRecentProject,
-    removeRecentProject,
-    buildNewProjectTemplate,
-    createProjectSession,
-    readProjectFile,
-    readProjectFolder,
     insertPromptTemplate,
   } from '$lib/utils/projectManager';
-  import {
-    getModelConfigurationWarning,
-    parseProviderModelSelection,
-  } from '$lib/utils/model-config';
   import { loadLastSessionId } from '$lib/stores/navigation-preferences';
-  import {
-    buildCacheFabricLabel,
-    buildCacheReceiptLabel,
-    buildProviderCacheCards,
-  } from '$lib/utils/cache-metrics';
-  import {
-    buildCacheDiagnosticsNotice,
-    normalizeCacheDiagnostics,
-    type CacheDiagnostics,
-  } from '$lib/utils/cache-diagnostics';
   import { registerEligibleEscape } from '$lib/utils/double-escape';
-  import {
-    buildContextSegments,
-    cappedHarnessHint,
-    contextCacheStatus,
-  } from '$lib/utils/context-segments';
   import {
     implementationPrompt,
     latestPlanText,
     originalPlanRequest,
     validatePlanReadiness,
   } from '$lib/utils/plan-handoff';
-  import {
-    nativeCommandsStore,
-    providerFromModel,
-    NATIVE_CLI_PROVIDERS,
-    type NativeSlashCommand,
-  } from '$lib/stores/native-commands.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
   import { type SettingsTab } from '$lib/utils/settings-catalog';
@@ -193,7 +162,6 @@
   let inputRef = $state<HTMLTextAreaElement>();
   let projectFileInput = $state<HTMLInputElement>();
   let projectFolderInput = $state<HTMLInputElement>();
-  let recentProjects = $state<RecentProject[]>([]);
   let composerDraft = $state('');
   let clearComposerDraftRequest = $state(0);
   let interactionMode = $derived(
@@ -204,79 +172,6 @@
   let planReady = $derived(validatePlanReadiness(currentPlanText).ready);
   let currentProjectContent = $state('');
   let composerProjectFiles = $state<string[]>([]);
-  let contextBarHover = $state(false);
-  let cacheDiagnostics = $state<CacheDiagnostics | null>(null);
-  // Set when the user tries to send without a project open — holds the pending
-  // message so it can be dispatched after they pick a project or opt into home.
-  let noProjectPrompt = $state<{
-    message: string;
-    model?: string;
-    reasoningLevel?: string;
-    attachments?: Array<{ type: string; data: string; name: string }>;
-    speedTier?: string;
-    imageInputMode?: ImageInputMode;
-    modelParameters?: Record<string, number | string>;
-    fusion?: FusionSelection;
-  } | null>(null);
-
-  let contextSegments = $derived(buildContextSegments(wsStore.contextUsage));
-  let contextCache = $derived(contextCacheStatus(wsStore.contextUsage));
-
-  let cacheTurnReceipt = $derived.by(() => {
-    const usage = wsStore.contextUsage;
-    return buildCacheReceiptLabel({
-      readTokens: usage.cachedInputTokens,
-      writeTokens: usage.cacheWriteInputTokens,
-      costUsd: usage.estimatedCostUsd,
-      savingsUsd: usage.cacheSavingsUsd,
-    });
-  });
-
-  let cacheFabricLabel = $derived.by(() => {
-    const diagnostics = cacheDiagnostics;
-    if (!diagnostics) return null;
-    return buildCacheFabricLabel({
-      warmCandidates:
-        diagnostics.prompt.warmCandidates + diagnostics.prompt.workspaceWarmCandidates,
-      dispatches: diagnostics.prompt.dispatches,
-      evidenceHits: diagnostics.evidence.hits,
-      evidenceMisses: diagnostics.evidence.misses,
-      waits: diagnostics.evidence.waits,
-    });
-  });
-
-  let cacheLastBust = $derived.by(() => {
-    const last = cacheDiagnostics?.recent.at(-1);
-    return last?.state === 'cold' && last.reasons.length > 0
-      ? last.reasons.join(', ')
-      : null;
-  });
-
-  let cacheDiagnosticsNotice = $derived.by(() => {
-    const diagnostics = cacheDiagnostics;
-    return diagnostics ? buildCacheDiagnosticsNotice(diagnostics) : '';
-  });
-
-  let cacheProviderScorecard = $derived.by(() =>
-    buildProviderCacheCards(cacheDiagnostics?.durable.byProvider, 4),
-  );
-
-  function formatTokenCount(n: number): string {
-    return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
-  }
-
-  async function refreshCacheDiagnostics() {
-    if (isDemoMode || !authStore.isAuthenticated) return;
-    try {
-      const res = await apiFetch(apiUrl('/api/providers/cache-diagnostics'));
-      if (!res.ok) return;
-      const payload = await res.json();
-      cacheDiagnostics = normalizeCacheDiagnostics(payload?.data);
-    } catch {
-      // Diagnostics are best-effort and must never interrupt the chat surface.
-    }
-  }
-
   const agentRail = useAgentRail();
 
   async function refreshActiveWorkflow() {
@@ -339,145 +234,18 @@
     },
   });
 
-  const composerSlashCommands = [
-    { command: 'new', label: 'New Session', description: 'Create a fresh session.' },
-    {
-      command: 'resume',
-      label: 'Resume Previous Chat',
-      description: 'Resume the most recent earlier chat for this project.',
-    },
-    {
-      command: 'compact',
-      label: 'Compact Session',
-      description: 'Summarize and compact the current session.',
-    },
-    {
-      command: 'rewind',
-      label: 'Time Travel',
-      description: 'Inspect and restore recorded states from this session.',
-    },
-    { command: 'clear', label: 'Clear Feed', description: 'Clear the current visible feed.' },
-    { command: 'settings', label: 'Open Settings', description: 'Open the settings drawer.' },
-    {
-      command: 'computer-use',
-      label: 'Computer Use',
-      description: 'Open computer-use permissions, app grants, and platform status.',
-    },
-    {
-      command: 'computer-use status',
-      label: 'Computer Use Status',
-      description: 'Check native computer-use availability without discovering apps.',
-    },
-    { command: 'theme', label: 'Theme Picker', description: 'Open theme selection.' },
-    { command: 'sidebar', label: 'Toggle Sidebar', description: 'Show or hide the sidebar.' },
-    { command: 'zen', label: 'Toggle Zen', description: 'Enter or exit zen mode.' },
-    { command: 'goal', label: 'Goal Mode', description: 'Open durable goals and their progress.' },
-    {
-      command: 'checklist',
-      label: 'Checklists',
-      description: 'Toggle this chat’s checklist panel; add a title to start a new list.',
-    },
-    {
-      command: 'workflow',
-      label: 'Workflows',
-      description: 'Attach a host-owned workflow to the current task.',
-    },
-    {
-      command: 'activity',
-      label: 'Toggle Activity',
-      description: 'Show or hide recent work above the chat.',
-    },
-    {
-      command: 'goal create',
-      label: 'Create Goal',
-      description: 'Create a durable goal; add the objective after this command.',
-    },
-    {
-      command: 'goal start',
-      label: 'Start Goal',
-      description: 'Start the selected goal and continue autonomously.',
-    },
-    { command: 'goal pause', label: 'Pause Goal', description: 'Pause the selected running goal.' },
-    {
-      command: 'goal resume',
-      label: 'Resume Goal',
-      description: 'Resume a paused or blocked goal.',
-    },
-    {
-      command: 'goal stop',
-      label: 'Stop Goal',
-      description: 'Permanently stop the selected active goal.',
-    },
-  ];
-
   // Active composer model (bound from CommandInput) so we can surface the
   // active CLI provider's own /commands in the slash picker. The model itself
   // is chat-scoped inside CommandInput; worker tabs pin it via forcedModel.
   let activeComposerModel = $state<string>('');
   let activeComposerReasoning = $state<string>('');
-  let nativeCommands = $state<{ label: string; commands: NativeSlashCommand[] } | null>(null);
-
-
-  async function prewarmCacheForTyping(
-    sessionId: string,
-    model: string,
-    reasoningLevel: string,
-    mode: 'act' | 'plan',
-  ) {
-    try {
-      await apiFetch(apiUrl('/api/providers/cache-prewarm'), {
-        method: 'POST',
-        body: JSON.stringify({ sessionId, model, reasoningLevel, interactionMode: mode }),
-      });
-    } catch {
-      // Prewarm is opportunistic. It must never interrupt composing a message.
-    }
-  }
-
-  // Warm the last verified provider prefix after a brief typing pause. The
-  // draft itself is never sent; the backend replays only its stored cache lane.
-  $effect(() => {
-    const sessionId = sessionStore.activeSessionId;
-    const model = activeComposerModel;
-    const reasoningLevel = activeComposerReasoning;
-    const mode = interactionMode;
-    if (!sessionId || !model || !composerDraft.trim() || isDemoMode || !authStore.isAuthenticated) return;
-    const timer = window.setTimeout(
-      () => void prewarmCacheForTyping(sessionId, model, reasoningLevel, mode),
-      350,
-    );
-    return () => window.clearTimeout(timer);
-  });
-
-  // Fetch native commands whenever the active provider is a CLI harness.
-  $effect(() => {
-    const provider = providerFromModel(activeComposerModel);
-    if (!provider || !NATIVE_CLI_PROVIDERS.has(provider)) {
-      nativeCommands = null;
-      return;
-    }
-    let cancelled = false;
-    void nativeCommandsStore.load(provider).then((result) => {
-      if (!cancelled) nativeCommands = result;
-    });
-    return () => {
-      cancelled = true;
-    };
-  });
-
-  // Merge Kory's built-in slash commands with the active CLI provider's native
-  // commands. Native commands are labeled with the provider name so the user
-  // can tell them apart (e.g. "Claude Code · /status").
-  let composerSlashCommandList = $derived.by(() => {
-    const base = composerSlashCommands;
-    if (!nativeCommands || nativeCommands.commands.length === 0) return base;
-    const label = nativeCommands.label;
-    const native = nativeCommands.commands.map((c) => ({
-      command: c.command,
-      label: `${label} · /${c.command}`,
-      description: c.description,
-    }));
-    return [...base, ...native];
+  // Composer-side effects (cache prewarm while typing, native CLI commands,
+  // merged slash list) live in the composer-wiring composable.
+  const composerWiring = createComposerWiring({
+    model: () => activeComposerModel,
+    reasoningLevel: () => activeComposerReasoning,
+    interactionMode: () => interactionMode,
+    composerDraft: () => composerDraft,
   });
 
   const LAYOUT_PREFS_KEY = 'koryphaios-layout-prefs';
@@ -530,14 +298,9 @@
     // Prune recent projects whose folder no longer exists (fire-and-forget;
     // onMount cannot be async because it returns a cleanup function).
     void pruneRecentProjects(parseRecentProjects()).then((pruned) => {
-      recentProjects = pruned;
+      projects.recent = pruned;
     });
     loadLayoutPrefs();
-
-    void refreshCacheDiagnostics();
-    const cacheDiagnosticsTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refreshCacheDiagnostics();
-    }, 10_000);
 
     window.addEventListener('keydown', handleGlobalKeydown);
 
@@ -612,7 +375,7 @@
     };
     window.addEventListener('kory:home-preset', handleHomePreset);
 
-    window.addEventListener('kory:open-project-folder', openProjectFolderPicker);
+    window.addEventListener('kory:open-project-folder', projects.openProjectFolderPicker);
     window.addEventListener('kory:workspace-new-chat', openWorkspaceNewChat);
 
     // Voice conductor: panels it can ask for, and steering that uses the
@@ -641,7 +404,7 @@
       event.preventDefault();
     };
     window.addEventListener(OPEN_PANEL_EVENT, handleOpenPanel);
-    voiceConductor.setHost({ steerManager: conductorSteerManager });
+    voiceConductor.setHost({ steerManager: send.conductorSteerManager });
 
     const handleWorkspaceSnapshot = (event: Event) => {
       const snapshot = (event as CustomEvent).detail as WorkspaceNavigationSnapshot | undefined;
@@ -694,14 +457,13 @@
       window.removeEventListener('open-team-settings', handleOpenTeamSettings);
       window.removeEventListener('kory:focus-input', handleFocusInput);
       window.removeEventListener('kory:home-preset', handleHomePreset);
-      window.removeEventListener('kory:open-project-folder', openProjectFolderPicker);
+      window.removeEventListener('kory:open-project-folder', projects.openProjectFolderPicker);
       window.removeEventListener('kory:workspace-new-chat', openWorkspaceNewChat);
       window.removeEventListener(OPEN_PANEL_EVENT, handleOpenPanel);
       voiceConductor.setHost(null);
       window.removeEventListener('kory-workspace-snapshot', handleWorkspaceSnapshot);
       window.removeEventListener('kory-workspace-refresh', handleWorkspaceRefresh);
       window.clearInterval(workspaceRefreshTimer);
-      window.clearInterval(cacheDiagnosticsTimer);
       window.removeEventListener('focus', handleWorkspaceFocus);
       window.removeEventListener('visibilitychange', handleWorkspaceFocus);
       window.removeEventListener('kory-project-unavailable', handleProjectUnavailable);
@@ -840,13 +602,13 @@
 
     if (shortcutStore.matches('toggle_zen_mode', e)) {
       e.preventDefault();
-      handleMenuAction('toggle_zen_mode');
+      menuActions.handleMenuAction('toggle_zen_mode');
       return;
     }
 
     if (shortcutStore.matches('toggle_terminal', e)) {
       e.preventDefault();
-      handleMenuAction('toggle_terminal');
+      menuActions.handleMenuAction('toggle_terminal');
       return;
     }
 
@@ -875,29 +637,6 @@
     } else if (shortcutStore.matches('focus_input', e)) {
       e.preventDefault();
       inputRef?.focus();
-    }
-  }
-
-  async function requestSessionCompact() {
-    const sessionId = sessionStore.activeSessionId;
-    if (!sessionId) {
-      toastStore.error('No active session to compact');
-      return;
-    }
-
-    if (!activeComposerModel) {
-      toastStore.error('Select a model before compacting');
-      return;
-    }
-    try {
-      const response = await apiFetch(apiUrl(`/api/sessions/${sessionId}/compact`), {
-        method: 'POST',
-        body: JSON.stringify({ model: activeComposerModel }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || data?.ok === false) throw new Error(data?.error ?? 'Compaction failed');
-    } catch (error) {
-      toastStore.error(error instanceof Error ? error.message : 'Compaction failed');
     }
   }
 
@@ -1015,15 +754,37 @@
     return Array.from(unique).slice(0, 500);
   }
 
-  function resumePreviousChat() {
-    const candidates = projectStore.currentPath
-      ? sessionStore.sessionsForProject(projectStore.currentPath)
-      : sessionStore.sessions;
-    const previous = [...candidates]
-      .filter((session) => session.id !== sessionStore.activeSessionId)
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    if (previous) sessionStore.activeSessionId = previous.id;
-    else toastStore.info('No previous chat is available for this project');
+  // Project/workspace lifecycle (folder opens, recent list, name dialogs,
+  // workspace quick actions) lives in the project-actions composable.
+  const projects = createProjectActions({
+    selectAuthoritativeProject,
+    reconcileWorkspaceSnapshot,
+    setLastReconciledSessionId: (sessionId) => workspace.setLastReconciledSessionId(sessionId),
+    refreshComposerFileMentions: () => void refreshComposerFileMentions(),
+    setCurrentProjectContent: (text) => {
+      currentProjectContent = text;
+    },
+    focusInput: () => inputRef?.focus(),
+    clickProjectFolderInput: () => projectFolderInput?.click(),
+    openSettings: (tab) => {
+      settingsInitialTab = tab;
+      settingsInitialAgentSection = undefined;
+      showSettings = true;
+    },
+  });
+
+  function toggleZenMode() {
+    if (!zenMode) {
+      showSidebarBeforeZen = showSidebar;
+      showAgentsBeforeZen = showAgents;
+      showSidebar = false;
+      showAgents = false;
+      zenMode = true;
+    } else {
+      zenMode = false;
+      showSidebar = showSidebarBeforeZen;
+      showAgents = showAgentsBeforeZen;
+    }
   }
 
   function toggleAgentRail() {
@@ -1036,154 +797,56 @@
     }
   }
 
-  async function handleSlashCommand(command: string): Promise<boolean> {
-    const parts = command.trim().slice(1).split(/\s+/).filter(Boolean);
-    const root = parts[0]?.toLowerCase();
-
-    if (!root) return false;
-
-    if (root === 'help') {
-      toastStore.info(
-        'Commands: /new, /resume, /compact, /rewind, /activity, /workflow, /goal, /checklist, /clear, /settings, /theme, /sidebar, /zen',
-      );
-      return true;
-    }
-
-    if (root === 'new') {
-      deviceStore.openCreator();
-      return true;
-    }
-
-    if (root === 'resume') {
-      resumePreviousChat();
-      return true;
-    }
-
-    if (root === 'compact') {
-      await requestSessionCompact();
-      return true;
-    }
-
-    if (root === 'rewind') {
-      if (parts.length > 1) toastStore.error('Usage: /rewind');
-      else showTimeTravel = true;
-      return true;
-    }
-
-    if (root === 'clear') {
-      wsStore.clearFeed();
-      toastStore.success('Current feed cleared');
-      return true;
-    }
-
-    if (root === 'computer-use') {
-      if (parts.length > 2) {
-        toastStore.error('Usage: /computer-use [status]');
-        return true;
-      }
-      if (parts[1] === 'status') {
-        try {
-          const response = await apiFetch(apiUrl('/api/v1/computer-use/status'));
-          const payload = (await response.json()) as { ok?: boolean; data?: { platform?: string; available?: boolean; capabilities?: string[]; limitations?: string[] }; error?: string };
-          if (!response.ok || !payload.ok || !payload.data) throw new Error(payload.error || 'Computer-use status unavailable');
-          const state = payload.data.available ? 'available' : 'unavailable';
-          toastStore.info(`${payload.data.platform ?? 'host'}: ${state}. Capabilities: ${(payload.data.capabilities ?? []).join(', ') || 'none'}. ${(payload.data.limitations ?? [])[0] ?? ''}`);
-        } catch (error) {
-          toastStore.error(error instanceof Error ? error.message : 'Computer-use status unavailable');
-        }
-        return true;
-      }
-      settingsInitialTab = 'agent';
-      settingsInitialAgentSection = 'permissions';
+  // Menu-bar/palette actions and the composer's local slash commands route
+  // through the menu-actions composable; page chrome toggles arrive as deps.
+  const menuActions = createMenuActions({
+    projects,
+    openSettings: (tab, agentSection) => {
+      settingsInitialTab = tab;
+      settingsInitialAgentSection = agentSection;
       showSettings = true;
-      return true;
-    }
-
-    if (root === 'settings') {
-      settingsInitialTab = undefined;
-      settingsInitialAgentSection = undefined;
-      showSettings = true;
-      return true;
-    }
-
-    if (root === 'theme') {
-      showThemeQuickMenu = true;
-      return true;
-    }
-
-    if (root === 'sidebar') {
+    },
+    toggleZenMode,
+    toggleSidebar: () => {
       showSidebar = !showSidebar;
-      return true;
-    }
-
-    if (root === 'zen') {
-      handleMenuAction('toggle_zen_mode');
-      return true;
-    }
-
-    if (root === 'activity' || root === 'agents') {
-      if (parts.length > 1) {
-        toastStore.error('Usage: /agents');
-      } else {
-        toggleAgentRail();
+    },
+    toggleNotes: () => {
+      if (notesStore.settings.enabled) showNotes = !showNotes;
+    },
+    toggleTerminal: () => {
+      if (!canShowBottomPanel) {
+        toastStore.info('Open a chat to use its terminal');
+        return;
       }
-      return true;
-    }
-
-    if (root === 'goal') {
-      // Goal creation and goal detail both happen above the chat; the composer
-      // bubble is the single Goal Mode surface.
-      const request = parseGoalSlashCommand(parts.slice(1));
-      queueMicrotask(() =>
-        window.dispatchEvent(
-          new CustomEvent<GoalActionRequest>('kory:goal-action', { detail: request }),
-        ),
-      );
-      return true;
-    }
-
-    if (root === 'checklist' || root === 'checklists') {
-      // The docked list lives in the composer, so hand the request over the same
-      // way /goal does instead of reaching into another component's state.
-      const title = parts.slice(1).join(' ').trim();
-      queueMicrotask(() =>
-        window.dispatchEvent(
-          new CustomEvent<{ title: string }>('kory:checklist-action', { detail: { title } }),
-        ),
-      );
-      return true;
-    }
-
-    if (root === 'workflow' || root === 'workflows') {
-      workflowTask = parts.slice(1).join(' ') || composerDraft;
+      if (!bottomPanelStore.open) showNotes = false;
+      bottomPanelStore.toggle('terminal');
+    },
+    openPullRequestPanel: () => {
+      if (!canShowBottomPanel) return;
+      showNotes = false;
+      bottomPanelStore.show('pull_request');
+    },
+    openThemeQuickMenu: () => {
+      showThemeQuickMenu = true;
+    },
+    toggleCommandPalette: () => {
+      showCommandPalette = !showCommandPalette;
+    },
+    toggleAgentRail,
+    setShowTimeTravel: (open) => {
+      showTimeTravel = open;
+    },
+    openWorkflows: (task) => {
+      workflowTask = task;
       showWorkflows = true;
-      return true;
-    }
-
-    // Native CLI provider /command (e.g. Claude Code's /status, Devin's
-    // /models): dispatch to the backend, which runs a real headless
-    // equivalent (or surfaces an attributed note) and streams the reply back
-    // as a native.command event labeled with the provider's name.
-    const provider = providerFromModel(activeComposerModel);
-    if (provider && NATIVE_CLI_PROVIDERS.has(provider) && nativeCommands) {
-      const match = nativeCommands.commands.find(
-        (c) => c.command === root || (c.aliases?.includes(root) ?? false),
-      );
-      if (match) {
-        const sid = sessionStore.activeSessionId;
-        if (sid) {
-          void nativeCommandsStore.run(sid, command, activeComposerModel || undefined);
-        }
-        return true;
-      }
-    }
-
-    // Unknown slash input: fall through and send it to the model as a
-    // regular message. Other harnesses (Claude Code, etc.) treat unknown
-    // /-prefixed text as normal user input, not commands — paths like
-    // /home/user/project should reach the model, not error out.
-    return false;
-  }
+    },
+    composerDraft: () => composerDraft,
+    focusInput: () => inputRef?.focus(),
+    clickProjectFileInput: () => projectFileInput?.click(),
+    insertPromptTemplate: (name) => insertPromptTemplate(name, inputRef),
+    nativeCommands: () => composerWiring.nativeCommands,
+    activeComposerModel: () => activeComposerModel,
+  });
 
   function loadLayoutPrefs() {
     try {
@@ -1217,779 +880,24 @@
     );
   });
 
-  async function readFolderFromTauri(folderPath: string): Promise<{
-    title: string;
-    text: string;
-    folderName: string;
-    fileCount: number;
-    path: string;
-  } | null> {
-    try {
-      const result = await invoke<{
-        folder_name: string;
-        files: Array<{ path: string; content?: string }>;
-      }>('read_folder_contents', {
-        folderPath,
-      });
-
-      const MAX_TOTAL_CHARS = 16000;
-      let total = 0;
-      const parts: string[] = [];
-
-      for (const file of result.files) {
-        if (total >= MAX_TOTAL_CHARS) break;
-        if (file.content) {
-          const slice =
-            file.content.length + total > MAX_TOTAL_CHARS
-              ? file.content.slice(0, MAX_TOTAL_CHARS - total)
-              : file.content;
-          total += slice.length;
-          parts.push(`--- ${file.path} ---\n${slice}`);
-        }
-      }
-
-      const fileList = result.files.map((f) => f.path).join('\n');
-      if (fileList && total < MAX_TOTAL_CHARS) {
-        const remaining = MAX_TOTAL_CHARS - total;
-        const listSlice =
-          fileList.length > remaining
-            ? fileList.slice(0, remaining) + '\n... (truncated)'
-            : fileList;
-        parts.push(`\n--- File List ---\n${listSlice}`);
-      }
-
-      const text = parts.join('\n\n');
-      const title = `Project: ${result.folder_name}`.slice(0, 64);
-
-      return {
-        title,
-        text,
-        folderName: result.folder_name,
-        fileCount: result.files.length,
-        path: folderPath,
-      };
-    } catch (error) {
-      console.error('Failed to read folder:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Resume the most recent session for `path`, or create a fresh one.
-   * Returns the session id that is now active.
-   */
-  async function resumeOrCreateSession(path: string): Promise<string | null> {
-    // Make sure the session list is fresh from the DB so we can search it.
-    await sessionStore.fetchSessions();
-    const existing = sessionStore.sessionsForProject(path);
-    if (existing.length > 0) {
-      // Resume the most-recently-updated session for this project.
-      const latest = existing.reduce((a, b) => (a.updatedAt >= b.updatedAt ? a : b));
-      sessionStore.activeSessionId = latest.id;
-      return latest.id;
-    }
-    // No prior chats for this project — start a new one scoped to it. An
-    // unscoped session here would trip the session reconciler into
-    // deselecting the project the user just chose.
-    return sessionStore.createSession({ workingDirectory: path });
-  }
-
-  /** Open a folder as a project. User explicitly selected this project
-   *  → always start a fresh chat (launch resume is handled separately). */
-  async function openProjectAtPath(
-    path: string,
-    fresh: { title: string; text: string; fileName?: string },
-  ) {
-    if (!(await selectAuthoritativeProject(path))) return;
-    const newId = await sessionStore.createSession({ workingDirectory: path });
-    if (newId) {
-      void sessionStore.renameSession(newId, fresh.title);
-      recentProjects = addRecentProject(recentProjects, {
-        title: fresh.title,
-        content: fresh.text,
-        source: 'file',
-        fileName: fresh.fileName,
-        path,
-      });
-      currentProjectContent = fresh.text;
-      void refreshComposerFileMentions();
-      toastStore.success(`Opened ${projectDisplayName(path)} — new chat`);
-    }
-  }
-
-  async function createProjectFromText(
-    title: string,
-    text: string,
-    options?: { source?: RecentProject['source']; fileName?: string; path?: string },
-  ) {
-    const sessionId = await createProjectSession(title, text);
-    if (!sessionId) return;
-
-    recentProjects = addRecentProject(recentProjects, {
-      title,
-      content: text,
-      source: options?.source ?? 'new',
-      fileName: options?.fileName,
-      path: options?.path,
-    });
-    currentProjectContent = text;
-    void refreshComposerFileMentions();
-    inputRef?.focus();
-  }
-
-  async function handleProjectFileSelected(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-
-    try {
-      const result = await readProjectFile(file);
-      if (!result) {
-        toastStore.error('Failed to read selected project file');
-        return;
-      }
-      await createProjectFromText(result.title, result.text, {
-        source: 'file',
-        fileName: result.fileName,
-      });
-      if (result.truncated) {
-        toastStore.warning('Large file imported; content was truncated for context size');
-      } else {
-        toastStore.success(`Imported ${file.name} into a new project`);
-      }
-    } catch (err: unknown) {
-      console.warn(
-        'Failed to read selected project file:',
-        err instanceof Error ? err.message : String(err),
-      );
-      toastStore.error('Failed to read selected project file');
-    } finally {
-      input.value = '';
-    }
-  }
-
-  async function handleProjectFolderSelected(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const files = input.files;
-    if (!files?.length) return;
-
-    try {
-      const result = await readProjectFolder(files);
-      if (!result) {
-        toastStore.error('Failed to open project from folder');
-        return;
-      }
-      await createProjectFromText(result.title, result.text, {
-        source: 'file',
-        fileName: result.folderName,
-        path: result.folderName,
-      });
-      toastStore.success(
-        `Opened project from folder: ${result.folderName} (${result.fileCount} files)`,
-      );
-    } catch (err: unknown) {
-      console.warn(
-        'Failed to open project from folder:',
-        err instanceof Error ? err.message : String(err),
-      );
-      toastStore.error('Failed to open project from folder');
-    } finally {
-      input.value = '';
-    }
-  }
-
-  function removeRecentProjectEntry(id: string) {
-    recentProjects = removeRecentProject(recentProjects, id);
-  }
-
-  async function openRecentProject(id: string) {    const found = recentProjects.find((p) => p.id === id);
-    if (!found) {
-      toastStore.error('Recent project not found');
-      return;
-    }
-
-    // Recent entries with a real absolute path get full project scoping
-    // (resume that folder's chats or start fresh); text-only briefs keep the
-    // legacy behavior. (Web folder picks store a bare folder name, not a path.)
-    if (found.path && (/^\//.test(found.path) || /^[A-Za-z]:[/\\]/.test(found.path))) {
-      // Re-check existence at click time — the folder may have been deleted
-      // after the list was loaded.
-      const exists = await pathExists(found.path);
-      if (!exists) {
-        toastStore.error('Project folder no longer exists');
-        recentProjects = await pruneRecentProjects(recentProjects);
-        return;
-      }
-      await openProjectAtPath(found.path, {
-        title: found.title,
-        text: found.content,
-        fileName: found.fileName,
-      });
-      return;
-    }
-
-    await createProjectFromText(found.title, found.content, {
-      source: found.source,
-      fileName: found.fileName,
-    });
-    toastStore.success(`Opened recent project: ${found.title}`);
-  }
-
-  // Themed replacement for the old native prompt() when naming a new project.
-  let newProjectPrompt = $state<{ parentPath: string } | null>(null);
-  let newProjectNameInput = $state('New Project');
-  let newWorkspacePrompt = $state<{ parentPath: string } | null>(null);
-  let newWorkspaceNameInput = $state('New Workspace');
-
-  async function confirmNewProjectName() {
-    const pending = newProjectPrompt;
-    const projectName = newProjectNameInput.trim();
-    if (!pending || !projectName) return;
-    newProjectPrompt = null;
-    try {
-      const projectPath = await invoke<string>('create_project_folder', {
-        parentPath: pending.parentPath,
-        projectName,
-      });
-      toastStore.success(`Created project folder: ${projectPath}`);
-      // Brand-new folder → scope future chats to it and start fresh.
-      if (await selectAuthoritativeProject(projectPath)) {
-        await createProjectFromText(projectName, buildNewProjectTemplate(), {
-          source: 'new',
-          path: projectPath,
-        });
-      }
-    } catch (error) {
-      toastStore.error(String(error));
-    }
-  }
-
-  async function openWorkspaceAtPath(selectedPath: string) {
-    const response = await apiFetch(apiUrl('/api/workspace/open'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ root: selectedPath }),
-    });
-    const body = (await response.json()) as {
-      ok?: boolean;
-      data?: WorkspaceNavigationSnapshot;
-      error?: string;
-    };
-    if (!response.ok || !body.ok || !body.data) {
-      toastStore.error(body.error || 'Workspace folder is unavailable');
-      return false;
-    }
-    reconcileWorkspaceSnapshot(body.data);
-    workspace.setLastReconciledSessionId('');
-    sessionStore.activeSessionId = '';
-    toastStore.success(
-      `Opened workspace ${projectDisplayName(selectedPath)} with ${body.data.projects.length} project folders — choose a project to start chatting`,
-    );
-    return true;
-  }
-
-  async function handleNativeFolderSelected(
-    selectedPath: string,
-    mode: 'project' | 'workspace',
-  ) {
-    try {
-      if (mode === 'workspace') await openWorkspaceAtPath(selectedPath);
-      else await openProjectFolderAtPath(selectedPath);
-    } catch (error) {
-      toastStore.error(String(error));
-    }
-  }
-
-  async function confirmNewWorkspaceName() {
-    const pending = newWorkspacePrompt;
-    const workspaceName = newWorkspaceNameInput.trim();
-    if (!pending || !workspaceName) return;
-    newWorkspacePrompt = null;
-    try {
-      const workspacePath = await invoke<string>('create_project_folder', {
-        parentPath: pending.parentPath,
-        projectName: workspaceName,
-      });
-      await openWorkspaceAtPath(workspacePath);
-    } catch (error) {
-      toastStore.error(String(error));
-    }
-  }
-
-  async function openProjectFolderAtPath(selectedPath: string) {
-    const result = await readFolderFromTauri(selectedPath);
-    if (!result) {
-      toastStore.error('Failed to open folder');
-      return;
-    }
-
-    await openProjectAtPath(selectedPath, {
-      title: result.title,
-      text: result.text,
-      fileName: result.folderName,
-    });
-  }
-
-  /** Folder picker for "choose the folder you work in" (sidebar "+" and menu). */
-  function openProjectFolderPicker() {
-    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-
-    if (!inTauri) {
-      projectFolderInput?.click();
-      return;
-    }
-
-    deviceStore.openCreator('project');
-  }
-
-  async function selectProjectForQuickAction(path: string): Promise<boolean> {
-    if (path === projectStore.currentPath) return true;
-    const selected = await selectAuthoritativeProject(path);
-    if (!selected) {
-      toastStore.error('That project is no longer available. Refresh the workspace and try again.');
-    }
-    return selected;
-  }
-
-  async function openProjectIdentityFromQuickAction(encodedPath: string) {
-    const path = decodeURIComponent(encodedPath);
-    if (!(await selectProjectForQuickAction(path))) return;
-    settingsInitialTab = 'project';
-    settingsInitialAgentSection = undefined;
-    showSettings = true;
-  }
-
-  async function openProjectFolderFromQuickAction(encodedPath: string) {
-    const path = decodeURIComponent(encodedPath);
-    if (!(await selectProjectForQuickAction(path))) return;
-    toastStore.success(`Opened ${projectDisplayName(path)}`);
-  }
-
-  async function createProjectChatFromQuickAction(encodedPath: string) {
-    const path = decodeURIComponent(encodedPath);
-    if (!(await selectProjectForQuickAction(path))) return;
-    const newId = await sessionStore.createSession({ workingDirectory: path });
-    if (newId) toastStore.success(`New chat in ${projectDisplayName(path)}`);
-  }
-
-  async function handleMenuAction(action: string) {
-    if (action.startsWith('goal_')) {
-      // Goal Mode renders above the chat; the composer bubble handles every
-      // non-create action itself.
-      queueMicrotask(() =>
-        window.dispatchEvent(
-          new CustomEvent<GoalActionRequest>('kory:goal-action', {
-            detail: { action: action as GoalActionRequest['action'], source: 'palette' },
-          }),
-        ),
-      );
-      return;
-    }
-    switch (action) {
-      case 'new_project': {
-        const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-
-        if (!inTauri) {
-          await createProjectFromText(
-            `New Project ${new Date().toLocaleDateString()}`,
-            buildNewProjectTemplate(),
-            { source: 'new' },
-          );
-          break;
-        }
-
-        try {
-          // Inside a workspace, new projects default to the workspace folder —
-          // that's almost always where the user wants them.
-          const selectedPath =
-            projectStore.workspaceRoot ?? (await invoke<string | null>('select_folder_dialog'));
-          if (!selectedPath) break;
-
-          // Themed dialog (not a native prompt()) — see newProjectPrompt modal.
-          newProjectNameInput = 'New Project';
-          newProjectPrompt = { parentPath: selectedPath };
-        } catch (error) {
-          toastStore.error(String(error));
-        }
-        break;
-      }
-      case 'open_project_file':
-        projectFileInput?.click();
-        break;
-      case 'open_project_folder':
-        await openProjectFolderPicker();
-        break;
-      case 'open_workspace': {
-        const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-        if (!inTauri) {
-          toastStore.error('Workspace folders require the desktop app');
-          break;
-        }
-        deviceStore.openCreator('workspace');
-        break;
-      }
-      case 'new_workspace': {
-        const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-        if (!inTauri) {
-          toastStore.error('Workspace folders require the desktop app');
-          break;
-        }
-        try {
-          const parentPath = await invoke<string | null>('select_folder_dialog');
-          if (!parentPath) break;
-          newWorkspaceNameInput = 'New Workspace';
-          newWorkspacePrompt = { parentPath };
-        } catch (error) {
-          toastStore.error(String(error));
-        }
-        break;
-      }
-      case 'new_session':
-        deviceStore.openCreator();
-        break;
-      case 'resume_chat':
-        resumePreviousChat();
-        break;
-      case 'focus_input':
-        inputRef?.focus();
-        break;
-      case 'clear_feed':
-        wsStore.clearFeed();
-        toastStore.success('Current feed cleared');
-        break;
-      case 'toggle_agents':
-        toggleAgentRail();
-        break;
-      case 'toggle_notes':
-        if (notesStore.settings.enabled) showNotes = !showNotes;
-        break;
-      case 'toggle_terminal':
-        if (!canShowBottomPanel) {
-          toastStore.info('Open a chat to use its terminal');
-          break;
-        }
-        if (!bottomPanelStore.open) showNotes = false;
-        bottomPanelStore.toggle('terminal');
-        break;
-      case 'open_pull_request_panel':
-        if (!canShowBottomPanel) break;
-        showNotes = false;
-        bottomPanelStore.show('pull_request');
-        break;
-      case 'toggle_theme':
-        showThemeQuickMenu = true;
-        break;
-      case 'session_compact':
-        requestSessionCompact();
-        break;
-      case 'open_time_travel':
-        showTimeTravel = true;
-        break;
-      case 'toggle_sidebar':
-        showSidebar = !showSidebar;
-        break;
-      case 'toggle_zen_mode':
-        if (!zenMode) {
-          showSidebarBeforeZen = showSidebar;
-          showAgentsBeforeZen = showAgents;
-          showSidebar = false;
-          showAgents = false;
-          zenMode = true;
-        } else {
-          zenMode = false;
-          showSidebar = showSidebarBeforeZen;
-          showAgents = showAgentsBeforeZen;
-        }
-        break;
-      case 'open_settings':
-        settingsInitialTab = undefined;
-        settingsInitialAgentSection = undefined;
-        showSettings = true;
-        break;
-      // The per-chat tracked-price popover links straight into the billing
-      // section, so Settings has to be requestable with a specific pane.
-      case 'open_settings_billing':
-        settingsInitialTab = 'billing';
-        settingsInitialAgentSection = undefined;
-        showSettings = true;
-        break;
-      case 'link_device':
-        settingsInitialTab = 'devices';
-        settingsInitialAgentSection = undefined;
-        showSettings = true;
-        break;
-      case 'toggle_palette':
-        showCommandPalette = !showCommandPalette;
-        break;
-      case 'template_prd':
-        insertPromptTemplate('prd', inputRef);
-        break;
-      case 'template_bugfix':
-        insertPromptTemplate('bugfix', inputRef);
-        break;
-      case 'template_refactor':
-        insertPromptTemplate('refactor', inputRef);
-        break;
-      case 'template_ship':
-        insertPromptTemplate('ship', inputRef);
-        break;
-      default:
-        if (action.startsWith('open_project_identity:')) {
-          await openProjectIdentityFromQuickAction(action.slice('open_project_identity:'.length));
-        } else if (action.startsWith('open_project_folder:')) {
-          await openProjectFolderFromQuickAction(action.slice('open_project_folder:'.length));
-        } else if (action.startsWith('new_project_chat:')) {
-          await createProjectChatFromQuickAction(action.slice('new_project_chat:'.length));
-        } else if (action.startsWith('open_recent:')) {
-          await openRecentProject(action.slice('open_recent:'.length));
-        } else if (action.startsWith('select_project:')) {
-          const path = decodeURIComponent(action.slice('select_project:'.length));
-          if (await selectAuthoritativeProject(path)) {
-            const newId = await sessionStore.createSession({ workingDirectory: path });
-            if (newId) toastStore.success(`Opened ${projectDisplayName(path)} — new chat`);
-          }
-        }
-        break;
-    }
-  }
-
-  // Session-scoped consent for remote CLI (agentic) providers that copy the
-  // project to the host. Keyed by provider name.
-  let agenticConsent = $state<Set<string>>(new Set());
-  let agenticConsentPrompt = $state<{
-    provider: string;
-    hostName: string;
-    pending: {
-      message: string;
-      model?: string;
-      reasoningLevel?: string;
-      attachments?: Array<{ type: string; data: string; name: string }>;
-      speedTier?: string;
-      imageInputMode?: ImageInputMode;
-      modelParameters?: Record<string, number | string>;
-      fusion?: FusionSelection;
-    };
-  } | null>(null);
-
-  async function confirmAgenticConsent() {
-    const p = agenticConsentPrompt;
-    if (!p) return;
-    agenticConsent = new Set([...agenticConsent, p.provider]);
-    agenticConsentPrompt = null;
-    const sent = await handleSend(
-      p.pending.message,
-      p.pending.model,
-      p.pending.reasoningLevel,
-      p.pending.attachments,
-      p.pending.speedTier,
-      p.pending.imageInputMode,
-      p.pending.modelParameters,
-      p.pending.fusion,
-    );
-    if (sent) clearComposerDraftRequest += 1;
-  }
-
-  async function handleSend(
-    message: string,
-    model?: string,
-    reasoningLevel?: string,
-    attachments?: Array<{ type: string; data: string; name: string }>,
-    speedTier?: string,
-    imageInputMode?: ImageInputMode,
-    modelParameters?: Record<string, number | string>,
-    fusion?: FusionSelection,
-  ): Promise<boolean> {
-    if (isDemoMode) {
-      composerDraft = '';
-      // Full demo: simulate a manager turn for the user's own prompt.
-      // Guided demo: replay the scripted example turn.
-      void import('$lib/demo.svelte').then((m) =>
-        isFullDemo ? m.demoSend(message) : m.replayDemo(),
-      );
-      return true;
-    }
-    if (!projectStore.currentPath && !deviceStore.activeChat) {
-      // Fail closed until the user chooses a current folder. Treating HOME as
-      // an ephemeral project conflicted with authoritative workspace refresh:
-      // the next snapshot correctly rejected the broad path and detached the
-      // newly created session.
-      noProjectPrompt = {
-        message,
-        model,
-        reasoningLevel,
-        attachments,
-        speedTier,
-        imageInputMode,
-        modelParameters,
-        fusion,
-      };
-      return false;
-    }
-    const configurationWarning = getModelConfigurationWarning(wsStore.providers, model);
-    if (configurationWarning) {
-      toastStore.error(configurationWarning);
-      settingsInitialTab = 'providers';
+  // Send/steer/stop, the no-project gate, model configuration warnings and
+  // remote host consent live in the send orchestrator.
+  const send = createSendOrchestrator({
+    selectedAgentId: () => agentRail.selectedAgentId,
+    setComposerDraft: (value) => {
+      composerDraft = value;
+    },
+    requestClearDraft: () => {
+      clearComposerDraftRequest += 1;
+    },
+    openSettings: (tab) => {
+      settingsInitialTab = tab;
       settingsInitialAgentSection = undefined;
       showSettings = true;
-      return false;
-    }
-    // Remote CLI model: copies this project to the host to run there. Confirm
-    // once per session so the client always knows their files are leaving.
-    const providerName =
-      parseProviderModelSelection(
-        model,
-        wsStore.providers.map((p) => p.name),
-      ).provider ?? '';
-    const remoteProvider = providerName
-      ? wsStore.providers.find((p) => p.name === providerName)
-      : undefined;
-    if (remoteProvider?.remoteAgentic && !agenticConsent.has(providerName)) {
-      agenticConsentPrompt = {
-        provider: providerName,
-        hostName: remoteProvider.remoteHostName ?? remoteProvider.label ?? 'the host',
-        pending: {
-          message,
-          model,
-          reasoningLevel,
-          attachments,
-          speedTier,
-          imageInputMode,
-          modelParameters,
-          fusion,
-        },
-      };
-      return false;
-    }
-    if (!message.trim() && !(attachments && attachments.length > 0)) return false;
-
-    // A first send can use an already selected project, but every chat needs
-    // an explicit folder. Returning false preserves the composer draft.
-    if (!sessionStore.activeSessionId) {
-      if (!projectStore.currentPath) {
-        deviceStore.openCreator();
-        return false;
-      }
-      const createdSessionId = await sessionStore.newChat();
-      if (!createdSessionId) return false;
-    }
-    const sessionId = sessionStore.activeSessionId;
-    const agentId = agentRail.selectedAgentId;
-    if (agentId) {
-      // Sub-agents get the same controls as the manager: the composer's model
-      // and reasoning pickers apply to the selected agent's next turn.
-      return wsStore.sendAgentMessage(
-        sessionId,
-        agentId,
-        message,
-        model,
-        reasoningLevel,
-      );
-    }
-    return wsStore.sendMessage(
-      sessionId,
-      message,
-      model,
-      reasoningLevel,
-      attachments,
-      speedTier,
-      imageInputMode,
-      modelParameters,
-      fusion,
-    );
-  }
-
-  /** Steering is a cancel-then-continue handoff, not a second concurrent turn.
-   * The websocket store waits for the captured cancellation to settle before
-   * admitting the new instruction, so the provider never has two live turns
-   * competing for the same session. */
-  async function handleSteer(
-    message: string,
-    model?: string,
-    reasoningLevel?: string,
-    attachments?: Array<{ type: string; data: string; name: string }>,
-    speedTier?: string,
-    imageInputMode?: ImageInputMode,
-    modelParameters?: Record<string, number | string>,
-    fusion?: FusionSelection,
-  ): Promise<boolean> {
-    if (isDemoMode) {
-      void import('$lib/demo.svelte').then((m) => {
-        m.demoStop();
-        void m.demoSend(message);
-      });
-      return true;
-    }
-    const sessionId = sessionStore.activeSessionId;
-    if (!sessionId) return false;
-    const agentId = agentRail.selectedAgentId;
-    if (agentId) {
-      if (!message.trim()) return false;
-      try {
-        await wsStore.cancelAgent(sessionId, agentId);
-        return wsStore.sendAgentMessage(sessionId, agentId, message, model, reasoningLevel);
-      } catch {
-        return false;
-      }
-    }
-    return wsStore.steerMessage(
-      sessionId,
-      message,
-      model,
-      reasoningLevel,
-      attachments,
-      speedTier,
-      imageInputMode,
-      modelParameters,
-      fusion,
-    );
-  }
-
-  /** Steering spoken to the voice conductor. Always addresses the manager of
-   *  the chat the command was spoken in (never the rail's selected worker),
-   *  with the composer's model and the same configuration checks as a send. */
-  async function conductorSteerManager(sessionId: string, text: string): Promise<boolean> {
-    if (isDemoMode || !sessionId || !text.trim()) return false;
-    const model = activeComposerModel || undefined;
-    const reasoningLevel = activeComposerReasoning || undefined;
-    const configurationWarning = getModelConfigurationWarning(wsStore.providers, model);
-    if (configurationWarning) {
-      toastStore.error(configurationWarning);
-      return false;
-    }
-    const providerName =
-      parseProviderModelSelection(
-        model,
-        wsStore.providers.map((p) => p.name),
-      ).provider ?? '';
-    const remoteProvider = providerName
-      ? wsStore.providers.find((p) => p.name === providerName)
-      : undefined;
-    if (remoteProvider?.remoteAgentic && !agenticConsent.has(providerName)) {
-      toastStore.info('Send one message from the composer to approve the remote host first.');
-      return false;
-    }
-    return runStateStore.isRunning(sessionId)
-      ? wsStore.steerMessage(sessionId, text, model, reasoningLevel)
-      : wsStore.sendMessage(sessionId, text, model, reasoningLevel);
-  }
-
-  function handleStop() {
-    if (isDemoMode) {
-      void import('$lib/demo.svelte').then((m) => m.demoStop());
-      return;
-    }
-    const sessionId = sessionStore.activeSessionId;
-    const agentId = agentRail.selectedAgentId;
-    if (!sessionId) return;
-    if (agentId) {
-      // Capture both identities before the asynchronous request. A late
-      // response belongs to this turn only and cannot cancel a replacement
-      // turn in another session or agent thread.
-      void wsStore.cancelAgent(sessionId, agentId).catch(() => undefined);
-      return;
-    }
-    void wsStore.cancelSession(sessionId).catch(() => undefined);
-  }
+    },
+    activeComposerModel: () => activeComposerModel,
+    activeComposerReasoning: () => activeComposerReasoning,
+  });
 
   let composerStopping = $derived(
     !!sessionStore.activeSessionId && wsStore.isCancellationPending(
@@ -2060,8 +968,8 @@
   {connectionDot}
   {connectionStatusLabel}
   {connectedProviders}
-  {recentProjects}
-  onSidebarAction={handleMenuAction}
+  recentProjects={projects.recent}
+  onSidebarAction={menuActions.handleMenuAction}
   onHideSidebar={() => (showSidebar = false)}
   onShowSidebar={() => (showSidebar = true)}
   {startDragging}
@@ -2076,8 +984,8 @@
       projectName={deviceStore.activeChat ? 'Micah’s agents' : collaborationStore.activeJoinedSession?.sessionName ?? projectStore.displayName}
       linkedDeviceName={deviceStore.activeChat?.deviceName}
       {activeAgents}
-      {recentProjects}
-      onAction={handleMenuAction}
+      recentProjects={projects.recent}
+      onAction={menuActions.handleMenuAction}
     />
   {/snippet}
 
@@ -2087,7 +995,7 @@
       type="file"
       class="hidden"
       accept=".txt,.md,.json,.yaml,.yml,.toml,.csv"
-      onchange={handleProjectFileSelected}
+      onchange={projects.handleProjectFileSelected}
     />
     <input
       bind:this={projectFolderInput}
@@ -2095,7 +1003,7 @@
       class="hidden"
       webkitdirectory
       multiple
-      onchange={handleProjectFolderSelected}
+      onchange={projects.handleProjectFolderSelected}
     />
   {/snippet}
 
@@ -2120,12 +1028,12 @@
     {:else if projectStore.workspaceRoot && !sessionStore.activeSessionId}
       <WorkspaceNewChat
         onSelectFolder={(path) =>
-          handleMenuAction(`select_project:${encodeURIComponent(path)}`).catch((error) =>
+          menuActions.handleMenuAction(`select_project:${encodeURIComponent(path)}`).catch((error) =>
             toastStore.error(String(error)),
           )}
-        onBrowseFolder={() => void handleMenuAction('open_project_folder')}
-        onOpenWorkspace={() => void handleMenuAction('open_workspace')}
-        onNewProject={() => void handleMenuAction('new_project')}
+        onBrowseFolder={() => void menuActions.handleMenuAction('open_project_folder')}
+        onOpenWorkspace={() => void menuActions.handleMenuAction('open_workspace')}
+        onNewProject={() => void menuActions.handleMenuAction('new_project')}
       />
     {:else if !projectStore.currentPath && !sessionStore.activeSessionId}
       <!--
@@ -2206,7 +1114,7 @@
               type="button"
               class="flex items-center justify-center gap-3 rounded-md px-2 py-2 text-sm font-semibold transition-colors hover:bg-[var(--color-surface-3)]"
               style="color: var(--color-text-primary);"
-              onclick={() => handleMenuAction('new_project')}
+              onclick={() => menuActions.handleMenuAction('new_project')}
             >
               <FolderPlus size={18} />
               <span>New Project</span>
@@ -2216,7 +1124,7 @@
               type="button"
               class="flex items-center justify-center gap-3 rounded-md px-2 py-2 text-sm font-semibold transition-colors hover:bg-[var(--color-surface-3)]"
               style="color: var(--color-text-primary);"
-              onclick={() => handleMenuAction('open_project_folder')}
+              onclick={() => menuActions.handleMenuAction('open_project_folder')}
             >
               <FolderOpen size={18} />
               <span>Open Project</span>
@@ -2226,7 +1134,7 @@
               type="button"
               class="flex items-center justify-center gap-3 rounded-md px-2 py-2 text-sm font-semibold transition-colors hover:bg-[var(--color-surface-3)]"
               style="color: var(--color-text-primary);"
-              onclick={() => handleMenuAction('open_workspace')}
+              onclick={() => menuActions.handleMenuAction('open_workspace')}
             >
               <FolderPlus size={18} />
               <span>Open Workspace</span>
@@ -2250,7 +1158,7 @@
                       ? 'var(--color-accent)'
                       : 'var(--color-border)'}; color: var(--color-text-primary);"
                     onclick={() =>
-                      handleMenuAction(
+                      menuActions.handleMenuAction(
                         `select_project:${encodeURIComponent(projectStore.workspaceRoot ?? '')}`,
                       )}
                     title={projectStore.workspaceRoot}
@@ -2265,7 +1173,7 @@
                     style="border-color: {projectStore.currentPath === path
                       ? 'var(--color-accent)'
                       : 'var(--color-border)'}; color: var(--color-text-primary);"
-                    onclick={() => handleMenuAction(`select_project:${encodeURIComponent(path)}`)}
+                    onclick={() => menuActions.handleMenuAction(`select_project:${encodeURIComponent(path)}`)}
                     title={path}
                   >
                     {projectDisplayName(path)}
@@ -2275,7 +1183,7 @@
             </div>
           {/if}
 
-          {#if recentProjects.length > 0}
+          {#if projects.recent.length > 0}
             <div class="text-left">
               <div class="mb-2 flex items-center gap-2 px-1">
                 <Clock size={14} style="color: var(--color-text-muted);" />
@@ -2285,15 +1193,15 @@
                 >
               </div>
               <div class="flex flex-col gap-1">
-              {#each recentProjects.slice(0, 5) as project (project.id)}
+              {#each projects.recent.slice(0, 5) as project (project.id)}
                 <div
                   role="button"
                   tabindex="0"
                   class="flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--color-surface-3)]"
                   style="color: var(--color-text-primary); border-color: var(--color-border); background: var(--color-surface-1);"
-                  onclick={() => handleMenuAction(`open_recent:${project.id}`)}
+                  onclick={() => menuActions.handleMenuAction(`open_recent:${project.id}`)}
                   onkeydown={(e) => {
-                    if (e.key === 'Enter') handleMenuAction(`open_recent:${project.id}`);
+                    if (e.key === 'Enter') menuActions.handleMenuAction(`open_recent:${project.id}`);
                   }}
                   title={project.path || project.fileName || project.title}
                 >
@@ -2303,7 +1211,7 @@
                     style="color: var(--color-text-muted);"
                     onclick={(e) => {
                       e.stopPropagation();
-                      removeRecentProjectEntry(project.id);
+                      projects.removeRecentProjectEntry(project.id);
                     }}
                     title="Remove from recent projects"
                     aria-label={`Remove ${project.title} from recent projects`}
@@ -2352,214 +1260,7 @@
          tokens-used with an explicit "window unknown" label; no data yet →
          muted awaiting state. Never silently absent. -->
     {#if !collaborationStore.activeJoinedSession && (deviceStore.activeChat || projectStore.currentPath) && sessionStore.activeSessionId}
-      <div
-        class="context-bar shrink-0 px-2 sm:px-4"
-        style="container-type: inline-size; padding-top: var(--space-2); padding-bottom: var(--space-2); border-top: 1px solid var(--color-border); background: var(--color-surface-1);"
-        role="group"
-        onmouseenter={() => (contextBarHover = true)}
-        onmouseleave={() => (contextBarHover = false)}
-        onfocusin={() => (contextBarHover = true)}
-        onfocusout={() => (contextBarHover = false)}
-      >
-        <!-- One quiet line by default: meter, total, and this turn's cache read.
-             Breakdown, estimate notes and cache diagnostics appear on hover or
-             keyboard focus, so the chat is never stacked with telemetry rows. -->
-        <div
-          class="context-bar-summary flex min-w-0 items-center gap-2 sm:gap-3"
-          role="group"
-          aria-label="Context window usage"
-        >
-          <button
-            type="button"
-            class="w-[74px] shrink-0 text-left context-bar-label"
-            style="font-size: var(--text-xs); color: var(--color-text-muted);"
-            title="How much of the model's context window this session is using. The bar splits that total by what fills it. Hover or select to see every part."
-            aria-expanded={contextBarHover}
-            onclick={() => (contextBarHover = !contextBarHover)}
-          >
-            Context
-          </button>
-          <div
-            class="relative min-w-8 flex-1 rounded-full overflow-hidden flex context-bar-meter"
-            style="height: 6px; background: var(--color-surface-3);"
-          >
-            {#if !wsStore.contextUsage.isReliable}
-              <div
-                class="h-full rounded-full"
-                style="width: 100%; background: var(--color-surface-4, var(--color-surface-3)); opacity: 0.5;"
-              ></div>
-            {:else if contextSegments}
-              {#each contextSegments as seg (seg.key)}
-                <div
-                  class="h-full transition-all"
-                  title="{seg.label}: ~{formatTokenCount(seg.tokens)} tokens. {seg.hint}"
-                  style="width: {seg.widthPercent}%; transition-duration: var(--duration-slower); background: {seg.color};"
-                ></div>
-              {/each}
-            {:else}
-              <div
-                class="h-full rounded-full transition-all"
-                style="width: {wsStore.contextUsage
-                  .percent}%; transition-duration: var(--duration-slower); background: {wsStore
-                  .contextUsage.percent > 85
-                  ? 'var(--color-error)'
-                  : wsStore.contextUsage.percent > 65
-                    ? 'var(--color-warning)'
-                    : 'var(--color-accent)'};"
-              ></div>
-            {/if}
-          </div>
-          {#if wsStore.contextUsage.isReliable && wsStore.contextUsage.max > 0}
-            <span
-              class="shrink-0 tabular-nums context-bar-value"
-              style="font-size: var(--text-xs); color: {!wsStore.contextUsage.estimated && wsStore.contextUsage.percent > 85
-                ? 'var(--color-error)'
-                : 'var(--color-text-muted)'};"
-            >
-              {#if wsStore.contextUsage.estimated}
-                ~{formatTokenCount(wsStore.contextUsage.used)} / {formatTokenCount(wsStore.contextUsage.max)}
-                estimate
-              {:else}
-                {formatTokenCount(wsStore.contextUsage.used)} / {formatTokenCount(wsStore.contextUsage.max)}
-              {/if}
-            </span>
-          {:else if wsStore.contextUsage.used > 0}
-            <span
-              class="shrink-0 tabular-nums context-bar-value"
-              style="font-size: var(--text-xs); color: var(--color-text-muted);"
-              title={wsStore.contextUsage.estimated
-                ? 'The provider reported turn-level usage, but did not establish exact live occupancy or a verified window.'
-                : 'The provider reported usage but no verified window size for this model.'}
-            >
-              {#if wsStore.contextUsage.carried}
-                ~{formatTokenCount(wsStore.contextUsage.used)} estimate · window not reported yet
-              {:else if wsStore.contextUsage.estimated}
-                live context not reported · window unknown
-              {:else}
-                {formatTokenCount(wsStore.contextUsage.used)} used · window not reported by provider
-              {/if}
-            </span>
-          {:else if wsStore.contextUsage.reason === 'usage_unknown' && wsStore.contextUsage.max > 0}
-            <span
-              class="shrink-0 tabular-nums context-bar-value"
-              style="font-size: var(--text-xs); color: var(--color-text-muted);"
-              title="Verified {formatTokenCount(wsStore.contextUsage.max)} window. Usage appears after the provider's first token report."
-            >
-              {formatTokenCount(wsStore.contextUsage.max)} window · usage not yet reported
-            </span>
-          {:else if wsStore.contextUsage.reason === 'context_unknown'}
-            <span
-              class="shrink-0 tabular-nums context-bar-value"
-              style="font-size: var(--text-xs); color: var(--color-text-muted);"
-              title="The selected provider or CLI did not report a verified context-window size for this model."
-            >
-              usage and model window not reported
-            </span>
-          {:else}
-            <span
-              class="shrink-0 context-bar-value"
-              style="font-size: var(--text-xs); color: var(--color-text-muted);"
-              title="Waiting for the selected provider or CLI to report an authoritative token count. Local character estimates are intentionally not shown as token truth."
-            >
-              awaiting provider token report
-            </span>
-          {/if}
-          {#if cacheTurnReceipt && !contextBarHover}
-            <span
-              class="hidden min-w-0 truncate tabular-nums sm:inline"
-              style="font-size: var(--text-xs); color: var(--color-text-muted); opacity: 0.8;"
-              title={cacheTurnReceipt}
-            >
-              · {cacheTurnReceipt}
-            </span>
-          {/if}
-        </div>
-        {#if contextSegments && contextBarHover}
-          <div class="flex items-center gap-4 flex-wrap" style="padding-top: var(--space-2);">
-            {#each contextSegments as seg (seg.key)}
-              <span
-                class="flex items-center gap-1.5"
-                style="font-size: var(--text-xs); color: var(--color-text-muted);"
-              >
-                <span
-                  class="rounded-full inline-block"
-                  style="width: 8px; height: 8px; background: {seg.color};"
-                ></span>
-                {seg.label}
-                <span class="tabular-nums">~{formatTokenCount(seg.tokens)}</span>
-              </span>
-            {/each}
-            {#if !wsStore.contextUsage.estimated}
-              <span style="font-size: var(--text-xs); color: var(--color-text-muted);">
-                Free {formatTokenCount(Math.max(0, wsStore.contextUsage.max - wsStore.contextUsage.used))}
-              </span>
-            {/if}
-          </div>
-        {/if}
-        {#if wsStore.contextUsage.estimated && contextBarHover}
-          <div style="padding-top: var(--space-1); font-size: var(--text-xs); color: var(--color-text-muted);">
-            {#if wsStore.contextUsage.carried}
-              Last known context for this chat · replaced by the selected model's first report
-            {:else}
-              Provider totals may span multiple internal requests · category breakdown is estimated
-            {/if}
-          </div>
-          {#if wsStore.contextUsage.harnessCapped}
-            <div style="padding-top: var(--space-1); font-size: var(--text-xs); color: var(--color-text-muted);">
-              {cappedHarnessHint(wsStore.contextUsage.harnessCap)}
-            </div>
-          {/if}
-        {/if}
-        {#if contextCache.label && contextBarHover}
-          <div title={contextCache.hint} style="padding-top: var(--space-1); font-size: var(--text-xs); color: var(--color-text-muted);">
-            {contextCache.label}
-          </div>
-        {/if}
-        <!-- Cache health sits in its own group under a hairline so the context
-             meter stays the one thing read at a glance. The per-turn receipt
-             is the only part visible by default; the harness/30d breakdown is
-             hover-only, and every part of it is omitted while it reads zero. -->
-        {#if contextBarHover && (cacheTurnReceipt || cacheFabricLabel || cacheLastBust || cacheProviderScorecard.length > 0)}
-          <div
-            class="flex flex-col gap-1"
-            style="margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--color-border); font-size: var(--text-xs); color: var(--color-text-muted);"
-          >
-            {#if cacheTurnReceipt}
-              <div class="flex items-baseline gap-3">
-                <span class="w-[74px] shrink-0">Cache</span>
-                <span class="min-w-0 truncate" title={contextCache.label ? contextCache.hint : cacheTurnReceipt}>
-                  {cacheTurnReceipt}
-                </span>
-              </div>
-            {/if}
-            {#if contextBarHover && (cacheFabricLabel || cacheLastBust)}
-              <div class="flex items-baseline gap-3" title={cacheDiagnosticsNotice}>
-                <span class="w-[74px] shrink-0">Cache fabric</span>
-                <span class="min-w-0 truncate">
-                  {cacheFabricLabel ?? ''}{#if cacheLastBust}<span class="opacity-60"
-                      >· last bust: {cacheLastBust}</span
-                    >{/if}
-                </span>
-              </div>
-            {/if}
-            {#if contextBarHover && cacheProviderScorecard.length > 0}
-              <div class="flex items-baseline gap-3" title={cacheDiagnosticsNotice}>
-                <span class="w-[74px] shrink-0">30d cache</span>
-                <div class="flex flex-wrap gap-x-4 gap-y-0.5 min-w-0">
-                  {#each cacheProviderScorecard as card (card.provider)}
-                    <span class="flex items-baseline gap-1.5" title={card.tooltip}>
-                      <span style="color: var(--color-text-secondary);">{card.provider}</span>
-                      {#if card.hitRateLabel}<span class="tabular-nums">{card.hitRateLabel}</span>{/if}
-                      {#if card.savingsLabel}<span class="tabular-nums">{card.savingsLabel}</span>{/if}
-                      {#if card.ttftLabel}<span class="tabular-nums opacity-60">{card.ttftLabel}</span>{/if}
-                    </span>
-                  {/each}
-                </div>
-              </div>
-            {/if}
-          </div>
-        {/if}
-      </div>
+      <ContextCacheBar />
     {/if}
     {/if}
   {/snippet}
@@ -2583,7 +1284,7 @@
             !!wsStore.pendingQuestion ||
             wsStore.isLoadingSession}
           onChoose={(reply) =>
-            handleSend(reply, activeComposerModel || undefined, activeComposerReasoning || undefined)}
+            send.send(reply, activeComposerModel || undefined, activeComposerReasoning || undefined)}
         />
       {/if}
       <CommandInput
@@ -2591,9 +1292,9 @@
         bind:value={composerDraft}
         draftKey={sessionStore.activeSessionId || 'welcome'}
         clearDraftRequest={clearComposerDraftRequest}
-        onSend={handleSend}
-        onSteer={handleSteer}
-        onExecuteCommand={handleSlashCommand}
+        onSend={send.send}
+        onSteer={send.steer}
+        onExecuteCommand={menuActions.handleSlashCommand}
          isRunning={agentRail.selectedAgent
            ? agentRail.selectedAgentIsRunning
            : runStateStore.isRunning(sessionStore.activeSessionId)}
@@ -2601,7 +1302,7 @@
         isWaiting={!agentRail.selectedAgent &&
           runStateStore.isWaiting(sessionStore.activeSessionId)}
         waitingReason={runStateStore.getWaitingReason(sessionStore.activeSessionId)}
-        onStop={handleStop}
+        onStop={send.stop}
         onOpenSettings={(section, agentSection) => {
           settingsInitialTab =
             section === 'advanced' ? 'experimental' : section === 'agent' ? 'agent' : 'providers';
@@ -2613,7 +1314,7 @@
           showWorkflows = true;
         }}
         workflowStatus={activeWorkflow}
-        slashCommands={composerSlashCommandList}
+        slashCommands={composerWiring.slashCommandList}
         fileMentions={composerFileMentions}
         onRefreshFileMentions={refreshComposerFileMentions}
         placeholder={agentRail.inputPlaceholder}
@@ -2645,7 +1346,7 @@
           if (!session || !planReady) return;
           if (!(await sessionStore.setInteractionMode(session.id, 'act'))) return;
           const objective = originalPlanRequest(wsStore.feed, session.title);
-          handleSend(
+          send.send(
             implementationPrompt(objective, currentPlanText),
             activeComposerModel || undefined,
           );
@@ -2708,7 +1409,7 @@
 {/if}
 <ThemePickerModal open={showThemeQuickMenu} onClose={() => (showThemeQuickMenu = false)} />
 
-{#if noProjectPrompt}
+{#if send.noProjectPrompt}
   <div
     class="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
   >
@@ -2731,9 +1432,9 @@
           class="w-full rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors"
           style="background: var(--color-accent); color: var(--color-on-accent);"
           onclick={() => {
-            composerDraft = noProjectPrompt?.message ?? '';
-            noProjectPrompt = null;
-            handleMenuAction('open_project_folder');
+            composerDraft = send.noProjectPrompt?.message ?? '';
+            send.noProjectPrompt = null;
+            menuActions.handleMenuAction('open_project_folder');
           }}
         >
           Choose Project Folder…
@@ -2743,8 +1444,8 @@
           class="w-full rounded-xl px-4 py-2 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
           style="color: var(--color-text-muted);"
           onclick={() => {
-            composerDraft = noProjectPrompt?.message ?? '';
-            noProjectPrompt = null;
+            composerDraft = send.noProjectPrompt?.message ?? '';
+            send.noProjectPrompt = null;
           }}
         >
           Cancel
@@ -2754,7 +1455,7 @@
   </div>
 {/if}
 
-{#if newProjectPrompt}
+{#if projects.newProjectPrompt}
   <div
     class="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
   >
@@ -2768,17 +1469,17 @@
         Name your project
       </h3>
       <p class="text-sm mb-4 leading-relaxed" style="color: var(--color-text-secondary);">
-        A folder with this name will be created in {newProjectPrompt.parentPath}.
+        A folder with this name will be created in {projects.newProjectPrompt.parentPath}.
       </p>
       <!-- svelte-ignore a11y_autofocus -->
       <input
         type="text"
         class="input w-full text-sm mb-4"
-        bind:value={newProjectNameInput}
+        bind:value={projects.newProjectNameInput}
         autofocus
         onkeydown={(e) => {
-          if (e.key === 'Enter') void confirmNewProjectName();
-          if (e.key === 'Escape') newProjectPrompt = null;
+          if (e.key === 'Enter') void projects.confirmNewProjectName();
+          if (e.key === 'Escape') projects.newProjectPrompt = null;
         }}
       />
       <div class="flex justify-end gap-2">
@@ -2786,7 +1487,7 @@
           type="button"
           class="rounded-xl px-4 py-2 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
           style="color: var(--color-text-muted);"
-          onclick={() => (newProjectPrompt = null)}
+          onclick={() => (projects.newProjectPrompt = null)}
         >
           Cancel
         </button>
@@ -2794,8 +1495,8 @@
           type="button"
           class="rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50"
           style="background: var(--color-accent); color: var(--color-on-accent);"
-          disabled={!newProjectNameInput.trim()}
-          onclick={() => void confirmNewProjectName()}
+          disabled={!projects.newProjectNameInput.trim()}
+          onclick={() => void projects.confirmNewProjectName()}
         >
           Create Project
         </button>
@@ -2804,7 +1505,7 @@
   </div>
 {/if}
 
-{#if newWorkspacePrompt}
+{#if projects.newWorkspacePrompt}
   <div
     class="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
   >
@@ -2818,17 +1519,17 @@
         Name your workspace
       </h3>
       <p class="mb-4 text-sm leading-relaxed" style="color: var(--color-text-secondary);">
-        A workspace folder with this name will be created in {newWorkspacePrompt.parentPath}.
+        A workspace folder with this name will be created in {projects.newWorkspacePrompt.parentPath}.
       </p>
       <!-- svelte-ignore a11y_autofocus -->
       <input
         type="text"
         class="input mb-4 w-full text-sm"
-        bind:value={newWorkspaceNameInput}
+        bind:value={projects.newWorkspaceNameInput}
         autofocus
         onkeydown={(e) => {
-          if (e.key === 'Enter') void confirmNewWorkspaceName();
-          if (e.key === 'Escape') newWorkspacePrompt = null;
+          if (e.key === 'Enter') void projects.confirmNewWorkspaceName();
+          if (e.key === 'Escape') projects.newWorkspacePrompt = null;
         }}
       />
       <div class="flex justify-end gap-2">
@@ -2836,7 +1537,7 @@
           type="button"
           class="rounded-xl px-4 py-2 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
           style="color: var(--color-text-muted);"
-          onclick={() => (newWorkspacePrompt = null)}
+          onclick={() => (projects.newWorkspacePrompt = null)}
         >
           Cancel
         </button>
@@ -2844,8 +1545,8 @@
           type="button"
           class="rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50"
           style="background: var(--color-accent); color: var(--color-on-accent);"
-          disabled={!newWorkspaceNameInput.trim()}
-          onclick={() => void confirmNewWorkspaceName()}
+          disabled={!projects.newWorkspaceNameInput.trim()}
+          onclick={() => void projects.confirmNewWorkspaceName()}
         >
           Create Workspace
         </button>
@@ -2854,7 +1555,7 @@
   </div>
 {/if}
 
-{#if agenticConsentPrompt}
+{#if send.agenticConsentPrompt}
   <div
     class="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
   >
@@ -2865,7 +1566,7 @@
       aria-label="Remote CLI model"
     >
       <h3 class="text-base font-semibold mb-2" style="color: var(--color-text-primary);">
-        This model runs on {agenticConsentPrompt.hostName}
+        This model runs on {send.agenticConsentPrompt.hostName}
       </h3>
       <p class="text-sm mb-3 leading-relaxed" style="color: var(--color-text-secondary);">
         It's a CLI tool, so it runs on the host's computer — not yours. To do that,
@@ -2881,7 +1582,7 @@
           type="button"
           class="rounded-xl px-4 py-2 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
           style="color: var(--color-text-muted);"
-          onclick={() => (agenticConsentPrompt = null)}
+          onclick={() => (send.agenticConsentPrompt = null)}
         >
           Cancel
         </button>
@@ -2889,7 +1590,7 @@
           type="button"
           class="rounded-xl px-4 py-2 text-sm font-semibold transition-colors"
           style="background: var(--color-accent); color: var(--color-on-accent);"
-          onclick={() => void confirmAgenticConsent()}
+          onclick={() => void send.confirmAgenticConsent()}
         >
           Send my files &amp; run
         </button>
@@ -2898,7 +1599,7 @@
   </div>
 {/if}
 
-  <DeviceNewChat onAction={handleMenuAction} onSelectFolder={handleNativeFolderSelected} />
+  <DeviceNewChat onAction={menuActions.handleMenuAction} onSelectFolder={projects.handleNativeFolderSelected} />
 {#if showOnboarding}
   <OnboardingWalkthrough
     suspended={showSettings}
@@ -2930,6 +1631,6 @@
   {/if}
 </PanelErrorBoundary>
 <PanelErrorBoundary label="Command palette">
-  <CommandPalette bind:open={showCommandPalette} onAction={handleMenuAction} />
+  <CommandPalette bind:open={showCommandPalette} onAction={menuActions.handleMenuAction} />
 </PanelErrorBoundary>
 <ToastContainer />
