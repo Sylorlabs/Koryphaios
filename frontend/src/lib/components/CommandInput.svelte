@@ -5,7 +5,6 @@
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import Square from 'lucide-svelte/icons/square';
   import PauseCircle from 'lucide-svelte/icons/pause-circle';
-  import Paperclip from 'lucide-svelte/icons/paperclip';
   import Clipboard from 'lucide-svelte/icons/clipboard';
   import ClipboardList from 'lucide-svelte/icons/clipboard-list';
   import Mic from 'lucide-svelte/icons/mic';
@@ -54,7 +53,6 @@
     isEnabledModelSelection,
     parseProviderModelSelection,
   } from '$lib/utils/model-config';
-  import { invoke } from '@tauri-apps/api/core';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { isGuidedDemo } from '$lib/demo-flags';
   import { sessionStore } from '$lib/stores/sessions.svelte';
@@ -64,7 +62,7 @@
   import { goalDisplayStore } from '$lib/stores/goal-display.svelte';
   import GoalMode from './GoalMode.svelte';
   import ChecklistPanel from './ChecklistPanel.svelte';
-  import { checklistStore } from '$lib/stores/checklists.svelte';
+  import { createComposerChecklists } from '$lib/composer/checklists.svelte';
   import GitWorkspaceControl from './GitWorkspaceControl.svelte';
   import {
     clearComposerDraft,
@@ -105,6 +103,7 @@
   import { createApprovalPosture } from '$lib/composer/approval-posture.svelte';
   import PermissionPicker from '$lib/composer/PermissionPicker.svelte';
   import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
+  import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
   import { createVoiceCapture } from '$lib/composer/voice-capture.svelte';
   import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
@@ -129,8 +128,6 @@
   import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
 
   export type Attachment = ComposerAttachment;
-
-  let mediaFileInputRef: HTMLInputElement;
 
   interface Props {
     onSend: (
@@ -561,54 +558,12 @@
     executeCommand: (command) => onExecuteCommand?.(command),
     refreshFreebuffAccount,
   });
-  let referenceFileInputRef = $state<HTMLInputElement>();
-  let referenceFolderInputRef = $state<HTMLInputElement>();
-  let showReferenceMenu = $state(false);
   let showGoalActions = $state(false);
-  // Checklists stay behind the more-actions menu until asked for, so an unused
-  // list never takes composer space away from the message being written.
-  let showChecklists = $state(false);
-  // The panel itself no longer decides visibility, so this chat's existing
-  // lists still reveal it without being asked for — and dismissing it sticks
-  // until the set of lists changes, which is when a new checklist arrives.
-  let checklistRevealKey = $derived(checklistStore.active.map((entry) => entry.id).join(','));
-  $effect(() => {
-    if (checklistRevealKey) {
-      showChecklists = true;
-      return;
-    }
-    // Closing the last list takes the docked panel with it, once the store has
-    // actually loaded — a fresh chat must not close a panel the user just
-    // opened with `/checklist` before its first fetch resolves.
-    if (checklistStore.loaded) showChecklists = false;
-  });
+  // The docked checklist panel's reveal/dismiss rules and the
+  // `kory:checklist-action` command listener live in the composable.
+  const checklists = createComposerChecklists();
 
   const goal = createGoalComposer();
-
-  // /checklist and the palette route here, since the docked list is owned by the
-  // composer. A bare command reveals whatever this chat already has; a title
-  // creates the list immediately so the command does something on its own.
-  $effect(() => {
-    const command = async (event: Event) => {
-      const title = ((event as CustomEvent<{ title?: string }>).detail?.title ?? '').trim();
-      if (!title) {
-        // A bare `/checklist` is a toggle: running it again takes down the
-        // docked surface the first one opened, so the composer can clear it
-        // without reaching for the pointer.
-        showChecklists = !showChecklists;
-        return;
-      }
-      showChecklists = true;
-      if (!sessionStore.activeSessionId) {
-        toastStore.error('Open a chat before creating a checklist');
-        return;
-      }
-      const created = await checklistStore.create({ title });
-      if (!created) toastStore.error(checklistStore.error || 'Could not create checklist');
-    };
-    window.addEventListener('kory:checklist-action', command);
-    return () => window.removeEventListener('kory:checklist-action', command);
-  });
   $effect(() => {
     if (!selectedModel && initialModel) selectedModel = initialModel;
   });
@@ -1641,7 +1596,6 @@
     if (!target.closest('.model-params-picker')) showModelParametersMenu = false;
     if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
     if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
-    if (!target.closest('.reference-picker')) showReferenceMenu = false;
     if (!target.closest('.more-actions-picker')) showGoalActions = false;
   }
 
@@ -1665,73 +1619,6 @@
     value = before + (needsSpace ? ' ' : '') + ref + ' ' + after;
     void focusComposer();
     requestAnimationFrame(() => autoResize());
-  }
-
-  function handleReferenceFileInput(e: Event) {
-    const target = e.target as HTMLInputElement;
-    if (!target.files?.length) return;
-    for (const file of target.files) {
-      const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      insertFileReference(path);
-    }
-    target.value = '';
-    showReferenceMenu = false;
-  }
-
-  function handleReferenceFolderInput(e: Event) {
-    const target = e.target as HTMLInputElement;
-    if (!target.files?.length) return;
-    const paths = new Set<string>();
-    for (const file of target.files) {
-      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
-      if (rel) {
-        const folder = rel.includes('/') ? rel.split('/').slice(0, -1).join('/') : rel;
-        if (folder) paths.add(folder.endsWith('/') ? folder : `${folder}/`);
-      }
-    }
-    for (const path of paths) insertFileReference(path);
-    target.value = '';
-    showReferenceMenu = false;
-  }
-
-  async function pickReferenceFiles() {
-    showReferenceMenu = false;
-    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-    if (inTauri) {
-      try {
-        const selected = await invoke<string[] | null>('select_files_dialog');
-        if (selected?.length) {
-          for (const path of selected) insertFileReference(path);
-        }
-        return;
-      } catch (err: unknown) {
-        console.debug(
-          'Tauri file dialog failed:',
-          err instanceof Error ? err.message : String(err),
-        );
-        // Fall through to browser picker
-      }
-    }
-    referenceFileInputRef?.click();
-  }
-
-  async function pickReferenceFolder() {
-    showReferenceMenu = false;
-    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-    if (inTauri) {
-      try {
-        const selected = await invoke<string | null>('select_folder_dialog');
-        if (selected) insertFileReference(selected.endsWith('/') ? selected : `${selected}/`);
-        return;
-      } catch (err: unknown) {
-        console.debug(
-          'Tauri folder dialog failed:',
-          err instanceof Error ? err.message : String(err),
-        );
-        // Fall through to browser picker
-      }
-    }
-    referenceFolderInputRef?.click();
   }
 
   // Track whether we already handled this paste event (prevents double-fire
@@ -1877,7 +1764,7 @@
   >
     <GoalComposerPanel {goal} />
 
-    <ChecklistPanel open={showChecklists} onDismiss={() => (showChecklists = false)} />
+    <ChecklistPanel open={checklists.open} onDismiss={() => (checklists.open = false)} />
     <GoalMode />
 
     {#if workflowStatus}
@@ -2552,33 +2439,6 @@
           >
         {/if}
         <div class="flex shrink-0 items-center gap-0.5 reference-picker">
-          <input
-            type="file"
-            multiple
-            accept="image/*,audio/*,video/*"
-            class="hidden"
-            aria-label="Attach images, audio, or video"
-            bind:this={mediaFileInputRef}
-            onchange={(event) => {
-              media.queueMediaFiles(Array.from(event.currentTarget.files ?? []));
-              event.currentTarget.value = '';
-            }}
-          />
-          <input
-            type="file"
-            multiple
-            class="hidden"
-            bind:this={referenceFileInputRef}
-            onchange={handleReferenceFileInput}
-          />
-          <input
-            type="file"
-            multiple
-            class="hidden"
-            bind:this={referenceFolderInputRef}
-            onchange={handleReferenceFolderInput}
-            webkitdirectory
-          />
           <div class="relative more-actions-picker">
             <button
               type="button"
@@ -2626,11 +2486,11 @@
                   style="color: var(--color-text-primary);"
                   onclick={() => {
                     showGoalActions = false;
-                    showChecklists = true;
+                    checklists.open = true;
                   }}
                 >
                   <ListChecks size={14} />
-                  {checklistStore.active.length > 0 ? 'Checklists' : 'New checklist'}
+                  {checklists.activeCount > 0 ? 'Checklists' : 'New checklist'}
                 </button>
                 <button
                   type="button"
@@ -2644,51 +2504,11 @@
               </div>
             {/if}
           </div>
-          <div class="relative">
-            <button
-              type="button"
-              class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
-              style="color: var(--color-text-muted);"
-              onclick={() => (showReferenceMenu = !showReferenceMenu)}
-              disabled={disabled || image.pending || !!configurationWarning}
-              title="Attach media or reference a file or folder"
-            >
-              <Paperclip size={16} />
-            </button>
-            {#if showReferenceMenu}
-              <div
-                class="absolute bottom-full right-0 mb-1 w-40 rounded-lg border shadow-xl z-50 overflow-hidden"
-                style="background: var(--color-surface-2); border-color: var(--color-border);"
-              >
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-surface-3)]"
-                  onclick={() => {
-                    showReferenceMenu = false;
-                    mediaFileInputRef?.click();
-                  }}
-                >
-                  Attach image, audio, video…
-                </button>
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => void pickReferenceFiles()}
-                >
-                  Pick file…
-                </button>
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => void pickReferenceFolder()}
-                >
-                  Pick folder…
-                </button>
-              </div>
-            {/if}
-          </div>
+          <ComposerAttachMenu
+            disabled={disabled || image.pending || !!configurationWarning}
+            onPickMediaFiles={(files) => media.queueMediaFiles(files)}
+            insertReference={insertFileReference}
+          />
           <button
             type="button"
             class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
