@@ -16,7 +16,6 @@
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
   import { skillInvocationStore } from '$lib/stores/skill-invocations.svelte';
   import { buildReasoningConfigFromLevels, resolveReasoningLevel } from '@koryphaios/shared';
-  import BrainIcon from '$lib/components/icons/BrainIcon.svelte';
   import ImageInputFallbackDialog from './ImageInputFallbackDialog.svelte';
   import FallbackChainButton from './fallback-chain/FallbackChainButton.svelte';
   import { buildModelPickerOptions, providerDisplayLabel } from '$lib/utils/model-picker-options';
@@ -75,6 +74,7 @@
   import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
   import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
   import ComposerModelControl from '$lib/composer/ComposerModelControl.svelte';
+  import ComposerReasoningControl from '$lib/composer/ComposerReasoningControl.svelte';
   import ComposerMoreActionsMenu from '$lib/composer/ComposerMoreActionsMenu.svelte';
   import { createModelParameters } from '$lib/composer/model-parameters.svelte';
   import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
@@ -1192,7 +1192,6 @@
     // panel is opened or closed.
     if (!target.closest('.model-picker') && !target.closest('.git-workspace'))
       modelSel.pickerOpen = false;
-    if (!target.closest('.reasoning-picker')) showReasoningMenu = false;
     if (!target.closest('.fast-mode-picker')) speed.menuOpen = false;
     if (!target.closest('.model-params-picker')) params.menuOpen = false;
     if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
@@ -1430,74 +1429,15 @@
 
       <!-- Reasoning toggle - shows/hides based on provider+model -->
       {#if reasoningSupported && reasoningConfig && !fusion.catalog}
-        <div class="relative reasoning-picker" data-testid="composer-reasoning-control">
-          <button
-            type="button"
-            class="reasoning-picker-trigger flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            aria-expanded={showReasoningMenu}
-            aria-label={reasoningIsValid
-              ? `Reasoning: ${reasoningLabel(reasoningLevel)}`
-              : 'Choose reasoning effort for this model'}
-            style="background: var(--color-surface-2); color: {reasoningIsValid
-              ? 'var(--color-text-primary)'
-              : 'var(--color-text-muted)'}; border: 1px solid var(--color-border);"
-            onclick={() => (showReasoningMenu = !showReasoningMenu)}
-            title={reasoningIsValid
-              ? `Reasoning: ${reasoningLabel(reasoningLevel)}`
-              : 'Choose reasoning effort for this model'}
-          >
-            <BrainIcon
-              reasoningLevel={reasoningIsValid ? reasoningLevel : ''}
-              size={20}
-              class="text-[var(--color-accent)]"
-            />
-            <span class="composer-control-label" data-collapse-rank="7"
-              >{reasoningIsValid ? reasoningLabel(reasoningLevel) : 'Choose reasoning'}</span
-            >
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="7" />
-          </button>
-
-          {#if showReasoningMenu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-72 rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                {`${modelDisplayName} · ${reasoningIsValid ? reasoningLabel(reasoningLevel) : 'Choose reasoning'}`}
-              </div>
-              <div class="py-1">
-                {#each reasoningConfig.options as opt}
-                  <button
-                    type="button"
-                    class="w-full text-left px-4 py-3 transition-all hover:bg-[var(--color-surface-3)] group"
-                    onclick={() => selectReasoning(opt.value)}
-                  >
-                    <div class="flex items-center justify-between mb-0.5">
-                      <span
-                        class="text-sm font-semibold {reasoningLevel === opt.value
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                      >
-                        {opt.label}
-                      </span>
-                      {#if reasoningLevel === opt.value}
-                        <div
-                          class="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)] shadow-[0_0_8px_var(--color-accent)]"
-                        ></div>
-                      {/if}
-                    </div>
-                    <div class="text-xs leading-relaxed" style="color: var(--color-text-muted);">
-                      {opt.description}
-                    </div>
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
+        <ComposerReasoningControl
+          bind:open={showReasoningMenu}
+          config={reasoningConfig}
+          level={reasoningLevel}
+          isValid={reasoningIsValid}
+          label={reasoningLabel}
+          {modelDisplayName}
+          onSelect={selectReasoning}
+        />
       {/if}
 
       {#if speed.tiers.length > 0 && !fusion.catalog}
@@ -1998,7 +1938,6 @@
       gap: 0.375rem;
     }
 
-    .reasoning-picker-trigger,
     .composer-control-button {
       gap: 0.375rem;
       padding-inline: 0.5rem;
