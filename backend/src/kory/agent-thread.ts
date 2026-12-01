@@ -28,6 +28,12 @@ export interface AgentThreadEntry {
   createdAt: number;
 }
 
+/** Steering row ids for host continuations are `hoststeer_<sessionId>_<batchId>`. */
+export function hostSteerBatchId(sessionId: string, rowId: string): string | undefined {
+  const prefix = `hoststeer_${sessionId}_`;
+  return rowId.startsWith(prefix) ? rowId.slice(prefix.length) : undefined;
+}
+
 export interface AgentThreadState {
   sessionId: string;
   identity: AgentIdentity;
