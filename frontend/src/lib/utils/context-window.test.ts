@@ -23,8 +23,9 @@ describe('mergeVerifiedContextWindow', () => {
   });
 
   it('sends model-preview bodies as JSON so backend schema validation can parse them', () => {
+    // The preview fetch lives in the composer context-preview module.
     const source = readFileSync(
-      join(process.cwd(), 'src/lib/components/CommandInput.svelte'),
+      join(process.cwd(), 'src/lib/composer/context-preview.svelte.ts'),
       'utf8',
     );
     const request = source.slice(
