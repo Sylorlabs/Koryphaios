@@ -65,6 +65,7 @@ import {
 import type { ProviderMessage } from '../providers/types';
 import {
   SessionRuntimeRegistry,
+  contextShrinkHintKey,
   type SessionRuntime,
   type SessionRuntimeManagerControl,
 } from './services/SessionRuntime';
@@ -196,6 +197,8 @@ import {
 } from './services/usage-limit-resume';
 import { usageLimitHintsFromError } from '../providers/usage-limit-reset';
 import { ManagerRunLifecycle, type ManagerRunHandle } from './services/ManagerRunLifecycle';
+import { CompactionService } from './services/CompactionService';
+import { RestartHandoffService } from './services/RestartHandoffService';
 import { TurnRuntime } from './services/TurnRuntime';
 import type { OutputLoopDetection } from './output-loop-detector';
 import {
@@ -204,6 +207,7 @@ import {
   TurnStreamFailure,
   SessionBusyError,
   type CompletedToolCall,
+  type InternalMessage,
   type TurnStreamResult,
 } from './services/TurnRuntime.types';
 import { ConflictError } from '../errors/types';
@@ -253,9 +257,7 @@ import {
   assembleMemoryContext,
   formatMemoryForContext,
   formatMemoryForContextWithRecall,
-  mergeCompactionMemoryForRetry,
 } from '../memory/unified-memory';
-import { readSessionMemory, writeSessionMemory } from '../memory/unified-memory';
 import {
   acceptSessionReview,
   beginSessionReviewRejection,
@@ -269,10 +271,9 @@ import {
   type SessionReviewRollback,
 } from '../stores/session-review-store';
 import { ensurePlanNote, syncPlanNote } from './plan-mode';
-import { parseCheckpointJson } from './compaction-json';
 import { resolveLiveOccupancy } from './context-occupancy';
 import { TurnUsageFold } from './services/turn-usage-fold';
-import { isAutoCompactCoolingDown, withAutoCompactRetry } from './auto-compact';
+import { isAutoCompactCoolingDown } from './auto-compact';
 import { evaluateAutoCompactPressure } from './auto-compact-pressure';
 import { automaticMemoryPrompt } from './settings-contract';
 import { isPersonalSkillPinnable, listSkills, resolveSkills } from './skills';
@@ -320,6 +321,24 @@ import {
   type ToolContextMode,
 } from '../tool-context-policy';
 import { RESPONSE_STYLE_SKILL_NAME } from './response-style-skill';
+import {
+  applyUsageOutput,
+  estimateProviderMessagesChars,
+  formatWorkerInstruction,
+  shouldContinueAfterOutputLimit,
+  shouldRequestFinalAnswer,
+  subAgentRequiredWorkspaceRoot,
+} from './turn-policy';
+// Turn-policy helpers moved to ./turn-policy; re-exported so existing importers
+// (and tests) keep resolving them from kory/manager.
+export {
+  applyUsageOutput,
+  estimateProviderMessagesChars,
+  shouldAutoContinueAfterCap,
+  shouldContinueAfterOutputLimit,
+  shouldRequestFinalAnswer,
+  subAgentRequiredWorkspaceRoot,
+} from './turn-policy';
 
 /**
  * Skills pinned on every manager turn regardless of prompt routing. The
@@ -388,19 +407,6 @@ import {
 } from '../collaboration/tool-policy';
 import { checkAndEnforceCaps } from '../security/spend-caps-enforced';
 import { getCliConversationRevision } from '../providers/cli-session-state';
-import {
-  buildProjectionCheckpointMessage,
-  chunkProjectionTranscript,
-  planContextWindowProjection,
-  type ContextWindowProjectionPlan,
-  type ProjectableContextMessage,
-} from '../cache/context-window-projection';
-import {
-  pruneContextProjectionStore,
-  readContextProjectionCheckpoint,
-  touchContextProjectionCheckpoint,
-  writeContextProjectionCheckpoint,
-} from '../cache/context-projection-store';
 
 // ─── Internal Types ─────────────────────────────────────────────────────────
 
@@ -409,14 +415,6 @@ import {
 const READ_ONLY_NOTE_TOOL_NAMES: ReadonlySet<string> = new Set(
   NOTE_TOOL_DEFINITIONS.filter((def) => def.category === 'read').map((def) => def.name),
 );
-
-interface InternalMessage {
-  role: 'user' | 'assistant' | 'tool' | 'system';
-  content: string | import('../providers/types').ProviderContentBlock[];
-  reasoningContent?: string;
-  tool_call_id?: string;
-  tool_calls?: CompletedToolCall[];
-}
 
 /** A provider that explicitly cannot discard its native transcript must never
  * answer a regeneration from the old branch. The caller turns this into the
@@ -427,13 +425,6 @@ class UnsupportedFreshRegenerationError extends Error {
     super(`${providerName} cannot start a fresh conversation for regeneration.`);
     this.name = 'UnsupportedFreshRegenerationError';
   }
-}
-
-interface CachedContextProjectionCheckpoint {
-  summary: string;
-  sourceTokens: number;
-  checkpointTokens: number;
-  lastUsedAt: number;
 }
 
 interface LLMTurnResult {
@@ -877,17 +868,9 @@ export class KoryManager implements WorkerPipelineHost {
   private workerPipeline: WorkerPipelineService;
   private processCompletionCoordinator: ProcessCompletionCoordinator;
   private runLifecycle: ManagerRunLifecycle;
+  private compaction!: CompactionService;
   private unsubscribeProcessLifecycle?: () => void;
-  /** Reusable model-independent downshift checkpoints. Canonical history stays
-   * in the message store and is never replaced by these derived views. */
-  private contextProjectionCheckpointByKey = new Map<string, CachedContextProjectionCheckpoint>();
-  private readonly restartHandoffOwner = `kory-manager-${crypto.randomUUID()}`;
-  private readonly restartHandoffTasks = new Map<string, Promise<void>>();
-  private readonly restartHandoffConsumers = new Map<
-    string,
-    { sessionId: string; controller: AbortController }
-  >();
-  private readonly restartHandoffRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private restartHandoffs!: RestartHandoffService;
 
   /** Emit prompt-compilation warnings, deduplicating repetitive notices per
    *  session. The "Context window unverified" notice dedupes per
@@ -1002,6 +985,49 @@ export class KoryManager implements WorkerPipelineHost {
     this.workers = new WorkerLifecycleService({ events: this.events });
     this.state = new SessionStateService();
     this.runLifecycle = new ManagerRunLifecycle(runs);
+    this.compaction = new CompactionService({
+      providers: this.providers,
+      runtimes: this.runtimes,
+      runLifecycle: this.runLifecycle,
+      runContext: this.runContext,
+      host: {
+        tryBeginSessionRun: (sessionId) => this.tryBeginSessionRun(sessionId),
+        endSessionRun: (sessionId) => this.endSessionRun(sessionId),
+        sessionStore: () => this.sessions,
+        messageStore: () => this.messages,
+        getActiveSession: (sessionId) => this.getActiveSession(sessionId),
+        updateWorkflowState: (sessionId, state) =>
+          this.updateWorkflowState(sessionId, state),
+        resolveSessionWorkingDirectory: (sessionId) =>
+          this.resolveSessionWorkingDirectory(sessionId),
+        resolveEffectiveSessionContextWindow: (sessionId, modelId, providerName) =>
+          this.resolveEffectiveSessionContextWindow(sessionId, modelId, providerName),
+        recordPostCompactionUsage: (sessionId, checkpointMessageId, model, provider, tokens) =>
+          this.recordPostCompactionUsage(
+            sessionId,
+            checkpointMessageId,
+            model,
+            provider,
+            tokens,
+          ),
+        emitWSMessage: (sessionId, type, payload) =>
+          this.emitWSMessage(sessionId, type, payload),
+        emitError: (sessionId, error) => this.emitError(sessionId, error),
+        isSessionErased: (sessionId) => this.erasedSessions.has(sessionId),
+      },
+    });
+    this.restartHandoffs = new RestartHandoffService({
+      runs: this.runs,
+      host: {
+        sessionStore: () => this.sessions,
+        messageStore: () => this.messages,
+        getActiveSession: (sessionId) => this.getActiveSession(sessionId),
+        reserveSessionTurn: (sessionId, reason) => this.reserveSessionTurn(sessionId, reason),
+        cancelSessionTurn: (admission, reason) => this.cancelSessionTurn(admission, reason),
+        rejectSessionTurn: (admission, reason) => this.rejectSessionTurn(admission, reason),
+        dispatchAdmittedTask: (admission, input) => this.dispatchAdmittedTask(admission, input),
+      },
+    });
 
     this.processCompletionCoordinator = new ProcessCompletionCoordinator({
       isSessionBusy: (sessionId) => this.isLocallyBlockedForProcessWake(sessionId),
@@ -1583,7 +1609,8 @@ export class KoryManager implements WorkerPipelineHost {
   /**
    * Build and atomically install a new conversation root. The compactor uses a
    * unique provider session id, so CLI/API continuation caches cannot inherit
-   * the manager's prior context.
+   * the manager's prior context. Implementation lives in CompactionService;
+   * these delegates keep the manager's public/private call surface stable.
    */
   async compactSession(input: {
     sessionId: string;
@@ -1591,54 +1618,7 @@ export class KoryManager implements WorkerPipelineHost {
     reasoningLevel?: string;
     automatic?: boolean;
   }): Promise<{ compactionId: string; sourceMessages: number; checkpointTokens: number }> {
-    if (!this.tryBeginSessionRun(input.sessionId)) {
-      throw new SessionBusyError(
-        'This session is already running or applying a Time Travel recovery',
-      );
-    }
-    // Install cancellation ownership before the first await. Without this,
-    // cancelSessionWorkers can correctly detect the local run claim yet have
-    // nothing to abort while archived-session/lifecycle/provider preflight is
-    // still in progress.
-    const abort = new AbortController();
-    this.runtimes.get(input.sessionId).compacting = abort;
-    let handle: ManagerRunHandle | null = null;
-    try {
-      if (this.sessions && !(await this.getActiveSession(input.sessionId))) {
-        throw new Error('Recover this archived chat before compacting its conversation');
-      }
-      abort.signal.throwIfAborted();
-      handle = await this.runLifecycle.begin(
-        input.sessionId,
-        input.automatic ? 'automatic_compaction' : 'manual_compaction',
-      );
-      abort.signal.throwIfAborted();
-      return await this.runContext.run(handle, async () => {
-        await this.runLifecycle.phase(handle!, 'compacting', 'compacting_conversation');
-        abort.signal.throwIfAborted();
-        const result = await this.compactSessionWithClaim(input, abort);
-        await this.runLifecycle.finish(handle!, 'complete', 'compaction_completed');
-        return result;
-      });
-    } catch (error) {
-      if (handle) {
-        const cancelled = abort.signal.aborted;
-        await this.runLifecycle.finish(
-          handle,
-          cancelled ? 'cancel' : 'fail',
-          cancelled ? 'cancelled_by_user' : error instanceof Error ? error.message : String(error),
-        );
-      }
-      throw error;
-    } finally {
-      if (this.runtimes.peek(input.sessionId)?.compacting === abort) {
-        {
-          const r = this.runtimes.peek(input.sessionId);
-          if (r) r.compacting = undefined;
-        }
-      }
-      this.endSessionRun(input.sessionId);
-    }
+    return this.compaction.compactSession(input);
   }
 
   private async compactSessionWithClaim(
@@ -1650,395 +1630,9 @@ export class KoryManager implements WorkerPipelineHost {
     },
     abort: AbortController,
   ): Promise<{ compactionId: string; sourceMessages: number; checkpointTokens: number }> {
-    if (!this.messages) throw new Error('Message store unavailable');
-    abort.signal.throwIfAborted();
-    const separator = input.selectedModel.indexOf(':');
-    if (separator < 1) throw new Error('Select a model before compacting');
-    const providerName = input.selectedModel.slice(0, separator) as ProviderName;
-    const model = input.selectedModel.slice(separator + 1);
-    const status = this.providers.getStatus().find((item) => item.name === providerName);
-    if (
-      !status?.adapterAvailable ||
-      !isModelEnabledInCatalog(
-        status.allAvailableModels ?? status.models.map((id) => ({ id })),
-        status.models,
-        model,
-      )
-    ) {
-      throw new Error('The selected model is no longer available. Select another model.');
-    }
-    const provider = await this.providers.resolveProvider(model, providerName);
-    if (!provider) throw new Error('The selected model provider is unavailable');
-    abort.signal.throwIfAborted();
-
-    const compactionId = nanoid(12);
-    const automatic = input.automatic === true;
-    const emit = (
-      phase: 'preparing' | 'summarizing' | 'validating' | 'committing' | 'complete' | 'failed',
-      progress: number,
-      message: string,
-      extra: Record<string, unknown> = {},
-    ) =>
-      this.emitWSMessage(
-        input.sessionId,
-        phase === 'preparing'
-          ? 'compaction.started'
-          : phase === 'complete'
-            ? 'compaction.completed'
-            : phase === 'failed'
-              ? 'compaction.failed'
-              : 'compaction.progress',
-        {
-          compactionId,
-          sessionId: input.sessionId,
-          phase,
-          progress,
-          provider: providerName,
-          model,
-          automatic,
-          message,
-          ...extra,
-        },
-      );
-
-    await this.updateWorkflowState(input.sessionId, 'compacting');
-    try {
-      emit('preparing', 10, 'Preparing the current conversation revision');
-      const source = await this.messages.getContextMessages(input.sessionId, 1000);
-      const conversational = source.filter(
-        (message) => message.role !== 'system' || message.content.startsWith('[KORY_COMPACTION]'),
-      );
-      if (conversational.length < 2) throw new Error('There is not enough conversation to compact');
-      const buildTranscript = (messages: typeof conversational) =>
-        messages.map((message) => `${message.role.toUpperCase()}: ${message.content}`).join('\n\n');
-      const transcript = buildTranscript(conversational);
-      const sourceTokens = Math.ceil(transcript.length / 4);
-      emit('summarizing', 30, 'Summarizing with a fresh selected-model context', {
-        sourceMessages: conversational.length,
-        sourceTokens,
-      });
-
-      const projectRoot = await this.resolveSessionWorkingDirectory(input.sessionId);
-      const priorMemoryFile = readSessionMemory(projectRoot, input.sessionId);
-      const priorMemory = priorMemoryFile.content;
-      // A single 8192-token summarizer call cannot hold a transcript that
-      // already exceeds the trusted window (or hit the 1000-message fetch
-      // cap). Summarize halves independently, then merge the partial
-      // checkpoints — instead of one giant call that fails.
-      const compactionWindow = this.resolveEffectiveSessionContextWindow(
-        input.sessionId,
-        model,
-        providerName,
-      );
-      const needsChunking =
-        conversational.length >= 1000 ||
-        (compactionWindow.contextKnown &&
-          typeof compactionWindow.contextWindow === 'number' &&
-          sourceTokens > compactionWindow.contextWindow);
-      const summarizerBase = {
-        provider,
-        model,
-        reasoningLevel: input.reasoningLevel,
-        projectRoot,
-        sessionId: input.sessionId,
-        compactionId,
-        priorMemory,
-        sourceTokensFloor: sourceTokens,
-        abort,
-      };
-      let raw: string;
-      let tokensIn = sourceTokens;
-      let tokensOut = 0;
-      if (!needsChunking) {
-        const single = await this.runCompactionSummarizer({
-          ...summarizerBase,
-          transcript,
-        });
-        raw = single.raw;
-        tokensIn = single.tokensIn;
-        tokensOut = single.tokensOut;
-      } else {
-        emit(
-          'summarizing',
-          35,
-          'Transcript exceeds a single summarizer call; compacting in halves then merging',
-          { sourceMessages: conversational.length, sourceTokens },
-        );
-        const midpoint = Math.ceil(conversational.length / 2);
-        const firstHalf = await this.runCompactionSummarizer({
-          ...summarizerBase,
-          transcript: buildTranscript(conversational.slice(0, midpoint)),
-        });
-        abort.signal.throwIfAborted();
-        const secondHalf = await this.runCompactionSummarizer({
-          ...summarizerBase,
-          transcript: buildTranscript(conversational.slice(midpoint)),
-        });
-        abort.signal.throwIfAborted();
-        // Each half must be a valid checkpoint before merging; otherwise fail
-        // closed with history preserved instead of merging garbage.
-        const firstCheckpoint = parseCheckpointJson(firstHalf.raw);
-        const secondCheckpoint = parseCheckpointJson(secondHalf.raw);
-        this.validateCompactionCheckpoint(firstCheckpoint);
-        this.validateCompactionCheckpoint(secondCheckpoint);
-        emit('summarizing', 60, 'Merging half-checkpoints into a single continuation checkpoint', {
-          sourceMessages: conversational.length,
-          sourceTokens,
-        });
-        const merged = await this.runCompactionSummarizer({
-          ...summarizerBase,
-          priorMemory: '',
-          transcript: `Merge the following two partial session checkpoints into ONE checkpoint with exactly the required keys. Preserve concrete truth from both halves; never invent completion or verification.\n\nPARTIAL CHECKPOINT A:\n${JSON.stringify(firstCheckpoint)}\n\nPARTIAL CHECKPOINT B:\n${JSON.stringify(secondCheckpoint)}`,
-        });
-        raw = merged.raw;
-        tokensIn = Math.max(sourceTokens, firstHalf.tokensIn, secondHalf.tokensIn, merged.tokensIn);
-        tokensOut = merged.tokensOut;
-      }
-      abort.signal.throwIfAborted();
-
-      emit('validating', 75, 'Validating the continuation checkpoint', {
-        sourceMessages: conversational.length,
-        sourceTokens,
-      });
-      const parsed = parseCheckpointJson(raw);
-      this.validateCompactionCheckpoint(parsed);
-      const section = (title: string, values: unknown) =>
-        `## ${title}\n${(values as unknown[]).map((value) => `- ${String(value)}`).join('\n') || '- None recorded'}`;
-      let summary = [
-        `# Compacted Session Checkpoint`,
-        String(parsed.projectBrief),
-        section('Decisions', parsed.decisions),
-        section('Files and Code State', parsed.filesAndCodeState),
-        section('Completed Work', parsed.completedWork),
-        section('Active Work', parsed.activeWork),
-        section('Open Issues', parsed.openIssues),
-        section('Next Actions', parsed.nextActions),
-        section('Critical Context', parsed.criticalContext),
-        `## Confidence and Risk\n${String(parsed.confidenceAndRisk)}`,
-        `## Durable Session Memory\n${String(parsed.durableMemory)}`,
-      ].join('\n\n');
-      // Keep compaction summaries free of em dash separators so the rendered
-      // checkpoint reads as normal prose.
-      summary = summary.replace(/\u2014/g, ', ').replace(/\u2013/g, '-');
-      if (summary.length < 200)
-        throw new Error('The compaction checkpoint was too small; original history was preserved');
-
-      emit('committing', 90, 'Committing the new context revision', {
-        sourceMessages: conversational.length,
-        sourceTokens,
-      });
-      abort.signal.throwIfAborted();
-      await this.messages.commitCompaction({
-        id: compactionId,
-        sessionId: input.sessionId,
-        provider: String(providerName),
-        model,
-        automatic,
-        summary,
-        sourceMessageCount: conversational.length,
-        sourceTokens: tokensIn,
-        checkpointTokens: tokensOut || Math.ceil(summary.length / TOKEN_CHARS),
-      });
-      // The authoritative durable memory is inside the atomically committed
-      // checkpoint above. Keep memory.md as a convenient mirror; a filesystem
-      // issue cannot retroactively turn a committed context revision into a
-      // reported failure.
-      try {
-        writeSessionMemory(
-          projectRoot,
-          input.sessionId,
-          String(parsed.durableMemory),
-          priorMemoryFile.revision,
-        );
-      } catch (error) {
-        // A conflict means the user edited memory while the summarizer ran.
-        // Their edit wins the first write; the compaction memory is retried
-        // once as a three-way merge so neither version is silently lost.
-        if (error instanceof ConflictError) {
-          try {
-            const current = readSessionMemory(projectRoot, input.sessionId);
-            const merged = mergeCompactionMemoryForRetry(
-              priorMemoryFile.content,
-              current.content,
-              String(parsed.durableMemory),
-            );
-            if (merged !== null) {
-              writeSessionMemory(projectRoot, input.sessionId, merged, current.revision);
-            } else {
-              koryLog.warn(
-                { sessionId: input.sessionId },
-                'Compaction memory mirror skipped: user rewrote session memory during compaction',
-              );
-            }
-          } catch (retryError) {
-            koryLog.warn(
-              { error: retryError, sessionId: input.sessionId },
-              'Compaction memory mirror could not be updated',
-            );
-          }
-        } else {
-          koryLog.warn(
-            { error, sessionId: input.sessionId },
-            'Compaction memory mirror could not be updated',
-          );
-        }
-      }
-      const checkpointTokens = tokensOut || Math.ceil(summary.length / TOKEN_CHARS);
-      // Compaction moves the conversation boundary, which invalidates every
-      // previously persisted usage snapshot (its provenance guard requires an
-      // exact activeMessageId + contextRevision match). Without a snapshot at
-      // the NEW boundary the reloaded/previewed meter blanks to "awaiting
-      // provider token report" for the whole interval until the next turn
-      // completes — the exact symptom of context data that disappears right
-      // after a compaction. Record the checkpoint's real occupancy, marked
-      // estimated because the provider has not re-reported since the rewrite.
-      await this.recordPostCompactionUsage(
-        input.sessionId,
-        `compact-${compactionId}`,
-        model,
-        providerName,
-        checkpointTokens,
-      );
-      emit(
-        'complete',
-        100,
-        'Compaction complete. The next manager turn starts from this checkpoint.',
-        {
-          sourceMessages: conversational.length,
-          sourceTokens: tokensIn,
-          checkpointTokens,
-          summary,
-          raw,
-        },
-      );
-      // A fresh checkpoint resets the automatic-failure backoff for both
-      // manual and automatic compactions.
-      {
-        const r = this.runtimes.peek(input.sessionId);
-        if (r) {
-          r.lastAutoCompactFailureAt = undefined;
-          // Compaction replaced the transcript: any load_skill_detail result
-          // the agent held is gone from the live context, so the feeder may
-          // re-feed those skills from the next turn onward.
-          r.skillDetailInContext.clear();
-          r.emittedSkillSetKey = undefined;
-        }
-      }
-      return { compactionId, sourceMessages: conversational.length, checkpointTokens };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      emit('failed', 100, 'Compaction failed; the original conversation remains active', {
-        error: message,
-      });
-      throw error;
-    } finally {
-      try {
-        await this.updateWorkflowState(input.sessionId, 'idle');
-      } catch (error) {
-        koryLog.warn(
-          { error, sessionId: input.sessionId },
-          'Legacy workflow-state projection failed after compaction settled',
-        );
-      }
-    }
+    return this.compaction.compactSessionWithClaim(input, abort);
   }
 
-  /** Validate a decoded compactor checkpoint against the required contract.
-   *  Throws (history preserved) when the model invented shape instead. */
-  private validateCompactionCheckpoint(parsed: Record<string, unknown>): void {
-    const requiredArrays = [
-      'decisions',
-      'filesAndCodeState',
-      'completedWork',
-      'activeWork',
-      'openIssues',
-      'nextActions',
-      'criticalContext',
-    ];
-    if (
-      typeof parsed.projectBrief !== 'string' ||
-      typeof parsed.confidenceAndRisk !== 'string' ||
-      typeof parsed.durableMemory !== 'string' ||
-      requiredArrays.some((key) => !Array.isArray(parsed[key]))
-    ) {
-      throw new Error(
-        'The compactor returned an invalid checkpoint; original history was preserved',
-      );
-    }
-  }
-
-  /** Single summarizer call in a fresh selected-model context. Chunked
-   *  compactions call this once per half plus once to merge. */
-  private async runCompactionSummarizer(input: {
-    provider: Provider;
-    model: string;
-    reasoningLevel?: string;
-    projectRoot: string;
-    sessionId: string;
-    compactionId: string;
-    transcript: string;
-    priorMemory: string;
-    sourceTokensFloor: number;
-    abort: AbortController;
-  }): Promise<{ raw: string; tokensIn: number; tokensOut: number }> {
-    const compactionSystemPrompt =
-      'You are a loss-averse conversation compactor. Produce valid JSON only. This is a fresh, read-only context boundary. Do not use em dashes or en dashes; use commas, periods, or hyphens instead.';
-    const prompt = `Return one JSON object and nothing else. Preserve concrete truth; never invent completion or verification.\n\nRequired keys:\nprojectBrief (string)\ndecisions (string[])\nfilesAndCodeState (string[])\ncompletedWork (string[])\nactiveWork (string[])\nopenIssues (string[])\nnextActions (string[])\ncriticalContext (string[])\nconfidenceAndRisk (string)\ndurableMemory (string)\n\nEXISTING SESSION MEMORY:\n${input.priorMemory || '[none]'}\n\nTRANSCRIPT TO COMPACT:\n${input.transcript}`;
-    let raw = '';
-    let tokensIn = input.sourceTokensFloor;
-    let tokensOut = 0;
-    // Retried on a transient provider failure: compaction is the one auxiliary
-    // call whose failure is visible to the user, and losing a whole session's
-    // summary to a single upstream blip is the worst possible outcome.
-    const collected = await collectProviderEvents(
-      input.provider,
-      {
-        model: input.model,
-        systemPrompt: compactionSystemPrompt,
-        messages: [{ role: 'user', content: prompt }],
-        maxTokens: 8192,
-        reasoningLevel: input.reasoningLevel,
-        signal: input.abort.signal,
-        workingDirectory: input.projectRoot,
-        sessionId: `${input.sessionId}:compaction:${input.compactionId}`,
-        harnessRole: 'manager',
-        promptCache: createPromptCachePlan({
-          stableSystemPrompt: compactionSystemPrompt,
-          providerAdapter: input.provider.name,
-          role: 'compaction',
-          workspaceScope: input.projectRoot,
-        }),
-        promptCacheKeepaliveMode: 'off',
-        cacheLaneKind: 'compaction',
-        sandbox: SANDBOX_PRESETS.readonly,
-      },
-      {
-        signal: input.abort.signal,
-        onRetry: (attempt, reason) =>
-          koryLog.warn(
-            { sessionId: input.sessionId, provider: input.provider.name, attempt, reason },
-            'Compaction hit a transient provider error — retrying',
-          ),
-      },
-    );
-    if (collected.failed) throw new Error(collected.error ?? 'Compaction model failed');
-    for (const event of collected.events) {
-      if (event.type === 'content_delta') raw += event.content ?? '';
-      if (event.type === 'usage_update') {
-        tokensIn = Math.max(tokensIn, (event.tokensIn ?? 0) + (event.tokensCache ?? 0));
-        tokensOut = Math.max(tokensOut, event.tokensOut ?? 0);
-      }
-    }
-    input.abort.signal.throwIfAborted();
-    return { raw, tokensIn, tokensOut };
-  }
-
-  /**
-   * Build a non-destructive view when the selected model cannot admit the
-   * canonical conversation. The old lineage remains authoritative in the
-   * message store; the destination gets a reusable checkpoint plus exact
-   * recent tail sized to its verified window.
-   */
   private async projectMessagesForTargetWindow(input: {
     sessionId: string;
     modelId: string;
@@ -2048,329 +1642,16 @@ export class KoryManager implements WorkerPipelineHost {
     abort: AbortController;
     sourceBoundaryMessageId?: string;
   }): Promise<InternalMessage[]> {
-    const window = this.resolveEffectiveSessionContextWindow(
-      input.sessionId,
-      input.modelId,
-      input.provider.name,
-    );
-    if (
-      !window.contextKnown ||
-      typeof window.contextWindow !== 'number' ||
-      window.contextWindow <= 0 ||
-      input.messages.length === 0
-    ) {
-      return input.messages;
-    }
-    // Tool-loop turns already use this derived in-memory history. Avoid
-    // recursively summarizing the projection marker on every tool call.
-    if (
-      input.messages.some(
-        (message) =>
-          message.role === 'system' &&
-          typeof message.content === 'string' &&
-          message.content.startsWith('[KORY_CONTEXT_PROJECTION'),
-      )
-    ) {
-      return input.messages;
-    }
-
-    const targetWindow = window.contextWindow;
-    const reservedOutputTokens = Math.min(
-      MANAGER_OUTPUT_TOKEN_LIMIT,
-      Math.max(2_048, Math.floor(targetWindow * 0.2)),
-    );
-    const stableOverheadTokens = Math.min(48_000, Math.max(8_000, Math.floor(targetWindow * 0.15)));
-    const boundary = input.sourceBoundaryMessageId
-      ? undefined
-      : await this.messages?.getActiveBoundary(input.sessionId);
-    const sourceContextKey = input.sourceBoundaryMessageId
-      ? `${input.sessionId}:boundary:${input.sourceBoundaryMessageId}`
-      : `${input.sessionId}:revision:${boundary?.contextRevision ?? 0}:message:${boundary?.messageId ?? 'root'}`;
-    const projectRoot = await this.resolveSessionWorkingDirectory(input.sessionId);
-    const plan = planContextWindowProjection({
-      sourceContextKey,
-      messages: input.messages,
-      targetModel: `${input.provider.name}:${input.modelId}`,
-      targetWindow,
-      reservedOutputTokens,
-      stableOverheadTokens,
-      universalContextKey: `kory-context-v1:${projectRoot}`,
-    });
-    if (!plan.required) return input.messages;
-    if (plan.checkpointSource.length === 0 || plan.recentTailTokens > plan.targetInputBudget) {
-      throw new Error(
-        `The latest context alone exceeds the ${targetWindow.toLocaleString()}-token window for ${input.modelId}. Choose a larger-context model or shorten the latest input.`,
-      );
-    }
-
-    let cached = this.contextProjectionCheckpointByKey.get(plan.checkpointKey);
-    let checkpointSource: 'memory' | 'disk' | 'new' = cached ? 'memory' : 'new';
-    if (!cached) {
-      try {
-        const persisted = readContextProjectionCheckpoint(plan.checkpointKey);
-        if (persisted) {
-          cached = {
-            summary: persisted.summary,
-            sourceTokens: persisted.sourceTokens,
-            checkpointTokens: persisted.checkpointTokens,
-            lastUsedAt: Date.now(),
-          };
-          this.contextProjectionCheckpointByKey.set(plan.checkpointKey, cached);
-          checkpointSource = 'disk';
-          try {
-            touchContextProjectionCheckpoint(persisted);
-          } catch (error) {
-            koryLog.debug(
-              { error, checkpointKey: plan.checkpointKey.slice(0, 16) },
-              'Could not update context projection checkpoint access time',
-            );
-          }
-        }
-      } catch (error) {
-        koryLog.warn(
-          { error, checkpointKey: plan.checkpointKey.slice(0, 16) },
-          'Could not read durable context projection checkpoint',
-        );
-      }
-    }
-    const checkpointReused = cached !== undefined;
-    if (!cached) {
-      const priorMemory = readSessionMemory(projectRoot, input.sessionId).content;
-      const summarizerChunkBudget = Math.max(
-        4_096,
-        Math.min(64_000, Math.floor(targetWindow * 0.45)),
-      );
-      const transcripts = chunkProjectionTranscript(plan.checkpointSource, summarizerChunkBudget);
-      if (transcripts.length === 0) return input.messages;
-      const projectionId = plan.checkpointKey.slice(0, 16);
-      const partials: Record<string, unknown>[] = [];
-      let observedSourceTokens = 0;
-      let observedCheckpointTokens = 0;
-      for (let index = 0; index < transcripts.length; index++) {
-        input.abort.signal.throwIfAborted();
-        const transcript = transcripts[index]!;
-        const summarized = await this.runCompactionSummarizer({
-          provider: input.provider,
-          model: input.modelId,
-          reasoningLevel: input.reasoningLevel,
-          projectRoot,
-          sessionId: input.sessionId,
-          compactionId: `projection-${projectionId}-${index}`,
-          transcript,
-          priorMemory: index === 0 ? priorMemory : '',
-          sourceTokensFloor: Math.ceil(transcript.length / TOKEN_CHARS),
-          abort: input.abort,
-        });
-        observedSourceTokens += summarized.tokensIn;
-        observedCheckpointTokens += summarized.tokensOut;
-        const parsed = parseCheckpointJson(summarized.raw);
-        this.validateCompactionCheckpoint(parsed);
-        partials.push(parsed);
-      }
-
-      // Pairwise merges keep each summarizer request bounded even for very
-      // large source histories.
-      let mergeRound = 0;
-      let current = partials;
-      while (current.length > 1) {
-        const next: Record<string, unknown>[] = [];
-        for (let index = 0; index < current.length; index += 2) {
-          const left = current[index]!;
-          const right = current[index + 1];
-          if (!right) {
-            next.push(left);
-            continue;
-          }
-          const mergeTranscript =
-            `Merge the following two partial session checkpoints into ONE checkpoint with exactly the required keys. ` +
-            `Preserve concrete truth from both; never invent completion or verification.\n\n` +
-            `PARTIAL CHECKPOINT A:\n${JSON.stringify(left)}\n\n` +
-            `PARTIAL CHECKPOINT B:\n${JSON.stringify(right)}`;
-          const merged = await this.runCompactionSummarizer({
-            provider: input.provider,
-            model: input.modelId,
-            reasoningLevel: input.reasoningLevel,
-            projectRoot,
-            sessionId: input.sessionId,
-            compactionId: `projection-${projectionId}-merge-${mergeRound}-${index / 2}`,
-            transcript: mergeTranscript,
-            priorMemory: '',
-            sourceTokensFloor: Math.ceil(mergeTranscript.length / TOKEN_CHARS),
-            abort: input.abort,
-          });
-          observedCheckpointTokens += merged.tokensOut;
-          const parsed = parseCheckpointJson(merged.raw);
-          this.validateCompactionCheckpoint(parsed);
-          next.push(parsed);
-        }
-        current = next;
-        mergeRound++;
-      }
-
-      const parsed = current[0]!;
-      const section = (title: string, values: unknown) =>
-        `## ${title}\n${(values as unknown[]).map((value) => `- ${String(value)}`).join('\n') || '- None recorded'}`;
-      const summary = [
-        '# Model-Switch Context Checkpoint',
-        String(parsed.projectBrief),
-        section('Decisions', parsed.decisions),
-        section('Files and Code State', parsed.filesAndCodeState),
-        section('Completed Work', parsed.completedWork),
-        section('Active Work', parsed.activeWork),
-        section('Open Issues', parsed.openIssues),
-        section('Next Actions', parsed.nextActions),
-        section('Critical Context', parsed.criticalContext),
-        `## Confidence and Risk\n${String(parsed.confidenceAndRisk)}`,
-        `## Durable Session Memory\n${String(parsed.durableMemory)}`,
-      ].join('\n\n');
-      if (summary.length < 200) {
-        throw new Error(
-          'The model-switch checkpoint was too small; canonical history was preserved',
-        );
-      }
-      cached = {
-        summary,
-        sourceTokens: Math.max(plan.checkpointSourceTokens, observedSourceTokens),
-        checkpointTokens: observedCheckpointTokens || Math.ceil(summary.length / TOKEN_CHARS),
-        lastUsedAt: Date.now(),
-      };
-      this.contextProjectionCheckpointByKey.set(plan.checkpointKey, cached);
-      try {
-        writeContextProjectionCheckpoint({
-          checkpointKey: plan.checkpointKey,
-          summary: cached.summary,
-          sourceTokens: cached.sourceTokens,
-          checkpointTokens: cached.checkpointTokens,
-          lastUsedAt: cached.lastUsedAt,
-        });
-        pruneContextProjectionStore();
-      } catch (error) {
-        koryLog.warn(
-          { error, checkpointKey: plan.checkpointKey.slice(0, 16) },
-          'Could not persist context projection checkpoint',
-        );
-      }
-      if (this.contextProjectionCheckpointByKey.size > 24) {
-        const oldest = [...this.contextProjectionCheckpointByKey.entries()].sort(
-          (a, b) => a[1].lastUsedAt - b[1].lastUsedAt,
-        )[0]?.[0];
-        if (oldest) this.contextProjectionCheckpointByKey.delete(oldest);
-      }
-    } else {
-      cached.lastUsedAt = Date.now();
-    }
-
-    const checkpointMessage = buildProjectionCheckpointMessage(
-      plan as ContextWindowProjectionPlan<ProjectableContextMessage>,
-      cached.summary,
-    );
-    koryLog.info(
-      {
-        sessionId: input.sessionId,
-        model: input.modelId,
-        provider: input.provider.name,
-        sourceTokens: plan.sourceTokens,
-        targetWindow,
-        checkpointSourceTokens: plan.checkpointSourceTokens,
-        recentTailTokens: plan.recentTailTokens,
-        checkpointTokens: cached.checkpointTokens,
-        checkpointReused,
-        checkpointSource,
-        checkpointKey: plan.checkpointKey.slice(0, 16),
-      },
-      'Projected oversized canonical context into the selected model window',
-    );
-    return [checkpointMessage as InternalMessage, ...(plan.recentTail as InternalMessage[])];
+    return this.compaction.projectMessagesForTargetWindow(input);
   }
 
-  /** Fire-and-forget automatic compaction with bounded retries and a
-   *  per-session failure cooldown. Retries use exponential backoff; a final
-   *  failure cools the session down so the next turns do not re-trigger
-   *  while the compactor keeps failing.
-   *
-   *  The first attempt is deferred to a macrotask. The trigger runs inside
-   *  the completed turn, whose run claim is only released in the enclosing
-   *  `finally`. Attempting synchronously meant `tryBeginSessionRun` rejected
-   *  every single first attempt with "already running": one of the three
-   *  attempts was always wasted, and a user who typed again inside the 2s
-   *  backoff exhausted all three and got a spurious "Automatic compaction
-   *  failed" banner for a compaction that never really got a chance. */
   private scheduleAutoCompaction(
     sessionId: string,
     selectedModel: string,
     reasoningLevel: string | undefined,
     deps: { sleep?: (ms: number) => Promise<void>; defer?: boolean } = {},
   ): void {
-    if (isAutoCompactCoolingDown(this.runtimes.peek(sessionId)?.lastAutoCompactFailureAt)) {
-      koryLog.debug(
-        { sessionId },
-        'Skipping automatic compaction while a recent failure cools down',
-      );
-      return;
-    }
-    const start = () => {
-      if (this.erasedSessions.has(sessionId)) return;
-      void (async () => {
-        let busyDeferral = false;
-        const outcome = await withAutoCompactRetry(
-          async () => {
-            try {
-              return await this.compactSession({
-                sessionId,
-                selectedModel,
-                reasoningLevel,
-                automatic: true,
-              });
-            } catch (error) {
-              // A busy session is a deferral, not a fault. Retrying cannot help
-              // while the user is mid-turn, and treating it as a failure both
-              // wasted the attempt budget and started a five-minute cooldown
-              // that suppressed compaction for the rest of the session.
-              if (error instanceof SessionBusyError) {
-                busyDeferral = true;
-                throw error;
-              }
-              return Promise.reject(error);
-            }
-          },
-          ...(deps.sleep ? [{ sleep: deps.sleep }] : []),
-        );
-        if (busyDeferral) {
-          koryLog.debug({ sessionId }, 'Deferring automatic compaction while the session is busy');
-          return;
-        }
-        if (outcome.ok) {
-          {
-            const r = this.runtimes.peek(sessionId);
-            if (r) r.lastAutoCompactFailureAt = undefined;
-          }
-        } else {
-          this.runtimes.get(sessionId).lastAutoCompactFailureAt = Date.now();
-          const msg =
-            outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
-          koryLog.warn(
-            { error: outcome.error, sessionId, attempts: outcome.attempts },
-            'Automatic compaction did not complete',
-          );
-          // The automatic path is fire-and-forget: surface the final failure
-          // as a UI banner (system.error) instead of silent idle, after
-          // retries are exhausted — not once per attempt. The original
-          // conversation remains active in every failure branch.
-          this.emitError(
-            sessionId,
-            `Automatic compaction failed (${msg}). You can keep chatting; try compacting manually later.`,
-          );
-        }
-      })().catch((error) =>
-        koryLog.warn({ error, sessionId }, 'Automatic compaction scheduler failed'),
-      );
-    };
-    if (deps.defer === false) {
-      start();
-      return;
-    }
-    const timer = setTimeout(start, 0);
-    timer.unref?.();
+    this.compaction.scheduleAutoCompaction(sessionId, selectedModel, reasoningLevel, deps);
   }
 
   async handleUserInput(sessionId: string, selection: string, text?: string, questionId?: string) {
@@ -2405,232 +1686,11 @@ export class KoryManager implements WorkerPipelineHost {
   }
 
   async recoverDurableQuestionHandoffs(): Promise<{ requeued: number; queued: number }> {
-    if (!this.runs) return { requeued: 0, queued: 0 };
-    const requeued = this.runs.requeueExpiredRestartHandoffs(Date.now(), 100);
-    const pending = this.runs.listPendingRestartHandoffs(100);
-    for (const handoff of pending) this.scheduleRestartHandoff(handoff);
-    return { requeued, queued: pending.length };
+    return this.restartHandoffs.recover();
   }
 
   private scheduleRestartHandoff(handoff: SessionRunRestartHandoff): void {
-    if (!this.runs || this.restartHandoffTasks.has(handoff.id)) return;
-    const retryTimer = this.restartHandoffRetryTimers.get(handoff.id);
-    if (retryTimer) {
-      clearTimeout(retryTimer);
-      this.restartHandoffRetryTimers.delete(handoff.id);
-    }
-    const controller = new AbortController();
-    this.restartHandoffConsumers.set(handoff.id, {
-      sessionId: handoff.sessionId,
-      controller,
-    });
-    const task = this.processRestartHandoff(handoff.id, controller.signal)
-      .catch((error: unknown) => {
-        koryLog.error(
-          { handoffId: handoff.id, sessionId: handoff.sessionId, error },
-          'Durable answered-question handoff failed',
-        );
-      })
-      .finally(() => {
-        this.restartHandoffTasks.delete(handoff.id);
-        this.restartHandoffConsumers.delete(handoff.id);
-      });
-    this.restartHandoffTasks.set(handoff.id, task);
-  }
-
-  private scheduleRestartHandoffRetry(handoffId: string, attemptCount: number): void {
-    if (!this.runs || this.restartHandoffRetryTimers.has(handoffId)) return;
-    const delayMs = Math.min(30_000, Math.max(500, 500 * 2 ** Math.min(attemptCount, 6)));
-    const timer = setTimeout(() => {
-      this.restartHandoffRetryTimers.delete(handoffId);
-      const pending = this.runs?.getRestartHandoff(handoffId);
-      if (pending?.state === 'pending') this.scheduleRestartHandoff(pending);
-    }, delayMs);
-    timer.unref?.();
-    this.restartHandoffRetryTimers.set(handoffId, timer);
-  }
-
-  private async processRestartHandoff(handoffId: string, signal: AbortSignal): Promise<void> {
-    if (!this.runs || !this.sessions || !this.messages) return;
-    if (signal.aborted) return;
-    const LEASE_MS = 30_000;
-    const claimed = this.runs.claimRestartHandoff(handoffId, this.restartHandoffOwner, LEASE_MS);
-    if (!claimed) return;
-    const userMessageId = `restart-user-${claimed.id}`;
-    const responseMessageId = `restart-response-${claimed.id}`;
-    // Lane-contained: a throwing renewal must degrade the handoff lane, never
-    // reach the process as an uncaught timer exception.
-    const renew = setInterval(
-      laneWrap('manager.restart-handoff-renew', () => {
-        const renewed = this.runs?.renewRestartHandoff(claimed.id, claimed.claimToken, LEASE_MS);
-        if (!renewed) clearInterval(renew);
-      }),
-      LEASE_MS / 3,
-    );
-    renew.unref?.();
-
-    let admission: SessionTurnAdmission | null = null;
-    let executionProjected = false;
-    try {
-      if (signal.aborted) return;
-      // A prior attempt that durably projected its final answer is complete
-      // even if the process died before acknowledging this command lease.
-      if (await this.messages.getById(claimed.sessionId, responseMessageId)) {
-        this.runs.consumeRestartHandoff(claimed.id, claimed.claimToken);
-        return;
-      }
-      if (!claimed.expectedBoundary) {
-        this.runs.abandonRestartHandoff(
-          claimed.id,
-          claimed.claimToken,
-          'legacy restart handoff has no conversation boundary',
-        );
-        return;
-      }
-      if (await this.messages.getById(claimed.sessionId, userMessageId)) {
-        // The prior owner crossed the durable execution boundary. Retrying a
-        // model/tool turn could duplicate external side effects, so surface the
-        // interrupted SessionRun and require an explicit user retry.
-        this.runs.abandonRestartHandoff(
-          claimed.id,
-          claimed.claimToken,
-          'replacement turn previously started but has no durable response',
-        );
-        return;
-      }
-      const session = await this.getActiveSession(claimed.sessionId);
-      if (signal.aborted) return;
-      if (!session) {
-        const requeued = this.runs.requeueRestartHandoff(
-          claimed.id,
-          claimed.claimToken,
-          'session unavailable or archived',
-        );
-        if (requeued) this.scheduleRestartHandoffRetry(claimed.id, claimed.attemptCount);
-        return;
-      }
-      admission = await this.reserveSessionTurn(claimed.sessionId, 'user_input_after_restart');
-      if (signal.aborted) {
-        if (admission) {
-          await this.cancelSessionTurn(admission, 'restart_handoff_cancelled_before_dispatch');
-          admission = null;
-        }
-        return;
-      }
-      if (!admission) {
-        const requeued = this.runs.requeueRestartHandoff(
-          claimed.id,
-          claimed.claimToken,
-          'session busy; retry durable handoff',
-        );
-        if (requeued) this.scheduleRestartHandoffRetry(claimed.id, claimed.attemptCount);
-        return;
-      }
-      const content = `Resume after restart. Pending question: ${claimed.question.question}\nUser answer: ${claimed.answer}`;
-      try {
-        await this.messages.addIdempotentAtBoundary(
-          claimed.sessionId,
-          {
-            id: userMessageId,
-            sessionId: claimed.sessionId,
-            role: 'user',
-            content,
-            createdAt: claimed.createdAt,
-          },
-          claimed.expectedBoundary,
-        );
-        executionProjected = true;
-      } catch (error) {
-        // SQLite reports writer contention as a thrown error. With several
-        // agents writing concurrently a 5s wait can be exceeded, and that is
-        // not a lost answer: the handoff keeps its durable claim, so requeue
-        // it instead of ending the turn. A conflict still abandons below; any
-        // other error is a real persistence failure and stays fatal.
-        const code = (error as { code?: unknown } | null)?.code;
-        const transientStorage =
-          code === 'SQLITE_BUSY' ||
-          code === 'SQLITE_LOCKED' ||
-          (error instanceof Error &&
-            /database is locked|database table is locked/i.test(error.message));
-        await this.rejectSessionTurn(
-          admission,
-          transientStorage
-            ? 'restart_handoff_storage_busy'
-            : 'restart_handoff_input_persistence_failed',
-        );
-        admission = null;
-        if (transientStorage) {
-          const requeued = this.runs.requeueRestartHandoff(
-            claimed.id,
-            claimed.claimToken,
-            'database busy while persisting the resumed answer',
-          );
-          if (requeued) this.scheduleRestartHandoffRetry(claimed.id, claimed.attemptCount);
-          return;
-        }
-        if (error instanceof ConflictError) {
-          this.runs.abandonRestartHandoff(
-            claimed.id,
-            claimed.claimToken,
-            `stale conversation boundary: ${error.message}`,
-          );
-          return;
-        }
-        throw error;
-      }
-
-      if (signal.aborted) {
-        await this.cancelSessionTurn(admission, 'restart_handoff_cancelled_before_dispatch');
-        admission = null;
-        return;
-      }
-
-      const work = this.dispatchAdmittedTask(admission, {
-        userMessage: content,
-        interactionMode: session.interactionMode ?? 'act',
-        inputAlreadyPersisted: true,
-        responseMessageId,
-      });
-      admission = null;
-      const outcome = await work;
-      const responsePersisted = await this.messages.getById(claimed.sessionId, responseMessageId);
-      if (
-        responsePersisted ||
-        (outcome.status === 'waiting' && outcome.phase === 'waiting_terminal')
-      ) {
-        const consumed = this.runs.consumeRestartHandoff(claimed.id, claimed.claimToken);
-        if (!consumed) throw new Error('Durable restart handoff lease expired before consumption');
-        return;
-      }
-      this.runs.abandonRestartHandoff(
-        claimed.id,
-        claimed.claimToken,
-        `replacement turn ${outcome.status}: ${outcome.reason ?? outcome.phase}; explicit retry required`,
-      );
-    } catch (error) {
-      if (admission) {
-        await (
-          signal.aborted
-            ? this.cancelSessionTurn(admission, 'restart_handoff_cancelled_before_dispatch')
-            : this.rejectSessionTurn(admission, 'restart_handoff_dispatch_failed')
-        ).catch(() => undefined);
-      }
-      if (signal.aborted) return;
-      const reason = error instanceof Error ? error.message : String(error);
-      if (executionProjected) {
-        this.runs.abandonRestartHandoff(
-          claimed.id,
-          claimed.claimToken,
-          `${reason}; replacement execution had already started`,
-        );
-      } else {
-        const requeued = this.runs.requeueRestartHandoff(claimed.id, claimed.claimToken, reason);
-        if (requeued) this.scheduleRestartHandoffRetry(claimed.id, claimed.attemptCount);
-      }
-      throw error;
-    } finally {
-      clearInterval(renew);
-    }
+    this.restartHandoffs.schedule(handoff);
   }
 
   /** Resolve the exact durable project for a destructive keep/reject decision.
@@ -5891,8 +4951,9 @@ export class KoryManager implements WorkerPipelineHost {
     // manager's and the worker's, so consult the shared hint store for its
     // own key before choosing full recall or the floor.
     const criticRouteHint =
-      this.runtimes.peek(sessionId)?.contextShrinkHints.get(`${provider.name} ${criticRouting.model}`) ??
-      0;
+      this.runtimes
+        .peek(sessionId)
+        ?.contextShrinkHints.get(contextShrinkHintKey(provider.name, criticRouting.model)) ?? 0;
     const criticFloorChars = criticRouteHint >= 3 ? 800 : criticRouteHint >= 2 ? 1600 : undefined;
     const criticMemory = automaticMemoryPrompt(
       criticFloorChars !== undefined
@@ -8288,7 +7349,7 @@ export class KoryManager implements WorkerPipelineHost {
     // surfacing the raw 413 dump to the user. Deferred context (skills via
     // load_skill_detail, history via fetch_context, tools via request_tools)
     // stays reachable on demand at every level.
-    const shrinkHintKey = `${provider.name} ${modelId}`;
+    const shrinkHintKey = contextShrinkHintKey(provider.name, modelId);
     const shrink = Math.max(
       0,
       Math.min(
@@ -10222,7 +9283,9 @@ export class KoryManager implements WorkerPipelineHost {
     // already overflowed gets the same memory floor instead of repeating the
     // failure with a full injection.
     const workerRouteHint =
-      this.runtimes.peek(sessionId)?.contextShrinkHints.get(`${provider.name} ${modelId}`) ?? 0;
+      this.runtimes
+        .peek(sessionId)
+        ?.contextShrinkHints.get(contextShrinkHintKey(provider.name, modelId)) ?? 0;
     const workerFloorChars = workerRouteHint >= 3 ? 800 : workerRouteHint >= 2 ? 1600 : undefined;
     const automaticWorkerMemory = automaticMemoryPrompt(
       workerFloorChars !== undefined
@@ -10891,9 +9954,7 @@ export class KoryManager implements WorkerPipelineHost {
       this.runtimes.peek(sessionId)?.abort !== undefined ||
       this.runtimes.peek(sessionId)?.compacting !== undefined ||
       this.runtimes.peek(sessionId)?.titleAbort !== undefined ||
-      [...this.restartHandoffConsumers.values()].some(
-        (consumer) => consumer.sessionId === sessionId,
-      ) ||
+      this.restartHandoffs.hasConsumerForSession(sessionId) ||
       this.workers.hasSessionWorkers(sessionId);
     return {
       waitForIdle: async (timeoutMs = 10_000) => {
@@ -10970,9 +10031,7 @@ export class KoryManager implements WorkerPipelineHost {
       this.runtimes.peek(sessionId)?.runClaimed === true ||
       this.runtimes.peek(sessionId)?.abort !== undefined ||
       this.runtimes.peek(sessionId)?.compacting !== undefined;
-    for (const consumer of this.restartHandoffConsumers.values()) {
-      if (consumer.sessionId === sessionId) consumer.controller.abort();
-    }
+    this.restartHandoffs.abortConsumersForSession(sessionId);
     this.runs?.cancelRestartHandoffsForSession(sessionId, 'cancelled_by_user');
     // Suppress queued wake work before aborting the manager or signalling
     // terminals, otherwise a kill event can immediately resurrect the session.
@@ -11511,9 +10570,7 @@ export class KoryManager implements WorkerPipelineHost {
     for (const sid of this.runtimes.sessionIds()) this.runtimes.peek(sid)?.compacting?.abort();
     const cancellations: Promise<void>[] = [];
     for (const sid of sessionIds) {
-      for (const consumer of this.restartHandoffConsumers.values()) {
-        if (consumer.sessionId === sid) consumer.controller.abort();
-      }
+      this.restartHandoffs.abortConsumersForSession(sid);
       this.runs?.cancelRestartHandoffsForSession(sid, 'global_cancel');
       this.processCompletionCoordinator.cancelSession(sid);
       this.state.resolveUserInput(sid, '__cancelled__');
@@ -13383,13 +12440,7 @@ export class KoryManager implements WorkerPipelineHost {
     // Abort any ongoing manager run
     this.abortManagerRun(sessionId);
     this.abortCompaction(sessionId);
-    for (const [handoffId, consumer] of this.restartHandoffConsumers) {
-      if (consumer.sessionId !== sessionId) continue;
-      consumer.controller.abort();
-      const retry = this.restartHandoffRetryTimers.get(handoffId);
-      if (retry) clearTimeout(retry);
-      this.restartHandoffRetryTimers.delete(handoffId);
-    }
+    this.restartHandoffs.cancelSessionHandoffs(sessionId);
 
     // Clear pending user inputs (reject with abort error)
     if (this.state.hasPendingInput(sessionId)) {
@@ -13607,13 +12658,12 @@ export class KoryManager implements WorkerPipelineHost {
       const runtime = this.runtimes.peek(sessionId);
       if (runtime) runtime.titlePromise = undefined;
     }
-    for (const consumer of this.restartHandoffConsumers.values()) consumer.controller.abort();
-    for (const timer of this.restartHandoffRetryTimers.values()) clearTimeout(timer);
-    this.restartHandoffRetryTimers.clear();
+    this.restartHandoffs.abortAll();
+    this.restartHandoffs.clearRetryTimers();
     // Handoff runners own ordinary manager abort controllers. Let those stacks
     // observe the abort and release/requeue their durable command leases before
     // the database is closed by the server.
-    await Promise.allSettled([...this.restartHandoffTasks.values()]);
+    await this.restartHandoffs.settleAll();
     // Direct agent follow-ups own provider/tool stacks outside WorkerLifecycle.
     // Do not clear their thread/context state until those stacks acknowledge
     // the shared SessionRun abort signal.
@@ -13621,8 +12671,7 @@ export class KoryManager implements WorkerPipelineHost {
     // A runner can schedule a bounded retry while observing shutdown abort.
     // Clear again after every runner has settled so no timer can outlive the
     // manager and touch a closing database.
-    for (const timer of this.restartHandoffRetryTimers.values()) clearTimeout(timer);
-    this.restartHandoffRetryTimers.clear();
+    this.restartHandoffs.clearRetryTimers();
     this.turnAdmissions.clear();
     this.erasedSessions.clear();
     // Dispose every session runtime: clears usage-retry and heartbeat timers and
@@ -14666,137 +13715,4 @@ export class KoryManager implements WorkerPipelineHost {
       runtime.heartbeatPhase = undefined;
     }
   }
-}
-
-/** Character weight of a provider message list — feeds the context bar's
- *  "chat" segment estimate (images weighted as ~1k tokens' worth of chars). */
-/** Split conversation size into CHAT (what the user typed + what the agent
- *  typed back) vs TOOL traffic (tool calls + tool results). The context bar
- *  shows these separately — "chat" should be only the conversation, never the
- *  tool plumbing. */
-/** Guard: hand the turn back to the model when a run used tools but produced no
- *  user-facing answer, instead of declaring the task complete for it. Bounded by
- *  `attempts`/`maxAttempts` so a persistently-silent provider cannot loop. */
-export function shouldRequestFinalAnswer(args: {
-  noFinalContent: boolean;
-  toolActivity: boolean;
-  attempts: number;
-  maxAttempts: number;
-  stoppedByUser: boolean;
-  turnFailure: boolean;
-}): boolean {
-  if (args.stoppedByUser || args.turnFailure) return false;
-  if (!args.noFinalContent || !args.toolActivity) return false;
-  return args.attempts < args.maxAttempts;
-}
-
-/** Only a provider-reported output exhaustion is resumable. Stream errors,
- * user cancellation, and ordinary stop reasons must remain terminal. */
-/** The workspace pin a worker's ToolContext carries. A durable YOLO preset
- *  is the chat's explicit unconstrained choice, so its workers get no
- *  mandatory boundary and run like the manager's tools; every other preset
- *  pins the worker to its own directory (its worktree when isolated). */
-export function subAgentRequiredWorkspaceRoot(
-  permissionMode: string | undefined,
-  workerWorkingDirectory: string,
-): string | undefined {
-  return permissionMode === 'yolo' ? undefined : workerWorkingDirectory;
-}
-
-export function shouldContinueAfterOutputLimit(args: {
-  finishReason: LLMTurnResult['finishReason'];
-  attempts: number;
-  maxAttempts: number;
-  stoppedByUser: boolean;
-  turnFailure: boolean;
-}): boolean {
-  if (args.stoppedByUser || args.turnFailure) return false;
-  if (args.finishReason !== 'max_tokens') return false;
-  return args.attempts < args.maxAttempts;
-}
-
-/**
- * The provider receives the machine-readable task contract; the visible agent
- * thread must not read as raw JSON. Render the same contract as prose for the
- * manager's instruction to the sub-agent.
- */
-function formatWorkerInstruction(
-  message: string,
-  contract?: import('./prompts').TaskContract,
-): string {
-  if (!contract || !message.startsWith('IMMUTABLE TASK CONTRACT:')) return message;
-  // A retry appends its review findings after the contract. They are already
-  // prose and are the actionable part, so keep whatever follows the JSON.
-  const contractJson = `IMMUTABLE TASK CONTRACT:\n${JSON.stringify(contract, null, 2)}`;
-  const remainder = message.startsWith(contractJson)
-    ? message.slice(contractJson.length).trim()
-    : '';
-  const lines = [`Goal: ${contract.goal}`];
-  if (contract.scope.length) lines.push(`Scope: ${contract.scope.join(', ')}`);
-  if (contract.constraints.length) lines.push(`Constraints: ${contract.constraints.join('; ')}`);
-  if (contract.acceptanceCriteria.length) {
-    lines.push('Acceptance criteria:', ...contract.acceptanceCriteria.map((item) => `- ${item}`));
-  }
-  if (contract.requiredEvidence.length) {
-    lines.push('Required evidence:', ...contract.requiredEvidence.map((item) => `- ${item}`));
-  }
-  if (remainder) lines.push('', remainder);
-  return lines.join('\n');
-}
-
-/** Guard: after a 25-turn cap, request one automatic continuation only when
- *  work remains and no followup was already issued for this chain. */
-export function shouldAutoContinueAfterCap(args: {
-  turnCount: number;
-  stoppedByUser: boolean;
-  hasOpenTasks: boolean;
-  lastToolCallCount: number;
-  alreadyIssued: boolean;
-}): boolean {
-  if (args.stoppedByUser || args.alreadyIssued) return false;
-  if (args.turnCount < 25) return false;
-  return args.hasOpenTasks || args.lastToolCallCount > 0;
-}
-/** Patch provider-reported output tokens onto a dispatch-time breakdown.
- *  Input buckets stay as the dispatch chars/4 estimate; Output is exact
- *  provider data (post-clamp occupancy), set only when usageKnown. Returns
- *  the breakdown untouched at dispatch (output 0) and passes undefined
- *  through so callers keep their existing spread guards. */
-export function applyUsageOutput(
-  breakdown: ContextBreakdown | undefined,
-  tokensOut: number | undefined,
-  usageKnown: boolean,
-): ContextBreakdown | undefined {
-  if (!breakdown) return undefined;
-  if (!usageKnown || typeof tokensOut !== 'number') return breakdown;
-  return { ...breakdown, output: Math.max(0, Math.floor(tokensOut)) };
-}
-
-export function estimateProviderMessagesChars(messages: ProviderMessage[]): {
-  chat: number;
-  tools: number;
-} {
-  let chat = 0;
-  let tools = 0;
-  for (const m of messages) {
-    // role:'tool' messages are tool results even when content is a plain string.
-    if (typeof m.content === 'string') {
-      if (m.role === 'tool') tools += m.content.length;
-      else chat += m.content.length;
-      continue;
-    }
-    for (const b of m.content) {
-      if (b.type === 'text') chat += b.text?.length ?? 0;
-      else if (b.type === 'image' || b.type === 'audio' || b.type === 'video') {
-        // Base64 decodes to ~0.75 byte/char; the caller converts chars to
-        // tokens via chars/4, so tokens ≈ base64Len*0.75/4. No payload (e.g. a
-        // CLI-harness transcript reference) falls back to ~1k tokens of chars.
-        const base64Len = (b.type === 'image' ? b.imageData : b.mediaData)?.length ?? 0;
-        chat += base64Len > 0 ? Math.ceil(base64Len * 0.75) : 4000;
-      } else if (b.type === 'tool_use')
-        tools += (b.toolName?.length ?? 0) + JSON.stringify(b.toolInput ?? {}).length;
-      else if (b.type === 'tool_result') tools += b.toolOutput?.length ?? 0;
-    }
-  }
-  return { chat, tools };
 }

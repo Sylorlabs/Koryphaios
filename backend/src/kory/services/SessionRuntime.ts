@@ -14,6 +14,19 @@ import type { TerminalSession } from '../../terminal/terminal-session';
 
 export type SkillCollisionChoices = Record<string, 'personal' | 'project'>;
 
+/**
+ * Canonical key for `SessionRuntime.contextShrinkHints`.
+ *
+ * JSON array encoding keeps the key printable and unambiguous even when a
+ * provider name or model id contains whitespace or separator characters. Every
+ * reader and writer must go through this helper: the shrink-hint store once
+ * mixed a raw NUL byte separator on writes with a space separator on reads, so
+ * learned shrink levels were persisted under keys no reader could find.
+ */
+export function contextShrinkHintKey(providerName: string, modelId: string): string {
+  return JSON.stringify([providerName, modelId]);
+}
+
 export interface SessionRuntimeRouting {
   model: string;
   provider: ProviderName | undefined;
@@ -177,7 +190,8 @@ export class SessionRuntime {
   /** Client-side session context budget (tokens) from the composer. Budgeting only. */
   contextWindowOverride?: number;
 
-  /** Last successful shrink level per provider+model. Keyed by `${provider} ${model}`. */
+  /** Last successful shrink level per provider+model route.
+   *  Keys come from {@link contextShrinkHintKey}. */
   contextShrinkHints = new Map<string, number>();
 
   cachePrewarm?: { key: string; at: number };
