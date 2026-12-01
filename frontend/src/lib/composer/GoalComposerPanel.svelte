@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Target, X } from 'lucide-svelte';
+  import Target from 'lucide-svelte/icons/target';
+  import X from 'lucide-svelte/icons/x';
   import KorySelect from '$lib/components/KorySelect.svelte';
   import { goalDisplayStore } from '$lib/stores/goal-display.svelte';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
