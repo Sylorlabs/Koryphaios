@@ -861,8 +861,6 @@ export class DeviceService {
       await ctx.goalDriver.pauseForSession(chat.id);
       authorize();
       await ctx.kory.cancelSessionWorkers(chat.id);
-      const { cancelLLMJobsForSession } = await import('../queue/workers/llm-worker');
-      await cancelLLMJobsForSession(chat.id);
       const run = this.providerRuns.get(chat.id);
       if (run) {
         clearTimeout(run.timer);
