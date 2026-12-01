@@ -731,7 +731,7 @@ export class WorkBuddyDesktopProvider implements Provider {
         images,
         model: pinnedModel,
         systemPrompt: request.systemPrompt,
-        permissionMode: request.harnessRole === 'critic' ? 'plan' : 'bypassPermissions',
+        permissionMode: request.harnessRole === 'critic' ? 'default' : 'bypassPermissions',
         timeoutMs: TURN_TIMEOUT_MS,
         signal: request.signal,
         sessionOptions:
