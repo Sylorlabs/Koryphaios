@@ -1,5 +1,9 @@
 # V5 independent blind-review handoff (2026-10-11)
 
+**Status: active resumable handoff.** This is campaign state, not user-facing
+documentation — dated sections describe the host and ledger as they were at
+that continuation.
+
 ## Current native-host continuation (2026-10-23)
 
 The **182/182 ready and promoted** directive remains active. Continue without

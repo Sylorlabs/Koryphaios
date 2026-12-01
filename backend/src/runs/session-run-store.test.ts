@@ -6,6 +6,7 @@ import {
   type WSMessage,
 } from '@koryphaios/shared';
 import { MIGRATIONS } from '../db/migrations';
+import { getLaneReport, resetLanesForTesting } from '../runtime/lanes';
 import { SessionRunCoordinator } from './session-run-coordinator';
 import { canonicalSessionTurnInputHash, SessionRunStore } from './session-run-store';
 
@@ -1319,6 +1320,67 @@ describe('SessionRunCoordinator', () => {
 
     expect(published).toHaveLength(1);
     expect(store.listUnpublished()).toHaveLength(0);
+  });
+
+  test('outbox pump ticks run through the session-run.outbox-pump lane', async () => {
+    const sqlite = createDatabase();
+    const store = new SessionRunStore(sqlite);
+    const coordinator = new SessionRunCoordinator(store, () => undefined);
+    resetLanesForTesting();
+    coordinator.startOutboxPump(5);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    coordinator.stopOutboxPump();
+    sqlite.close();
+
+    const rec = getLaneReport().find((r) => r.name === 'session-run.outbox-pump');
+    expect(rec).toBeDefined();
+    expect(rec!.successes).toBeGreaterThanOrEqual(1);
+    expect(rec!.state).toBe('stopped');
+  });
+
+  test('outbox pump skips ticks while a slow drain is in flight', async () => {
+    const sqlite = createDatabase();
+    const store = new SessionRunStore(sqlite);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const coordinator = new SessionRunCoordinator(store, async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inFlight--;
+      // Publication keeps failing, so the retained rows keep every drain
+      // doing ~40ms of serial work for the whole window.
+      throw new Error('projection outage');
+    });
+    // Count real drain invocations: with the lane the ~5ms ticks that land
+    // inside a ~40ms drain are skipped entirely, so only a handful of drains
+    // run in the window; a raw setInterval would invoke drainOutbox on every
+    // tick (each then early-returning on the drain guard), roughly 24.
+    let drainCalls = 0;
+    const originalDrain = coordinator.drainOutbox.bind(coordinator);
+    coordinator.drainOutbox = async () => {
+      drainCalls++;
+      return originalDrain();
+    };
+
+    const started = await coordinator.start(SESSION_ID);
+    // A second retained row so each drain has real serial work to attempt.
+    await coordinator.phase(SESSION_ID, started.runId!, started.revision, 'thinking');
+    expect(store.listUnpublished().length).toBeGreaterThanOrEqual(2);
+
+    resetLanesForTesting();
+    coordinator.startOutboxPump(5);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    coordinator.stopOutboxPump();
+    sqlite.close();
+
+    expect(maxInFlight).toBe(1);
+    expect(drainCalls).toBeGreaterThanOrEqual(1);
+    expect(drainCalls).toBeLessThanOrEqual(8);
+    const rec = getLaneReport().find((r) => r.name === 'session-run.outbox-pump');
+    expect(rec).toBeDefined();
+    expect(rec!.successes).toBeGreaterThanOrEqual(1);
+    expect(rec!.totalFailures).toBe(0);
   });
 
   test('terminalizes active provider work after backend restart', async () => {

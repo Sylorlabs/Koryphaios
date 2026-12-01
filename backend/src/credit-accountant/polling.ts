@@ -4,6 +4,7 @@
  */
 
 import { serverLog } from '../logger';
+import { laneInterval, laneRun, type LaneTimer } from '../runtime/lanes';
 import { saveCloudSnapshot } from './db';
 
 const POLL_INTERVAL_MS = 15 * 60 * 1000;
@@ -22,7 +23,7 @@ export interface PollingConfig {
   githubToken?: string;
 }
 
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollTimer: LaneTimer | null = null;
 let lastUsageAt = Date.now();
 
 /** Mark that token usage was recorded (called from recordUsage). Resets the
@@ -48,7 +49,10 @@ async function fetchOpenAICreditGrants(apiKey: string): Promise<void> {
       totalAvailable = data.total_available ?? data.total_available_amount;
     } catch (err: unknown) {
       // keep raw payload
-      serverLog.debug({ err: err instanceof Error ? err.message : String(err) }, 'OpenAI credit_grants JSON parse failed — keeping raw payload');
+      serverLog.debug(
+        { err: err instanceof Error ? err.message : String(err) },
+        'OpenAI credit_grants JSON parse failed — keeping raw payload',
+      );
     }
     saveCloudSnapshot('openai', text, totalUsed, totalGranted, totalAvailable);
     serverLog.debug(
@@ -56,7 +60,10 @@ async function fetchOpenAICreditGrants(apiKey: string): Promise<void> {
       'OpenAI credit_grants snapshot saved',
     );
   } catch (err: unknown) {
-    serverLog.warn({ err: err instanceof Error ? err.message : String(err) }, 'OpenAI credit_grants poll failed');
+    serverLog.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'OpenAI credit_grants poll failed',
+    );
   }
 }
 
@@ -76,7 +83,10 @@ async function fetchGitHubCopilotMetrics(enterpriseId: string, token: string): P
     saveCloudSnapshot('github_copilot', text);
     serverLog.debug('GitHub Copilot metrics snapshot saved');
   } catch (err: unknown) {
-    serverLog.warn({ err: err instanceof Error ? err.message : String(err) }, 'GitHub Copilot metrics poll failed');
+    serverLog.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'GitHub Copilot metrics poll failed',
+    );
   }
 }
 
@@ -92,14 +102,20 @@ export function startCreditPolling(config: PollingConfig): void {
     }
   };
 
-  run();
-  pollTimer = setInterval(run, POLL_INTERVAL_MS);
+  // laneRun for the immediate first pass: its rejection is contained against
+  // the same lane instead of surfacing as an unhandled rejection.
+  laneRun('credit-accountant.poll', run);
+  // laneInterval, not raw setInterval: ticks are serial (a slow poll never
+  // overlaps itself), failures are contained and cool the lane down instead of
+  // reaching the process, and a wedged poll is timed out rather than freezing
+  // the duty forever.
+  pollTimer = laneInterval('credit-accountant.poll', POLL_INTERVAL_MS, run);
   serverLog.info({ intervalMinutes: 15 }, 'CreditAccountant polling started');
 }
 
 export function stopCreditPolling(): void {
   if (pollTimer) {
-    clearInterval(pollTimer);
+    pollTimer.stop();
     pollTimer = null;
     serverLog.info('CreditAccountant polling stopped');
   }

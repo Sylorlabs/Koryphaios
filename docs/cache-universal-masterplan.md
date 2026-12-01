@@ -1,6 +1,13 @@
 # Universal Model Caching Master Plan
 
-Status: active implementation; cross-window projection, multi-lane switch-back, provider capability policy, and switch-matrix runner landed by 2026-09-18
+**Status: forward plan, partially implemented.** Cross-window projection,
+multi-lane switch-back, provider capability policy, and the switch-matrix
+runner landed by 2026-09-18; the implemented contract is documented in
+[prompt-caching.md](prompt-caching.md). Modules named below that do not
+exist in the tree (for example `backend/src/cache/universal-context.ts`,
+`backend/src/cache/cache-switch-coordinator.ts`,
+`backend/src/providers/cache-lane-bank.ts`) are proposed work, not current
+architecture.
 
 ## Objective
 
