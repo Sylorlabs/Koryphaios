@@ -11,12 +11,7 @@
  * record.
  */
 
-import type {
-  ModelDef,
-  ProviderAuthMode,
-  ProviderConfig,
-  ProviderName,
-} from '@koryphaios/shared';
+import type { ModelDef, ProviderAuthMode, ProviderConfig, ProviderName } from '@koryphaios/shared';
 import { providerExecutionCapabilities } from '@koryphaios/shared';
 import { safeEndpointUrl } from './api-endpoints';
 import { FREEBUFF_CLI_DEFAULT_MODEL_ID } from './freebuff-bundled-catalog';
@@ -38,10 +33,7 @@ import {
   providerDefaultBaseUrl,
 } from './constants';
 import { lifecycleCapabilities, type Provider } from './types';
-import type {
-  ProviderStatusEntry,
-  ProviderVerificationRecord,
-} from './provider-registry-types';
+import type { ProviderStatusEntry, ProviderVerificationRecord } from './provider-registry-types';
 
 /** The narrow slice of registry state the status seam reads. */
 export interface ProviderStatusHost {
@@ -153,7 +145,8 @@ export function assembleProviderStatus(
 
     const isProviderAvailable = provider?.isAvailable() ?? false;
     const isEnabled = config ? !config.disabled : false;
-    const credentialDetected = hasDetectedConnectionMaterial(host, 
+    const credentialDetected = hasDetectedConnectionMaterial(
+      host,
       name,
       config,
       isProviderAvailable,

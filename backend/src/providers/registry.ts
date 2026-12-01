@@ -8,10 +8,7 @@ import type {
   KoryphaiosConfig,
 } from '@koryphaios/shared';
 
-import {
-  providerLog,
-  serverLog,
-} from '../logger';
+import { providerLog, serverLog } from '../logger';
 import { maskApiKey } from './api-endpoints';
 import type {
   CircuitState,
@@ -41,11 +38,33 @@ import {
   setProviderCredentials,
   type ProviderCredentialHost,
 } from './provider-credentials';
-import {
-  assembleProviderStatus,
-  type ProviderStatusHost,
-} from './provider-status';
+import { assembleProviderStatus, type ProviderStatusHost } from './provider-status';
 import type { ProviderStatusEntry } from './provider-registry-types';
+import {
+  refreshModelCatalog,
+  refreshModelCatalogsInternal,
+  refreshProviderAndVerify,
+  refreshProviderInstance,
+  listModelCatalogRefreshTargets,
+  type ProviderRefreshHost,
+} from './provider-refresh';
+import {
+  clearRemoteProviders,
+  registerAcpAgentProvider,
+  registerCustomProvider,
+  registerRemoteProvider,
+  removeAcpAgentProvider,
+  removeCustomProvider,
+  setCustomProviderIcon,
+  type ProviderRegistrationHost,
+} from './provider-registration';
+import {
+  findProviderForModel,
+  getFirstAvailableRouting,
+  isTrustedForRouting,
+  resolveProvider,
+  type ProviderRoutingHost,
+} from './provider-routing';
 
 import { imageAttachmentTransportError } from './attachment-admission';
 import { mediaInputAdmissionError } from './media-input';
@@ -54,19 +73,9 @@ import {
   isCodexTurnTokenFailure,
   isTransientCodexFailure,
 } from './codex-cli';
-import {
-  hasAwsCredentialSource,
-  scanAwsCredentialSources,
-} from './aws-credential-scan';
-import { normalizeCustomProviderBaseUrl } from './custom';
-import {
-  acpProviderName,
-  toAcpAgentProviderConfig,
-  toAcpProbeConfig,
-  type AcpAgentDefinition,
-} from './acp/agent-definitions';
+import { hasAwsCredentialSource, scanAwsCredentialSources } from './aws-credential-scan';
+import { type AcpAgentDefinition } from './acp/agent-definitions';
 import { type AcpProbeVerdict } from './acp/agent-store';
-import { getWireAdapter } from './wire-adapters/registry';
 import { cliAutoEnableCreds } from './cli-detection';
 import {
   CLI_HARNESS_PROVIDERS,
@@ -80,8 +89,6 @@ import {
 // import sites and tests keep working against the historical registry path.
 export { UNSUPPORTED_CHAT_PROVIDER_NAMES, DEDICATED_CAPABILITY_PROVIDER_NAMES };
 import {
-  resolveModel,
-  isLegacyModel,
   registerLiveModelResolver,
   type StreamRequest,
   type ProviderEvent,
@@ -90,12 +97,7 @@ import {
 } from './types';
 import { CapabilityRegistry } from './CapabilityRegistry';
 import { recordUsage as creditRecordUsage } from '../credit-accountant';
-import {
-  ENV_API_KEY_MAP,
-  ENV_URL_MAP,
-  ENV_AUTH_TOKEN_MAP,
-  PROVIDER_AUTH_MODE,
-} from './constants';
+import { ENV_API_KEY_MAP, ENV_URL_MAP, ENV_AUTH_TOKEN_MAP, PROVIDER_AUTH_MODE } from './constants';
 import {
   safeProviderDiagnostic,
   safeProviderFailureMessage,
@@ -111,10 +113,7 @@ import {
   carriedToolKey,
   toCarriedToolMessage,
 } from './provider-retry';
-import {
-  catalogRefreshTier,
-  getCatalogRefreshScheduler,
-} from './catalog-refresh';
+import { getCatalogRefreshScheduler } from './catalog-refresh';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { syncProviderConfigsToConfig } from '../runtime/config';
 import { hydrateProviderEnvFromLoginShell } from '../runtime/login-shell-env';
@@ -140,24 +139,6 @@ const CIRCUIT_TIMEOUT = 60_000; // 1 minute
  * retry decision live in `provider-retry` so auxiliary calls that invoke
  * `streamResponse` directly get the identical policy.
  */
-
-/**
- * Upper bound for the connect-time live model catalog fetch in
- * setCredentials. Explicit connects await the provider's real model list so
- * the picker shows it immediately; this cap guarantees a slow catalog can
- * never hang the connect request (verification already proved the endpoint,
- * and background discovery keeps going).
- */
-/**
- * Minimum gap between two user-requested refreshes of the SAME provider.
- *
- * A CLI-backed refresh spawns a subprocess with a multi-second probe timeout, so
- * an impatient double-click must coalesce rather than queue a second spawn. Ten
- * seconds is below the threshold of noticing but well above any duplicate click.
- */
-const MANUAL_PROVIDER_REFRESH_COOLDOWN_MS = 10_000;
-
-const CONNECT_CATALOG_TIMEOUT_MS = 15_000;
 
 class ProviderRegistry {
   private providers = new Map<ProviderName, Provider>();
@@ -515,72 +496,32 @@ class ProviderRegistry {
   async refreshModelCatalogs(): Promise<void> {
     if (this.modelCatalogRefreshInFlight) return this.modelCatalogRefreshInFlight;
 
-    this.modelCatalogRefreshInFlight = this.refreshModelCatalogsInternal().finally(() => {
-      this.modelCatalogRefreshInFlight = null;
-    });
+    this.modelCatalogRefreshInFlight = refreshModelCatalogsInternal(this.refreshHost()).finally(
+      () => {
+        this.modelCatalogRefreshInFlight = null;
+      },
+    );
     return this.modelCatalogRefreshInFlight;
   }
 
-  private async refreshModelCatalogsInternal(): Promise<void> {
-    const refreshes: Promise<unknown>[] = [];
-    // Subprocess-backed catalogs are refreshed one at a time. Fanning these out
-    // together started every installed CLI at once — a single manual refresh
-    // could launch a dozen processes on the user's machine, each with its own
-    // multi-second probe timeout. Cheap HTTP catalogs stay fully parallel, since
-    // one GET each cannot exhaust the machine.
-    const cliBacked: Provider[] = [];
-    const names = this.getVisibleProviderNames();
-
-    for (const name of names) {
-      const provider = this.providers.get(name);
-      const config = this.providerConfigs.get(name);
-      const isEnabled = config ? !config.disabled : false;
-      if (!provider || !isEnabled) continue;
-
-      // A forced status request probes custom-provider credentials immediately
-      // before refreshing catalogs. If that probe failed, a second /models call
-      // cannot add information and only repeats the rejected credential. The
-      // next explicit verification remains free to retry this provider.
-      const isCustom = config?.custom === true || this.customProviderIds.has(name);
-      if (isCustom && this.verificationRecords.get(name)?.state === 'failed') continue;
-
-      if (catalogRefreshTier(name) === 'cli') {
-        cliBacked.push(provider);
-        continue;
-      }
-      try {
-        const result = provider.refreshModels?.(true);
-        if (result && typeof (result as Promise<unknown>).then === 'function') {
-          refreshes.push(result);
-        }
-      } catch (err: unknown) {
-        serverLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Provider model refresh failed (non-fatal)',
-        );
-        // Refresh failures are non-fatal here; provider status can still render
-        // with cached/fallback models and users can retry manually from settings.
-      }
-    }
-
-    if (refreshes.length > 0) {
-      await Promise.allSettled(refreshes);
-    }
-
-    for (const provider of cliBacked) {
-      try {
-        await provider.refreshModels?.(true);
-      } catch (err: unknown) {
-        serverLog.debug(
-          { err: err instanceof Error ? err.message : String(err), provider: provider.name },
-          'CLI provider catalog refresh failed (non-fatal)',
-        );
-      }
-    }
-
-    // A manual refresh already paid for the catalogs it covered. Tell the
-    // adaptive scheduler so it does not immediately repeat the same work.
-    getCatalogRefreshScheduler()?.noteManualRefresh();
+  /** The narrow slice of registry state the refresh seam reads/writes. */
+  private refreshHost(): ProviderRefreshHost {
+    return {
+      providers: this.providers,
+      providerConfigs: this.providerConfigs,
+      customProviderIds: this.customProviderIds,
+      verificationRecords: this.verificationRecords,
+      circuitStates: this.circuitStates,
+      providerRefreshInFlight: this.providerRefreshInFlight,
+      providerRefreshLastAt: this.providerRefreshLastAt,
+      visibleProviderNames: () => this.getVisibleProviderNames(),
+      isCircuitOpen: (name) => this.isCircuitOpen(name),
+      createProvider: (name, config) => this.createProvider(name, config),
+      clearKeyInvalid: (name) => this.clearKeyInvalid(name),
+      verifyConnection: (name, credentials, options) =>
+        this.verifyConnection(name, credentials, options),
+      getStatus: () => this.getStatus(),
+    };
   }
 
   /**
@@ -589,20 +530,7 @@ class ProviderRegistry {
    * serve a fixed list and must never appear here.
    */
   listModelCatalogRefreshTargets(): Provider[] {
-    const targets: Provider[] = [];
-    for (const provider of this.providers.values()) {
-      const config = this.providerConfigs.get(provider.name);
-      if (!config || config.disabled) continue;
-      if (typeof provider.refreshModels !== 'function') continue;
-      if (!provider.isAvailable()) continue;
-      // Same reasoning as refreshModelCatalogsInternal: a custom provider whose
-      // credential probe failed gains nothing from another /models attempt.
-      const isCustom = config.custom === true || this.customProviderIds.has(provider.name);
-      if (isCustom && this.verificationRecords.get(provider.name)?.state === 'failed') continue;
-      if (this.isCircuitOpen(provider.name)) continue;
-      targets.push(provider);
-    }
-    return targets;
+    return listModelCatalogRefreshTargets(this.refreshHost());
   }
 
   /**
@@ -611,19 +539,7 @@ class ProviderRegistry {
    * provider can run on its own cadence. Failures stay non-fatal.
    */
   async refreshModelCatalog(name: ProviderName): Promise<void> {
-    const provider = this.providers.get(name);
-    if (!provider) return;
-    try {
-      const result = provider.refreshModels?.(true);
-      if (result && typeof (result as Promise<unknown>).then === 'function') {
-        await result;
-      }
-    } catch (err: unknown) {
-      serverLog.debug(
-        { provider: name, err: err instanceof Error ? err.message : String(err) },
-        'Provider model refresh failed (non-fatal)',
-      );
-    }
+    return refreshModelCatalog(this.refreshHost(), name);
   }
 
   /**
@@ -643,52 +559,7 @@ class ProviderRegistry {
     name: ProviderName,
     options: { runtimeCheck?: boolean; now?: number } = {},
   ): Promise<ProviderRefreshResult> {
-    const existing = this.providerRefreshInFlight.get(name);
-    if (existing) return existing;
-
-    // One clock for both the check and the recorded timestamp. Reading the wall
-    // clock again at completion made the two disagree, so a caller supplying an
-    // injected clock could be refused by a cooldown it never entered.
-    const now = options.now ?? Date.now();
-    const last = this.providerRefreshLastAt.get(name) ?? 0;
-    if (last > 0 && now - last < MANUAL_PROVIDER_REFRESH_COOLDOWN_MS) {
-      return { skipped: 'cooldown', name };
-    }
-    this.providerRefreshLastAt.set(name, now);
-
-    const run = (async (): Promise<ProviderRefreshResult> => {
-      // A previously open circuit would otherwise block the very probe the user
-      // asked for.
-      this.circuitStates.delete(name);
-      this.clearKeyInvalid?.(name);
-
-      let verification: ProviderVerificationResult | undefined;
-      try {
-        verification = await this.verifyConnection(name, undefined, {
-          runtimeCheck: options.runtimeCheck === true,
-        });
-      } catch (err: unknown) {
-        verification = {
-          success: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
-      }
-
-      // Refresh regardless of the verification verdict: a provider can be
-      // reachable for its catalog while the credential probe failed, and the
-      // user explicitly asked for fresh lists.
-      await this.refreshModelCatalog(name);
-      // Stop the background scheduler from immediately repeating this work.
-      getCatalogRefreshScheduler()?.noteManualRefresh();
-
-      const status = this.getStatus().find((entry) => entry.name === name);
-      return { name, verification, status };
-    })().finally(() => {
-      this.providerRefreshInFlight.delete(name);
-    });
-
-    this.providerRefreshInFlight.set(name, run);
-    return run;
+    return refreshProviderAndVerify(this.refreshHost(), name, options);
   }
 
   /** All provider types that can be added (for "Add provider" UI). Not filtered by auth. */
@@ -697,6 +568,19 @@ class ProviderRegistry {
       name,
       authMode: this.authModeFor(name),
     }));
+  }
+
+  /** The narrow slice of registry state the registration seam reads/writes. */
+  private registrationHost(): ProviderRegistrationHost {
+    return {
+      providerConfigs: this.providerConfigs,
+      providers: this.providers,
+      circuitStates: this.circuitStates,
+      verificationRecords: this.verificationRecords,
+      customProviderIds: this.customProviderIds,
+      acpAgentIds: this.acpAgentIds,
+      createProvider: (name, config) => this.createProvider(name, config),
+    };
   }
 
   /** Register (or update) a user-defined custom provider. Caller persists via getConfigs(). */
@@ -712,68 +596,7 @@ class ProviderRegistry {
     models?: string[];
     catalogDetected?: boolean;
   }): { success: boolean; error?: string } {
-    if (!def.baseUrl?.trim())
-      return { success: false, error: 'Custom provider requires a base URL' };
-    let normalizedBaseUrl: string;
-    try {
-      normalizedBaseUrl = normalizeCustomProviderBaseUrl(def.baseUrl);
-    } catch (error: unknown) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Custom provider endpoint is invalid',
-      };
-    }
-    const catalogDetectedAt = def.catalogDetected ? Date.now() : undefined;
-    const previous = this.providerConfigs.get(def.id);
-    const providerConfig: ProviderConfig = {
-      name: def.id,
-      custom: true,
-      kind: def.kind ?? 'openai',
-      label: def.label,
-      baseUrl: normalizedBaseUrl,
-      apiKey: def.apiKey?.trim() || undefined,
-      authToken: def.authToken?.trim() || undefined,
-      headers: def.headers,
-      models: def.models,
-      selectedModels: def.models ?? [],
-      hideModelSelector: false,
-      // Persist the catalog confirmation so the provider survives restarts
-      // as detected instead of dropping to unconfigured.
-      ...(catalogDetectedAt && {
-        lastVerifiedAt: catalogDetectedAt,
-        lastVerificationScope: 'catalog' as const,
-        lastVerificationState: 'detected' as const,
-      }),
-      ...(previous?.customIcon && { customIcon: previous.customIcon }),
-      // Only persist known adapter ids; an unknown one would silently break
-      // inference at provider-construction time.
-      ...(def.adapter && getWireAdapter(def.adapter) && { adapter: def.adapter }),
-      disabled: false,
-    };
-    this.providerConfigs.set(def.id, providerConfig);
-    this.customProviderIds.add(def.id);
-    const provider = this.createProvider(def.id, providerConfig);
-    if (!provider) {
-      this.customProviderIds.delete(def.id);
-      this.providerConfigs.delete(def.id);
-      return { success: false, error: 'Failed to initialize custom provider' };
-    }
-    this.providers.set(def.id, provider);
-    this.circuitStates.delete(def.id);
-    if (catalogDetectedAt) {
-      this.verificationRecords.set(def.id, {
-        state: 'detected',
-        checkedAt: catalogDetectedAt,
-        scope: 'catalog',
-      });
-    } else {
-      this.verificationRecords.delete(def.id);
-    }
-    providerLog.info(
-      { provider: def.id, kind: providerConfig.kind, adapter: providerConfig.adapter },
-      'Custom provider registered',
-    );
-    return { success: true };
+    return registerCustomProvider(this.registrationHost(), def);
   }
 
   /** Merge icon metadata without rebuilding or weakening the provider config. */
@@ -781,15 +604,7 @@ class ProviderRegistry {
     id: ProviderName,
     customIcon: ProviderConfig['customIcon'] | undefined,
   ): { success: boolean; error?: string } {
-    const existing = this.providerConfigs.get(id);
-    if (!existing?.custom || !this.customProviderIds.has(id)) {
-      return { success: false, error: 'Custom provider not found' };
-    }
-    this.providerConfigs.set(id, {
-      ...existing,
-      customIcon,
-    });
-    return { success: true };
+    return setCustomProviderIcon(this.registrationHost(), id, customIcon);
   }
 
   /**
@@ -798,58 +613,42 @@ class ProviderRegistry {
    * values are read from the agent secret store at turn time.
    */
   registerAcpAgentProvider(def: AcpAgentDefinition, verdict?: AcpProbeVerdict): void {
-    const name = acpProviderName(def.id) as ProviderName;
-    const providerConfig: ProviderConfig = {
-      name,
-      disabled: false,
-      acpAgent: toAcpAgentProviderConfig(def, verdict ? toAcpProbeConfig(verdict) : undefined),
-    };
-    this.providerConfigs.set(name, providerConfig);
-    this.acpAgentIds.add(name);
-    this.providers.delete(name);
-    this.circuitStates.delete(name);
-    const provider = this.createProvider(name, providerConfig);
-    if (provider) this.providers.set(name, provider);
-    providerLog.info({ provider: name, probed: !!verdict?.ok }, 'ACP agent provider registered');
+    registerAcpAgentProvider(this.registrationHost(), def, verdict);
   }
 
   /** Remove a user-registered ACP agent provider. */
   removeAcpAgentProvider(id: string): void {
-    const name = acpProviderName(id) as ProviderName;
-    this.providers.delete(name);
-    this.providerConfigs.delete(name);
-    this.acpAgentIds.delete(name);
-    this.circuitStates.delete(name);
-    this.verificationRecords.delete(name);
-    providerLog.info({ provider: name }, 'ACP agent provider removed');
+    removeAcpAgentProvider(this.registrationHost(), id);
   }
 
   /** Remove a user-defined custom provider. */
   removeCustomProvider(id: ProviderName): void {
-    this.providers.delete(id);
-    this.providerConfigs.delete(id);
-    this.customProviderIds.delete(id);
-    this.circuitStates.delete(id);
-    this.verificationRecords.delete(id);
-    providerLog.info({ provider: id }, 'Custom provider removed');
+    removeCustomProvider(this.registrationHost(), id);
   }
 
   /** Register a REMOTE provider (inference served by another machine's host).
    *  Appears in the picker like any provider; the manager runs tools locally. */
   registerRemoteProvider(provider: Provider): void {
-    const id = provider.name;
-    this.providerConfigs.set(id, provider.config);
-    this.customProviderIds.add(id);
-    this.providers.set(id, provider);
-    this.circuitStates.delete(id);
-    providerLog.info({ provider: id }, 'Remote provider registered');
+    registerRemoteProvider(this.registrationHost(), provider);
   }
 
   /** Remove every registered remote provider (id prefix `remote-`). */
   clearRemoteProviders(): void {
-    for (const id of [...this.customProviderIds]) {
-      if (String(id).startsWith('remote-')) this.removeCustomProvider(id);
-    }
+    clearRemoteProviders(this.registrationHost());
+  }
+
+  /** The narrow slice of registry state the routing seam reads. */
+  private routingHost(): ProviderRoutingHost {
+    return {
+      providers: this.providers,
+      providerConfigs: this.providerConfigs,
+      verificationRecords: this.verificationRecords,
+      customProviderIds: this.customProviderIds,
+      acpAgentIds: this.acpAgentIds,
+      getAvailable: () => this.getAvailable(),
+      isCircuitOpen: (name) => this.isCircuitOpen(name),
+      findBestModel: () => this.capabilityRegistry?.findBestModel({ preferredTier: 'flagship' }),
+    };
   }
 
   /**
@@ -860,72 +659,17 @@ class ProviderRegistry {
    * gaps but never outranks a provider the user verified.
    */
   isTrustedForRouting(name: ProviderName): boolean {
-    if (this.customProviderIds.has(name) || this.providerConfigs.get(name)?.custom) return true;
-    // A user-registered ACP agent is an explicit act, like creating a custom endpoint.
-    if (this.acpAgentIds.has(name)) return true;
-    return this.verificationRecords.get(name)?.state === 'verified';
+    return isTrustedForRouting(this.routingHost(), name);
   }
 
   /** Find the best available provider for a given model ID. */
   findProviderForModel(modelId: string): Provider | undefined {
-    for (const provider of this.getAvailable()) {
-      if (this.isCircuitOpen(provider.name)) continue;
-
-      const config = this.providerConfigs.get(provider.name);
-      const selected = config?.selectedModels ?? [];
-
-      const listed = provider.listModels();
-      const known = listed.some((m) => m.id === modelId || m.aliases?.includes(modelId));
-      if (selected.length > 0 && !selected.includes(modelId) && !known) {
-        continue;
-      }
-
-      if (known) {
-        return provider;
-      }
-    }
-    return undefined;
+    return findProviderForModel(this.routingHost(), modelId);
   }
 
   /** Resolve the provider that should handle a model. */
   resolveProvider(modelId: string, preferredProvider?: ProviderName): Provider | undefined {
-    const scope = currentProviderExecutionScope();
-    if (scope) {
-      const candidates = preferredProvider
-        ? [scope.providers.get(preferredProvider)]
-        : [...scope.providers.values()];
-      return candidates.find(
-        (provider) =>
-          provider?.isAvailable() &&
-          provider
-            .listModels()
-            .some((model) => model.id === modelId || model.aliases?.includes(modelId)),
-      );
-    }
-    const modelDef = resolveModel(modelId);
-
-    if (modelDef) {
-      const catalogProvider = this.providers.get(modelDef.provider);
-      if (catalogProvider?.isAvailable() && !this.isCircuitOpen(catalogProvider.name))
-        return catalogProvider;
-      // Catalog provider missing or unavailable: try user's preferred provider if it can serve this model, then any available provider.
-      if (preferredProvider) {
-        const preferred = this.providers.get(preferredProvider);
-        if (
-          preferred?.isAvailable() &&
-          !this.isCircuitOpen(preferredProvider) &&
-          preferred.listModels().some((m) => m.id === modelId)
-        )
-          return preferred;
-      }
-      return this.findProviderForModel(modelId);
-    }
-
-    if (preferredProvider) {
-      const preferred = this.providers.get(preferredProvider);
-      if (preferred?.isAvailable() && !this.isCircuitOpen(preferredProvider)) return preferred;
-    }
-    return this.findProviderForModel(modelId);
+    return resolveProvider(this.routingHost(), modelId, preferredProvider);
   }
 
   /** Return the best available model for "auto" fallback, using
@@ -933,28 +677,7 @@ class ProviderRegistry {
    *  the original first-match behavior if the capability registry returns
    *  nothing (e.g. all providers have open circuit breakers). */
   getFirstAvailableRouting(): { model: string; provider: ProviderName } | undefined {
-    if (currentProviderExecutionScope()) {
-      for (const provider of this.getAvailable()) {
-        const model = provider.listModels()[0];
-        if (model) return { model: model.id, provider: provider.name };
-      }
-      return undefined;
-    }
-    // Try capability-based selection first — picks the best model by tier,
-    // context window, and capabilities rather than insertion order.
-    const capability = this.capabilityRegistry?.findBestModel({
-      preferredTier: 'flagship',
-    });
-    if (capability) return capability;
-    // Fallback: original blind first-match for edge cases where the
-    // capability registry has no candidates (e.g. all legacy models).
-    for (const provider of this.getAvailable()) {
-      if (provider.name === 'vertexai' || this.isCircuitOpen(provider.name)) continue;
-      const models = provider.listModels().filter((m) => !isLegacyModel(m));
-      const first = models[0];
-      if (first) return { model: first.id, provider: provider.name as ProviderName };
-    }
-    return undefined;
+    return getFirstAvailableRouting(this.routingHost());
   }
 
   /** Execute a stream request with automatic retries and circuit breaker. */
@@ -1406,17 +1129,7 @@ class ProviderRegistry {
 
   /** Force-refresh a provider instance from current stored config. */
   refreshProvider(name: ProviderName): { success: boolean; error?: string } {
-    const config = this.providerConfigs.get(name);
-    if (!config) return { success: false, error: 'Provider config not found' };
-    try {
-      const provider = this.createProvider(name, config);
-      if (!provider) return { success: false, error: 'Failed to initialize provider' };
-      this.providers.set(name, provider);
-      this.circuitStates.delete(name); // Reset circuit breaker on refresh
-      return { success: true };
-    } catch (err: unknown) {
-      return { success: false, error: 'Provider refresh could not be initialized.' };
-    }
+    return refreshProviderInstance(this.refreshHost(), name);
   }
 
   /** Remove a provider's API key. */
@@ -1602,7 +1315,6 @@ class ProviderRegistry {
       return false;
     }
   }
-
 }
 
 export { ProviderRegistry };
