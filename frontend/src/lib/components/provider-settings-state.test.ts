@@ -18,7 +18,10 @@ describe('provider settings state semantics', () => {
 
   it('never renders a Cline CLI sign-in path', () => {
     const source = readFileSync(
-      join(process.cwd(), 'src/lib/components/SettingsDrawer.svelte'),
+      join(
+        process.cwd(),
+        'src/lib/components/settings/providers/provider-pane-utils.ts',
+      ),
       'utf8',
     );
 
@@ -41,7 +44,10 @@ describe('provider settings state semantics', () => {
 
   it('keeps API-key connection actions concise', () => {
     const source = readFileSync(
-      join(process.cwd(), 'src/lib/components/SettingsDrawer.svelte'),
+      join(
+        process.cwd(),
+        'src/lib/components/settings/providers/ProviderCredentialSection.svelte',
+      ),
       'utf8',
     );
 
@@ -51,10 +57,15 @@ describe('provider settings state semantics', () => {
   });
 
   it('uses compact provider-specific CLI status and login copy', () => {
-    const drawerSource = readFileSync(
-      join(process.cwd(), 'src/lib/components/SettingsDrawer.svelte'),
-      'utf8',
-    );
+    const paneSource = [
+      'src/lib/components/settings/providers/provider-pane-utils.ts',
+      'src/lib/components/settings/providers/ProviderCardExpanded.svelte',
+      'src/lib/components/settings/providers/ProviderCredentialSection.svelte',
+      'src/lib/components/settings/providers/ProviderAccountsSection.svelte',
+    ]
+      .map((path) => readFileSync(join(process.cwd(), path), 'utf8'))
+      .join('\n');
+    const drawerSource = paneSource;
     const providersSource = readFileSync(
       join(process.cwd(), 'src/lib/stores/providers.svelte.ts'),
       'utf8',
@@ -62,7 +73,7 @@ describe('provider settings state semantics', () => {
 
     expect(drawerSource).toContain("? 'CLI' : 'Local endpoint'");
     expect(drawerSource).not.toContain("'CLI provider'");
-    expect(drawerSource).toContain('{getLocalCliConnectLabel(prov.key)}');
+    expect(drawerSource).toContain('providersStore.getLocalCliConnectLabel(prov.key)');
     expect(drawerSource).not.toContain('Runs through the provider CLI.');
     expect(providersSource).toContain('`Check ${label} CLI Login`');
     expect(drawerSource).not.toContain(": 'Auth'}");
@@ -71,7 +82,10 @@ describe('provider settings state semantics', () => {
 
   it('keeps GitHub Copilot in browser auth, not CLI login, flows', () => {
     const drawerSource = readFileSync(
-      join(process.cwd(), 'src/lib/components/SettingsDrawer.svelte'),
+      join(
+        process.cwd(),
+        'src/lib/components/settings/providers/provider-pane-utils.ts',
+      ),
       'utf8',
     );
     const providersSource = readFileSync(
