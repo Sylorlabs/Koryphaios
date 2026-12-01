@@ -1,5 +1,9 @@
 # Design QA
 
+**Status: point-in-time record (2026-08 onboarding/composer cleanup).** The
+referenced screenshots lived under ephemeral `/tmp` and `/var/folders` paths
+and no longer exist; the findings below are the durable part of this note.
+
 ## Source visual truth
 
 The requested cleanup was evaluated against these three user supplied screenshots.
