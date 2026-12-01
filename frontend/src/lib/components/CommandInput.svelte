@@ -135,6 +135,8 @@
   import ComposerAttachments from '$lib/composer/ComposerAttachments.svelte';
   import { createFusionState } from '$lib/composer/fusion.svelte';
   import FusionSlotPickers from '$lib/composer/FusionSlotPickers.svelte';
+  import { createComposerPicker } from '$lib/composer/picker.svelte';
+  import ComposerPickerMenu from '$lib/composer/ComposerPickerMenu.svelte';
   import { loadLocalFormDraft, saveLocalFormDraft } from '$lib/utils/local-form-drafts';
   import { estimateCacheBreakImpact, formatCompactTokens } from '$lib/utils/cache-break-impact';
   import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
@@ -269,7 +271,6 @@
   });
   let lastContextPreviewKey = $state('');
   let contextPreviewAbortController: AbortController | null = null;
-  let selectedPickerIndex = $state(0);
   let modelSelectionGeneration = 0;
   let freebuffAccountRows = $state<
     Array<{
@@ -696,8 +697,6 @@
     }
   }
 
-  let liveFileMentions = $state<string[]>([]);
-
   $effect(() => {
     if (!selectedModel && initialModel) selectedModel = initialModel;
   });
@@ -720,21 +719,6 @@
   $effect(() => {
     void skillInvocationStore.load(skillInvocationContextKey);
   });
-
-  type ComposerPickerItem =
-    | { type: 'command'; key: string; label: string; value: string; description: string }
-    | { type: 'file'; key: string; label: string; value: string; description: string }
-    | {
-        type: 'skill';
-        key: string;
-        label: string;
-        value: string;
-        description: string;
-        invocationMode: 'model-invoked' | 'user-invoked';
-        source: 'personal' | 'project';
-        bundled: boolean;
-        collision: boolean;
-      };
 
   function providerLabel(provider: string): string {
     return providerDisplayLabel(provider);
@@ -1439,181 +1423,27 @@
     return inputRef?.selectionStart ?? value.length;
   }
 
-  function getTriggerContext() {
-    const caret = getCaretPosition();
-    const beforeCaret = value.slice(0, caret);
-
-    const atMatch = beforeCaret.match(/(?:^|\s)@([^\s]*)$/);
-    if (atMatch && atMatch.index != null) {
-      return {
-        trigger: '@' as const,
-        query: atMatch[1] ?? '',
-        start: atMatch.index + (atMatch[0].startsWith(' ') ? 1 : 0),
-        end: caret,
-      };
-    }
-
-    const slashMatch = beforeCaret.match(/(?:^|\s)\/([^\s]*)$/);
-    if (slashMatch && slashMatch.index != null) {
-      return {
-        trigger: '/' as const,
-        query: slashMatch[1] ?? '',
-        start: slashMatch.index + (slashMatch[0].startsWith(' ') ? 1 : 0),
-        end: caret,
-      };
-    }
-
-    return null;
-  }
-
-  let triggerContext = $derived(getTriggerContext());
-  let mentionPaths = $derived(liveFileMentions.length > 0 ? liveFileMentions : fileMentions);
-
-  let pickerItems = $derived.by<ComposerPickerItem[]>(() => {
-    const ctx = triggerContext;
-    if (!ctx) return [];
-    const query = ctx.query.trim().toLowerCase();
-
-    if (ctx.trigger === '/') {
-      const skillQuery = query === 'skill' ? '' : query;
-      const commands = slashCommands.filter(
-        (item) =>
-          !query ||
-          item.command.toLowerCase().includes(query) ||
-          item.label.toLowerCase().includes(query),
-      );
-      const skills = skillInvocationStore.skills.filter(
-        (skill) =>
-          !skillQuery ||
-          skill.name.toLowerCase().includes(skillQuery) ||
-          skill.description.toLowerCase().includes(skillQuery) ||
-          skill.activation.some((term) => term.toLowerCase().includes(skillQuery)),
-      );
-
-      const commandMatches = commands.slice(0, 4).map((item) => ({
-        type: 'command' as const,
-        key: `command:${item.command}`,
-        label: item.label,
-        value: item.command,
-        description: item.description,
-      }));
-      const skillMatches = skills.slice(0, 6).map((skill) => ({
-        type: 'skill' as const,
-        key: `skill:${skill.name}`,
-        label: skill.name,
-        value: skill.name,
-        description: skill.description,
-        invocationMode: skill.invocationMode,
-        source: skill.source,
-        bundled: skill.bundled,
-        collision: skill.collision,
-      }));
-      const items: ComposerPickerItem[] = [...commandMatches, ...skillMatches];
-      for (const item of commands.slice(4)) {
-        if (items.length >= 10) break;
-        items.push({
-          type: 'command' as const,
-          key: `command:${item.command}`,
-          label: item.label,
-          value: item.command,
-          description: item.description,
-        });
-      }
-      for (const skill of skills.slice(6)) {
-        if (items.length >= 10) break;
-        items.push({
-          type: 'skill' as const,
-          key: `skill:${skill.name}`,
-          label: skill.name,
-          value: skill.name,
-          description: skill.description,
-          invocationMode: skill.invocationMode,
-          source: skill.source,
-          bundled: skill.bundled,
-          collision: skill.collision,
-        });
-      }
-      return items;
-    }
-
-    return mentionPaths
-      .filter((path) => !query || path.toLowerCase().includes(query))
-      .slice(0, 20)
-      .map((path) => ({
-        type: 'file' as const,
-        key: path,
-        label: path.split('/').pop() || path,
-        value: path,
-        description: path,
-      }));
+  // `@` file mentions and `/` commands+skills: the trigger watcher, candidate
+  // lists and pick application live in the picker composable.
+  const picker = createComposerPicker({
+    value: () => value,
+    setValue: (next) => {
+      value = next;
+    },
+    caretPosition: () => getCaretPosition(),
+    fileMentions: () => fileMentions,
+    slashCommands: () => slashCommands,
+    refreshFileMentions: (query) => onRefreshFileMentions?.(query) ?? Promise.resolve(),
+    executeCommand: (command) => onExecuteCommand?.(command) ?? false,
+    focusComposer,
+    setSelectionRange: (start, end) => inputRef?.setSelectionRange(start, end),
+    resizeToMin,
+    skillContextKey: () => skillInvocationContextKey,
   });
-  let pickerOpen = $derived(
-    !!triggerContext &&
-      (triggerContext.trigger === '@' ||
-        pickerItems.length > 0 ||
-        (triggerContext.trigger === '/' && skillInvocationStore.loading)),
-  );
-
-  let slashPickerActive = $derived(triggerContext?.trigger === '/');
-
-  $effect(() => {
-    if (!slashPickerActive) return;
-    void skillInvocationStore.load(skillInvocationContextKey);
-  });
-
-  $effect(() => {
-    if (fileMentions.length > 0) liveFileMentions = fileMentions;
-  });
-
-  $effect(() => {
-    const ctx = triggerContext;
-    if (!ctx || ctx.trigger !== '@' || !onRefreshFileMentions) return;
-    void onRefreshFileMentions(ctx.query).then((paths) => {
-      if (Array.isArray(paths)) liveFileMentions = paths;
-    });
-  });
-
-  $effect(() => {
-    pickerItems;
-    selectedPickerIndex = 0;
-  });
-
-  function replaceRange(start: number, end: number, nextText: string) {
-    value = value.slice(0, start) + nextText + value.slice(end);
-  }
 
   async function focusComposer() {
     await Promise.resolve();
     inputRef?.focus();
-  }
-
-  async function applyPickerItem(item: ComposerPickerItem): Promise<void> {
-    const ctx = triggerContext;
-    if (!ctx) return;
-
-    if (item.type === 'command') {
-      value = '';
-      await onExecuteCommand?.(`/${item.value}`);
-      resizeToMin();
-      return;
-    }
-
-    if (item.type === 'skill') {
-      const pin = `/skill ${item.value} `;
-      const beforeTrigger = value.slice(0, ctx.start);
-      let afterTrigger = value.slice(ctx.end);
-      if (beforeTrigger.endsWith(' ') && afterTrigger.startsWith(' ')) {
-        afterTrigger = afterTrigger.slice(1);
-      }
-      value = pin + (beforeTrigger + afterTrigger).trim();
-      await tick();
-      inputRef?.focus();
-      inputRef?.setSelectionRange(pin.length, pin.length);
-      return;
-    }
-
-    replaceRange(ctx.start, ctx.end, `@${item.value} `);
-    await focusComposer();
   }
 
   async function executeSlashIfNeeded(): Promise<boolean> {
@@ -1687,15 +1517,15 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.repeat) return; // ignore key repeat (e.g. holding Enter)
-    if (pickerOpen && pickerItems.length > 0) {
+    if (picker.open && picker.items.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        selectedPickerIndex = (selectedPickerIndex + 1) % pickerItems.length;
+        picker.selectedIndex = (picker.selectedIndex + 1) % picker.items.length;
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        selectedPickerIndex = (selectedPickerIndex - 1 + pickerItems.length) % pickerItems.length;
+        picker.selectedIndex = (picker.selectedIndex - 1 + picker.items.length) % picker.items.length;
         return;
       }
       if (
@@ -1703,7 +1533,7 @@
         (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)
       ) {
         e.preventDefault();
-        void applyPickerItem(pickerItems[selectedPickerIndex]);
+        void picker.apply(picker.items[picker.selectedIndex]);
         return;
       }
       if (e.key === 'Escape') {
@@ -2151,7 +1981,7 @@
         isRunning &&
         !showModelPicker &&
         !showReasoningMenu &&
-        !pickerOpen
+        !picker.open
       ) {
         stop();
       }
@@ -2805,82 +2635,7 @@
 
     <!-- Input area -->
     <div class="min-w-0">
-      {#if pickerOpen}
-        <div
-          class="mb-3 overflow-hidden rounded-xl border"
-          style="background: var(--color-surface-2); border-color: var(--color-border);"
-        >
-          <div
-            class="px-3 py-2 text-xs font-medium"
-            style="color: var(--color-text-muted); border-bottom: 1px solid var(--color-border);"
-          >
-            {triggerContext?.trigger === '/' ? 'Commands & skills' : 'Files'}
-          </div>
-          <div class="py-1 max-h-56 overflow-y-auto">
-            {#if pickerItems.length === 0}
-              <div class="px-3 py-2 text-xs" style="color: var(--color-text-muted);">
-                {triggerContext?.trigger === '@'
-                  ? 'Loading project files…'
-                  : skillInvocationStore.loading
-                    ? 'Loading skills…'
-                    : skillInvocationStore.error
-                      ? `Skills unavailable: ${skillInvocationStore.error}`
-                      : 'No matches'}
-              </div>
-            {:else}
-              {#each pickerItems as item, index (item.key)}
-                <button
-                  type="button"
-                  class="flex w-full items-start justify-between gap-3 px-3 py-2 text-left transition-colors {index ===
-                  selectedPickerIndex
-                    ? 'bg-[var(--color-surface-3)]'
-                    : 'hover:bg-[var(--color-surface-3)]'}"
-                  onclick={() => void applyPickerItem(item)}
-                >
-                  <div class="min-w-0">
-                    <div class="text-sm font-medium" style="color: var(--color-text-primary);">
-                      {item.type === 'command'
-                        ? `/${item.value}`
-                        : item.type === 'skill'
-                          ? `/skill ${item.value}`
-                          : `@${item.label}`}
-                    </div>
-                    <div class="truncate text-xs" style="color: var(--color-text-muted);">
-                      {item.description}
-                    </div>
-                  </div>
-                  {#if item.type === 'skill'}
-                    <div class="flex shrink-0 items-center gap-1">
-                      <span
-                        class="rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
-                        style="border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 8%, transparent);"
-                        >Skill</span
-                      >
-                      <span
-                        class="rounded-full border px-1.5 py-0.5 text-[10px]"
-                        style="border-color: var(--color-border); color: var(--color-text-muted);"
-                        >{item.invocationMode === 'user-invoked' ? 'manual' : 'automatic'}</span
-                      >
-                      <span
-                        class="rounded-full border px-1.5 py-0.5 text-[10px]"
-                        style="border-color: var(--color-border); color: var(--color-text-muted);"
-                        title={item.collision
-                          ? 'Personal and project versions share this name; this is the current default or saved source choice'
-                          : undefined}
-                        >{item.bundled ? 'built-in' : item.source}</span
-                      >
-                    </div>
-                  {:else}
-                    <div class="shrink-0 text-xs" style="color: var(--color-text-muted);">
-                      {item.type}
-                    </div>
-                  {/if}
-                </button>
-              {/each}
-            {/if}
-          </div>
-        </div>
-      {/if}
+      <ComposerPickerMenu {picker} />
 
       <!-- Attachments Preview -->
       <ComposerAttachments {media} {voice} admissionPending={imageAdmissionPending} />
