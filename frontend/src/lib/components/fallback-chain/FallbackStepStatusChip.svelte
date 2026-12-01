@@ -39,15 +39,15 @@
     flex-shrink: 0;
     align-items: center;
     gap: 0.3rem;
-    border: 1px solid color-mix(in srgb, var(--chip-color) 35%, var(--color-border));
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--chip-color) 10%, var(--color-surface-1));
-    padding: 0.05rem 0.45rem;
-    color: var(--chip-color);
-    font-size: 10.5px;
-    font-weight: 600;
+    color: var(--color-text-muted);
+    font-size: 11px;
     line-height: 1.4;
     white-space: nowrap;
+  }
+  /* Only a problem colours the words; a healthy step is just its green dot. */
+  .fallback-status-chip[data-tone='warning'],
+  .fallback-status-chip[data-tone='error'] {
+    color: var(--chip-color);
   }
   .fallback-status-dot {
     width: 0.4rem;

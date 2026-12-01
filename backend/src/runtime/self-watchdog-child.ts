@@ -1,6 +1,7 @@
 // Self-watchdog child — the wedged-backend escape hatch.
 //
-// This process is deliberately dependency-free (node builtins only) so it can
+// This process is deliberately dependency-free (node builtins, plus the two
+// builtin-only runtime modules it imports) so it can
 // run in every layout: compiled standalone binary, bundled build, or source
 // tree. Its one job is to detect a backend that is ALIVE BUT WEDGED — the
 // event-loop-blocked failure mode that no in-process watchdog can escape,
@@ -23,11 +24,16 @@
 //
 // Usage: self-watchdog-child <parentPid> <host> <port>
 
+import { captureWedgeEvidence } from './wedge-evidence';
+
 const PROBE_INTERVAL_MS = Number(process.env.KORY_WATCHDOG_PROBE_MS ?? 5_000);
 const PROBE_TIMEOUT_MS = Number(process.env.KORY_WATCHDOG_PROBE_TIMEOUT_MS ?? 4_000);
 const MAX_CONSECUTIVE_FAILURES = Number(process.env.KORY_WATCHDOG_MAX_FAILURES ?? 12);
 const STARTUP_GRACE_MS = Number(process.env.KORY_WATCHDOG_GRACE_MS ?? 150_000);
 const TERM_GRACE_MS = Number(process.env.KORY_WATCHDOG_TERM_GRACE_MS ?? 10_000);
+/** Record evidence halfway to the kill, while the stall is certainly ongoing. */
+const EVIDENCE_AT_FAILURES = Math.max(1, Math.ceil(MAX_CONSECUTIVE_FAILURES / 2));
+const EVIDENCE_WAIT_MS = 20_000;
 
 export interface WatchdogVerdictInput {
   probeOk: boolean;
@@ -126,6 +132,7 @@ export async function runSelfWatchdogChild(): Promise<void> {
   const spawnedAt = Date.now();
   let consecutiveFailures = 0;
   let armed = false;
+  let evidence: Promise<void> = Promise.resolve();
   log('watchdog started', { parentPid, host, port });
 
   for (;;) {
@@ -152,7 +159,14 @@ export async function runSelfWatchdogChild(): Promise<void> {
       if (!verdict.countsAsFailure) continue;
       consecutiveFailures++;
       log('health probe failed', { parentPid, consecutiveFailures, armed });
+      if (consecutiveFailures === EVIDENCE_AT_FAILURES) {
+        // Not awaited here: probing, and recovery, must carry on meanwhile.
+        evidence = captureWedgeEvidence(parentPid).then((path) => {
+          if (path) log('stall evidence written', { parentPid, path });
+        });
+      }
       if (verdict.shouldTerminate) {
+        await Promise.race([evidence, new Promise((r) => setTimeout(r, EVIDENCE_WAIT_MS))]);
         await terminateParent(parentPid);
         process.exit(0);
       }

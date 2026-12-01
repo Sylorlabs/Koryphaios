@@ -7,6 +7,13 @@ import {
 } from './e2e/helpers/urls';
 
 const frontendOrigins = [E2E_FRONTEND_ORIGIN, `http://localhost:${frontendPort}`].join(',');
+
+// Playwright's Desktop Chrome preset hard-codes a Windows user agent. Using it
+// makes the app format and handle shortcuts for Windows while the host keyboard
+// still sends macOS chords on a macOS runner, so platform shortcut specs can
+// never agree with the page. Keep the viewport/device settings but use the
+// browser's real host user agent.
+const { userAgent: _windowsUserAgent, ...hostPlatformChrome } = devices['Desktop Chrome'];
 const dataDirectory = `/tmp/koryphaios-playwright-${process.pid}`;
 const testKmsPassphrase = 'koryphaios-e2e-isolated-local-kms-v1';
 
@@ -24,7 +31,7 @@ export default defineConfig({
   use: {
     baseURL: E2E_FRONTEND_ORIGIN,
     trace: 'retain-on-failure',
-    ...devices['Desktop Chrome'],
+    ...hostPlatformChrome,
   },
   webServer: [
     {

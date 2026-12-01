@@ -4,6 +4,7 @@
 // models use the normal managed engine because Omnirush deliberately refuses
 // Claude in --print mode. Kory tools use a per-turn OpenCode custom-tool plugin
 // on both paths because the managed engine denies ambient MCP/native authority.
+import { turnTimeout } from '../runtime/user-wait';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import {
   execFile,
@@ -1440,7 +1441,7 @@ async function* runOmnirushPrint(
       let stdout = '';
       let stderr = '';
       let settled = false;
-      let timer: ReturnType<typeof setTimeout>;
+      let timer: ReturnType<typeof turnTimeout> | undefined;
       let emittedText = '';
       let telemetryOffset = 0;
       let telemetryRemainder = '';
@@ -1557,7 +1558,7 @@ async function* runOmnirushPrint(
       const finish = (result: { ok: true } | { ok: false; error: Error }) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        timer?.clear();
         clearInterval(telemetryTimer);
         readTelemetryContained();
         signal.removeEventListener('abort', abort);
@@ -1573,9 +1574,9 @@ async function* runOmnirushPrint(
       const abort = () => {
         finish({ ok: false, error: new Error('Omnirush request cancelled.') });
       };
-      timer = setTimeout(() => {
+      timer = turnTimeout(request.sessionId, resolveOmnirushTurnTimeoutMs(request), () => {
         finish({ ok: false, error: new Error('Omnirush turn timed out.') });
-      }, resolveOmnirushTurnTimeoutMs(request));
+      });
       signal.addEventListener('abort', abort, { once: true });
       child.stdout.setEncoding('utf8');
       child.stderr.setEncoding('utf8');
@@ -2003,7 +2004,9 @@ finally:
     const readTelemetryContained = laneWrap('omnirush.telemetry-pty', readTelemetry);
     const telemetryTimer = setInterval(readTelemetryContained, 20);
     telemetryTimer.unref?.();
-    const timer = setTimeout(
+    const timer = turnTimeout(
+      request.sessionId,
+      Math.max(1_000, resolveOmnirushTurnTimeoutMs(request) - 5_000),
       () => {
         const tail = terminalOutput
           .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, ' ')
@@ -2016,7 +2019,6 @@ finally:
           ),
         });
       },
-      Math.max(1_000, resolveOmnirushTurnTimeoutMs(request) - 5_000),
     );
     signal.addEventListener('abort', abort, { once: true });
     child.once('error', (error) => finish({ ok: false, error }));
@@ -2024,7 +2026,7 @@ finally:
       childExitObserved = true;
       childExitResolve();
       readTelemetryContained();
-      clearTimeout(timer);
+      timer.clear();
       clearTimeout(promptTimer);
       clearInterval(telemetryTimer);
       if (succeeded) return;
@@ -2706,7 +2708,9 @@ export class OmnirushCliProvider implements Provider {
     const signal = request.signal
       ? AbortSignal.any([request.signal, timeout.signal])
       : timeout.signal;
-    const timer = setTimeout(() => timeout.abort(), resolveOmnirushTurnTimeoutMs(request));
+    const timer = turnTimeout(request.sessionId, resolveOmnirushTurnTimeoutMs(request), () =>
+      timeout.abort(),
+    );
     try {
       if (signal.aborted) return;
       const binary = this.binary();
@@ -2914,7 +2918,7 @@ export class OmnirushCliProvider implements Provider {
               : 'Omnirush request failed.',
         };
     } finally {
-      clearTimeout(timer);
+      timer.clear();
       await rpc?.close();
     }
   }

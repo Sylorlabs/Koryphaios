@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { ApiClient } from './helpers/api';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
+import { waitForAppShell } from './helpers/app-shell';
 
 /**
  * Verifies Goal Mode slash commands reveal the Critic-aware control surface.
@@ -21,7 +22,7 @@ test('Goal Mode slash commands reveal a scoped, Critic-aware control surface', a
   await api.createSession(sessionTitle);
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
   // Session rows expose a full-row accessible button so the title and
   // goal/status chips remain non-interactive descendants. Click that public
   // interaction target instead of relying on text hit-testing.
@@ -98,7 +99,7 @@ test('Goal Mode steers a goal and lets the plan be edited by hand', async ({ pag
   const firstCheck = goal.checklist[0]!.title;
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
   await page.getByRole('button', { name: `Open session ${sessionTitle}` }).click();
   const composer = page.getByTestId('composer-input');
   await expect(composer).toBeEnabled({ timeout: 30_000 });

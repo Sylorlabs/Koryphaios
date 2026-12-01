@@ -740,7 +740,7 @@ export const KORY_TOOLS: KoryToolDef[] = [
           items: { type: 'string', maxLength: 40 },
           minItems: 1,
           maxItems: 3,
-          description: '1-3 short button labels in the user\'s voice, recommended first',
+          description: "1-3 short button labels in the user's voice, recommended first",
         },
       },
       required: ['question', 'options'],
@@ -1499,7 +1499,6 @@ export function toolsForRole(role: string): KoryToolDef[] {
   );
 }
 
-
 function refreshBridgeGrantScope(config: ReturnType<typeof parseArgs>): void {
   if (!config.authFile) return;
   try {
@@ -1609,7 +1608,9 @@ async function proxyToolCall(
         bridgeProcessAbort.signal,
         AbortSignal.timeout(BRIDGE_EXECUTE_TIMEOUT_MS),
       ]),
-    });
+      // Bun's own five-minute fetch timeout would end a pending question.
+      timeout: false,
+    } as RequestInit);
     if (!resp.ok) {
       return {
         content: `Kory backend rejected the tool request (HTTP ${resp.status}).`,
@@ -1779,16 +1780,25 @@ export async function runBridge(): Promise<void> {
   process.once('SIGTERM', onParentClosed);
   process.once('SIGINT', onParentClosed);
   const config = parseArgs(process.argv);
+  const deferAuthorization =
+    process.env.KORY_BRIDGE_DEFER_AUTH === '1' || process.argv.includes('--defer-auth');
   try {
     const scope = readBridgeGrantScopeFromFile(config.authFile);
     config.sessionId = scope.sessionId;
     config.role = scope.role;
   } catch {
-    process.stderr.write('[kory-mcp-bridge] private authorization unavailable\n');
-    process.exitCode = 1;
-    return;
+    if (!deferAuthorization) {
+      process.stderr.write('[kory-mcp-bridge] private authorization unavailable\n');
+      process.exitCode = 1;
+      return;
+    }
   }
-  const allowedTools = await fetchAuthoritativeToolCatalog(config);
+  let allowedTools: RuntimeKoryToolDef[] = [];
+  try {
+    allowedTools = await fetchAuthoritativeToolCatalog(config);
+  } catch (error) {
+    if (!deferAuthorization) throw error;
+  }
   if (process.argv.includes('--probe')) {
     writeSync(1, `${JSON.stringify({ ready: true, toolCount: allowedTools.length })}\n`);
     return;

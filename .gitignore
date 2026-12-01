@@ -129,7 +129,7 @@ koryphaios.json
 scripts/.*-tmp.*
 
 # Malformed shell-output captures (e.g. files named `{[r[v5Status]`)
-/{*
+/[{]*
 
 # Screenshots dropped at repo root are scratch; evidence screenshots belong
 # under outputs/ (local) or docs/ (deliberately published).

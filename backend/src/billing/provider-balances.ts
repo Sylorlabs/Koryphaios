@@ -524,6 +524,20 @@ const FETCHERS: Record<string, Fetcher> = {
     );
     return coarenaBalanceFrom(credits, limits);
   },
+  // GET /v1/balance → { account_name, credit_balance }. The account name is
+  // the owner's email address and is deliberately not read.
+  infron: async (key) => {
+    const j = (await getJson('https://llm.onerouter.pro/v1/balance', {
+      Authorization: `Bearer ${key}`,
+      'User-Agent': 'Koryphaios/1.0',
+    })) as { credit_balance?: unknown };
+    const credit = typeof j.credit_balance === 'number' ? j.credit_balance : NaN;
+    return {
+      provider: 'infron',
+      availableUsd: Number.isFinite(credit) ? Math.max(0, credit) : null,
+      fetchedAt: Date.now(),
+    };
+  },
   // CrowLLM exposes the standard One API billing routes. They answered 401
   // unauthenticated; only explicitly reported fields are used, and a failed
   // route never invents a zero wallet.

@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './helpers/fixture';
+import { waitForAppShell } from './helpers/app-shell';
 
 /**
  * Regression: Notes -> Bases must finish its first Base query. Selecting the
@@ -35,7 +36,7 @@ test('Notes then Bases resolves the first Base query instead of spinning forever
     expect(selected.ok(), `Selecting the isolated project failed: ${selected.status()}`).toBe(true);
 
     await page.goto('/');
-    await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+    await waitForAppShell(page, 30_000);
 
     // 1. Open Notes (the user's first step).
     const openNotes = page.getByRole('button', { name: 'Notes', exact: true });

@@ -46,6 +46,7 @@
 // data, state, and cache directories bind-mounted read-write and nothing else
 // of the user's machine exposed.
 
+import { turnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { execFile, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
@@ -570,7 +571,7 @@ export class OpenCodeCliProvider implements Provider {
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
-    const timeout = setTimeout(() => {
+    const timeout = turnTimeout(request.sessionId, OPENCODE_STREAM_TIMEOUT_MS, () => {
       providerLog.warn(
         { provider: 'opencode' },
         'OpenCode harness timed out — cancelling ACP turn',
@@ -579,8 +580,7 @@ export class OpenCodeCliProvider implements Provider {
       const killer = setTimeout(() => void client.disconnect(), 5_000);
       killer.unref?.();
       wake();
-    }, OPENCODE_STREAM_TIMEOUT_MS);
-    timeout.unref?.();
+    });
 
     while (true) {
       while (queue.length > 0) {
@@ -596,7 +596,7 @@ export class OpenCodeCliProvider implements Provider {
     }
     while (queue.length > 0) yield queue.shift()!;
 
-    clearTimeout(timeout);
+    timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     await promptPromise;
     await client.disconnect();

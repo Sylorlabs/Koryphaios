@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { ApiClient } from './helpers/api';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
+import { waitForAppShell } from './helpers/app-shell';
 
 /**
  * Verifies that the frontend establishes a real WebSocket connection to the
@@ -24,7 +25,7 @@ test('frontend establishes a WebSocket connection to the backend', async ({ page
   });
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   // Wait for a WebSocket connection to be established
   await expect
@@ -48,11 +49,11 @@ test('session persists across page reload', async ({ page, request }) => {
   // Inject auth and load the app
   await injectAuthIntoPage(page, auth.bearerToken);
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   // Reload the page
   await page.reload();
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   // Verify the session still exists in the backend
   const sessionsRes = await request.get(`${BACKEND_URL}/api/sessions`, {
@@ -82,7 +83,7 @@ test('API-created session appears in the frontend sidebar', async ({ page, reque
   // Load the app
   await injectAuthIntoPage(page, auth.bearerToken);
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   // The session should appear in the sidebar. Its visible label is the project
   // name, so match the accessible name that still carries the title.

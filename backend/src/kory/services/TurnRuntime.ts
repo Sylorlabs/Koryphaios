@@ -1,3 +1,4 @@
+import { nextStepFromToolCall } from '@koryphaios/shared';
 import type { StreamThinkingPayload } from '@koryphaios/shared';
 import { nanoid } from 'nanoid';
 import { AGENT } from '../../constants';
@@ -75,7 +76,7 @@ export class TurnRuntime {
     // Idle timeout (resets on every event) replaces the old hard 10-minute
     // wall-clock cap that cut actively-streaming models mid-generation. A
     // genuinely hung provider is still aborted after the idle window.
-    const idle = createIdleAbortSignal(AGENT.LLM_STREAM_TIMEOUT_MS);
+    const idle = createIdleAbortSignal(AGENT.LLM_STREAM_TIMEOUT_MS, sessionId);
     const streamSignal = mergeAbortSignals(signal, localAbort.signal, idle.signal);
     const assertActive = () => {
       signal?.throwIfAborted();
@@ -315,6 +316,13 @@ export class TurnRuntime {
             );
             assertActive();
           }
+        } else if (
+          event.type === 'tool_executed' &&
+          nextStepFromToolCall(event.toolName ?? '', safeParseJson(event.toolInput))
+        ) {
+          // The bridge host already recorded this call into the turn (see
+          // recordBridgeNextStep); the provider's report would repeat the row.
+          observedNativeTool = true;
         } else if (event.type === 'tool_executed') {
           observedNativeTool = true;
           // These bytes are inspectable evidence, so categorize them as Tools

@@ -270,7 +270,7 @@ const TRANSIENT_CREDENTIAL_MARKERS = [
  * usage limit reached…" (observed live from OpenCode).
  */
 export const USAGE_LIMIT_TEXT =
-  /usage limit (?:reached|exceeded)|quota (?:reached|exceeded)|insufficient (?:credits|quota|balance)|out of credits/i;
+  /usage limit (?:reached|exceeded)|quota (?:reached|exceeded)|insufficient[ _](?:credits|quota|balance)|daily_limit_reached|out of credits|credits have been used up|free model (?:requires [a-z ]*balance|daily limit exceeded)/i;
 
 /**
  * True when a failure is a transient upstream condition worth retrying the same
@@ -440,6 +440,8 @@ function providerLabel(provider: string): string {
     moonshot: 'Moonshot',
     deepseek: 'DeepSeek',
     groq: 'Groq',
+    infron: 'Infron',
+    cantrustai: 'CanTrustAI',
     togetherai: 'Together AI',
     zai: 'Z.ai',
     workbuddy: 'WorkBuddy',

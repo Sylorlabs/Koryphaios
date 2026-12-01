@@ -3,7 +3,7 @@ import type {
   SessionAgentOverrides,
   SessionManagerControl,
 } from '@koryphaios/shared';
-import { isCriticMode, isValidProvider } from '@koryphaios/shared';
+import { isCriticMode, isValidProvider, normalizeFallbackChain } from '@koryphaios/shared';
 import { nanoid } from 'nanoid';
 import { toAgentFallbackSteps } from '../kory/fallback-chain-input';
 import { ID, SESSION } from '../constants';
@@ -90,6 +90,12 @@ export function sanitizeSessionAgentOverrides(value: unknown): SessionAgentOverr
       ),
     ].sort();
     if (blocked.length > 0) overrides.blockedSkillFeeds = blocked;
+  }
+  // The chat's own fallback chain. A chain with no steps is kept on purpose:
+  // it means this chat falls back to nothing, whatever the defaults say.
+  const chain = raw.fallbackChain;
+  if (chain && typeof chain === 'object' && !Array.isArray(chain)) {
+    overrides.fallbackChain = normalizeFallbackChain(chain);
   }
   return Object.keys(overrides).length > 0 ? overrides : undefined;
 }

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './helpers/fixture';
+import { waitForAppShell } from './helpers/app-shell';
 
 interface NotesSidebarRegressionState {
   loadingSeen: boolean;
@@ -39,7 +40,7 @@ test('Notes quick-create, stable save, history, Trash, and restore work through 
     );
 
     await page.goto('/');
-    await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+    await waitForAppShell(page, 30_000);
 
     const openNotes = page.getByRole('button', { name: 'Notes', exact: true });
     await expect(openNotes).toBeVisible({ timeout: 15_000 });

@@ -6,7 +6,11 @@
    */
   import { onMount } from 'svelte';
   import Route from 'lucide-svelte/icons/route';
-  import { FALLBACK_CHAIN_ROLES, type FallbackChainRole } from '@koryphaios/shared';
+  import {
+    FALLBACK_CHAIN_ROLES,
+    type FallbackChain,
+    type FallbackChainRole,
+  } from '@koryphaios/shared';
   import FallbackChainEditor from './FallbackChainEditor.svelte';
   import { fallbackChainStore } from '$lib/stores/fallback-chain.svelte';
   import { providersStore } from '$lib/stores/providers.svelte';
@@ -21,6 +25,10 @@
 
   let role = $state<FallbackChainRole>('default');
   const options = $derived(buildModelPickerOptions(providersStore.statusList ?? []));
+
+  /** Fixed to one role, so a late save cannot land on the tab opened next. */
+  const saveTo = (target: FallbackChainRole) => (chain: FallbackChain) =>
+    fallbackChainStore.saveRoleChain(target, chain);
 
   onMount(() => {
     void fallbackChainStore.loadRoleChains();
@@ -67,7 +75,7 @@
         {options}
         hint={ROLE_META[role].hint}
         triggersExpanded
-        onSave={(chain) => fallbackChainStore.saveRoleChain(role, chain)}
+        onSave={saveTo(role)}
         onClear={fallbackChainStore.roleChain(role)
           ? () => fallbackChainStore.saveRoleChain(role, null)
           : undefined}
@@ -82,18 +90,15 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    border: 1px solid var(--color-border);
-    border-radius: 999px;
-    background: var(--color-surface-2);
-    padding: 0.25rem 0.75rem;
-    color: var(--color-text-secondary);
+    border-radius: 0.4rem;
+    padding: 0.3rem 0.65rem;
+    color: var(--color-text-muted);
     font-size: 12px;
     font-weight: 500;
   }
   .fallback-role-tab.active {
-    border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-2));
-    color: var(--color-accent);
+    background: var(--color-surface-3);
+    color: var(--color-text-primary);
   }
   .fallback-role-tab-count {
     color: var(--color-text-muted);
@@ -102,8 +107,7 @@
   }
   .fallback-settings-editor {
     overflow: hidden;
-    border: 1px solid var(--color-border);
-    border-radius: 0.75rem;
+    border-radius: 0.6rem;
     background: var(--color-surface-2);
   }
 </style>

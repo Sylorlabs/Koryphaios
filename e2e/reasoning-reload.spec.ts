@@ -4,6 +4,7 @@ import { ApiClient } from './helpers/api';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
 import { moveAndReadDbPath } from './helpers/db-path';
 import { openSqlite } from './helpers/sqlite';
+import { waitForAppShell } from './helpers/app-shell';
 
 const PERSISTED_ERROR_TEXT =
   'Provider failed while generating this response. This error must survive reload.';
@@ -63,7 +64,7 @@ test('reasoning traces and errors survive a full app reload', async ({ page, req
   // swallows the session click below.
   await injectAuthIntoPage(page, auth.bearerToken);
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 40_000 });
+  await waitForAppShell(page, 40_000);
 
   // Click into the seeded session. The sidebar card uses a transparent
   // overlay button (aria-label "Open session …") to capture the click;
@@ -92,7 +93,7 @@ test('reasoning traces and errors survive a full app reload', async ({ page, req
   reloadHistoryRequestCount = 0;
   countReloadHistoryRequests = true;
   await page.reload();
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 40_000 });
+  await waitForAppShell(page, 40_000);
 
   // Re-select the seeded session after reload so the feed-store
   // activates it. The active session is persisted in localStorage by the
