@@ -42,7 +42,6 @@
   import {
     buildReasoningConfigFromLevels,
     resolveReasoningLevel,
-    type GoalScope,
     type ContextBreakdown,
   } from '@koryphaios/shared';
   import BrainIcon from '$lib/components/icons/BrainIcon.svelte';
@@ -55,13 +54,8 @@
   import SettingsSwitch from './SettingsSwitch.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
-    forgetTrustedImageModel,
-    hasTrustedImageModel,
     modelHasVerifiedImageInput,
     needsImageInputChoice,
-    readRememberedImageInputMode,
-    rememberImageInputMode,
-    rememberTrustedImageModel,
     type ImageInputMode,
   } from '$lib/utils/image-input-fallback';
   import {
@@ -76,9 +70,7 @@
   import { projectStore } from '$lib/stores/project.svelte';
   import { apiFetch } from '$lib/api.svelte';
   import { apiUrl } from '$lib/utils/api-url';
-  import { goalStore } from '$lib/stores/goals.svelte';
   import { goalDisplayStore } from '$lib/stores/goal-display.svelte';
-  import type { GoalActionRequest } from '$lib/utils/goal-actions';
   import GoalMode from './GoalMode.svelte';
   import ChecklistPanel from './ChecklistPanel.svelte';
   import { checklistStore } from '$lib/stores/checklists.svelte';
@@ -119,7 +111,6 @@
     loadComposerSessionState,
     saveComposerSessionState,
   } from '$lib/stores/composer-session-state';
-  import KorySelect from './KorySelect.svelte';
   import KorySlider from './KorySlider.svelte';
   import NumberStepper from './NumberStepper.svelte';
   import CriticModeSelect from './CriticModeSelect.svelte';
@@ -137,7 +128,10 @@
   import FusionSlotPickers from '$lib/composer/FusionSlotPickers.svelte';
   import { createComposerPicker } from '$lib/composer/picker.svelte';
   import ComposerPickerMenu from '$lib/composer/ComposerPickerMenu.svelte';
-  import { loadLocalFormDraft, saveLocalFormDraft } from '$lib/utils/local-form-drafts';
+  import { createGoalComposer } from '$lib/composer/goal-composer.svelte';
+  import GoalComposerPanel from '$lib/composer/GoalComposerPanel.svelte';
+  import ContextOverflowDialog from '$lib/composer/ContextOverflowDialog.svelte';
+  import { createImageAdmission } from '$lib/composer/image-admission.svelte';
   import { estimateCacheBreakImpact, formatCompactTokens } from '$lib/utils/cache-break-impact';
   import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
 
@@ -288,7 +282,6 @@
   >([]);
   let freebuffAccountRefreshTimer: ReturnType<typeof setInterval> | null = null;
   let freebuffAccountRefreshInFlight: Promise<void> | null = null;
-  let imageAdmissionPending = $state(false);
   let hydratedDraftKey = $state<string | null>(null);
   let lastClearDraftRequest = $state<number | undefined>(undefined);
   // False while a restored draft's attachment payloads are still being read.
@@ -522,34 +515,38 @@
     sessionId: string;
     imageCount: number;
   } | null>(null);
-  // Non-persistent choices authorize the next send. Only "Remember my choice"
-  // makes a capability correction durable for this exact provider/model.
-  let oneShotImageOmitConsents = $state<Set<string>>(new Set());
-  let oneShotImageAllowConsents = $state<Set<string>>(new Set());
-  let imageFallbackWarning = $state<{
-    sessionId: string | null;
-    mode: 'model-switch' | 'send';
-    targetValue: string;
-    targetLabel: string;
-    imageCount: number;
-    historicalImageCount?: number;
-    message?: string;
-  } | null>(null);
+  // Which models may see pixels, the per-send one-shot consents, the
+  // authoritative transcript image count, and the unverified-model fallback
+  // dialog all live in the image-admission composable.
+  const image = createImageAdmission({
+    disablePreviewRequests: () => disableModelPreviewRequests,
+    providerNames: () => providerNames,
+    selectedModel: () => selectedModel,
+    value: () => value,
+    visibleTranscriptImageCount,
+    contextImageCount,
+    setContextImagePreview: (preview) => {
+      contextImagePreview = preview;
+    },
+    applyModelSelection,
+    dispatchSend,
+    openModelPicker,
+  });
   // File/drop/clipboard reads, the 15 MB media budget, and the lightbox
   // preview live in the attachments composable.
   const media = createComposerAttachments({
     sessionId: () => sessionStore.activeSessionId,
     draftKey: () => draftKey,
-    queueBlocked: () => disabled || imageAdmissionPending,
-    admissionPending: () => imageAdmissionPending,
+    queueBlocked: () => disabled || image.pending,
+    admissionPending: () => image.pending,
   });
 
   // Microphone dictation, push-to-talk holds, the conductor route, the consent
   // sheet, and audio-file transcription live in the voice-capture composable.
   const voice = createVoiceCapture({
     appendTranscription,
-    inputBlocked: () => disabled || imageAdmissionPending || !!configurationWarning,
-    admissionPending: () => imageAdmissionPending,
+    inputBlocked: () => disabled || image.pending || !!configurationWarning,
+    admissionPending: () => image.pending,
     draftContext: () => `${sessionStore.activeSessionId}|${draftKey}`,
     hasAttachment: (attachment) => media.items.includes(attachment as Attachment),
     removeAttachment: (attachment) => {
@@ -579,65 +576,8 @@
     if (checklistStore.loaded) showChecklists = false;
   });
 
-  // ─── Goal composer (lives above the chat, not in the sidebar) ───────────────
-  const goalScopeOptions = [
-    { value: 'workspace', label: 'Workspace', description: 'Available from every chat' },
-    { value: 'project', label: 'Project', description: 'Restricted to this project' },
-    { value: 'session', label: 'This chat', description: 'Restricted to the active chat' },
-  ];
-  const defaultGoalScope = (): GoalScope =>
-    sessionStore.activeSessionId ? 'session' : projectStore.currentPath ? 'project' : 'workspace';
-  let showGoalComposer = $state(false);
-  let goalObjective = $state('');
-  let goalScope = $state<GoalScope>(defaultGoalScope());
-  let goalError = $state('');
-  let goalDraftHydratedFor = $state<string | null>(null);
-  let goalDraftRecovered = $state(false);
-  let goalComposerInput = $state<HTMLInputElement>();
-  let goalDraftScope = $derived(
-    sessionStore.activeSessionId || `project:${projectStore.currentPath ?? 'workspace'}`,
-  );
-  $effect(() => {
-    const nextScope = goalDraftScope;
-    if (goalDraftHydratedFor === nextScope) return;
-    if (goalDraftHydratedFor !== null) {
-      saveLocalFormDraft('goal-composer', goalDraftHydratedFor, {
-        objective: goalObjective,
-        scope: goalScope,
-      });
-    }
-    const recovered = loadLocalFormDraft('goal-composer', nextScope);
-    const hasRecoveredGoal = Boolean(recovered.objective?.trim());
-    goalDraftHydratedFor = nextScope;
-    goalObjective = recovered.objective || '';
-    goalScope =
-      hasRecoveredGoal &&
-      (recovered.scope === 'workspace' ||
-        recovered.scope === 'project' ||
-        recovered.scope === 'session')
-        ? recovered.scope
-        : defaultGoalScope();
-    goalDraftRecovered = hasRecoveredGoal;
-  });
-  $effect(() => {
-    const draftScope = goalDraftScope;
-    if (goalDraftHydratedFor !== draftScope) return;
-    saveLocalFormDraft('goal-composer', draftScope, { objective: goalObjective, scope: goalScope });
-  });
-  $effect(() => {
-    const command = (event: Event) => {
-      const detail = (event as CustomEvent<GoalActionRequest | string>).detail;
-      const request: GoalActionRequest =
-        typeof detail === 'string' ? { action: detail as GoalActionRequest['action'] } : detail;
-      if (request.action !== 'goal_create') return;
-      showGoalComposer = true;
-      goalError = '';
-      if (request.objective) goalObjective = request.objective;
-      setTimeout(() => goalComposerInput?.focus(), 0);
-    };
-    window.addEventListener('kory:goal-action', command);
-    return () => window.removeEventListener('kory:goal-action', command);
-  });
+  const goal = createGoalComposer();
+
   // /checklist and the palette route here, since the docked list is owned by the
   // composer. A bare command reveals whatever this chat already has; a title
   // creates the list immediately so the command does something on its own.
@@ -662,41 +602,6 @@
     window.addEventListener('kory:checklist-action', command);
     return () => window.removeEventListener('kory:checklist-action', command);
   });
-  function toggleGoalComposer() {
-    showGoalComposer = !showGoalComposer;
-    goalError = '';
-    if (showGoalComposer) setTimeout(() => goalComposerInput?.focus(), 0);
-  }
-  async function createGoal() {
-    try {
-      goalError = '';
-      if (!goalObjective.trim()) {
-        goalComposerInput?.focus();
-        return;
-      }
-      if (goalScope === 'project' && !projectStore.currentPath)
-        throw new Error('Open a project before creating a project goal');
-      if (goalScope === 'session' && !sessionStore.activeSessionId)
-        throw new Error('Open a chat before creating a chat goal');
-      const goal = await goalStore.create({
-        objective: goalObjective.trim(),
-        scope: goalScope,
-        projectPath: goalScope === 'project' ? (projectStore.currentPath ?? undefined) : undefined,
-        sessionId:
-          goalScope === 'session' ? (sessionStore.activeSessionId ?? undefined) : undefined,
-        planningDepth: agentSettingsStore.settings.goalPlanningDepth ?? 'adaptive',
-      });
-      goalObjective = '';
-      goalDraftRecovered = false;
-      showGoalComposer = false;
-      // The new goal surfaces in the Goal Mode bubble directly above the chat.
-      goalDisplayStore.update({ composer: true });
-      if (agentSettingsStore.settings.automaticGoalDriving) await goalStore.drive(goal.id);
-    } catch (err) {
-      goalError = err instanceof Error ? err.message : String(err);
-    }
-  }
-
   $effect(() => {
     if (!selectedModel && initialModel) selectedModel = initialModel;
   });
@@ -1200,7 +1105,7 @@
   let pickerOptions = $derived(
     modelPickerVisionOnly
       ? availableModels.filter(
-          (model) => modelHasVerifiedImageInput(model) || hasImageAllowConsent(model.value),
+          (model) => modelHasVerifiedImageInput(model) || image.hasAllowConsent(model.value),
         )
       : availableModels,
   );
@@ -1592,129 +1497,6 @@
     return visibleTranscriptImageCount();
   }
 
-  /**
-   * Decisions that can withhold pixels always re-read the backend's active
-   * provider context. The cached preview is UI telemetry and may be stale
-   * after compaction, rewind, deletion, or an in-flight send.
-   */
-  async function authoritativeContextImageCount(modelValue: string): Promise<number> {
-    if (disableModelPreviewRequests) return visibleTranscriptImageCount();
-    const sid = sessionStore.activeSessionId;
-    const { provider, model } = parseProviderModelSelection(modelValue, providerNames);
-    if (!sid || !provider || !model) return visibleTranscriptImageCount();
-    try {
-      const response = await apiFetch(apiUrl(`/api/sessions/${sid}/context/model-preview`), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model, provider }),
-      });
-      const result = (await response.json()) as {
-        error?: string;
-        usage?: { hasImageAttachments?: boolean; imageAttachmentCount?: number };
-      };
-      if (!response.ok || !result.usage) {
-        throw new Error(result.error || `Context preview failed (${response.status})`);
-      }
-      const imageCount =
-        typeof result.usage.imageAttachmentCount === 'number'
-          ? result.usage.imageAttachmentCount
-          : result.usage.hasImageAttachments
-            ? 1
-            : 0;
-      if (sessionStore.activeSessionId === sid) {
-        contextImagePreview = { sessionId: sid, imageCount };
-      }
-      return imageCount;
-    } catch (err: unknown) {
-      console.debug(
-        'Authoritative image context lookup failed:',
-        err instanceof Error ? err.message : String(err),
-      );
-      // Fail closed. The active feed can overcount compacted rows, but it will
-      // never silently send a known image to an unverified transport.
-      return visibleTranscriptImageCount();
-    }
-  }
-
-  function imageConsentKey(modelValue: string): string {
-    return `${sessionStore.activeSessionId ?? 'new-session'}::${modelValue}`;
-  }
-
-  function hasImageOmitConsent(modelValue: string): boolean {
-    const remembered = readRememberedImageInputMode(
-      typeof localStorage === 'undefined' ? undefined : localStorage,
-    );
-    return remembered === 'omit' || oneShotImageOmitConsents.has(imageConsentKey(modelValue));
-  }
-
-  function hasImageAllowConsent(modelValue: string): boolean {
-    const storage = typeof localStorage === 'undefined' ? undefined : localStorage;
-    return (
-      hasTrustedImageModel(storage, modelValue) ||
-      oneShotImageAllowConsents.has(imageConsentKey(modelValue))
-    );
-  }
-
-  function grantImageAllowConsent(modelValue: string, remember: boolean, oneShot = false) {
-    if (remember) {
-      rememberTrustedImageModel(
-        typeof localStorage === 'undefined' ? undefined : localStorage,
-        modelValue,
-      );
-    } else if (oneShot) {
-      oneShotImageAllowConsents = new Set([
-        ...oneShotImageAllowConsents,
-        imageConsentKey(modelValue),
-      ]);
-    }
-  }
-
-  function grantImageOmitConsent(modelValue: string, remember: boolean, oneShot = false) {
-    if (remember) {
-      rememberImageInputMode(
-        typeof localStorage === 'undefined' ? undefined : localStorage,
-        'omit',
-      );
-    } else if (oneShot) {
-      oneShotImageOmitConsents = new Set([
-        ...oneShotImageOmitConsents,
-        imageConsentKey(modelValue),
-      ]);
-    }
-  }
-
-  function consumeOneShotImageOmitConsent(modelValue: string) {
-    const key = imageConsentKey(modelValue);
-    if (!oneShotImageOmitConsents.has(key)) return;
-    const next = new Set(oneShotImageOmitConsents);
-    next.delete(key);
-    oneShotImageOmitConsents = next;
-  }
-
-  function consumeOneShotImageAllowConsent(modelValue: string) {
-    const key = imageConsentKey(modelValue);
-    if (!oneShotImageAllowConsents.has(key)) return;
-    const next = new Set(oneShotImageAllowConsents);
-    next.delete(key);
-    oneShotImageAllowConsents = next;
-  }
-
-  function showImageOmitNotice(modelValue: string) {
-    toastStore.warning('Sent without image input. Images remain visible in the transcript.', {
-      duration: 8_000,
-      actionLabel: 'Ask next time',
-      action: () => {
-        rememberImageInputMode(
-          typeof localStorage === 'undefined' ? undefined : localStorage,
-          'reject',
-        );
-        const next = new Set(oneShotImageOmitConsents);
-        next.delete(imageConsentKey(modelValue));
-        oneShotImageOmitConsents = next;
-      },
-    });
-  }
-
   async function dispatchSend(
     trimmed: string,
     imageInputMode: ImageInputMode = 'reject',
@@ -1761,76 +1543,10 @@
         imageCount: historicalImageCount + outgoingImageCount,
       };
     }
-    consumeOneShotImageOmitConsent(modelValue);
-    consumeOneShotImageAllowConsent(modelValue);
-    if (imageInputMode === 'omit') showImageOmitNotice(modelValue);
+    image.consumeOneShotOmitConsent(modelValue);
+    image.consumeOneShotAllowConsent(modelValue);
+    if (imageInputMode === 'omit') image.showOmitNotice(modelValue);
     clearCurrentDraft();
-  }
-
-  function continueWithoutImageInput(remember: boolean) {
-    const warning = imageFallbackWarning;
-    if (!warning) return;
-    imageFallbackWarning = null;
-    if (warning.mode === 'model-switch') {
-      // A non-persistent model-switch choice carries through only to the next
-      // send, avoiding a second dialog without turning it into "don't ask".
-      grantImageOmitConsent(warning.targetValue, remember, !remember);
-      applyModelSelection(warning.targetValue);
-      toastStore.info(
-        remember
-          ? 'Model selected. Image input will be omitted until you choose Ask next time.'
-          : 'Model selected. Image input will be omitted from the next send.',
-      );
-      return;
-    }
-    grantImageOmitConsent(warning.targetValue, remember);
-    void dispatchSend(
-      warning.message ?? value.trim(),
-      'omit',
-      warning.historicalImageCount ?? contextImageCount(),
-    );
-  }
-
-  function useImagesWithModel(remember: boolean) {
-    const warning = imageFallbackWarning;
-    if (!warning) return;
-    imageFallbackWarning = null;
-    if (
-      warning.sessionId !== sessionStore.activeSessionId ||
-      (warning.mode === 'send' && warning.targetValue !== selectedModel)
-    ) {
-      return;
-    }
-    grantImageAllowConsent(warning.targetValue, remember, !remember);
-    if (remember) {
-      toastStore.success('Image support remembered for this model.', {
-        duration: 8_000,
-        actionLabel: 'Undo',
-        action: () => {
-          forgetTrustedImageModel(
-            typeof localStorage === 'undefined' ? undefined : localStorage,
-            warning.targetValue,
-          );
-        },
-      });
-    }
-    if (warning.mode === 'model-switch') {
-      applyModelSelection(warning.targetValue);
-      if (!remember) toastStore.info('Model selected. Images will be included in the next send.');
-      return;
-    }
-    void dispatchSend(
-      warning.message ?? value.trim(),
-      'allow',
-      warning.historicalImageCount ?? contextImageCount(),
-    );
-  }
-
-  function chooseVisionModelFromWarning() {
-    imageFallbackWarning = null;
-    // The click bubbles through the window-level outside-click handler. Open
-    // after that event finishes so it cannot immediately close the picker.
-    requestAnimationFrame(() => openModelPicker(true));
   }
 
   async function send() {
@@ -1847,8 +1563,8 @@
       openModelPicker();
       return;
     }
-    if (imageAdmissionPending) return;
-    imageAdmissionPending = true;
+    if (image.pending) return;
+    image.pending = true;
     try {
       if (media.pendingAttachmentReads().length > 0) {
         await Promise.all(media.pendingAttachmentReads());
@@ -1868,7 +1584,7 @@
       const historicalImages =
         currentImages === 0 && visibleTranscriptImageCount() === 0
           ? 0
-          : await authoritativeContextImageCount(sendModelValue);
+          : await image.authoritativeContextImageCount(sendModelValue);
       if (
         sessionStore.activeSessionId !== sendSessionId ||
         selectedModel !== sendModelValue ||
@@ -1878,10 +1594,10 @@
         return;
       const totalImages = historicalImages + currentImages;
       const model = findModelDef(currentProvider, currentModel);
-      const hasOmitConsent = hasImageOmitConsent(selectedModel);
-      const hasAllowConsent = hasImageAllowConsent(selectedModel);
+      const hasOmitConsent = image.hasOmitConsent(selectedModel);
+      const hasAllowConsent = image.hasAllowConsent(selectedModel);
       if (needsImageInputChoice(totalImages, model, hasOmitConsent || hasAllowConsent)) {
-        imageFallbackWarning = {
+        image.fallbackWarning = {
           sessionId: sendSessionId,
           mode: 'send',
           targetValue: selectedModel,
@@ -1902,7 +1618,7 @@
       }
       await dispatchSend(trimmed, 'reject', historicalImages);
     } finally {
-      imageAdmissionPending = false;
+      image.pending = false;
     }
   }
 
@@ -2051,20 +1767,20 @@
         false,
       );
     }
-    const targetConsentKey = imageConsentKey(value);
+    const targetConsentKey = image.consentKey(value);
     if (
-      oneShotImageOmitConsents.size > 0 &&
-      !(oneShotImageOmitConsents.size === 1 && oneShotImageOmitConsents.has(targetConsentKey))
+      image.omitConsents.size > 0 &&
+      !(image.omitConsents.size === 1 && image.omitConsents.has(targetConsentKey))
     ) {
-      oneShotImageOmitConsents = oneShotImageOmitConsents.has(targetConsentKey)
+      image.omitConsents = image.omitConsents.has(targetConsentKey)
         ? new Set([targetConsentKey])
         : new Set();
     }
     if (
-      oneShotImageAllowConsents.size > 0 &&
-      !(oneShotImageAllowConsents.size === 1 && oneShotImageAllowConsents.has(targetConsentKey))
+      image.allowConsents.size > 0 &&
+      !(image.allowConsents.size === 1 && image.allowConsents.has(targetConsentKey))
     ) {
-      oneShotImageAllowConsents = oneShotImageAllowConsents.has(targetConsentKey)
+      image.allowConsents = image.allowConsents.has(targetConsentKey)
         ? new Set([targetConsentKey])
         : new Set();
     }
@@ -2091,11 +1807,11 @@
       };
       return;
     }
-    if (imageAdmissionPending) return;
-    imageAdmissionPending = true;
+    if (image.pending) return;
+    image.pending = true;
     const admissionAttachments = media.items;
     try {
-      const historicalImageCount = await authoritativeContextImageCount(value);
+      const historicalImageCount = await image.authoritativeContextImageCount(value);
       if (
         generation !== modelSelectionGeneration ||
         sessionStore.activeSessionId !== selectionSessionId ||
@@ -2110,11 +1826,11 @@
         needsImageInputChoice(
           imageCount,
           target,
-          hasImageOmitConsent(value) || hasImageAllowConsent(value),
+          image.hasOmitConsent(value) || image.hasAllowConsent(value),
         )
       ) {
         showModelPicker = false;
-        imageFallbackWarning = {
+        image.fallbackWarning = {
           sessionId: selectionSessionId,
           mode: 'model-switch',
           targetValue: value,
@@ -2125,7 +1841,7 @@
       }
       applyModelSelection(value);
     } finally {
-      imageAdmissionPending = false;
+      image.pending = false;
     }
   }
 
@@ -2258,7 +1974,7 @@
   let canSend = $derived(
     !disabled &&
       !voice.isTranscribing &&
-      !imageAdmissionPending &&
+      !image.pending &&
       (value.trim().length > 0 || media.items.length > 0),
   );
 
@@ -2408,7 +2124,7 @@
 
   /** Preserve rich text before considering image-only clipboard contents. */
   function handlePaste(e: ClipboardEvent) {
-    if (imageAdmissionPending) {
+    if (image.pending) {
       e.preventDefault();
       return;
     }
@@ -2543,73 +2259,7 @@
     class="composer-card rounded-xl border px-2 py-2 sm:px-4 sm:py-3"
     style="background: var(--color-surface-1); border-color: var(--color-border);"
   >
-    {#if goalDisplayStore.composer && showGoalComposer}
-      <div
-        class="mb-3 rounded-lg px-2 py-2"
-        style="background: color-mix(in srgb, var(--color-accent) 4%, var(--color-surface-1));"
-        role="group"
-        aria-label="New goal"
-      >
-        <div class="flex items-center gap-2">
-          <Target size={14} class="shrink-0 text-[var(--color-accent)]" />
-          <span class="text-xs font-semibold text-[var(--color-text-primary)]">New goal</span>
-          <button
-            type="button"
-            class="ml-auto rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)]"
-            aria-label="Close goal composer"
-            title="Close goal composer"
-            onclick={() => (showGoalComposer = false)}><X size={13} /></button
-          >
-        </div>
-        <div class="mt-2 flex gap-2">
-          <input
-            bind:this={goalComposerInput}
-            aria-label="Goal objective"
-            class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-1)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]"
-            placeholder="What should Koryphaios finish?"
-            bind:value={goalObjective}
-            onkeydown={(event) => {
-              if (event.key === 'Enter') void createGoal();
-            }}
-          />
-          <button
-            type="button"
-            class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
-            style="background: var(--color-accent); color: var(--color-on-accent);"
-            onclick={() => void createGoal()}
-            aria-label={agentSettingsStore.settings.automaticGoalDriving
-              ? 'Create and start goal'
-              : 'Create goal'}
-          >
-            {agentSettingsStore.settings.automaticGoalDriving ? 'Create & start' : 'Create'}
-          </button>
-        </div>
-        <div class="mt-2 flex flex-wrap items-center gap-2">
-          <div class="min-w-0 flex-1 sm:max-w-56">
-            <KorySelect
-              compact
-              value={goalScope}
-              label="Goal scope"
-              options={goalScopeOptions}
-              onchange={(value) => (goalScope = value as GoalScope)}
-            />
-          </div>
-          <p class="min-w-0 flex-1 text-[11px] text-[var(--color-text-muted)]">
-            {agentSettingsStore.settings.automaticGoalDriving
-              ? 'Starts automatically with the selected composer model and continues until done, paused, stopped, or genuinely blocked.'
-              : 'Automatic start is off. The goal will wait until you press Start.'}
-          </p>
-        </div>
-        {#if goalDraftRecovered}
-          <p class="mt-1.5 text-[11px] text-[var(--color-success)]">
-            Recovered unsent goal draft on this device.
-          </p>
-        {/if}
-        {#if goalError}<p class="mt-1.5 text-xs text-[var(--color-error)]" role="alert">
-            {goalError}
-          </p>{/if}
-      </div>
-    {/if}
+    <GoalComposerPanel {goal} />
 
     <ChecklistPanel open={showChecklists} onDismiss={() => (showChecklists = false)} />
     <GoalMode />
@@ -2638,7 +2288,7 @@
       <ComposerPickerMenu {picker} />
 
       <!-- Attachments Preview -->
-      <ComposerAttachments {media} {voice} admissionPending={imageAdmissionPending} />
+      <ComposerAttachments {media} {voice} admissionPending={image.pending} />
 
       <textarea
         bind:this={inputRef}
@@ -2648,15 +2298,15 @@
         onpaste={handlePaste}
         placeholder={disabled
           ? disabledMessage
-          : imageAdmissionPending
+          : image.pending
             ? 'Checking image input…'
             : placeholder}
         rows="1"
         class="input block w-full"
         data-testid="composer-input"
-        disabled={disabled || imageAdmissionPending}
+        disabled={disabled || image.pending}
         style="resize: none; min-height: {BASE_MIN_HEIGHT_PX}px; max-height: 280px; font-size: 15px; line-height: 1.6; box-sizing: border-box; padding: 10px 12px; background: transparent; border: none; box-shadow: none; {disabled ||
-        imageAdmissionPending
+        image.pending
           ? 'opacity: 0.6; cursor: not-allowed;'
           : ''}"
       ></textarea>
@@ -3405,7 +3055,7 @@
               class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
               style="color: var(--color-text-muted);"
               onclick={() => (showGoalActions = !showGoalActions)}
-              disabled={disabled || imageAdmissionPending || !!configurationWarning}
+              disabled={disabled || image.pending || !!configurationWarning}
               aria-label="More composer actions"
               aria-haspopup="menu"
               aria-expanded={showGoalActions}
@@ -3470,7 +3120,7 @@
               class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
               style="color: var(--color-text-muted);"
               onclick={() => (showReferenceMenu = !showReferenceMenu)}
-              disabled={disabled || imageAdmissionPending || !!configurationWarning}
+              disabled={disabled || image.pending || !!configurationWarning}
               title="Attach media or reference a file or folder"
             >
               <Paperclip size={16} />
@@ -3515,7 +3165,7 @@
             style="color: var(--color-text-muted);"
             onclick={() => void media.pasteImageFromClipboard()}
             disabled={disabled ||
-              imageAdmissionPending ||
+              image.pending ||
               !!configurationWarning ||
               media.isReadingClipboard}
             aria-label={media.isReadingClipboard
@@ -3539,7 +3189,7 @@
                   : 'color: var(--color-text-muted);'}
                 onclick={() => void voice.toggleRecording()}
                 disabled={disabled ||
-                  imageAdmissionPending ||
+                  image.pending ||
                   !!configurationWarning ||
                   voice.isTranscribing}
                 aria-pressed={voice.isRecording}
@@ -3635,7 +3285,7 @@
           onclick={primaryAction}
           disabled={disabled ||
             isStopping ||
-            imageAdmissionPending ||
+            image.pending ||
             (!isRunning && !isWaiting && !canSend)}
           class="btn flex shrink-0 items-center justify-center gap-2 {isStopping ||
           ((isRunning || isWaiting) && !canSend)
@@ -3647,13 +3297,13 @@
                 : 'btn-primary'}"
           style="height: 36px; padding: 0 16px; font-size: 14px; {disabled ||
           isStopping ||
-          imageAdmissionPending ||
+          image.pending ||
           (!isRunning && !isWaiting && !canSend)
             ? 'opacity: 0.5; cursor: not-allowed;'
             : ''}"
           aria-label={isStopping
             ? 'Stopping the current run'
-            : imageAdmissionPending
+            : image.pending
               ? 'Checking image input support'
               : isRunning && canSend
                 ? 'Steer the running model at its next safe point'
@@ -3668,7 +3318,7 @@
                       : 'Send message'}
           title={isStopping
             ? 'Waiting for the current run to stop'
-            : imageAdmissionPending
+            : image.pending
               ? 'Checking active image context before sending'
               : isRunning && canSend
                 ? 'Queue this message. The running turn finishes its current step, then your message takes over. Stop cancels immediately'
@@ -3723,18 +3373,18 @@
   </div>
 </div>
 
-{#if imageFallbackWarning}
+{#if image.fallbackWarning}
   <ImageInputFallbackDialog
-    modelLabel={imageFallbackWarning.targetLabel}
+    modelLabel={image.fallbackWarning.targetLabel}
     modelSupportsVision={availableModels.find(
-      (model) => model.value === imageFallbackWarning?.targetValue,
+      (model) => model.value === image.fallbackWarning?.targetValue,
     )?.vision === true}
-    imageCount={imageFallbackWarning.imageCount}
-    mode={imageFallbackWarning.mode}
-    onallow={useImagesWithModel}
-    oncontinue={continueWithoutImageInput}
-    onchoosemodel={chooseVisionModelFromWarning}
-    oncancel={() => (imageFallbackWarning = null)}
+    imageCount={image.fallbackWarning.imageCount}
+    mode={image.fallbackWarning.mode}
+    onallow={image.useImagesWithModel}
+    oncontinue={image.continueWithoutImageInput}
+    onchoosemodel={image.chooseVisionModelFromWarning}
+    oncancel={() => (image.fallbackWarning = null)}
   />
 {/if}
 
@@ -3752,86 +3402,19 @@
 
 
 {#if overflowWarning}
-  <div
-    class="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-  >
-    <div
-      class="w-full max-w-md rounded-2xl border p-6 shadow-2xl"
-      style="background: var(--color-surface-2); border-color: var(--color-border);"
-      role="alertdialog"
-      aria-label="Context too large for model"
-    >
-      <h3 class="text-base font-semibold mb-2" style="color: var(--color-text-primary);">
-        Context won't fit
-      </h3>
-      <p class="text-sm mb-5 leading-relaxed" style="color: var(--color-text-secondary);">
-        This session uses ~{formatContextSize(overflowWarning.used)} tokens, but
-        <span class="font-medium" style="color: var(--color-text-primary);"
-          >{overflowWarning.label}</span
-        >
-        has a ~{formatContextSize(overflowWarning.window)} window. Shrink the context first:
-      </p>
-      <div class="flex flex-col gap-2">
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={() => {
-            overflowWarning = null;
-            toastStore.info(
-              'Hover tool outputs in the feed and use the agent-hide button to prune them.',
-            );
-          }}
-        >
-          Prune manually
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >Hide bulky tool outputs from the agent yourself, then switch.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={overflowAskAgentPrune}
-        >
-          Ask the agent to prune
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >The current agent trims its own context below the new limit.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={overflowCompact}
-        >
-          Compact the conversation
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >The current large-window agent summarizes the session first.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={overflowNewChat}
-        >
-          Start a new chat
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >Fresh session on the new model.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl px-4 py-2 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
-          style="color: var(--color-text-muted);"
-          onclick={() => (overflowWarning = null)}
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-  </div>
+  <ContextOverflowDialog
+    warning={overflowWarning}
+    onManualPrune={() => {
+      overflowWarning = null;
+      toastStore.info(
+        'Hover tool outputs in the feed and use the agent-hide button to prune them.',
+      );
+    }}
+    onAgentPrune={overflowAskAgentPrune}
+    onCompact={overflowCompact}
+    onNewChat={overflowNewChat}
+    onCancel={() => (overflowWarning = null)}
+  />
 {/if}
 
 <style>
