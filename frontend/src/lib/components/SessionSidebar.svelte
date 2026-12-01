@@ -76,51 +76,23 @@
     statusSliceCounts,
     type StatusSlice,
   } from '$lib/utils/status-pie';
-
-  interface ProjectSessionGroup {
-    key: string;
-    label: string;
-    path: string;
-    sessions: Session[];
-    runningCount: number;
-    failedCount: number;
-    compactingCount: number;
-    statusSlices: StatusSlice[];
-    latestActivity: number;
-    projectIdentity?: ReturnType<typeof projectIdentityProjection>;
-  }
-
-  interface SessionBillingModel {
-    model: string;
-    spendUsd: number | null;
-    hasKnownCost: boolean;
-    pricingIncomplete: boolean;
-    subscription: boolean;
-    apiEquivalentUsd?: number | null;
-  }
-
-  interface SessionBillingProvider {
-    name: string;
-    spendUsd: number | null;
-    hasKnownCost: boolean;
-    pricingIncomplete: boolean;
-    subscription: boolean;
-    apiEquivalentUsd?: number | null;
-    models: SessionBillingModel[];
-  }
-
-  interface SessionBillingSummary {
-    spendUsd: number;
-    spendCents: number;
-    hasKnownCost: boolean;
-    pricingIncomplete: boolean;
-    hasMeteredUsage: boolean;
-    hasSubscriptionUsage: boolean;
-    providers?: SessionBillingProvider[];
-  }
+  import { createCostPopover } from './sidebar/cost-popover.svelte';
+  import { createStatusPopover } from './sidebar/status-popover.svelte';
+  import {
+    billingSummaryLabel,
+    goalsForSession,
+    isNamingSession,
+    isSessionStopped,
+    projectIconMenuId,
+    projectStatusText,
+    sessionCostLabel,
+    statusColor,
+    statusLabel,
+    workspaceIconMenuId,
+  } from './sidebar/sidebar-utils';
+  import type { ProjectSessionGroup, SessionBillingSummary } from './sidebar/types';
 
   const SESSION_BILLING_PREFERENCES_STORAGE_KEY = 'koryphaios-billing-preferences-v1';
-  const DEFAULT_SESSION_TITLE = 'New Session';
 
   interface Props {
     currentSessionId?: string;
@@ -250,7 +222,11 @@
   /** True once the first session-costs payload has landed, so an absent session
    *  means "no metered spend" rather than "not loaded yet". */
   let sessionBillingLoaded = $state(false);
-  let hoveredCostSessionId = $state('');
+  /** One controller per mounted sidebar instance: the sidebar renders twice
+   *  (mobile overlay + desktop nav), so popover exclusivity must be
+   *  per-instance state, not a module singleton. */
+  const costPopover = createCostPopover();
+  const statusPopover = createStatusPopover();
 
   // "New activity" markers for chats whose turn settled while another chat
   // was open. View state only; opening the chat clears it.
@@ -265,11 +241,6 @@
     }
     if (changed) unreadSessionIds = new Set(unreadTracker.unread);
   });
-  /** Viewport coordinates for the fixed tracked-spend popover. */
-  let costPopoverAnchor = $state<{ left: number; top: number } | null>(null);
-  let statusPopoverAnchor = $state<{ left: number; top: number } | null>(null);
-  let hoveredStatusProjectKey = $state<string | null>(null);
-  let costPopoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
   // Keep only identity, never a snapshot of reactive project membership/status.
   let statusDetailProjectKey = $state<string | null>(null);
   let billingExcludedProviders = $state<string[]>([]);
@@ -346,27 +317,6 @@
     return `${path}${query ? `?${query}` : ''}`;
   }
 
-  /** The one price string for a session. The sidebar row and its
-   *  tracked-spend popover both render this, so a session can never show a
-   *  row price that disagrees with its own breakdown. */
-  function billingSummaryLabel(summary: SessionBillingSummary | null | undefined): string {
-    if (!summary) return '';
-    if (!summary.hasMeteredUsage && summary.hasSubscriptionUsage) return formatUsd(0);
-    if (summary.hasMeteredUsage && !summary.hasKnownCost) return USD_UNKNOWN;
-    return formatUsd(summary.spendUsd ?? summary.spendCents / 100);
-  }
-
-  function sessionCostLabel(session: Session): string {
-    const summary = sessionBilling[session.id];
-    if (summary) return billingSummaryLabel(summary);
-    // Pre-ledger fallback only: printed until the first poll lands. It is a
-    // different accumulator (`messages.cost`) so it must never be shown beside a
-    // ledger price; nothing else in this component reads `totalCost`.
-    if (session.totalCost > 0) return formatUsd(session.totalCost);
-    if ((session.totalTokensIn ?? 0) > 0 || (session.totalTokensOut ?? 0) > 0) return USD_UNKNOWN;
-    return '';
-  }
-
   /** The one read of session spend. Rows and the tracked-spend card render this
    *  exact payload, so a session shows one price on both surfaces. A second,
    *  separately-timed read is how the card and the row drifted apart. */
@@ -414,7 +364,7 @@
     sessionBillingTimer = setInterval(() => void loadSessionBilling(), 15_000);
     return () => {
       nowClock.unsubscribe();
-      cancelCostPopoverClose();
+      costPopover.destroy();
       if (sessionBillingTimer) clearInterval(sessionBillingTimer);
       if (billingRefreshTimer) clearTimeout(billingRefreshTimer);
       window.removeEventListener('kory:usage-changed', handleUsageChanged);
@@ -428,9 +378,6 @@
       );
     };
   });
-
-  const goalsForSession = (sessionId: string) =>
-    goalStore.goals.filter((goal) => isActiveGoal(goal) && goal.execution?.sessionId === sessionId);
 
   const sidebarSessions = $derived.by(() => {
     const query = sessionStore.searchQuery.trim().toLowerCase();
@@ -458,22 +405,6 @@
     return activeSessionIsNew && activeSessionFolder === folder.trim();
   }
 
-  function isNamingSession(session: Session): boolean {
-    return session.title.trim() === DEFAULT_SESSION_TITLE;
-  }
-
-  // A chat the user stopped (or whose run was cancelled) is not a completed
-  // run. The done-linger reverts legacy terminal icons to idle, but a user
-  // stop mutates phase directly and a canonical cancelled snapshot never
-  // reverts — so without this check a stopped chat wears the done checkmark
-  // forever.
-  function isSessionStopped(sessionId: string): boolean {
-    return (
-      runStateStore.getPhase(sessionId) === 'cancelled' ||
-      runStateStore.isStoppedByUser(sessionId)
-    );
-  }
-
   function statusSlicesForSessions(sessions: Session[]): StatusSlice[] {
     // The pie represents chats, not retained worker cards from earlier turns.
     // Canonical run outcomes include failure/cancellation and survive navigation.
@@ -482,20 +413,6 @@
         ? 'cancelled'
         : statusCategoryForAgentStatus(wsStore.getManagerStatusForSession(session.id)),
     );
-  }
-
-  function projectStatusText(project: ProjectSessionGroup): string {
-    if (project.runningCount > 0) return `${project.runningCount} running`;
-    if (project.failedCount > 0) return `${project.failedCount} failed`;
-    if (project.compactingCount > 0) return `${project.compactingCount} compacting`;
-    return `${project.sessions.length} ${project.sessions.length === 1 ? 'chat' : 'chats'}`;
-  }
-
-  function statusColor(status: AgentStatus): string {
-    if (status === 'done') return 'var(--color-success)';
-    if (status === 'error') return 'var(--color-error)';
-    if (status === 'waiting' || status === 'waiting_user') return 'var(--color-accent)';
-    return 'var(--color-text-muted)';
   }
 
   const WORKSPACE_ROOT_KEY = '__workspace_root__';
@@ -669,10 +586,6 @@
   function isWorkspaceExpanded(): boolean {
     const root = projectStore.workspaceRoot;
     return !root || Boolean(sessionStore.searchQuery.trim()) || collapsedWorkspaceRoot !== root;
-  }
-
-  function projectIconMenuId(path: string): string {
-    return `project-icon-menu-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
   }
 
   function openProjectIconContextMenu(
@@ -908,10 +821,6 @@
     dragOverChatId = null;
   }
 
-  function workspaceIconMenuId(path: string): string {
-    return `workspace-icon-menu-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-  }
-
   function openWorkspaceIconContextMenu(event: MouseEvent, returnFocus?: HTMLElement | null) {
     const workspacePath = projectStore.workspaceRoot;
     if (!workspacePath) return;
@@ -967,61 +876,6 @@
 
   /** Chats rooted at the workspace are created from the workspace new-chat
    *  screen (which can target a project folder), never directly from here. */
-  /** Measure the trigger so the fixed popover can sit just below it in
-   *  viewport coordinates instead of being clipped by the sidebar. */
-  function anchorCostPopover(trigger: HTMLElement) {
-    const rect = trigger.getBoundingClientRect();
-    costPopoverAnchor = { left: Math.round(rect.left), top: Math.round(rect.bottom + 4) };
-  }
-
-  const COST_POPOVER_CLOSE_DELAY_MS = 160;
-
-  /** The tracked-spend card is portalled to <body>, so the pointer leaving
-   *  the price no longer implies the pointer left the card. Closing on a short
-   *  delay keeps the card open while the pointer crosses the gap into it. */
-  function openCostPopover(sessionId: string, trigger: HTMLElement) {
-    cancelCostPopoverClose();
-    hoveredCostSessionId = sessionId;
-    anchorCostPopover(trigger);
-    // The card reads the polled summary, so opening it can never show a
-    // different number from the row that triggered it.
-  }
-
-  function keepCostPopoverOpen() {
-    cancelCostPopoverClose();
-  }
-
-  function cancelCostPopoverClose() {
-    if (!costPopoverCloseTimer) return;
-    clearTimeout(costPopoverCloseTimer);
-    costPopoverCloseTimer = null;
-  }
-
-  function closeCostPopover() {
-    cancelCostPopoverClose();
-    hoveredCostSessionId = '';
-    costPopoverAnchor = null;
-  }
-
-  function scheduleCostPopoverClose() {
-    if (costPopoverCloseTimer) clearTimeout(costPopoverCloseTimer);
-    costPopoverCloseTimer = setTimeout(() => {
-      costPopoverCloseTimer = null;
-      hoveredCostSessionId = '';
-      costPopoverAnchor = null;
-    }, COST_POPOVER_CLOSE_DELAY_MS);
-  }
-
-  function openStatusPopover(projectKey: string, trigger: HTMLElement) {
-    const rect = trigger.getBoundingClientRect();
-    hoveredStatusProjectKey = projectKey;
-    statusPopoverAnchor = { left: Math.round(rect.left + rect.width / 2), top: Math.round(rect.bottom + 4) };
-  }
-  function closeStatusPopover() {
-    hoveredStatusProjectKey = null;
-    statusPopoverAnchor = null;
-  }
-
   /** Re-parent a node under <body> so its stacking context is the document's.
    *  The chat row isolates and the sidebar nav is promoted by `will-change`,
    *  so a card nested inside them can never paint above the chat column no
@@ -1031,7 +885,7 @@
     document.body.appendChild(node);
     return {
       destroy() {
-        cancelCostPopoverClose();
+        costPopover.cancelClose();
         node.remove();
       },
     };
@@ -1040,7 +894,7 @@
   /** Clicking the tracked price — or the card it opens — takes the user to the
    *  billing section in Settings, where these numbers can actually be acted on. */
   function openBillingSettings() {
-    closeCostPopover();
+    costPopover.close();
     if (onAction) void onAction('open_settings_billing');
   }
 
@@ -1053,27 +907,6 @@
     const root = projectStore.workspaceRoot;
     if (!root) return;
     collapsedWorkspaceRoot = collapsedWorkspaceRoot === root ? null : root;
-  }
-
-  function statusLabel(status: AgentStatus): string {
-    const labels: Record<AgentStatus, string> = {
-      idle: 'Idle',
-      thinking: 'Thinking',
-      analyzing: 'Analyzing',
-      tool_calling: 'Terminal running',
-      streaming: 'Responding',
-      verifying: 'Verifying',
-      compacting: 'Compacting context',
-      waiting_user: 'Waiting for you',
-      waiting: 'Waiting',
-      error: 'Failed',
-      done: 'Completed',
-      reading: 'Reading files',
-      writing: 'Writing files',
-      searching: 'Searching',
-      criticizing: 'Reviewing',
-    };
-    return labels[status];
   }
 
   // The per-chat goal chip is a redirect: it opens the chat and hands the goal
@@ -1657,23 +1490,23 @@
                           class="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px]"
                           style="color: var(--color-text-muted);"
                         >
-                          {#if sessionCostLabel(session)}
+                          {#if sessionCostLabel(sessionBilling, session)}
                             <button
                               type="button"
                               class="pointer-events-auto relative z-20 shrink-0 rounded px-0.5 font-mono underline decoration-dotted underline-offset-2 hover:text-[var(--color-text-secondary)]"
                               style="font-size: var(--text-xs); color: var(--color-text-muted);"
                               onmouseenter={(event) =>
-                                openCostPopover(session.id, event.currentTarget as HTMLElement)}
-                              onmouseleave={scheduleCostPopoverClose}
+                                costPopover.open(session.id, event.currentTarget as HTMLElement)}
+                              onmouseleave={costPopover.scheduleClose}
                               onclick={(event) => {
                                 event.stopPropagation();
                                 openBillingSettings();
                               }}
                               aria-label={`Billing detail for ${session.title}`}
                             >
-                              {sessionCostLabel(session)}
+                              {sessionCostLabel(sessionBilling, session)}
                             </button>
-                            {#if hoveredCostSessionId === session.id}
+                            {#if costPopover.hoveredSessionId === session.id}
                               <!-- Viewport-anchored because the sidebar is a scroll
                                container, and portalled to <body> so it paints above
                                every other surface instead of inside the row's
@@ -1682,14 +1515,14 @@
                                 type="button"
                                 use:portalToBody
                                 class="cost-billing-popover fixed w-72 cursor-pointer rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] p-3 text-left shadow-2xl"
-                                onmouseenter={keepCostPopoverOpen}
-                                onmouseleave={scheduleCostPopoverClose}
+                                onmouseenter={costPopover.keepOpen}
+                                onmouseleave={costPopover.scheduleClose}
                                 onclick={(event) => {
                                   event.stopPropagation();
                                   openBillingSettings();
                                 }}
-                                style="left: {costPopoverAnchor?.left ??
-                                  0}px; top: {costPopoverAnchor?.top ?? 0}px;"
+                                style="left: {costPopover.anchor?.left ??
+                                  0}px; top: {costPopover.anchor?.top ?? 0}px;"
                               >
                                 {#if sessionBilling[session.id] === undefined}
                                   <div class="text-[11px] text-[var(--color-text-muted)]">
@@ -2053,8 +1886,8 @@
                       aria-label={project.statusSlices
                         .map((slice) => `${slice.count} ${slice.label.toLowerCase()}`)
                         .join(', ')}
-                      onmouseenter={(event) => openStatusPopover(project.key, event.currentTarget as HTMLElement)}
-                      onmouseleave={closeStatusPopover}
+                      onmouseenter={(event) => statusPopover.open(project.key, event.currentTarget as HTMLElement)}
+                      onmouseleave={statusPopover.close}
                     >
                       <span
                         class="status-orb"
@@ -2087,12 +1920,12 @@
                           {/if}
                         </svg>
                       </span>
-                      {#if hoveredStatusProjectKey === project.key && statusPopoverAnchor}
+                      {#if statusPopover.hoveredKey === project.key && statusPopover.anchor}
                         <span
                           class="status-popover"
                           role="tooltip"
                           use:portalToBody
-                          style="position: fixed; left: {statusPopoverAnchor.left}px; top: {statusPopoverAnchor.top}px; transform: translate(-50%, 0); z-index: 9999; opacity: 1;"
+                          style="position: fixed; left: {statusPopover.anchor.left}px; top: {statusPopover.anchor.top}px; transform: translate(-50%, 0); z-index: 9999; opacity: 1;"
                         >
                           <span class="status-popover-heading">
                             <span class="status-pie" aria-hidden="true">
