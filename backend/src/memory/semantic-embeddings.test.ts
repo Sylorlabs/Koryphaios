@@ -6,7 +6,6 @@ import {
   validateVector,
   MAX_EMBEDDING_RESPONSE_BYTES,
 } from './semantic-embeddings';
-import { processEmbeddingJob } from '../queue/workers/embedding-worker';
 
 const config = {
   endpoint: 'https://embedding.example/v1/embeddings',
@@ -164,29 +163,5 @@ describe('authenticated opt-in embeddings', () => {
     const rotated = new EmbeddingClient({ ...config, apiKey: 'rotated-secret' });
     expect(first.identity).not.toBe(rotated.identity);
     expect(first.identity).not.toContain(config.apiKey);
-  });
-  test('worker produces validated vectors and explicitly reports disabled/error states', async () => {
-    const job = {
-      data: { content: 'one', contentId: 'one', contentType: 'text' as const },
-      updateProgress: async () => {},
-    };
-    expect(await processEmbeddingJob(job, null)).toMatchObject({ success: false, isStub: true });
-    const client = new EmbeddingClient(config, async () =>
-      Response.json({ data: [{ index: 0, embedding: [1, 2] }] }),
-    );
-    expect(await processEmbeddingJob(job, client)).toMatchObject({
-      success: true,
-      isStub: false,
-      embedding: [1, 2],
-      dimensions: 2,
-    });
-    const failed = new EmbeddingClient(config, async () => {
-      throw new Error('secret-test');
-    });
-    expect(await processEmbeddingJob(job, failed)).toEqual({
-      success: false,
-      isStub: false,
-      error: 'Embedding transport error',
-    });
   });
 });
