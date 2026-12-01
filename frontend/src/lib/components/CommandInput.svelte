@@ -3,55 +3,22 @@
   import { clipboardMarkdown } from '$lib/utils/rich-paste';
   import Send from 'lucide-svelte/icons/send';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
-  import Sparkles from 'lucide-svelte/icons/sparkles';
-  import { agentModeMetaFor } from '$lib/utils/agent-mode-meta';
   import Square from 'lucide-svelte/icons/square';
   import PauseCircle from 'lucide-svelte/icons/pause-circle';
-  import Users from 'lucide-svelte/icons/users';
-  import User from 'lucide-svelte/icons/user';
-  import ShieldCheck from 'lucide-svelte/icons/shield-check';
-  import ShieldAlert from 'lucide-svelte/icons/shield-alert';
-  import Circle from 'lucide-svelte/icons/circle';
-  import Paperclip from 'lucide-svelte/icons/paperclip';
   import Clipboard from 'lucide-svelte/icons/clipboard';
   import ClipboardList from 'lucide-svelte/icons/clipboard-list';
   import Mic from 'lucide-svelte/icons/mic';
-  import X from 'lucide-svelte/icons/x';
-  import Check from 'lucide-svelte/icons/check';
-  import Plus from 'lucide-svelte/icons/plus';
-  import Target from 'lucide-svelte/icons/target';
-  import Settings from 'lucide-svelte/icons/settings';
   import Workflow from 'lucide-svelte/icons/workflow';
-  import ListChecks from 'lucide-svelte/icons/list-checks';
-  import Zap from 'lucide-svelte/icons/zap';
-  import Pencil from 'lucide-svelte/icons/pencil';
-  import MessageCircleQuestion from 'lucide-svelte/icons/message-circle-question';
-  import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
-  import Info from 'lucide-svelte/icons/info';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { formatShortcut } from '$lib/utils/platform';
-  import {
-    formatContextSize,
-    formatFreebuffTurnRemaining,
-    formatFreebucks,
-  } from '$lib/utils/composer-format';
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
   import { skillInvocationStore } from '$lib/stores/skill-invocations.svelte';
-  import {
-    buildReasoningConfigFromLevels,
-    resolveReasoningLevel,
-    type ContextBreakdown,
-  } from '@koryphaios/shared';
-  import BrainIcon from '$lib/components/icons/BrainIcon.svelte';
-  import ProviderIcon from '$lib/components/icons/ProviderIcon.svelte';
-  import FreebuffBalance from './FreebuffBalance.svelte';
+  import { buildReasoningConfigFromLevels, resolveReasoningLevel } from '@koryphaios/shared';
   import ImageInputFallbackDialog from './ImageInputFallbackDialog.svelte';
-  import ModelPickerMenu from './ModelPickerMenu.svelte';
   import FallbackChainButton from './fallback-chain/FallbackChainButton.svelte';
   import { buildModelPickerOptions, providerDisplayLabel } from '$lib/utils/model-picker-options';
-  import SettingsSwitch from './SettingsSwitch.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
     modelHasVerifiedImageInput,
@@ -63,17 +30,13 @@
     isEnabledModelSelection,
     parseProviderModelSelection,
   } from '$lib/utils/model-config';
-  import { invoke } from '@tauri-apps/api/core';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { isGuidedDemo } from '$lib/demo-flags';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { projectStore } from '$lib/stores/project.svelte';
-  import { apiFetch } from '$lib/api.svelte';
-  import { apiUrl } from '$lib/utils/api-url';
-  import { goalDisplayStore } from '$lib/stores/goal-display.svelte';
   import GoalMode from './GoalMode.svelte';
   import ChecklistPanel from './ChecklistPanel.svelte';
-  import { checklistStore } from '$lib/stores/checklists.svelte';
+  import { createComposerChecklists } from '$lib/composer/checklists.svelte';
   import GitWorkspaceControl from './GitWorkspaceControl.svelte';
   import {
     clearComposerDraft,
@@ -90,32 +53,37 @@
     saveComposerPreference,
   } from '$lib/stores/composer-preferences';
   import type {
-    FreebuffAccountSnapshot,
     FusionCatalog,
     FusionSelection,
     ModelSpeedTier,
     ModelParameterDef,
-    ModelParameterKey,
     ModelParameterValues,
-    SessionAgentOverrides,
   } from '@koryphaios/shared';
   import {
     adjustFusionSelection,
     leadFastAvailable,
     parseFusionSlug,
-    sanitizeModelParameterValues,
   } from '@koryphaios/shared';
   import {
-    clearComposerApprovalState,
-    composerApprovalDefaults,
     loadComposerSessionState,
     saveComposerSessionState,
   } from '$lib/stores/composer-session-state';
-  import KorySlider from './KorySlider.svelte';
-  import NumberStepper from './NumberStepper.svelte';
   import CriticModeSelect from './CriticModeSelect.svelte';
-  import { CRITIC_MODE_OPTIONS, resolveCriticMode, type CriticMode } from '@koryphaios/shared';
-  import { providerPermissionEnforcement } from '@koryphaios/shared';
+  import { createApprovalPosture } from '$lib/composer/approval-posture.svelte';
+  import PermissionPicker from '$lib/composer/PermissionPicker.svelte';
+  import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
+  import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
+  import ComposerModelControl from '$lib/composer/ComposerModelControl.svelte';
+  import ComposerReasoningControl from '$lib/composer/ComposerReasoningControl.svelte';
+  import ComposerMoreActionsMenu from '$lib/composer/ComposerMoreActionsMenu.svelte';
+  import { createModelParameters } from '$lib/composer/model-parameters.svelte';
+  import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
+  import { createContextPreview } from '$lib/composer/context-preview.svelte';
+  import { createFreebuff } from '$lib/composer/freebuff.svelte';
+  import { createInterruptedRun } from '$lib/composer/interrupted-run.svelte';
+  import InterruptedRunBanner from '$lib/composer/InterruptedRunBanner.svelte';
+  import { createSpeedTier } from '$lib/composer/speed-tier.svelte';
+  import SpeedTierMenu from '$lib/composer/SpeedTierMenu.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
   import { createVoiceCapture } from '$lib/composer/voice-capture.svelte';
   import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
@@ -137,11 +105,8 @@
     MODEL_STORAGE_KEY,
   } from '$lib/composer/model-selection.svelte';
   import { estimateCacheBreakImpact, formatCompactTokens } from '$lib/utils/cache-break-impact';
-  import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
 
   export type Attachment = ComposerAttachment;
-
-  let mediaFileInputRef: HTMLInputElement;
 
   interface Props {
     onSend: (
@@ -263,24 +228,6 @@
   untrack(() => {
     if (!selectedModel && !initialModel && _storedModel) selectedModel = _storedModel;
   });
-  let lastContextPreviewKey = $state('');
-  let contextPreviewAbortController: AbortController | null = null;
-  let freebuffAccountRows = $state<
-    Array<{
-      accountId: string;
-      label: string;
-      snapshot: FreebuffAccountSnapshot;
-      turn?: {
-        accountId: string;
-        sessionId: string;
-        role: string;
-        startedAt: number;
-        deadlineAt: number;
-      } | null;
-    }>
-  >([]);
-  let freebuffAccountRefreshTimer: ReturnType<typeof setInterval> | null = null;
-  let freebuffAccountRefreshInFlight: Promise<void> | null = null;
   let hydratedDraftKey = $state<string | null>(null);
   let lastClearDraftRequest = $state<number | undefined>(undefined);
   // False while a restored draft's attachment payloads are still being read.
@@ -288,84 +235,25 @@
   let composerUnmounted = false;
   onDestroy(() => {
     composerUnmounted = true;
-    contextPreviewAbortController?.abort();
-    if (freebuffAccountRefreshTimer) clearInterval(freebuffAccountRefreshTimer);
-    if (freebuffTickTimer) clearInterval(freebuffTickTimer);
   });
 
-  async function refreshFreebuffAccount(): Promise<void> {
-    if (freebuffAccountRefreshInFlight) return freebuffAccountRefreshInFlight;
-    if (!wsStore.providers.some((provider) => provider.name === 'freebuff' && provider.enabled)) {
-      freebuffAccountRows = [];
-      return;
-    }
-    freebuffAccountRefreshInFlight = (async () => {
-      try {
-        const response = await apiFetch(apiUrl('/api/providers/freebuff/account'));
-        const payload = (await response.json()) as {
-          ok?: boolean;
-          data?: Array<{
-            accountId: string;
-            label: string;
-            snapshot: FreebuffAccountSnapshot;
-            turn?: {
-              accountId: string;
-              sessionId: string;
-              role: string;
-              startedAt: number;
-              deadlineAt: number;
-            } | null;
-          }>;
-        };
-        if (response.ok && payload.ok === true && Array.isArray(payload.data)) {
-          freebuffAccountRows = payload.data;
-        }
-      } catch {
-        // The model picker remains usable if the separate balance read is offline.
-      } finally {
-        freebuffAccountRefreshInFlight = null;
-      }
-    })();
-    return freebuffAccountRefreshInFlight;
-  }
-
-  onMount(() => {
-    void refreshFreebuffAccount();
-    // Poll more often than the backend's 30s account cache so we pick up the
-    // first fresh snapshot promptly without forcing extra provider requests.
-    freebuffAccountRefreshTimer = setInterval(() => void refreshFreebuffAccount(), 15_000);
+  // The Freebuff account poll, per-model rate labels, and this session's
+  // active-turn countdown live in the freebuff composable.
+  const freebuff = createFreebuff({
+    providerNames: () => providerNames,
+    availableModels: () => availableModels,
+    findModelDef,
   });
 
-  // Live countdown for this session's active Freebuff turn. The backend stamps
-  // the real abort deadline; the 15s poll picks the row up and the 1s tick
-  // keeps the label honest. The row disappears on terminal state because the
-  // provider drops it when the slot is released.
-  let freebuffTickNow = $state(Date.now());
-  let freebuffTickTimer: ReturnType<typeof setInterval> | null = null;
-  const freebuffActiveTurn = $derived(
-    freebuffAccountRows
-      .map((row) => row.turn)
-      .find(
-        (turn) =>
-          turn != null &&
-          turn.sessionId === sessionStore.activeSessionId &&
-          turn.deadlineAt > freebuffTickNow,
-      ) ?? null,
-  );
-  $effect(() => {
-    if (freebuffActiveTurn && !freebuffTickTimer) {
-      freebuffTickNow = Date.now();
-      freebuffTickTimer = setInterval(() => (freebuffTickNow = Date.now()), 1_000);
-    } else if (!freebuffActiveTurn && freebuffTickTimer) {
-      clearInterval(freebuffTickTimer);
-      freebuffTickTimer = null;
-    }
+  // The model-preview round trip, its abort/generation guards, and the
+  // session-scoped optimistic image count live in the context-preview
+  // composable.
+  const contextPreview = createContextPreview({
+    selectedModel: () => selectedModel,
+    availableModels: () => availableModels,
+    providerNames: () => providerNames,
+    disablePreviewRequests: () => disableModelPreviewRequests,
   });
-  const freebuffTurnCountdown = $derived(
-    freebuffActiveTurn
-      ? formatFreebuffTurnRemaining(freebuffActiveTurn.deadlineAt - freebuffTickNow)
-      : null,
-  );
 
   function currentDraftKey(): string {
     return draftKey.trim() || 'welcome';
@@ -448,11 +336,11 @@
       suppressPreferenceRestoreFor = selectedModel;
     }
     fusion.selection ??= initialFusionSelection(saved, scopeDef?.fusion);
-    speedTier = scopeDef
+    speed.tier = scopeDef
       ? initialSpeedTier(saved, scopeDef.speedTiers ?? [])
       : (saved.speedTier ?? null);
-    speedTierPendingLegacy = !scopeDef && saved.fastMode === true;
-    modelParameterValues = initialModelParameters(saved, scopeDef?.parameters);
+    speed.pendingLegacy = !scopeDef && saved.fastMode === true;
+    params.values = initialModelParameters(saved, scopeDef?.parameters);
   }
 
   // A worker tab pins the composer to that worker's own model. Leaving the tab
@@ -480,8 +368,8 @@
     saveComposerSessionState(scope, {
       model: selectedModel,
       reasoningLevel,
-      speedTier,
-      modelParameters: modelParameterValues,
+      speedTier: speed.tier,
+      modelParameters: params.values,
       // The don't-overwrite-while-def-unknown rule: while the catalog can't
       // confirm devin:fusion, keep the chat's stored slot selection.
       fusion:
@@ -509,10 +397,6 @@
     lastClearDraftRequest = clearDraftRequest;
     clearCurrentDraft();
   });
-  let contextImagePreview = $state<{
-    sessionId: string;
-    imageCount: number;
-  } | null>(null);
   // Which models may see pixels, the per-send one-shot consents, the
   // authoritative transcript image count, and the unverified-model fallback
   // dialog all live in the image-admission composable.
@@ -523,9 +407,7 @@
     value: () => value,
     visibleTranscriptImageCount,
     contextImageCount,
-    setContextImagePreview: (preview) => {
-      contextImagePreview = preview;
-    },
+    setContextImagePreview: contextPreview.setImagePreview,
     applyModelSelection: (modelValue) => modelSel.apply(modelValue),
     dispatchSend,
     openModelPicker: (visionOnly) => modelSel.openPicker(visionOnly),
@@ -570,56 +452,13 @@
     mediaItems: () => media.items,
     send: (message, model, level) => onSend(message, model, level),
     executeCommand: (command) => onExecuteCommand?.(command),
-    refreshFreebuffAccount,
+    refreshFreebuffAccount: freebuff.refresh,
   });
-  let referenceFileInputRef = $state<HTMLInputElement>();
-  let referenceFolderInputRef = $state<HTMLInputElement>();
-  let showReferenceMenu = $state(false);
-  let showGoalActions = $state(false);
-  // Checklists stay behind the more-actions menu until asked for, so an unused
-  // list never takes composer space away from the message being written.
-  let showChecklists = $state(false);
-  // The panel itself no longer decides visibility, so this chat's existing
-  // lists still reveal it without being asked for — and dismissing it sticks
-  // until the set of lists changes, which is when a new checklist arrives.
-  let checklistRevealKey = $derived(checklistStore.active.map((entry) => entry.id).join(','));
-  $effect(() => {
-    if (checklistRevealKey) {
-      showChecklists = true;
-      return;
-    }
-    // Closing the last list takes the docked panel with it, once the store has
-    // actually loaded — a fresh chat must not close a panel the user just
-    // opened with `/checklist` before its first fetch resolves.
-    if (checklistStore.loaded) showChecklists = false;
-  });
+  // The docked checklist panel's reveal/dismiss rules and the
+  // `kory:checklist-action` command listener live in the composable.
+  const checklists = createComposerChecklists();
 
   const goal = createGoalComposer();
-
-  // /checklist and the palette route here, since the docked list is owned by the
-  // composer. A bare command reveals whatever this chat already has; a title
-  // creates the list immediately so the command does something on its own.
-  $effect(() => {
-    const command = async (event: Event) => {
-      const title = ((event as CustomEvent<{ title?: string }>).detail?.title ?? '').trim();
-      if (!title) {
-        // A bare `/checklist` is a toggle: running it again takes down the
-        // docked surface the first one opened, so the composer can clear it
-        // without reaching for the pointer.
-        showChecklists = !showChecklists;
-        return;
-      }
-      showChecklists = true;
-      if (!sessionStore.activeSessionId) {
-        toastStore.error('Open a chat before creating a checklist');
-        return;
-      }
-      const created = await checklistStore.create({ title });
-      if (!created) toastStore.error(checklistStore.error || 'Could not create checklist');
-    };
-    window.addEventListener('kory:checklist-action', command);
-    return () => window.removeEventListener('kory:checklist-action', command);
-  });
   $effect(() => {
     if (!selectedModel && initialModel) selectedModel = initialModel;
   });
@@ -671,43 +510,22 @@
       : (parseProviderModelSelection(selectedModel, providerNames).provider ?? fallbackProvider),
   );
   let currentModel = $derived(parseProviderModelSelection(selectedModel, providerNames).model);
-  /** Who actually enforces the permission mode for the selected provider. A
-   *  mode is never a silent promise: when Kory is not in the tool path, the
-   *  picker says so instead of quietly downgrading. */
-  let permissionEnforcement = $derived(
-    providerPermissionEnforcement(
-      selectedModel ? currentProvider : '',
-      currentProvider ? providerLabel(currentProvider) : undefined,
-    ),
-  );
   /** The model finished its answer and the run is settling follow-up work
    *  (critic, checkpoint). Stop still works, but nothing is being written. */
   let isFinalizing = $derived(
     isRunning && runStateStore.getPhase(sessionStore.activeSessionId) === 'finalizing',
   );
-  /** The last run was cut off by a backend restart. Kory cannot resume a
-   *  provider stream across a restart, so offer one explicit continuation. */
-  const RESTART_INTERRUPTED_REASON = 'backend_restarted_during_active_run';
-  const RESUME_PROMPT = 'Continue where you left off before Koryphaios restarted.';
-  let dismissedInterruptedRunId = $state<string | null>(null);
-  let interruptedRunId = $derived.by(() => {
-    const sid = sessionStore.activeSessionId;
-    if (!sid || isRunning || isWaiting) return null;
-    if (runStateStore.getTerminalReason(sid) !== RESTART_INTERRUPTED_REASON) return null;
-    const runId = runStateStore.getRunId(sid);
-    return runId && runId !== dismissedInterruptedRunId ? runId : null;
+  // The restart-resume banner's detection, dismissal, and resume draft swap
+  // live in the interrupted-run composable.
+  const interrupted = createInterruptedRun({
+    isRunning: () => isRunning,
+    isWaiting: () => isWaiting,
+    value: () => value,
+    setValue: (next) => {
+      value = next;
+    },
+    send: () => send(),
   });
-
-  async function resumeInterruptedTurn() {
-    const draft = value;
-    value = RESUME_PROMPT;
-    await send();
-    if (draft.trim() && !value.trim()) value = draft;
-  }
-
-  let permissionEnforced = $derived(
-    permissionEnforcement.level === 'kory' || permissionEnforcement.level === 'kory-hooks',
-  );
 
   /** A model's own live-reported effort levels (e.g. Codex's supported_reasoning_levels)
    *  are the sole source of reasoning config. There are no static fallback tables —
@@ -802,11 +620,11 @@
     const saved = loadComposerPreference(model);
     if (saved.reasoningLevel) reasoningLevel = saved.reasoningLevel;
     const def = findModelDef(currentProvider, currentModel);
-    speedTier = def
+    speed.tier = def
       ? initialSpeedTier(saved, def.speedTiers ?? [])
       : (saved.speedTier ?? null);
-    speedTierPendingLegacy = !def && saved.fastMode === true;
-    modelParameterValues = initialModelParameters(saved, def?.parameters);
+    speed.pendingLegacy = !def && saved.fastMode === true;
+    params.values = initialModelParameters(saved, def?.parameters);
     fusion.selection = initialFusionSelection(saved, def?.fusion);
     fusion.adjustedNote = null;
   });
@@ -819,71 +637,26 @@
     );
     if (next !== reasoningLevel) reasoningLevel = next;
   });
-  // The speed control is data-driven: the vendor-confirmed faster serving
-  // tiers ship on the model's catalog entry, so the chip appears only for
-  // models that genuinely offer one and labels/descriptions come straight
-  // from the catalog (no provider-name conditionals).
-  let speedTier = $state<string | null>(null);
-  let speedTierPendingLegacy = $state(false);
-  let speedTiers = $derived(findModelDef(currentProvider, currentModel)?.speedTiers ?? []);
-  let activeSpeedTier = $derived(speedTiers.find((tier) => tier.id === speedTier));
-  let speedTierLabel = $derived(activeSpeedTier?.label ?? speedTiers[0]?.label ?? 'Fast');
-  let showFastMenu = $state(false);
-
-  function cycleSpeedTier(): void {
-    if (speedTiers.length === 0) return;
-    const index = speedTiers.findIndex((tier) => tier.id === speedTier);
-    speedTier = speedTiers[index + 1]?.id ?? null;
-  }
-
   $effect(() => {
     const model = selectedModel;
     if (!model || !reasoningIsValid) return;
     saveComposerPreference(model, { reasoningLevel });
   });
 
-  $effect(() => {
-    const model = selectedModel;
-    // Never write over a stored choice while the catalog can't confirm this
-    // model's tiers — a def that hasn't loaded yet would erase a saved tier.
-    if (!model || speedTiers.length === 0) return;
-    saveComposerPreference(model, { speedTier });
+  // The Fast/Priority chip (vendor-confirmed faster serving tiers on the
+  // model's catalog entry) lives in the speed-tier composable; the composer
+  // reads `speed.tier`/`speed.tiers` for restore, `/fast`, and send.
+  const speed = createSpeedTier({
+    selectedModel: () => selectedModel,
+    tiers: () => findModelDef(currentProvider, currentModel)?.speedTiers ?? [],
   });
 
-  // Re-resolve a tier restored before the catalog arrived: an unknown id is
-  // not the user's intent, and a legacy `fastMode: true` maps onto the first
-  // tier only once the model's real tier list is known.
-  $effect(() => {
-    const tiers = speedTiers;
-    if (!selectedModel || tiers.length === 0) return;
-    if (speedTier && !tiers.some((tier) => tier.id === speedTier)) speedTier = null;
-    if (speedTierPendingLegacy) {
-      speedTierPendingLegacy = false;
-      speedTier ??= tiers[0].id;
-    }
-  });
-
-  // Model settings: provider-reported tunable parameters, already filtered to
-  // what this adapter actually sends. The chip renders only when the model
-  // declares at least one, and only overridden keys ever reach the request.
-  let modelParameterValues = $state<ModelParameterValues>({});
-  let modelParameters = $derived(
-    findModelDef(currentProvider, currentModel)?.parameters ?? [],
-  );
-  let sanitizedModelParameters = $derived(
-    sanitizeModelParameterValues(modelParameters, modelParameterValues),
-  );
-  let modelParameterOverrideCount = $derived(
-    Object.keys(sanitizedModelParameters).length,
-  );
-  let showModelParametersMenu = $state(false);
-
-  $effect(() => {
-    const model = selectedModel;
-    // Never write over stored overrides while the catalog can't confirm this
-    // model's parameter list — same race as the speed tier.
-    if (!model || modelParameters.length === 0) return;
-    saveComposerPreference(model, { modelParameters: modelParameterValues });
+  // Model settings (provider-reported tunable parameters) live in the
+  // model-parameters composable; the composer reads `params.values` for
+  // restore and `params.sanitized` for send.
+  const params = createModelParameters({
+    selectedModel: () => selectedModel,
+    defs: () => findModelDef(currentProvider, currentModel)?.parameters ?? [],
   });
 
   // Devin Fusion pairing state lives in the fusion composable; the composer
@@ -893,197 +666,16 @@
     selectedModel: () => selectedModel,
   });
 
-  function setModelParameter(key: ModelParameterKey, value: number | string): void {
-    modelParameterValues = { ...modelParameterValues, [key]: value };
-  }
-
-  function resetModelParameter(key: ModelParameterKey): void {
-    const next = { ...modelParameterValues };
-    delete next[key];
-    modelParameterValues = next;
-  }
-
-  function resetAllModelParameters(): void {
-    modelParameterValues = {};
-  }
-
-  let showPermissionMenu = $state(false);
-
-  const PERMISSION_OPTIONS = [
-    {
-      value: 'yolo',
-      label: 'YOLO',
-      description: 'Run actions without approval prompts or risk checks.',
-      icon: Zap,
-      tone: 'text-[var(--color-warning)]',
-    },
-    {
-      value: 'guarded',
-      label: 'Guarded',
-      description: 'Run all edits and routine tools. Ask only before risky actions.',
-      icon: ShieldCheck,
-      tone: 'text-[var(--color-success)]',
-    },
-    {
-      value: 'edits',
-      label: 'Accept edits',
-      description: 'Apply file edits automatically. Ask before other actions.',
-      icon: Pencil,
-      tone: 'text-[var(--color-info)]',
-    },
-    {
-      value: 'ask',
-      label: 'Ask',
-      description: 'Ask before every action.',
-      icon: MessageCircleQuestion,
-      tone: 'text-[var(--color-text-secondary)]',
-    },
-    {
-      value: 'custom',
-      label: 'Custom',
-      description: 'Use the detailed approval rules from Settings.',
-      icon: SlidersHorizontal,
-      tone: 'text-[var(--color-accent)]',
-    },
-  ] as const;
-
-  type PermissionMode = (typeof PERMISSION_OPTIONS)[number]['value'];
-
-  // ─── Per-chat approval posture (permission preset, agent mode, critic) ─────
-  // These three controls used to be project settings, so switching one chat to
-  // YOLO silently reconfigured every other chat in the workspace. They are now
-  // stored on the session itself, and the project value stays the default for
-  // any chat that never made a choice.
-  let sessionAgentOverrides = $derived(
-    sessionStore.sessions.find((s) => s.id === sessionStore.activeSessionId)?.agentOverrides ?? {},
-  );
-  // Covers the window where the durable row has not caught up yet (and the
-  // welcome panel, which has no session at all). Tagged with its chat so an
-  // in-flight patch can never surface on the chat the user switched to.
-  let pendingAgentOverrides = $state<{
-    scope: string;
-    overrides: SessionAgentOverrides;
-  } | null>(null);
-  let chatAgentOverrides = $derived.by(() => {
-    const scope = currentDraftKey();
-    const pending = pendingAgentOverrides;
-    if (pending && pending.scope === scope) return pending.overrides;
-    return sessionStore.activeSessionId ? sessionAgentOverrides : loadComposerSessionState(scope);
+  // Per-chat approval posture (permission preset, agent execution mode, critic
+  // mode, worktree isolation): pending/optimistic overrides, the project-default
+  // fan-out, and the pre-session carry all live in the posture composable.
+  const posture = createApprovalPosture({
+    scope: () => currentDraftKey(),
+    selectedModel: () => selectedModel,
+    currentProvider: () => currentProvider,
+    providerLabel,
+    openPermissionSettings: () => onOpenSettings?.('agent', 'permissions'),
   });
-  /** Delegated-worker isolation preset for this chat: the manager decides on
-   *  Auto, while Always/Never are the user's fixed choice. A chat that never
-   *  chose inherits the project default, which each choice updates so the
-   *  pick carries into new chats. */
-  let worktreeMode = $derived(
-    chatAgentOverrides.worktreeMode ??
-      // Durable overrides written before the preset existed only carry the
-      // checkbox: on was the manager-decides default, off meant Never.
-      (typeof chatAgentOverrides.worktreeIsolation === 'boolean'
-        ? chatAgentOverrides.worktreeIsolation
-          ? 'auto'
-          : 'never'
-        : undefined) ??
-      agentSettingsStore.settings.worktreeMode ??
-      'auto',
-  );
-  const WORKTREE_MODES = ['auto', 'always', 'never'] as const;
-  function cycleWorktreeMode() {
-    const idx = WORKTREE_MODES.indexOf(worktreeMode as (typeof WORKTREE_MODES)[number]);
-    const next = WORKTREE_MODES[(idx + 1) % WORKTREE_MODES.length];
-    setChatAgentOverrides({ worktreeMode: next });
-  }
-  function worktreeModeLabel(): string {
-    return worktreeMode === 'always' ? 'On' : worktreeMode === 'never' ? 'Off' : 'Auto';
-  }
-  function worktreeModeTitle(): string {
-    if (worktreeMode === 'always')
-      return 'Worktree: On. Every delegated worker runs in an isolated git worktree.';
-    if (worktreeMode === 'never')
-      return 'Worktree: Off. Delegated workers write directly into this chat checkout.';
-    return 'Worktree: Auto. The manager decides isolation per task (worktrees merge back).';
-  }
-
-  function setChatAgentOverrides(patch: SessionAgentOverrides) {
-    // Enabling the gate without naming a mode must mean Auto, not the legacy
-    // "always" the shared resolver derives from a bare boolean. Critic Auto is
-    // the default a new chat inherits; "Always" is only ever chosen on purpose.
-    const normalizedPatch =
-      patch.criticGateEnabled === true && !patch.criticMode
-        ? { ...patch, criticMode: 'auto' as const }
-        : patch;
-    const next = { ...chatAgentOverrides, ...normalizedPatch };
-    const scope = currentDraftKey();
-    pendingAgentOverrides = { scope, overrides: next };
-    saveComposerSessionState(scope, {
-      ...(next.permissionMode ? { permissionMode: next.permissionMode } : {}),
-      ...(next.agentExecutionMode ? { agentExecutionMode: next.agentExecutionMode } : {}),
-      ...(next.worktreeMode ? { worktreeMode: next.worktreeMode } : {}),
-      ...(next.criticMode ? { criticMode: next.criticMode } : {}),
-      ...(typeof next.criticGateEnabled === 'boolean'
-        ? { criticGateEnabled: next.criticGateEnabled }
-        : {}),
-    });
-    // Every posture change here also becomes the project default, so the next
-    // new chat starts from what the user just picked. Model and reasoning are
-    // excluded by composerApprovalDefaults: those stay chat-local.
-    const projectDefaults = composerApprovalDefaults(normalizedPatch);
-    if (Object.keys(projectDefaults).length > 0) {
-      void agentSettingsStore.saveSettings(projectDefaults, { quietSuccess: true });
-    }
-    const sessionId = sessionStore.activeSessionId;
-    if (!sessionId) return;
-    void sessionStore.setSessionAgentOverrides(sessionId, normalizedPatch).then(() => {
-      // Release the optimistic layer either way: on success the session row is
-      // the source of truth, on failure the store has already rolled back.
-      if (pendingAgentOverrides?.overrides === next) pendingAgentOverrides = null;
-    });
-  }
-
-  // A Critic / approval choice made before the chat exists has no session row to
-  // live on yet, so it used to be dropped the moment the first message created
-  // the session: the composer showed "Critic off" while the turn ran with the
-  // project default. Carry that pending choice onto the session creation
-  // produced, once, so the new chat starts with what the composer advertised.
-  // Chats that never made a choice keep inheriting the project default.
-  let pendingOverridesAppliedTo: string | null = null;
-  $effect(() => {
-    const sessionId = sessionStore.activeSessionId;
-    const pending = pendingAgentOverrides;
-    if (!sessionId || !pending) return;
-    if (pending.scope === currentDraftKey()) return;
-    if (pendingOverridesAppliedTo === sessionId) return;
-    pendingOverridesAppliedTo = sessionId;
-    pendingAgentOverrides = null;
-    void sessionStore.setSessionAgentOverrides(sessionId, pending.overrides);
-    // The session row owns these choices now. A leftover draft entry would
-    // shadow the project default and make the next new chat open with the old
-    // posture (e.g. YOLO here, Ask there).
-    clearComposerApprovalState(pending.scope);
-  });
-
-  let permissionMode = $derived(
-    (chatAgentOverrides.permissionMode ??
-      agentSettingsStore.settings.permissionMode ??
-      'guarded') as PermissionMode,
-  );
-  let permissionModeMeta = $derived(
-    PERMISSION_OPTIONS.find((option) => option.value === permissionMode) ?? PERMISSION_OPTIONS[1],
-  );
-
-  $effect(() => {
-    // Yolo is a single connection-level flag on wsStore (setYoloMode takes no
-    // session), so derive it purely from the current permission mode.
-    wsStore.setYoloMode(permissionMode === 'yolo');
-  });
-
-  function selectPermissionMode(next: PermissionMode) {
-    showPermissionMenu = false;
-    if (permissionMode !== next) {
-      // Also becomes the project default; setChatAgentOverrides does both.
-      setChatAgentOverrides({ permissionMode: next });
-    }
-    if (next === 'custom' && !isGuidedDemo) onOpenSettings?.('agent', 'permissions');
-  }
 
   const configurationWarning = $derived(
     disabled ? null : getModelConfigurationWarning(wsStore.providers, selectedModel),
@@ -1128,83 +720,6 @@
       : availableModels,
   );
 
-  function freebuffSnapshotForModel(
-    modelId: string | undefined,
-  ): FreebuffAccountSnapshot | undefined {
-    const accountId = modelId ? findModelDef('freebuff', modelId)?.accountId : undefined;
-    return (
-      accountId
-        ? freebuffAccountRows.find((row) => row.accountId === accountId)
-        : freebuffAccountRows[0]
-    )?.snapshot;
-  }
-
-  /** Preserve the provider's live per-model information in the picker. The
-   * account endpoint supplies this through `hours.prices`; the model catalog
-   * carries the same value while the separate account refresh is in flight. */
-  function freebuffProviderRateForSelection(
-    value: string,
-    fallback: number | undefined,
-  ): number | undefined {
-    const { model } = parseProviderModelSelection(value, providerNames);
-    const definition = findModelDef('freebuff', model ?? '');
-    const prices = freebuffSnapshotForModel(model)?.hours?.prices;
-    const normalize = (input: string) => input.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (prices) {
-      const candidates = [model, definition?.id, definition?.apiModelId, definition?.name]
-        .filter((id): id is string => !!id)
-        .flatMap((id) => [id, id.slice(id.lastIndexOf(':') + 1)])
-        .flatMap((id) => [id, id.replace(/^freebuff\/catalog-/, '')]);
-      const candidateSet = new Set(candidates);
-      for (const id of candidateSet) {
-        const rate = prices[id];
-        if (rate !== undefined) return rate;
-      }
-      const normalizedCandidates = new Set(candidates.map(normalize).filter(Boolean));
-      const exactMatches = Object.entries(prices).filter(([key]) =>
-        normalizedCandidates.has(normalize(key)),
-      );
-      if (exactMatches.length === 1) return exactMatches[0][1];
-      if (exactMatches.length > 1) {
-        // Prefer the first unambiguous key if several normalized forms collide.
-        const unique = exactMatches[0];
-        if (exactMatches.every(([key]) => key === unique[0])) return unique[1];
-      }
-      const fuzzyMatches = Object.entries(prices).filter(([key]) => {
-        const normalizedKey = normalize(key);
-        return [...normalizedCandidates].some(
-          (candidate) =>
-            candidate.length > 0 &&
-            (normalizedKey.includes(candidate) || candidate.includes(normalizedKey)),
-        );
-      });
-      if (fuzzyMatches.length === 1) return fuzzyMatches[0][1];
-    }
-    return definition?.freebuckCost ?? fallback;
-  }
-
-  /** The account's 1x baseline, from the live rate table when the account
-   * refresh has landed, otherwise from the catalog's own reported costs. */
-  function freebuffRateBase(): number | undefined {
-    const accountRates = freebuffAccountRows
-      .map((row) => freebuffBaseRate(row.snapshot.hours?.prices))
-      .filter((rate): rate is number => rate !== undefined);
-    if (accountRates.length > 0) return Math.min(...accountRates);
-    const catalogCosts = availableModels
-      .filter((model) => model.provider === 'freebuff')
-      .map((model) => model.freebuckCost)
-      .filter((cost): cost is number => cost !== undefined && Number.isFinite(cost) && cost > 0);
-    return catalogCosts.length > 0 ? Math.min(...catalogCosts) : undefined;
-  }
-
-  /** The model's cost relative to the 1x model, as a bare "Nx" figure. */
-  function formatFreebuffProviderRate(value: number | undefined): string | undefined {
-    const multiplier = freebuffRateMultiplier(value, freebuffRateBase());
-    if (multiplier === undefined) return undefined;
-    if (multiplier === 0) return 'Free';
-    const rounded = Math.round(multiplier * 10) / 10;
-    return `${formatFreebucks(rounded)}x`;
-  }
 
   let selectedModelLabel = $derived.by(() => {
     if (!selectedModel) return 'Select model';
@@ -1221,121 +736,6 @@
     const parsed = parseProviderModelSelection(selectedModel, providerNames);
     if (!parsed.model || !parsed.provider) return selectedModel;
     return findModelDef(parsed.provider, parsed.model)?.name ?? parsed.model;
-  });
-
-  let contextPreviewGeneration = 0;
-
-  async function previewSelectedModelContext(value: string) {
-    const sid = sessionStore.activeSessionId;
-    if (!sid || !value) return;
-    if (contextImagePreview?.sessionId !== sid) contextImagePreview = null;
-    const generation = ++contextPreviewGeneration;
-    const target = availableModels.find((m) => m.value === value);
-    const { provider, model } = parseProviderModelSelection(value, providerNames);
-    if (!provider || !model) {
-      wsStore.clearManagerContextPreview(sid);
-      return;
-    }
-    contextPreviewAbortController?.abort();
-    const abortController = new AbortController();
-    contextPreviewAbortController = abortController;
-    // A selection is a new telemetry epoch. Clear the prior provider/model's
-    // usage composition immediately; the matching backend response is the only
-    // thing allowed to repopulate it.
-    wsStore.beginManagerContextPreview(sid, provider, model, target?.contextWindow);
-    if (disableModelPreviewRequests) return;
-    if (provider && model) {
-      // listModels() starts provider/CLI discovery in the background. Recheck
-      // a few times so a live limit replaces the catalog fallback as soon as
-      // discovery lands, without requiring another model change or message.
-      for (const delay of [0, 1_000, 3_000, 6_000]) {
-        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-        if (
-          generation !== contextPreviewGeneration ||
-          sessionStore.activeSessionId !== sid ||
-          selectedModel !== value
-        )
-          return;
-        try {
-          const response = await apiFetch(apiUrl(`/api/sessions/${sid}/context/model-preview`), {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ model, provider }),
-            signal: abortController.signal,
-          });
-          const result = (await response.json()) as {
-            error?: string;
-            usage?: {
-              provider?: string;
-              model?: string;
-              used?: number;
-              contextWindow?: number;
-              contextKnown?: boolean;
-              contextSource?: 'live' | 'catalog' | 'alias';
-              usageKnown?: boolean;
-              hasImageAttachments?: boolean;
-              imageAttachmentCount?: number;
-              cachedInputTokens?: number;
-              breakdown?: ContextBreakdown;
-            };
-          };
-          if (!response.ok || !result.usage) {
-            throw new Error(result.error || `Context preview failed (${response.status})`);
-          }
-          if (
-            generation !== contextPreviewGeneration ||
-            sessionStore.activeSessionId !== sid ||
-            selectedModel !== value
-          )
-            return;
-          contextImagePreview = {
-            sessionId: sid,
-            imageCount:
-              typeof result.usage?.imageAttachmentCount === 'number'
-                ? result.usage.imageAttachmentCount
-                : result.usage?.hasImageAttachments
-                  ? 1
-                  : 0,
-          };
-          wsStore.applyManagerContextPreview(sid, provider, model, result.usage);
-          if (result.usage?.contextSource === 'live' || result.usage?.contextSource === 'alias')
-            return;
-        } catch (err: unknown) {
-          if (abortController.signal.aborted) return;
-          console.debug(
-            'Context preview request failed:',
-            err instanceof Error ? err.message : String(err),
-          );
-          // Keep the current value and allow the next discovery recheck.
-        }
-      }
-    }
-  }
-
-  // Also preview a model restored from local storage, or when a new session
-  // becomes active. Previously context metadata only appeared after the first
-  // message unless the user manually changed the picker during that session.
-  $effect(() => {
-    const sid = sessionStore.activeSessionId;
-    const model = selectedModel;
-    if (!sid) return;
-    // No model selected — clear stale context metadata from the previous chat
-    // instead of continuing to show the previous model's window.
-    if (!model) {
-      const key = `${sid}:none`;
-      if (key === lastContextPreviewKey) return;
-      lastContextPreviewKey = key;
-      contextImagePreview = null;
-      wsStore.clearManagerContextPreview(sid);
-      return;
-    }
-    // Track catalog changes so a late provider discovery can replace an
-    // initially unknown window with verified metadata.
-    const targetWindow = availableModels.find((m) => m.value === model)?.contextWindow ?? 0;
-    const key = `${sid}:${model}:${targetWindow}`;
-    if (key === lastContextPreviewKey) return;
-    lastContextPreviewKey = key;
-    previewSelectedModelContext(model);
   });
 
   // Cooldown to prevent duplicate sends (double Enter, key repeat, double-click)
@@ -1405,24 +805,24 @@
         resizeToMin();
         return true;
       }
-      if (speedTiers.length === 0) {
+      if (speed.tiers.length === 0) {
         toastStore.error('This model has no vendor-confirmed faster serving tier.');
       } else if (arg === 'status') {
         toastStore.info(
-          `${speedTierLabel} is ${activeSpeedTier ? 'on' : 'off'}. ${activeSpeedTier?.description ?? speedTiers[0].description}`,
+          `${speed.label} is ${speed.active ? 'on' : 'off'}. ${speed.active?.description ?? speed.tiers[0].description}`,
         );
       } else if (arg === 'on') {
-        speedTier = speedTiers[0].id;
-        toastStore.info(`${speedTiers[0].label} enabled. ${speedTiers[0].description}`);
+        speed.tier = speed.tiers[0].id;
+        toastStore.info(`${speed.tiers[0].label} enabled. ${speed.tiers[0].description}`);
       } else if (arg === 'off') {
-        speedTier = null;
-        toastStore.info(`${speedTierLabel} disabled.`);
+        speed.tier = null;
+        toastStore.info(`${speed.label} disabled.`);
       } else {
-        cycleSpeedTier();
+        speed.cycle();
         toastStore.info(
-          activeSpeedTier
-            ? `${activeSpeedTier.label} enabled. ${activeSpeedTier.description}`
-            : `${speedTierLabel} disabled.`,
+          speed.active
+            ? `${speed.active.label} enabled. ${speed.active.description}`
+            : `${speed.label} disabled.`,
         );
       }
       value = '';
@@ -1507,10 +907,11 @@
 
   function contextImageCount(): number {
     const sid = sessionStore.activeSessionId;
-    if (sid && contextImagePreview?.sessionId === sid) {
+    const preview = contextPreview.imagePreview;
+    if (sid && preview?.sessionId === sid) {
       // The backend preview is the authoritative active-context count. The
       // visible feed may include entries excluded by Time Travel/compaction.
-      return contextImagePreview.imageCount;
+      return preview.imageCount;
     }
     return visibleTranscriptImageCount();
   }
@@ -1529,7 +930,7 @@
     const modelValue = selectedModel;
     // A preview started before this turn cannot overwrite the optimistic
     // post-send image count with its older database snapshot.
-    contextPreviewGeneration++;
+    contextPreview.invalidate();
     let accepted = false;
     try {
       const submit = isRunning && canSend && onSteer ? onSteer : onSend;
@@ -1539,11 +940,9 @@
           modelValue,
           reasoningLevel,
           outgoingAttachments,
-          speedTier && speedTiers.some((tier) => tier.id === speedTier) ? speedTier : undefined,
+          speed.tier && speed.tiers.some((tier) => tier.id === speed.tier) ? speed.tier : undefined,
           imageInputMode,
-          Object.keys(sanitizedModelParameters).length > 0
-            ? sanitizedModelParameters
-            : undefined,
+          Object.keys(params.sanitized).length > 0 ? params.sanitized : undefined,
           fusion.catalog && fusion.selection ? fusion.selection : undefined,
         )) !== false;
     } catch (error) {
@@ -1556,10 +955,10 @@
     if (!accepted) return;
     if (outgoingImageCount > 0 && sessionStore.activeSessionId) {
       const sid = sessionStore.activeSessionId;
-      contextImagePreview = {
+      contextPreview.setImagePreview({
         sessionId: sid,
         imageCount: historicalImageCount + outgoingImageCount,
-      };
+      });
     }
     image.consumeOneShotOmitConsent(modelValue);
     image.consumeOneShotAllowConsent(modelValue);
@@ -1698,12 +1097,12 @@
 
     // Global Esc listener to stop running agent
     const handleGlobalEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showFastMenu) {
-        showFastMenu = false;
+      if (e.key === 'Escape' && speed.menuOpen) {
+        speed.menuOpen = false;
         return;
       }
-      if (e.key === 'Escape' && showModelParametersMenu) {
-        showModelParametersMenu = false;
+      if (e.key === 'Escape' && params.menuOpen) {
+        params.menuOpen = false;
         return;
       }
       if (e.key === 'Escape' && (fusion.slot1Open || fusion.slot2Open)) {
@@ -1757,40 +1156,6 @@
     showReasoningMenu = false;
   }
 
-  function selectSpeedTier(next: string | null): void {
-    speedTier = next;
-    showFastMenu = false;
-  }
-
-  function modelParameterNumber(def: ModelParameterDef): number {
-    const v = modelParameterValues[def.key];
-    if (typeof v === 'number') return v;
-    if (typeof def.default === 'number') return def.default;
-    return def.min ?? 0;
-  }
-
-  /** The value as the slider readout shows it — the override or, when unset,
-   *  the default in the same numeric format. */
-  function modelParameterFormattedValue(def: ModelParameterDef): string {
-    const v = modelParameterNumber(def);
-    return def.kind === 'float' ? v.toFixed(2) : String(Math.round(v));
-  }
-
-  /** Hover copy for parameters whose names are easy to confuse (verbosity vs
-   *  reasoning effort) or whose unset state is not obvious. */
-  function modelParameterHint(def: ModelParameterDef): string {
-    switch (def.key) {
-      case 'max_tokens':
-        return "Caps how many tokens the model may generate in one reply. With Force max off, the model's own maximum is used (∞).";
-      case 'seed':
-        return 'Makes sampling repeatable: the same prompt and seed tend to produce the same output. Some providers ignore it.';
-      case 'verbosity':
-        return 'Controls how long and detailed replies are. It is not reasoning effort: verbosity changes the answer, while thinking controls how much the model deliberates before answering.';
-      default:
-        return def.description;
-    }
-  }
-
   function reasoningLabel(value: string): string {
     const config = effectiveReasoningConfig(currentProvider, currentModel);
     if (config) {
@@ -1827,15 +1192,10 @@
     // panel is opened or closed.
     if (!target.closest('.model-picker') && !target.closest('.git-workspace'))
       modelSel.pickerOpen = false;
-    if (!target.closest('.reasoning-picker')) showReasoningMenu = false;
-    if (!target.closest('.fast-mode-picker')) showFastMenu = false;
-    if (!target.closest('.model-params-picker')) showModelParametersMenu = false;
+    if (!target.closest('.fast-mode-picker')) speed.menuOpen = false;
+    if (!target.closest('.model-params-picker')) params.menuOpen = false;
     if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
     if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
-    if (!target.closest('.reference-picker')) showReferenceMenu = false;
-    if (!target.closest('.permission-picker')) showPermissionMenu = false;
-    if (!target.closest('.agent-mode-picker')) showAgentModeMenu = false;
-    if (!target.closest('.more-actions-picker')) showGoalActions = false;
   }
 
   let canSend = $derived(
@@ -1844,64 +1204,6 @@
       !image.pending &&
       (value.trim().length > 0 || media.items.length > 0),
   );
-
-  // Dropdown, not a blind cycle button — all three modes stay visible and
-  // pickable without clicking through the others.
-  let showAgentModeMenu = $state(false);
-
-  const AGENT_MODE_OPTIONS = [
-    { value: 'auto', label: 'Auto', description: 'Kory decides per task', icon: Sparkles },
-    {
-      value: 'single',
-      label: 'Single Agent',
-      description: 'One agent handles everything',
-      icon: User,
-    },
-    {
-      value: 'multi',
-      label: 'Multi-Agent',
-      description: 'Enforce workers and parallelize when useful',
-      icon: Users,
-    },
-  ] as const;
-
-  function setAgentExecutionMode(next: 'auto' | 'single' | 'multi') {
-    showAgentModeMenu = false;
-    if (effectiveAgentExecutionMode === next) return;
-    setChatAgentOverrides({ agentExecutionMode: next });
-  }
-
-  let effectiveAgentExecutionMode = $derived(
-    chatAgentOverrides.agentExecutionMode ??
-      agentSettingsStore.settings.agentExecutionMode ??
-      'auto',
-  );
-  let effectiveCriticMode = $derived(
-    resolveCriticMode(chatAgentOverrides, resolveCriticMode(agentSettingsStore.settings)),
-  );
-
-  /** The composer's critic control doubles as the default for new chats.
-   *
-   *  It used to be a per-chat override only, so choosing a mode here left every
-   *  later chat on the project default — the choice never reached the value new
-   *  sessions inherit. Persist it as the project default (which a chat without
-   *  its own override reads) while still pinning this chat, and say so: silently
-   *  changing a workspace-wide default would be worse than not changing it. */
-  function selectCriticMode(criticMode: CriticMode) {
-    const criticGateEnabled = criticMode !== 'off';
-    setChatAgentOverrides({ criticMode, criticGateEnabled });
-    const label =
-      CRITIC_MODE_OPTIONS.find((option) => option.value === criticMode)?.label ?? criticMode;
-    void agentSettingsStore
-      .saveSettings({ criticMode, criticGateEnabled }, { quietSuccess: true })
-      .then((saved) => {
-        // A failed save is already reported by the settings store.
-        if (!saved) return;
-        toastStore.success(`Critic ${label} — this chat and new chats`);
-      });
-  }
-
-  let agentExecutionModeMeta = $derived(agentModeMetaFor(effectiveAgentExecutionMode));
 
   function formatFileReference(path: string): string {
     return path.includes(' ') ? `@"${path}"` : `@${path}`;
@@ -1916,73 +1218,6 @@
     value = before + (needsSpace ? ' ' : '') + ref + ' ' + after;
     void focusComposer();
     requestAnimationFrame(() => autoResize());
-  }
-
-  function handleReferenceFileInput(e: Event) {
-    const target = e.target as HTMLInputElement;
-    if (!target.files?.length) return;
-    for (const file of target.files) {
-      const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      insertFileReference(path);
-    }
-    target.value = '';
-    showReferenceMenu = false;
-  }
-
-  function handleReferenceFolderInput(e: Event) {
-    const target = e.target as HTMLInputElement;
-    if (!target.files?.length) return;
-    const paths = new Set<string>();
-    for (const file of target.files) {
-      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
-      if (rel) {
-        const folder = rel.includes('/') ? rel.split('/').slice(0, -1).join('/') : rel;
-        if (folder) paths.add(folder.endsWith('/') ? folder : `${folder}/`);
-      }
-    }
-    for (const path of paths) insertFileReference(path);
-    target.value = '';
-    showReferenceMenu = false;
-  }
-
-  async function pickReferenceFiles() {
-    showReferenceMenu = false;
-    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-    if (inTauri) {
-      try {
-        const selected = await invoke<string[] | null>('select_files_dialog');
-        if (selected?.length) {
-          for (const path of selected) insertFileReference(path);
-        }
-        return;
-      } catch (err: unknown) {
-        console.debug(
-          'Tauri file dialog failed:',
-          err instanceof Error ? err.message : String(err),
-        );
-        // Fall through to browser picker
-      }
-    }
-    referenceFileInputRef?.click();
-  }
-
-  async function pickReferenceFolder() {
-    showReferenceMenu = false;
-    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-    if (inTauri) {
-      try {
-        const selected = await invoke<string | null>('select_folder_dialog');
-        if (selected) insertFileReference(selected.endsWith('/') ? selected : `${selected}/`);
-        return;
-      } catch (err: unknown) {
-        console.debug(
-          'Tauri folder dialog failed:',
-          err instanceof Error ? err.message : String(err),
-        );
-        // Fall through to browser picker
-      }
-    }
-    referenceFolderInputRef?.click();
   }
 
   // Track whether we already handled this paste event (prevents double-fire
@@ -2079,28 +1314,8 @@
   {/if}
 
   <!-- No provider: show blocking setup state -->
-  {#if !disabled && !configurationWarning && interruptedRunId}
-    <div
-      class="mb-2 flex flex-wrap items-center gap-2 rounded-md px-3 py-2"
-      style="background: var(--color-surface-2); border: 1px solid var(--color-border);"
-      data-testid="composer-restart-resume"
-    >
-      <span class="min-w-48 flex-1 text-xs text-[var(--color-text-secondary)]"
-        >The last turn stopped when Koryphaios restarted.</span
-      >
-      <button
-        type="button"
-        class="shrink-0 rounded px-2 py-1 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-surface-3)]"
-        onclick={() => void resumeInterruptedTurn()}
-        title={RESUME_PROMPT}>Resume</button
-      >
-      <button
-        type="button"
-        class="shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-3)]"
-        aria-label="Dismiss"
-        onclick={() => (dismissedInterruptedRunId = interruptedRunId)}><X size={13} /></button
-      >
-    </div>
+  {#if !disabled && !configurationWarning && interrupted.runId}
+    <InterruptedRunBanner {interrupted} />
   {/if}
   {#if !disabled && configurationWarning}
     <div
@@ -2128,7 +1343,7 @@
   >
     <GoalComposerPanel {goal} />
 
-    <ChecklistPanel open={showChecklists} onDismiss={() => (showChecklists = false)} />
+    <ChecklistPanel open={checklists.open} onDismiss={() => (checklists.open = false)} />
     <GoalMode />
 
     {#if workflowStatus}
@@ -2185,136 +1400,19 @@
       data-testid="composer-config-row"
       use:toolbarCollapse
     >
-      <!-- Model selector -->
-      <div class="relative model-picker" data-testid="composer-model-control">
-        <button
-          type="button"
-          class="model-picker-trigger flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-          aria-expanded={modelSel.pickerOpen}
-          aria-label={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
-          title={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
-          style="background: var(--color-surface-2); color: {selectedModel
-            ? 'var(--color-text-primary)'
-            : 'var(--color-text-muted)'}; border: 1px solid var(--color-border);"
-          onclick={() => {
-            if (modelSel.pickerOpen) {
-              modelSel.pickerOpen = false;
-            } else {
-              modelSel.openPicker();
-            }
-          }}
-        >
-          {#if selectedModel}
-            <ProviderIcon provider={currentProvider} size={16} class="shrink-0" />
-          {/if}
-          <!-- Rank 9 hides the whole name and its chevron; rank 8 only caps the
-               name's width first. The outer span is what rank 9 hides, so the
-               inner truncation never has to undo a hide. -->
-          <span class="composer-model-name" data-collapse-rank="9">
-            <span
-              class="composer-control-label composer-model-label"
-              data-collapse-rank="8"
-              data-collapse-mode="truncate">{selectedModelShortLabel}</span
-            >
-          </span>
-          <ChevronDown size={14} class="text-text-muted" data-collapse-rank="9" />
-        </button>
-
-        {#if modelSel.pickerOpen}
-          <div
-            class="absolute bottom-full left-0 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl z-50"
-            style="background: var(--color-surface-2); border-color: var(--color-border);"
-          >
-            <ModelPickerMenu
-              options={pickerOptions}
-              selectedValue={selectedModel}
-              onSelect={(value) => void modelSel.select(value)}
-              {providerLabel}
-              initialExpandedProvider={modelSel.expandedProvider}
-              catalogSize={availableModels.length}
-              searchLabel="Search quick models"
-            >
-              {#snippet header()}
-                {#if modelSel.visionOnly}
-                  <div
-                    class="border-b border-[var(--color-border)] bg-[var(--color-accent)]/8 px-3 py-2 text-xs text-[var(--color-text-secondary)]"
-                  >
-                    Showing models with verified image input
-                  </div>
-                {/if}
-              {/snippet}
-              {#snippet empty()}
-                <div
-                  class="px-4 py-4 text-xs leading-relaxed"
-                  style="color: var(--color-text-muted);"
-                >
-                  <div class="font-semibold mb-1" style="color: var(--color-text-secondary);">
-                    No provider connected
-                  </div>
-                  <div class="mb-3">
-                    Open Settings → Providers and connect one to choose a model.
-                  </div>
-                  {#if onOpenSettings}
-                    <button
-                      type="button"
-                      class="text-[var(--color-accent)] hover:underline"
-                      onclick={() => {
-                        modelSel.pickerOpen = false;
-                        onOpenSettings();
-                      }}
-                    >
-                      Open Settings →
-                    </button>
-                  {/if}
-                </div>
-              {/snippet}
-              {#snippet noMatch(query)}
-                {#if modelSel.visionOnly && !query.trim()}
-                  No enabled models report verified image input.
-                {:else}
-                  No models match “{query}”.
-                {/if}
-              {/snippet}
-              {#snippet groupDetail(provider)}
-                {#if provider === 'freebuff' && freebuffAccountRows[0]?.snapshot}
-                  <div class="px-3 pb-1.5 pl-10">
-                    <FreebuffBalance account={freebuffAccountRows[0].snapshot} variant="compact" />
-                  </div>
-                {/if}
-              {/snippet}
-              {#snippet rowDetail(model)}
-                {#if model.fusion}
-                  <span
-                    class="block truncate text-[11px] font-normal"
-                    style="color: var(--color-text-muted);"
-                  >
-                    Two models: lead + sidekick{#if fusion.selection}
-                      {' '}· {model.fusion.leads.find((l) => l.id === fusion.selection?.lead)
-                        ?.name ?? fusion.selection.lead} + {model.fusion.sidekicks.find(
-                        (sk) => sk.id === fusion.selection?.sidekick,
-                      )?.name ?? fusion.selection.sidekick}{/if}
-                  </span>
-                {/if}
-              {/snippet}
-              {#snippet rowTrailing(model)}
-                {#if model.provider === 'freebuff'}
-                  {@const providerRate = formatFreebuffProviderRate(
-                    freebuffProviderRateForSelection(model.value, model.freebuckCost),
-                  )}
-                  {#if providerRate !== undefined}
-                    <span
-                      class="shrink-0 text-right text-[11px] font-medium text-[var(--color-accent)]"
-                      title="Provider-reported model rate"
-                    >
-                      {providerRate}
-                    </span>
-                  {/if}
-                {/if}
-              {/snippet}
-            </ModelPickerMenu>
-          </div>
-        {/if}
-      </div>
+      <ComposerModelControl
+        {modelSel}
+        {selectedModel}
+        {selectedModelLabel}
+        {selectedModelShortLabel}
+        {currentProvider}
+        options={pickerOptions}
+        catalogSize={availableModels.length}
+        {providerLabel}
+        {freebuff}
+        {fusion}
+        onOpenSettings={onOpenSettings ? () => onOpenSettings() : undefined}
+      />
 
       <!-- Fallback chain: what runs after this model runs out or errors -->
       <FallbackChainButton
@@ -2331,394 +1429,23 @@
 
       <!-- Reasoning toggle - shows/hides based on provider+model -->
       {#if reasoningSupported && reasoningConfig && !fusion.catalog}
-        <div class="relative reasoning-picker" data-testid="composer-reasoning-control">
-          <button
-            type="button"
-            class="reasoning-picker-trigger flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            aria-expanded={showReasoningMenu}
-            aria-label={reasoningIsValid
-              ? `Reasoning: ${reasoningLabel(reasoningLevel)}`
-              : 'Choose reasoning effort for this model'}
-            style="background: var(--color-surface-2); color: {reasoningIsValid
-              ? 'var(--color-text-primary)'
-              : 'var(--color-text-muted)'}; border: 1px solid var(--color-border);"
-            onclick={() => (showReasoningMenu = !showReasoningMenu)}
-            title={reasoningIsValid
-              ? `Reasoning: ${reasoningLabel(reasoningLevel)}`
-              : 'Choose reasoning effort for this model'}
-          >
-            <BrainIcon
-              reasoningLevel={reasoningIsValid ? reasoningLevel : ''}
-              size={20}
-              class="text-[var(--color-accent)]"
-            />
-            <span class="composer-control-label" data-collapse-rank="7"
-              >{reasoningIsValid ? reasoningLabel(reasoningLevel) : 'Choose reasoning'}</span
-            >
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="7" />
-          </button>
-
-          {#if showReasoningMenu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-72 rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                {`${modelDisplayName} · ${reasoningIsValid ? reasoningLabel(reasoningLevel) : 'Choose reasoning'}`}
-              </div>
-              <div class="py-1">
-                {#each reasoningConfig.options as opt}
-                  <button
-                    type="button"
-                    class="w-full text-left px-4 py-3 transition-all hover:bg-[var(--color-surface-3)] group"
-                    onclick={() => selectReasoning(opt.value)}
-                  >
-                    <div class="flex items-center justify-between mb-0.5">
-                      <span
-                        class="text-sm font-semibold {reasoningLevel === opt.value
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                      >
-                        {opt.label}
-                      </span>
-                      {#if reasoningLevel === opt.value}
-                        <div
-                          class="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)] shadow-[0_0_8px_var(--color-accent)]"
-                        ></div>
-                      {/if}
-                    </div>
-                    <div class="text-xs leading-relaxed" style="color: var(--color-text-muted);">
-                      {opt.description}
-                    </div>
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
+        <ComposerReasoningControl
+          bind:open={showReasoningMenu}
+          config={reasoningConfig}
+          level={reasoningLevel}
+          isValid={reasoningIsValid}
+          label={reasoningLabel}
+          {modelDisplayName}
+          onSelect={selectReasoning}
+        />
       {/if}
 
-      {#if speedTiers.length > 0 && !fusion.catalog}
-        <div class="relative fast-mode-picker" data-testid="composer-fast-control">
-          <div
-            class="fast-mode-control flex min-h-9 items-stretch rounded-lg text-sm font-medium transition-colors hover:brightness-110"
-            style="background: {activeSpeedTier
-              ? 'color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-3))'
-              : 'var(--color-surface-3)'}; color: {activeSpeedTier
-              ? 'var(--color-accent)'
-              : 'var(--color-text-primary)'}; border: 1px solid {activeSpeedTier
-              ? 'var(--color-accent)'
-              : 'var(--color-border)'};"
-          >
-            <button
-              type="button"
-              class="flex items-center gap-2 pl-3 pr-1.5"
-              onclick={cycleSpeedTier}
-              aria-label={`${speedTierLabel}: ${activeSpeedTier ? 'on' : 'off'}`}
-            >
-              <Zap size={17} fill={activeSpeedTier ? 'currentColor' : 'none'} />
-              <span class="composer-control-label" data-collapse-rank="2">{speedTierLabel}</span>
-            </button>
-            <button
-              type="button"
-              class="flex items-center px-1.5"
-              onclick={() => (showFastMenu = !showFastMenu)}
-              aria-haspopup="menu"
-              aria-expanded={showFastMenu}
-              aria-label={`${speedTierLabel} options`}
-            >
-              <ChevronDown size={14} class="text-text-muted" data-collapse-rank="2" />
-            </button>
-          </div>
-
-          {#if showFastMenu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-64 rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="menu"
-              aria-label={speedTierLabel}
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                {`${modelDisplayName} · Speed`}
-              </div>
-              <div class="py-1">
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={!activeSpeedTier}
-                  class="w-full text-left px-4 py-2.5 transition-all hover:bg-[var(--color-surface-3)]"
-                  onclick={() => selectSpeedTier(null)}
-                >
-                  <div class="flex items-center justify-between">
-                    <span
-                      class="text-sm font-semibold {!activeSpeedTier
-                        ? 'text-[var(--color-accent)]'
-                        : 'text-[var(--color-text-primary)]'}"
-                    >
-                      Off
-                    </span>
-                    {#if !activeSpeedTier}
-                      <Check size={15} class="text-[var(--color-accent)]" />
-                    {/if}
-                  </div>
-                </button>
-                {#each speedTiers as tier (tier.id)}
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={speedTier === tier.id}
-                    class="w-full text-left px-4 py-2.5 transition-all hover:bg-[var(--color-surface-3)]"
-                    onclick={() => selectSpeedTier(tier.id)}
-                  >
-                    <div class="flex items-center justify-between">
-                      <span
-                        class="text-sm font-semibold {speedTier === tier.id
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                      >
-                        {tier.label}
-                      </span>
-                      {#if speedTier === tier.id}
-                        <Check size={15} class="text-[var(--color-accent)]" />
-                      {/if}
-                    </div>
-                    <div class="mt-0.5 text-xs leading-relaxed" style="color: var(--color-text-muted);">
-                      {tier.description}
-                    </div>
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
+      {#if speed.tiers.length > 0 && !fusion.catalog}
+        <SpeedTierMenu {speed} {modelDisplayName} />
       {/if}
 
-      {#if modelParameters.length > 0 && !fusion.catalog}
-        <div class="relative model-params-picker" data-testid="composer-model-params-control">
-          <button
-            type="button"
-            class="fast-mode-control flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            style="background: var(--color-surface-3); color: var(--color-text-primary); border: 1px solid var(--color-border);"
-            aria-haspopup="dialog"
-            aria-expanded={showModelParametersMenu}
-            aria-label="Model settings"
-            onclick={() => (showModelParametersMenu = !showModelParametersMenu)}
-          >
-            <SlidersHorizontal
-              size={17}
-              color={modelParameterOverrideCount > 0 ? 'var(--color-accent)' : 'currentColor'}
-            />
-            <span class="composer-control-label" data-collapse-rank="4">Model settings</span>
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="4" />
-          </button>
-
-          {#if showModelParametersMenu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="dialog"
-              aria-label="Model settings"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                {`${modelDisplayName} · Model settings`}
-              </div>
-              <div class="max-h-[60vh] overflow-y-auto py-1">
-                {#each modelParameters as def (def.key)}
-                  {@const bounded =
-                    def.kind !== 'enum' && def.min !== undefined && def.max !== undefined}
-                  {@const overridden = modelParameterValues[def.key] !== undefined}
-                  <div
-                    class="px-4 py-2"
-                    style="border-bottom: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);"
-                  >
-                    {#if def.key === 'max_tokens'}
-                      <div class="flex items-center gap-3">
-                        <div class="shrink-0">
-                          <SettingsSwitch
-                            checked={overridden}
-                            label="Force max"
-                            description="Force an explicit maximum output-token limit."
-                            minimal
-                            compact
-                            quiet
-                            onchange={() =>
-                              overridden
-                                ? resetModelParameter(def.key)
-                                : setModelParameter(def.key, def.max ?? 1)}
-                          />
-                        </div>
-                        <div class="flex min-w-0 flex-1 items-center gap-1.5">
-                          <span
-                            class="text-xs font-medium {overridden
-                              ? 'text-[var(--color-accent)]'
-                              : 'text-[var(--color-text-primary)]'}">{def.label}</span
-                          >
-                          <span
-                            class="inline-flex shrink-0 cursor-help items-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)]"
-                            role="img"
-                            aria-label={modelParameterHint(def)}
-                            title={modelParameterHint(def)}
-                          >
-                            <Info size={12} />
-                          </span>
-                          <span
-                            class="font-mono text-xs tabular-nums {overridden
-                              ? 'text-[var(--color-accent)]'
-                              : 'text-[var(--color-text-muted)]'}"
-                          >
-                            {overridden ? modelParameterFormattedValue(def) : '∞'}
-                          </span>
-                        </div>
-                      </div>
-                      <div
-                        class="mt-1 text-[11px] leading-snug line-clamp-2"
-                        style="color: var(--color-text-muted);"
-                      >
-                        {def.description}
-                      </div>
-                      {#if overridden}
-                        <div class="mt-2">
-                          <KorySlider
-                            id={`model-param-${def.key}`}
-                            label="Limit"
-                            description=""
-                            displayValue={modelParameterFormattedValue(def)}
-                            valueTone="accent"
-                            value={modelParameterNumber(def)}
-                            min={def.min!}
-                            max={def.max!}
-                            step={def.step ?? 1}
-                            onchange={(v) => setModelParameter(def.key, v)}
-                            compact
-                          />
-                        </div>
-                      {/if}
-                    {:else if bounded}
-                      <KorySlider
-                        id={`model-param-${def.key}`}
-                        label={def.label}
-                        description={def.description}
-                        displayValue={modelParameterFormattedValue(def)}
-                        valueTone={overridden ? 'accent' : 'muted'}
-                        value={modelParameterNumber(def)}
-                        min={def.min!}
-                        max={def.max!}
-                        step={def.step ?? 1}
-                        onchange={(v) => setModelParameter(def.key, v)}
-                        compact
-                      />
-                    {:else if def.kind === 'enum'}
-                      <div
-                        class="flex items-center gap-1.5 text-xs font-medium {overridden
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                      >
-                        <span>{def.label}</span>
-                        <span
-                          class="inline-flex shrink-0 cursor-help items-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)]"
-                          role="img"
-                          aria-label={modelParameterHint(def)}
-                          title={modelParameterHint(def)}
-                        >
-                          <Info size={12} />
-                        </span>
-                      </div>
-                      <div
-                        class="mt-1.5 flex rounded-lg p-0.5"
-                        style="background: var(--color-surface-3);"
-                        role="radiogroup"
-                        aria-label={def.label}
-                      >
-                        {#each def.options ?? [] as option (option)}
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={modelParameterValues[def.key] === option}
-                            class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {modelParameterValues[
-                              def.key
-                            ] === option
-                              ? 'text-[var(--color-accent)]'
-                              : 'text-[var(--color-text-secondary)]'}"
-                            style={modelParameterValues[def.key] === option
-                              ? 'background: var(--color-surface-2);'
-                              : ''}
-                            onclick={() =>
-                              modelParameterValues[def.key] === option
-                                ? resetModelParameter(def.key)
-                                : setModelParameter(def.key, option)}
-                          >
-                            {option}
-                          </button>
-                        {/each}
-                      </div>
-                      <div
-                        class="mt-1 text-[11px] leading-snug line-clamp-2"
-                        style="color: var(--color-text-muted);"
-                      >
-                        {def.description}
-                      </div>
-                    {:else}
-                      <div class="flex items-center justify-between gap-3">
-                        <span
-                          class="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium {overridden
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-primary)]'}"
-                        >
-                          <span>{def.label}</span>
-                          <span
-                            class="inline-flex shrink-0 cursor-help items-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)]"
-                            role="img"
-                            aria-label={modelParameterHint(def)}
-                            title={modelParameterHint(def)}
-                          >
-                            <Info size={12} />
-                          </span>
-                        </span>
-                        <NumberStepper
-                          value={modelParameterNumber(def)}
-                          min={def.min ?? 0}
-                          max={Number.MAX_SAFE_INTEGER}
-                          step={def.step ?? 1}
-                          label={def.label}
-                          onchange={(v) => setModelParameter(def.key, v)}
-                          compact
-                          quiet
-                        />
-                      </div>
-                      <div
-                        class="mt-1 text-[11px] leading-snug line-clamp-2"
-                        style="color: var(--color-text-muted);"
-                      >
-                        {def.description}
-                      </div>
-                    {/if}
-                  </div>
-                {/each}
-              </div>
-              {#if modelParameterOverrideCount > 0}
-                <div class="flex items-center justify-end px-4 py-2">
-                  <button
-                    type="button"
-                    class="text-xs font-medium transition-colors hover:brightness-125"
-                    style="color: var(--color-accent);"
-                    onclick={resetAllModelParameters}
-                  >
-                    Reset all
-                  </button>
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
+      {#if params.defs.length > 0 && !fusion.catalog}
+        <ModelParametersMenu {params} {modelDisplayName} />
       {/if}
       <button
         type="button"
@@ -2747,97 +1474,11 @@
               : 'Plan'}</span
         >
       </button>
-      <div class="permission-picker relative" data-testid="composer-permission-control">
-        <button
-          type="button"
-          class="permission-picker-trigger flex min-h-9 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:brightness-110"
-          onclick={() => (showPermissionMenu = !showPermissionMenu)}
-          title={`Permissions: ${permissionModeMeta.label} · ${permissionEnforcement.label}`}
-          aria-haspopup="menu"
-          aria-expanded={showPermissionMenu}
-          aria-label={`Permissions: ${permissionModeMeta.label}`}
-        >
-          <span class="relative inline-flex">
-            <permissionModeMeta.icon size={17} class={permissionModeMeta.tone} />
-            {#if selectedModel && !permissionEnforced}
-              <span class="permission-unenforced-dot" aria-hidden="true"></span>
-            {/if}
-          </span>
-          <span class="composer-control-label" data-collapse-rank="6">{permissionModeMeta.label}</span>
-          <ChevronDown size={14} class="text-text-muted" data-collapse-rank="6" />
-        </button>
-        {#if showPermissionMenu}
-          <div
-            class="absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
-            style="background: var(--color-surface-2); border-color: var(--color-border);"
-            role="menu"
-            aria-label="Permission mode"
-          >
-            <div
-              class="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3"
-            >
-              <span class="text-xs font-medium text-[var(--color-text-secondary)]">Permissions</span
-              >
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-3)]"
-                onclick={() => {
-                  showPermissionMenu = false;
-                  onOpenSettings?.('agent', 'permissions');
-                }}
-                title="Open permission settings"><Settings size={13} /> Settings</button
-              >
-            </div>
-            <div
-              class="flex items-start gap-2.5 border-b border-[var(--color-border)] px-4 py-2.5"
-              data-testid="permission-enforcement"
-              data-level={permissionEnforcement.level}
-            >
-              {#if permissionEnforced}
-                <ShieldCheck size={15} class="mt-0.5 shrink-0 text-[var(--color-success)]" />
-              {:else}
-                <ShieldAlert size={15} class="mt-0.5 shrink-0 text-[var(--color-warning)]" />
-              {/if}
-              <span class="min-w-0">
-                <span class="block text-xs font-semibold text-[var(--color-text-primary)]"
-                  >{permissionEnforcement.label}</span
-                >
-                <span class="block text-[11px] leading-relaxed text-[var(--color-text-muted)]"
-                  >{permissionEnforcement.detail}</span
-                >
-              </span>
-            </div>
-            <div class="py-1">
-              {#each PERMISSION_OPTIONS as option (option.value)}
-                {@const active = permissionMode === option.value}
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  class="flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--color-surface-3)]"
-                  onclick={() => selectPermissionMode(option.value)}
-                >
-                  <option.icon size={16} class="mt-0.5 shrink-0 {option.tone}" />
-                  <span class="min-w-0 flex-1">
-                    <span
-                      class="block text-sm font-semibold"
-                      style="color: {active ? 'var(--color-accent)' : 'var(--color-text-primary)'};"
-                      >{option.label}</span
-                    >
-                    <span class="block text-[11px] leading-relaxed text-[var(--color-text-muted)]"
-                      >{option.description}</span
-                    >
-                  </span>
-                  {#if active}<Check
-                      size={14}
-                      class="mt-1 shrink-0 text-[var(--color-accent)]"
-                    />{/if}
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/if}
-      </div>
+      <PermissionPicker
+        {posture}
+        showUnenforcedDot={!!selectedModel && !posture.permissionEnforced}
+        onOpenPermissionSettings={() => onOpenSettings?.('agent', 'permissions')}
+      />
 
       {#if sessionStore.activeSessionId}
         <!-- Rank 10 hides the branch name and chevron inside GitWorkspaceControl.
@@ -2862,11 +1503,11 @@
           aria-label="Worker isolation preset for delegated agents"
           data-testid="composer-worktree-toggle"
           data-collapse-rank="9"
-          title={worktreeModeTitle()}
-          onclick={cycleWorktreeMode}
+          title={posture.worktreeModeTitle}
+          onclick={posture.cycleWorktreeMode}
         >
           <span class="composer-control-label" data-collapse-rank="9"
-            >Worktree: {worktreeModeLabel()}</span
+            >Worktree: {posture.worktreeModeLabel}</span
           >
         </button>
       {/if}
@@ -2880,152 +1521,26 @@
             >{value.length} chars</span
           >
         {/if}
-        {#if freebuffTurnCountdown}
+        {#if freebuff.turnCountdown}
           <span
             class="min-w-[5rem] shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-[var(--color-text-muted)]"
             data-collapse-rank="2"
             title="Freebuff session time remaining"
-            data-testid="freebuff-turn-countdown">{freebuffTurnCountdown} left</span
+            data-testid="freebuff-turn-countdown">{freebuff.turnCountdown} left</span
           >
         {/if}
         <div class="flex shrink-0 items-center gap-0.5 reference-picker">
-          <input
-            type="file"
-            multiple
-            accept="image/*,audio/*,video/*"
-            class="hidden"
-            aria-label="Attach images, audio, or video"
-            bind:this={mediaFileInputRef}
-            onchange={(event) => {
-              media.queueMediaFiles(Array.from(event.currentTarget.files ?? []));
-              event.currentTarget.value = '';
-            }}
+          <ComposerMoreActionsMenu
+            disabled={disabled || image.pending || !!configurationWarning}
+            {checklists}
+            {onOpenSettings}
+            {onOpenWorkflows}
           />
-          <input
-            type="file"
-            multiple
-            class="hidden"
-            bind:this={referenceFileInputRef}
-            onchange={handleReferenceFileInput}
+          <ComposerAttachMenu
+            disabled={disabled || image.pending || !!configurationWarning}
+            onPickMediaFiles={(files) => media.queueMediaFiles(files)}
+            insertReference={insertFileReference}
           />
-          <input
-            type="file"
-            multiple
-            class="hidden"
-            bind:this={referenceFolderInputRef}
-            onchange={handleReferenceFolderInput}
-            webkitdirectory
-          />
-          <div class="relative more-actions-picker">
-            <button
-              type="button"
-              class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
-              style="color: var(--color-text-muted);"
-              onclick={() => (showGoalActions = !showGoalActions)}
-              disabled={disabled || image.pending || !!configurationWarning}
-              aria-label="More composer actions"
-              aria-haspopup="menu"
-              aria-expanded={showGoalActions}
-              title="More actions"><Plus size={16} /></button
-            >
-            {#if showGoalActions}
-              <div
-                role="menu"
-                class="absolute bottom-full right-0 mb-1 w-48 rounded-lg border shadow-xl z-50 overflow-hidden"
-                style="background: var(--color-surface-2); border-color: var(--color-border);"
-              >
-                {#if goalDisplayStore.composer}<button
-                    type="button"
-                    class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                    style="color: var(--color-text-primary);"
-                    onclick={() => {
-                      showGoalActions = false;
-                      queueMicrotask(() =>
-                        window.dispatchEvent(
-                          new CustomEvent('kory:goal-action', { detail: 'goal_create' }),
-                        ),
-                      );
-                    }}><Target size={14} /> Create verified goal</button
-                  >
-                  <button
-                    type="button"
-                    class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                    style="color: var(--color-text-primary);"
-                    onclick={() => {
-                      showGoalActions = false;
-                      onOpenSettings?.('advanced');
-                    }}><Settings size={14} /> Goal settings</button
-                  >{/if}
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => {
-                    showGoalActions = false;
-                    showChecklists = true;
-                  }}
-                >
-                  <ListChecks size={14} />
-                  {checklistStore.active.length > 0 ? 'Checklists' : 'New checklist'}
-                </button>
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => {
-                    showGoalActions = false;
-                    onOpenWorkflows?.();
-                  }}><Workflow size={14} /> Attach workflow</button
-                >
-              </div>
-            {/if}
-          </div>
-          <div class="relative">
-            <button
-              type="button"
-              class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
-              style="color: var(--color-text-muted);"
-              onclick={() => (showReferenceMenu = !showReferenceMenu)}
-              disabled={disabled || image.pending || !!configurationWarning}
-              title="Attach media or reference a file or folder"
-            >
-              <Paperclip size={16} />
-            </button>
-            {#if showReferenceMenu}
-              <div
-                class="absolute bottom-full right-0 mb-1 w-40 rounded-lg border shadow-xl z-50 overflow-hidden"
-                style="background: var(--color-surface-2); border-color: var(--color-border);"
-              >
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-surface-3)]"
-                  onclick={() => {
-                    showReferenceMenu = false;
-                    mediaFileInputRef?.click();
-                  }}
-                >
-                  Attach image, audio, video…
-                </button>
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => void pickReferenceFiles()}
-                >
-                  Pick file…
-                </button>
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => void pickReferenceFolder()}
-                >
-                  Pick folder…
-                </button>
-              </div>
-            {/if}
-          </div>
           <button
             type="button"
             class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
@@ -3076,66 +1591,15 @@
             </div>
           {/if}
         </div>
-        <div class="agent-mode-picker relative" data-testid="composer-agent-mode-control">
-          <button
-            type="button"
-            class="agent-mode-trigger flex min-h-9 items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-md transition-colors {agentExecutionModeMeta.className}"
-            onclick={() => (showAgentModeMenu = !showAgentModeMenu)}
-            title={agentExecutionModeMeta.title}
-            aria-haspopup="menu"
-            aria-expanded={showAgentModeMenu}
-            aria-label={`Agent mode: ${agentExecutionModeMeta.label}`}
-          >
-            <agentExecutionModeMeta.icon size={12} />
-            <span class="composer-control-label" data-collapse-rank="5">{agentExecutionModeMeta.label}</span>
-            <ChevronDown size={10} class="opacity-60" data-collapse-rank="5" />
-          </button>
-          {#if showAgentModeMenu}
-            <div
-              class="absolute bottom-full right-0 mb-1.5 w-56 rounded-xl border shadow-xl z-30 overflow-hidden"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="menu"
-            >
-              {#each AGENT_MODE_OPTIONS as option (option.value)}
-                {@const active = effectiveAgentExecutionMode === option.value}
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  class="w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-[var(--color-surface-3)]"
-                  onclick={() => setAgentExecutionMode(option.value)}
-                >
-                  <option.icon
-                    size={13}
-                    class="mt-0.5 shrink-0"
-                    style="color: {active ? 'var(--color-accent)' : 'var(--color-text-muted)'};"
-                  />
-                  <span class="min-w-0 flex-1">
-                    <span
-                      class="block text-[11px] font-medium"
-                      style="color: {active ? 'var(--color-accent)' : 'var(--color-text-primary)'};"
-                      >{option.label}</span
-                    >
-                    <span class="block text-[11px]" style="color: var(--color-text-muted);"
-                      >{option.description}</span
-                    >
-                  </span>
-                  {#if active}
-                    <Check size={12} class="mt-0.5 shrink-0" style="color: var(--color-accent);" />
-                  {/if}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        <AgentModePicker {posture} />
 
         <!-- Rank 11 (last to collapse): the critic trigger swaps to its short word. -->
         <div class="composer-critic-slot" data-collapse-rank="11" data-collapse-mode="swap">
           <CriticModeSelect
             compact
             shortLabels
-            value={effectiveCriticMode}
-            onchange={(criticMode) => selectCriticMode(criticMode)}
+            value={posture.criticMode}
+            onchange={(criticMode) => posture.selectCriticMode(criticMode)}
           />
         </div>
         {#if interactionMode === 'plan' && planReady}
@@ -3301,36 +1765,6 @@
       box-shadow: 0 0 14px 0 color-mix(in srgb, var(--color-warning) 25%, transparent);
     }
   }
-  .waiting-dots {
-    display: inline-flex;
-    gap: 3px;
-  }
-  .waiting-dots span {
-    width: 5px;
-    height: 5px;
-    border-radius: 9999px;
-    background: currentColor;
-    animation: waiting-dot 1.2s ease-in-out infinite;
-  }
-  .waiting-dots span:nth-child(2) {
-    animation-delay: 0.2s;
-  }
-  .waiting-dots span:nth-child(3) {
-    animation-delay: 0.4s;
-  }
-  @keyframes waiting-dot {
-    0%,
-    60%,
-    100% {
-      opacity: 0.35;
-      transform: translateY(0);
-    }
-    30% {
-      opacity: 1;
-      transform: translateY(-2px);
-    }
-  }
-
   /* A populated composer changes the running action from destructive stop to
    * a guided continuation. Keep it in the accent family so the distinction is
    * visible without making steering look like an error state. */
@@ -3473,48 +1907,6 @@
     column-gap: 0.375rem;
   }
 
-  .permission-unenforced-dot {
-    position: absolute;
-    top: -2px;
-    right: -3px;
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background: var(--color-warning);
-    box-shadow: 0 0 0 2px var(--color-surface-2);
-  }
-
-  /* Fusion slot chips keep this numbered badge when the label collapses, so the
-     icon-only state still reads as "1" / "2" (plus the lead's Zap glyph). */
-  .fusion-slot-badge {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    min-width: 1.15rem;
-    height: 1.15rem;
-    padding-inline: 0.3rem;
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface-3));
-    color: var(--color-accent);
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .composer-model-name {
-    display: inline-flex;
-    min-width: 0;
-  }
-
-  .composer-model-label {
-    max-width: 16rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   /* Flex boxes, not display: contents, so the fit can still measure them. */
   .composer-git-slot,
   .composer-critic-slot {
@@ -3546,12 +1938,7 @@
       gap: 0.375rem;
     }
 
-    .model-picker-trigger,
-    .reasoning-picker-trigger,
-    .agent-mode-trigger,
-    .permission-picker-trigger,
-    .composer-control-button,
-    .fast-mode-control {
+    .composer-control-button {
       gap: 0.375rem;
       padding-inline: 0.5rem;
       font-size: 0.75rem;
@@ -3560,8 +1947,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     :global(.stop-pulse::after),
-    :global(.waiting-btn),
-    .waiting-dots span {
+    :global(.waiting-btn) {
       animation: none;
     }
   }
