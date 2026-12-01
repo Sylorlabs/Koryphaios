@@ -34,6 +34,13 @@ export interface SessionBillingProvider {
   models: SessionBillingModel[];
 }
 
+export interface RecentProject {
+  id: string;
+  title: string;
+  path?: string;
+  fileName?: string;
+}
+
 export interface SessionBillingSummary {
   spendUsd: number;
   spendCents: number;
