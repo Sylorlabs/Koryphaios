@@ -29,14 +29,12 @@
   import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
   import Info from 'lucide-svelte/icons/info';
   import { wsStore } from '$lib/stores/websocket.svelte';
-  import { keyMatchesEvent, shortcutStore } from '$lib/stores/shortcuts.svelte';
-  import { formatChord, formatShortcut, isMac } from '$lib/utils/platform';
-  import { mergeTranscript, sliceAudioChunks, transcriptWords } from '$lib/utils/voice-transcript';
+  import { shortcutStore } from '$lib/stores/shortcuts.svelte';
+  import { formatShortcut } from '$lib/utils/platform';
   import {
     formatContextSize,
     formatFreebuffTurnRemaining,
     formatFreebucks,
-    fusionEffortLabel,
   } from '$lib/utils/composer-format';
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
@@ -44,8 +42,6 @@
   import {
     buildReasoningConfigFromLevels,
     resolveReasoningLevel,
-    type VoiceSettings,
-    type GoalScope,
     type ContextBreakdown,
   } from '@koryphaios/shared';
   import BrainIcon from '$lib/components/icons/BrainIcon.svelte';
@@ -58,13 +54,8 @@
   import SettingsSwitch from './SettingsSwitch.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
-    forgetTrustedImageModel,
-    hasTrustedImageModel,
     modelHasVerifiedImageInput,
     needsImageInputChoice,
-    readRememberedImageInputMode,
-    rememberImageInputMode,
-    rememberTrustedImageModel,
     type ImageInputMode,
   } from '$lib/utils/image-input-fallback';
   import {
@@ -79,9 +70,7 @@
   import { projectStore } from '$lib/stores/project.svelte';
   import { apiFetch } from '$lib/api.svelte';
   import { apiUrl } from '$lib/utils/api-url';
-  import { goalStore } from '$lib/stores/goals.svelte';
   import { goalDisplayStore } from '$lib/stores/goal-display.svelte';
-  import type { GoalActionRequest } from '$lib/utils/goal-actions';
   import GoalMode from './GoalMode.svelte';
   import ChecklistPanel from './ChecklistPanel.svelte';
   import { checklistStore } from '$lib/stores/checklists.svelte';
@@ -112,10 +101,6 @@
   } from '@koryphaios/shared';
   import {
     adjustFusionSelection,
-    availableSidekicks,
-    fusionPairingKey,
-    fusionSidekickSpeedLabel,
-    isFusionPairingAvailable,
     leadFastAvailable,
     parseFusionSlug,
     sanitizeModelParameterValues,
@@ -126,153 +111,37 @@
     loadComposerSessionState,
     saveComposerSessionState,
   } from '$lib/stores/composer-session-state';
-  import KorySelect from './KorySelect.svelte';
   import KorySlider from './KorySlider.svelte';
   import NumberStepper from './NumberStepper.svelte';
   import CriticModeSelect from './CriticModeSelect.svelte';
   import { CRITIC_MODE_OPTIONS, resolveCriticMode, type CriticMode } from '@koryphaios/shared';
   import { providerPermissionEnforcement } from '@koryphaios/shared';
   import { runStateStore } from '$lib/stores/run-state.svelte';
-  import MediaAttachment from './MediaAttachment.svelte';
-  import { createVoiceTap, type VoiceTap } from '$lib/utils/voice-tap';
-  import { voiceRecorder } from '$lib/stores/voice-recorder.svelte';
+  import { createVoiceCapture } from '$lib/composer/voice-capture.svelte';
   import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
-  import type { CaptureMode, DictationRouter } from '$lib/voice-conductor/router';
-  import { chatMediaKind, chatMediaMimeType, MAX_CHAT_MEDIA_BYTES } from '@koryphaios/shared';
-  import { loadLocalFormDraft, saveLocalFormDraft } from '$lib/utils/local-form-drafts';
+  import {
+    createComposerAttachments,
+    type ComposerAttachment,
+  } from '$lib/composer/attachments.svelte';
+  import ComposerAttachments from '$lib/composer/ComposerAttachments.svelte';
+  import { createFusionState } from '$lib/composer/fusion.svelte';
+  import FusionSlotPickers from '$lib/composer/FusionSlotPickers.svelte';
+  import { createComposerPicker } from '$lib/composer/picker.svelte';
+  import ComposerPickerMenu from '$lib/composer/ComposerPickerMenu.svelte';
+  import { createGoalComposer } from '$lib/composer/goal-composer.svelte';
+  import GoalComposerPanel from '$lib/composer/GoalComposerPanel.svelte';
+  import ContextOverflowDialog from '$lib/composer/ContextOverflowDialog.svelte';
+  import { createImageAdmission } from '$lib/composer/image-admission.svelte';
+  import {
+    createModelSelection,
+    MODEL_STORAGE_KEY,
+  } from '$lib/composer/model-selection.svelte';
   import { estimateCacheBreakImpact, formatCompactTokens } from '$lib/utils/cache-break-impact';
   import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
 
-  export type Attachment = {
-    type: 'image' | 'file';
-    data: string;
-    name: string;
-    mimeType?: string;
-  };
+  export type Attachment = ComposerAttachment;
 
   let mediaFileInputRef: HTMLInputElement;
-  let mediaReadQueue = Promise.resolve();
-
-  async function addMediaFiles(files: File[]) {
-    const sessionId = sessionStore.activeSessionId;
-    const draft = draftKey;
-    for (const file of files) {
-      const mimeType = chatMediaMimeType(file.name, file.type);
-      const kind = chatMediaKind(mimeType);
-      if (!kind) {
-        toastStore.error(`Unsupported media file: ${file.name}`);
-        continue;
-      }
-      if (!file.size) {
-        toastStore.error(`The media file is empty: ${file.name}`);
-        continue;
-      }
-      const existingBytes = attachments.reduce(
-        (sum, attachment) => sum + Math.ceil((attachment.data.length * 3) / 4),
-        0,
-      );
-      if (existingBytes + file.size > MAX_CHAT_MEDIA_BYTES) {
-        toastStore.error('Chat media attachments must total 15 MB or less. Choose a smaller clip.');
-        continue;
-      }
-      try {
-        const data = await blobBase64(file);
-        if (sessionStore.activeSessionId !== sessionId || draftKey !== draft) return;
-        attachments = [
-          ...attachments,
-          { type: kind === 'image' ? 'image' : 'file', data, name: file.name, mimeType },
-        ];
-      } catch (error) {
-        toastStore.error(error instanceof Error ? error.message : `Could not read ${file.name}`);
-      }
-    }
-  }
-
-  function queueMediaFiles(files: File[]) {
-    if (disabled || imageAdmissionPending) return;
-    let pending: Promise<void>;
-    const sessionId = sessionStore.activeSessionId;
-    const draft = draftKey;
-    pending = mediaReadQueue
-      .then(() => {
-        if (sessionStore.activeSessionId !== sessionId || draftKey !== draft) return;
-        return addMediaFiles(files);
-      })
-      .finally(() => pendingAttachmentReads.delete(pending));
-    mediaReadQueue = pending.catch(() => {});
-    pendingAttachmentReads.add(pending);
-  }
-
-  function handleMediaDrop(event: DragEvent) {
-    if (!event.dataTransfer?.files.length) return;
-    event.preventDefault();
-    queueMediaFiles(Array.from(event.dataTransfer.files));
-  }
-
-  async function useAudioTranscript(attachment: Attachment) {
-    if (isTranscribing || imageAdmissionPending) return;
-    isTranscribing = true;
-    const sessionId = sessionStore.activeSessionId;
-    const draft = draftKey;
-    try {
-      const settingsResponse = await apiFetch(apiUrl('/api/voice/settings'));
-      const settingsResult = await settingsResponse.json();
-      if (!settingsResponse.ok || !settingsResult.data?.input)
-        throw new Error('Could not load voice settings.');
-      const settings = settingsResult.data as VoiceSettings;
-      let text: string;
-      if (settings.input.provider === 'kory-local') {
-        const bytes = Uint8Array.from(atob(attachment.data), (char) => char.charCodeAt(0));
-        const context = new AudioContext();
-        try {
-          const decoded = await context.decodeAudioData(bytes.buffer);
-          const mono = new Float32Array(decoded.length);
-          for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
-            const samples = decoded.getChannelData(channel);
-            for (let i = 0; i < mono.length; i++) mono[i] += samples[i] / decoded.numberOfChannels;
-          }
-          const result = await invoke<{ text: string }>('transcribe_local_voice', {
-            pcmBase64: await pcm16Base64(resampleTo16Khz(mono, decoded.sampleRate)),
-            language: settings.input.language,
-          });
-          text = result.text;
-        } finally {
-          await context.close();
-        }
-      } else if (settings.input.provider === 'system') {
-        throw new Error(
-          'System speech recognition records the microphone. For audio files, choose Kory Voice or a transcription API in Settings → Voice.',
-        );
-      } else {
-        const response = await apiFetch(apiUrl('/api/voice/transcribe'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            audioBase64: attachment.data,
-            mimeType: attachment.mimeType,
-            language: settings.input.language,
-          }),
-        });
-        const result = await response.json();
-        if (!response.ok || !result.data?.text)
-          throw new Error(result.error || 'Transcription failed.');
-        text = result.data.text;
-      }
-      if (!text?.trim()) throw new Error('No speech was detected.');
-      if (
-        sessionStore.activeSessionId !== sessionId ||
-        draftKey !== draft ||
-        !attachments.includes(attachment)
-      )
-        return;
-      appendTranscription(text);
-      attachments = attachments.filter((item) => item !== attachment);
-    } catch (error) {
-      toastStore.error(error instanceof Error ? error.message : 'Transcription failed.');
-    } finally {
-      isTranscribing = false;
-    }
-  }
 
   interface Props {
     onSend: (
@@ -380,10 +249,6 @@
     clearDraftRequest = 0,
     forcedModel = '',
   }: Props = $props();
-  let showModelPicker = $state(false);
-  /** Provider the model picker opens expanded on (the selected model's). */
-  let modelPickerExpandedProvider = $state<string | undefined>(undefined);
-  const MODEL_STORAGE_KEY = 'koryphaios-selected-model';
   let _storedModel =
     typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null;
   if (_storedModel === 'auto') {
@@ -400,8 +265,6 @@
   });
   let lastContextPreviewKey = $state('');
   let contextPreviewAbortController: AbortController | null = null;
-  let selectedPickerIndex = $state(0);
-  let modelSelectionGeneration = 0;
   let freebuffAccountRows = $state<
     Array<{
       accountId: string;
@@ -418,8 +281,6 @@
   >([]);
   let freebuffAccountRefreshTimer: ReturnType<typeof setInterval> | null = null;
   let freebuffAccountRefreshInFlight: Promise<void> | null = null;
-  let imageAdmissionPending = $state(false);
-  let attachments = $state<Attachment[]>([]);
   let hydratedDraftKey = $state<string | null>(null);
   let lastClearDraftRequest = $state<number | undefined>(undefined);
   // False while a restored draft's attachment payloads are still being read.
@@ -512,7 +373,7 @@
 
   function clearCurrentDraft() {
     value = '';
-    attachments = [];
+    media.items = [];
     void clearComposerDraft(currentDraftKey());
     resizeToMin();
   }
@@ -526,7 +387,7 @@
     const previousKey = hydratedDraftKey;
     hydratedDraftKey = nextKey;
     if (previousKey !== null) {
-      void saveComposerDraft(previousKey, value, attachments as ComposerDraftAttachment[]);
+      void saveComposerDraft(previousKey, value, media.items as ComposerDraftAttachment[]);
     }
     const recovered = loadComposerDraft(nextKey);
     // Text is available immediately; attachment payloads live on disk and are
@@ -534,10 +395,10 @@
     // triggered by this restore cannot overwrite the draft with no images.
     draftPayloadsReady = false;
     value = recovered.text;
-    attachments = recovered.attachments as Attachment[];
+    media.items = recovered.attachments as Attachment[];
     void loadComposerDraftAttachments(nextKey).then((stored) => {
       if (composerUnmounted || hydratedDraftKey !== nextKey) return;
-      if (stored.length > 0) attachments = stored as Attachment[];
+      if (stored.length > 0) media.items = stored as Attachment[];
       draftPayloadsReady = true;
     });
     // Controls (model, effort, fast mode) are chat-scoped too: restore the
@@ -580,13 +441,13 @@
       const legacySel = parseFusionSlug(currentModel);
       selectedModel = `${currentProvider}:${scopeDef.id}`;
       scopeDef = findModelDef(currentProvider, currentModel);
-      if (legacySel) fusionSelection = legacySel;
+      if (legacySel) fusion.selection = legacySel;
       // The canonical model id differs from the saved legacy id — retarget the
       // suppress flag so the preference-restore effect doesn't overwrite the
       // parsed slot prefill with the model's global defaults.
       suppressPreferenceRestoreFor = selectedModel;
     }
-    fusionSelection ??= initialFusionSelection(saved, scopeDef?.fusion);
+    fusion.selection ??= initialFusionSelection(saved, scopeDef?.fusion);
     speedTier = scopeDef
       ? initialSpeedTier(saved, scopeDef.speedTiers ?? [])
       : (saved.speedTier ?? null);
@@ -624,8 +485,8 @@
       // The don't-overwrite-while-def-unknown rule: while the catalog can't
       // confirm devin:fusion, keep the chat's stored slot selection.
       fusion:
-        fusionSelection ??
-        (currentModel === 'fusion' && !fusionCatalog
+        fusion.selection ??
+        (currentModel === 'fusion' && !fusion.catalog
           ? loadComposerSessionState(scope).fusion
           : undefined),
     });
@@ -636,7 +497,7 @@
     if (hydratedDraftKey !== key || !draftPayloadsReady) return;
     // A save in flight must not be abandoned on the next keystroke: the draft
     // is the user's work, so every autosave is allowed to land.
-    void saveComposerDraft(key, value, attachments as ComposerDraftAttachment[]);
+    void saveComposerDraft(key, value, media.items as ComposerDraftAttachment[]);
   });
 
   $effect(() => {
@@ -648,99 +509,69 @@
     lastClearDraftRequest = clearDraftRequest;
     clearCurrentDraft();
   });
-  let modelPickerVisionOnly = $state(false);
   let contextImagePreview = $state<{
     sessionId: string;
     imageCount: number;
   } | null>(null);
-  // Non-persistent choices authorize the next send. Only "Remember my choice"
-  // makes a capability correction durable for this exact provider/model.
-  let oneShotImageOmitConsents = $state<Set<string>>(new Set());
-  let oneShotImageAllowConsents = $state<Set<string>>(new Set());
-  let imageFallbackWarning = $state<{
-    sessionId: string | null;
-    mode: 'model-switch' | 'send';
-    targetValue: string;
-    targetLabel: string;
-    imageCount: number;
-    historicalImageCount?: number;
-    message?: string;
-  } | null>(null);
-  let previewAttachment = $state<Attachment | null>(null);
-  let previewDialogRef = $state<HTMLDivElement>();
-  let previewTriggerRef: HTMLButtonElement | null = null;
-  let isReadingClipboard = $state(false);
-  type BrowserSpeechRecognition = {
-    lang: string;
-    continuous: boolean;
-    interimResults: boolean;
-    start: () => void;
-    stop: () => void;
-    abort: () => void;
-    onresult:
-      | ((event: {
-          resultIndex: number;
-          results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
-        }) => void)
-      | null;
-    onerror: ((event: { error: string }) => void) | null;
-    onend: (() => void) | null;
-  };
-  type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
-  type LocalPcmRecorder = {
-    stream: MediaStream;
-    context: AudioContext;
-    source: MediaStreamAudioSourceNode;
-    processor: ScriptProcessorNode;
-    sink: GainNode;
-    chunks: Float32Array[];
-    sampleRate: number;
-    language: string;
-    tap: VoiceTap | null;
-    router: DictationRouter | null;
-  };
-  type LocalVoiceModelStatus = {
-    installed: boolean;
-    modelId: string;
-  };
+  // Which models may see pixels, the per-send one-shot consents, the
+  // authoritative transcript image count, and the unverified-model fallback
+  // dialog all live in the image-admission composable.
+  const image = createImageAdmission({
+    disablePreviewRequests: () => disableModelPreviewRequests,
+    providerNames: () => providerNames,
+    selectedModel: () => selectedModel,
+    value: () => value,
+    visibleTranscriptImageCount,
+    contextImageCount,
+    setContextImagePreview: (preview) => {
+      contextImagePreview = preview;
+    },
+    applyModelSelection: (modelValue) => modelSel.apply(modelValue),
+    dispatchSend,
+    openModelPicker: (visionOnly) => modelSel.openPicker(visionOnly),
+  });
+  // File/drop/clipboard reads, the 15 MB media budget, and the lightbox
+  // preview live in the attachments composable.
+  const media = createComposerAttachments({
+    sessionId: () => sessionStore.activeSessionId,
+    draftKey: () => draftKey,
+    queueBlocked: () => disabled || image.pending,
+    admissionPending: () => image.pending,
+  });
 
-  let isRecording = $state(false);
-  let isTranscribing = $state(false);
-  // Covers microphone/model startup so simultaneous inputs cannot open two recorders.
-  let voiceStarting = $state(false);
-  let activeRecorder: MediaRecorder | null = null;
-  let activeLocalRecorder: LocalPcmRecorder | null = null;
-  // Live transcription while speaking: the local model has no streaming API,
-  // so it is re-run on a cadence over a sliding window instead of the whole
-  // capture. Both cursors are in source-rate frames.
-  let localPartialTimer: ReturnType<typeof setInterval> | null = null;
-  let localPartialInFlight = false;
-  let localPartialCommitted = '';
-  let localPartialConsumedFrames = 0;
-  let liveTranscript: string[] = [];
-  // True while the push-to-talk binding is physically held down.
-  let voiceHeld = false;
-  // Which binding is held: dictation (voice_mode) or the conductor.
-  let heldCaptureMode: CaptureMode = 'dictation';
-  // Routes the current capture's transcript to the composer or the conductor.
-  let activeCaptureRouter: DictationRouter | null = null;
-  let activeSpeechRecognition: BrowserSpeechRecognition | null = null;
-  // Wall-clock ms the current recording has been running, for the timer.
-  let recordingStartedAt = 0;
-  let recordingElapsedMs = $state(0);
-  let recordingTimer: ReturnType<typeof setInterval> | null = null;
-  let voiceSettings = $state<VoiceSettings | null>(null);
-  let composerMicrophoneEnabled = $derived(voiceSettings?.voiceModeEnabled === true);
-  let voiceShortcutHint = $derived(
-    [
-      formatChord(...shortcutStore.keys('voice_mode')),
-      formatChord(...shortcutStore.voiceFallbackKeys()),
-    ]
-      .filter(Boolean)
-      .join(' or '),
-  );
-  let conductorShortcutHint = $derived(formatChord(...shortcutStore.keys('voice_conductor')));
-  const pendingAttachmentReads = new Set<Promise<void>>();
+  // Microphone dictation, push-to-talk holds, the conductor route, the consent
+  // sheet, and audio-file transcription live in the voice-capture composable.
+  const voice = createVoiceCapture({
+    appendTranscription,
+    inputBlocked: () => disabled || image.pending || !!configurationWarning,
+    admissionPending: () => image.pending,
+    draftContext: () => `${sessionStore.activeSessionId}|${draftKey}`,
+    hasAttachment: (attachment) => media.items.includes(attachment as Attachment),
+    removeAttachment: (attachment) => {
+      media.items = media.items.filter((item) => item !== attachment);
+    },
+    openVoiceSettings: () => onOpenSettings?.('voice'),
+  });
+
+  // Picker open/expanded state, warm-cache warnings, image admission on
+  // switch, and the context-won't-fit dialog live in model-selection. The
+  // bindable selectedModel itself stays here so parents keep their mirror.
+  const modelSel = createModelSelection({
+    selectedModel: () => selectedModel,
+    setSelectedModel: (next) => {
+      selectedModel = next;
+    },
+    reasoningLevel: () => reasoningLevel,
+    providerNames: () => providerNames,
+    availableModels: () => availableModels,
+    currentProvider: () => currentProvider,
+    findModelDef,
+    image,
+    mediaItems: () => media.items,
+    send: (message, model, level) => onSend(message, model, level),
+    executeCommand: (command) => onExecuteCommand?.(command),
+    refreshFreebuffAccount,
+  });
   let referenceFileInputRef = $state<HTMLInputElement>();
   let referenceFolderInputRef = $state<HTMLInputElement>();
   let showReferenceMenu = $state(false);
@@ -763,65 +594,8 @@
     if (checklistStore.loaded) showChecklists = false;
   });
 
-  // ─── Goal composer (lives above the chat, not in the sidebar) ───────────────
-  const goalScopeOptions = [
-    { value: 'workspace', label: 'Workspace', description: 'Available from every chat' },
-    { value: 'project', label: 'Project', description: 'Restricted to this project' },
-    { value: 'session', label: 'This chat', description: 'Restricted to the active chat' },
-  ];
-  const defaultGoalScope = (): GoalScope =>
-    sessionStore.activeSessionId ? 'session' : projectStore.currentPath ? 'project' : 'workspace';
-  let showGoalComposer = $state(false);
-  let goalObjective = $state('');
-  let goalScope = $state<GoalScope>(defaultGoalScope());
-  let goalError = $state('');
-  let goalDraftHydratedFor = $state<string | null>(null);
-  let goalDraftRecovered = $state(false);
-  let goalComposerInput = $state<HTMLInputElement>();
-  let goalDraftScope = $derived(
-    sessionStore.activeSessionId || `project:${projectStore.currentPath ?? 'workspace'}`,
-  );
-  $effect(() => {
-    const nextScope = goalDraftScope;
-    if (goalDraftHydratedFor === nextScope) return;
-    if (goalDraftHydratedFor !== null) {
-      saveLocalFormDraft('goal-composer', goalDraftHydratedFor, {
-        objective: goalObjective,
-        scope: goalScope,
-      });
-    }
-    const recovered = loadLocalFormDraft('goal-composer', nextScope);
-    const hasRecoveredGoal = Boolean(recovered.objective?.trim());
-    goalDraftHydratedFor = nextScope;
-    goalObjective = recovered.objective || '';
-    goalScope =
-      hasRecoveredGoal &&
-      (recovered.scope === 'workspace' ||
-        recovered.scope === 'project' ||
-        recovered.scope === 'session')
-        ? recovered.scope
-        : defaultGoalScope();
-    goalDraftRecovered = hasRecoveredGoal;
-  });
-  $effect(() => {
-    const draftScope = goalDraftScope;
-    if (goalDraftHydratedFor !== draftScope) return;
-    saveLocalFormDraft('goal-composer', draftScope, { objective: goalObjective, scope: goalScope });
-  });
-  $effect(() => {
-    const command = (event: Event) => {
-      const detail = (event as CustomEvent<GoalActionRequest | string>).detail;
-      const request: GoalActionRequest =
-        typeof detail === 'string' ? { action: detail as GoalActionRequest['action'] } : detail;
-      if (request.action !== 'goal_create') return;
-      showGoalComposer = true;
-      goalError = '';
-      if (request.objective) goalObjective = request.objective;
-      setTimeout(() => goalComposerInput?.focus(), 0);
-    };
-    window.addEventListener('kory:goal-action', command);
-    return () => window.removeEventListener('kory:goal-action', command);
-  });
+  const goal = createGoalComposer();
+
   // /checklist and the palette route here, since the docked list is owned by the
   // composer. A bare command reveals whatever this chat already has; a title
   // creates the list immediately so the command does something on its own.
@@ -846,43 +620,6 @@
     window.addEventListener('kory:checklist-action', command);
     return () => window.removeEventListener('kory:checklist-action', command);
   });
-  function toggleGoalComposer() {
-    showGoalComposer = !showGoalComposer;
-    goalError = '';
-    if (showGoalComposer) setTimeout(() => goalComposerInput?.focus(), 0);
-  }
-  async function createGoal() {
-    try {
-      goalError = '';
-      if (!goalObjective.trim()) {
-        goalComposerInput?.focus();
-        return;
-      }
-      if (goalScope === 'project' && !projectStore.currentPath)
-        throw new Error('Open a project before creating a project goal');
-      if (goalScope === 'session' && !sessionStore.activeSessionId)
-        throw new Error('Open a chat before creating a chat goal');
-      const goal = await goalStore.create({
-        objective: goalObjective.trim(),
-        scope: goalScope,
-        projectPath: goalScope === 'project' ? (projectStore.currentPath ?? undefined) : undefined,
-        sessionId:
-          goalScope === 'session' ? (sessionStore.activeSessionId ?? undefined) : undefined,
-        planningDepth: agentSettingsStore.settings.goalPlanningDepth ?? 'adaptive',
-      });
-      goalObjective = '';
-      goalDraftRecovered = false;
-      showGoalComposer = false;
-      // The new goal surfaces in the Goal Mode bubble directly above the chat.
-      goalDisplayStore.update({ composer: true });
-      if (agentSettingsStore.settings.automaticGoalDriving) await goalStore.drive(goal.id);
-    } catch (err) {
-      goalError = err instanceof Error ? err.message : String(err);
-    }
-  }
-
-  let liveFileMentions = $state<string[]>([]);
-
   $effect(() => {
     if (!selectedModel && initialModel) selectedModel = initialModel;
   });
@@ -905,26 +642,6 @@
   $effect(() => {
     void skillInvocationStore.load(skillInvocationContextKey);
   });
-
-  $effect(() => {
-    if (!previewAttachment || !previewDialogRef) return;
-    previewDialogRef.querySelector<HTMLButtonElement>('button')?.focus();
-  });
-
-  type ComposerPickerItem =
-    | { type: 'command'; key: string; label: string; value: string; description: string }
-    | { type: 'file'; key: string; label: string; value: string; description: string }
-    | {
-        type: 'skill';
-        key: string;
-        label: string;
-        value: string;
-        description: string;
-        invocationMode: 'model-invoked' | 'user-invoked';
-        source: 'personal' | 'project';
-        bundled: boolean;
-        collision: boolean;
-      };
 
   function providerLabel(provider: string): string {
     return providerDisplayLabel(provider);
@@ -1090,8 +807,8 @@
       : (saved.speedTier ?? null);
     speedTierPendingLegacy = !def && saved.fastMode === true;
     modelParameterValues = initialModelParameters(saved, def?.parameters);
-    fusionSelection = initialFusionSelection(saved, def?.fusion);
-    fusionAdjustedNote = null;
+    fusion.selection = initialFusionSelection(saved, def?.fusion);
+    fusion.adjustedNote = null;
   });
 
   $effect(() => {
@@ -1169,121 +886,11 @@
     saveComposerPreference(model, { modelParameters: modelParameterValues });
   });
 
-  // Devin Fusion: ONE model whose composer edits two slots (lead + sidekick).
-  // When the selected model's def carries a `fusion` catalog the normal
-  // reasoning/speed/settings chips hide and two slot chips appear; the whole
-  // pairing matrix is vendor data, nothing is hard-coded.
-  let fusionSelection = $state<FusionSelection | null>(null);
-  let fusionCatalog = $derived(findModelDef(currentProvider, currentModel)?.fusion);
-  let fusionAdjustedNote = $state<string | null>(null);
-  let showFusionSlot1Menu = $state(false);
-  let showFusionSlot2Menu = $state(false);
-  let fusionLeadDef = $derived(
-    fusionCatalog?.leads.find((l) => l.id === fusionSelection?.lead),
-  );
-  let fusionSidekickDef = $derived(
-    fusionCatalog?.sidekicks.find((sk) => sk.id === fusionSelection?.sidekick),
-  );
-  let fusionAvailableSidekicks = $derived(
-    fusionCatalog && fusionSelection
-      ? new Set(
-          availableSidekicks(fusionCatalog, fusionSelection.lead, fusionSelection.leadFast),
-        )
-      : new Set<string>(),
-  );
-  let fusionAnyFastPairing = $derived(
-    fusionCatalog && fusionSelection
-      ? availableSidekicks(fusionCatalog, fusionSelection.lead, true).length > 0
-      : false,
-  );
-  let fusionSidekickPriorityLabel = $derived(
-    fusionCatalog && fusionSelection
-      ? fusionSidekickSpeedLabel(fusionSelection.sidekick, fusionSelection.leadFast, fusionCatalog)
-      : null,
-  );
-  /** Whether the sidekick family has a `-priority` variant anywhere in the
-   *  catalog — controls the read-only Fast row on the slot-2 panel. */
-  let fusionSidekickHasPriority = $derived.by(() => {
-    if (!fusionCatalog || !fusionSelection) return false;
-    const needle = `|${fusionSelection.sidekick}|`;
-    return Object.keys(fusionCatalog.pairings).some(
-      (key) => key.includes('|fast|') && key.endsWith(needle),
-    );
-  });
-  let fusionPairingMeta = $derived.by(() => {
-    if (!fusionCatalog || !fusionSelection) return undefined;
-    const cell =
-      fusionCatalog.pairings[
-        fusionPairingKey(
-          fusionSelection.lead,
-          fusionSelection.leadFast,
-          fusionSelection.sidekick,
-          fusionSelection.sidekickEffort,
-        )
-      ];
-    if (!cell || cell[fusionSelection.leadEffort] === undefined) return undefined;
-    return fusionCatalog.meta[
-      fusionPairingKey(
-        fusionSelection.lead,
-        fusionSelection.leadFast,
-        fusionSelection.sidekick,
-        fusionSelection.sidekickEffort,
-      )
-    ];
-  });
-
-  /** Full chip text for tooltips/aria — survives the collapsed icon-only state. */
-  function fusionSlotChipLabel(slot: 1 | 2): string {
-    const sel = fusionSelection;
-    if (!sel) return slot === 1 ? 'Fusion 1' : 'Fusion 2';
-    if (slot === 1) {
-      const parts = [fusionLeadDef?.name ?? sel.lead, fusionEffortLabel(sel.leadEffort)];
-      if (sel.leadFast) parts.push('Fast');
-      return `Fusion 1: ${parts.join(' · ')}`;
-    }
-    const parts = [fusionSidekickDef?.name ?? sel.sidekick];
-    if (sel.sidekickEffort) parts.push(fusionEffortLabel(sel.sidekickEffort));
-    return `Fusion 2: ${parts.join(' · ')}`;
-  }
-
-  /** Footer line for a slot panel: "1M context · $4 in / $20 out per 1M",
-   *  cached price only when the vendor reports one. */
-  function fusionMetaSummary(): string | null {
-    const meta = fusionPairingMeta;
-    if (!meta) return null;
-    const parts = [`${formatContextSize(meta.contextWindow)} context`];
-    if (meta.costPerMInputTokens !== undefined && meta.costPerMOutputTokens !== undefined) {
-      parts.push(`$${meta.costPerMInputTokens} in / $${meta.costPerMOutputTokens} out per 1M`);
-      if (meta.costPerMInputCached !== undefined) {
-        parts.push(`$${meta.costPerMInputCached} cached`);
-      }
-    }
-    return parts.join(' · ');
-  }
-
-  /** Apply one slot edit, letting the shared helper repair the pairing when
-   *  the vendor doesn't offer the combination. */
-  function applyFusionChange(
-    changed: 'lead' | 'leadFast' | 'sidekick' | 'sidekickEffort' | 'leadEffort',
-    patch: Partial<FusionSelection>,
-  ): void {
-    if (!fusionCatalog || !fusionSelection) return;
-    const adjusted = adjustFusionSelection(
-      fusionCatalog,
-      { ...fusionSelection, ...patch },
-      changed,
-    );
-    fusionSelection = adjusted.selection;
-    fusionAdjustedNote = adjusted.adjustedNote ?? null;
-    if (adjusted.adjustedNote) toastStore.info(adjusted.adjustedNote);
-  }
-
-  $effect(() => {
-    const model = selectedModel;
-    // Same don't-overwrite race as the speed tier: only persist once the
-    // catalog confirms this model IS the fusion model.
-    if (!model || !fusionCatalog || !fusionSelection) return;
-    saveComposerPreference(model, { fusion: fusionSelection });
+  // Devin Fusion pairing state lives in the fusion composable; the composer
+  // only reads `fusion.catalog`/`fusion.selection` for send + restore.
+  const fusion = createFusionState({
+    catalog: () => findModelDef(currentProvider, currentModel)?.fusion,
+    selectedModel: () => selectedModel,
   });
 
   function setModelParameter(key: ModelParameterKey, value: number | string): void {
@@ -1514,9 +1121,9 @@
   /** The picker's catalog: everything, or only image-capable models when the
    *  picker was opened to resolve an image attachment. */
   let pickerOptions = $derived(
-    modelPickerVisionOnly
+    modelSel.visionOnly
       ? availableModels.filter(
-          (model) => modelHasVerifiedImageInput(model) || hasImageAllowConsent(model.value),
+          (model) => modelHasVerifiedImageInput(model) || image.hasAllowConsent(model.value),
         )
       : availableModels,
   );
@@ -1739,181 +1346,27 @@
     return inputRef?.selectionStart ?? value.length;
   }
 
-  function getTriggerContext() {
-    const caret = getCaretPosition();
-    const beforeCaret = value.slice(0, caret);
-
-    const atMatch = beforeCaret.match(/(?:^|\s)@([^\s]*)$/);
-    if (atMatch && atMatch.index != null) {
-      return {
-        trigger: '@' as const,
-        query: atMatch[1] ?? '',
-        start: atMatch.index + (atMatch[0].startsWith(' ') ? 1 : 0),
-        end: caret,
-      };
-    }
-
-    const slashMatch = beforeCaret.match(/(?:^|\s)\/([^\s]*)$/);
-    if (slashMatch && slashMatch.index != null) {
-      return {
-        trigger: '/' as const,
-        query: slashMatch[1] ?? '',
-        start: slashMatch.index + (slashMatch[0].startsWith(' ') ? 1 : 0),
-        end: caret,
-      };
-    }
-
-    return null;
-  }
-
-  let triggerContext = $derived(getTriggerContext());
-  let mentionPaths = $derived(liveFileMentions.length > 0 ? liveFileMentions : fileMentions);
-
-  let pickerItems = $derived.by<ComposerPickerItem[]>(() => {
-    const ctx = triggerContext;
-    if (!ctx) return [];
-    const query = ctx.query.trim().toLowerCase();
-
-    if (ctx.trigger === '/') {
-      const skillQuery = query === 'skill' ? '' : query;
-      const commands = slashCommands.filter(
-        (item) =>
-          !query ||
-          item.command.toLowerCase().includes(query) ||
-          item.label.toLowerCase().includes(query),
-      );
-      const skills = skillInvocationStore.skills.filter(
-        (skill) =>
-          !skillQuery ||
-          skill.name.toLowerCase().includes(skillQuery) ||
-          skill.description.toLowerCase().includes(skillQuery) ||
-          skill.activation.some((term) => term.toLowerCase().includes(skillQuery)),
-      );
-
-      const commandMatches = commands.slice(0, 4).map((item) => ({
-        type: 'command' as const,
-        key: `command:${item.command}`,
-        label: item.label,
-        value: item.command,
-        description: item.description,
-      }));
-      const skillMatches = skills.slice(0, 6).map((skill) => ({
-        type: 'skill' as const,
-        key: `skill:${skill.name}`,
-        label: skill.name,
-        value: skill.name,
-        description: skill.description,
-        invocationMode: skill.invocationMode,
-        source: skill.source,
-        bundled: skill.bundled,
-        collision: skill.collision,
-      }));
-      const items: ComposerPickerItem[] = [...commandMatches, ...skillMatches];
-      for (const item of commands.slice(4)) {
-        if (items.length >= 10) break;
-        items.push({
-          type: 'command' as const,
-          key: `command:${item.command}`,
-          label: item.label,
-          value: item.command,
-          description: item.description,
-        });
-      }
-      for (const skill of skills.slice(6)) {
-        if (items.length >= 10) break;
-        items.push({
-          type: 'skill' as const,
-          key: `skill:${skill.name}`,
-          label: skill.name,
-          value: skill.name,
-          description: skill.description,
-          invocationMode: skill.invocationMode,
-          source: skill.source,
-          bundled: skill.bundled,
-          collision: skill.collision,
-        });
-      }
-      return items;
-    }
-
-    return mentionPaths
-      .filter((path) => !query || path.toLowerCase().includes(query))
-      .slice(0, 20)
-      .map((path) => ({
-        type: 'file' as const,
-        key: path,
-        label: path.split('/').pop() || path,
-        value: path,
-        description: path,
-      }));
+  // `@` file mentions and `/` commands+skills: the trigger watcher, candidate
+  // lists and pick application live in the picker composable.
+  const picker = createComposerPicker({
+    value: () => value,
+    setValue: (next) => {
+      value = next;
+    },
+    caretPosition: () => getCaretPosition(),
+    fileMentions: () => fileMentions,
+    slashCommands: () => slashCommands,
+    refreshFileMentions: (query) => onRefreshFileMentions?.(query) ?? Promise.resolve(),
+    executeCommand: (command) => onExecuteCommand?.(command) ?? false,
+    focusComposer,
+    setSelectionRange: (start, end) => inputRef?.setSelectionRange(start, end),
+    resizeToMin,
+    skillContextKey: () => skillInvocationContextKey,
   });
-  let pickerOpen = $derived(
-    !!triggerContext &&
-      (triggerContext.trigger === '@' ||
-        pickerItems.length > 0 ||
-        (triggerContext.trigger === '/' && skillInvocationStore.loading)),
-  );
-
-  let slashPickerActive = $derived(triggerContext?.trigger === '/');
-
-  $effect(() => {
-    if (!slashPickerActive) return;
-    void skillInvocationStore.load(skillInvocationContextKey);
-  });
-
-  $effect(() => {
-    if (fileMentions.length > 0) liveFileMentions = fileMentions;
-  });
-
-  $effect(() => {
-    const ctx = triggerContext;
-    if (!ctx || ctx.trigger !== '@' || !onRefreshFileMentions) return;
-    void onRefreshFileMentions(ctx.query).then((paths) => {
-      if (Array.isArray(paths)) liveFileMentions = paths;
-    });
-  });
-
-  $effect(() => {
-    pickerItems;
-    selectedPickerIndex = 0;
-  });
-
-  function replaceRange(start: number, end: number, nextText: string) {
-    value = value.slice(0, start) + nextText + value.slice(end);
-  }
 
   async function focusComposer() {
     await Promise.resolve();
     inputRef?.focus();
-  }
-
-  async function applyPickerItem(item: ComposerPickerItem): Promise<void> {
-    const ctx = triggerContext;
-    if (!ctx) return;
-
-    if (item.type === 'command') {
-      value = '';
-      await onExecuteCommand?.(`/${item.value}`);
-      resizeToMin();
-      return;
-    }
-
-    if (item.type === 'skill') {
-      const pin = `/skill ${item.value} `;
-      const beforeTrigger = value.slice(0, ctx.start);
-      let afterTrigger = value.slice(ctx.end);
-      if (beforeTrigger.endsWith(' ') && afterTrigger.startsWith(' ')) {
-        afterTrigger = afterTrigger.slice(1);
-      }
-      value = pin + (beforeTrigger + afterTrigger).trim();
-      await tick();
-      inputRef?.focus();
-      inputRef?.setSelectionRange(pin.length, pin.length);
-      return;
-    }
-
-    replaceRange(ctx.start, ctx.end, `@${item.value} `);
-    await focusComposer();
   }
 
   async function executeSlashIfNeeded(): Promise<boolean> {
@@ -1922,27 +1375,27 @@
     const fast = trimmed.match(/^\/fast(?:\s+(on|off|status))?$/i);
     if (fast) {
       const arg = fast[1]?.toLowerCase();
-      if (fusionCatalog && fusionSelection) {
+      if (fusion.catalog && fusion.selection) {
         // Fusion owns its Fast switch on slot 1 (`leadFast`); the sidekick's
         // -priority tier follows automatically per the pairing matrix.
-        const sel = fusionSelection;
+        const sel = fusion.selection;
         if (arg === 'status') {
           toastStore.info(`Fusion 1 Fast is ${sel.leadFast ? 'on' : 'off'}.`);
         } else if (
           (arg === 'on' || !arg) &&
           !sel.leadFast &&
-          !leadFastAvailable(fusionCatalog, sel.lead, sel.sidekick, sel.sidekickEffort) &&
-          !fusionAnyFastPairing
+          !leadFastAvailable(fusion.catalog, sel.lead, sel.sidekick, sel.sidekickEffort) &&
+          !fusion.anyFastPairing
         ) {
           toastStore.error('Devin offers no fast pairing for this lead.');
         } else {
           const nextFast = arg === 'on' ? true : arg === 'off' ? false : !sel.leadFast;
           const adjusted = adjustFusionSelection(
-            fusionCatalog,
+            fusion.catalog,
             { ...sel, leadFast: nextFast },
             'leadFast',
           );
-          fusionSelection = adjusted.selection;
+          fusion.selection = adjusted.selection;
           toastStore.info(
             adjusted.adjustedNote ??
               (nextFast ? 'Fusion 1 Fast enabled.' : 'Fusion 1 Fast disabled.'),
@@ -1987,15 +1440,15 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.repeat) return; // ignore key repeat (e.g. holding Enter)
-    if (pickerOpen && pickerItems.length > 0) {
+    if (picker.open && picker.items.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        selectedPickerIndex = (selectedPickerIndex + 1) % pickerItems.length;
+        picker.selectedIndex = (picker.selectedIndex + 1) % picker.items.length;
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        selectedPickerIndex = (selectedPickerIndex - 1 + pickerItems.length) % pickerItems.length;
+        picker.selectedIndex = (picker.selectedIndex - 1 + picker.items.length) % picker.items.length;
         return;
       }
       if (
@@ -2003,7 +1456,7 @@
         (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)
       ) {
         e.preventDefault();
-        void applyPickerItem(pickerItems[selectedPickerIndex]);
+        void picker.apply(picker.items[picker.selectedIndex]);
         return;
       }
       if (e.key === 'Escape') {
@@ -2015,7 +1468,7 @@
     // Mod+Shift+V (Ctrl on Windows/Linux, ⌘ on macOS) → force paste image
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'v' || e.key === 'V')) {
       e.preventDefault();
-      void pasteImageFromClipboard();
+      void media.pasteImageFromClipboard();
       return;
     }
 
@@ -2062,129 +1515,6 @@
     return visibleTranscriptImageCount();
   }
 
-  /**
-   * Decisions that can withhold pixels always re-read the backend's active
-   * provider context. The cached preview is UI telemetry and may be stale
-   * after compaction, rewind, deletion, or an in-flight send.
-   */
-  async function authoritativeContextImageCount(modelValue: string): Promise<number> {
-    if (disableModelPreviewRequests) return visibleTranscriptImageCount();
-    const sid = sessionStore.activeSessionId;
-    const { provider, model } = parseProviderModelSelection(modelValue, providerNames);
-    if (!sid || !provider || !model) return visibleTranscriptImageCount();
-    try {
-      const response = await apiFetch(apiUrl(`/api/sessions/${sid}/context/model-preview`), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model, provider }),
-      });
-      const result = (await response.json()) as {
-        error?: string;
-        usage?: { hasImageAttachments?: boolean; imageAttachmentCount?: number };
-      };
-      if (!response.ok || !result.usage) {
-        throw new Error(result.error || `Context preview failed (${response.status})`);
-      }
-      const imageCount =
-        typeof result.usage.imageAttachmentCount === 'number'
-          ? result.usage.imageAttachmentCount
-          : result.usage.hasImageAttachments
-            ? 1
-            : 0;
-      if (sessionStore.activeSessionId === sid) {
-        contextImagePreview = { sessionId: sid, imageCount };
-      }
-      return imageCount;
-    } catch (err: unknown) {
-      console.debug(
-        'Authoritative image context lookup failed:',
-        err instanceof Error ? err.message : String(err),
-      );
-      // Fail closed. The active feed can overcount compacted rows, but it will
-      // never silently send a known image to an unverified transport.
-      return visibleTranscriptImageCount();
-    }
-  }
-
-  function imageConsentKey(modelValue: string): string {
-    return `${sessionStore.activeSessionId ?? 'new-session'}::${modelValue}`;
-  }
-
-  function hasImageOmitConsent(modelValue: string): boolean {
-    const remembered = readRememberedImageInputMode(
-      typeof localStorage === 'undefined' ? undefined : localStorage,
-    );
-    return remembered === 'omit' || oneShotImageOmitConsents.has(imageConsentKey(modelValue));
-  }
-
-  function hasImageAllowConsent(modelValue: string): boolean {
-    const storage = typeof localStorage === 'undefined' ? undefined : localStorage;
-    return (
-      hasTrustedImageModel(storage, modelValue) ||
-      oneShotImageAllowConsents.has(imageConsentKey(modelValue))
-    );
-  }
-
-  function grantImageAllowConsent(modelValue: string, remember: boolean, oneShot = false) {
-    if (remember) {
-      rememberTrustedImageModel(
-        typeof localStorage === 'undefined' ? undefined : localStorage,
-        modelValue,
-      );
-    } else if (oneShot) {
-      oneShotImageAllowConsents = new Set([
-        ...oneShotImageAllowConsents,
-        imageConsentKey(modelValue),
-      ]);
-    }
-  }
-
-  function grantImageOmitConsent(modelValue: string, remember: boolean, oneShot = false) {
-    if (remember) {
-      rememberImageInputMode(
-        typeof localStorage === 'undefined' ? undefined : localStorage,
-        'omit',
-      );
-    } else if (oneShot) {
-      oneShotImageOmitConsents = new Set([
-        ...oneShotImageOmitConsents,
-        imageConsentKey(modelValue),
-      ]);
-    }
-  }
-
-  function consumeOneShotImageOmitConsent(modelValue: string) {
-    const key = imageConsentKey(modelValue);
-    if (!oneShotImageOmitConsents.has(key)) return;
-    const next = new Set(oneShotImageOmitConsents);
-    next.delete(key);
-    oneShotImageOmitConsents = next;
-  }
-
-  function consumeOneShotImageAllowConsent(modelValue: string) {
-    const key = imageConsentKey(modelValue);
-    if (!oneShotImageAllowConsents.has(key)) return;
-    const next = new Set(oneShotImageAllowConsents);
-    next.delete(key);
-    oneShotImageAllowConsents = next;
-  }
-
-  function showImageOmitNotice(modelValue: string) {
-    toastStore.warning('Sent without image input. Images remain visible in the transcript.', {
-      duration: 8_000,
-      actionLabel: 'Ask next time',
-      action: () => {
-        rememberImageInputMode(
-          typeof localStorage === 'undefined' ? undefined : localStorage,
-          'reject',
-        );
-        const next = new Set(oneShotImageOmitConsents);
-        next.delete(imageConsentKey(modelValue));
-        oneShotImageOmitConsents = next;
-      },
-    });
-  }
-
   async function dispatchSend(
     trimmed: string,
     imageInputMode: ImageInputMode = 'reject',
@@ -2193,7 +1523,7 @@
     const now = Date.now();
     if (now - lastSendAt < SEND_COOLDOWN_MS) return;
     lastSendAt = now;
-    const outgoingAttachments = attachments.length > 0 ? [...attachments] : undefined;
+    const outgoingAttachments = media.items.length > 0 ? [...media.items] : undefined;
     const outgoingImageCount =
       outgoingAttachments?.filter((attachment) => attachment.type === 'image').length ?? 0;
     const modelValue = selectedModel;
@@ -2214,7 +1544,7 @@
           Object.keys(sanitizedModelParameters).length > 0
             ? sanitizedModelParameters
             : undefined,
-          fusionCatalog && fusionSelection ? fusionSelection : undefined,
+          fusion.catalog && fusion.selection ? fusion.selection : undefined,
         )) !== false;
     } catch (error) {
       toastStore.error(error instanceof Error ? error.message : 'Could not send message');
@@ -2231,80 +1561,14 @@
         imageCount: historicalImageCount + outgoingImageCount,
       };
     }
-    consumeOneShotImageOmitConsent(modelValue);
-    consumeOneShotImageAllowConsent(modelValue);
-    if (imageInputMode === 'omit') showImageOmitNotice(modelValue);
+    image.consumeOneShotOmitConsent(modelValue);
+    image.consumeOneShotAllowConsent(modelValue);
+    if (imageInputMode === 'omit') image.showOmitNotice(modelValue);
     clearCurrentDraft();
   }
 
-  function continueWithoutImageInput(remember: boolean) {
-    const warning = imageFallbackWarning;
-    if (!warning) return;
-    imageFallbackWarning = null;
-    if (warning.mode === 'model-switch') {
-      // A non-persistent model-switch choice carries through only to the next
-      // send, avoiding a second dialog without turning it into "don't ask".
-      grantImageOmitConsent(warning.targetValue, remember, !remember);
-      applyModelSelection(warning.targetValue);
-      toastStore.info(
-        remember
-          ? 'Model selected. Image input will be omitted until you choose Ask next time.'
-          : 'Model selected. Image input will be omitted from the next send.',
-      );
-      return;
-    }
-    grantImageOmitConsent(warning.targetValue, remember);
-    void dispatchSend(
-      warning.message ?? value.trim(),
-      'omit',
-      warning.historicalImageCount ?? contextImageCount(),
-    );
-  }
-
-  function useImagesWithModel(remember: boolean) {
-    const warning = imageFallbackWarning;
-    if (!warning) return;
-    imageFallbackWarning = null;
-    if (
-      warning.sessionId !== sessionStore.activeSessionId ||
-      (warning.mode === 'send' && warning.targetValue !== selectedModel)
-    ) {
-      return;
-    }
-    grantImageAllowConsent(warning.targetValue, remember, !remember);
-    if (remember) {
-      toastStore.success('Image support remembered for this model.', {
-        duration: 8_000,
-        actionLabel: 'Undo',
-        action: () => {
-          forgetTrustedImageModel(
-            typeof localStorage === 'undefined' ? undefined : localStorage,
-            warning.targetValue,
-          );
-        },
-      });
-    }
-    if (warning.mode === 'model-switch') {
-      applyModelSelection(warning.targetValue);
-      if (!remember) toastStore.info('Model selected. Images will be included in the next send.');
-      return;
-    }
-    void dispatchSend(
-      warning.message ?? value.trim(),
-      'allow',
-      warning.historicalImageCount ?? contextImageCount(),
-    );
-  }
-
-  function chooseVisionModelFromWarning() {
-    imageFallbackWarning = null;
-    // The click bubbles through the window-level outside-click handler. Open
-    // after that event finishes so it cannot immediately close the picker.
-    requestAnimationFrame(() => openModelPicker(true));
-  }
-
   async function send() {
-    if (disabled || isTranscribing) return;
+    if (disabled || voice.isTranscribing) return;
     // Local slash commands control Koryphaios itself and must remain usable
     // before a provider/model is selected (Goal Mode, Settings, Time Travel,
     // help, and workspace navigation do not require model authority).
@@ -2314,17 +1578,17 @@
       return;
     }
     if (!selectedModel) {
-      openModelPicker();
+      modelSel.openPicker();
       return;
     }
-    if (imageAdmissionPending) return;
-    imageAdmissionPending = true;
+    if (image.pending) return;
+    image.pending = true;
     try {
-      if (pendingAttachmentReads.size > 0) {
-        await Promise.all([...pendingAttachmentReads]);
+      if (media.pendingAttachmentReads().length > 0) {
+        await Promise.all(media.pendingAttachmentReads());
       }
       const admissionValue = value;
-      const admissionAttachments = attachments;
+      const admissionAttachments = media.items;
       const trimmed = admissionValue.trim();
       if (!trimmed && admissionAttachments.length === 0) return;
       const currentImages = admissionAttachments.filter(
@@ -2338,20 +1602,20 @@
       const historicalImages =
         currentImages === 0 && visibleTranscriptImageCount() === 0
           ? 0
-          : await authoritativeContextImageCount(sendModelValue);
+          : await image.authoritativeContextImageCount(sendModelValue);
       if (
         sessionStore.activeSessionId !== sendSessionId ||
         selectedModel !== sendModelValue ||
         value !== admissionValue ||
-        attachments !== admissionAttachments
+        media.items !== admissionAttachments
       )
         return;
       const totalImages = historicalImages + currentImages;
       const model = findModelDef(currentProvider, currentModel);
-      const hasOmitConsent = hasImageOmitConsent(selectedModel);
-      const hasAllowConsent = hasImageAllowConsent(selectedModel);
+      const hasOmitConsent = image.hasOmitConsent(selectedModel);
+      const hasAllowConsent = image.hasAllowConsent(selectedModel);
       if (needsImageInputChoice(totalImages, model, hasOmitConsent || hasAllowConsent)) {
-        imageFallbackWarning = {
+        image.fallbackWarning = {
           sessionId: sendSessionId,
           mode: 'send',
           targetValue: selectedModel,
@@ -2372,7 +1636,7 @@
       }
       await dispatchSend(trimmed, 'reject', historicalImages);
     } finally {
-      imageAdmissionPending = false;
+      image.pending = false;
     }
   }
 
@@ -2418,368 +1682,6 @@
     });
   }
 
-  function audioMimeType(): string | undefined {
-    return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((type) =>
-      MediaRecorder.isTypeSupported(type),
-    );
-  }
-
-  function blobBase64(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error ?? new Error('Could not read the recording'));
-      reader.onload = () => resolve(String(reader.result).split(',', 2)[1] ?? '');
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  function combineAudioChunks(chunks: Float32Array[]): Float32Array {
-    const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const combined = new Float32Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      combined.set(chunk, offset);
-      offset += chunk.length;
-    }
-    return combined;
-  }
-
-  function resampleTo16Khz(input: Float32Array, sampleRate: number): Float32Array {
-    if (!input.length || sampleRate === 16_000) return input;
-    const ratio = sampleRate / 16_000;
-    const outputLength = Math.max(1, Math.round(input.length / ratio));
-    const output = new Float32Array(outputLength);
-    for (let index = 0; index < outputLength; index += 1) {
-      const sourcePosition = index * ratio;
-      const leftIndex = Math.floor(sourcePosition);
-      const rightIndex = Math.min(leftIndex + 1, input.length - 1);
-      const mix = sourcePosition - leftIndex;
-      output[index] = input[leftIndex] * (1 - mix) + input[rightIndex] * mix;
-    }
-    return output;
-  }
-
-  async function pcm16Base64(samples: Float32Array): Promise<string> {
-    const bytes = new Uint8Array(samples.length * 2);
-    const view = new DataView(bytes.buffer);
-    for (let index = 0; index < samples.length; index += 1) {
-      const sample = Math.max(-1, Math.min(1, samples[index]));
-      view.setInt16(index * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
-    }
-    return blobBase64(new Blob([bytes.buffer], { type: 'application/octet-stream' }));
-  }
-
-  async function transcribeLocalRecording(
-    samples: Float32Array,
-    language: string,
-    committed = '',
-    router: DictationRouter | null = null,
-  ) {
-    isTranscribing = true;
-    try {
-      const text = samples.length
-        ? ((await invoke<{ text: string }>('transcribe_local_voice', {
-            pcmBase64: await pcm16Base64(samples),
-            language,
-            prompt: localTranscriptionPrompt(committed),
-          })).text ?? '')
-        : '';
-      const transcript = mergeTranscript(committed, text);
-      if (!transcript.trim()) throw new Error('No speech was detected');
-      deliverCaptureSegment(router, transcript);
-      finishCaptureRouting(router);
-    } catch (error) {
-      toastStore.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      isTranscribing = false;
-      finishTranscriptionUi();
-    }
-  }
-
-  const LOCAL_PARTIAL_INTERVAL_MS = 900;
-  const LOCAL_PARTIAL_MIN_NEW_SECONDS = 0.35;
-  const LOCAL_PARTIAL_OVERLAP_SECONDS = 0.4;
-  /** A capture this short is transcribed in one pass, which is the most accurate. */
-  const LOCAL_ONE_SHOT_MAX_MS = 30_000;
-  const VOICE_VOCABULARY_KEY = 'koryphaios.voice-vocabulary';
-
-  function stopLocalPartialLoop() {
-    if (localPartialTimer !== null) {
-      clearInterval(localPartialTimer);
-      localPartialTimer = null;
-    }
-    localPartialInFlight = false;
-  }
-
-  /** Names and jargon to spell the user's way, read when a pass is sent. */
-  function storedVoiceVocabulary(): string {
-    try {
-      return typeof localStorage === 'undefined'
-        ? ''
-        : (localStorage.getItem(VOICE_VOCABULARY_KEY) ?? '').replace(/\s+/g, ' ').trim();
-    } catch {
-      return '';
-    }
-  }
-
-  /**
-   * `initial_prompt` text for a pass: the glossary, plus the words already
-   * committed so a chunk that starts mid-sentence keeps the same voice. Whisper
-   * formats use it to bias decoding; other local runtimes ignore it.
-   */
-  function localTranscriptionPrompt(committed = ''): string | undefined {
-    const prompt = [storedVoiceVocabulary(), transcriptWords(committed).slice(-14).join(' ')]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-    return prompt ? prompt.slice(-480) : undefined;
-  }
-
-  function resetLiveTranscript() {
-    localPartialCommitted = '';
-    localPartialConsumedFrames = 0;
-    voiceRecorder.setPartialText('');
-  }
-
-  /**
-   * Transcribe the audio since the last pass and publish the running transcript.
-   *
-   * Only the new audio plus a short overlap is sent, so the work per pass stays
-   * constant for the whole dictation instead of growing with it — the old pass
-   * re-sent every word already spoken, so each caption took longer than the one
-   * before. The overlap keeps a word that straddles two passes intact, and
-   * `mergeTranscript` removes the words both passes heard.
-   */
-  async function publishLiveLocalTranscript(recorder: LocalPcmRecorder) {
-    if (localPartialInFlight || activeLocalRecorder !== recorder) return;
-    const captured = recorder.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const requiredNew = Math.floor(recorder.sampleRate * LOCAL_PARTIAL_MIN_NEW_SECONDS);
-    if (captured - localPartialConsumedFrames < requiredNew) return;
-    const overlapFrames = Math.floor(recorder.sampleRate * LOCAL_PARTIAL_OVERLAP_SECONDS);
-    const from = Math.max(0, localPartialConsumedFrames - overlapFrames);
-    localPartialInFlight = true;
-    try {
-      const samples = resampleTo16Khz(
-        sliceAudioChunks(recorder.chunks, from),
-        recorder.sampleRate,
-      );
-      const result = await invoke<{ text: string }>('transcribe_local_voice', {
-        pcmBase64: await pcm16Base64(samples),
-        language: recorder.language,
-        prompt: localTranscriptionPrompt(localPartialCommitted),
-      });
-      if (activeLocalRecorder === recorder && isRecording) {
-        localPartialCommitted = mergeTranscript(localPartialCommitted, result.text ?? '');
-        localPartialConsumedFrames = captured;
-        voiceRecorder.setPartialText(localPartialCommitted);
-      }
-    } catch {
-      // Best effort; the release pass still covers everything uncommitted.
-    } finally {
-      localPartialInFlight = false;
-    }
-  }
-
-  function releaseLocalRecorder(recorder: LocalPcmRecorder) {
-    stopLocalPartialLoop();
-    recorder.processor.onaudioprocess = null;
-    recorder.source.disconnect();
-    recorder.processor.disconnect();
-    recorder.sink.disconnect();
-    recorder.tap?.release();
-    recorder.stream.getTracks().forEach((track) => track.stop());
-    void recorder.context.close();
-  }
-
-  /** Stop the elapsed-time readout and reset the recording clock. */
-  function endRecordingUi() {
-    if (recordingTimer !== null) {
-      clearInterval(recordingTimer);
-      recordingTimer = null;
-    }
-    recordingElapsedMs = 0;
-    recordingStartedAt = 0;
-    voiceRecorder.end();
-  }
-
-  /**
-   * Keep the last captured waveform visible while the audio is transcribed.
-   * The analyser is no longer read once the phase becomes transcribing, but its
-   * reference lets the existing waveform canvas retain its measured history.
-   */
-  function beginTranscriptionUi(analyser: AnalyserNode | null, elapsedMs: number) {
-    if (recordingTimer !== null) {
-      clearInterval(recordingTimer);
-      recordingTimer = null;
-    }
-    voiceRecorder.begin('transcribing', analyser, elapsedMs);
-  }
-
-  /**
-   * Let the browser paint the frozen waveform before removing the strip. Local
-   * transcription can finish in the same turn as the stop action, which would
-   * otherwise batch the transcribing state away before it is ever visible.
-   */
-  function finishTranscriptionUi() {
-    const clear = () => {
-      // Do not let an older transcription clear a new capture that started
-      // before the scheduled cleanup ran.
-      if (voiceRecorder.state.phase === 'transcribing') voiceRecorder.end();
-    };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(clear);
-    else setTimeout(clear, 0);
-  }
-
-  /** Start the elapsed-time readout for a recording that is now live. */
-  function beginRecordingUi(tap: VoiceTap | null, phase: 'recording' | 'transcribing') {
-    recordingStartedAt = Date.now();
-    recordingElapsedMs = 0;
-    voiceRecorder.begin(phase, tap?.analyser ?? null, 0);
-    if (recordingTimer !== null) clearInterval(recordingTimer);
-    recordingTimer = setInterval(() => {
-      recordingElapsedMs = Date.now() - recordingStartedAt;
-      voiceRecorder.setElapsed(recordingElapsedMs);
-    }, 100);
-  }
-
-  function stopLocalRecording(transcribe = true) {
-    const recorder = activeLocalRecorder;
-    if (!recorder) return;
-    activeLocalRecorder = null;
-    isRecording = false;
-    const elapsedMs = recordingElapsedMs;
-    const waveformAnalyser = recorder.tap?.analyser ?? null;
-    releaseLocalRecorder(recorder);
-    const samples = resampleTo16Khz(combineAudioChunks(recorder.chunks), recorder.sampleRate);
-    // A short capture is worth one careful pass. A long one has already been
-    // transcribed as it was spoken, so only its uncommitted tail is left to do;
-    // re-sending ten minutes of audio would make the final caption the slowest
-    // one of all.
-    const committed = localPartialCommitted.trim();
-    const oneShot = !committed || elapsedMs <= LOCAL_ONE_SHOT_MAX_MS;
-    const consumed16k = Math.round(
-      (localPartialConsumedFrames * 16_000) / Math.max(1, recorder.sampleRate),
-    );
-    const from = oneShot
-      ? 0
-      : Math.max(0, consumed16k - Math.floor(16_000 * LOCAL_PARTIAL_OVERLAP_SECONDS));
-    if (transcribe && samples.length) {
-      beginTranscriptionUi(waveformAnalyser, elapsedMs);
-      void transcribeLocalRecording(
-        samples.slice(from),
-        recorder.language,
-        oneShot ? '' : committed,
-        recorder.router,
-      );
-    } else {
-      endRecordingUi();
-    }
-    resetLiveTranscript();
-  }
-
-  const VOICE_CAPTURE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
-    channelCount: 1,
-    echoCancellation: false,
-    noiseSuppression: true,
-  };
-
-  function stopMediaStream(stream: MediaStream) {
-    stream.getTracks().forEach((track) => track.stop());
-  }
-
-  function mediaDevices(): MediaDevices | undefined {
-    return (navigator as { mediaDevices?: MediaDevices }).mediaDevices;
-  }
-
-  async function openMicrophoneStream(
-    audio: boolean | MediaTrackConstraints,
-    stillWanted: () => boolean,
-  ): Promise<MediaStream | null> {
-    const devices = mediaDevices();
-    if (!devices?.getUserMedia) throw new Error('Microphone recording is unavailable in this runtime');
-    const stream = await devices.getUserMedia({ audio });
-    if (stillWanted()) return stream;
-    stopMediaStream(stream);
-    return null;
-  }
-
-  async function startLocalRecording(settings: VoiceSettings, stillWanted: () => boolean) {
-    if (!(await requestMicrophoneConsent())) return;
-    const stream = await openMicrophoneStream(VOICE_CAPTURE_AUDIO_CONSTRAINTS, stillWanted);
-    if (!stream) return;
-    const context = new AudioContext();
-    await context.resume();
-    if (!stillWanted()) {
-      stopMediaStream(stream);
-      void context.close();
-      return;
-    }
-    const source = context.createMediaStreamSource(stream);
-    const processor = context.createScriptProcessor(4096, 1, 1);
-    const sink = context.createGain();
-    sink.gain.value = 0;
-    const chunks: Float32Array[] = [];
-    processor.onaudioprocess = (event) => {
-      chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
-    };
-    // The tap hangs off the same context as the recorder so the waveform and the
-    // captured PCM come from one graph.
-    const tapped = createVoiceTap(stream, context);
-    source.connect(processor);
-    processor.connect(sink);
-    sink.connect(context.destination);
-    activeLocalRecorder = {
-      stream,
-      context,
-      source,
-      processor,
-      sink,
-      chunks,
-      sampleRate: context.sampleRate,
-      language: settings.input.language || 'en',
-      tap: tapped?.tap ?? null,
-      router: activeCaptureRouter,
-    };
-    isRecording = true;
-    resetLiveTranscript();
-    beginRecordingUi(tapped?.tap ?? null, 'recording');
-    localPartialTimer = setInterval(() => {
-      const recorder = activeLocalRecorder;
-      if (recorder) void publishLiveLocalTranscript(recorder);
-    }, LOCAL_PARTIAL_INTERVAL_MS);
-  }
-
-  async function loadComposerVoiceSettings(): Promise<VoiceSettings> {
-    const response = await apiFetch(apiUrl('/api/voice/settings'));
-    const result = await response.json();
-    if (!response.ok || !result.data)
-      throw new Error(result.error || 'Could not load voice settings');
-    voiceSettings = result.data;
-    return voiceSettings!;
-  }
-
-  /** Start routing a new capture: dictation, or a conductor command. */
-  function beginCaptureRouting(mode: CaptureMode): DictationRouter {
-    const router = voiceConductor.createRouter(mode, (next) => voiceRecorder.setMode(next));
-    activeCaptureRouter = router;
-    voiceRecorder.setMode(router.mode);
-    return router;
-  }
-
-  /** Hand one final transcript segment to the router: dictation reaches the
-   *  composer, a conductor command is held until the capture ends. */
-  function deliverCaptureSegment(router: DictationRouter | null, transcript: string) {
-    const forComposer = router ? router.push(transcript) : transcript;
-    if (forComposer) appendTranscription(forComposer);
-  }
-
-  function finishCaptureRouting(router: DictationRouter | null) {
-    if (!router) return;
-    if (activeCaptureRouter === router) activeCaptureRouter = null;
-    const command = router.finish();
-    if (command !== null) void voiceConductor.handleUtterance(command);
-  }
-
   function appendTranscription(transcript: string) {
     const text = transcript.trim();
     if (!text) return;
@@ -2790,344 +1692,6 @@
     });
   }
 
-  /**
-   * Koryphaios asks first, the way the platform prompt does: a consent sheet
-   * before any getUserMedia call so the microphone is never opened silently.
-   * An OS-level grant skips it; an OS-level denial falls through to
-   * getUserMedia so its actionable System Settings message is what the user
-   * reads, instead of a prompt the platform would ignore anyway.
-   */
-  const MICROPHONE_CONSENT_KEY = 'koryphaios.microphone-consent';
-  let microphoneConsentOpen = $state(false);
-  let resolveMicrophoneConsent: ((granted: boolean) => void) | null = null;
-
-  async function requestMicrophoneConsent(): Promise<boolean> {
-    try {
-      if (localStorage.getItem(MICROPHONE_CONSENT_KEY) === 'granted') return true;
-    } catch {
-      // Private mode blocks storage: fall through to the prompt.
-    }
-    try {
-      const status = navigator.permissions
-        ? await navigator.permissions.query({ name: 'microphone' } as PermissionDescriptor)
-        : null;
-      if (status?.state === 'granted' || status?.state === 'denied') return true;
-    } catch {
-      // Runtimes without the Permissions API still get the consent sheet.
-    }
-    return new Promise<boolean>((resolve) => {
-      resolveMicrophoneConsent = resolve;
-      microphoneConsentOpen = true;
-    });
-  }
-
-  function settleMicrophoneConsent(granted: boolean) {
-    microphoneConsentOpen = false;
-    if (granted) {
-      try {
-        localStorage.setItem(MICROPHONE_CONSENT_KEY, 'granted');
-      } catch {
-        // The choice still applies for this attempt when storage is blocked.
-      }
-    } else {
-      toastStore.info('Microphone access was declined. Press Allow to record a voice prompt.');
-    }
-    const resolve = resolveMicrophoneConsent;
-    resolveMicrophoneConsent = null;
-    resolve?.(granted);
-  }
-
-  /**
-   * Translate a getUserMedia failure into something actionable. The raw
-   * DOMException text ("The request is not allowed by the user agent or the
-   * platform in the current context…") reads like a broken provider, but it
-   * almost always means the OS-level microphone grant for Koryphaios is
-   * missing: macOS never re-prompts once denied, so the user has to flip it in
-   * System Settings themselves.
-   */
-  function microphoneErrorMessage(error: unknown): string {
-    const name =
-      error instanceof DOMException
-        ? error.name
-        : error instanceof Error && error.name
-          ? error.name
-          : '';
-    if (name === 'NotAllowedError')
-      return 'Microphone access was denied. Allow the microphone for Koryphaios in System Settings › Privacy & Security › Microphone, then try again.';
-    if (
-      name === 'NotFoundError' ||
-      name === 'DevicesNotFoundError' ||
-      name === 'OverconstrainedError'
-    )
-      return 'No microphone was found. Connect a microphone and try again.';
-    if (name === 'NotReadableError' || name === 'AbortError')
-      return 'The microphone is already in use by another app. Close it and try again.';
-    if (name === 'SecurityError')
-      return 'Microphone capture is blocked in this window. Restart the desktop app and try again.';
-    if (error instanceof Error && error.message) return error.message;
-    return 'Could not access the microphone';
-  }
-
-  function speechRecognitionErrorMessage(error: string): string {
-    if (error === 'service-not-allowed')
-      return 'Speech recognition is not allowed. Check Koryphaios microphone and speech recognition access in System Settings.';
-    if (error === 'not-allowed')
-      return 'Speech recognition is not allowed. Check Koryphaios microphone access in System Settings.';
-    if (error === 'audio-capture') return 'Speech recognition could not access the microphone.';
-    const readable = error.trim().replaceAll('-', ' ') || 'unknown error';
-    return `Speech recognition failed: ${readable}`;
-  }
-
-  async function startSystemRecognition(
-    settings: VoiceSettings,
-    router: DictationRouter | null,
-    stillWanted: () => boolean,
-  ) {
-    const speechWindow = window as typeof window & {
-      SpeechRecognition?: BrowserSpeechRecognitionConstructor;
-      webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
-    };
-    const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-    if (!Recognition) throw new Error('System speech recognition is unavailable in this runtime');
-    if (!(await requestMicrophoneConsent())) return;
-    let stream: MediaStream | null = null;
-    if (mediaDevices()?.getUserMedia) {
-      stream = await openMicrophoneStream(VOICE_CAPTURE_AUDIO_CONSTRAINTS, stillWanted);
-      if (!stream) return;
-    }
-    const tapped = stream ? createVoiceTap(stream) : null;
-    const releaseTap = () => {
-      tapped?.tap.release();
-      if (tapped) void tapped.context.close();
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-    const recognition = new Recognition();
-    recognition.lang = settings.input.language;
-    recognition.continuous = true;
-    // Interim results are what make dictation readable as it is spoken.
-    recognition.interimResults = true;
-    recognition.onresult = (event) => {
-      let interim = '';
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        if (!result) continue;
-        const transcript = result[0]?.transcript ?? '';
-        if (result.isFinal) {
-          if (transcript.trim()) deliverCaptureSegment(router, transcript);
-        } else {
-          interim += transcript;
-        }
-      }
-      voiceRecorder.setPartialText(interim.trim());
-    };
-    recognition.onerror = (event) => {
-      if (event.error !== 'aborted' && event.error !== 'no-speech')
-        toastStore.error(speechRecognitionErrorMessage(event.error));
-    };
-    recognition.onend = () => {
-      releaseTap();
-      finishCaptureRouting(router);
-      if (activeSpeechRecognition === recognition) activeSpeechRecognition = null;
-      isRecording = false;
-      endRecordingUi();
-    };
-    activeSpeechRecognition = recognition;
-    try {
-      recognition.start();
-    } catch (error) {
-      activeSpeechRecognition = null;
-      releaseTap();
-      throw error;
-    }
-    isRecording = true;
-    beginRecordingUi(tapped?.tap ?? null, 'recording');
-  }
-
-  async function transcribeRecording(
-    blob: Blob,
-    language: string,
-    elapsedMs: number,
-    router: DictationRouter | null = null,
-  ) {
-    isTranscribing = true;
-    try {
-      const audioBase64 = await blobBase64(blob);
-      const response = await apiFetch(apiUrl('/api/voice/transcribe'), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ audioBase64, mimeType: blob.type, language }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.data?.text)
-        throw new Error(result.error || 'Transcription failed');
-      deliverCaptureSegment(router, result.data.text);
-      finishCaptureRouting(router);
-    } catch (error) {
-      toastStore.error(error instanceof Error ? error.message : 'Transcription failed');
-    } finally {
-      isTranscribing = false;
-      finishTranscriptionUi();
-    }
-  }
-
-  /** Stop whatever is currently recording and transcribe it. */
-  function stopRecording() {
-    if (activeLocalRecorder && isRecording) {
-      stopLocalRecording();
-      return true;
-    }
-    if (activeSpeechRecognition && isRecording) {
-      activeSpeechRecognition.stop();
-      return true;
-    }
-    if (activeRecorder && isRecording) {
-      activeRecorder.stop();
-      return true;
-    }
-    return false;
-  }
-
-  /** Clicking the mic toggles capture. */
-  async function toggleRecording() {
-    if (stopRecording()) return;
-    if (voiceStarting) return;
-    voiceStarting = true;
-    try {
-      await startRecording();
-    } finally {
-      voiceStarting = false;
-    }
-  }
-
-  /**
-   * Push-to-talk: the shortcut records only while it is held. A release that
-   * arrives before the microphone finished opening cancels nothing — the
-   * capture is stopped as soon as startup settles, so a tap cannot leave a
-   * recorder running in the background.
-   */
-  async function beginVoiceHold(mode: CaptureMode = 'dictation') {
-    if (voiceHeld) return;
-    if (mode === 'conductor' && !voiceConductor.enabled) return;
-    if (disabled || imageAdmissionPending || configurationWarning || isTranscribing) return;
-    if (isRecording || voiceStarting) return;
-    voiceHeld = true;
-    heldCaptureMode = mode;
-    voiceStarting = true;
-    try {
-      await startRecording(true, () => voiceHeld, mode);
-    } finally {
-      voiceStarting = false;
-    }
-    if (!isRecording) {
-      // The hold ended without a capture (declined consent, uninstalled local
-      // model, or released while starting). Do not leave the binding latched.
-      voiceHeld = false;
-      return;
-    }
-    if (!voiceHeld) stopRecording();
-  }
-
-  function endVoiceHold() {
-    voiceHeld = false;
-    // A start still in flight checks `voiceHeld` when it settles.
-    if (voiceStarting) return;
-    stopRecording();
-  }
-
-  async function startRecording(
-    enableVoiceMode = false,
-    stillWanted = () => true,
-    mode: CaptureMode = 'dictation',
-  ) {
-    const router = beginCaptureRouting(mode);
-    // Publish the capture immediately. Microphone permission, voice settings and
-    // the local model check can take a moment; without a starting phase the
-    // strip appears suddenly only after all of that work has finished.
-    voiceRecorder.begin('starting', null, 0);
-    try {
-      let settings = await loadComposerVoiceSettings();
-      if (!stillWanted()) return;
-      if (!settings.voiceModeEnabled && enableVoiceMode) {
-        const response = await apiFetch(apiUrl('/api/voice/settings'), {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...settings, voiceModeEnabled: true }),
-        });
-        const result = await response.json();
-        if (!response.ok || !result.data)
-          throw new Error(result.error || 'Could not enable voice mode');
-        settings = result.data;
-        voiceSettings = settings;
-        window.dispatchEvent(
-          new CustomEvent('koryphaios:voice-settings-changed', { detail: settings }),
-        );
-      }
-      if (!stillWanted()) return;
-      if (!settings.voiceModeEnabled)
-        throw new Error('Enable the composer microphone in Voice settings first');
-      if (settings.input.provider === 'kory-local') {
-        let localStatus: LocalVoiceModelStatus;
-        try {
-          localStatus = await invoke<LocalVoiceModelStatus>('local_voice_model_status');
-        } catch {
-          onOpenSettings?.('voice');
-          return;
-        }
-        if (!localStatus.installed) {
-          onOpenSettings?.('voice');
-          return;
-        }
-        if (!stillWanted()) return;
-        await startLocalRecording(settings, stillWanted);
-        return;
-      }
-      if (settings.input.provider === 'system') {
-        await startSystemRecognition(settings, router, stillWanted);
-        return;
-      }
-      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
-        throw new Error('Microphone recording is unavailable in this runtime');
-      if (!(await requestMicrophoneConsent())) return;
-      const stream = await openMicrophoneStream(VOICE_CAPTURE_AUDIO_CONSTRAINTS, stillWanted);
-      if (!stream) return;
-      const chunks: BlobPart[] = [];
-      const type = audioMimeType();
-      const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-      // A tap is only for the waveform, so a context it created is closed with
-      // the recording rather than left running.
-      const tapped = createVoiceTap(stream);
-      activeRecorder = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
-      };
-      recorder.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop());
-        const blob = new Blob(chunks, { type: recorder.mimeType || type || 'audio/webm' });
-        activeRecorder = null;
-        isRecording = false;
-        const elapsedMs = recordingElapsedMs;
-        const waveformAnalyser = tapped?.tap.analyser ?? null;
-        if (blob.size) beginTranscriptionUi(waveformAnalyser, elapsedMs);
-        else endRecordingUi();
-        if (tapped) {
-          tapped.tap.release();
-          void tapped.context.close();
-        }
-        if (blob.size)
-          void transcribeRecording(blob, settings.input.language || 'en', elapsedMs, router);
-      };
-      recorder.start();
-      isRecording = true;
-      beginRecordingUi(tapped?.tap ?? null, 'recording');
-    } catch (error) {
-      toastStore.error(microphoneErrorMessage(error));
-    } finally {
-      // A successful start replaces `starting` with `recording`; anything else
-      // (declined consent, missing model, release while opening, or an error)
-      // must not leave a loading strip behind.
-      if (voiceRecorder.state.phase === 'starting') voiceRecorder.end();
-    }
-  }
 
   onMount(() => {
     if (typeof window === 'undefined') return;
@@ -3142,98 +1706,22 @@
         showModelParametersMenu = false;
         return;
       }
-      if (e.key === 'Escape' && showFusionSlot1Menu) {
-        showFusionSlot1Menu = false;
-        return;
-      }
-      if (e.key === 'Escape' && showFusionSlot2Menu) {
-        showFusionSlot2Menu = false;
+      if (e.key === 'Escape' && (fusion.slot1Open || fusion.slot2Open)) {
+        fusion.closeMenus();
         return;
       }
       if (
         e.key === 'Escape' &&
         isRunning &&
-        !showModelPicker &&
+        !modelSel.pickerOpen &&
         !showReasoningMenu &&
-        !pickerOpen
+        !picker.open
       ) {
         stop();
       }
     };
     window.addEventListener('keydown', handleGlobalEsc);
-    // Keyboard/native edges toggle the same capture as the microphone button.
-    let disposed = false;
-    const voiceBlocked = () =>
-      disabled || imageAdmissionPending || !!configurationWarning || isTranscribing;
-    const voiceOnNativeFn = () => {
-      const keys = shortcutStore.keys('voice_mode');
-      return keys.length === 1 && keys[0].toLowerCase() === 'fn';
-    };
-    const handleVoiceShortcutDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      // The conductor chord is checked first: it is a superset of nothing the
-      // dictation chord uses by default, but a user may bind them close.
-      const conductor = voiceConductor.enabled && shortcutStore.matches('voice_conductor', e);
-      if (!conductor && !shortcutStore.matches('voice_mode', e)) return;
-      if (voiceBlocked()) return;
-      e.preventDefault();
-      void beginVoiceHold(conductor ? 'conductor' : 'dictation');
-    };
-    /** True when a released key is part of the held binding. `Mod` is Meta on
-     *  macOS and Control elsewhere, so the modifier names are mapped here. */
-    const releasesHeldBinding = (e: KeyboardEvent) => {
-      const id = heldCaptureMode === 'conductor' ? 'voice_conductor' : 'voice_mode';
-      const bindingKeys = shortcutStore.keys(id);
-      const keys = bindingKeys.map((key) => key.toLowerCase());
-      if (bindingKeys.some((key) => keyMatchesEvent(key, e))) return true;
-      const released = e.key.toLowerCase();
-      if (released === 'control') return keys.includes('ctrl') || (!isMac() && keys.includes('mod'));
-      if (released === 'meta') return keys.includes('meta') || (isMac() && keys.includes('mod'));
-      return false;
-    };
-    // Releasing either half of the chord ends the hold. Requiring the exact
-    // chord here would leave the capture running whenever the user let go of
-    // the modifier before the target key.
-    const handleVoiceShortcutUp = (e: KeyboardEvent) => {
-      if (!voiceHeld) return;
-      if (!releasesHeldBinding(e)) return;
-      e.preventDefault();
-      endVoiceHold();
-    };
-    // A release outside the window never reaches a keyup listener; without this
-    // the microphone would stay open after an alt-tab.
-    const handleVoiceBlur = () => {
-      if (voiceHeld) endVoiceHold();
-    };
-    window.addEventListener('keydown', handleVoiceShortcutDown);
-    window.addEventListener('keyup', handleVoiceShortcutUp);
-    window.addEventListener('blur', handleVoiceBlur);
-    // macOS never delivers fn/Globe to a webview, so the Tauri shell can still
-    // relay a customized Fn binding. Both edges are relayed for hold-to-talk.
-    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-    const nativeUnlisteners: (() => void)[] = [];
-    if (inTauri) {
-      void import('@tauri-apps/api/event').then(({ listen }) => {
-        if (disposed) return;
-        const retain = (unlisten: () => void) => {
-          if (disposed) unlisten();
-          else nativeUnlisteners.push(unlisten);
-        };
-        void listen('voice://fn-down', () => {
-          if (voiceOnNativeFn()) void beginVoiceHold();
-        }).then(retain);
-        void listen('voice://fn-up', () => {
-          if (voiceOnNativeFn()) endVoiceHold();
-        }).then(retain);
-      });
-    }
-    const handleVoiceSettingsChanged = (event: Event) => {
-      voiceSettings = (event as CustomEvent<VoiceSettings>).detail;
-    };
-    window.addEventListener('koryphaios:voice-settings-changed', handleVoiceSettingsChanged);
-    void loadComposerVoiceSettings().catch(() => {
-      voiceSettings = null;
-    });
+    const unmountVoiceCapture = voice.mount();
 
     const handleWindowResize = () => {
       scheduleComposerMetrics();
@@ -3243,22 +1731,11 @@
     scheduleComposerMetrics();
 
     return () => {
-      disposed = true;
       if (composerMetricsFrame !== null) cancelAnimationFrame(composerMetricsFrame);
       composerMetricsFrame = null;
       window.removeEventListener('resize', handleWindowResize);
       window.removeEventListener('keydown', handleGlobalEsc);
-      window.removeEventListener('keydown', handleVoiceShortcutDown);
-      window.removeEventListener('keyup', handleVoiceShortcutUp);
-      window.removeEventListener('blur', handleVoiceBlur);
-      window.removeEventListener('koryphaios:voice-settings-changed', handleVoiceSettingsChanged);
-      nativeUnlisteners.forEach((unlisten) => unlisten());
-      activeSpeechRecognition?.abort();
-      if (activeLocalRecorder) stopLocalRecording(false);
-      if (activeRecorder?.state !== 'inactive') activeRecorder?.stop();
-      activeRecorder?.stream.getTracks().forEach((track) => track.stop());
-      // An unmount mid-capture must not leave the strip showing live levels.
-      voiceRecorder.end();
+      unmountVoiceCapture();
     };
   });
 
@@ -3268,160 +1745,9 @@
     requestAnimationFrame(() => autoResize());
   });
 
-  // Set when the user picks a model whose window can't hold the current
-  // session context — they choose how to shrink it instead of a silent break.
-  let overflowWarning = $state<{
-    value: string;
-    label: string;
-    window: number;
-    used: number;
-  } | null>(null);
-
-  function warnWarmCacheBreak(
-    change: string,
-    modelDef: ReturnType<typeof findModelDef>,
-    compareWithCachedRate: boolean,
-  ) {
-    const impact = estimateCacheBreakImpact(
-      wsStore.contextUsage.cachedInputTokens ?? 0,
-      modelDef?.costPerMInputTokens,
-      compareWithCachedRate ? modelDef?.costPerMInputCached : undefined,
-    );
-    if (!impact) return;
-
-    let message = `${change} changes the prompt-cache identity. ~${formatCompactTokens(impact.cachedTokens)} warm input tokens will be re-read fresh on the next turn.`;
-    if (impact.freshCostUsd !== undefined) {
-      message += ` Estimated fresh input: $${impact.freshCostUsd.toFixed(4)}.`;
-    }
-    if (impact.incrementalCostUsd !== undefined) {
-      message += ` About $${impact.incrementalCostUsd.toFixed(4)} more than the cached read.`;
-    }
-    toastStore.warning(message, { duration: 9_000 });
-  }
-
-  function applyModelSelection(value: string) {
-    if (value !== selectedModel) {
-      const parsed = parseProviderModelSelection(value, providerNames);
-      warnWarmCacheBreak(
-        `Switching to ${parsed.model ?? 'this model'}`,
-        parsed.provider && parsed.model ? findModelDef(parsed.provider, parsed.model) : undefined,
-        false,
-      );
-    }
-    const targetConsentKey = imageConsentKey(value);
-    if (
-      oneShotImageOmitConsents.size > 0 &&
-      !(oneShotImageOmitConsents.size === 1 && oneShotImageOmitConsents.has(targetConsentKey))
-    ) {
-      oneShotImageOmitConsents = oneShotImageOmitConsents.has(targetConsentKey)
-        ? new Set([targetConsentKey])
-        : new Set();
-    }
-    if (
-      oneShotImageAllowConsents.size > 0 &&
-      !(oneShotImageAllowConsents.size === 1 && oneShotImageAllowConsents.has(targetConsentKey))
-    ) {
-      oneShotImageAllowConsents = oneShotImageAllowConsents.has(targetConsentKey)
-        ? new Set([targetConsentKey])
-        : new Set();
-    }
-    selectedModel = value;
-    showModelPicker = false;
-    if (typeof localStorage !== 'undefined') localStorage.setItem(MODEL_STORAGE_KEY, value);
-    // The selectedModel effect is the single owner of preview requests. A
-    // second call here used to race the effect and briefly replace the new
-    // model's context meter with an older response.
-  }
-
-  async function selectModel(value: string) {
-    const generation = ++modelSelectionGeneration;
-    const selectionSessionId = sessionStore.activeSessionId;
-    const target = availableModels.find((m) => m.value === value);
-    const usage = wsStore.contextUsage;
-    if (target?.contextWindow && usage.isReliable && usage.used > target.contextWindow) {
-      showModelPicker = false;
-      overflowWarning = {
-        value,
-        label: target.label,
-        window: target.contextWindow,
-        used: usage.used,
-      };
-      return;
-    }
-    if (imageAdmissionPending) return;
-    imageAdmissionPending = true;
-    const admissionAttachments = attachments;
-    try {
-      const historicalImageCount = await authoritativeContextImageCount(value);
-      if (
-        generation !== modelSelectionGeneration ||
-        sessionStore.activeSessionId !== selectionSessionId ||
-        attachments !== admissionAttachments
-      )
-        return;
-      const imageCount =
-        historicalImageCount +
-        admissionAttachments.filter((attachment) => attachment.type === 'image').length;
-      if (
-        target &&
-        needsImageInputChoice(
-          imageCount,
-          target,
-          hasImageOmitConsent(value) || hasImageAllowConsent(value),
-        )
-      ) {
-        showModelPicker = false;
-        imageFallbackWarning = {
-          sessionId: selectionSessionId,
-          mode: 'model-switch',
-          targetValue: value,
-          targetLabel: target.label,
-          imageCount,
-        };
-        return;
-      }
-      applyModelSelection(value);
-    } finally {
-      imageAdmissionPending = false;
-    }
-  }
-
-  function openModelPicker(visionOnly = false) {
-    modelPickerVisionOnly = visionOnly;
-    showModelPicker = true;
-    void refreshFreebuffAccount();
-    modelPickerExpandedProvider = selectedModel
-      ? (parseProviderModelSelection(selectedModel, providerNames).provider ?? currentProvider)
-      : undefined;
-  }
-
-  function overflowAskAgentPrune() {
-    const w = overflowWarning;
-    if (!w) return;
-    overflowWarning = null;
-    onSend(
-      `I want to switch to ${w.label}, which has a ~${formatContextSize(w.window)} context window, but this session currently uses ~${formatContextSize(w.used)} tokens. Please prune your context down below ${formatContextSize(w.window)}: run fetch_context (no arguments) to review what you did, then prune_context on everything nonessential. Keep only what's needed to continue.`,
-      selectedModel,
-      reasoningLevel,
-    );
-  }
-
-  async function overflowCompact() {
-    overflowWarning = null;
-    await onExecuteCommand?.('/compact');
-    toastStore.info('Once compaction finishes, pick the model again.');
-  }
-
-  async function overflowNewChat() {
-    const w = overflowWarning;
-    overflowWarning = null;
-    await onExecuteCommand?.('/new');
-    if (w) await selectModel(w.value);
-  }
-
   function selectReasoning(value: string) {
     if (value !== reasoningLevel) {
-      warnWarmCacheBreak(
+      modelSel.warnWarmCacheBreak(
         `Changing reasoning to ${reasoningLabel(value)}`,
         findModelDef(currentProvider, currentModel),
         true,
@@ -3500,12 +1826,12 @@
     // model-selection dismissal action. Keep the picker open while the Git
     // panel is opened or closed.
     if (!target.closest('.model-picker') && !target.closest('.git-workspace'))
-      showModelPicker = false;
+      modelSel.pickerOpen = false;
     if (!target.closest('.reasoning-picker')) showReasoningMenu = false;
     if (!target.closest('.fast-mode-picker')) showFastMenu = false;
     if (!target.closest('.model-params-picker')) showModelParametersMenu = false;
-    if (!target.closest('.fusion-slot-1-picker')) showFusionSlot1Menu = false;
-    if (!target.closest('.fusion-slot-2-picker')) showFusionSlot2Menu = false;
+    if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
+    if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
     if (!target.closest('.reference-picker')) showReferenceMenu = false;
     if (!target.closest('.permission-picker')) showPermissionMenu = false;
     if (!target.closest('.agent-mode-picker')) showAgentModeMenu = false;
@@ -3514,9 +1840,9 @@
 
   let canSend = $derived(
     !disabled &&
-      !isTranscribing &&
-      !imageAdmissionPending &&
-      (value.trim().length > 0 || attachments.length > 0),
+      !voice.isTranscribing &&
+      !image.pending &&
+      (value.trim().length > 0 || media.items.length > 0),
   );
 
   // Dropdown, not a blind cycle button — all three modes stay visible and
@@ -3659,174 +1985,13 @@
     referenceFolderInputRef?.click();
   }
 
-  function removeAttachment(index: number) {
-    if (imageAdmissionPending) return;
-    if (previewAttachment === attachments[index]) {
-      previewAttachment = null;
-      previewTriggerRef = null;
-    }
-    attachments = attachments.filter((_, i) => i !== index);
-  }
-
-  function openAttachmentPreview(attachment: Attachment, trigger: HTMLButtonElement) {
-    previewTriggerRef = trigger;
-    previewAttachment = attachment;
-  }
-
-  function closeAttachmentPreview() {
-    previewAttachment = null;
-    const trigger = previewTriggerRef;
-    previewTriggerRef = null;
-    requestAnimationFrame(() => trigger?.focus());
-  }
-
-  function imageExtension(mimeType: string): string {
-    if (mimeType === 'image/jpeg') return 'jpg';
-    if (mimeType === 'image/gif') return 'gif';
-    if (mimeType === 'image/webp') return 'webp';
-    if (mimeType === 'image/avif') return 'avif';
-    return 'png';
-  }
-
-  function readClipboardBlob(blob: Blob, name?: string): Promise<Attachment> {
-    const mimeType = blob.type.startsWith('image/') ? blob.type : 'image/png';
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error ?? new Error('Could not read clipboard image'));
-      reader.onload = () => {
-        const loaded = typeof reader.result === 'string' ? reader.result : '';
-        const comma = loaded.indexOf(',');
-        if (comma < 0 || comma === loaded.length - 1) {
-          reject(new Error('Clipboard image was empty'));
-          return;
-        }
-        resolve({
-          type: 'image',
-          data: loaded.slice(comma + 1),
-          name: name || `clipboard-image.${imageExtension(mimeType)}`,
-          mimeType,
-        });
-      };
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  function addClipboardBlob(blob: Blob, name?: string): Promise<void> {
-    let pending: Promise<void>;
-    pending = readClipboardBlob(blob, name)
-      .then((attachment) => {
-        attachments = [...attachments, attachment];
-      })
-      .catch((error) => {
-        toastStore.error(error instanceof Error ? error.message : 'Could not read clipboard image');
-      })
-      .finally(() => pendingAttachmentReads.delete(pending));
-    pendingAttachmentReads.add(pending);
-    return pending;
-  }
-
-  async function addTauriClipboardImage() {
-    const { readImage } = await import('@tauri-apps/plugin-clipboard-manager');
-    const image = await readImage();
-    const [{ width, height }, rgba] = await Promise.all([image.size(), image.rgba()]);
-    if (!width || !height || rgba.length !== width * height * 4) {
-      throw new Error('Clipboard returned an invalid image');
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Could not prepare clipboard image');
-    context.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (encoded) =>
-          encoded ? resolve(encoded) : reject(new Error('Could not encode clipboard image')),
-        'image/png',
-      );
-    });
-    await addClipboardBlob(blob, 'clipboard-image.png');
-  }
-
-  /** Force-paste image from OS clipboard (bypasses text). Used by the
-   *  platform-correct Mod+Shift+V chord and the paste-image button. */
-  async function pasteImageFromClipboard() {
-    if (isReadingClipboard || imageAdmissionPending) return;
-    isReadingClipboard = true;
-    try {
-      // Prefer the browser API when available. It preserves the original image format.
-      try {
-        if (navigator.clipboard?.read) {
-          const clipboardItems = await navigator.clipboard.read();
-          for (const item of clipboardItems) {
-            const type = item.types.find((candidate) => candidate.startsWith('image/'));
-            if (type) {
-              await addClipboardBlob(await item.getType(type));
-              return;
-            }
-          }
-        }
-      } catch (err: unknown) {
-        console.debug(
-          'Clipboard read blocked or unavailable:',
-          err instanceof Error ? err.message : String(err),
-        );
-        // Browser clipboard access is commonly blocked in a webview; use the native API below.
-      }
-
-      // Native clipboard handles screenshots and images copied outside the webview.
-      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-        try {
-          await addTauriClipboardImage();
-          return;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (
-            !message.toLowerCase().includes('clipboard') &&
-            !message.toLowerCase().includes('image')
-          ) {
-            toastStore.error(`Clipboard error: ${message}`);
-            return;
-          }
-        }
-      }
-
-      toastStore.error('No image found in clipboard');
-    } finally {
-      isReadingClipboard = false;
-    }
-  }
-
   // Track whether we already handled this paste event (prevents double-fire
   // from the container + textarea both seeing the same bubbling event).
   let lastPasteEvent: ClipboardEvent | null = null;
 
-  function clipboardImageFiles(data: DataTransfer | null): File[] {
-    if (!data) return [];
-    const files: File[] = [];
-    const seen = new Set<File>();
-    for (const item of Array.from(data.items ?? [])) {
-      if (!item.type.startsWith('image/')) continue;
-      const file = item.getAsFile();
-      if (file && !seen.has(file)) {
-        seen.add(file);
-        files.push(file);
-      }
-    }
-    // WebKitGTK can expose screenshot clipboard data only through files.
-    for (const file of Array.from(data.files ?? [])) {
-      if (file.type.startsWith('image/') && !seen.has(file)) {
-        seen.add(file);
-        files.push(file);
-      }
-    }
-    return files;
-  }
-
   /** Preserve rich text before considering image-only clipboard contents. */
   function handlePaste(e: ClipboardEvent) {
-    if (imageAdmissionPending) {
+    if (image.pending) {
       e.preventDefault();
       return;
     }
@@ -3863,10 +2028,10 @@
     // A copied document may also offer an image representation. If its rich
     // structure cannot be recovered, preserve text rather than attach a bitmap.
     if (e.clipboardData?.getData('text/plain')) return;
-    const imageFiles = clipboardImageFiles(e.clipboardData);
+    const imageFiles = media.clipboardImageFiles(e.clipboardData);
     if (imageFiles.length > 0) {
       e.preventDefault();
-      for (const file of imageFiles) void addClipboardBlob(file, file.name || undefined);
+      for (const file of imageFiles) void media.addClipboardBlob(file, file.name || undefined);
       requestAnimationFrame(() => {
         lastPasteEvent = null;
       });
@@ -3880,7 +2045,7 @@
       // Some WebKitGTK builds omit images from the paste event. Fall back to
       // the Tauri clipboard path for an ordinary paste as well.
       e.preventDefault();
-      void pasteImageFromClipboard();
+      void media.pasteImageFromClipboard();
     }
     // Preserve the textarea's native text paste, selection, input, and undo.
 
@@ -3897,7 +2062,7 @@
 <div
   class="command-input px-2 py-2 sm:px-4 sm:py-3"
   onpaste={handlePaste}
-  ondrop={handleMediaDrop}
+  ondrop={media.handleMediaDrop}
   ondragover={(event) => {
     if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
   }}
@@ -3961,73 +2126,7 @@
     class="composer-card rounded-xl border px-2 py-2 sm:px-4 sm:py-3"
     style="background: var(--color-surface-1); border-color: var(--color-border);"
   >
-    {#if goalDisplayStore.composer && showGoalComposer}
-      <div
-        class="mb-3 rounded-lg px-2 py-2"
-        style="background: color-mix(in srgb, var(--color-accent) 4%, var(--color-surface-1));"
-        role="group"
-        aria-label="New goal"
-      >
-        <div class="flex items-center gap-2">
-          <Target size={14} class="shrink-0 text-[var(--color-accent)]" />
-          <span class="text-xs font-semibold text-[var(--color-text-primary)]">New goal</span>
-          <button
-            type="button"
-            class="ml-auto rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)]"
-            aria-label="Close goal composer"
-            title="Close goal composer"
-            onclick={() => (showGoalComposer = false)}><X size={13} /></button
-          >
-        </div>
-        <div class="mt-2 flex gap-2">
-          <input
-            bind:this={goalComposerInput}
-            aria-label="Goal objective"
-            class="min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-1)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]"
-            placeholder="What should Koryphaios finish?"
-            bind:value={goalObjective}
-            onkeydown={(event) => {
-              if (event.key === 'Enter') void createGoal();
-            }}
-          />
-          <button
-            type="button"
-            class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
-            style="background: var(--color-accent); color: var(--color-on-accent);"
-            onclick={() => void createGoal()}
-            aria-label={agentSettingsStore.settings.automaticGoalDriving
-              ? 'Create and start goal'
-              : 'Create goal'}
-          >
-            {agentSettingsStore.settings.automaticGoalDriving ? 'Create & start' : 'Create'}
-          </button>
-        </div>
-        <div class="mt-2 flex flex-wrap items-center gap-2">
-          <div class="min-w-0 flex-1 sm:max-w-56">
-            <KorySelect
-              compact
-              value={goalScope}
-              label="Goal scope"
-              options={goalScopeOptions}
-              onchange={(value) => (goalScope = value as GoalScope)}
-            />
-          </div>
-          <p class="min-w-0 flex-1 text-[11px] text-[var(--color-text-muted)]">
-            {agentSettingsStore.settings.automaticGoalDriving
-              ? 'Starts automatically with the selected composer model and continues until done, paused, stopped, or genuinely blocked.'
-              : 'Automatic start is off. The goal will wait until you press Start.'}
-          </p>
-        </div>
-        {#if goalDraftRecovered}
-          <p class="mt-1.5 text-[11px] text-[var(--color-success)]">
-            Recovered unsent goal draft on this device.
-          </p>
-        {/if}
-        {#if goalError}<p class="mt-1.5 text-xs text-[var(--color-error)]" role="alert">
-            {goalError}
-          </p>{/if}
-      </div>
-    {/if}
+    <GoalComposerPanel {goal} />
 
     <ChecklistPanel open={showChecklists} onDismiss={() => (showChecklists = false)} />
     <GoalMode />
@@ -4053,137 +2152,10 @@
 
     <!-- Input area -->
     <div class="min-w-0">
-      {#if pickerOpen}
-        <div
-          class="mb-3 overflow-hidden rounded-xl border"
-          style="background: var(--color-surface-2); border-color: var(--color-border);"
-        >
-          <div
-            class="px-3 py-2 text-xs font-medium"
-            style="color: var(--color-text-muted); border-bottom: 1px solid var(--color-border);"
-          >
-            {triggerContext?.trigger === '/' ? 'Commands & skills' : 'Files'}
-          </div>
-          <div class="py-1 max-h-56 overflow-y-auto">
-            {#if pickerItems.length === 0}
-              <div class="px-3 py-2 text-xs" style="color: var(--color-text-muted);">
-                {triggerContext?.trigger === '@'
-                  ? 'Loading project files…'
-                  : skillInvocationStore.loading
-                    ? 'Loading skills…'
-                    : skillInvocationStore.error
-                      ? `Skills unavailable: ${skillInvocationStore.error}`
-                      : 'No matches'}
-              </div>
-            {:else}
-              {#each pickerItems as item, index (item.key)}
-                <button
-                  type="button"
-                  class="flex w-full items-start justify-between gap-3 px-3 py-2 text-left transition-colors {index ===
-                  selectedPickerIndex
-                    ? 'bg-[var(--color-surface-3)]'
-                    : 'hover:bg-[var(--color-surface-3)]'}"
-                  onclick={() => void applyPickerItem(item)}
-                >
-                  <div class="min-w-0">
-                    <div class="text-sm font-medium" style="color: var(--color-text-primary);">
-                      {item.type === 'command'
-                        ? `/${item.value}`
-                        : item.type === 'skill'
-                          ? `/skill ${item.value}`
-                          : `@${item.label}`}
-                    </div>
-                    <div class="truncate text-xs" style="color: var(--color-text-muted);">
-                      {item.description}
-                    </div>
-                  </div>
-                  {#if item.type === 'skill'}
-                    <div class="flex shrink-0 items-center gap-1">
-                      <span
-                        class="rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
-                        style="border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 8%, transparent);"
-                        >Skill</span
-                      >
-                      <span
-                        class="rounded-full border px-1.5 py-0.5 text-[10px]"
-                        style="border-color: var(--color-border); color: var(--color-text-muted);"
-                        >{item.invocationMode === 'user-invoked' ? 'manual' : 'automatic'}</span
-                      >
-                      <span
-                        class="rounded-full border px-1.5 py-0.5 text-[10px]"
-                        style="border-color: var(--color-border); color: var(--color-text-muted);"
-                        title={item.collision
-                          ? 'Personal and project versions share this name; this is the current default or saved source choice'
-                          : undefined}
-                        >{item.bundled ? 'built-in' : item.source}</span
-                      >
-                    </div>
-                  {:else}
-                    <div class="shrink-0 text-xs" style="color: var(--color-text-muted);">
-                      {item.type}
-                    </div>
-                  {/if}
-                </button>
-              {/each}
-            {/if}
-          </div>
-        </div>
-      {/if}
+      <ComposerPickerMenu {picker} />
 
       <!-- Attachments Preview -->
-      {#if attachments.length > 0}
-        <div class="mb-3 flex flex-wrap gap-2">
-          {#each attachments as attachment, i}
-            <div
-              class="relative group rounded-lg overflow-hidden border"
-              style="border-color: var(--color-border); width: {attachment.type === 'image'
-                ? '64px'
-                : 'min(100%, 360px)'};"
-            >
-              {#if attachment.type === 'image'}
-                <button
-                  type="button"
-                  class="block h-full w-full cursor-zoom-in overflow-hidden bg-[var(--color-surface-2)] outline-none transition-all hover:brightness-110 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)]"
-                  aria-label={`Open ${attachment.name} preview`}
-                  aria-haspopup="dialog"
-                  onclick={(event) => openAttachmentPreview(attachment, event.currentTarget)}
-                >
-                  <img
-                    src={`data:${attachment.mimeType ?? 'image/png'};base64,${attachment.data}`}
-                    alt={attachment.name}
-                    class="h-16 w-16 object-cover transition-transform duration-200 group-hover:scale-105"
-                  />
-                </button>
-              {:else}
-                <MediaAttachment
-                  data={attachment.data}
-                  name={attachment.name}
-                  mimeType={attachment.mimeType}
-                />
-                {#if chatMediaKind(attachment.mimeType) === 'audio'}
-                  <button
-                    type="button"
-                    class="px-3 pb-2 text-xs text-[var(--color-accent)]"
-                    disabled={isTranscribing || imageAdmissionPending}
-                    title="Replace this audio attachment with editable speech-to-text using your Voice settings"
-                    onclick={() => void useAudioTranscript(attachment)}
-                    >{isTranscribing ? 'Transcribing…' : 'Use transcript'}</button
-                  >
-                {/if}
-              {/if}
-              <button
-                type="button"
-                class="absolute right-1 top-1 rounded-full bg-black/70 p-0.5 text-white opacity-0 shadow-md transition-opacity hover:bg-black/90 focus:opacity-100 group-hover:opacity-100"
-                onclick={() => removeAttachment(i)}
-                aria-label={`Remove ${attachment.name}`}
-                disabled={imageAdmissionPending}
-              >
-                <X size={12} />
-              </button>
-            </div>
-          {/each}
-        </div>
-      {/if}
+      <ComposerAttachments {media} {voice} admissionPending={image.pending} />
 
       <textarea
         bind:this={inputRef}
@@ -4193,15 +2165,15 @@
         onpaste={handlePaste}
         placeholder={disabled
           ? disabledMessage
-          : imageAdmissionPending
+          : image.pending
             ? 'Checking image input…'
             : placeholder}
         rows="1"
         class="input block w-full"
         data-testid="composer-input"
-        disabled={disabled || imageAdmissionPending}
+        disabled={disabled || image.pending}
         style="resize: none; min-height: {BASE_MIN_HEIGHT_PX}px; max-height: 280px; font-size: 15px; line-height: 1.6; box-sizing: border-box; padding: 10px 12px; background: transparent; border: none; box-shadow: none; {disabled ||
-        imageAdmissionPending
+        image.pending
           ? 'opacity: 0.6; cursor: not-allowed;'
           : ''}"
       ></textarea>
@@ -4218,17 +2190,17 @@
         <button
           type="button"
           class="model-picker-trigger flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-          aria-expanded={showModelPicker}
+          aria-expanded={modelSel.pickerOpen}
           aria-label={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
           title={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
           style="background: var(--color-surface-2); color: {selectedModel
             ? 'var(--color-text-primary)'
             : 'var(--color-text-muted)'}; border: 1px solid var(--color-border);"
           onclick={() => {
-            if (showModelPicker) {
-              showModelPicker = false;
+            if (modelSel.pickerOpen) {
+              modelSel.pickerOpen = false;
             } else {
-              openModelPicker();
+              modelSel.openPicker();
             }
           }}
         >
@@ -4248,7 +2220,7 @@
           <ChevronDown size={14} class="text-text-muted" data-collapse-rank="9" />
         </button>
 
-        {#if showModelPicker}
+        {#if modelSel.pickerOpen}
           <div
             class="absolute bottom-full left-0 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl z-50"
             style="background: var(--color-surface-2); border-color: var(--color-border);"
@@ -4256,14 +2228,14 @@
             <ModelPickerMenu
               options={pickerOptions}
               selectedValue={selectedModel}
-              onSelect={(value) => void selectModel(value)}
+              onSelect={(value) => void modelSel.select(value)}
               {providerLabel}
-              initialExpandedProvider={modelPickerExpandedProvider}
+              initialExpandedProvider={modelSel.expandedProvider}
               catalogSize={availableModels.length}
               searchLabel="Search quick models"
             >
               {#snippet header()}
-                {#if modelPickerVisionOnly}
+                {#if modelSel.visionOnly}
                   <div
                     class="border-b border-[var(--color-border)] bg-[var(--color-accent)]/8 px-3 py-2 text-xs text-[var(--color-text-secondary)]"
                   >
@@ -4287,7 +2259,7 @@
                       type="button"
                       class="text-[var(--color-accent)] hover:underline"
                       onclick={() => {
-                        showModelPicker = false;
+                        modelSel.pickerOpen = false;
                         onOpenSettings();
                       }}
                     >
@@ -4297,7 +2269,7 @@
                 </div>
               {/snippet}
               {#snippet noMatch(query)}
-                {#if modelPickerVisionOnly && !query.trim()}
+                {#if modelSel.visionOnly && !query.trim()}
                   No enabled models report verified image input.
                 {:else}
                   No models match “{query}”.
@@ -4316,11 +2288,11 @@
                     class="block truncate text-[11px] font-normal"
                     style="color: var(--color-text-muted);"
                   >
-                    Two models: lead + sidekick{#if fusionSelection}
-                      {' '}· {model.fusion.leads.find((l) => l.id === fusionSelection?.lead)
-                        ?.name ?? fusionSelection.lead} + {model.fusion.sidekicks.find(
-                        (sk) => sk.id === fusionSelection?.sidekick,
-                      )?.name ?? fusionSelection.sidekick}{/if}
+                    Two models: lead + sidekick{#if fusion.selection}
+                      {' '}· {model.fusion.leads.find((l) => l.id === fusion.selection?.lead)
+                        ?.name ?? fusion.selection.lead} + {model.fusion.sidekicks.find(
+                        (sk) => sk.id === fusion.selection?.sidekick,
+                      )?.name ?? fusion.selection.sidekick}{/if}
                   </span>
                 {/if}
               {/snippet}
@@ -4355,310 +2327,10 @@
       />
 
       <!-- Devin Fusion: one model, two editable slots -->
-      {#if fusionCatalog && fusionSelection}
-        {@const sel = fusionSelection}
-        <div class="relative fusion-slot-1-picker" data-testid="fusion-slot-1">
-          <button
-            type="button"
-            class="fast-mode-control flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            style="background: var(--color-surface-3); color: var(--color-text-primary); border: 1px solid var(--color-border);"
-            aria-haspopup="dialog"
-            aria-expanded={showFusionSlot1Menu}
-            aria-label={fusionSlotChipLabel(1)}
-            title={fusionSlotChipLabel(1)}
-            onclick={() => {
-              showFusionSlot1Menu = !showFusionSlot1Menu;
-              showFusionSlot2Menu = false;
-            }}
-          >
-            <span class="fusion-slot-badge" aria-hidden="true"
-              >1{#if sel.leadFast}<Zap size={9} fill="currentColor" />{/if}</span
-            >
-            <span class="composer-control-label" data-collapse-rank="3"
-              >{fusionLeadDef?.name ?? sel.lead} · {fusionEffortLabel(sel.leadEffort)}</span
-            >
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="3" />
-          </button>
-
-          {#if showFusionSlot1Menu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="dialog"
-              aria-label="Fusion 1 · Lead"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                Fusion 1 · Lead
-              </div>
-              <div class="max-h-[60vh] overflow-y-auto px-4 py-3 space-y-4">
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">Model</div>
-                  <div class="mt-1.5 space-y-0.5">
-                    {#each fusionCatalog.leads as lead (lead.id)}
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={sel.lead === lead.id}
-                        class="w-full text-left rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-[var(--color-surface-3)] {sel.lead ===
-                        lead.id
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                        onclick={() => applyFusionChange('lead', { lead: lead.id })}
-                      >
-                        <div class="flex items-center justify-between">
-                          <span class="font-medium">{lead.name}</span>
-                          {#if sel.lead === lead.id}
-                            <Check size={14} class="text-[var(--color-accent)]" />
-                          {/if}
-                        </div>
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">
-                    Reasoning
-                  </div>
-                  {#if fusionLeadDef && fusionLeadDef.efforts.length > 1}
-                    <div
-                      class="mt-1.5 flex rounded-lg p-0.5"
-                      style="background: var(--color-surface-3);"
-                      role="radiogroup"
-                      aria-label="Fusion 1 reasoning"
-                    >
-                      {#each fusionLeadDef.efforts as effort (effort)}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={sel.leadEffort === effort}
-                          class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {sel.leadEffort ===
-                          effort
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-secondary)]'}"
-                          style={sel.leadEffort === effort
-                            ? 'background: var(--color-surface-2);'
-                            : ''}
-                          onclick={() => applyFusionChange('leadEffort', { leadEffort: effort })}
-                        >
-                          {fusionEffortLabel(effort)}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else if fusionLeadDef && fusionLeadDef.efforts.length === 1}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      {fusionEffortLabel(fusionLeadDef.efforts[0])} · set by Devin
-                    </div>
-                  {:else}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No reasoning tier
-                    </div>
-                  {/if}
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">Fast</div>
-                  {#if fusionAnyFastPairing}
-                    <div
-                      class="mt-1.5 flex rounded-lg p-0.5"
-                      style="background: var(--color-surface-3);"
-                      role="radiogroup"
-                      aria-label="Fusion 1 Fast"
-                    >
-                      {#each [false, true] as on (String(on))}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={sel.leadFast === on}
-                          class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {sel.leadFast ===
-                          on
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-secondary)]'}"
-                          style={sel.leadFast === on ? 'background: var(--color-surface-2);' : ''}
-                          onclick={() => applyFusionChange('leadFast', { leadFast: on })}
-                        >
-                          {on ? 'On' : 'Off'}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No fast pairing for this lead.
-                    </div>
-                  {/if}
-                </div>
-                {#if fusionAdjustedNote}
-                  <div
-                    class="rounded-lg border border-[var(--color-info)]/30 bg-[var(--color-info-bg)]/40 px-2.5 py-2 text-xs text-[var(--color-text-primary)]"
-                  >
-                    {fusionAdjustedNote}
-                  </div>
-                {/if}
-              </div>
-              {#if fusionMetaSummary()}
-                <div
-                  class="px-4 py-2 text-[11px]"
-                  style="color: var(--color-text-muted); border-top: 1px solid var(--color-border);"
-                >
-                  {fusionMetaSummary()}
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
-
-        <div class="relative fusion-slot-2-picker" data-testid="fusion-slot-2">
-          <button
-            type="button"
-            class="fast-mode-control flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            style="background: var(--color-surface-3); color: var(--color-text-primary); border: 1px solid var(--color-border);"
-            aria-haspopup="dialog"
-            aria-expanded={showFusionSlot2Menu}
-            aria-label={fusionSlotChipLabel(2)}
-            title={fusionSlotChipLabel(2)}
-            onclick={() => {
-              showFusionSlot2Menu = !showFusionSlot2Menu;
-              showFusionSlot1Menu = false;
-            }}
-          >
-            <span class="fusion-slot-badge" aria-hidden="true">2</span>
-            <span class="composer-control-label" data-collapse-rank="5"
-              >{fusionSidekickDef?.name ?? sel.sidekick}{#if sel.sidekickEffort}
-                {' '}· {fusionEffortLabel(sel.sidekickEffort)}{/if}</span
-            >
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="5" />
-          </button>
-
-          {#if showFusionSlot2Menu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="dialog"
-              aria-label="Fusion 2 · Sidekick"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                Fusion 2 · Sidekick
-              </div>
-              <div class="max-h-[60vh] overflow-y-auto px-4 py-3 space-y-4">
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">Model</div>
-                  <div class="mt-1.5 space-y-0.5">
-                    {#each fusionCatalog.sidekicks as sidekick (sidekick.id)}
-                      {@const offered = fusionAvailableSidekicks.has(sidekick.id)}
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={sel.sidekick === sidekick.id}
-                        aria-disabled={!offered}
-                        class="w-full text-left rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-[var(--color-surface-3)] {sel.sidekick ===
-                        sidekick.id
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                        style={offered ? '' : 'opacity: 0.55;'}
-                        onclick={() =>
-                          applyFusionChange('sidekick', {
-                            sidekick: sidekick.id,
-                            sidekickEffort: sidekick.defaultEffort,
-                          })}
-                      >
-                        <div class="flex items-center justify-between">
-                          <span class="font-medium">{sidekick.name}</span>
-                          {#if sel.sidekick === sidekick.id}
-                            <Check size={14} class="text-[var(--color-accent)]" />
-                          {/if}
-                        </div>
-                        {#if !offered}
-                          <div class="text-[11px]" style="color: var(--color-text-muted);">
-                            Not offered with {sel.leadFast ? 'Fast ' : ''}{fusionLeadDef?.name ??
-                              sel.lead}
-                          </div>
-                        {/if}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">
-                    Reasoning
-                  </div>
-                  {#if fusionSidekickDef && fusionSidekickDef.efforts.length > 1}
-                    <div
-                      class="mt-1.5 flex rounded-lg p-0.5"
-                      style="background: var(--color-surface-3);"
-                      role="radiogroup"
-                      aria-label="Fusion 2 reasoning"
-                    >
-                      {#each fusionSidekickDef.efforts as effort (effort)}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={sel.sidekickEffort === effort}
-                          class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {sel.sidekickEffort ===
-                          effort
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-secondary)]'}"
-                          style={sel.sidekickEffort === effort
-                            ? 'background: var(--color-surface-2);'
-                            : ''}
-                          onclick={() =>
-                            applyFusionChange('sidekickEffort', { sidekickEffort: effort })}
-                        >
-                          {fusionEffortLabel(effort)}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else if fusionSidekickDef && fusionSidekickDef.efforts.length === 1}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      {fusionEffortLabel(fusionSidekickDef.efforts[0])} · set by Devin
-                    </div>
-                  {:else}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No reasoning tier
-                    </div>
-                  {/if}
-                </div>
-                {#if fusionSidekickPriorityLabel}
-                  <div>
-                    <div class="text-xs font-medium text-[var(--color-text-primary)]">Fast</div>
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      {fusionSidekickPriorityLabel} · follows Fusion 1 Fast
-                    </div>
-                  </div>
-                {:else if sel.leadFast || fusionSidekickHasPriority}
-                  <div>
-                    <div class="text-xs font-medium text-[var(--color-text-primary)]">Fast</div>
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No fast tier
-                    </div>
-                  </div>
-                {/if}
-                {#if fusionAdjustedNote}
-                  <div
-                    class="rounded-lg border border-[var(--color-info)]/30 bg-[var(--color-info-bg)]/40 px-2.5 py-2 text-xs text-[var(--color-text-primary)]"
-                  >
-                    {fusionAdjustedNote}
-                  </div>
-                {/if}
-              </div>
-              {#if fusionMetaSummary()}
-                <div
-                  class="px-4 py-2 text-[11px]"
-                  style="color: var(--color-text-muted); border-top: 1px solid var(--color-border);"
-                >
-                  {fusionMetaSummary()}
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
-      {/if}
+      <FusionSlotPickers {fusion} />
 
       <!-- Reasoning toggle - shows/hides based on provider+model -->
-      {#if reasoningSupported && reasoningConfig && !fusionCatalog}
+      {#if reasoningSupported && reasoningConfig && !fusion.catalog}
         <div class="relative reasoning-picker" data-testid="composer-reasoning-control">
           <button
             type="button"
@@ -4729,7 +2401,7 @@
         </div>
       {/if}
 
-      {#if speedTiers.length > 0 && !fusionCatalog}
+      {#if speedTiers.length > 0 && !fusion.catalog}
         <div class="relative fast-mode-picker" data-testid="composer-fast-control">
           <div
             class="fast-mode-control flex min-h-9 items-stretch rounded-lg text-sm font-medium transition-colors hover:brightness-110"
@@ -4827,7 +2499,7 @@
         </div>
       {/if}
 
-      {#if modelParameters.length > 0 && !fusionCatalog}
+      {#if modelParameters.length > 0 && !fusion.catalog}
         <div class="relative model-params-picker" data-testid="composer-model-params-control">
           <button
             type="button"
@@ -5225,7 +2897,7 @@
             aria-label="Attach images, audio, or video"
             bind:this={mediaFileInputRef}
             onchange={(event) => {
-              queueMediaFiles(Array.from(event.currentTarget.files ?? []));
+              media.queueMediaFiles(Array.from(event.currentTarget.files ?? []));
               event.currentTarget.value = '';
             }}
           />
@@ -5250,7 +2922,7 @@
               class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
               style="color: var(--color-text-muted);"
               onclick={() => (showGoalActions = !showGoalActions)}
-              disabled={disabled || imageAdmissionPending || !!configurationWarning}
+              disabled={disabled || image.pending || !!configurationWarning}
               aria-label="More composer actions"
               aria-haspopup="menu"
               aria-expanded={showGoalActions}
@@ -5315,7 +2987,7 @@
               class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
               style="color: var(--color-text-muted);"
               onclick={() => (showReferenceMenu = !showReferenceMenu)}
-              disabled={disabled || imageAdmissionPending || !!configurationWarning}
+              disabled={disabled || image.pending || !!configurationWarning}
               title="Attach media or reference a file or folder"
             >
               <Paperclip size={16} />
@@ -5358,48 +3030,48 @@
             type="button"
             class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
             style="color: var(--color-text-muted);"
-            onclick={() => void pasteImageFromClipboard()}
+            onclick={() => void media.pasteImageFromClipboard()}
             disabled={disabled ||
-              imageAdmissionPending ||
+              image.pending ||
               !!configurationWarning ||
-              isReadingClipboard}
-            aria-label={isReadingClipboard
+              media.isReadingClipboard}
+            aria-label={media.isReadingClipboard
               ? 'Reading image from clipboard'
               : 'Paste image from clipboard'}
             title="Paste image from clipboard ({formatShortcut('Mod+Shift+V')})"
           >
             <Clipboard size={16} />
           </button>
-          {#if composerMicrophoneEnabled}
+          {#if voice.composerMicrophoneEnabled}
             <div
               class="flex shrink-0 items-center"
               data-testid="composer-voice-recorder"
-              data-state={isRecording ? 'recording' : isTranscribing ? 'transcribing' : 'idle'}
+              data-state={voice.isRecording ? 'recording' : voice.isTranscribing ? 'transcribing' : 'idle'}
             >
               <button
                 type="button"
                 class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:cursor-not-allowed disabled:opacity-40"
-                style={isRecording
+                style={voice.isRecording
                   ? 'color: var(--color-accent);'
                   : 'color: var(--color-text-muted);'}
-                onclick={() => void toggleRecording()}
+                onclick={() => void voice.toggleRecording()}
                 disabled={disabled ||
-                  imageAdmissionPending ||
+                  image.pending ||
                   !!configurationWarning ||
-                  isTranscribing}
-                aria-pressed={isRecording}
-                aria-label={isTranscribing
+                  voice.isTranscribing}
+                aria-pressed={voice.isRecording}
+                aria-label={voice.isTranscribing
                   ? 'Transcribing recording'
-                  : isRecording
+                  : voice.isRecording
                     ? 'Stop recording and transcribe'
                     : 'Record a voice prompt'}
-                title={isTranscribing
+                title={voice.isTranscribing
                   ? 'Transcribing…'
-                  : isRecording
+                  : voice.isRecording
                     ? 'Stop recording and transcribe'
-                    : `Click to record${voiceShortcutHint ? ` · hold ${voiceShortcutHint} to talk` : ''}${voiceConductor.enabled && conductorShortcutHint ? ` · hold ${conductorShortcutHint} for a voice command` : ''}`}
+                    : `Click to record${voice.voiceShortcutHint ? ` · hold ${voice.voiceShortcutHint} to talk` : ''}${voiceConductor.enabled && voice.conductorShortcutHint ? ` · hold ${voice.conductorShortcutHint} for a voice command` : ''}`}
               >
-                <Mic size={16} class={isRecording || isTranscribing ? 'animate-pulse' : ''} />
+                <Mic size={16} class={voice.isRecording || voice.isTranscribing ? 'animate-pulse' : ''} />
               </button>
             </div>
           {/if}
@@ -5480,7 +3152,7 @@
           onclick={primaryAction}
           disabled={disabled ||
             isStopping ||
-            imageAdmissionPending ||
+            image.pending ||
             (!isRunning && !isWaiting && !canSend)}
           class="btn flex shrink-0 items-center justify-center gap-2 {isStopping ||
           ((isRunning || isWaiting) && !canSend)
@@ -5492,13 +3164,13 @@
                 : 'btn-primary'}"
           style="height: 36px; padding: 0 16px; font-size: 14px; {disabled ||
           isStopping ||
-          imageAdmissionPending ||
+          image.pending ||
           (!isRunning && !isWaiting && !canSend)
             ? 'opacity: 0.5; cursor: not-allowed;'
             : ''}"
           aria-label={isStopping
             ? 'Stopping the current run'
-            : imageAdmissionPending
+            : image.pending
               ? 'Checking image input support'
               : isRunning && canSend
                 ? 'Steer the running model at its next safe point'
@@ -5513,7 +3185,7 @@
                       : 'Send message'}
           title={isStopping
             ? 'Waiting for the current run to stop'
-            : imageAdmissionPending
+            : image.pending
               ? 'Checking active image context before sending'
               : isRunning && canSend
                 ? 'Queue this message. The running turn finishes its current step, then your message takes over. Stop cancels immediately'
@@ -5568,170 +3240,48 @@
   </div>
 </div>
 
-{#if imageFallbackWarning}
+{#if image.fallbackWarning}
   <ImageInputFallbackDialog
-    modelLabel={imageFallbackWarning.targetLabel}
+    modelLabel={image.fallbackWarning.targetLabel}
     modelSupportsVision={availableModels.find(
-      (model) => model.value === imageFallbackWarning?.targetValue,
+      (model) => model.value === image.fallbackWarning?.targetValue,
     )?.vision === true}
-    imageCount={imageFallbackWarning.imageCount}
-    mode={imageFallbackWarning.mode}
-    onallow={useImagesWithModel}
-    oncontinue={continueWithoutImageInput}
-    onchoosemodel={chooseVisionModelFromWarning}
-    oncancel={() => (imageFallbackWarning = null)}
+    imageCount={image.fallbackWarning.imageCount}
+    mode={image.fallbackWarning.mode}
+    onallow={image.useImagesWithModel}
+    oncontinue={image.continueWithoutImageInput}
+    onchoosemodel={image.chooseVisionModelFromWarning}
+    oncancel={() => (image.fallbackWarning = null)}
   />
 {/if}
 
 <ConfirmDialog
-  open={microphoneConsentOpen}
+  open={voice.microphoneConsentOpen}
   title="“Koryphaios” Would Like to Access the Microphone"
   message="Koryphaios records audio only when you click the microphone or hold the voice shortcut, so it can transcribe your prompt."
   confirmLabel="Allow"
   cancelLabel="Don't Allow"
   variant="info"
-  onConfirm={() => settleMicrophoneConsent(true)}
-  onCancel={() => settleMicrophoneConsent(false)}
+  onConfirm={() => voice.settleMicrophoneConsent(true)}
+  onCancel={() => voice.settleMicrophoneConsent(false)}
 />
 
-{#if previewAttachment}
-  <div
-    class="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md sm:p-8"
-    role="presentation"
-    onmousedown={(event) => {
-      if (event.target === event.currentTarget) closeAttachmentPreview();
-    }}
-  >
-    <div
-      bind:this={previewDialogRef}
-      class="flex max-h-[calc(100vh-2rem)] max-w-[min(96vw,1440px)] flex-col overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-1)] shadow-2xl shadow-black/70 sm:max-h-[calc(100vh-4rem)]"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Image preview: ${previewAttachment.name}`}
-      tabindex="-1"
-      onkeydown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeAttachmentPreview();
-        } else if (event.key === 'Tab') {
-          event.preventDefault();
-          previewDialogRef?.querySelector<HTMLButtonElement>('button')?.focus();
-        }
-      }}
-    >
-      <header
-        class="flex min-h-12 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-2)] px-4 py-2.5"
-      >
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium text-[var(--color-text-primary)]">
-            {previewAttachment.name}
-          </p>
-          <p class="text-xs text-[var(--color-text-muted)]">Image preview</p>
-        </div>
-        <span class="hidden text-[11px] text-[var(--color-text-muted)] sm:block">Esc to close</span>
-        <button
-          type="button"
-          class="rounded-lg p-2 text-[var(--color-text-muted)] outline-none transition-colors hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
-          aria-label="Close image preview"
-          onclick={closeAttachmentPreview}
-        >
-          <X size={18} />
-        </button>
-      </header>
-      <div
-        class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black/30 p-3 sm:p-5"
-      >
-        <img
-          src={`data:${previewAttachment.mimeType ?? 'image/png'};base64,${previewAttachment.data}`}
-          alt={previewAttachment.name}
-          class="block max-h-[calc(100vh-8rem)] max-w-full rounded-lg object-contain shadow-2xl shadow-black/50"
-        />
-      </div>
-    </div>
-  </div>
-{/if}
 
-{#if overflowWarning}
-  <div
-    class="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-  >
-    <div
-      class="w-full max-w-md rounded-2xl border p-6 shadow-2xl"
-      style="background: var(--color-surface-2); border-color: var(--color-border);"
-      role="alertdialog"
-      aria-label="Context too large for model"
-    >
-      <h3 class="text-base font-semibold mb-2" style="color: var(--color-text-primary);">
-        Context won't fit
-      </h3>
-      <p class="text-sm mb-5 leading-relaxed" style="color: var(--color-text-secondary);">
-        This session uses ~{formatContextSize(overflowWarning.used)} tokens, but
-        <span class="font-medium" style="color: var(--color-text-primary);"
-          >{overflowWarning.label}</span
-        >
-        has a ~{formatContextSize(overflowWarning.window)} window. Shrink the context first:
-      </p>
-      <div class="flex flex-col gap-2">
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={() => {
-            overflowWarning = null;
-            toastStore.info(
-              'Hover tool outputs in the feed and use the agent-hide button to prune them.',
-            );
-          }}
-        >
-          Prune manually
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >Hide bulky tool outputs from the agent yourself, then switch.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={overflowAskAgentPrune}
-        >
-          Ask the agent to prune
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >The current agent trims its own context below the new limit.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={overflowCompact}
-        >
-          Compact the conversation
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >The current large-window agent summarizes the session first.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl border px-4 py-2.5 text-sm font-medium text-left transition-colors hover:bg-[var(--color-surface-3)]"
-          style="border-color: var(--color-border); color: var(--color-text-primary);"
-          onclick={overflowNewChat}
-        >
-          Start a new chat
-          <span class="block text-xs mt-0.5" style="color: var(--color-text-muted);"
-            >Fresh session on the new model.</span
-          >
-        </button>
-        <button
-          type="button"
-          class="w-full rounded-xl px-4 py-2 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
-          style="color: var(--color-text-muted);"
-          onclick={() => (overflowWarning = null)}
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-  </div>
+
+{#if modelSel.overflowWarning}
+  <ContextOverflowDialog
+    warning={modelSel.overflowWarning}
+    onManualPrune={() => {
+      modelSel.overflowWarning = null;
+      toastStore.info(
+        'Hover tool outputs in the feed and use the agent-hide button to prune them.',
+      );
+    }}
+    onAgentPrune={modelSel.overflowAskAgentPrune}
+    onCompact={modelSel.overflowCompact}
+    onNewChat={modelSel.overflowNewChat}
+    onCancel={() => (modelSel.overflowWarning = null)}
+  />
 {/if}
 
 <style>
