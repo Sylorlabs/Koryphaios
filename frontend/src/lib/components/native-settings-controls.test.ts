@@ -18,9 +18,13 @@ function listSvelteFiles(directory: string): string[] {
 
 describe('Koryphaios settings controls', () => {
   it('keeps Settings implementations free of browser-native range inputs', () => {
+    const settingsSubtree = listSvelteFiles(
+      join(process.cwd(), 'src/lib/components/settings'),
+    ).map((path) => relative(process.cwd(), path).replaceAll('\\', '/'));
     for (const relativePath of [
       'src/lib/components/SettingsDrawer.svelte',
       'src/lib/components/VoiceSettings.svelte',
+      ...settingsSubtree,
     ]) {
       expect(readFileSync(join(process.cwd(), relativePath), 'utf8')).not.toMatch(
         /type\s*=\s*['"]range['"]/,
@@ -30,7 +34,10 @@ describe('Koryphaios settings controls', () => {
 
   it('renders auth-token inputs when provider capabilities advertise them', () => {
     const source = readFileSync(
-      join(process.cwd(), 'src/lib/components/SettingsDrawer.svelte'),
+      join(
+        process.cwd(),
+        'src/lib/components/settings/providers/provider-pane-utils.ts',
+      ),
       'utf8',
     );
     expect(source).toMatch(/function showTokenInput[\s\S]*?return caps\.supportsAuthToken/);

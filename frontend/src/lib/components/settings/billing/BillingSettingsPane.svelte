@@ -1,0 +1,1010 @@
+<script lang="ts">
+  /**
+   * Billing & usage settings pane: the UsageAnalyticsDashboard, subscription
+   * balances, per-provider usage details and the image/voice API usage panel
+   * with CSV export. All fetch/format state lives in `billingPane`.
+   */
+  import { onDestroy } from 'svelte';
+  import { providersStore } from '$lib/stores/providers.svelte';
+  import { billingPane } from './billing-pane-state.svelte';
+  import UsageAnalyticsDashboard from '../UsageAnalyticsDashboard.svelte';
+  import ProviderIcon from '../../icons/ProviderIcon.svelte';
+  import FreebuffBalance from '../../FreebuffBalance.svelte';
+
+  const { getProviderDisplayLabel } = providersStore;
+  import RefreshCw from 'lucide-svelte/icons/refresh-cw';
+  import Download from 'lucide-svelte/icons/download';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
+  import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
+  import KorySelect from '../../KorySelect.svelte';
+  import Search from 'lucide-svelte/icons/search';
+  import Check from 'lucide-svelte/icons/check';
+  import Plus from 'lucide-svelte/icons/plus';
+  import Clock3 from 'lucide-svelte/icons/clock-3';
+  import SettingsSwitch from '../../SettingsSwitch.svelte';
+  import Copy from 'lucide-svelte/icons/copy';
+  import Save from 'lucide-svelte/icons/save';
+  import Cpu from 'lucide-svelte/icons/cpu';
+  import Server from 'lucide-svelte/icons/server';
+  import X from 'lucide-svelte/icons/x';
+
+  interface Props {
+    open: boolean;
+    active: boolean;
+  }
+
+  let { open, active }: Props = $props();
+
+  // The drawer can be opened directly on Billing (for example from a shortcut),
+  // which bypasses the sidebar click handler. Load once in that case too; the
+  // explicit Refresh button remains the only forced network refresh.
+  $effect(() => {
+    if (
+      open &&
+      active &&
+      !billingPane.billingCredits &&
+      !billingPane.billingSummaryLoading &&
+      !billingPane.billingLiveLoading &&
+      !billingPane.billingError &&
+      !billingPane.billingLiveError
+    ) {
+      void billingPane.loadBillingCredits();
+    }
+  });
+
+  $effect(() => {
+    if (
+      open &&
+      active &&
+      !billingPane.apiUsage &&
+      !billingPane.apiUsageError &&
+      !billingPane.apiUsageLoading
+    ) {
+      void billingPane.loadApiUsage();
+    }
+  });
+
+  onDestroy(() => {
+    // Closing the drawer invalidates the panel so reopening shows fresh counts.
+    billingPane.apiUsage = null;
+    if (billingPane.billingRefreshTimer) clearTimeout(billingPane.billingRefreshTimer);
+  });
+</script>
+
+        <!-- Billing Tab -->
+        <div
+          class={active
+            ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full'
+            : 'hidden'}
+        >
+          <UsageAnalyticsDashboard
+            billingCredits={billingPane.billingCredits}
+            billingLoading={billingPane.billingSummaryLoading}
+            showSubscriptionApiEquivalent={billingPane.showSubscriptionApiEquivalent}
+            bind:selectedEnvironment={billingPane.settingsEnvironmentScope}
+            bind:viewMode={billingPane.billingViewMode}
+            getProviderDisplayLabel={providersStore.getProviderDisplayLabel}
+            onRefresh={() => {
+              billingPane.loadBillingCredits(true);
+              void billingPane.loadApiUsage();
+            }}
+          />
+
+          <div class="mx-auto w-full max-w-[1144px] space-y-8 px-8 pb-10 pt-5">
+            {#if billingPane.billingError}
+              <div
+                class="p-4 rounded-xl border text-xs"
+                style="border-color: var(--color-error); color: var(--color-error); background: var(--color-error-bg);"
+              >
+                Billing data unavailable: {billingPane.billingError}
+                <button
+                  type="button"
+                  class="ml-2 underline"
+                  onclick={() => billingPane.loadBillingCredits(true)}>Retry</button
+                >
+              </div>
+            {/if}
+            {#snippet apiUsagePanel()}
+              <div
+                class="billing-panel space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-5"
+              >
+                <div class="flex items-start justify-between gap-4">
+                  <div>
+                    <h4 class="text-xs font-medium text-[var(--color-text-secondary)]">
+                      Image &amp; voice API usage
+                    </h4>
+                    <p class="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                      Estimated cost from this app's image and voice calls. Estimates only. This is
+                      not a bill. Entries older than 90 days are pruned.
+                    </p>
+                  </div>
+                  <div class="flex gap-2">
+                    <button
+                      type="button"
+                      class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text-primary)]"
+                      onclick={() => void billingPane.loadApiUsage()}
+                    >
+                      <RefreshCw size={12} class={billingPane.apiUsageLoading ? 'animate-spin' : ''} />
+                      Refresh
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text-primary)]"
+                      onclick={() => void billingPane.exportUsageCsv()}
+                    >
+                      <Download size={12} /> CSV
+                    </button>
+                  </div>
+                </div>
+                {#if billingPane.apiUsageError}
+                  <div
+                    class="p-3 rounded-xl border text-xs"
+                    style="border-color: var(--color-error); color: var(--color-error); background: var(--color-error-bg);"
+                  >
+                    Usage data unavailable: {billingPane.apiUsageError}
+                    <button type="button" class="ml-2 underline" onclick={() => void billingPane.loadApiUsage()}
+                      >Retry</button
+                    >
+                  </div>
+                {:else if billingPane.apiUsage}
+                  <div class="flex flex-wrap gap-4 text-xs">
+                    <span class="text-[var(--color-text-secondary)]">
+                      Total calls <span class="font-bold text-[var(--color-text-primary)]"
+                        >{billingPane.apiUsage.totals.totalCount}</span
+                      >
+                    </span>
+                    <span class="text-[var(--color-text-secondary)]">
+                      Images <span class="font-bold text-[var(--color-text-primary)]"
+                        >{billingPane.apiUsage.totals.byKind.image ?? 0}</span
+                      >
+                    </span>
+                    <span class="text-[var(--color-text-secondary)]">
+                      Speech <span class="font-bold text-[var(--color-text-primary)]"
+                        >{billingPane.apiUsage.totals.byKind.tts ?? 0}</span
+                      >
+                    </span>
+                    <span class="text-[var(--color-text-secondary)]">
+                      Transcribe <span class="font-bold text-[var(--color-text-primary)]"
+                        >{billingPane.apiUsage.totals.byKind.stt ?? 0}</span
+                      >
+                    </span>
+                    <span class="text-[var(--color-text-secondary)]">
+                      Estimated
+                      <span class="font-bold text-[var(--color-text-primary)]">
+                        {billingPane.apiUsage.totals.estimatedCostUsd !== undefined
+                          ? `$${billingPane.apiUsage.totals.estimatedCostUsd.toFixed(4)}`
+                          : 'Not available'}
+                      </span>
+                    </span>
+                  </div>
+                  {#if billingPane.apiUsage.entries.length > 0}
+                    <div
+                      class="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)]"
+                    >
+                      {#each billingPane.apiUsage.entries.slice(0, 10) as entry (entry.id)}
+                        <div class="flex items-center justify-between gap-3 px-3 py-2 text-[11px]">
+                          <div class="min-w-0">
+                            <span class="font-semibold text-[var(--color-text-primary)]"
+                              >{billingPane.formatApiUsageKind(entry.kind)}</span
+                            >
+                            <span class="text-[var(--color-text-muted)]">
+                              · {entry.provider} · {entry.model}{entry.detail
+                                ? ` · ${entry.detail}`
+                                : ''}</span
+                            >
+                          </div>
+                          <div
+                            class="flex shrink-0 items-center gap-3 text-[var(--color-text-muted)]"
+                          >
+                            <span>{new Date(entry.ts).toLocaleString()}</span>
+                            <span
+                              class="w-14 text-right font-semibold text-[var(--color-text-primary)]"
+                            >
+                              {entry.estimatedCostUsd !== undefined
+                                ? `$${entry.estimatedCostUsd.toFixed(4)}`
+                                : 'Not available'}
+                            </span>
+                          </div>
+                        </div>
+                      {/each}
+                    </div>
+                  {:else}
+                    <p class="text-[11px] text-[var(--color-text-muted)]">
+                      No image or voice API calls recorded yet.
+                    </p>
+                  {/if}
+                {:else}
+                  <div class="h-16 rounded-xl bg-[var(--color-surface-3)] animate-pulse"></div>
+                {/if}
+              </div>
+            {/snippet}
+            {@render apiUsagePanel()}
+            {#if billingPane.billingCredits?.refreshing}
+              <div
+                class="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] px-4 py-3 text-xs text-[var(--color-text-secondary)]"
+                role="status"
+              >
+                <RefreshCw size={13} class="animate-spin text-[var(--color-accent)]" />
+                Updating subscription usage and provider balances in the background. Recorded API usage
+                remains available while this finishes.
+              </div>
+            {/if}
+            {#if billingPane.billingLiveError && !billingPane.billingLiveLoading}
+              <div
+                class="p-4 rounded-xl border text-xs"
+                style="border-color: var(--color-error); color: var(--color-error); background: var(--color-error-bg);"
+              >
+                Live billing data unavailable: {billingPane.billingLiveError}
+                <button
+                  type="button"
+                  class="ml-2 underline"
+                  onclick={() => billingPane.loadBillingCredits(true)}>Retry</button
+                >
+              </div>
+            {/if}
+            <!-- CLI subscriptions: account-separated local usage + quota burn -->
+            {#if billingPane.billingCredits?.cliUsage?.length}
+              <div class="space-y-4">
+                <div class="ml-1 flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h3 class="text-sm font-bold text-[var(--color-text-primary)]">
+                      CLI subscriptions
+                    </h3>
+                    <p class="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                      Each detected profile is shown separately, with usage, quota, and provider
+                      credits when reported by the account.
+                    </p>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                  {#each billingPane.billingCredits.cliUsage as cli (`${cli.provider}:${cli.accountId ?? 'aggregate'}`)}
+                    <div
+                      class="billing-panel space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-5"
+                    >
+                      <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                          <div
+                            class="w-8 h-8 rounded-lg bg-[var(--color-surface-3)] flex items-center justify-center p-1.5"
+                          >
+                            <ProviderIcon provider={cli.provider} size={20} class="w-full h-full" />
+                          </div>
+                          <div>
+                            <div class="text-sm font-semibold">
+                              {getProviderDisplayLabel(cli.provider)}{cli.accountLabel
+                                ? ` · ${cli.accountLabel}`
+                                : ''}
+                            </div>
+                            {#if cli.accountEmail || cli.accountLabel}
+                              <div class="text-[11px] text-[var(--color-text-muted)]">
+                                {cli.accountEmail || 'CLI profile'}
+                              </div>
+                            {/if}
+                          </div>
+                          {#if cli.planType}
+                            <span
+                              class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-surface-3)] text-[var(--color-text-secondary)]"
+                              >{cli.planType}</span
+                            >
+                          {/if}
+                          {#if cli.apiProviderName}
+                            <span
+                              class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
+                              title="Raw inference API provider backing this CLI subscription"
+                              >API: {cli.apiProviderName}</span
+                            >
+                          {/if}
+                        </div>
+                        <div
+                          class="flex flex-col items-end gap-0.5 text-[11px] text-[var(--color-text-muted)]"
+                        >
+                          {#if cli.usageSource}
+                            <span
+                              >{cli.usageSource === 'codex-app-server'
+                                ? 'Tokens: live Codex account data'
+                                : cli.usageSource === 'kory-provider-events'
+                                  ? 'Tokens: Freebuff request logs'
+                                  : 'Tokens: local Koryphaios history'}</span
+                            >
+                          {:else}
+                            <span title="No metered token activity recorded for this account yet"
+                              >Tokens: none recorded yet</span
+                            >
+                          {/if}
+                          {#if cli.quotaSource === 'live-cli-account'}
+                            <span
+                              class="font-medium text-[var(--color-success)]"
+                              title="Current account quota reported by the provider's own account API. It is not estimated from local token history"
+                              >Limits: live {providersStore.getProviderDisplayLabel(
+                                cli.provider,
+                              )} account</span
+                            >
+                          {/if}
+                        </div>
+                      </div>
+
+                      {#if cli.provider === 'freebuff'}
+                        <FreebuffBalance account={cli.freebuffAccount} />
+                      {/if}
+                      {#if cli.attribution === 'unavailable'}
+                        <div
+                          class="rounded-xl border border-[var(--color-warning)] bg-[var(--color-warning-bg)] px-3 py-2 text-[11px] text-[var(--color-text-secondary)]"
+                        >
+                          Usage unavailable for this account: {cli.attributionNote}. Point this CLI
+                          profile at its own session directory to enable account-separated usage.
+                        </div>
+                      {:else}
+                        {#if cli.usagePrecision === 'input-context-only'}
+                          <div
+                            class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] px-3 py-2 text-[11px] text-[var(--color-text-secondary)]"
+                          >
+                            {#if cli.provider === 'freebuff'}
+                              Freebuff reports the input context before each model request. Its
+                              current log does not expose upstream output-token usage, so these
+                              token totals and API-equivalent values are input side only. These are
+                              not charges or invented output estimates.
+                            {:else}
+                              {cli.provider} exposes input-context usage without upstream output-token
+                              totals. Its OpenRouter equivalent is therefore input side only. This is
+                              not an invented full inference value.
+                            {/if}
+                          </div>
+                        {/if}
+                        {#if cli.creditBalance != null}
+                          <div
+                            class="flex items-center justify-between rounded-xl bg-[var(--color-surface-1)] px-3 py-2 text-[11px]"
+                          >
+                            <span class="text-[var(--color-text-secondary)]">Codex credits</span>
+                            <span class="font-mono font-semibold text-[var(--color-text-primary)]"
+                              >{cli.creditBalance}</span
+                            >
+                          </div>
+                        {/if}
+                        {#if billingPane.showSubscriptionApiEquivalent && cli.apiValueMinUsd !== undefined && cli.apiValueMaxUsd !== undefined}
+                          <div
+                            class="flex items-center justify-between gap-3 rounded-xl bg-[var(--color-surface-1)] px-3 py-2 text-[11px]"
+                          >
+                            <span class="text-[var(--color-text-secondary)]"
+                              >OpenRouter {cli.apiValueCoverage === 'full' ? 'inference' : 'input'} value
+                              range · 30d</span
+                            >
+                            <div class="text-right">
+                              <div class="font-mono font-semibold text-[var(--color-text-primary)]">
+                                ${cli.apiValueMinUsd.toFixed(4)} to ${cli.apiValueMaxUsd.toFixed(4)}
+                              </div>
+                              {#if (cli.apiValueCoverage === 'full' ? cli.apiFreshValueUsd : cli.apiFreshInputValueUsd) !== undefined}
+                                <div class="text-[11px] text-[var(--color-text-muted)]">
+                                  fresh-rate value ${(cli.apiValueCoverage === 'full'
+                                    ? cli.apiFreshValueUsd
+                                    : cli.apiFreshInputValueUsd
+                                  ).toFixed(4)}
+                                </div>
+                              {/if}
+                              {#if cli.apiCacheAdjustedValueUsd !== undefined}
+                                <div class="text-[11px] text-[var(--color-accent)]">
+                                  observed cache reads ${cli.apiCacheAdjustedValueUsd.toFixed(4)}
+                                </div>
+                              {/if}
+                            </div>
+                          </div>
+                          <div class="px-1 text-[11px] text-[var(--color-text-muted)]">
+                            Comparison value from OpenRouter’s official catalog, not the CLI’s
+                            actual subscription charge. The range includes published cache-read,
+                            fresh-input, and cache-write scenarios when available.{#if cli.cacheAccounting === 'provider-reported'}
+                              The observed-cache figure applies the CLI’s reported cache-read
+                              tokens.{/if}
+                          </div>
+                        {:else if billingPane.showSubscriptionApiEquivalent && cli.apiValueUsd !== undefined}
+                          <div
+                            class="flex items-center justify-between rounded-xl bg-[var(--color-surface-1)] px-3 py-2 text-[11px]"
+                          >
+                            <span class="text-[var(--color-text-secondary)]"
+                              >API-equivalent input value · 30d</span
+                            >
+                            <span class="font-mono font-semibold text-[var(--color-text-primary)]"
+                              >${cli.apiValueUsd.toFixed(4)}</span
+                            >
+                          </div>
+                        {/if}
+                        {#each cli.quotas as q (q.label)}
+                          {@const remainingPercent = Math.max(0, 100 - q.usedPercent)}
+                          <div>
+                            <div class="flex items-center justify-between text-[11px] mb-1">
+                              <span class="text-[var(--color-text-secondary)] font-medium"
+                                >{q.label}</span
+                              >
+                              <span
+                                class="font-mono font-bold"
+                                style="color: {q.usedPercent >= 90
+                                  ? 'var(--color-error)'
+                                  : q.usedPercent >= 70
+                                    ? 'var(--color-warning)'
+                                    : 'var(--color-text-secondary)'};"
+                              >
+                                {remainingPercent.toFixed(0)}% left{q.resetsAt
+                                  ? ` · resets ${new Date(q.resetsAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+                                  : ''}
+                              </span>
+                            </div>
+                            <div
+                              class="h-2 w-full bg-[var(--color-surface-3)] rounded-full overflow-hidden"
+                            >
+                              <div
+                                class="h-full rounded-full transition-all"
+                                style="width: {Math.min(
+                                  100,
+                                  remainingPercent,
+                                )}%; background: {q.usedPercent >= 90
+                                  ? 'var(--color-error)'
+                                  : q.usedPercent >= 70
+                                    ? 'var(--color-warning)'
+                                    : 'var(--color-accent)'};"
+                              ></div>
+                            </div>
+                          </div>
+                        {/each}
+
+                        <div class="grid grid-cols-4 gap-2 text-center">
+                          {#each cli.windows as w (w.period)}
+                            <div
+                              class="p-2.5 rounded-xl bg-[var(--color-surface-1)] border border-[var(--color-border)]"
+                            >
+                              <div class="text-xs font-medium text-[var(--color-text-secondary)]">
+                                {w.period}
+                              </div>
+                              <div
+                                class="mt-1 text-xs font-mono font-bold text-[var(--color-text-primary)]"
+                              >
+                                {billingPane.formatTokens(w.tokensIn + w.tokensOut)}
+                              </div>
+                              <div class="text-[11px] text-[var(--color-text-muted)]">tokens</div>
+                            </div>
+                          {/each}
+                        </div>
+
+                        {#if cli.dailyUsage?.length}
+                          {@const trendKey = billingPane.subscriptionTrendKey(cli)}
+                          {@const trendExpanded = billingPane.expandedSubscriptionTrends[trendKey] ?? false}
+                          {@const trend = billingPane.shownUsageTrend(cli)}
+                          {@const activeTrendIndex = billingPane.activeSubscriptionTrendPoints[trendKey]}
+                          {@const activeTrendPoint =
+                            activeTrendIndex == null ? undefined : trend[activeTrendIndex]}
+                          <div
+                            class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] p-3"
+                          >
+                            <div class="flex items-center justify-between gap-3 text-[11px]">
+                              <span class="font-semibold text-[var(--color-text-secondary)]"
+                                >Usage trend</span
+                              >
+                              <div class="flex items-center gap-1.5">
+                                {#each [7, 14, 30] as days (days)}
+                                  <button
+                                    type="button"
+                                    class="rounded-md border px-1.5 py-0.5 font-mono transition-colors"
+                                    class:border-[var(--color-accent)]={(billingPane.subscriptionTrendRanges[
+                                      trendKey
+                                    ] ?? 14) === days}
+                                    class:text-[var(--color-accent)]={(billingPane.subscriptionTrendRanges[
+                                      trendKey
+                                    ] ?? 14) === days}
+                                    class:border-[var(--color-border)]={(billingPane.subscriptionTrendRanges[
+                                      trendKey
+                                    ] ?? 14) !== days}
+                                    class:text-[var(--color-text-muted)]={(billingPane.subscriptionTrendRanges[
+                                      trendKey
+                                    ] ?? 14) !== days}
+                                    aria-pressed={(billingPane.subscriptionTrendRanges[trendKey] ?? 14) ===
+                                      days}
+                                    onclick={() => {
+                                      billingPane.subscriptionTrendRanges[trendKey] = days;
+                                      billingPane.activeSubscriptionTrendPoints[trendKey] = undefined;
+                                    }}>{days}d</button
+                                  >
+                                {/each}
+                                <button
+                                  type="button"
+                                  class="ml-1 rounded-md border border-[var(--color-border)] px-1.5 py-0.5 font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                                  aria-expanded={trendExpanded}
+                                  onclick={() =>
+                                    (billingPane.expandedSubscriptionTrends[trendKey] = !trendExpanded)}
+                                  >{trendExpanded ? 'Collapse' : 'Expand'}</button
+                                >
+                              </div>
+                            </div>
+                            <!-- Reserve this row so showing a hover value never moves the SVG out
+                           from under the pointer (which used to produce a leave/re-enter loop). -->
+                            <div class="mt-2 h-6">
+                              {#if activeTrendPoint}
+                                <div
+                                  class="flex items-center justify-between rounded-md bg-[var(--color-surface-2)] px-2 py-1 text-[11px]"
+                                >
+                                  <span class="text-[var(--color-text-secondary)]"
+                                    >{billingPane.formatUsageTrendDate(activeTrendPoint.date)}</span
+                                  >
+                                  <span
+                                    class="font-mono font-semibold text-[var(--color-text-primary)]"
+                                    >{billingPane.formatTokens(activeTrendPoint.tokens ?? 0)} tokens</span
+                                  >
+                                </div>
+                              {/if}
+                            </div>
+                            <svg
+                              class="w-full overflow-visible {trendExpanded ? 'h-32' : 'h-16'}"
+                              viewBox={trendExpanded ? '0 0 280 128' : '0 0 280 64'}
+                              preserveAspectRatio="none"
+                              role="img"
+                              aria-label={`Daily token usage from ${billingPane.formatUsageTrendDate(trend[0]?.date)} to ${billingPane.formatUsageTrendDate(trend[trend.length - 1]?.date)}`}
+                              onpointermove={(event) =>
+                                billingPane.updateUsageTrendPoint(event, trendKey, trend)}
+                              onpointerleave={() =>
+                                (billingPane.activeSubscriptionTrendPoints[trendKey] = undefined)}
+                            >
+                              <line
+                                x1="0"
+                                y1={trendExpanded ? 127 : 63}
+                                x2="280"
+                                y2={trendExpanded ? 127 : 63}
+                                stroke="var(--color-border)"
+                                stroke-width="1"
+                              />
+                              <polyline
+                                points={billingPane.usageTrendPoints(trend, trendExpanded ? 128 : 64)}
+                                fill="none"
+                                stroke="var(--color-accent)"
+                                stroke-width="2.5"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              />
+                            </svg>
+                            <div
+                              class="mt-1 flex justify-between text-[11px] text-[var(--color-text-muted)]"
+                            >
+                              <span>{billingPane.formatUsageTrendDate(trend[0]?.date)}</span>
+                              <span>{billingPane.formatUsageTrendDate(trend[trend.length - 1]?.date)}</span>
+                            </div>
+                          </div>
+                        {/if}
+
+                        {#if cli.byModel?.length}
+                          <div class="space-y-1.5">
+                            {#each cli.byModel.slice(0, 4) as m (m.model)}
+                              <div class="rounded-lg bg-[var(--color-surface-1)] px-2.5 py-1.5">
+                                <div class="flex items-center justify-between text-[11px]">
+                                  <span
+                                    class="font-mono text-[var(--color-text-secondary)] truncate"
+                                    >{m.model}</span
+                                  >
+                                  <span
+                                    class="font-mono text-[var(--color-text-muted)] shrink-0 ml-3"
+                                  >
+                                    {billingPane.formatTokens(m.tokensIn + m.tokensOut)} tokens
+                                  </span>
+                                </div>
+                                {#if billingPane.showSubscriptionApiEquivalent && (m.apiEquivalent || m.apiProvider)}
+                                  <div
+                                    class="mt-0.5 flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]"
+                                  >
+                                    <span class="font-medium">API equivalent</span>
+                                    <span
+                                      class="font-mono text-[var(--color-accent)]/80 truncate"
+                                      title={m.apiEquivalent ?? m.apiProvider ?? ''}
+                                    >
+                                      {m.apiProvider ? `${m.apiProvider}/` : ''}{m.apiEquivalent ??
+                                        '(unmapped)'}
+                                    </span>
+                                    {#if m.apiEquivalent && m.apiEquivalent === m.model}
+                                      <span class="text-[var(--color-text-muted)] italic"
+                                        >(same)</span
+                                      >
+                                    {/if}
+                                  </div>
+                                {/if}
+                                <!-- Model context is catalog metadata, not usage;
+                                     it is deliberately absent from Billing. -->
+                                {#if billingPane.showSubscriptionApiEquivalent &&
+                                  (m.apiValueUsd !== undefined ||
+                                    m.apiValueMinUsd !== undefined ||
+                                    m.apiCacheAdjustedValueUsd !== undefined)}
+                                  <div
+                                    class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--color-text-muted)]"
+                                  >
+                                    {#if billingPane.showSubscriptionApiEquivalent && m.apiValueMinUsd !== undefined && m.apiValueMaxUsd !== undefined}
+                                      <span
+                                        >OpenRouter {m.apiValueCoverage === 'full'
+                                          ? 'inference'
+                                          : 'input'}
+                                        <span class="font-mono text-[var(--color-text-secondary)]"
+                                          >${m.apiValueMinUsd.toFixed(4)} to ${m.apiValueMaxUsd.toFixed(
+                                            4,
+                                          )}</span
+                                        ></span
+                                      >
+                                    {:else if billingPane.showSubscriptionApiEquivalent && m.apiValueUsd !== undefined}
+                                      <span
+                                        >API input value
+                                        <span class="font-mono text-[var(--color-text-secondary)]"
+                                          >${m.apiValueUsd.toFixed(4)}</span
+                                        ></span
+                                      >
+                                    {/if}
+                                    {#if billingPane.showSubscriptionApiEquivalent && m.apiCacheAdjustedValueUsd !== undefined}
+                                      <span
+                                        >Observed cache
+                                        <span class="font-mono text-[var(--color-text-secondary)]"
+                                          >${m.apiCacheAdjustedValueUsd.toFixed(4)}</span
+                                        ></span
+                                      >
+                                    {/if}
+                                  </div>
+                                {/if}
+                                {#if billingPane.showSubscriptionApiEquivalent && m.promptUsdPerMillion !== undefined}
+                                  <div
+                                    class="mt-0.5 text-[11px] text-[var(--color-text-muted)]"
+                                    title={m.pricingHasThresholds
+                                      ? 'OpenRouter publishes prompt size pricing thresholds. Koryphaios applies them to each recorded request.'
+                                      : 'Official OpenRouter per-token pricing'}
+                                  >
+                                    OpenRouter $/M: fresh
+                                    <span class="font-mono"
+                                      >${billingPane.formatUsdRate(m.promptUsdPerMillion)}</span
+                                    >{#if m.completionUsdPerMillion !== undefined}, output
+                                      <span class="font-mono"
+                                        >${billingPane.formatUsdRate(m.completionUsdPerMillion)}</span
+                                      >{/if}{#if m.cacheReadUsdPerMillion !== undefined}, cache read
+                                      <span class="font-mono"
+                                        >${billingPane.formatUsdRate(m.cacheReadUsdPerMillion)}</span
+                                      >{/if}{#if m.cacheWriteUsdPerMillion !== undefined}, cache
+                                      write
+                                      <span class="font-mono"
+                                        >${billingPane.formatUsdRate(m.cacheWriteUsdPerMillion)}</span
+                                      >{/if}{#if m.pricingHasThresholds}
+                                      <span class="italic"> · size-tiered</span>{/if}
+                                  </div>
+                                {/if}
+                              </div>
+                            {/each}
+                          </div>
+                        {/if}
+
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {:else if billingPane.billingCredits?.refreshing && billingPane.billingCredits?.detectedCliAccounts?.length}
+              <div class="space-y-4">
+                <div>
+                  <h3 class="text-sm font-bold text-[var(--color-text-primary)]">
+                    CLI subscriptions
+                  </h3>
+                  <p class="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                    CLI profiles are being checked while usage history is indexed. Connected means a
+                    provider probe succeeded; a detected profile has not been connected in
+                    Koryphaios yet.
+                  </p>
+                </div>
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                  {#each billingPane.billingCredits.detectedCliAccounts as account (`${account.provider}:${account.id}`)}
+                    <div
+                      class="billing-panel flex items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-5"
+                    >
+                      <div
+                        class="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--color-surface-3)] p-2"
+                      >
+                        <ProviderIcon provider={account.provider} size={20} />
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div
+                          class="truncate text-sm font-semibold text-[var(--color-text-primary)]"
+                        >
+                          {account.email || account.label}
+                        </div>
+                        <div class="text-[11px] text-[var(--color-text-muted)]">
+                          {account.plan
+                            ? `${account.plan.toUpperCase()} plan · `
+                            : ''}{account.connectionState === 'connected'
+                            ? 'Connected · indexing usage…'
+                            : account.connectionState === 'failed'
+                              ? 'Connection failed · indexing usage…'
+                              : 'Detected · not connected · indexing usage…'}
+                        </div>
+                      </div>
+                      <RefreshCw size={14} class="animate-spin text-[var(--color-accent)]" />
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {:else if billingPane.billingLiveLoading && billingPane.billingCredits}
+              <div
+                class="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] px-4 py-3 text-xs text-[var(--color-text-secondary)]"
+                role="status"
+              >
+                <RefreshCw size={13} class="animate-spin text-[var(--color-accent)]" />
+                Loading subscription usage…
+              </div>
+            {/if}
+
+            {#if billingPane.billingCredits?.balances?.length}
+              <div class="space-y-4">
+                <h3 class="text-sm font-bold text-[var(--color-text-primary)] ml-1">
+                  API account balances
+                </h3>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {#each billingPane.billingCredits.balances as bal (bal.provider)}
+                    <div
+                      class="billing-panel rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-4 text-center"
+                    >
+                      <div
+                        class="w-8 h-8 mx-auto rounded-lg bg-[var(--color-surface-3)] flex items-center justify-center p-1.5 mb-2"
+                      >
+                        <ProviderIcon provider={bal.provider} size={20} class="w-full h-full" />
+                      </div>
+                      <div class="text-lg font-black font-mono text-[var(--color-success)]">
+                        {bal.availableUsd != null
+                          ? `$${bal.availableUsd.toFixed(2)}`
+                          : bal.allowanceUsedPercent != null
+                            ? `${Math.round(bal.allowanceUsedPercent)}% used`
+                            : 'Not available'}
+                      </div>
+                      <div class="text-xs font-medium text-[var(--color-text-muted)] mt-1">
+                        {getProviderDisplayLabel(bal.provider)}
+                      </div>
+                      {#if bal.usedUsd != null || bal.plan || bal.allowanceResetsAt || bal.detail}
+                        <div class="mt-1 space-y-0.5 text-[11px] text-[var(--color-text-muted)]">
+                          {#if bal.usedUsd != null}
+                            <div>${bal.usedUsd.toFixed(2)} used</div>
+                          {/if}
+                          {#if bal.plan || bal.allowanceResetsAt}
+                            <div>
+                              {[
+                                bal.plan ? `${bal.plan} plan` : '',
+                                bal.allowanceResetsAt
+                                  ? `resets ${billingPane.formatBalanceReset(bal.allowanceResetsAt)}`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
+                          {/if}
+                          {#if bal.detail}
+                            <div class="break-words leading-snug" title={bal.detail}>
+                              {bal.detail}
+                            </div>
+                          {/if}
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {:else if billingPane.billingLiveLoading && billingPane.billingCredits}
+              <div
+                class="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] px-4 py-3 text-xs text-[var(--color-text-secondary)]"
+                role="status"
+              >
+                <RefreshCw size={13} class="animate-spin text-[var(--color-accent)]" />
+                Loading provider balances…
+              </div>
+            {/if}
+
+            <div class="space-y-4">
+              <div class="ml-1">
+                <h3 class="text-sm font-bold text-[var(--color-text-primary)]">
+                  Tracked API spend by provider
+                </h3>
+                <p class="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                  Expand a provider for exact model-level tracked spend. Unknown pricing stays
+                  unknown.
+                </p>
+              </div>
+              <div class="space-y-2">
+                {#if billingPane.billingCredits?.byProvider?.length}
+                  {#each billingPane.billingCredits.byProvider as prov (prov.name)}
+                    <div
+                      class="billing-panel overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)]"
+                    >
+                      <button
+                        type="button"
+                        class="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-[var(--color-surface-3)]"
+                        aria-expanded={billingPane.expandedBillingProviders[prov.name] ?? false}
+                        onclick={() =>
+                          (billingPane.expandedBillingProviders[prov.name] = !(
+                            billingPane.expandedBillingProviders[prov.name] ?? false
+                          ))}
+                      >
+                        <span
+                          class="w-4 shrink-0 text-[11px] text-[var(--color-text-muted)]"
+                          aria-hidden="true"
+                        >
+                          {billingPane.expandedBillingProviders[prov.name] ? '▼' : '▶'}
+                        </span>
+                        <span
+                          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-surface-3)] p-1.5"
+                        >
+                          <ProviderIcon provider={prov.name} size={20} class="h-full w-full" />
+                        </span>
+                        <span class="min-w-0 flex-1">
+                          <span
+                            class="block truncate text-xs font-semibold text-[var(--color-text-primary)]"
+                            >{getProviderDisplayLabel(prov.name)}</span
+                          >
+                          <span class="text-[11px] font-mono text-[var(--color-text-muted)]"
+                            >{billingPane.formatTokens((prov.tokensIn ?? 0) + (prov.tokensOut ?? 0))} tokens</span
+                          >
+                        </span>
+                        <span class="text-right">
+                          <span
+                            class="block text-xs font-mono font-bold text-[var(--color-text-secondary)]"
+                          >
+                            {prov.hasKnownCost === false
+                              ? '$?.??'
+                              : billingPane.formatBillingUsd(prov.spendUsd ?? (prov.spendCents ?? 0) / 100)}
+                          </span>
+                          {#if prov.pricingIncomplete}<span
+                              class="text-[11px] text-[var(--color-warning)]"
+                              >pricing incomplete</span
+                            >{/if}
+                        </span>
+                      </button>
+                      {#if billingPane.expandedBillingProviders[prov.name]}
+                        <div
+                          class="border-t border-[var(--color-border)] bg-[var(--color-surface-1)] px-4 py-2"
+                        >
+                          {#each prov.models ?? [] as model (model.model)}
+                            <div class="flex items-center justify-between gap-3 py-2 text-[11px]">
+                              <div class="min-w-0">
+                                <div class="truncate font-mono text-[var(--color-text-secondary)]">
+                                  {model.model}
+                                </div>
+                                <div class="text-[11px] text-[var(--color-text-muted)]">
+                                  {billingPane.formatTokens((model.tokensIn ?? 0) + (model.tokensOut ?? 0))} tokens
+                                </div>
+                              </div>
+                              <div
+                                class="shrink-0 text-right font-mono font-semibold text-[var(--color-text-primary)]"
+                              >
+                                {model.hasKnownCost === false
+                                  ? '$?.??'
+                                  : billingPane.formatBillingUsd(
+                                      model.spendUsd ?? (model.spendCents ?? 0) / 100,
+                                    )}
+                                {#if model.pricingIncomplete}<div
+                                    class="text-[11px] font-sans font-normal text-[var(--color-warning)]"
+                                  >
+                                    incomplete
+                                  </div>{/if}
+                              </div>
+                            </div>
+                          {/each}
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
+                {:else}
+                  <div
+                    class="py-12 text-center border-2 border-dashed border-[var(--color-border)] rounded-2xl"
+                  >
+                    <p class="text-xs text-[var(--color-text-muted)]">
+                      No tracked API usage recorded yet
+                    </p>
+                  </div>
+                {/if}
+              </div>
+            </div>
+
+            <div
+              class="billing-panel space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-4"
+            >
+              <button
+                type="button"
+                class="flex w-full items-center gap-3 text-left"
+                aria-expanded={billingPane.billingControlsExpanded}
+                aria-controls="billing-controls-body"
+                onclick={() => (billingPane.billingControlsExpanded = !billingPane.billingControlsExpanded)}
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-bold text-[var(--color-text-primary)]"
+                    >Billing controls</span
+                  >
+                  <span class="mt-1 block text-[11px] text-[var(--color-text-muted)]">
+                    Choose which providers contribute to Billing totals and live balance probes.
+                    {#if billingPane.billingCredits?.availableBillingProviders?.length}
+                      {billingPane.billingCredits.availableBillingProviders.filter((provider: string) =>
+                        billingPane.billingProviderIncluded(provider),
+                      ).length} of {billingPane.billingCredits.availableBillingProviders.length} included.
+                    {/if}
+                  </span>
+                </span>
+                <span
+                  class="shrink-0 text-[11px] font-semibold text-[var(--color-text-muted)]"
+                  aria-hidden="true"
+                >
+                  {billingPane.billingControlsExpanded ? 'Hide' : 'Show'}
+                </span>
+                <ChevronDown
+                  size={16}
+                  class="shrink-0 text-[var(--color-text-muted)] transition-transform {billingPane.billingControlsExpanded
+                    ? 'rotate-180'
+                    : ''}"
+                />
+              </button>
+              {#if billingPane.billingControlsExpanded}
+                <div id="billing-controls-body" class="space-y-3">
+                  <SettingsSwitch
+                    compact
+                    checked={billingPane.showSubscriptionApiEquivalent}
+                    label="Show subscription API-equivalent values"
+                    description="Comparison value only. It is never added to tracked API spend."
+                    onchange={billingPane.toggleSubscriptionApiEquivalent}
+                  />
+                  {#if billingPane.billingCredits?.availableBillingProviders?.length}
+                    <div class="relative">
+                      <Search
+                        size={13}
+                        class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
+                      />
+                      <label for="billing-controls-search" class="sr-only"
+                        >Search billing providers</label
+                      >
+                      <input
+                        id="billing-controls-search"
+                        type="search"
+                        bind:value={billingPane.billingControlsSearch}
+                        placeholder="Search providers..."
+                        class="h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-1)] pl-8 pr-8 text-xs text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-muted)] hover:border-[var(--color-border-bright)] focus-visible:border-[var(--color-accent)]"
+                      />
+                      {#if billingPane.billingControlsSearch}
+                        <button
+                          type="button"
+                          aria-label="Clear billing provider search"
+                          onclick={() => (billingPane.billingControlsSearch = '')}
+                          class="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
+                        >
+                          <X size={12} />
+                        </button>
+                      {/if}
+                    </div>
+                    {@const billingControlsQuery = billingPane.billingControlsSearch.trim().toLocaleLowerCase()}
+                    {@const filteredBillingProviders = (
+                      billingPane.billingCredits.availableBillingProviders as string[]
+                    ).filter((provider: string) => {
+                      if (!billingControlsQuery) return true;
+                      return (
+                        provider.toLocaleLowerCase().includes(billingControlsQuery) ||
+                        getProviderDisplayLabel(provider)
+                          .toLocaleLowerCase()
+                          .includes(billingControlsQuery)
+                      );
+                    })}
+                    {#if filteredBillingProviders.length}
+                      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {#each filteredBillingProviders as provider (provider)}
+                          <SettingsSwitch
+                            compact
+                            checked={billingPane.billingProviderIncluded(provider)}
+                            label={getProviderDisplayLabel(provider)}
+                            description="Include this provider in Billing"
+                            onchange={() => void billingPane.toggleBillingProvider(provider)}
+                          />
+                        {/each}
+                      </div>
+                    {:else}
+                      <div
+                        class="rounded-xl border border-dashed border-[var(--color-border)] px-3 py-5 text-center"
+                      >
+                        <p class="text-xs font-medium text-[var(--color-text-secondary)]">
+                          No providers match “{billingPane.billingControlsSearch.trim()}”
+                        </p>
+                        <button
+                          type="button"
+                          class="mt-2 min-h-9 rounded-lg px-3 text-[11px] font-medium text-[var(--color-accent)] hover:bg-[var(--color-surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
+                          onclick={() => (billingPane.billingControlsSearch = '')}>Clear search</button
+                        >
+                      </div>
+                    {/if}
+                  {/if}
+                </div>
+              {/if}
+            </div>
+          </div>
+        </div>
+
