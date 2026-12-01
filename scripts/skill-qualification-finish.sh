@@ -2,19 +2,45 @@
 # Read-only orchestration helper for one skill: deterministic rounds, regression
 # closure, and blind review staging. It never ingests a review; ingestion stays a
 # manual step so a review of a failed pair cannot land.
+#
+# Usage:
+#   scripts/skill-qualification-finish.sh <skill> [--log-dir <dir>]
+#
+# The repository root is derived from the script location. The progress log is
+# written under --log-dir (default: <root>/outputs/skill-qualification-finish/,
+# which is git-ignored campaign output).
 set -u
 skill="${1:?skill name required}"
-root="/Users/Shared/micah/Documents/koryphaios"
-log="$root/outputs/skill-library-finish-plan/campaign/x-$skill.log"
+shift || true
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$script_dir/.." && pwd)"
+log_dir="$root/outputs/skill-qualification-finish"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --log-dir)
+      log_dir="${2:?--log-dir requires a directory}"
+      shift 2
+      ;;
+    *)
+      echo "unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+mkdir -p "$log_dir"
+log="$log_dir/x-$skill.log"
 cd "$root" || exit 1
 : > "$log"
 
+inspect() {
+  bun run --no-env-file scripts/skill-eval-inspect.ts "$@" 2>/dev/null
+}
+
 gate_regr() {
-  bun run --no-env-file scripts/tmp-one.ts "$skill" 2>/dev/null \
-    | grep -o 'regr=[0-9]*' | head -1 | cut -d= -f2
+  inspect gate "$skill" | grep -o 'regr=[0-9]*' | head -1 | cut -d= -f2
 }
 gate_state() {
-  bun run --no-env-file scripts/tmp-one.ts "$skill" 2>/dev/null | grep -o '\[[a-z-]*\]' | head -1
+  inspect gate "$skill" | grep -o '\[[a-z-]*\]' | head -1
 }
 
 echo "=== $skill round 1" >> "$log"
