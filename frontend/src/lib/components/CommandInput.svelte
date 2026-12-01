@@ -8,11 +8,7 @@
   import Clipboard from 'lucide-svelte/icons/clipboard';
   import ClipboardList from 'lucide-svelte/icons/clipboard-list';
   import Mic from 'lucide-svelte/icons/mic';
-  import Plus from 'lucide-svelte/icons/plus';
-  import Target from 'lucide-svelte/icons/target';
-  import Settings from 'lucide-svelte/icons/settings';
   import Workflow from 'lucide-svelte/icons/workflow';
-  import ListChecks from 'lucide-svelte/icons/list-checks';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { formatShortcut } from '$lib/utils/platform';
@@ -42,7 +38,6 @@
   import { isGuidedDemo } from '$lib/demo-flags';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { projectStore } from '$lib/stores/project.svelte';
-  import { goalDisplayStore } from '$lib/stores/goal-display.svelte';
   import GoalMode from './GoalMode.svelte';
   import ChecklistPanel from './ChecklistPanel.svelte';
   import { createComposerChecklists } from '$lib/composer/checklists.svelte';
@@ -82,6 +77,7 @@
   import PermissionPicker from '$lib/composer/PermissionPicker.svelte';
   import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
   import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
+  import ComposerMoreActionsMenu from '$lib/composer/ComposerMoreActionsMenu.svelte';
   import { createModelParameters } from '$lib/composer/model-parameters.svelte';
   import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
   import { createContextPreview } from '$lib/composer/context-preview.svelte';
@@ -460,7 +456,6 @@
     executeCommand: (command) => onExecuteCommand?.(command),
     refreshFreebuffAccount: freebuff.refresh,
   });
-  let showGoalActions = $state(false);
   // The docked checklist panel's reveal/dismiss rules and the
   // `kory:checklist-action` command listener live in the composable.
   const checklists = createComposerChecklists();
@@ -1204,7 +1199,6 @@
     if (!target.closest('.model-params-picker')) params.menuOpen = false;
     if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
     if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
-    if (!target.closest('.more-actions-picker')) showGoalActions = false;
   }
 
   let canSend = $derived(
@@ -1715,71 +1709,12 @@
           >
         {/if}
         <div class="flex shrink-0 items-center gap-0.5 reference-picker">
-          <div class="relative more-actions-picker">
-            <button
-              type="button"
-              class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
-              style="color: var(--color-text-muted);"
-              onclick={() => (showGoalActions = !showGoalActions)}
-              disabled={disabled || image.pending || !!configurationWarning}
-              aria-label="More composer actions"
-              aria-haspopup="menu"
-              aria-expanded={showGoalActions}
-              title="More actions"><Plus size={16} /></button
-            >
-            {#if showGoalActions}
-              <div
-                role="menu"
-                class="absolute bottom-full right-0 mb-1 w-48 rounded-lg border shadow-xl z-50 overflow-hidden"
-                style="background: var(--color-surface-2); border-color: var(--color-border);"
-              >
-                {#if goalDisplayStore.composer}<button
-                    type="button"
-                    class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                    style="color: var(--color-text-primary);"
-                    onclick={() => {
-                      showGoalActions = false;
-                      queueMicrotask(() =>
-                        window.dispatchEvent(
-                          new CustomEvent('kory:goal-action', { detail: 'goal_create' }),
-                        ),
-                      );
-                    }}><Target size={14} /> Create verified goal</button
-                  >
-                  <button
-                    type="button"
-                    class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                    style="color: var(--color-text-primary);"
-                    onclick={() => {
-                      showGoalActions = false;
-                      onOpenSettings?.('advanced');
-                    }}><Settings size={14} /> Goal settings</button
-                  >{/if}
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => {
-                    showGoalActions = false;
-                    checklists.open = true;
-                  }}
-                >
-                  <ListChecks size={14} />
-                  {checklists.activeCount > 0 ? 'Checklists' : 'New checklist'}
-                </button>
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary);"
-                  onclick={() => {
-                    showGoalActions = false;
-                    onOpenWorkflows?.();
-                  }}><Workflow size={14} /> Attach workflow</button
-                >
-              </div>
-            {/if}
-          </div>
+          <ComposerMoreActionsMenu
+            disabled={disabled || image.pending || !!configurationWarning}
+            {checklists}
+            {onOpenSettings}
+            {onOpenWorkflows}
+          />
           <ComposerAttachMenu
             disabled={disabled || image.pending || !!configurationWarning}
             onPickMediaFiles={(files) => media.queueMediaFiles(files)}
