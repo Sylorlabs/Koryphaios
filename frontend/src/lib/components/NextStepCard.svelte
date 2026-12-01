@@ -86,7 +86,7 @@
 
 <style>
   .next-step {
-    margin: 0.5rem 0.75rem 0;
+    margin: 0.5rem 0.75rem;
     border: 1px solid var(--color-border);
     border-radius: 0.75rem;
     background: var(--color-surface-2);

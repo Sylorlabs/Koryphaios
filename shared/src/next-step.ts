@@ -85,7 +85,7 @@ export function nextStepFromToolCall(name: string, input: unknown): NextStep | n
   let args = input;
   const server = /^mcp__(.+?)__/.exec(name)?.[1];
   if (server && server.toLowerCase() !== 'kory') return null;
-  if (['call_mcp_tool', 'invoke_mcp_tool'].includes(bareToolName(name))) {
+  if (['call_mcp_tool', 'invoke_mcp_tool', 'mcp_call_tool'].includes(bareToolName(name))) {
     const outer = record(input);
     const destinationServer = oneLine(
       outer?.server_name ?? outer?.serverName ?? outer?.ServerName,

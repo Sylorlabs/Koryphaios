@@ -1,7 +1,15 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
 import { chordLabel } from './helpers/shortcut-labels';
+import { waitForAppShell } from './helpers/app-shell';
+
+async function resetShortcutBindings(request: APIRequestContext, bearerToken: string) {
+  const response = await request.post(`${BACKEND_URL}/api/desktop-ui/shortcuts/reset`, {
+    headers: { Authorization: bearerToken },
+  });
+  expect(response.ok(), `shortcut reset should succeed: ${response.status()}`).toBe(true);
+}
 
 /**
  * Verifies that a reassigned keyboard shortcut takes effect immediately and
@@ -16,10 +24,11 @@ test('a reassigned shortcut takes effect immediately and replaces its old bindin
   test.setTimeout(60_000);
 
   const auth = await createAuthSession(request, BACKEND_URL);
+  await resetShortcutBindings(request, auth.bearerToken);
   await injectAuthIntoPage(page, auth.bearerToken);
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page);
 
   // Open settings via keyboard shortcut
   await page.keyboard.press('ControlOrMeta+,');
@@ -64,10 +73,11 @@ test('voice mode ships a default push-to-talk binding in the shortcuts list', as
   test.setTimeout(60_000);
 
   const auth = await createAuthSession(request, BACKEND_URL);
+  await resetShortcutBindings(request, auth.bearerToken);
   await injectAuthIntoPage(page, auth.bearerToken);
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page);
 
   await page.keyboard.press('ControlOrMeta+,');
   const settingsDialog = page.getByRole('dialog', { name: 'Settings' });
@@ -91,10 +101,11 @@ test('the voice mode binding can be reassigned and the old chord stops firing', 
   test.setTimeout(60_000);
 
   const auth = await createAuthSession(request, BACKEND_URL);
+  await resetShortcutBindings(request, auth.bearerToken);
   await injectAuthIntoPage(page, auth.bearerToken);
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page);
 
   await page.keyboard.press('ControlOrMeta+,');
   const settingsDialog = page.getByRole('dialog', { name: 'Settings' });

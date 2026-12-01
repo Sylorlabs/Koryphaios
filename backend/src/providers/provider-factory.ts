@@ -48,6 +48,8 @@ import { CoarenaProvider } from './coarena';
 import { CrowLLMProvider } from './crowllm';
 import { RadeonProvider } from './radeon';
 import { RuncrateProvider } from './runcrate';
+import { InfronProvider } from './infron';
+import { CanTrustAIProvider } from './cantrustai';
 import { TokenHarborProvider } from './tokenharbor';
 import { CCodeProvider } from './ccode';
 import { KiloCodeProvider } from './kilo-cli';
@@ -147,6 +149,10 @@ const PROVIDER_FACTORIES: Partial<Record<ProviderName, ProviderFactory>> = {
   // Runcrate — OpenAI-compatible inference; its public catalog owns the model
   // list, limits, modalities and USD prices.
   runcrate: (c) => (c.apiKey || c.authToken ? new RuncrateProvider(c) : null),
+  // Infron — OpenAI-compatible gateway; its catalog owns limits, tiers and prices.
+  infron: (c) => (c.apiKey || c.authToken ? new InfronProvider(c) : null),
+  // CanTrustAI — OpenAI-compatible chat; public catalogs own limits and prices.
+  cantrustai: (c) => (c.apiKey || c.authToken ? new CanTrustAIProvider(c) : null),
   // Token Harbor — OpenAI-compatible gateway; its catalog owns USD prices,
   // context limits and the reasoning_effort ladder.
   tokenharbor: (c) => (c.apiKey || c.authToken ? new TokenHarborProvider(c) : null),

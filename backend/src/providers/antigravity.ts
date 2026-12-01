@@ -1608,7 +1608,7 @@ export class AntigravityProvider implements Provider {
     // Agentic turns may legitimately run for longer than five minutes. Only
     // expire after a full window without provider events, never elapsed time.
     // Stderr diagnostics alone do not prove reasoning or tool progress.
-    const idle = createIdleAbortSignal(AGY_IDLE_TIMEOUT_MS);
+    const idle = createIdleAbortSignal(AGY_IDLE_TIMEOUT_MS, request.sessionId);
     const onIdleTimeout = () => {
       providerLog.warn(
         { provider: 'antigravity' },

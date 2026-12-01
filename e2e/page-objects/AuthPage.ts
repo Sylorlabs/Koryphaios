@@ -3,6 +3,7 @@
  */
 
 import type { Page, Locator } from '@playwright/test';
+import { waitForAppShell } from '../helpers/app-shell';
 
 export class AuthPage {
   readonly page: Page;
@@ -14,13 +15,15 @@ export class AuthPage {
   /** Navigates to the app and waits for auth to initialize. */
   async loadApp(timeout = 30_000) {
     await this.page.goto('/');
-    await this.page.locator('#main-content').waitFor({ state: 'visible', timeout });
+    await waitForAppShell(this.page, timeout);
   }
 
   /** Waits for the auth store to report ready via the window sentinel. */
   async waitForAuthReady(timeout = 30_000) {
     await this.page.waitForFunction(
-      () => (window as unknown as Record<string, unknown>).__koryphaiosAuthReady === true || document.querySelector('textarea') !== null,
+      () =>
+        (window as unknown as Record<string, unknown>).__koryphaiosAuthReady === true ||
+        document.querySelector('textarea') !== null,
       { timeout },
     );
   }

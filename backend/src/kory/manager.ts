@@ -1,3 +1,5 @@
+import { beginUserWait } from '../runtime/user-wait';
+import { NEXT_STEP_TOOL } from '@koryphaios/shared';
 import { validatedToolImages, withoutToolImages } from '../tools/tool-images';
 
 // Kory Manager Agent — the orchestrator brain.
@@ -857,22 +859,14 @@ export class KoryManager implements WorkerPipelineHost {
         sessionStore: () => this.sessions,
         messageStore: () => this.messages,
         getActiveSession: (sessionId) => this.getActiveSession(sessionId),
-        updateWorkflowState: (sessionId, state) =>
-          this.updateWorkflowState(sessionId, state),
+        updateWorkflowState: (sessionId, state) => this.updateWorkflowState(sessionId, state),
         resolveSessionWorkingDirectory: (sessionId) =>
           this.resolveSessionWorkingDirectory(sessionId),
         resolveEffectiveSessionContextWindow: (sessionId, modelId, providerName) =>
           this.resolveEffectiveSessionContextWindow(sessionId, modelId, providerName),
         recordPostCompactionUsage: (sessionId, checkpointMessageId, model, provider, tokens) =>
-          this.recordPostCompactionUsage(
-            sessionId,
-            checkpointMessageId,
-            model,
-            provider,
-            tokens,
-          ),
-        emitWSMessage: (sessionId, type, payload) =>
-          this.emitWSMessage(sessionId, type, payload),
+          this.recordPostCompactionUsage(sessionId, checkpointMessageId, model, provider, tokens),
+        emitWSMessage: (sessionId, type, payload) => this.emitWSMessage(sessionId, type, payload),
         emitError: (sessionId, error) => this.emitError(sessionId, error),
         isSessionErased: (sessionId) => this.erasedSessions.has(sessionId),
       },
@@ -2066,7 +2060,13 @@ export class KoryManager implements WorkerPipelineHost {
       this.emitWSMessage(sessionId, 'kory.ask_user', payload satisfies KoryAskUserPayload);
       // The global task timeout may end the suspended provider run, but the DB
       // record remains answerable and resumes as a fresh turn after restart.
-      return await this.state.requestUserInput(sessionId, 0);
+      // Provider turn deadlines stop while the user has the question.
+      const answered = beginUserWait(sessionId);
+      try {
+        return await this.state.requestUserInput(sessionId, 0);
+      } finally {
+        answered();
+      }
     } finally {
       releaseQueue();
     }
@@ -3354,6 +3354,8 @@ export class KoryManager implements WorkerPipelineHost {
     if (provider === 'hundredmillionseek') return '100MillionSeek';
     if (provider === 'numes') return 'Numes';
     if (provider === 'ccode') return 'CCode';
+    if (provider === 'infron') return 'Infron';
+    if (provider === 'cantrustai') return 'CanTrustAI';
     if (provider === 'coarena') return 'Coarena';
     if (provider === 'crowllm') return 'CrowLLM';
     if (provider === 'radeon') return 'AMD Radeon Cloud';
@@ -6509,7 +6511,12 @@ export class KoryManager implements WorkerPipelineHost {
         deep: '\n\n• CLARIFYING QUESTIONS: DEEP — Before starting any non-trivial task, inspect the relevant code, then interview the user: call ask_user for each of the 1-3 decisions that would most change the approach, one decision per call, before you begin. Keep asking whenever new ambiguity appears.',
       };
       systemPrompt += intentInterviewGuidance[settings.intentInterview ?? 'adaptive'];
-      if (allowedManagerTools.some((tool) => tool.name === 'suggest_next_step')) {
+      // The Codebuff SDK adapter exposes its own custom-tool list, which does
+      // not carry this tool; never tell its model to call it.
+      if (
+        provider.name !== 'codebuff' &&
+        allowedManagerTools.some((tool) => tool.name === NEXT_STEP_TOOL)
+      ) {
         systemPrompt += NEXT_STEP_GUIDANCE;
       }
     }
@@ -8669,6 +8676,22 @@ export class KoryManager implements WorkerPipelineHost {
     const entries = runtime.bridgeToolLedger.entries;
     if (entries.length >= 200) entries.shift();
     entries.push(entry);
+  }
+
+  /** Next-step buttons are derived from the persisted tool call, and CLI
+   *  transcripts name a bridged call inconsistently or omit it. The host that
+   *  executed it records it; TurnRuntime drops the provider's echo. */
+  recordBridgeNextStep(sessionId: string, input: Record<string, unknown>, output: string): void {
+    if (!this.runLifecycle.handleForSession(sessionId)) return;
+    const id = `next-step-${nanoid(8)}`;
+    this.emitWSMessage(sessionId, 'stream.tool_call', {
+      agentId: KORY_IDENTITY.id,
+      toolCall: { id, name: NEXT_STEP_TOOL, input },
+    });
+    this.emitWSMessage(sessionId, 'stream.tool_result', {
+      agentId: KORY_IDENTITY.id,
+      toolResult: { callId: id, name: NEXT_STEP_TOOL, output, isError: false, durationMs: 0 },
+    });
   }
 
   /** Prompt suffix exposing the bridge ledger to critics; empty when the run

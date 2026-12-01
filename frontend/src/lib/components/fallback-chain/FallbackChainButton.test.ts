@@ -97,12 +97,13 @@ describe('FallbackChainButton', () => {
     expect(screen.queryByTestId('fallback-now-on')).toBeNull();
   });
 
-  it('opens on the default scope with the primary model on top', async () => {
+  it('opens on this chat even when it inherits, with the primary model on top', async () => {
     serve(null);
     renderButton();
     await vi.waitFor(() => expect(screen.getByTestId('fallback-count')).toBeTruthy());
     await fireEvent.click(screen.getByTestId('fallback-chain-trigger'));
-    expect(screen.getByRole('radio', { name: 'Default for all chats' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'This chat' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByTestId('fallback-primary').textContent).toContain('Opus');
     expect(screen.getAllByTestId('fallback-step')).toHaveLength(2);
     await fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));

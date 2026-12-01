@@ -1,3 +1,4 @@
+import { turnTimeout } from '../runtime/user-wait';
 import { providerLog } from '../logger';
 import { wsBroker } from '../pubsub';
 import type { WSMessage, RateLimitPayload } from '@koryphaios/shared';
@@ -226,23 +227,16 @@ export interface IdleAbortSignal {
   clear: () => void;
 }
 
-export function createIdleAbortSignal(ms: number): IdleAbortSignal {
+export function createIdleAbortSignal(ms: number, sessionId?: string): IdleAbortSignal {
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const expire = () => {
     controller.abort(new DOMException(`Stream idle timeout after ${ms}ms`, 'TimeoutError'));
   };
-  const reset = () => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(expire, ms);
-  };
-  reset();
+  // Time spent waiting on the user is not idleness.
+  const deadline = turnTimeout(sessionId, ms, expire);
   return {
     signal: controller.signal,
-    reset,
-    clear: () => {
-      if (timer !== undefined) clearTimeout(timer);
-      timer = undefined;
-    },
+    reset: deadline.reset,
+    clear: deadline.clear,
   };
 }

@@ -68,8 +68,9 @@ export interface Session {
   workingDirectory?: string;
   /** Immutable origin of a persistent isolated revision chat workspace, when selected. */
   gitWorkspace?: CreatedGitWorkspace;
-  /** Persisted per-conversation interaction mode. Plan mode is read-only apart
-   * from its dedicated planning note and explicit durable-preference writes. */
+  /** Persisted per-conversation interaction mode. Plan mode is an interaction
+   * posture (plan-mode skill and a durable plan note), not a permission setting:
+   * the permission preset governs tools identically in plan and act. */
   interactionMode?: 'act' | 'plan';
   /** Stable note owned by this planning conversation. */
   planNoteId?: string;

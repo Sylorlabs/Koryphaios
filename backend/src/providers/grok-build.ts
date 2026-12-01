@@ -13,6 +13,7 @@
 // streaming-json event schema; `parseGrokOutput` is tolerant of json / NDJSON / plain so
 // the harness keeps working if a future CLI version changes the surface.
 
+import { turnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -357,11 +358,10 @@ export class GrokBuildProvider implements Provider {
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
     });
 
-    const timeout = setTimeout(() => {
+    const timeout = turnTimeout(request.sessionId, GROK_STREAM_TIMEOUT_MS, () => {
       providerLog.warn({ provider: 'grok' }, 'Grok Build harness timed out — killing CLI');
       onAbort();
-    }, GROK_STREAM_TIMEOUT_MS);
-    timeout.unref?.();
+    });
 
     // Live NDJSON stream: each line is one event. Push parsed ProviderEvents
     // into a queue the generator drains, so tokens reach the UI as they land.
@@ -494,7 +494,7 @@ export class GrokBuildProvider implements Provider {
     await new Promise((r) => setTimeout(r, 250));
     for (const ev of drainGrokToolTailer(tailer)) yield ev;
 
-    clearTimeout(timeout);
+    timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     if (request.signal?.aborted) return;
 

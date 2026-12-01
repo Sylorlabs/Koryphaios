@@ -7,7 +7,8 @@
   /**
    * Edits one fallback chain: an ordered, unlimited (≤50) list of models that
    * run after the primary model fails, plus when to hop and when to return.
-   * The draft is local until Save; the caller decides where it is saved.
+   * Every change saves itself; the caller decides where it is saved. `onSave`
+   * is bound when the editor mounts, so key the editor by its scope.
    */
   import { tick, untrack, type Snippet } from 'svelte';
   import GripVertical from 'lucide-svelte/icons/grip-vertical';
@@ -52,7 +53,6 @@
     /** 0-based step the chat is running on after a hop. */
     activeStepIndex?: number;
     onSave: (chain: FallbackChain) => Promise<FallbackSaveResult>;
-    onCancel?: () => void;
     onClear?: () => Promise<FallbackSaveResult>;
     clearLabel?: string;
     /** Rendered inside the sticky header, above the list. */
@@ -71,7 +71,6 @@
     primary = null,
     activeStepIndex,
     onSave,
-    onCancel,
     onClear,
     clearLabel = 'Clear',
     header,
@@ -117,6 +116,10 @@
   );
   let savedSignature = $state(chainSignature(initial));
   let saving = $state(false);
+  let savedOnce = $state(false);
+  // Bound once: a save still queued when the scope changes must land in the
+  // scope it was edited in.
+  const persist = untrack(() => onSave);
   let error = $state<string | null>(null);
   let errorStepIndex = $state<number | undefined>(undefined);
   let pickerOpen = $state(false);
@@ -190,7 +193,7 @@
       : [...FALLBACK_REASONING_LEVELS];
     if (step.reasoningLevel && !levels.includes(step.reasoningLevel)) levels.push(step.reasoningLevel);
     return [
-      { value: '', label: 'Default reasoning', shortLabel: 'Default' },
+      { value: '', label: 'Default' },
       ...levels.map((level) => ({
         value: level,
         label: level === 'xhigh' ? 'Extra high' : level.charAt(0).toUpperCase() + level.slice(1),
@@ -282,38 +285,52 @@
     dragOver = null;
   }
 
-  async function save() {
+  /** One write at a time; edits made during a write go out in the next one. */
+  async function flush() {
     if (saving) return;
     saving = true;
     error = null;
     errorStepIndex = undefined;
-    const result = await onSave(draftChain());
-    saving = false;
-    if (!result.ok) {
-      error = result.error;
-      errorStepIndex = result.stepIndex;
-      return;
+    while (chainSignature(draftChain()) !== savedSignature) {
+      const draft = draftChain();
+      const result = await persist(draft);
+      if (!result.ok) {
+        // The draft stays on screen; the next edit or Retry sends it again.
+        error = result.error;
+        errorStepIndex = result.stepIndex;
+        break;
+      }
+      savedSignature = chainSignature(draft);
+      savedOnce = true;
     }
-    resetFrom(chain ?? draftChain());
+    saving = false;
   }
+
+  $effect(() => {
+    const signature = chainSignature(draftChain());
+    untrack(() => {
+      if (signature === savedSignature) {
+        if (!saving) {
+          error = null;
+          errorStepIndex = undefined;
+        }
+        return;
+      }
+      // Nothing saved or inherited and no steps: a bare trigger toggle must not
+      // create an empty chain that would then override the defaults.
+      if (!chain && rows.length === 0) return;
+      void flush();
+    });
+  });
 
   async function clear() {
     if (!onClear || saving) return;
     saving = true;
     error = null;
     const result = await onClear();
+    if (result.ok) resetFrom(chain);
+    else error = result.error;
     saving = false;
-    if (!result.ok) {
-      error = result.error;
-      return;
-    }
-    resetFrom(chain);
-  }
-
-  function cancel() {
-    resetFrom(chain);
-    pickerOpen = false;
-    onCancel?.();
   }
 </script>
 
@@ -510,6 +527,7 @@
             label="Return to primary"
             description="When the chat goes back to the primary model after a hop."
             compact
+            flat
             onchange={(value) => (returnToPrimary = value as FallbackReturnToPrimary)}
           />
         </div>
@@ -521,7 +539,10 @@
     {#if error}
       <p class="fallback-error" role="alert" data-testid="fallback-error">
         <CircleAlert size={14} class="shrink-0" />
-        <span>{error}</span>
+        <span class="min-w-0 flex-1">{error}</span>
+        <button type="button" class="fallback-text-button" disabled={saving} onclick={() => void flush()}
+          >Retry</button
+        >
       </p>
     {/if}
     <div class="fallback-footer-row">
@@ -531,14 +552,14 @@
         >
       {/if}
       <span class="flex-1"></span>
-      <button type="button" class="btn btn-secondary fallback-footer-button" disabled={saving} onclick={cancel}
-        >Cancel</button
-      >
-      <button
-        type="button"
-        class="btn btn-primary fallback-footer-button"
-        disabled={saving || !dirty}
-        onclick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button
+      <span class="fallback-save-state" role="status" data-testid="fallback-save-state"
+        >{saving
+          ? 'Saving…'
+          : dirty && error
+            ? 'Not saved'
+            : savedOnce
+              ? 'Saved'
+              : 'Changes save automatically'}</span
       >
     </div>
   </div>
@@ -555,6 +576,10 @@
   }
   .fallback-editor-fill {
     max-height: 100%;
+  }
+  .fallback-save-state {
+    color: var(--color-text-muted);
+    font-size: 11px;
   }
   .fallback-editor-fill .fallback-editor-body {
     min-height: 0;
@@ -584,18 +609,11 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    border: 1px solid var(--color-border);
-    border-radius: 0.6rem;
-    background: var(--color-surface-1);
-    padding: 0.45rem 0.6rem;
+    padding: 0.35rem 0.4rem 0.35rem 1.5rem;
   }
   .fallback-tag {
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-    padding: 0.05rem 0.45rem;
-    color: var(--color-accent);
-    font-size: 10.5px;
-    font-weight: 600;
+    color: var(--color-text-muted);
+    font-size: 11px;
   }
   .fallback-empty {
     padding: 0.35rem 0.25rem;
@@ -606,7 +624,6 @@
   .fallback-steps {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -622,31 +639,29 @@
     min-height: var(--fallback-row-height);
     align-items: center;
     gap: 0.4rem;
-    border: 1px solid var(--color-border);
-    border-radius: 0.6rem;
-    background: var(--color-surface-1);
+    border-radius: 0.5rem;
     padding: 0.3rem 0.4rem 0.3rem 0.2rem;
     transition:
-      border-color 120ms ease-out,
       background-color 120ms ease-out,
       opacity 120ms ease-out;
   }
   .fallback-step:focus-within {
-    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+    background: color-mix(in srgb, var(--color-surface-3) 55%, transparent);
+  }
+  .fallback-step:hover {
+    background: color-mix(in srgb, var(--color-surface-3) 55%, transparent);
   }
   .fallback-step.is-active {
-    border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-1));
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
   }
   .fallback-step.is-error {
-    border-color: var(--color-error);
+    box-shadow: inset 2px 0 0 var(--color-error);
   }
   .fallback-step.is-dragging {
     opacity: 0.5;
   }
   .fallback-step.is-drop-target {
-    border-style: dashed;
-    border-color: var(--color-accent);
+    box-shadow: inset 0 2px 0 var(--color-accent);
   }
   .fallback-handle {
     display: inline-flex;
@@ -674,7 +689,7 @@
     flex: 1 1 auto;
   }
   .fallback-reasoning {
-    width: 6.5rem;
+    width: 7rem;
     flex-shrink: 0;
   }
   .fallback-step-actions {
@@ -707,15 +722,14 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    border: 1px dashed var(--color-border);
-    border-radius: 0.6rem;
-    padding: 0.5rem 0.65rem;
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.4rem 0.45rem 1.6rem;
     color: var(--color-text-secondary);
     font-size: 12.5px;
     font-weight: 500;
   }
   .fallback-add:hover:not(:disabled) {
-    border-color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-surface-3) 55%, transparent);
     color: var(--color-accent);
   }
   .fallback-add:disabled {
@@ -723,23 +737,20 @@
   }
   .fallback-picker {
     overflow: hidden;
-    border: 1px solid var(--color-border);
-    border-radius: 0.6rem;
-    background: var(--color-surface-2);
+    border-radius: 0.5rem;
+    background: var(--color-surface-1);
   }
   .fallback-picker-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid var(--color-border);
-    padding: 0.35rem 0.5rem 0.35rem 0.75rem;
+    padding: 0.35rem 0.5rem 0.15rem 0.75rem;
     color: var(--color-text-secondary);
     font-size: 11.5px;
     font-weight: 600;
   }
   .fallback-options {
-    border-top: 1px solid var(--color-border);
-    padding-top: 0.35rem;
+    padding-top: 0.25rem;
   }
   .fallback-options-toggle {
     display: flex;
@@ -775,19 +786,14 @@
     bottom: 0;
     z-index: 1;
     flex-shrink: 0;
-    border-top: 1px solid var(--color-border);
     background: var(--color-surface-2);
-    padding: 0.55rem 0.65rem;
+    padding: 0.35rem 0.9rem 0.7rem;
   }
   .fallback-error {
     display: flex;
     align-items: flex-start;
     gap: 0.4rem;
     margin-bottom: 0.45rem;
-    border: 1px solid color-mix(in srgb, var(--color-error) 40%, var(--color-border));
-    border-radius: 0.5rem;
-    background: color-mix(in srgb, var(--color-error) 8%, var(--color-surface-1));
-    padding: 0.4rem 0.55rem;
     color: var(--color-error);
     font-size: 12px;
     line-height: 1.45;
@@ -796,11 +802,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-  }
-  .fallback-footer-button {
-    min-height: 2rem;
-    padding: 0.3rem 0.9rem;
-    font-size: 12.5px;
   }
   .fallback-text-button {
     color: var(--color-text-secondary);

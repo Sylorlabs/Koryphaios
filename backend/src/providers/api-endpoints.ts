@@ -34,6 +34,8 @@ export const PROVIDER_BASE_URLS: Partial<Record<ProviderName, string>> = {
   experientiallabs: 'https://api.experientiallabs.ai/v1',
   hundredmillionseek: 'https://100milionseek.top/v1',
   numes: 'https://api.numes.ai/api/v1',
+  infron: 'https://llm.onerouter.pro/v1',
+  cantrustai: 'https://api.cantrustai.xyz/v1',
   ccode: 'https://api.ccode.si/v1',
   coarena: 'https://coarena.ai/api/v1',
   crowllm: 'https://crowllm.com/v1',
@@ -168,6 +170,7 @@ export function buildAuthHeaders(
     case 'experientiallabs':
     case 'hundredmillionseek':
     case 'numes':
+    case 'infron':
     case 'ccode':
     case 'coarena':
     case 'crowllm':
@@ -242,6 +245,7 @@ export function getVerifyUrl(
     case 'experientiallabs':
     case 'hundredmillionseek':
     case 'numes':
+    case 'infron':
     case 'ccode':
     case 'coarena':
     case 'crowllm':
@@ -263,6 +267,9 @@ export function getVerifyUrl(
       const suffix = credentials ? (buildAuthHeaders(provider, credentials).urlSuffix ?? '') : '';
       return `${base.replace(/\/?$/, '')}${GEMINI_VERIFY_PATH}${suffix}`;
     }
+    case 'cantrustai':
+      // Its model catalogs are public; only the balance route proves a key.
+      return `${base.replace(/\/?$/, '')}/balance`;
     case 'hoplite':
       // The cheapest authenticated Hoplite probe is the project catalog; there
       // is no /models endpoint to fall back to.

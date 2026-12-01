@@ -215,11 +215,11 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
     },
     { query: t.Object({ skill: t.Optional(t.String()) }) },
   )
-  .get('/skills/health', ({ request, set }) => {
+  .get('/skills/health', async ({ request, set }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
     const root = getRequestProjectRoot(request);
     syncSkillStewardRegistry(root);
-    return { ok: true, data: buildSkillHealthSnapshot(root) };
+    return { ok: true, data: await buildSkillHealthSnapshot(root) };
   })
   .get('/skills/stewards', ({ request, set }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };

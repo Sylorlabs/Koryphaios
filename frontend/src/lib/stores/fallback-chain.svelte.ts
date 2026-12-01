@@ -68,7 +68,7 @@ export interface FallbackStatusMeta {
 export const FALLBACK_STATUS_META: Record<FallbackStepDisplayStatus, FallbackStatusMeta> = {
   ready: { label: 'Ready', tone: 'ok', explanation: 'Connected and offering this model.' },
   pending: { label: 'Checking', tone: 'muted', explanation: 'Saving; the server has not checked this step yet.' },
-  unsaved: { label: 'Unsaved', tone: 'muted', explanation: 'Save to check this step against its provider.' },
+  unsaved: { label: 'Unsaved', tone: 'muted', explanation: 'Not saved yet; saving checks this step against its provider.' },
   provider_disconnected: {
     label: 'Disconnected',
     tone: 'warning',

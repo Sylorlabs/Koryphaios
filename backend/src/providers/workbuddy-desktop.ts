@@ -62,8 +62,7 @@ import {
   type AcpPromptResult,
   type AcpSessionUpdate,
 } from './workbuddy-desktop-acp';
-import { runWorkBuddyEdgeTurn } from './workbuddy-edge-sync';
-import { runWorkBuddyLocalRpcTurn } from './workbuddy-local-rpc';
+import { runWorkBuddyDaemonTurn } from './workbuddy-daemon';
 import { getCliConversationRevision } from './cli-session-state';
 import type { CliCommand, Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
 
@@ -100,10 +99,18 @@ function ensureWorkBuddyKoryMcpRegistration(input: {
 }): void {
   const server = {
     command: input.command,
-    args: input.args,
+    args: [
+      ...input.args,
+      '--backend-url',
+      input.backendUrl,
+      '--auth-file',
+      input.grantPath,
+      '--defer-auth',
+    ],
     env: {
       KORY_BACKEND_URL: input.backendUrl,
       KORY_BRIDGE_AUTH_FILE: input.grantPath,
+      KORY_BRIDGE_DEFER_AUTH: '1',
     },
     type: 'stdio',
   };
@@ -694,7 +701,7 @@ export class WorkBuddyDesktopProvider implements Provider {
     // no UI automation — and avoids the unauthenticated direct-spawn path.
     // Set WORKBUDDY_DESKTOP_EDGE_SYNC=0 only for local protocol debugging of
     // the legacy ACP attach/spawn code below.
-    if (process.env.WORKBUDDY_DESKTOP_EDGE_SYNC !== '0') {
+    if (process.env.WORKBUDDY_DESKTOP_DAEMON !== '0') {
       const cleanupEdge = () => {
         removeMcpConfigFile(mcpConfigPath);
         attachmentScope.cleanup();
@@ -738,86 +745,39 @@ export class WorkBuddyDesktopProvider implements Provider {
             : undefined,
       };
       try {
-        try {
-          const localStream = runWorkBuddyLocalRpcTurn({
-            cwd,
-            prompt: turnPrompt || promptText,
-            images,
-            conversationId: canReuseConversation ? priorConversation?.conversationId : undefined,
-            model: pinnedModel,
-            systemPrompt: request.systemPrompt,
-            permissionMode: edgeInput.permissionMode,
-            mcpServerNames: hasTools ? [WORKBUDDY_KORY_MCP_NAME] : undefined,
-            timeoutMs: TURN_TIMEOUT_MS,
-            signal: request.signal,
-          });
-          let step = await localStream.next();
-          while (!step.done) {
-            yield step.value;
-            step = await localStream.next();
-          }
-          const outcome = step.value;
-          if (conversationKey && outcome.conversationId) {
-            workBuddyConversations.set(conversationKey, {
-              conversationId: outcome.conversationId,
-              cwd,
-              model: pinnedModel,
-              revision: conversationRevision,
-            });
-          }
-          cleanupEdge();
-          return;
-        } catch (localErr) {
-          const message = localErr instanceof Error ? localErr.message : String(localErr);
-          if (!/local RPC is unavailable|handshake timed out|connection failed/i.test(message)) {
-            throw localErr;
-          }
-          providerLog.warn(
-            safeProviderDiagnostic('workbuddy-desktop', 'configuration', localErr),
-            'WorkBuddy edge-sync local RPC is unavailable; falling back to the cloud edge command channel',
-          );
+        const daemonStream = runWorkBuddyDaemonTurn(runtime, {
+          cwd,
+          prompt: turnPrompt || promptText,
+          images,
+          conversationId: canReuseConversation ? priorConversation?.conversationId : undefined,
+          model: pinnedModel,
+          systemPrompt: request.systemPrompt,
+          permissionMode: edgeInput.permissionMode,
+          mcpServerNames: hasTools ? [WORKBUDDY_KORY_MCP_NAME] : undefined,
+          timeoutMs: TURN_TIMEOUT_MS,
+          signal: request.signal,
+        });
+        let step = await daemonStream.next();
+        while (!step.done) {
+          yield step.value;
+          step = await daemonStream.next();
         }
-
-        let result = await runWorkBuddyEdgeTurn(edgeInput);
-        // The bundled product catalog is not an account-availability catalog:
-        // it contains aliases and concrete models this account cannot select.
-        // A bad pin aborts before inference, so retry once on the daemon's own
-        // auto/default route rather than making the whole provider unusable.
-        if (result.error && /selected model .*unavailable/i.test(result.error)) {
-          providerLog.warn(
-            { model: request.model, cliModel },
-            'WorkBuddy Desktop rejected the catalog model pin; retrying with account default model',
-          );
-          result = await runWorkBuddyEdgeTurn({ ...edgeInput, model: undefined });
-        }
-        cleanupEdge();
-        if (result.error) {
-          yield { type: 'error', error: result.error };
-          return;
-        }
-        if (conversationKey && result.sessionId) {
+        const outcome = step.value;
+        if (conversationKey && outcome.conversationId) {
           workBuddyConversations.set(conversationKey, {
-            conversationId: result.sessionId,
+            conversationId: outcome.conversationId,
             cwd,
             model: pinnedModel,
             revision: conversationRevision,
           });
         }
-        if (result.text) yield { type: 'content_delta', content: result.text };
-        if (result.tokensIn !== undefined || result.tokensOut !== undefined) {
-          yield {
-            type: 'usage_update',
-            tokensIn: result.tokensIn,
-            tokensOut: result.tokensOut,
-            estimated: false,
-          };
-        }
-        yield { type: 'complete', finishReason: 'end_turn' };
+        cleanupEdge();
+        return;
       } catch (err: unknown) {
         cleanupEdge();
         if (request.signal?.aborted) return;
         const diagnostic = safeProviderDiagnostic('workbuddy-desktop', 'stream', err);
-        providerLog.error(diagnostic, 'WorkBuddy Desktop edge-sync turn failed');
+        providerLog.error(diagnostic, 'WorkBuddy Desktop daemon turn failed');
         yield { type: 'error', error: safeProviderFailureMessage('workbuddy-desktop', diagnostic) };
       }
       return;

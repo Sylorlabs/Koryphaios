@@ -15,6 +15,7 @@
 // files rather than guessed. Effort levels come from the CLI's `--effort` enum
 // with the CLI's internal `ultracode` tier included.
 
+import { turnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import {
@@ -865,11 +866,10 @@ export class CodeBuddyProvider implements Provider {
       sandbox && sandbox.maxRuntimeSeconds > 0
         ? sandbox.maxRuntimeSeconds * 1000
         : CODEBUDDY_STREAM_TIMEOUT_MS;
-    const timeout = setTimeout(() => {
+    const timeout = turnTimeout(request.sessionId, runtimeMs, () => {
       providerLog.warn({ provider: 'codebuddy' }, 'CodeBuddy harness timed out — killing CLI');
       onAbort();
-    }, runtimeMs);
-    timeout.unref?.();
+    });
     child.once('close', () => {
       softCleanup?.();
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
@@ -929,7 +929,7 @@ export class CodeBuddyProvider implements Provider {
         providerLog.error(diagnostic, 'CodeBuddy harness stream failed');
         yield { type: 'error', error: safeProviderFailureMessage('codebuddy', diagnostic) };
       }
-      clearTimeout(timeout);
+      timeout.clear();
       request.signal?.removeEventListener('abort', onAbort);
       softCleanup?.();
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
@@ -940,7 +940,7 @@ export class CodeBuddyProvider implements Provider {
       if (child.exitCode !== null) return resolve(child.exitCode);
       child.once('exit', (code) => resolve(code ?? 0));
     });
-    clearTimeout(timeout);
+    timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     softCleanup?.();
     if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });

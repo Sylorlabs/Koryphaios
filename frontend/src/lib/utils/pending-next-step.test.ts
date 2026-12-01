@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FeedEntryLocal } from '$lib/types';
 import { pendingNextStep } from './pending-next-step';
 
-function row(
-  type: FeedEntryLocal['type'],
-  metadata: Record<string, unknown> = {},
-): FeedEntryLocal {
+function row(type: FeedEntryLocal['type'], metadata: Record<string, unknown> = {}): FeedEntryLocal {
   return {
     id: `row-${Math.random()}`,
     timestamp: 1,
@@ -35,7 +32,9 @@ describe('pendingNextStep', () => {
   });
 
   it('retires them once the user has sent anything', () => {
-    expect(pendingNextStep([row('tool_result', { toolCall: call }), row('user_message')])).toBeNull();
+    expect(
+      pendingNextStep([row('tool_result', { toolCall: call }), row('user_message')]),
+    ).toBeNull();
   });
 
   it('draws nothing for a refused call, even when its start row is still there', () => {
@@ -43,6 +42,14 @@ describe('pendingNextStep', () => {
       row('user_message'),
       row('tool_call', { toolCall: call }),
       row('tool_result', { toolResult: { callId: 'call-1', isError: true } }),
+    ];
+    expect(pendingNextStep(feed)).toBeNull();
+  });
+
+  it('retires them when a later turn runs without a user message', () => {
+    const feed = [
+      row('tool_result', { toolCall: call, turnMessageId: 'turn-1' }),
+      row('content', { turnMessageId: 'turn-2' }),
     ];
     expect(pendingNextStep(feed)).toBeNull();
   });

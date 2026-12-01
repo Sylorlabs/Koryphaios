@@ -6,6 +6,7 @@
 // text, tool_call started/completed with args + results, assistant text
 // deltas, and a final result line with exact usage (input/output/cache).
 
+import { turnTimeout } from '../runtime/user-wait';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -602,11 +603,10 @@ export class CursorProvider implements Provider {
       jail?.cleanup();
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
     });
-    const timeout = setTimeout(() => {
+    const timeout = turnTimeout(request.sessionId, CURSOR_STREAM_TIMEOUT_MS, () => {
       providerLog.warn({ provider: 'cursor' }, 'Cursor harness timed out — killing CLI');
       onAbort();
-    }, CURSOR_STREAM_TIMEOUT_MS);
-    timeout.unref?.();
+    });
 
     let stderr = '';
     child.stderr.on('data', (c: Buffer) => (stderr = appendPrivateDiagnostic(stderr, c)));
@@ -657,7 +657,7 @@ export class CursorProvider implements Provider {
           error: safeProviderFailureMessage('cursor', diagnostic),
         };
       }
-      clearTimeout(timeout);
+      timeout.clear();
       request.signal?.removeEventListener('abort', onAbort);
       return;
     }
@@ -666,7 +666,7 @@ export class CursorProvider implements Provider {
       if (child.exitCode !== null) return resolve(child.exitCode);
       child.once('exit', (code) => resolve(code ?? 0));
     });
-    clearTimeout(timeout);
+    timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     if (request.signal?.aborted) return;
 

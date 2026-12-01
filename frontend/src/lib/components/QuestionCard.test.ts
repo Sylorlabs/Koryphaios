@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   sessionStore: {
@@ -26,9 +26,11 @@ vi.mock('$lib/stores/websocket.svelte', () => ({
   },
 }));
 
-import QuestionDialog from './QuestionDialog.svelte';
+import QuestionCard from './QuestionCard.svelte';
 
-describe('QuestionDialog', () => {
+describe('QuestionCard', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.sessionStore.activeSessionId = 'session-1';
@@ -41,7 +43,7 @@ describe('QuestionDialog', () => {
       options: ['Use SQLite (Recommended)', 'Use another library'],
       allowOther: true,
     };
-    render(QuestionDialog);
+    render(QuestionCard);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Use another library' }));
     expect(mocks.sendUserInput).toHaveBeenCalledWith('session-1', 'Use another library');
@@ -54,7 +56,7 @@ describe('QuestionDialog', () => {
       options: ['Use SQLite (Recommended)', 'Other'],
       allowOther: true,
     };
-    render(QuestionDialog);
+    render(QuestionCard);
 
     expect(screen.queryByPlaceholderText('Type your own answer...')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Other' }));
@@ -65,13 +67,44 @@ describe('QuestionDialog', () => {
     expect(mocks.sendUserInput).toHaveBeenCalledWith('session-1', 'Use an embedded store');
   });
 
+  it('docks in the page without a dialog and can be minimized without answering', async () => {
+    mocks.pendingQuestion = {
+      question: 'Which approach?',
+      options: ['Use SQLite (Recommended)'],
+      allowOther: true,
+    };
+    render(QuestionCard);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Minimize question' }));
+    expect(screen.queryByRole('button', { name: 'Use SQLite (Recommended)' })).toBeNull();
+    expect(screen.getByText('Which approach?')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Show answers' }));
+    expect(screen.getByRole('button', { name: 'Use SQLite (Recommended)' })).toBeTruthy();
+    expect(mocks.sendUserInput).not.toHaveBeenCalled();
+  });
+
+  it('offers only the given choices for a binary approval', () => {
+    mocks.pendingQuestion = {
+      question: 'Allow this command?',
+      options: ['Approve', 'Reject'],
+      allowOther: false,
+      allowKeepChatting: false,
+    };
+    render(QuestionCard);
+
+    expect(screen.queryByRole('button', { name: 'Custom response' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep chatting' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('renders the text input for a question with no options', async () => {
     mocks.pendingQuestion = {
       question: 'What should I do next?',
       options: [],
       allowOther: true,
     };
-    render(QuestionDialog);
+    render(QuestionCard);
 
     await screen.findByPlaceholderText('Type your own answer...');
   });
