@@ -916,6 +916,32 @@
     return visibleTranscriptImageCount();
   }
 
+  /** Host waiting reasons are codes; the button says what is being waited on. */
+  let waitingLabel = $derived(
+    waitingReason === 'awaiting_user_input'
+      ? 'Waiting for your answer'
+      : waitingReason
+        ? `Waiting · ${waitingReason.replaceAll('_', ' ')}`
+        : '',
+  );
+
+  /** Send text composed outside this box (a next-step button) with the same
+   *  model and run settings as a typed message. The draft is left alone. */
+  export async function sendReply(text: string): Promise<boolean> {
+    return (
+      (await onSend(
+        text,
+        selectedModel,
+        reasoningLevel,
+        undefined,
+        speed.tier && speed.tiers.some((tier) => tier.id === speed.tier) ? speed.tier : undefined,
+        'reject',
+        Object.keys(params.sanitized).length > 0 ? params.sanitized : undefined,
+        fusion.catalog && fusion.selection ? fusion.selection : undefined,
+      )) !== false
+    );
+  }
+
   async function dispatchSend(
     trimmed: string,
     imageInputMode: ImageInputMode = 'reject',
@@ -1660,8 +1686,8 @@
                   : isWaiting && canSend
                     ? 'Send message and cancel the wait'
                     : isWaiting
-                      ? waitingReason
-                        ? `Waiting on ${waitingReason}. Click to cancel`
+                      ? waitingLabel
+                        ? `${waitingLabel}. Click to cancel`
                         : 'Kory is waiting. Click to cancel'
                     : !canSend
                       ? 'Type a message to send'
@@ -1690,7 +1716,7 @@
             <span data-collapse-rank="4">Steer</span>
           {:else if isWaiting}
             <PauseCircle size={18} class="animate-pulse" aria-hidden="true" />
-            <span>Waiting{waitingReason ? ` · ${waitingReason}` : '…'}</span>
+            <span>{waitingLabel || 'Waiting…'}</span>
           {:else}
             <!-- Empty composer is a plain disabled Send. "Waiting" is reserved
                  for Kory genuinely parked on something external, so an idle

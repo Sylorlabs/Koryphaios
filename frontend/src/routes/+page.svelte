@@ -30,7 +30,7 @@
   import DiffEditor from '$lib/components/DiffEditor.svelte';
   import type { ChatFindingInput } from '@koryphaios/shared';
   import PermissionDialog from '$lib/components/PermissionDialog.svelte';
-  import QuestionDialog from '$lib/components/QuestionDialog.svelte';
+  import QuestionCard from '$lib/components/QuestionCard.svelte';
   import RewindDialog from '$lib/components/RewindDialog.svelte';
   import SaveFindingDialog from '$lib/components/SaveFindingDialog.svelte';
   import GitConflictDialog from '$lib/components/GitConflictDialog.svelte';
@@ -899,6 +899,8 @@
     activeComposerReasoning: () => activeComposerReasoning,
   });
 
+  let composerBox = $state<ReturnType<typeof CommandInput>>();
+
   let composerStopping = $derived(
     !!sessionStore.activeSessionId && wsStore.isCancellationPending(
       sessionStore.activeSessionId,
@@ -1254,6 +1256,19 @@
   {/snippet}
 
   {#snippet contextBar()}
+    <!-- The chat's pending question or next step sits above its context bar.
+         A question is never gated on the bar's own visibility rules. -->
+    <QuestionCard />
+    {#if !startWindowOnly && !collaborationStore.activeJoinedSession && !isDemoMode && sessionStore.activeSessionId && !agentRail.selectedAgent}
+      <NextStepCard
+        sessionId={sessionStore.activeSessionId}
+        feed={wsStore.feed}
+        busy={runStateStore.isBusy(sessionStore.activeSessionId) ||
+          !!wsStore.pendingQuestion ||
+          wsStore.isLoadingSession}
+        onChoose={(reply) => composerBox?.sendReply(reply) ?? false}
+      />
+    {/if}
     {#if !startWindowOnly}
     <!-- Context occupancy is informational (not cost tracking) — ALWAYS visible
          for an open session: known window → segmented bar; unknown window →
@@ -1276,18 +1291,8 @@
           onchange={() => void refreshActiveWorkflow()}
         />
       </PanelErrorBoundary>
-      {#if !isDemoMode && sessionStore.activeSessionId && !agentRail.selectedAgent}
-        <NextStepCard
-          sessionId={sessionStore.activeSessionId}
-          feed={wsStore.feed}
-          busy={runStateStore.isBusy(sessionStore.activeSessionId) ||
-            !!wsStore.pendingQuestion ||
-            wsStore.isLoadingSession}
-          onChoose={(reply) =>
-            send.send(reply, activeComposerModel || undefined, activeComposerReasoning || undefined)}
-        />
-      {/if}
       <CommandInput
+        bind:this={composerBox}
         bind:inputRef
         bind:value={composerDraft}
         draftKey={sessionStore.activeSessionId || 'welcome'}
@@ -1335,7 +1340,9 @@
           if (!sessionStore.activeSessionId) return;
           if (await sessionStore.setInteractionMode(sessionStore.activeSessionId, mode)) {
             toastStore.info(
-              mode === 'plan' ? 'Plan mode active — project writes are blocked' : 'Act mode active',
+              mode === 'plan'
+                ? 'Plan mode active. Your permission preset still decides what is allowed'
+                : 'Act mode active',
             );
           }
         }}
@@ -1374,7 +1381,6 @@
 </AppShell>
 
 <PermissionDialog />
-<QuestionDialog />
 <PanelErrorBoundary label="Time travel">
   <TimeTravelPanel bind:open={showTimeTravel} />
 </PanelErrorBoundary>

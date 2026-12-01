@@ -14,6 +14,7 @@
 // drive the native Koryphaios reasoning picker; resolveCliModel maps the pick
 // back to the slug passed to --model.
 
+import { turnTimeout } from '../runtime/user-wait';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -597,11 +598,10 @@ export class DevinProvider implements Provider {
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
     };
     child.once('close', cleanupResources);
-    const timeout = setTimeout(() => {
+    const timeout = turnTimeout(request.sessionId, DEVIN_STREAM_TIMEOUT_MS, () => {
       providerLog.warn({ provider: 'devin' }, 'Devin harness timed out — killing CLI');
       onAbort();
-    }, DEVIN_STREAM_TIMEOUT_MS);
-    timeout.unref?.();
+    });
 
     let stderr = '';
     child.stderr.on('data', (c: Buffer) => (stderr = appendPrivateDiagnostic(stderr, c)));
@@ -622,7 +622,7 @@ export class DevinProvider implements Provider {
       if (terminationRequested) {
         // Termination proceeds in the background; end the generator now
         // instead of parking on an exit event a resistant child never sends.
-        clearTimeout(timeout);
+        timeout.clear();
         request.signal?.removeEventListener('abort', onAbort);
         cleanupResources();
         exportArtifact.cleanup();
@@ -633,7 +633,7 @@ export class DevinProvider implements Provider {
         new Promise<{ done: false }>((r) => setTimeout(() => r({ done: false }), EXPORT_POLL_MS)),
       ]);
       if (settled.done) {
-        clearTimeout(timeout);
+        timeout.clear();
         request.signal?.removeEventListener('abort', onAbort);
         if (request.signal?.aborted) {
           exportArtifact.cleanup();

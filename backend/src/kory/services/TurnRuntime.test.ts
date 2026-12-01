@@ -96,6 +96,28 @@ describe('TurnRuntime provider stream', () => {
     });
   });
 
+  test("drops a CLI provider's echo of a next step the bridge host recorded", async () => {
+    const f = await fixture([
+      {
+        type: 'tool_executed',
+        toolName: 'mcp__kory__kory__suggest_next_step',
+        toolInput: '{"question":"Apply it?","options":["Yes"]}',
+        toolOutput: 'ok',
+      },
+      {
+        type: 'tool_executed',
+        toolName: 'read_file',
+        toolInput: '{"path":"a.ts"}',
+        toolOutput: 'contents',
+      },
+    ]);
+    await f.runtime.stream(f.input);
+    const named = f.emit.mock.calls
+      .filter(([type]) => type === 'stream.tool_call')
+      .map(([, payload]) => (payload as { toolCall: { name: string } }).toolCall.name);
+    expect(named).toEqual(['read_file']);
+  });
+
   test('announces a scheduled provider retry without changing the lifecycle phase', async () => {
     const f = await fixture([
       {

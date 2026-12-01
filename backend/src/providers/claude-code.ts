@@ -11,6 +11,8 @@
 // The CLI's own agentic tools are disabled so it behaves as a streaming text/thinking
 // generator: Koryphaios remains the single owner of tool execution and permissions.
 
+import { BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
+import { turnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import {
@@ -943,6 +945,9 @@ export class ClaudeCodeProvider implements Provider {
       HOME: claudeConfigDir,
       USERPROFILE: claudeConfigDir,
     });
+    // A Kory tool call may be waiting on the user's answer or approval. Set after
+    // the allowlisted build, which refuses keys copied from the host.
+    env.MCP_TOOL_TIMEOUT = String(BRIDGE_EXECUTE_TIMEOUT_MS);
     ensureManagedCliDirectory(claudeConfigDir);
     let appliedEffort: string | null = null;
     if (request.reasoningLevel) {
@@ -1133,11 +1138,10 @@ export class ClaudeCodeProvider implements Provider {
       sandbox && sandbox.maxRuntimeSeconds > 0
         ? sandbox.maxRuntimeSeconds * 1000
         : CLAUDE_STREAM_TIMEOUT_MS;
-    const timeout = setTimeout(() => {
+    const timeout = turnTimeout(request.sessionId, runtimeMs, () => {
       providerLog.warn({ provider: 'claude' }, 'Claude Code harness timed out — killing CLI');
       onAbort();
-    }, runtimeMs);
-    timeout.unref?.();
+    });
 
     let stderr = '';
     child.stderr.on('data', (chunk: Buffer) => {
@@ -1203,7 +1207,7 @@ export class ClaudeCodeProvider implements Provider {
         providerLog.error(diagnostic, 'Claude Code harness stream failed');
         yield { type: 'error', error: safeProviderFailureMessage('claude', diagnostic) };
       }
-      clearTimeout(timeout);
+      timeout.clear();
       request.signal?.removeEventListener('abort', onAbort);
       softCleanup?.();
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
@@ -1220,7 +1224,7 @@ export class ClaudeCodeProvider implements Provider {
       terminated.then(() => -1),
     ]);
 
-    clearTimeout(timeout);
+    timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     softCleanup?.();
     if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });

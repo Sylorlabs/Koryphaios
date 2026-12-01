@@ -61,6 +61,8 @@
   let revealed = $state<Set<number>>(new Set());
   let formError = $state<string | null>(null);
   let submitting = $state(false);
+  /** A save without a probe has no step the user could still cancel. */
+  let savingOnly = $state(false);
   let lastVerdict = $state<{ label: string; status: string; probe?: AgentProbeSummary } | null>(null);
   let confirmingRemove = $state<string | null>(null);
   let copiedKey = $state<string | null>(null);
@@ -253,6 +255,7 @@
     }
     formError = null;
     submitting = true;
+    savingOnly = !probe;
     const label = draft.label.trim();
     const abort = new AbortController();
     submitAbort = abort;
@@ -737,15 +740,20 @@
           <p class="text-xs text-[var(--color-error)]" role="alert" data-testid="agent-form-error">{formError}</p>
         {/if}
         <div class="flex flex-wrap items-center justify-end gap-2">
-          <button type="button" class="btn-secondary mr-auto" onclick={cancelForm}>
-            {submitting ? 'Cancel probe' : 'Cancel'}
+          <button
+            type="button"
+            class="btn-secondary mr-auto"
+            disabled={submitting && savingOnly}
+            onclick={cancelForm}
+          >
+            {submitting && !savingOnly ? 'Cancel probe' : 'Cancel'}
           </button>
           <button type="button" class="btn-secondary" disabled={submitting} onclick={() => void submit(false)}>
             Save without probe
           </button>
           <button type="submit" class="btn-primary" disabled={submitting}>
             <Activity size={12} class={submitting ? 'animate-pulse' : ''} />
-            {submitting ? 'Probing…' : 'Add and probe'}
+            {submitting && !savingOnly ? 'Probing…' : 'Add and probe'}
           </button>
         </div>
       </form>

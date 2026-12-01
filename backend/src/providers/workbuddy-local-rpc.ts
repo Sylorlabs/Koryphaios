@@ -366,7 +366,9 @@ export async function* runWorkBuddyLocalRpcTurn(
           mode: 'craft',
           permissionMode: input.permissionMode ?? 'bypassPermissions',
           ...(input.model ? { model: input.model } : {}),
-          ...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {}),
+          ...(input.systemPrompt
+            ? { sessionSettings: { systemPrompt: input.systemPrompt } }
+            : {}),
           ...(input.mcpServerNames?.length
             ? { addonSelection: { version: 1, interactionMode: 'craft', projectResources: { mcpServerNames: input.mcpServerNames } } }
             : {}),

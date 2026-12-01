@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/fixture';
 import { createDevicePairingLink } from '../shared/src/device-pairing-link';
+import { waitForAppShell } from './helpers/app-shell';
 
 test('new-chat folders fit desktop and mobile layouts and mobile pairing renders a real QR', async ({
   authenticatedPage: page,
@@ -56,7 +57,7 @@ test('new-chat folders fit desktop and mobile layouts and mobile pairing renders
     await route.fulfill({ json: { ok: true, data } });
   });
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 60_000 });
+  await waitForAppShell(page, 60_000);
   await page.getByRole('button', { name: 'Create or open', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Where would you like to work?' });
   await expect(dialog).toBeVisible();
@@ -236,7 +237,7 @@ test('linked chats use the shared feed and composer and route send and stop to t
     await route.fulfill({ json: { ok: true, data } });
   });
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 60_000 });
+  await waitForAppShell(page, 60_000);
   await page.getByRole('button', { name: 'Create or open', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Where would you like to work?' });
   await dialog.getByRole('button', { name: /Target Linux Connected/ }).click();

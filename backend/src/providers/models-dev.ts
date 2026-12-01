@@ -151,6 +151,10 @@ const GATEWAY_FALLBACK_PROVIDERS = new Set([
   // and has no models.dev key of its own. Its live catalog is still
   // authoritative; this only fills limits/efforts the catalog omits.
   'numes',
+  // Infron resells upstream labs under `lab/model` ids with no models.dev key
+  // of its own. Its catalog owns limits and prices; the labs' entries supply
+  // the reasoning ladders and temperature support it does not publish.
+  'infron',
   // CCode resells Claude/GPT/GLM/Kimi/Qwen/DeepSeek models under upstream-style
   // ids and has no models.dev key of its own. Its authenticated catalog is still
   // authoritative; this only fills capabilities the route omits.
@@ -404,6 +408,29 @@ export function modelsDevLabKeyForNamespacedId(modelId: string): string | null {
   // `stealth/…`-style namespace has no lab entry, so the caller must keep
   // scanning rather than conclude the model is unknown.
   return cache?.[key] ? key : null;
+}
+
+/**
+ * What the lab named by a `lab/model` id itself states about that model. Each
+ * field is undefined when the lab, the model or the field is unknown, so an
+ * explicit `false` stays distinguishable from silence.
+ */
+export function getModelsDevLabFacts(
+  modelId: string,
+): { reasoning?: boolean; temperature?: boolean } | undefined {
+  const labKey = modelsDevLabKeyForNamespacedId(modelId);
+  if (!labKey) return undefined;
+  const bare = modelId.slice(modelId.indexOf('/') + 1).toLowerCase();
+  const normalize = (value: string): string => value.toLowerCase().replace(/[._]+/g, '-');
+  const entries = Object.entries(cache?.[labKey]?.models ?? {});
+  // A route qualifier (`:free`) is the same model; an exact entry still wins.
+  for (const candidate of [bare, bare.replace(/:[^/]+$/, '')]) {
+    const hit =
+      entries.find(([id]) => id.toLowerCase() === candidate) ??
+      entries.find(([id]) => normalize(id) === normalize(candidate));
+    if (hit) return { reasoning: hit[1].reasoning, temperature: hit[1].temperature };
+  }
+  return undefined;
 }
 
 export function applyModelsDevMetadata(

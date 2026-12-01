@@ -19,6 +19,7 @@
 //                 context into the API system prompt + exposes Kory tools as
 //                 function-calling definitions.
 
+import { BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
 import type { ProviderName } from '@koryphaios/shared';
 import { basename, dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -303,13 +304,10 @@ let keychainLoginCache: { at: number; present: boolean } | null = null;
 let keychainRefreshInFlight = false;
 const KEYCHAIN_LOGIN_CACHE_TTL_MS = 60_000;
 
-const recordKeychainProbe = laneWrap(
-  'cli-bridges.keychain-probe',
-  (error: Error | null): void => {
-    keychainRefreshInFlight = false;
-    keychainLoginCache = { at: Date.now(), present: !error };
-  },
-);
+const recordKeychainProbe = laneWrap('cli-bridges.keychain-probe', (error: Error | null): void => {
+  keychainRefreshInFlight = false;
+  keychainLoginCache = { at: Date.now(), present: !error };
+});
 
 function refreshKeychainLoginCache(): void {
   if (keychainRefreshInFlight) return;
@@ -918,6 +916,8 @@ export function serializeCodexMcpProfile(servers: CliMcpServerConfig[]): string 
     lines.push(`args = [${srv.args.map((a) => tomlBasicString(a)).join(', ')}]`);
     // Bun cold-starts the TypeScript bridge; give it room beyond codex's default.
     lines.push('startup_timeout_sec = 30');
+    // A Kory tool call may be waiting on the user's answer or approval.
+    lines.push(`tool_timeout_sec = ${BRIDGE_EXECUTE_TIMEOUT_MS / 1000}`);
     const env = srv.env ?? {};
     if (Object.keys(env).length > 0) {
       lines.push(`[mcp_servers.${key}.env]`);

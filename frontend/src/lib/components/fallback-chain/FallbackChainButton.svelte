@@ -40,7 +40,7 @@
   ];
 
   let open = $state(false);
-  let scope = $state<Scope>('default');
+  let scope = $state<Scope>('chat');
   let advanced = $state(false);
   let root = $state<HTMLDivElement>();
 
@@ -80,8 +80,9 @@
   );
 
   function openPopover() {
-    scope = sessionId && sessionChain ? 'chat' : 'default';
-    advanced = scope !== 'chat' && scope !== 'default';
+    // This chat is what people mean to change; all chats is the deliberate pick.
+    scope = sessionId ? 'chat' : 'default';
+    advanced = false;
     open = true;
     if (sessionId) void fallbackChainStore.loadSessionChain(sessionId);
     void fallbackChainStore.loadRoleChains();
@@ -121,7 +122,7 @@
 
   const scopeChain = $derived.by(() => {
     if (scope === 'chat') {
-      // No chat chain yet: start from what the chat inherits, so saving forks it.
+      // No chat chain yet: start from what the chat inherits, so editing forks it.
       if (sessionChain) return sessionChain;
       return fallbackChainStore.roleChain('manager') ?? fallbackChainStore.roleChain('default');
     }
@@ -132,7 +133,7 @@
     if (scope === 'chat') {
       return sessionChain
         ? 'Only this chat uses this chain. It overrides the default.'
-        : 'This chat uses the default chain. Saving here gives this chat its own copy.';
+        : 'This chat uses the default chain. Changing it here gives this chat its own copy.';
     }
     if (scope === 'default') {
       return fallbackChainStore.roleChain('manager')
@@ -149,9 +150,12 @@
     return scope === running ? hop.stepIndex : undefined;
   });
 
-  function saveScope(chain: FallbackChain) {
-    if (scope === 'chat') return fallbackChainStore.saveSessionChain(sessionId, chain);
-    return fallbackChainStore.saveRoleChain(scope, chain);
+  /** A writer fixed to one scope and chat, so a late save cannot change target. */
+  function saveTo(target: Scope, chatId: string) {
+    return (chain: FallbackChain) =>
+      target === 'chat'
+        ? fallbackChainStore.saveSessionChain(chatId, chain)
+        : fallbackChainStore.saveRoleChain(target, chain);
   }
 
   const clearScope = $derived.by(() => {
@@ -204,10 +208,9 @@
           {activeStepIndex}
           hint={scopeHint}
           fill
-          onSave={saveScope}
+          onSave={saveTo(scope, sessionId)}
           onClear={clearScope}
           clearLabel={scope === 'chat' ? 'Use default chain' : 'Remove chain'}
-          onCancel={close}
         >
           {#snippet header()}
             <div class="fallback-popover-head">
@@ -287,14 +290,10 @@
     font-size: 12px;
   }
   .fallback-count {
-    border-radius: 999px;
-    background: var(--color-surface-3);
-    padding: 0 0.4rem;
     color: var(--color-text-primary);
     font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    line-height: 1.35rem;
   }
   .fallback-popover {
     display: flex;
@@ -332,22 +331,22 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0 0.75rem 0.5rem;
+    gap: 0.15rem;
+    padding: 0 0.65rem 0.35rem;
   }
   .fallback-scope-option {
-    border: 1px solid var(--color-border);
-    border-radius: 999px;
-    background: var(--color-surface-1);
-    padding: 0.2rem 0.65rem;
-    color: var(--color-text-secondary);
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.55rem;
+    color: var(--color-text-muted);
     font-size: 12px;
     font-weight: 500;
   }
+  .fallback-scope-option:hover:not(:disabled):not(.active) {
+    color: var(--color-text-primary);
+  }
   .fallback-scope-option.active {
-    border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1));
-    color: var(--color-accent);
+    background: var(--color-surface-3);
+    color: var(--color-text-primary);
   }
   .fallback-scope-option:disabled {
     opacity: 0.45;

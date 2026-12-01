@@ -8,12 +8,7 @@
 
 export type AgentListingSource = 'custom' | 'autodetect' | 'registry';
 export type AgentListingStatus =
-  | 'ready'
-  | 'needs-probe'
-  | 'probe-failed'
-  | 'available'
-  | 'not-added'
-  | 'added';
+  'ready' | 'needs-probe' | 'probe-failed' | 'available' | 'not-added' | 'added';
 export type AgentPermissionProfile = 'bridge-only' | 'read-only';
 export type AgentCwdPolicy = 'workspace' | 'private';
 
@@ -119,7 +114,9 @@ export function acpAgentLabel(providerName: string, agents: readonly AgentListin
   const id = providerName.startsWith(ACP_PROVIDER_PREFIX)
     ? providerName.slice(ACP_PROVIDER_PREFIX.length)
     : providerName;
-  const known = agents.find((agent) => agent.source === 'custom' && agent.providerName === providerName);
+  const known = agents.find(
+    (agent) => agent.source === 'custom' && agent.providerName === providerName,
+  );
   return known?.name ?? `${id} (agent)`;
 }
 
@@ -155,10 +152,7 @@ export function builtinStatusBadge(
 }
 
 /** Case-insensitive match of every search word against the given fields. */
-export function matchesAgentSearch(
-  query: string,
-  ...fields: Array<string | undefined>
-): boolean {
+export function matchesAgentSearch(query: string, ...fields: Array<string | undefined>): boolean {
   const haystack = fields.filter(Boolean).join(' ').toLowerCase();
   return query
     .toLowerCase()
@@ -214,7 +208,8 @@ export function agentStatusBadge(status: AgentListingStatus): { label: string; t
 /** One-line probe verdict: what the probe proved, or why it failed. */
 export function describeProbe(probe: AgentProbeSummary | undefined): string {
   if (!probe) return 'Not probed yet';
-  if (!probe.ok) return `Failed: ${probe.error?.trim() || 'the agent did not complete the handshake'}`;
+  if (!probe.ok)
+    return `Failed: ${probe.error?.trim() || 'the agent did not complete the handshake'}`;
   const who = [probe.agentName, probe.agentVersion].filter(Boolean).join(' ');
   const models =
     probe.models.length === 0
@@ -226,10 +221,15 @@ export function describeProbe(probe: AgentProbeSummary | undefined): string {
 
 /** The exact command line, quoted only where a shell would need it. Shown for
  *  the user to copy; Kory never runs it on its own. */
-export function formatCommandLine(command: string | undefined, args: readonly string[] = []): string {
+export function formatCommandLine(
+  command: string | undefined,
+  args: readonly string[] = [],
+): string {
   if (!command) return '';
   return [command, ...args]
-    .map((part) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(part) ? part : `'${part.replace(/'/g, `'\\''`)}'`))
+    .map((part) =>
+      /^[A-Za-z0-9_@%+=:,./-]+$/.test(part) ? part : `'${part.replace(/'/g, `'\\''`)}'`,
+    )
     .join(' ');
 }
 
@@ -250,7 +250,9 @@ export const MAX_AGENT_ARGS = 32;
 export const MAX_AGENT_ENV = 32;
 
 export function isRefusedAgentEnvName(name: string): boolean {
-  return REFUSED_ENV_EXACT.has(name) || REFUSED_ENV_PREFIXES.some((prefix) => name.startsWith(prefix));
+  return (
+    REFUSED_ENV_EXACT.has(name) || REFUSED_ENV_PREFIXES.some((prefix) => name.startsWith(prefix))
+  );
 }
 
 export interface EnvDraftRow {
@@ -303,11 +305,13 @@ export function validateCustomAgentDraft(draft: CustomAgentDraft): string | null
   }
   if (draft.args.length > MAX_AGENT_ARGS) return `Up to ${MAX_AGENT_ARGS} arguments are allowed.`;
   const rows = draft.env.filter((row) => row.name.trim() || row.value);
-  if (rows.length > MAX_AGENT_ENV) return `Up to ${MAX_AGENT_ENV} environment variables are allowed.`;
+  if (rows.length > MAX_AGENT_ENV)
+    return `Up to ${MAX_AGENT_ENV} environment variables are allowed.`;
   const seen = new Set<string>();
   for (const row of rows) {
     const name = row.name.trim();
-    if (!ENV_NAME_RE.test(name)) return `Environment variable "${name || '(empty)'}" must be UPPER_SNAKE_CASE.`;
+    if (!ENV_NAME_RE.test(name))
+      return `Environment variable "${name || '(empty)'}" must be UPPER_SNAKE_CASE.`;
     if (isRefusedAgentEnvName(name)) {
       return `${name} cannot be set for an agent (it changes how code is loaded).`;
     }

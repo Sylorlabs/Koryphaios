@@ -19,6 +19,8 @@ function formatProviderName(provider: string): string {
   if (provider === 'crowllm') return 'CrowLLM';
   if (provider === 'radeon') return 'AMD Radeon Cloud';
   if (provider === 'runcrate') return 'Runcrate';
+  if (provider === 'infron') return 'Infron';
+  if (provider === 'cantrustai') return 'CanTrustAI';
   if (provider === 'tokenharbor') return 'Token Harbor';
   if (provider === 'logfare') return 'Logfare';
   if (provider === 'apinex') return 'APInex';

@@ -159,7 +159,10 @@ export async function createFreebuffBridgeRelay(options: {
         body,
         redirect: 'error',
         signal: controller.signal,
-      });
+        // The controller above is the deadline; Bun's own five-minute fetch
+        // timeout would end a pending question first.
+        timeout: false,
+      } as RequestInit);
       if (Number(upstream.headers.get('content-length') ?? 0) > RESPONSE_LIMIT) {
         await upstream.body?.cancel();
         reply(response, 502);

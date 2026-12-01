@@ -3,6 +3,7 @@
  */
 
 import type { Page, Locator } from '@playwright/test';
+import { waitForAppShell } from '../helpers/app-shell';
 
 export class SessionPage {
   readonly page: Page;
@@ -33,6 +34,6 @@ export class SessionPage {
   }
 
   async expectMainContentLoaded(timeout = 30_000) {
-    await this.page.locator('#main-content').expectNotEmpty(timeout);
+    await waitForAppShell(this.page, timeout);
   }
 }

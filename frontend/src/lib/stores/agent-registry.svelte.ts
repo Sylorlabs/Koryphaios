@@ -26,8 +26,7 @@ const PROBE_TIMEOUT_MS = 60_000;
 type ApiEnvelope<T> = { ok: boolean; data?: T; error?: string };
 
 export type AgentMutationResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string; status?: number; cancelled?: true };
+  { ok: true; data: T } | { ok: false; error: string; status?: number; cancelled?: true };
 
 const CANCELLED = { ok: false, error: 'Cancelled', cancelled: true } as const;
 
@@ -77,7 +76,8 @@ function createAgentRegistryStore() {
       builtins = Array.isArray(body.data.builtins) ? body.data.builtins : [];
       loaded = true;
     } catch (err) {
-      if (current === revision) error = err instanceof Error ? err.message : 'Could not load agents';
+      if (current === revision)
+        error = err instanceof Error ? err.message : 'Could not load agents';
     } finally {
       if (current === revision) loading = false;
     }
@@ -111,7 +111,11 @@ function createAgentRegistryStore() {
       await load();
       return { ok: true, data: body.data };
     } catch (err) {
-      if (cancel?.aborted) return CANCELLED;
+      if (cancel?.aborted) {
+        // The server may have saved before the abort arrived: show what exists.
+        void load();
+        return CANCELLED;
+      }
       return { ok: false, error: err instanceof Error ? err.message : 'Could not add the agent' };
     }
   }
@@ -124,13 +128,20 @@ function createAgentRegistryStore() {
       });
       const body = await parseJsonResponse<ApiEnvelope<unknown>>(res);
       if (!res.ok || !body.ok) {
-        return { ok: false, error: body.error || `Could not remove the agent (${res.status})`, status: res.status };
+        return {
+          ok: false,
+          error: body.error || `Could not remove the agent (${res.status})`,
+          status: res.status,
+        };
       }
       agents = agents.filter((agent) => !(agent.source === 'custom' && agent.id === id));
       await load();
       return { ok: true, data: true };
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'Could not remove the agent' };
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not remove the agent',
+      };
     } finally {
       const next = new Set(removing);
       next.delete(id);
@@ -151,7 +162,11 @@ function createAgentRegistryStore() {
       );
       const body = await parseJsonResponse<ApiEnvelope<AgentProbeSummary>>(res);
       if (!res.ok || !body.ok || !body.data) {
-        return { ok: false, error: body.error || `Could not run the probe (${res.status})`, status: res.status };
+        return {
+          ok: false,
+          error: body.error || `Could not run the probe (${res.status})`,
+          status: res.status,
+        };
       }
       const verdict = body.data;
       agents = agents.map((agent) =>

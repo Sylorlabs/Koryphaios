@@ -113,6 +113,22 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     description:
       'AMD Token Factory on Radeon Cloud: a platform-chosen open-model catalog served on Radeon GPUs through an OpenAI-compatible API (with an Anthropic-compatible /v1/messages on the same host). One rc- key covers every model, GET /v1/models is the catalog, and limits come from it rather than a table. Free daily allowance, reset at midnight Asia/Shanghai; 30 requests/min per key. China site only.',
   },
+  infron: {
+    label: 'Infron',
+    iconPath: '/provider-icons/infron.svg',
+    deployment: 'api',
+    credentialUrl: 'https://infron.ai/dashboard/apiKeys',
+    description:
+      'Frontier and open-weight models from many labs behind one OpenAI-compatible API. Infron’s catalog supplies each model’s context window, output limit, modalities, service tiers and USD prices, and its credit balance is read from the account. Calls need credit on the account; free (:free) models also require a minimum balance. Image, video, speech and embedding models share the key but are not offered as chat models.',
+  },
+  cantrustai: {
+    label: 'CanTrustAI',
+    iconPath: '/provider-icons/cantrustai-color.png',
+    deployment: 'api',
+    credentialUrl: 'https://cantrustai.xyz/dashboard/keys',
+    description:
+      'Frontier and open-weight models behind one OpenAI-compatible API, paid with compute credits bought with Canton Coin. The public catalog supplies each model’s context window, output limit, reasoning levels and supported settings. Prices shown are market prices; CanTrustAI covers a share of each request up to a per-request cap. Image models are not offered as chat models.',
+  },
   runcrate: {
     label: 'Runcrate',
     iconPath: '/provider-icons/runcrate-color.png',

@@ -113,6 +113,13 @@ const CHEAP_CATALOG_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   // Runcrate's /v1/models is a public read-only GET and the only source of its
   // per-model limits, modalities and USD prices.
   'runcrate',
+  // One authenticated read-only GET, and the only source of Infron's limits,
+  // modalities, service tiers and prices. Its reasoning tags are cached for
+  // hours inside the adapter.
+  'infron',
+  // Two small public GETs, and the only source of CanTrustAI's offered models,
+  // limits, reasoning ladders and prices.
+  'cantrustai',
   // One authenticated read-only GET, and the only source of Token Harbor's
   // context limits, USD prices and reasoning ladders.
   'tokenharbor',

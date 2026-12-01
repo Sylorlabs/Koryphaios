@@ -583,6 +583,24 @@ export async function probeProviderConnection(
           error: safeVerificationHttpError(response.status, 'Codebuff account verification'),
         };
       }
+      case 'cantrustai': {
+        // Both model catalogs are public, so they prove nothing about a key.
+        const token = apiKey || authToken;
+        if (!token) return { success: false, error: 'Missing CanTrustAI API key' };
+        const base = (baseUrl?.trim() || providerDefaultBaseUrl(name))!.replace(/\/+$/, '');
+        const response = await fetch(`${base}/balance`, {
+          headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'Koryphaios/1.0' },
+          signal: AbortSignal.timeout(10_000),
+        });
+        const body: unknown = await response.json().catch(() => null);
+        if (response.ok && body && typeof body === 'object') {
+          return { success: true, state: 'verified', scope: 'credential' };
+        }
+        return {
+          success: false,
+          error: safeVerificationHttpError(response.status, 'CanTrustAI key verification'),
+        };
+      }
       case 'hoplite': {
         // Hoplite is a cloud async-agent control plane, not a chat API. Its
         // organization-scoped key is proven against the live project catalog

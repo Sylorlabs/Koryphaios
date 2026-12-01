@@ -92,6 +92,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   crowllm: 'CrowLLM',
   radeon: 'AMD Radeon Cloud',
   runcrate: 'Runcrate',
+  infron: 'Infron',
+  cantrustai: 'CanTrustAI',
   tokenharbor: 'Token Harbor',
   logfare: 'Logfare',
   apinex: 'APInex',

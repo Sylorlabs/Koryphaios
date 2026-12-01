@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { E2E_BACKEND_URL } from './helpers/urls';
 import { ApiClient } from './helpers/api';
+import { waitForAppShell } from './helpers/app-shell';
 
 // Real application/auth; no live provider or user workspace is required.
 test('transcript details expand without flooding the workbench', async ({ page }, testInfo) => {
@@ -10,7 +11,7 @@ test('transcript details expand without flooding the workbench', async ({ page }
   const sessionId = await api.createSession('UI detail verification');
   await injectAuthIntoPage(page, auth.bearerToken);
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30000 });
+  await waitForAppShell(page, 30000);
   await expect
     .poll(() =>
       page.evaluate(async (sid) => {
@@ -70,7 +71,7 @@ for (const width of [1280, 700]) {
     const auth = await createAuthSession(page.request, E2E_BACKEND_URL);
     await injectAuthIntoPage(page, auth.bearerToken);
     await page.goto('/');
-    await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30000 });
+    await waitForAppShell(page, 30000);
     await page.screenshot({ path: testInfo.outputPath('welcome.png') });
     await page.getByRole('button', { name: 'Open settings', exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Settings' });
