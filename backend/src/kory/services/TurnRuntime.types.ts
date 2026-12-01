@@ -1,5 +1,9 @@
 import type { AgentStatus, ProviderName, RunRevisionRef, WSMessage } from '@koryphaios/shared';
-import type { ProviderEvent, StreamRequest } from '../../providers/types';
+import type {
+  ProviderContentBlock,
+  ProviderEvent,
+  StreamRequest,
+} from '../../providers/types';
 import type { OutputLoopDetection, OutputLoopStop } from '../output-loop-detector';
 import type { ManagerRunHandle, ManagerRunLifecycle } from './ManagerRunLifecycle';
 
@@ -7,6 +11,17 @@ export interface CompletedToolCall {
   id: string;
   name: string;
   input: Record<string, unknown>;
+}
+
+/** The manager's in-flight conversation message: canonical stored messages
+ *  plus the per-turn tool-call linkage providers need. Shared by the manager,
+ *  the compaction lane and the turn pipeline. */
+export interface InternalMessage {
+  role: 'user' | 'assistant' | 'tool' | 'system';
+  content: string | ProviderContentBlock[];
+  reasoningContent?: string;
+  tool_call_id?: string;
+  tool_calls?: CompletedToolCall[];
 }
 
 export interface TurnStreamUsage {

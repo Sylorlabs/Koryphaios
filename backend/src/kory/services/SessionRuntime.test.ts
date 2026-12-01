@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { SessionRuntime, SessionRuntimeRegistry } from './SessionRuntime';
+import {
+  SessionRuntime,
+  SessionRuntimeRegistry,
+  contextShrinkHintKey,
+} from './SessionRuntime';
 
 describe('SessionRuntimeRegistry', () => {
   test('get creates a runtime once and returns the same object afterwards', () => {
@@ -88,5 +92,29 @@ describe('SessionRuntime.dispose', () => {
     expect(compaction.signal.aborted).toBe(false);
     expect(runtime.abort).toBeUndefined();
     expect(runtime.compacting).toBeUndefined();
+  });
+});
+
+describe('contextShrinkHintKey', () => {
+  test('produces one printable, nonbinary key per provider+model route', () => {
+    const key = contextShrinkHintKey('anthropic', 'claude-opus-4-1');
+    expect(key).toBe(JSON.stringify(['anthropic', 'claude-opus-4-1']));
+    // The old key format embedded a raw NUL byte; the canonical encoding must not.
+    // eslint-disable-next-line no-control-regex
+    expect(/[\x00-\x1f]/.test(key)).toBe(false);
+    expect(contextShrinkHintKey('anthropic', 'claude-opus-4-1')).toBe(key);
+    expect(contextShrinkHintKey('openai', 'claude-opus-4-1')).not.toBe(key);
+  });
+
+  test('stays unambiguous when names contain separator characters', () => {
+    // A space-joined key cannot distinguish ('a b','c') from ('a','b c').
+    expect(contextShrinkHintKey('a b', 'c')).not.toBe(contextShrinkHintKey('a', 'b c'));
+  });
+
+  test('round-trips through the SessionRuntime hint map', () => {
+    const runtime = new SessionRuntime();
+    const key = contextShrinkHintKey('local', 'qwen3:32b');
+    runtime.contextShrinkHints.set(key, 2);
+    expect(runtime.contextShrinkHints.get(contextShrinkHintKey('local', 'qwen3:32b'))).toBe(2);
   });
 });

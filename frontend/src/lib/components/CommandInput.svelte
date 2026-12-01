@@ -32,6 +32,12 @@
   import { keyMatchesEvent, shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { formatChord, formatShortcut, isMac } from '$lib/utils/platform';
   import { mergeTranscript, sliceAudioChunks, transcriptWords } from '$lib/utils/voice-transcript';
+  import {
+    formatContextSize,
+    formatFreebuffTurnRemaining,
+    formatFreebucks,
+    fusionEffortLabel,
+  } from '$lib/utils/composer-format';
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
   import { skillInvocationStore } from '$lib/stores/skill-invocations.svelte';
@@ -494,10 +500,6 @@
       freebuffTickTimer = null;
     }
   });
-  function formatFreebuffTurnRemaining(ms: number): string {
-    const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
-    return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
-  }
   const freebuffTurnCountdown = $derived(
     freebuffActiveTurn
       ? formatFreebuffTurnRemaining(freebuffActiveTurn.deadlineAt - freebuffTickNow)
@@ -1230,22 +1232,6 @@
     ];
   });
 
-  function fusionEffortLabel(effort: string): string {
-    const labels: Record<string, string> = {
-      none: 'None',
-      minimal: 'Minimal',
-      low: 'Low',
-      medium: 'Medium',
-      high: 'High',
-      xhigh: 'XHigh',
-      ultra: 'Ultra',
-      max: 'Max',
-      fast: 'Fast',
-      slow: 'Slow',
-    };
-    return labels[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1);
-  }
-
   /** Full chip text for tooltips/aria — survives the collapsed icon-only state. */
   function fusionSlotChipLabel(slot: 1 | 2): string {
     const sel = fusionSelection;
@@ -1260,20 +1246,12 @@
     return `Fusion 2: ${parts.join(' · ')}`;
   }
 
-  function fusionContextLabel(tokens: number): string {
-    if (tokens >= 1_000_000) {
-      const m = tokens / 1_000_000;
-      return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
-    }
-    return `${Math.round(tokens / 1000)}k`;
-  }
-
   /** Footer line for a slot panel: "1M context · $4 in / $20 out per 1M",
    *  cached price only when the vendor reports one. */
   function fusionMetaSummary(): string | null {
     const meta = fusionPairingMeta;
     if (!meta) return null;
-    const parts = [`${fusionContextLabel(meta.contextWindow)} context`];
+    const parts = [`${formatContextSize(meta.contextWindow)} context`];
     if (meta.costPerMInputTokens !== undefined && meta.costPerMOutputTokens !== undefined) {
       parts.push(`$${meta.costPerMInputTokens} in / $${meta.costPerMOutputTokens} out per 1M`);
       if (meta.costPerMInputCached !== undefined) {
@@ -1505,19 +1483,6 @@
   );
 
   /** "200k" / "1M" / "272k" — compact real context window for the picker. */
-  function formatContextSize(tokens: number | undefined): string {
-    if (!tokens || tokens <= 0) return '';
-    if (tokens >= 1_000_000) {
-      const m = tokens / 1_000_000;
-      return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
-    }
-    return `${Math.round(tokens / 1000)}k`;
-  }
-
-  function formatFreebucks(value: number | undefined): string {
-    if (value === undefined || !Number.isFinite(value)) return '—';
-    return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  }
 
   let availableModels = $derived(buildModelPickerOptions(wsStore.providers, providerLabel));
 

@@ -69,6 +69,19 @@ function schedule(manager: KoryManager, sessionId: string, deps: Record<string, 
   ).scheduleAutoCompaction(sessionId, 'codex:gpt-selected', undefined, deps);
 }
 
+/** The compaction lane lives in CompactionService; the scheduler invokes the
+ *  service's compactSession directly, so spies patch that method (the same
+ *  surface the manager's public compactSession delegate forwards to). */
+function compactionService(manager: KoryManager): {
+  compactSession: (input: unknown) => Promise<unknown>;
+} {
+  return (
+    manager as unknown as {
+      compaction: { compactSession: (input: unknown) => Promise<unknown> };
+    }
+  ).compaction;
+}
+
 function failureCooldown(manager: KoryManager, sessionId: string): number | undefined {
   return (
     manager as unknown as {
@@ -93,13 +106,11 @@ describe('automatic compaction run-claim handoff', () => {
   test('does not attempt synchronously while the completing turn still holds the claim', async () => {
     const { manager, sessionId } = createManager();
     try {
-      const compactSession = (
-        manager as unknown as { compactSession: (input: unknown) => Promise<unknown> }
-      ).compactSession.bind(manager);
+      const compactSession = compactionService(manager).compactSession.bind(
+        compactionService(manager),
+      );
       let attempts = 0;
-      (
-        manager as unknown as { compactSession: (input: unknown) => Promise<unknown> }
-      ).compactSession = async (input: unknown) => {
+      compactionService(manager).compactSession = async (input: unknown) => {
         attempts++;
         return compactSession(input);
       };
@@ -122,9 +133,9 @@ describe('automatic compaction run-claim handoff', () => {
   test('defers the first attempt until the completing turn releases its claim', async () => {
     const { manager, sessionId } = createManager();
     try {
-      const compactSession = (
-        manager as unknown as { compactSession: (input: unknown) => Promise<unknown> }
-      ).compactSession.bind(manager);
+      const compactSession = compactionService(manager).compactSession.bind(
+        compactionService(manager),
+      );
       // Observe the claim WITHOUT mutating it, so the real attempt sees the
       // same state the probe saw.
       const claimHeld = () =>
@@ -134,9 +145,7 @@ describe('automatic compaction run-claim handoff', () => {
           }
         ).runtimes.peek(sessionId)?.runClaimed === true;
       const seenClaimHeld: boolean[] = [];
-      (
-        manager as unknown as { compactSession: (input: unknown) => Promise<unknown> }
-      ).compactSession = async (input: unknown) => {
+      compactionService(manager).compactSession = async (input: unknown) => {
         seenClaimHeld.push(claimHeld());
         return compactSession(input);
       };
@@ -179,9 +188,7 @@ describe('automatic compaction run-claim handoff', () => {
     try {
       (manager as unknown as { erasedSessions: Set<string> }).erasedSessions.add(sessionId);
       let attempts = 0;
-      (
-        manager as unknown as { compactSession: (input: unknown) => Promise<unknown> }
-      ).compactSession = async () => {
+      compactionService(manager).compactSession = async () => {
         attempts++;
         return undefined;
       };
