@@ -35,7 +35,6 @@
     formatContextSize,
     formatFreebuffTurnRemaining,
     formatFreebucks,
-    fusionEffortLabel,
   } from '$lib/utils/composer-format';
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
@@ -110,10 +109,6 @@
   } from '@koryphaios/shared';
   import {
     adjustFusionSelection,
-    availableSidekicks,
-    fusionPairingKey,
-    fusionSidekickSpeedLabel,
-    isFusionPairingAvailable,
     leadFastAvailable,
     parseFusionSlug,
     sanitizeModelParameterValues,
@@ -138,6 +133,8 @@
     type ComposerAttachment,
   } from '$lib/composer/attachments.svelte';
   import ComposerAttachments from '$lib/composer/ComposerAttachments.svelte';
+  import { createFusionState } from '$lib/composer/fusion.svelte';
+  import FusionSlotPickers from '$lib/composer/FusionSlotPickers.svelte';
   import { loadLocalFormDraft, saveLocalFormDraft } from '$lib/utils/local-form-drafts';
   import { estimateCacheBreakImpact, formatCompactTokens } from '$lib/utils/cache-break-impact';
   import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
@@ -451,13 +448,13 @@
       const legacySel = parseFusionSlug(currentModel);
       selectedModel = `${currentProvider}:${scopeDef.id}`;
       scopeDef = findModelDef(currentProvider, currentModel);
-      if (legacySel) fusionSelection = legacySel;
+      if (legacySel) fusion.selection = legacySel;
       // The canonical model id differs from the saved legacy id — retarget the
       // suppress flag so the preference-restore effect doesn't overwrite the
       // parsed slot prefill with the model's global defaults.
       suppressPreferenceRestoreFor = selectedModel;
     }
-    fusionSelection ??= initialFusionSelection(saved, scopeDef?.fusion);
+    fusion.selection ??= initialFusionSelection(saved, scopeDef?.fusion);
     speedTier = scopeDef
       ? initialSpeedTier(saved, scopeDef.speedTiers ?? [])
       : (saved.speedTier ?? null);
@@ -495,8 +492,8 @@
       // The don't-overwrite-while-def-unknown rule: while the catalog can't
       // confirm devin:fusion, keep the chat's stored slot selection.
       fusion:
-        fusionSelection ??
-        (currentModel === 'fusion' && !fusionCatalog
+        fusion.selection ??
+        (currentModel === 'fusion' && !fusion.catalog
           ? loadComposerSessionState(scope).fusion
           : undefined),
     });
@@ -903,8 +900,8 @@
       : (saved.speedTier ?? null);
     speedTierPendingLegacy = !def && saved.fastMode === true;
     modelParameterValues = initialModelParameters(saved, def?.parameters);
-    fusionSelection = initialFusionSelection(saved, def?.fusion);
-    fusionAdjustedNote = null;
+    fusion.selection = initialFusionSelection(saved, def?.fusion);
+    fusion.adjustedNote = null;
   });
 
   $effect(() => {
@@ -982,121 +979,11 @@
     saveComposerPreference(model, { modelParameters: modelParameterValues });
   });
 
-  // Devin Fusion: ONE model whose composer edits two slots (lead + sidekick).
-  // When the selected model's def carries a `fusion` catalog the normal
-  // reasoning/speed/settings chips hide and two slot chips appear; the whole
-  // pairing matrix is vendor data, nothing is hard-coded.
-  let fusionSelection = $state<FusionSelection | null>(null);
-  let fusionCatalog = $derived(findModelDef(currentProvider, currentModel)?.fusion);
-  let fusionAdjustedNote = $state<string | null>(null);
-  let showFusionSlot1Menu = $state(false);
-  let showFusionSlot2Menu = $state(false);
-  let fusionLeadDef = $derived(
-    fusionCatalog?.leads.find((l) => l.id === fusionSelection?.lead),
-  );
-  let fusionSidekickDef = $derived(
-    fusionCatalog?.sidekicks.find((sk) => sk.id === fusionSelection?.sidekick),
-  );
-  let fusionAvailableSidekicks = $derived(
-    fusionCatalog && fusionSelection
-      ? new Set(
-          availableSidekicks(fusionCatalog, fusionSelection.lead, fusionSelection.leadFast),
-        )
-      : new Set<string>(),
-  );
-  let fusionAnyFastPairing = $derived(
-    fusionCatalog && fusionSelection
-      ? availableSidekicks(fusionCatalog, fusionSelection.lead, true).length > 0
-      : false,
-  );
-  let fusionSidekickPriorityLabel = $derived(
-    fusionCatalog && fusionSelection
-      ? fusionSidekickSpeedLabel(fusionSelection.sidekick, fusionSelection.leadFast, fusionCatalog)
-      : null,
-  );
-  /** Whether the sidekick family has a `-priority` variant anywhere in the
-   *  catalog — controls the read-only Fast row on the slot-2 panel. */
-  let fusionSidekickHasPriority = $derived.by(() => {
-    if (!fusionCatalog || !fusionSelection) return false;
-    const needle = `|${fusionSelection.sidekick}|`;
-    return Object.keys(fusionCatalog.pairings).some(
-      (key) => key.includes('|fast|') && key.endsWith(needle),
-    );
-  });
-  let fusionPairingMeta = $derived.by(() => {
-    if (!fusionCatalog || !fusionSelection) return undefined;
-    const cell =
-      fusionCatalog.pairings[
-        fusionPairingKey(
-          fusionSelection.lead,
-          fusionSelection.leadFast,
-          fusionSelection.sidekick,
-          fusionSelection.sidekickEffort,
-        )
-      ];
-    if (!cell || cell[fusionSelection.leadEffort] === undefined) return undefined;
-    return fusionCatalog.meta[
-      fusionPairingKey(
-        fusionSelection.lead,
-        fusionSelection.leadFast,
-        fusionSelection.sidekick,
-        fusionSelection.sidekickEffort,
-      )
-    ];
-  });
-
-  /** Full chip text for tooltips/aria — survives the collapsed icon-only state. */
-  function fusionSlotChipLabel(slot: 1 | 2): string {
-    const sel = fusionSelection;
-    if (!sel) return slot === 1 ? 'Fusion 1' : 'Fusion 2';
-    if (slot === 1) {
-      const parts = [fusionLeadDef?.name ?? sel.lead, fusionEffortLabel(sel.leadEffort)];
-      if (sel.leadFast) parts.push('Fast');
-      return `Fusion 1: ${parts.join(' · ')}`;
-    }
-    const parts = [fusionSidekickDef?.name ?? sel.sidekick];
-    if (sel.sidekickEffort) parts.push(fusionEffortLabel(sel.sidekickEffort));
-    return `Fusion 2: ${parts.join(' · ')}`;
-  }
-
-  /** Footer line for a slot panel: "1M context · $4 in / $20 out per 1M",
-   *  cached price only when the vendor reports one. */
-  function fusionMetaSummary(): string | null {
-    const meta = fusionPairingMeta;
-    if (!meta) return null;
-    const parts = [`${formatContextSize(meta.contextWindow)} context`];
-    if (meta.costPerMInputTokens !== undefined && meta.costPerMOutputTokens !== undefined) {
-      parts.push(`$${meta.costPerMInputTokens} in / $${meta.costPerMOutputTokens} out per 1M`);
-      if (meta.costPerMInputCached !== undefined) {
-        parts.push(`$${meta.costPerMInputCached} cached`);
-      }
-    }
-    return parts.join(' · ');
-  }
-
-  /** Apply one slot edit, letting the shared helper repair the pairing when
-   *  the vendor doesn't offer the combination. */
-  function applyFusionChange(
-    changed: 'lead' | 'leadFast' | 'sidekick' | 'sidekickEffort' | 'leadEffort',
-    patch: Partial<FusionSelection>,
-  ): void {
-    if (!fusionCatalog || !fusionSelection) return;
-    const adjusted = adjustFusionSelection(
-      fusionCatalog,
-      { ...fusionSelection, ...patch },
-      changed,
-    );
-    fusionSelection = adjusted.selection;
-    fusionAdjustedNote = adjusted.adjustedNote ?? null;
-    if (adjusted.adjustedNote) toastStore.info(adjusted.adjustedNote);
-  }
-
-  $effect(() => {
-    const model = selectedModel;
-    // Same don't-overwrite race as the speed tier: only persist once the
-    // catalog confirms this model IS the fusion model.
-    if (!model || !fusionCatalog || !fusionSelection) return;
-    saveComposerPreference(model, { fusion: fusionSelection });
+  // Devin Fusion pairing state lives in the fusion composable; the composer
+  // only reads `fusion.catalog`/`fusion.selection` for send + restore.
+  const fusion = createFusionState({
+    catalog: () => findModelDef(currentProvider, currentModel)?.fusion,
+    selectedModel: () => selectedModel,
   });
 
   function setModelParameter(key: ModelParameterKey, value: number | string): void {
@@ -1735,27 +1622,27 @@
     const fast = trimmed.match(/^\/fast(?:\s+(on|off|status))?$/i);
     if (fast) {
       const arg = fast[1]?.toLowerCase();
-      if (fusionCatalog && fusionSelection) {
+      if (fusion.catalog && fusion.selection) {
         // Fusion owns its Fast switch on slot 1 (`leadFast`); the sidekick's
         // -priority tier follows automatically per the pairing matrix.
-        const sel = fusionSelection;
+        const sel = fusion.selection;
         if (arg === 'status') {
           toastStore.info(`Fusion 1 Fast is ${sel.leadFast ? 'on' : 'off'}.`);
         } else if (
           (arg === 'on' || !arg) &&
           !sel.leadFast &&
-          !leadFastAvailable(fusionCatalog, sel.lead, sel.sidekick, sel.sidekickEffort) &&
-          !fusionAnyFastPairing
+          !leadFastAvailable(fusion.catalog, sel.lead, sel.sidekick, sel.sidekickEffort) &&
+          !fusion.anyFastPairing
         ) {
           toastStore.error('Devin offers no fast pairing for this lead.');
         } else {
           const nextFast = arg === 'on' ? true : arg === 'off' ? false : !sel.leadFast;
           const adjusted = adjustFusionSelection(
-            fusionCatalog,
+            fusion.catalog,
             { ...sel, leadFast: nextFast },
             'leadFast',
           );
-          fusionSelection = adjusted.selection;
+          fusion.selection = adjusted.selection;
           toastStore.info(
             adjusted.adjustedNote ??
               (nextFast ? 'Fusion 1 Fast enabled.' : 'Fusion 1 Fast disabled.'),
@@ -2027,7 +1914,7 @@
           Object.keys(sanitizedModelParameters).length > 0
             ? sanitizedModelParameters
             : undefined,
-          fusionCatalog && fusionSelection ? fusionSelection : undefined,
+          fusion.catalog && fusion.selection ? fusion.selection : undefined,
         )) !== false;
     } catch (error) {
       toastStore.error(error instanceof Error ? error.message : 'Could not send message');
@@ -2255,12 +2142,8 @@
         showModelParametersMenu = false;
         return;
       }
-      if (e.key === 'Escape' && showFusionSlot1Menu) {
-        showFusionSlot1Menu = false;
-        return;
-      }
-      if (e.key === 'Escape' && showFusionSlot2Menu) {
-        showFusionSlot2Menu = false;
+      if (e.key === 'Escape' && (fusion.slot1Open || fusion.slot2Open)) {
+        fusion.closeMenus();
         return;
       }
       if (
@@ -2534,8 +2417,8 @@
     if (!target.closest('.reasoning-picker')) showReasoningMenu = false;
     if (!target.closest('.fast-mode-picker')) showFastMenu = false;
     if (!target.closest('.model-params-picker')) showModelParametersMenu = false;
-    if (!target.closest('.fusion-slot-1-picker')) showFusionSlot1Menu = false;
-    if (!target.closest('.fusion-slot-2-picker')) showFusionSlot2Menu = false;
+    if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
+    if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
     if (!target.closest('.reference-picker')) showReferenceMenu = false;
     if (!target.closest('.permission-picker')) showPermissionMenu = false;
     if (!target.closest('.agent-mode-picker')) showAgentModeMenu = false;
@@ -3133,11 +3016,11 @@
                     class="block truncate text-[11px] font-normal"
                     style="color: var(--color-text-muted);"
                   >
-                    Two models: lead + sidekick{#if fusionSelection}
-                      {' '}· {model.fusion.leads.find((l) => l.id === fusionSelection?.lead)
-                        ?.name ?? fusionSelection.lead} + {model.fusion.sidekicks.find(
-                        (sk) => sk.id === fusionSelection?.sidekick,
-                      )?.name ?? fusionSelection.sidekick}{/if}
+                    Two models: lead + sidekick{#if fusion.selection}
+                      {' '}· {model.fusion.leads.find((l) => l.id === fusion.selection?.lead)
+                        ?.name ?? fusion.selection.lead} + {model.fusion.sidekicks.find(
+                        (sk) => sk.id === fusion.selection?.sidekick,
+                      )?.name ?? fusion.selection.sidekick}{/if}
                   </span>
                 {/if}
               {/snippet}
@@ -3172,310 +3055,10 @@
       />
 
       <!-- Devin Fusion: one model, two editable slots -->
-      {#if fusionCatalog && fusionSelection}
-        {@const sel = fusionSelection}
-        <div class="relative fusion-slot-1-picker" data-testid="fusion-slot-1">
-          <button
-            type="button"
-            class="fast-mode-control flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            style="background: var(--color-surface-3); color: var(--color-text-primary); border: 1px solid var(--color-border);"
-            aria-haspopup="dialog"
-            aria-expanded={showFusionSlot1Menu}
-            aria-label={fusionSlotChipLabel(1)}
-            title={fusionSlotChipLabel(1)}
-            onclick={() => {
-              showFusionSlot1Menu = !showFusionSlot1Menu;
-              showFusionSlot2Menu = false;
-            }}
-          >
-            <span class="fusion-slot-badge" aria-hidden="true"
-              >1{#if sel.leadFast}<Zap size={9} fill="currentColor" />{/if}</span
-            >
-            <span class="composer-control-label" data-collapse-rank="3"
-              >{fusionLeadDef?.name ?? sel.lead} · {fusionEffortLabel(sel.leadEffort)}</span
-            >
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="3" />
-          </button>
-
-          {#if showFusionSlot1Menu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="dialog"
-              aria-label="Fusion 1 · Lead"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                Fusion 1 · Lead
-              </div>
-              <div class="max-h-[60vh] overflow-y-auto px-4 py-3 space-y-4">
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">Model</div>
-                  <div class="mt-1.5 space-y-0.5">
-                    {#each fusionCatalog.leads as lead (lead.id)}
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={sel.lead === lead.id}
-                        class="w-full text-left rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-[var(--color-surface-3)] {sel.lead ===
-                        lead.id
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                        onclick={() => applyFusionChange('lead', { lead: lead.id })}
-                      >
-                        <div class="flex items-center justify-between">
-                          <span class="font-medium">{lead.name}</span>
-                          {#if sel.lead === lead.id}
-                            <Check size={14} class="text-[var(--color-accent)]" />
-                          {/if}
-                        </div>
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">
-                    Reasoning
-                  </div>
-                  {#if fusionLeadDef && fusionLeadDef.efforts.length > 1}
-                    <div
-                      class="mt-1.5 flex rounded-lg p-0.5"
-                      style="background: var(--color-surface-3);"
-                      role="radiogroup"
-                      aria-label="Fusion 1 reasoning"
-                    >
-                      {#each fusionLeadDef.efforts as effort (effort)}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={sel.leadEffort === effort}
-                          class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {sel.leadEffort ===
-                          effort
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-secondary)]'}"
-                          style={sel.leadEffort === effort
-                            ? 'background: var(--color-surface-2);'
-                            : ''}
-                          onclick={() => applyFusionChange('leadEffort', { leadEffort: effort })}
-                        >
-                          {fusionEffortLabel(effort)}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else if fusionLeadDef && fusionLeadDef.efforts.length === 1}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      {fusionEffortLabel(fusionLeadDef.efforts[0])} · set by Devin
-                    </div>
-                  {:else}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No reasoning tier
-                    </div>
-                  {/if}
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">Fast</div>
-                  {#if fusionAnyFastPairing}
-                    <div
-                      class="mt-1.5 flex rounded-lg p-0.5"
-                      style="background: var(--color-surface-3);"
-                      role="radiogroup"
-                      aria-label="Fusion 1 Fast"
-                    >
-                      {#each [false, true] as on (String(on))}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={sel.leadFast === on}
-                          class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {sel.leadFast ===
-                          on
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-secondary)]'}"
-                          style={sel.leadFast === on ? 'background: var(--color-surface-2);' : ''}
-                          onclick={() => applyFusionChange('leadFast', { leadFast: on })}
-                        >
-                          {on ? 'On' : 'Off'}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No fast pairing for this lead.
-                    </div>
-                  {/if}
-                </div>
-                {#if fusionAdjustedNote}
-                  <div
-                    class="rounded-lg border border-[var(--color-info)]/30 bg-[var(--color-info-bg)]/40 px-2.5 py-2 text-xs text-[var(--color-text-primary)]"
-                  >
-                    {fusionAdjustedNote}
-                  </div>
-                {/if}
-              </div>
-              {#if fusionMetaSummary()}
-                <div
-                  class="px-4 py-2 text-[11px]"
-                  style="color: var(--color-text-muted); border-top: 1px solid var(--color-border);"
-                >
-                  {fusionMetaSummary()}
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
-
-        <div class="relative fusion-slot-2-picker" data-testid="fusion-slot-2">
-          <button
-            type="button"
-            class="fast-mode-control flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            style="background: var(--color-surface-3); color: var(--color-text-primary); border: 1px solid var(--color-border);"
-            aria-haspopup="dialog"
-            aria-expanded={showFusionSlot2Menu}
-            aria-label={fusionSlotChipLabel(2)}
-            title={fusionSlotChipLabel(2)}
-            onclick={() => {
-              showFusionSlot2Menu = !showFusionSlot2Menu;
-              showFusionSlot1Menu = false;
-            }}
-          >
-            <span class="fusion-slot-badge" aria-hidden="true">2</span>
-            <span class="composer-control-label" data-collapse-rank="5"
-              >{fusionSidekickDef?.name ?? sel.sidekick}{#if sel.sidekickEffort}
-                {' '}· {fusionEffortLabel(sel.sidekickEffort)}{/if}</span
-            >
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="5" />
-          </button>
-
-          {#if showFusionSlot2Menu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="dialog"
-              aria-label="Fusion 2 · Sidekick"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                Fusion 2 · Sidekick
-              </div>
-              <div class="max-h-[60vh] overflow-y-auto px-4 py-3 space-y-4">
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">Model</div>
-                  <div class="mt-1.5 space-y-0.5">
-                    {#each fusionCatalog.sidekicks as sidekick (sidekick.id)}
-                      {@const offered = fusionAvailableSidekicks.has(sidekick.id)}
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={sel.sidekick === sidekick.id}
-                        aria-disabled={!offered}
-                        class="w-full text-left rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-[var(--color-surface-3)] {sel.sidekick ===
-                        sidekick.id
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                        style={offered ? '' : 'opacity: 0.55;'}
-                        onclick={() =>
-                          applyFusionChange('sidekick', {
-                            sidekick: sidekick.id,
-                            sidekickEffort: sidekick.defaultEffort,
-                          })}
-                      >
-                        <div class="flex items-center justify-between">
-                          <span class="font-medium">{sidekick.name}</span>
-                          {#if sel.sidekick === sidekick.id}
-                            <Check size={14} class="text-[var(--color-accent)]" />
-                          {/if}
-                        </div>
-                        {#if !offered}
-                          <div class="text-[11px]" style="color: var(--color-text-muted);">
-                            Not offered with {sel.leadFast ? 'Fast ' : ''}{fusionLeadDef?.name ??
-                              sel.lead}
-                          </div>
-                        {/if}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-[var(--color-text-primary)]">
-                    Reasoning
-                  </div>
-                  {#if fusionSidekickDef && fusionSidekickDef.efforts.length > 1}
-                    <div
-                      class="mt-1.5 flex rounded-lg p-0.5"
-                      style="background: var(--color-surface-3);"
-                      role="radiogroup"
-                      aria-label="Fusion 2 reasoning"
-                    >
-                      {#each fusionSidekickDef.efforts as effort (effort)}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={sel.sidekickEffort === effort}
-                          class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {sel.sidekickEffort ===
-                          effort
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-secondary)]'}"
-                          style={sel.sidekickEffort === effort
-                            ? 'background: var(--color-surface-2);'
-                            : ''}
-                          onclick={() =>
-                            applyFusionChange('sidekickEffort', { sidekickEffort: effort })}
-                        >
-                          {fusionEffortLabel(effort)}
-                        </button>
-                      {/each}
-                    </div>
-                  {:else if fusionSidekickDef && fusionSidekickDef.efforts.length === 1}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      {fusionEffortLabel(fusionSidekickDef.efforts[0])} · set by Devin
-                    </div>
-                  {:else}
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No reasoning tier
-                    </div>
-                  {/if}
-                </div>
-                {#if fusionSidekickPriorityLabel}
-                  <div>
-                    <div class="text-xs font-medium text-[var(--color-text-primary)]">Fast</div>
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      {fusionSidekickPriorityLabel} · follows Fusion 1 Fast
-                    </div>
-                  </div>
-                {:else if sel.leadFast || fusionSidekickHasPriority}
-                  <div>
-                    <div class="text-xs font-medium text-[var(--color-text-primary)]">Fast</div>
-                    <div class="mt-1.5 text-xs" style="color: var(--color-text-muted);">
-                      No fast tier
-                    </div>
-                  </div>
-                {/if}
-                {#if fusionAdjustedNote}
-                  <div
-                    class="rounded-lg border border-[var(--color-info)]/30 bg-[var(--color-info-bg)]/40 px-2.5 py-2 text-xs text-[var(--color-text-primary)]"
-                  >
-                    {fusionAdjustedNote}
-                  </div>
-                {/if}
-              </div>
-              {#if fusionMetaSummary()}
-                <div
-                  class="px-4 py-2 text-[11px]"
-                  style="color: var(--color-text-muted); border-top: 1px solid var(--color-border);"
-                >
-                  {fusionMetaSummary()}
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
-      {/if}
+      <FusionSlotPickers {fusion} />
 
       <!-- Reasoning toggle - shows/hides based on provider+model -->
-      {#if reasoningSupported && reasoningConfig && !fusionCatalog}
+      {#if reasoningSupported && reasoningConfig && !fusion.catalog}
         <div class="relative reasoning-picker" data-testid="composer-reasoning-control">
           <button
             type="button"
@@ -3546,7 +3129,7 @@
         </div>
       {/if}
 
-      {#if speedTiers.length > 0 && !fusionCatalog}
+      {#if speedTiers.length > 0 && !fusion.catalog}
         <div class="relative fast-mode-picker" data-testid="composer-fast-control">
           <div
             class="fast-mode-control flex min-h-9 items-stretch rounded-lg text-sm font-medium transition-colors hover:brightness-110"
@@ -3644,7 +3227,7 @@
         </div>
       {/if}
 
-      {#if modelParameters.length > 0 && !fusionCatalog}
+      {#if modelParameters.length > 0 && !fusion.catalog}
         <div class="relative model-params-picker" data-testid="composer-model-params-control">
           <button
             type="button"
