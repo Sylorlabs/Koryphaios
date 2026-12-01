@@ -52,6 +52,11 @@ describe('Koryphaios settings controls', () => {
       join(process.cwd(), 'src/lib/components/CommandInput.svelte'),
       'utf8',
     );
+    // Voice capture lives in the composer module extracted from CommandInput.
+    const voiceCaptureSource = readFileSync(
+      join(process.cwd(), 'src/lib/composer/voice-capture.svelte.ts'),
+      'utf8',
+    );
 
     expect(voiceSource).toContain('options={inputOptions}');
     expect(voiceSource).toContain('settings.input.provider !== KORY_LOCAL_PROVIDER');
@@ -65,11 +70,13 @@ describe('Koryphaios settings controls', () => {
     expect(voiceSource).not.toContain(
       'Connect OpenAI in Providers to enable the composer microphone',
     );
-    expect(composerSource).toContain('{#if composerMicrophoneEnabled}');
-    expect(composerSource).toContain("settings.input.provider === 'system'");
-    expect(composerSource).toContain("window.addEventListener('koryphaios:voice-settings-changed'");
-    expect(composerSource).toContain("'local_voice_model_status'");
-    expect(composerSource).toContain("'transcribe_local_voice'");
+    expect(composerSource).toContain('{#if voice.composerMicrophoneEnabled}');
+    expect(voiceCaptureSource).toContain("settings.input.provider === 'system'");
+    expect(voiceCaptureSource).toContain(
+      "window.addEventListener('koryphaios:voice-settings-changed'",
+    );
+    expect(voiceCaptureSource).toContain("'local_voice_model_status'");
+    expect(voiceCaptureSource).toContain("'transcribe_local_voice'");
     expect(composerSource).toContain("onOpenSettings?.('voice')");
   });
 
