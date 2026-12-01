@@ -1468,6 +1468,9 @@
                     class:drag-over={dragOverChatId === session.id}
                     class:dragging={draggedChat?.sessionId === session.id}
                     role="treeitem"
+                    tabindex="-1"
+                    aria-selected={sessionStore.activeSessionId === session.id &&
+                      !collaborationStore.activeJoinedSession}
                     oncontextmenu={(event) => openChatActionsContextMenu(event, session)}
                   >
                     {#if editingId === session.id}
@@ -2898,63 +2901,6 @@
     color: var(--color-accent);
   }
 
-  .session-action-danger:hover {
-    color: var(--color-error);
-    background: var(--color-error-bg);
-    border-color: color-mix(in srgb, var(--color-error) 28%, transparent);
-  }
-
-  .session-action-tooltip {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 7px);
-    z-index: var(--z-tooltip);
-    width: max-content;
-    /* A nested chat row sits ~60px from the sidebar's left edge, and the
-       sidebar floor is 220px wide, so a wider nowrap panel would reach past
-       the window. Keep labels short enough to fit (see the label copy) and
-       cap the box as a backstop. */
-    max-width: 180px;
-    padding: 5px 8px;
-    border: 1px solid color-mix(in srgb, var(--color-accent) 24%, var(--color-border));
-    border-radius: 6px;
-    color: var(--color-text-secondary);
-    background: color-mix(in srgb, var(--color-surface-4) 88%, var(--color-surface-0));
-    box-shadow: 0 8px 24px color-mix(in srgb, var(--color-surface-0) 72%, transparent);
-    font-size: 11px;
-    font-weight: var(--font-medium);
-    line-height: var(--leading-tight);
-    letter-spacing: 0.01em;
-    white-space: nowrap;
-    pointer-events: none;
-    opacity: 0;
-    transform: translateY(3px) scale(0.98);
-    transform-origin: bottom right;
-    transition:
-      opacity var(--duration-fast) var(--ease-out),
-      transform var(--duration-fast) var(--ease-out);
-  }
-
-  .session-action-tooltip::after {
-    content: '';
-    position: absolute;
-    right: 7px;
-    bottom: -4px;
-    width: 7px;
-    height: 7px;
-    border-right: 1px solid color-mix(in srgb, var(--color-accent) 24%, var(--color-border));
-    border-bottom: 1px solid color-mix(in srgb, var(--color-accent) 24%, var(--color-border));
-    background: color-mix(in srgb, var(--color-surface-4) 88%, var(--color-surface-0));
-    transform: rotate(45deg);
-  }
-
-  .session-action-wrap:hover .session-action-tooltip,
-  .session-action-wrap:focus-within .session-action-tooltip {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    transition-delay: 220ms;
-  }
-
   .session-row:hover .session-actions,
   .session-row:focus-within .session-actions {
     opacity: 1;
@@ -2989,15 +2935,9 @@
     .session-row,
     .session-actions,
     .session-action,
-    .session-action-tooltip,
     .status-orb,
     .status-popover {
       transition: none;
-    }
-
-    .session-action-wrap:hover .session-action-tooltip,
-    .session-action-wrap:focus-within .session-action-tooltip {
-      transition-delay: 0ms;
     }
 
     .project-status-indicator:hover .status-popover {
