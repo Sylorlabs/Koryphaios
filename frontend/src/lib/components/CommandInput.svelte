@@ -9,13 +9,11 @@
   import ClipboardList from 'lucide-svelte/icons/clipboard-list';
   import Mic from 'lucide-svelte/icons/mic';
   import X from 'lucide-svelte/icons/x';
-  import Check from 'lucide-svelte/icons/check';
   import Plus from 'lucide-svelte/icons/plus';
   import Target from 'lucide-svelte/icons/target';
   import Settings from 'lucide-svelte/icons/settings';
   import Workflow from 'lucide-svelte/icons/workflow';
   import ListChecks from 'lucide-svelte/icons/list-checks';
-  import Zap from 'lucide-svelte/icons/zap';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { formatShortcut } from '$lib/utils/platform';
@@ -99,6 +97,8 @@
   import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
   import { createModelParameters } from '$lib/composer/model-parameters.svelte';
   import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
+  import { createSpeedTier } from '$lib/composer/speed-tier.svelte';
+  import SpeedTierMenu from '$lib/composer/SpeedTierMenu.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
   import { createVoiceCapture } from '$lib/composer/voice-capture.svelte';
   import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
@@ -429,10 +429,10 @@
       suppressPreferenceRestoreFor = selectedModel;
     }
     fusion.selection ??= initialFusionSelection(saved, scopeDef?.fusion);
-    speedTier = scopeDef
+    speed.tier = scopeDef
       ? initialSpeedTier(saved, scopeDef.speedTiers ?? [])
       : (saved.speedTier ?? null);
-    speedTierPendingLegacy = !scopeDef && saved.fastMode === true;
+    speed.pendingLegacy = !scopeDef && saved.fastMode === true;
     params.values = initialModelParameters(saved, scopeDef?.parameters);
   }
 
@@ -461,7 +461,7 @@
     saveComposerSessionState(scope, {
       model: selectedModel,
       reasoningLevel,
-      speedTier,
+      speedTier: speed.tier,
       modelParameters: params.values,
       // The don't-overwrite-while-def-unknown rule: while the catalog can't
       // confirm devin:fusion, keep the chat's stored slot selection.
@@ -728,10 +728,10 @@
     const saved = loadComposerPreference(model);
     if (saved.reasoningLevel) reasoningLevel = saved.reasoningLevel;
     const def = findModelDef(currentProvider, currentModel);
-    speedTier = def
+    speed.tier = def
       ? initialSpeedTier(saved, def.speedTiers ?? [])
       : (saved.speedTier ?? null);
-    speedTierPendingLegacy = !def && saved.fastMode === true;
+    speed.pendingLegacy = !def && saved.fastMode === true;
     params.values = initialModelParameters(saved, def?.parameters);
     fusion.selection = initialFusionSelection(saved, def?.fusion);
     fusion.adjustedNote = null;
@@ -745,48 +745,18 @@
     );
     if (next !== reasoningLevel) reasoningLevel = next;
   });
-  // The speed control is data-driven: the vendor-confirmed faster serving
-  // tiers ship on the model's catalog entry, so the chip appears only for
-  // models that genuinely offer one and labels/descriptions come straight
-  // from the catalog (no provider-name conditionals).
-  let speedTier = $state<string | null>(null);
-  let speedTierPendingLegacy = $state(false);
-  let speedTiers = $derived(findModelDef(currentProvider, currentModel)?.speedTiers ?? []);
-  let activeSpeedTier = $derived(speedTiers.find((tier) => tier.id === speedTier));
-  let speedTierLabel = $derived(activeSpeedTier?.label ?? speedTiers[0]?.label ?? 'Fast');
-  let showFastMenu = $state(false);
-
-  function cycleSpeedTier(): void {
-    if (speedTiers.length === 0) return;
-    const index = speedTiers.findIndex((tier) => tier.id === speedTier);
-    speedTier = speedTiers[index + 1]?.id ?? null;
-  }
-
   $effect(() => {
     const model = selectedModel;
     if (!model || !reasoningIsValid) return;
     saveComposerPreference(model, { reasoningLevel });
   });
 
-  $effect(() => {
-    const model = selectedModel;
-    // Never write over a stored choice while the catalog can't confirm this
-    // model's tiers — a def that hasn't loaded yet would erase a saved tier.
-    if (!model || speedTiers.length === 0) return;
-    saveComposerPreference(model, { speedTier });
-  });
-
-  // Re-resolve a tier restored before the catalog arrived: an unknown id is
-  // not the user's intent, and a legacy `fastMode: true` maps onto the first
-  // tier only once the model's real tier list is known.
-  $effect(() => {
-    const tiers = speedTiers;
-    if (!selectedModel || tiers.length === 0) return;
-    if (speedTier && !tiers.some((tier) => tier.id === speedTier)) speedTier = null;
-    if (speedTierPendingLegacy) {
-      speedTierPendingLegacy = false;
-      speedTier ??= tiers[0].id;
-    }
+  // The Fast/Priority chip (vendor-confirmed faster serving tiers on the
+  // model's catalog entry) lives in the speed-tier composable; the composer
+  // reads `speed.tier`/`speed.tiers` for restore, `/fast`, and send.
+  const speed = createSpeedTier({
+    selectedModel: () => selectedModel,
+    tiers: () => findModelDef(currentProvider, currentModel)?.speedTiers ?? [],
   });
 
   // Model settings (provider-reported tunable parameters) live in the
@@ -1135,24 +1105,24 @@
         resizeToMin();
         return true;
       }
-      if (speedTiers.length === 0) {
+      if (speed.tiers.length === 0) {
         toastStore.error('This model has no vendor-confirmed faster serving tier.');
       } else if (arg === 'status') {
         toastStore.info(
-          `${speedTierLabel} is ${activeSpeedTier ? 'on' : 'off'}. ${activeSpeedTier?.description ?? speedTiers[0].description}`,
+          `${speed.label} is ${speed.active ? 'on' : 'off'}. ${speed.active?.description ?? speed.tiers[0].description}`,
         );
       } else if (arg === 'on') {
-        speedTier = speedTiers[0].id;
-        toastStore.info(`${speedTiers[0].label} enabled. ${speedTiers[0].description}`);
+        speed.tier = speed.tiers[0].id;
+        toastStore.info(`${speed.tiers[0].label} enabled. ${speed.tiers[0].description}`);
       } else if (arg === 'off') {
-        speedTier = null;
-        toastStore.info(`${speedTierLabel} disabled.`);
+        speed.tier = null;
+        toastStore.info(`${speed.label} disabled.`);
       } else {
-        cycleSpeedTier();
+        speed.cycle();
         toastStore.info(
-          activeSpeedTier
-            ? `${activeSpeedTier.label} enabled. ${activeSpeedTier.description}`
-            : `${speedTierLabel} disabled.`,
+          speed.active
+            ? `${speed.active.label} enabled. ${speed.active.description}`
+            : `${speed.label} disabled.`,
         );
       }
       value = '';
@@ -1269,7 +1239,7 @@
           modelValue,
           reasoningLevel,
           outgoingAttachments,
-          speedTier && speedTiers.some((tier) => tier.id === speedTier) ? speedTier : undefined,
+          speed.tier && speed.tiers.some((tier) => tier.id === speed.tier) ? speed.tier : undefined,
           imageInputMode,
           Object.keys(params.sanitized).length > 0 ? params.sanitized : undefined,
           fusion.catalog && fusion.selection ? fusion.selection : undefined,
@@ -1426,8 +1396,8 @@
 
     // Global Esc listener to stop running agent
     const handleGlobalEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showFastMenu) {
-        showFastMenu = false;
+      if (e.key === 'Escape' && speed.menuOpen) {
+        speed.menuOpen = false;
         return;
       }
       if (e.key === 'Escape' && params.menuOpen) {
@@ -1485,11 +1455,6 @@
     showReasoningMenu = false;
   }
 
-  function selectSpeedTier(next: string | null): void {
-    speedTier = next;
-    showFastMenu = false;
-  }
-
   function reasoningLabel(value: string): string {
     const config = effectiveReasoningConfig(currentProvider, currentModel);
     if (config) {
@@ -1527,7 +1492,7 @@
     if (!target.closest('.model-picker') && !target.closest('.git-workspace'))
       modelSel.pickerOpen = false;
     if (!target.closest('.reasoning-picker')) showReasoningMenu = false;
-    if (!target.closest('.fast-mode-picker')) showFastMenu = false;
+    if (!target.closest('.fast-mode-picker')) speed.menuOpen = false;
     if (!target.closest('.model-params-picker')) params.menuOpen = false;
     if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
     if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
@@ -1972,102 +1937,8 @@
         </div>
       {/if}
 
-      {#if speedTiers.length > 0 && !fusion.catalog}
-        <div class="relative fast-mode-picker" data-testid="composer-fast-control">
-          <div
-            class="fast-mode-control flex min-h-9 items-stretch rounded-lg text-sm font-medium transition-colors hover:brightness-110"
-            style="background: {activeSpeedTier
-              ? 'color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-3))'
-              : 'var(--color-surface-3)'}; color: {activeSpeedTier
-              ? 'var(--color-accent)'
-              : 'var(--color-text-primary)'}; border: 1px solid {activeSpeedTier
-              ? 'var(--color-accent)'
-              : 'var(--color-border)'};"
-          >
-            <button
-              type="button"
-              class="flex items-center gap-2 pl-3 pr-1.5"
-              onclick={cycleSpeedTier}
-              aria-label={`${speedTierLabel}: ${activeSpeedTier ? 'on' : 'off'}`}
-            >
-              <Zap size={17} fill={activeSpeedTier ? 'currentColor' : 'none'} />
-              <span class="composer-control-label" data-collapse-rank="2">{speedTierLabel}</span>
-            </button>
-            <button
-              type="button"
-              class="flex items-center px-1.5"
-              onclick={() => (showFastMenu = !showFastMenu)}
-              aria-haspopup="menu"
-              aria-expanded={showFastMenu}
-              aria-label={`${speedTierLabel} options`}
-            >
-              <ChevronDown size={14} class="text-text-muted" data-collapse-rank="2" />
-            </button>
-          </div>
-
-          {#if showFastMenu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-64 rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="menu"
-              aria-label={speedTierLabel}
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                {`${modelDisplayName} · Speed`}
-              </div>
-              <div class="py-1">
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={!activeSpeedTier}
-                  class="w-full text-left px-4 py-2.5 transition-all hover:bg-[var(--color-surface-3)]"
-                  onclick={() => selectSpeedTier(null)}
-                >
-                  <div class="flex items-center justify-between">
-                    <span
-                      class="text-sm font-semibold {!activeSpeedTier
-                        ? 'text-[var(--color-accent)]'
-                        : 'text-[var(--color-text-primary)]'}"
-                    >
-                      Off
-                    </span>
-                    {#if !activeSpeedTier}
-                      <Check size={15} class="text-[var(--color-accent)]" />
-                    {/if}
-                  </div>
-                </button>
-                {#each speedTiers as tier (tier.id)}
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={speedTier === tier.id}
-                    class="w-full text-left px-4 py-2.5 transition-all hover:bg-[var(--color-surface-3)]"
-                    onclick={() => selectSpeedTier(tier.id)}
-                  >
-                    <div class="flex items-center justify-between">
-                      <span
-                        class="text-sm font-semibold {speedTier === tier.id
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                      >
-                        {tier.label}
-                      </span>
-                      {#if speedTier === tier.id}
-                        <Check size={15} class="text-[var(--color-accent)]" />
-                      {/if}
-                    </div>
-                    <div class="mt-0.5 text-xs leading-relaxed" style="color: var(--color-text-muted);">
-                      {tier.description}
-                    </div>
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
+      {#if speed.tiers.length > 0 && !fusion.catalog}
+        <SpeedTierMenu {speed} {modelDisplayName} />
       {/if}
 
       {#if params.defs.length > 0 && !fusion.catalog}
@@ -2637,8 +2508,7 @@
 
     .model-picker-trigger,
     .reasoning-picker-trigger,
-    .composer-control-button,
-    .fast-mode-control {
+    .composer-control-button {
       gap: 0.375rem;
       padding-inline: 0.5rem;
       font-size: 0.75rem;
