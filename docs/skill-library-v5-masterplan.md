@@ -1,6 +1,9 @@
 # Koryphaios Skill Library V5: Master Quality Plan
 
-Date: 2026-09-01
+**Status: active program plan.** Date: 2026-09-01. Current execution state
+lives in the [execution handoff](skill-library-v5-execution-handoff.md) and
+[blind-review handoff](skill-library-v5-blind-review-handoff.md); dated
+inventories below are historical, not the live package list.
 
 Implementation checkpoint: 2026-09-06. The current library contains 180 first-class packages: the original 179 IDs plus `dash-free-writing`. The dated V4 diagnosis below is historical, not the current package inventory or routing-test count. Current verification and remaining qualification gates are recorded in [the execution handoff](skill-library-v5-execution-handoff.md), with source adoption boundaries in [the source synthesis](skill-library-v5-source-synthesis.md).
 

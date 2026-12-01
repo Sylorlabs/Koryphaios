@@ -1,6 +1,6 @@
 # iOS SwiftUI native evaluator qualification plan
 
-Status on 2026-10-20: **native evaluator calibrated and registered; skill
+**Status: point-in-time plan/status record.** Status on 2026-10-20: **native evaluator calibrated and registered; skill
 qualification remains unclaimed**.
 
 This plan covers only `ios-swiftui-full-task-1-individual` and

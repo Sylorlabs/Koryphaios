@@ -1,5 +1,8 @@
 # Harness stress investigation — October 21, 2026 (local time)
 
+**Status: point-in-time report.** Findings and budgets reflect the tree as of
+2026-10-21; verify against current code before reusing the numbers.
+
 ## Verdict
 
 **The synthetic browser stress workload now passes its latency budgets after a
