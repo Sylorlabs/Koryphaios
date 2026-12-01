@@ -2,17 +2,21 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Regression guard for the deployment badge in SettingsDrawer.
+// Regression guard for the deployment badge in the Providers settings pane.
 //
 // `ProviderDeployment` (backend/src/providers/provider-display.ts) and the wire
 // contract in shared/src/websocket/WSPayloads.ts both include 'hybrid', but
 // neither is exported from @koryphaios/shared, so the helpers below are read as
 // source text rather than imported. The bug this locks down: 'hybrid' sat in the
-// union with no branch anywhere in SettingsDrawer, so a hybrid provider (Hoplite
+// union with no branch anywhere in the settings UI, so a hybrid provider (Hoplite
 // — cloud sandboxes *or* a local Codex/Claude agent, chosen per thread) silently
 // rendered no badge and no description at all.
 const SOURCE = readFileSync(
-  join(process.cwd(), 'src/lib/components/SettingsDrawer.svelte'),
+  join(process.cwd(), 'src/lib/components/settings/providers/provider-pane-utils.ts'),
+  'utf8',
+);
+const CARD_SOURCE = readFileSync(
+  join(process.cwd(), 'src/lib/components/settings/providers/ProviderCardExpanded.svelte'),
   'utf8',
 );
 
@@ -36,7 +40,7 @@ describe('provider deployment badge', () => {
   it('gives the hybrid badge its own class branch instead of falling through', () => {
     // Without this branch hybrid would inherit the neutral fallback styling and
     // be indistinguishable from an unclassified provider.
-    expect(SOURCE).toMatch(/status\?\.deployment === 'hybrid'[\s\S]{0,160}?color-warning/);
+    expect(CARD_SOURCE).toMatch(/status\?\.deployment === 'hybrid'[\s\S]{0,160}?color-warning/);
   });
 
   it('keeps api unlabelled by design, not by omission', () => {
