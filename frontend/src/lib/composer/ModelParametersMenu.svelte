@@ -232,3 +232,16 @@
     </div>
   {/if}
 </div>
+
+<style>
+  /* The composer card owns the `composer` inline-size container (declared on
+     .command-input); descendants inside child components answer the same
+     container query. */
+  @container composer (max-width: 760px) {
+    .fast-mode-control {
+      gap: 0.375rem;
+      padding-inline: 0.5rem;
+      font-size: 0.75rem;
+    }
+  }
+</style>
