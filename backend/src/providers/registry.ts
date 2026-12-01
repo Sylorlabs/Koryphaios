@@ -197,6 +197,9 @@ import {
   providerRetryDelayMs,
   SAME_MODEL_MAX_RETRIES,
   waitForProviderRetry,
+  CARRIED_TOOL_RESULTS_MAX,
+  carriedToolKey,
+  toCarriedToolMessage,
 } from './provider-retry';
 import { verifyRuntimeCompletion } from './runtime-verification';
 import { catalogRefreshTier, getCatalogRefreshScheduler } from './catalog-refresh';
@@ -292,40 +295,6 @@ const CIRCUIT_TIMEOUT = 60_000; // 1 minute
 const MANUAL_PROVIDER_REFRESH_COOLDOWN_MS = 10_000;
 
 const CONNECT_CATALOG_TIMEOUT_MS = 15_000;
-
-/**
- * Resume context for same-model retries of CLI-harness providers. When a
- * mid-turn transport failure (e.g. a stale turn-token binding) forces a fresh
- * attempt, already-completed native tool results ride along as `tool` role
- * messages so the model continues instead of redoing finished work. Codex
- * renders these freeform (`Tool result: ...`); strict API providers would
- * reject orphan tool messages, so carry-over applies to codex-family only.
- */
-const CARRIED_TOOL_RESULTS_MAX = 20;
-const CARRIED_TOOL_OUTPUT_MAX_CHARS = 2000;
-
-/** Fingerprint a completed native tool call for resume matching. */
-function carriedToolKey(toolName: string, toolInput: string): string {
-  return `${toolName}::${toolInput}`;
-}
-
-/** Render one recorded native tool result as a prompt message. */
-function toCarriedToolMessage(
-  toolName: string,
-  toolInput: string,
-  toolOutput: string,
-  isError: boolean,
-): ProviderMessage {
-  const output =
-    toolOutput.length > CARRIED_TOOL_OUTPUT_MAX_CHARS
-      ? `${toolOutput.slice(0, CARRIED_TOOL_OUTPUT_MAX_CHARS)}…[truncated ${toolOutput.length - CARRIED_TOOL_OUTPUT_MAX_CHARS} chars]`
-      : toolOutput;
-  const input = toolInput && toolInput !== '{}' ? ` input ${toolInput}` : '';
-  return {
-    role: 'tool',
-    content: `[${toolName}]${isError ? ' (failed)' : ''}${input} → ${output}`,
-  };
-}
 
 // ─── Provider factory registry ──────────────────────────────────────────────
 // Each built-in provider registers a factory here instead of being dispatched

@@ -18,7 +18,42 @@
 
 import { isTransientCodexFailure } from './codex-cli';
 import { isTransientStreamErrorText, USAGE_LIMIT_TEXT } from './provider-diagnostics';
-import type { Provider, ProviderEvent, StreamRequest } from './types';
+import type { Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
+/**
+ * Resume context for same-model retries of CLI-harness providers. When a
+ * mid-turn transport failure (e.g. a stale turn-token binding) forces a fresh
+ * attempt, already-completed native tool results ride along as `tool` role
+ * messages so the model continues instead of redoing finished work. Codex
+ * renders these freeform (`Tool result: ...`); strict API providers would
+ * reject orphan tool messages, so carry-over applies to codex-family only.
+ */
+export const CARRIED_TOOL_RESULTS_MAX = 20;
+export const CARRIED_TOOL_OUTPUT_MAX_CHARS = 2000;
+
+/** Fingerprint a completed native tool call for resume matching. */
+export function carriedToolKey(toolName: string, toolInput: string): string {
+  return `${toolName}::${toolInput}`;
+}
+
+/** Render one recorded native tool result as a prompt message. */
+export function toCarriedToolMessage(
+  toolName: string,
+  toolInput: string,
+  toolOutput: string,
+  isError: boolean,
+): ProviderMessage {
+  const output =
+    toolOutput.length > CARRIED_TOOL_OUTPUT_MAX_CHARS
+      ? `${toolOutput.slice(0, CARRIED_TOOL_OUTPUT_MAX_CHARS)}…[truncated ${toolOutput.length - CARRIED_TOOL_OUTPUT_MAX_CHARS} chars]`
+      : toolOutput;
+  const input = toolInput && toolInput !== '{}' ? ` input ${toolInput}` : '';
+  return {
+    role: 'tool',
+    content: `[${toolName}]${isError ? ' (failed)' : ''}${input} → ${output}`,
+  };
+}
+
+
 
 /** Retries after the first attempt, for both the registry and the collector. */
 export const SAME_MODEL_MAX_RETRIES = 2;
