@@ -58,15 +58,23 @@
   import NotePropertiesPanel from './NotePropertiesPanel.svelte';
   import NoteIconContextMenu from './NoteIconContextMenu.svelte';
   import NoteAppearanceEditor, { type NoteAppearanceTarget, type NoteAppearanceUpdate } from './NoteAppearanceEditor.svelte';
-  import { resolveNoteAppearanceColorCss } from '@koryphaios/shared';
   import NoteIcon from './NoteIcon.svelte';
   import VirtualList from './VirtualList.svelte';
-  import { Marked } from 'marked';
-  import markedKatex from 'marked-katex-extension';
-  import 'katex/dist/katex.min.css';
-  import DOMPurify from 'dompurify';
-  import { renderDataviewQuery } from '$lib/utils/dataview';
-  import { notePlugins } from '$lib/utils/note-plugins';
+  import {
+    buildHtmlNotePreview,
+    createNoteMarked,
+    renderNoteMarkdownPreview,
+    type NoteMarkdownSources,
+  } from './notes/note-markdown';
+  import {
+    collectAllFolderPaths,
+    estimateNoteHeight,
+    folderTint,
+    formatBytes,
+    noteDraftKey,
+    NOTES_AUTOSAVE_OPTIONS,
+    tagChipStyle,
+  } from './notes/panel-utils';
   import type {
     NoteWithLinks,
     NoteAttachment,
@@ -81,13 +89,6 @@
   import NumberStepper from './NumberStepper.svelte';
   import KorySelect from './KorySelect.svelte';
   import { AttachmentObjectUrlRegistry } from '$lib/utils/attachment-object-urls';
-  import {
-    isExactAttachmentFilename,
-    NOTE_PREVIEW_URI_PATTERN,
-    noteAttachmentReferenceStart,
-    renderNoteAttachmentReference,
-    tokenizeNoteAttachmentReference,
-  } from '$lib/utils/note-attachment-references';
   import {
     autosaveDelayForDraft,
     createDraftRegistry,
@@ -106,91 +107,6 @@
     getDurableNoteDraft,
     listDurableNoteDrafts,
   } from '$lib/stores/note-drafts';
-
-  // Isolated markdown renderer for the notes preview: renders [[wikilinks]] as
-  // clickable spans and leaves the global `marked` config (chat) untouched.
-  const noteMarked = new Marked({
-    extensions: [
-      {
-        name: 'noteAttachment',
-        level: 'inline',
-        start(src: string) {
-          return noteAttachmentReferenceStart(src);
-        },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        tokenizer(src: string): any {
-          const token = tokenizeNoteAttachmentReference(src, attachments);
-          if (!token) return;
-          return {
-            type: 'noteAttachment',
-            ...token,
-          };
-        },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        renderer(token: any) {
-          return renderNoteAttachmentReference(
-            token,
-            attachmentObjectUrls[String(token.attachmentId)],
-          );
-        },
-      },
-      {
-        name: 'wikilink',
-        level: 'inline',
-        start(src: string) {
-          return src.indexOf('[[');
-        },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        tokenizer(src: string): any {
-          const m = /^!?\[\[([^\]|#]+?)(?:[|#]([^\]]+?))?\]\]/.exec(src);
-          if (m)
-            return {
-              type: 'wikilink',
-              raw: m[0],
-              text: (m[2] || m[1]).trim(),
-              target: m[1].trim(),
-            };
-        },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        renderer(token: any) {
-          const t = String(token.target).replace(/"/g, '&quot;');
-          return `<a class="wikilink" data-note-title="${t}" href="#">${token.text}</a>`;
-        },
-      },
-    ],
-  });
-  const notesAutosaveOptions = [
-    { value: '500', label: '0.5 seconds' },
-    { value: '1500', label: '1.5 seconds' },
-    { value: '3000', label: '3 seconds' },
-    { value: '5000', label: '5 seconds' },
-    { value: '10000', label: '10 seconds' },
-  ];
-  // $…$ / $$…$$ math via KaTeX (nonStandard = Obsidian-style, no space needed).
-  noteMarked.use(markedKatex({ throwOnError: false, nonStandard: true }));
-  // Fenced ```mermaid → diagram placeholder (rendered post-mount); ```dataview /
-  // ```query → live query table; everything else falls back to default code.
-  noteMarked.use({
-    renderer: {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      code(this: any, token: any): string | false {
-        const lang = String(token?.lang ?? '')
-          .trim()
-          .split(/\s+/)[0]
-          .toLowerCase();
-        const text = String(token?.text ?? '');
-        if (lang === 'mermaid') {
-          // base64 keeps the source intact through DOMPurify + HTML attributes.
-          const enc = btoa(unescape(encodeURIComponent(text)));
-          return `<div class="mermaid-block" data-mermaid="${enc}"></div>`;
-        }
-        if (lang === 'dataview' || lang === 'query') {
-          return renderDataviewQuery(text, notesStore.notes);
-        }
-        return false;
-      },
-    },
-  });
 
   // ── State ──────────────────────────────────────────────────────────────────
   let activeView = $state<
@@ -303,15 +219,6 @@
   let crumbFolders = $derived(
     (notesStore.currentNote?.folderPath || '/').split('/').filter(Boolean),
   );
-    function folderTint(path: string): string | undefined {
-    return resolveNoteAppearanceColorCss(notesStore.folderAppearance(path)?.color);
-  }
-  function tagChipStyle(tag: string): string {
-    const tint = resolveNoteAppearanceColorCss(notesStore.tagAppearance(tag)?.color);
-    return tint
-      ? `background: color-mix(in srgb, ${tint} 16%, var(--color-surface-3)); color: color-mix(in srgb, ${tint} 70%, var(--color-text-primary));`
-      : 'background: var(--color-surface-3); color: var(--color-text-secondary);';
-  }
   let dragOver = $state(false);
   let editorAreaEl = $state<HTMLDivElement | undefined>(undefined);
   let titleInputEl = $state<HTMLInputElement | undefined>(undefined);
@@ -431,10 +338,6 @@
     return [...favorites];
   });
 
-  function estimateNoteHeight(note: { content?: string; tags?: string[] }): number {
-    return 44 + (note.content ? 14 : 0) + ((note.tags?.length ?? 0) > 0 ? 18 : 0);
-  }
-
   let currentNote = $derived(notesStore.currentNote);
   let attachments = $derived(currentNote?.attachments ?? []);
   let contentBytes = $derived(utf8DraftBytes(contentInput));
@@ -458,41 +361,22 @@
     void loadAttachmentUrls();
   });
 
-  // Live Markdown preview: resolve ![[transclusions]] from loaded notes (depth
-  // 1), then render + sanitize. Wikilinks become clickable via noteMarked.
+  // Isolated markdown renderer for the notes preview: renders [[wikilinks]] as
+  // clickable spans and leaves the global `marked` config (chat) untouched.
+  const noteMarkdownSources: NoteMarkdownSources = {
+    attachments: () => attachments,
+    attachmentUrl: (attachmentId) => attachmentObjectUrls[attachmentId],
+    notes: () => notesStore.notes,
+  };
+  const noteMarked = createNoteMarked(noteMarkdownSources);
+
   function renderMarkdownPreview(): string {
-    if (!currentNote || currentNote.format === 'html') return '';
-    const byTitle = new Map(notesStore.notes.map((n) => [n.title.toLowerCase(), n]));
-    const transcluded = contentInput.replace(
-      /!\[\[([^\]|#]+?)(?:[|#][^\]]+?)?\]\]/g,
-      (raw, title) => {
-        const reference = String(title).trim();
-        // Exact attachment filenames win over note-title transclusion. This
-        // keeps ![[diagram.png]] stable even when a note shares that title.
-        if (isExactAttachmentFilename(reference, attachments)) return raw;
-        const target = byTitle.get(reference.toLowerCase());
-        if (!target || target.id === currentNote.id) return raw;
-        return `\n> **${target.title}**\n>\n${String(target.content).replace(/^/gm, '> ')}\n`;
-      },
-    );
-    try {
-      // Plugin markdown transforms run before parse; HTML post-processors after.
-      const src = notePlugins.transformMarkdown(transcluded);
-      const html = notePlugins.postProcessHtml(noteMarked.parse(src, { async: false }) as string);
-      return DOMPurify.sanitize(html, {
-        ADD_ATTR: ['data-note-title', 'data-mermaid'],
-        ADD_TAGS: ['foreignobject'],
-        // Attachment URLs are capability-style object URLs created only from
-        // authenticated attachment responses by AttachmentObjectUrlRegistry.
-        ALLOWED_URI_REGEXP: NOTE_PREVIEW_URI_PATTERN,
-      });
-    } catch (err: unknown) {
-      console.debug(
-        'Markdown preview render failed:',
-        err instanceof Error ? err.message : String(err),
-      );
-      return '';
-    }
+    return renderNoteMarkdownPreview({
+      content: contentInput,
+      currentNote,
+      sources: noteMarkdownSources,
+      marked: noteMarked,
+    });
   }
 
   // Parsing Markdown, running plugins, and sanitizing HTML can be expensive for
@@ -615,13 +499,7 @@
     return { destroy: () => node.removeEventListener('click', onClick) };
   }
 
-  let htmlPreview = $derived.by(() => {
-    if (currentNote?.format !== 'html') return '';
-    const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">`;
-    return /<head[\s>]/i.test(contentInput)
-      ? contentInput.replace(/<head([^>]*)>/i, `<head$1>${csp}`)
-      : `${csp}${contentInput}`;
-  });
+  let htmlPreview = $derived(buildHtmlNotePreview(contentInput, currentNote?.format));
 
   // ── Load on mount ─────────────────────────────────────────────────────────
   onMount(() => {
@@ -918,10 +796,6 @@
     } finally {
       if (projectStore.currentPath === projectPath) durableDraftsLoading = false;
     }
-  }
-
-  function noteDraftKey(projectPath: string, noteId: string): string {
-    return `${projectPath}\0${noteId}`;
   }
 
   function refreshDrafts(): void {
@@ -1272,17 +1146,6 @@
   }
 
   // ── Folder autocomplete ───────────────────────────────────────────────────
-  function collectAllFolderPaths(
-    nodes: typeof notesStore.folderTree,
-    acc: string[] = [],
-  ): string[] {
-    for (const n of nodes) {
-      acc.push(n.path);
-      collectAllFolderPaths(n.children, acc);
-    }
-    return acc;
-  }
-
   function handleFolderInput() {
     scheduleAutosave();
     const q = folderInput.toLowerCase();
@@ -1683,11 +1546,7 @@
     }
   }
 
-  function formatBytes(value: number) {
-    if (value < 1024) return `${value} B`;
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`;
-    return `${(value / (1024 * 1024)).toFixed(2)} MiB`;
-  }
+
 </script>
 
 {#if editorIconMenu && currentNote && (activeView === 'editor' || activeView === 'preview')}
@@ -3288,7 +3147,7 @@
             <KorySelect
               compact
               value={String(notesStore.settings.autosaveDelayMs)}
-              options={notesAutosaveOptions}
+              options={NOTES_AUTOSAVE_OPTIONS}
               label="Notes autosave delay"
               onchange={(value) => notesStore.updateSettings({ autosaveDelayMs: Number(value) })}
             />
