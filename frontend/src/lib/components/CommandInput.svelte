@@ -17,10 +17,7 @@
   import { skillInvocationStore } from '$lib/stores/skill-invocations.svelte';
   import { buildReasoningConfigFromLevels, resolveReasoningLevel } from '@koryphaios/shared';
   import BrainIcon from '$lib/components/icons/BrainIcon.svelte';
-  import ProviderIcon from '$lib/components/icons/ProviderIcon.svelte';
-  import FreebuffBalance from './FreebuffBalance.svelte';
   import ImageInputFallbackDialog from './ImageInputFallbackDialog.svelte';
-  import ModelPickerMenu from './ModelPickerMenu.svelte';
   import FallbackChainButton from './fallback-chain/FallbackChainButton.svelte';
   import { buildModelPickerOptions, providerDisplayLabel } from '$lib/utils/model-picker-options';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -77,6 +74,7 @@
   import PermissionPicker from '$lib/composer/PermissionPicker.svelte';
   import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
   import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
+  import ComposerModelControl from '$lib/composer/ComposerModelControl.svelte';
   import ComposerMoreActionsMenu from '$lib/composer/ComposerMoreActionsMenu.svelte';
   import { createModelParameters } from '$lib/composer/model-parameters.svelte';
   import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
@@ -1403,136 +1401,19 @@
       data-testid="composer-config-row"
       use:toolbarCollapse
     >
-      <!-- Model selector -->
-      <div class="relative model-picker" data-testid="composer-model-control">
-        <button
-          type="button"
-          class="model-picker-trigger flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-          aria-expanded={modelSel.pickerOpen}
-          aria-label={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
-          title={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
-          style="background: var(--color-surface-2); color: {selectedModel
-            ? 'var(--color-text-primary)'
-            : 'var(--color-text-muted)'}; border: 1px solid var(--color-border);"
-          onclick={() => {
-            if (modelSel.pickerOpen) {
-              modelSel.pickerOpen = false;
-            } else {
-              modelSel.openPicker();
-            }
-          }}
-        >
-          {#if selectedModel}
-            <ProviderIcon provider={currentProvider} size={16} class="shrink-0" />
-          {/if}
-          <!-- Rank 9 hides the whole name and its chevron; rank 8 only caps the
-               name's width first. The outer span is what rank 9 hides, so the
-               inner truncation never has to undo a hide. -->
-          <span class="composer-model-name" data-collapse-rank="9">
-            <span
-              class="composer-control-label composer-model-label"
-              data-collapse-rank="8"
-              data-collapse-mode="truncate">{selectedModelShortLabel}</span
-            >
-          </span>
-          <ChevronDown size={14} class="text-text-muted" data-collapse-rank="9" />
-        </button>
-
-        {#if modelSel.pickerOpen}
-          <div
-            class="absolute bottom-full left-0 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl z-50"
-            style="background: var(--color-surface-2); border-color: var(--color-border);"
-          >
-            <ModelPickerMenu
-              options={pickerOptions}
-              selectedValue={selectedModel}
-              onSelect={(value) => void modelSel.select(value)}
-              {providerLabel}
-              initialExpandedProvider={modelSel.expandedProvider}
-              catalogSize={availableModels.length}
-              searchLabel="Search quick models"
-            >
-              {#snippet header()}
-                {#if modelSel.visionOnly}
-                  <div
-                    class="border-b border-[var(--color-border)] bg-[var(--color-accent)]/8 px-3 py-2 text-xs text-[var(--color-text-secondary)]"
-                  >
-                    Showing models with verified image input
-                  </div>
-                {/if}
-              {/snippet}
-              {#snippet empty()}
-                <div
-                  class="px-4 py-4 text-xs leading-relaxed"
-                  style="color: var(--color-text-muted);"
-                >
-                  <div class="font-semibold mb-1" style="color: var(--color-text-secondary);">
-                    No provider connected
-                  </div>
-                  <div class="mb-3">
-                    Open Settings → Providers and connect one to choose a model.
-                  </div>
-                  {#if onOpenSettings}
-                    <button
-                      type="button"
-                      class="text-[var(--color-accent)] hover:underline"
-                      onclick={() => {
-                        modelSel.pickerOpen = false;
-                        onOpenSettings();
-                      }}
-                    >
-                      Open Settings →
-                    </button>
-                  {/if}
-                </div>
-              {/snippet}
-              {#snippet noMatch(query)}
-                {#if modelSel.visionOnly && !query.trim()}
-                  No enabled models report verified image input.
-                {:else}
-                  No models match “{query}”.
-                {/if}
-              {/snippet}
-              {#snippet groupDetail(provider)}
-                {#if provider === 'freebuff' && freebuff.accountRows[0]?.snapshot}
-                  <div class="px-3 pb-1.5 pl-10">
-                    <FreebuffBalance account={freebuff.accountRows[0].snapshot} variant="compact" />
-                  </div>
-                {/if}
-              {/snippet}
-              {#snippet rowDetail(model)}
-                {#if model.fusion}
-                  <span
-                    class="block truncate text-[11px] font-normal"
-                    style="color: var(--color-text-muted);"
-                  >
-                    Two models: lead + sidekick{#if fusion.selection}
-                      {' '}· {model.fusion.leads.find((l) => l.id === fusion.selection?.lead)
-                        ?.name ?? fusion.selection.lead} + {model.fusion.sidekicks.find(
-                        (sk) => sk.id === fusion.selection?.sidekick,
-                      )?.name ?? fusion.selection.sidekick}{/if}
-                  </span>
-                {/if}
-              {/snippet}
-              {#snippet rowTrailing(model)}
-                {#if model.provider === 'freebuff'}
-                  {@const providerRate = freebuff.formatProviderRate(
-                    freebuff.providerRateForSelection(model.value, model.freebuckCost),
-                  )}
-                  {#if providerRate !== undefined}
-                    <span
-                      class="shrink-0 text-right text-[11px] font-medium text-[var(--color-accent)]"
-                      title="Provider-reported model rate"
-                    >
-                      {providerRate}
-                    </span>
-                  {/if}
-                {/if}
-              {/snippet}
-            </ModelPickerMenu>
-          </div>
-        {/if}
-      </div>
+      <ComposerModelControl
+        {modelSel}
+        {selectedModel}
+        {selectedModelLabel}
+        {selectedModelShortLabel}
+        {currentProvider}
+        options={pickerOptions}
+        catalogSize={availableModels.length}
+        {providerLabel}
+        {freebuff}
+        {fusion}
+        onOpenSettings={onOpenSettings ? () => onOpenSettings() : undefined}
+      />
 
       <!-- Fallback chain: what runs after this model runs out or errors -->
       <FallbackChainButton
@@ -2086,18 +1967,6 @@
     column-gap: 0.375rem;
   }
 
-  .composer-model-name {
-    display: inline-flex;
-    min-width: 0;
-  }
-
-  .composer-model-label {
-    max-width: 16rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   /* Flex boxes, not display: contents, so the fit can still measure them. */
   .composer-git-slot,
   .composer-critic-slot {
@@ -2129,7 +1998,6 @@
       gap: 0.375rem;
     }
 
-    .model-picker-trigger,
     .reasoning-picker-trigger,
     .composer-control-button {
       gap: 0.375rem;
