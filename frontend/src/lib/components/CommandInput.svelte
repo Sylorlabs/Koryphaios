@@ -8,7 +8,6 @@
   import Clipboard from 'lucide-svelte/icons/clipboard';
   import ClipboardList from 'lucide-svelte/icons/clipboard-list';
   import Mic from 'lucide-svelte/icons/mic';
-  import X from 'lucide-svelte/icons/x';
   import Plus from 'lucide-svelte/icons/plus';
   import Target from 'lucide-svelte/icons/target';
   import Settings from 'lucide-svelte/icons/settings';
@@ -87,6 +86,8 @@
   import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
   import { createContextPreview } from '$lib/composer/context-preview.svelte';
   import { createFreebuff } from '$lib/composer/freebuff.svelte';
+  import { createInterruptedRun } from '$lib/composer/interrupted-run.svelte';
+  import InterruptedRunBanner from '$lib/composer/InterruptedRunBanner.svelte';
   import { createSpeedTier } from '$lib/composer/speed-tier.svelte';
   import SpeedTierMenu from '$lib/composer/SpeedTierMenu.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
@@ -521,25 +522,17 @@
   let isFinalizing = $derived(
     isRunning && runStateStore.getPhase(sessionStore.activeSessionId) === 'finalizing',
   );
-  /** The last run was cut off by a backend restart. Kory cannot resume a
-   *  provider stream across a restart, so offer one explicit continuation. */
-  const RESTART_INTERRUPTED_REASON = 'backend_restarted_during_active_run';
-  const RESUME_PROMPT = 'Continue where you left off before Koryphaios restarted.';
-  let dismissedInterruptedRunId = $state<string | null>(null);
-  let interruptedRunId = $derived.by(() => {
-    const sid = sessionStore.activeSessionId;
-    if (!sid || isRunning || isWaiting) return null;
-    if (runStateStore.getTerminalReason(sid) !== RESTART_INTERRUPTED_REASON) return null;
-    const runId = runStateStore.getRunId(sid);
-    return runId && runId !== dismissedInterruptedRunId ? runId : null;
+  // The restart-resume banner's detection, dismissal, and resume draft swap
+  // live in the interrupted-run composable.
+  const interrupted = createInterruptedRun({
+    isRunning: () => isRunning,
+    isWaiting: () => isWaiting,
+    value: () => value,
+    setValue: (next) => {
+      value = next;
+    },
+    send: () => send(),
   });
-
-  async function resumeInterruptedTurn() {
-    const draft = value;
-    value = RESUME_PROMPT;
-    await send();
-    if (draft.trim() && !value.trim()) value = draft;
-  }
 
   /** A model's own live-reported effort levels (e.g. Codex's supported_reasoning_levels)
    *  are the sole source of reasoning config. There are no static fallback tables —
@@ -1330,28 +1323,8 @@
   {/if}
 
   <!-- No provider: show blocking setup state -->
-  {#if !disabled && !configurationWarning && interruptedRunId}
-    <div
-      class="mb-2 flex flex-wrap items-center gap-2 rounded-md px-3 py-2"
-      style="background: var(--color-surface-2); border: 1px solid var(--color-border);"
-      data-testid="composer-restart-resume"
-    >
-      <span class="min-w-48 flex-1 text-xs text-[var(--color-text-secondary)]"
-        >The last turn stopped when Koryphaios restarted.</span
-      >
-      <button
-        type="button"
-        class="shrink-0 rounded px-2 py-1 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-surface-3)]"
-        onclick={() => void resumeInterruptedTurn()}
-        title={RESUME_PROMPT}>Resume</button
-      >
-      <button
-        type="button"
-        class="shrink-0 rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-3)]"
-        aria-label="Dismiss"
-        onclick={() => (dismissedInterruptedRunId = interruptedRunId)}><X size={13} /></button
-      >
-    </div>
+  {#if !disabled && !configurationWarning && interrupted.runId}
+    <InterruptedRunBanner {interrupted} />
   {/if}
   {#if !disabled && configurationWarning}
     <div
