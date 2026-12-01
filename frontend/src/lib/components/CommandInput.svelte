@@ -3,15 +3,8 @@
   import { clipboardMarkdown } from '$lib/utils/rich-paste';
   import Send from 'lucide-svelte/icons/send';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
-  import Sparkles from 'lucide-svelte/icons/sparkles';
-  import { agentModeMetaFor } from '$lib/utils/agent-mode-meta';
   import Square from 'lucide-svelte/icons/square';
   import PauseCircle from 'lucide-svelte/icons/pause-circle';
-  import Users from 'lucide-svelte/icons/users';
-  import User from 'lucide-svelte/icons/user';
-  import ShieldCheck from 'lucide-svelte/icons/shield-check';
-  import ShieldAlert from 'lucide-svelte/icons/shield-alert';
-  import Circle from 'lucide-svelte/icons/circle';
   import Paperclip from 'lucide-svelte/icons/paperclip';
   import Clipboard from 'lucide-svelte/icons/clipboard';
   import ClipboardList from 'lucide-svelte/icons/clipboard-list';
@@ -24,8 +17,6 @@
   import Workflow from 'lucide-svelte/icons/workflow';
   import ListChecks from 'lucide-svelte/icons/list-checks';
   import Zap from 'lucide-svelte/icons/zap';
-  import Pencil from 'lucide-svelte/icons/pencil';
-  import MessageCircleQuestion from 'lucide-svelte/icons/message-circle-question';
   import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
   import Info from 'lucide-svelte/icons/info';
   import { wsStore } from '$lib/stores/websocket.svelte';
@@ -97,7 +88,6 @@
     ModelParameterDef,
     ModelParameterKey,
     ModelParameterValues,
-    SessionAgentOverrides,
   } from '@koryphaios/shared';
   import {
     adjustFusionSelection,
@@ -106,16 +96,15 @@
     sanitizeModelParameterValues,
   } from '@koryphaios/shared';
   import {
-    clearComposerApprovalState,
-    composerApprovalDefaults,
     loadComposerSessionState,
     saveComposerSessionState,
   } from '$lib/stores/composer-session-state';
   import KorySlider from './KorySlider.svelte';
   import NumberStepper from './NumberStepper.svelte';
   import CriticModeSelect from './CriticModeSelect.svelte';
-  import { CRITIC_MODE_OPTIONS, resolveCriticMode, type CriticMode } from '@koryphaios/shared';
-  import { providerPermissionEnforcement } from '@koryphaios/shared';
+  import { createApprovalPosture } from '$lib/composer/approval-posture.svelte';
+  import PermissionPicker from '$lib/composer/PermissionPicker.svelte';
+  import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
   import { createVoiceCapture } from '$lib/composer/voice-capture.svelte';
   import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
@@ -671,15 +660,6 @@
       : (parseProviderModelSelection(selectedModel, providerNames).provider ?? fallbackProvider),
   );
   let currentModel = $derived(parseProviderModelSelection(selectedModel, providerNames).model);
-  /** Who actually enforces the permission mode for the selected provider. A
-   *  mode is never a silent promise: when Kory is not in the tool path, the
-   *  picker says so instead of quietly downgrading. */
-  let permissionEnforcement = $derived(
-    providerPermissionEnforcement(
-      selectedModel ? currentProvider : '',
-      currentProvider ? providerLabel(currentProvider) : undefined,
-    ),
-  );
   /** The model finished its answer and the run is settling follow-up work
    *  (critic, checkpoint). Stop still works, but nothing is being written. */
   let isFinalizing = $derived(
@@ -704,10 +684,6 @@
     await send();
     if (draft.trim() && !value.trim()) value = draft;
   }
-
-  let permissionEnforced = $derived(
-    permissionEnforcement.level === 'kory' || permissionEnforcement.level === 'kory-hooks',
-  );
 
   /** A model's own live-reported effort levels (e.g. Codex's supported_reasoning_levels)
    *  are the sole source of reasoning config. There are no static fallback tables —
@@ -907,183 +883,16 @@
     modelParameterValues = {};
   }
 
-  let showPermissionMenu = $state(false);
-
-  const PERMISSION_OPTIONS = [
-    {
-      value: 'yolo',
-      label: 'YOLO',
-      description: 'Run actions without approval prompts or risk checks.',
-      icon: Zap,
-      tone: 'text-[var(--color-warning)]',
-    },
-    {
-      value: 'guarded',
-      label: 'Guarded',
-      description: 'Run all edits and routine tools. Ask only before risky actions.',
-      icon: ShieldCheck,
-      tone: 'text-[var(--color-success)]',
-    },
-    {
-      value: 'edits',
-      label: 'Accept edits',
-      description: 'Apply file edits automatically. Ask before other actions.',
-      icon: Pencil,
-      tone: 'text-[var(--color-info)]',
-    },
-    {
-      value: 'ask',
-      label: 'Ask',
-      description: 'Ask before every action.',
-      icon: MessageCircleQuestion,
-      tone: 'text-[var(--color-text-secondary)]',
-    },
-    {
-      value: 'custom',
-      label: 'Custom',
-      description: 'Use the detailed approval rules from Settings.',
-      icon: SlidersHorizontal,
-      tone: 'text-[var(--color-accent)]',
-    },
-  ] as const;
-
-  type PermissionMode = (typeof PERMISSION_OPTIONS)[number]['value'];
-
-  // ─── Per-chat approval posture (permission preset, agent mode, critic) ─────
-  // These three controls used to be project settings, so switching one chat to
-  // YOLO silently reconfigured every other chat in the workspace. They are now
-  // stored on the session itself, and the project value stays the default for
-  // any chat that never made a choice.
-  let sessionAgentOverrides = $derived(
-    sessionStore.sessions.find((s) => s.id === sessionStore.activeSessionId)?.agentOverrides ?? {},
-  );
-  // Covers the window where the durable row has not caught up yet (and the
-  // welcome panel, which has no session at all). Tagged with its chat so an
-  // in-flight patch can never surface on the chat the user switched to.
-  let pendingAgentOverrides = $state<{
-    scope: string;
-    overrides: SessionAgentOverrides;
-  } | null>(null);
-  let chatAgentOverrides = $derived.by(() => {
-    const scope = currentDraftKey();
-    const pending = pendingAgentOverrides;
-    if (pending && pending.scope === scope) return pending.overrides;
-    return sessionStore.activeSessionId ? sessionAgentOverrides : loadComposerSessionState(scope);
+  // Per-chat approval posture (permission preset, agent execution mode, critic
+  // mode, worktree isolation): pending/optimistic overrides, the project-default
+  // fan-out, and the pre-session carry all live in the posture composable.
+  const posture = createApprovalPosture({
+    scope: () => currentDraftKey(),
+    selectedModel: () => selectedModel,
+    currentProvider: () => currentProvider,
+    providerLabel,
+    openPermissionSettings: () => onOpenSettings?.('agent', 'permissions'),
   });
-  /** Delegated-worker isolation preset for this chat: the manager decides on
-   *  Auto, while Always/Never are the user's fixed choice. A chat that never
-   *  chose inherits the project default, which each choice updates so the
-   *  pick carries into new chats. */
-  let worktreeMode = $derived(
-    chatAgentOverrides.worktreeMode ??
-      // Durable overrides written before the preset existed only carry the
-      // checkbox: on was the manager-decides default, off meant Never.
-      (typeof chatAgentOverrides.worktreeIsolation === 'boolean'
-        ? chatAgentOverrides.worktreeIsolation
-          ? 'auto'
-          : 'never'
-        : undefined) ??
-      agentSettingsStore.settings.worktreeMode ??
-      'auto',
-  );
-  const WORKTREE_MODES = ['auto', 'always', 'never'] as const;
-  function cycleWorktreeMode() {
-    const idx = WORKTREE_MODES.indexOf(worktreeMode as (typeof WORKTREE_MODES)[number]);
-    const next = WORKTREE_MODES[(idx + 1) % WORKTREE_MODES.length];
-    setChatAgentOverrides({ worktreeMode: next });
-  }
-  function worktreeModeLabel(): string {
-    return worktreeMode === 'always' ? 'On' : worktreeMode === 'never' ? 'Off' : 'Auto';
-  }
-  function worktreeModeTitle(): string {
-    if (worktreeMode === 'always')
-      return 'Worktree: On. Every delegated worker runs in an isolated git worktree.';
-    if (worktreeMode === 'never')
-      return 'Worktree: Off. Delegated workers write directly into this chat checkout.';
-    return 'Worktree: Auto. The manager decides isolation per task (worktrees merge back).';
-  }
-
-  function setChatAgentOverrides(patch: SessionAgentOverrides) {
-    // Enabling the gate without naming a mode must mean Auto, not the legacy
-    // "always" the shared resolver derives from a bare boolean. Critic Auto is
-    // the default a new chat inherits; "Always" is only ever chosen on purpose.
-    const normalizedPatch =
-      patch.criticGateEnabled === true && !patch.criticMode
-        ? { ...patch, criticMode: 'auto' as const }
-        : patch;
-    const next = { ...chatAgentOverrides, ...normalizedPatch };
-    const scope = currentDraftKey();
-    pendingAgentOverrides = { scope, overrides: next };
-    saveComposerSessionState(scope, {
-      ...(next.permissionMode ? { permissionMode: next.permissionMode } : {}),
-      ...(next.agentExecutionMode ? { agentExecutionMode: next.agentExecutionMode } : {}),
-      ...(next.worktreeMode ? { worktreeMode: next.worktreeMode } : {}),
-      ...(next.criticMode ? { criticMode: next.criticMode } : {}),
-      ...(typeof next.criticGateEnabled === 'boolean'
-        ? { criticGateEnabled: next.criticGateEnabled }
-        : {}),
-    });
-    // Every posture change here also becomes the project default, so the next
-    // new chat starts from what the user just picked. Model and reasoning are
-    // excluded by composerApprovalDefaults: those stay chat-local.
-    const projectDefaults = composerApprovalDefaults(normalizedPatch);
-    if (Object.keys(projectDefaults).length > 0) {
-      void agentSettingsStore.saveSettings(projectDefaults, { quietSuccess: true });
-    }
-    const sessionId = sessionStore.activeSessionId;
-    if (!sessionId) return;
-    void sessionStore.setSessionAgentOverrides(sessionId, normalizedPatch).then(() => {
-      // Release the optimistic layer either way: on success the session row is
-      // the source of truth, on failure the store has already rolled back.
-      if (pendingAgentOverrides?.overrides === next) pendingAgentOverrides = null;
-    });
-  }
-
-  // A Critic / approval choice made before the chat exists has no session row to
-  // live on yet, so it used to be dropped the moment the first message created
-  // the session: the composer showed "Critic off" while the turn ran with the
-  // project default. Carry that pending choice onto the session creation
-  // produced, once, so the new chat starts with what the composer advertised.
-  // Chats that never made a choice keep inheriting the project default.
-  let pendingOverridesAppliedTo: string | null = null;
-  $effect(() => {
-    const sessionId = sessionStore.activeSessionId;
-    const pending = pendingAgentOverrides;
-    if (!sessionId || !pending) return;
-    if (pending.scope === currentDraftKey()) return;
-    if (pendingOverridesAppliedTo === sessionId) return;
-    pendingOverridesAppliedTo = sessionId;
-    pendingAgentOverrides = null;
-    void sessionStore.setSessionAgentOverrides(sessionId, pending.overrides);
-    // The session row owns these choices now. A leftover draft entry would
-    // shadow the project default and make the next new chat open with the old
-    // posture (e.g. YOLO here, Ask there).
-    clearComposerApprovalState(pending.scope);
-  });
-
-  let permissionMode = $derived(
-    (chatAgentOverrides.permissionMode ??
-      agentSettingsStore.settings.permissionMode ??
-      'guarded') as PermissionMode,
-  );
-  let permissionModeMeta = $derived(
-    PERMISSION_OPTIONS.find((option) => option.value === permissionMode) ?? PERMISSION_OPTIONS[1],
-  );
-
-  $effect(() => {
-    // Yolo is a single connection-level flag on wsStore (setYoloMode takes no
-    // session), so derive it purely from the current permission mode.
-    wsStore.setYoloMode(permissionMode === 'yolo');
-  });
-
-  function selectPermissionMode(next: PermissionMode) {
-    showPermissionMenu = false;
-    if (permissionMode !== next) {
-      // Also becomes the project default; setChatAgentOverrides does both.
-      setChatAgentOverrides({ permissionMode: next });
-    }
-    if (next === 'custom' && !isGuidedDemo) onOpenSettings?.('agent', 'permissions');
-  }
 
   const configurationWarning = $derived(
     disabled ? null : getModelConfigurationWarning(wsStore.providers, selectedModel),
@@ -1833,8 +1642,6 @@
     if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
     if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
     if (!target.closest('.reference-picker')) showReferenceMenu = false;
-    if (!target.closest('.permission-picker')) showPermissionMenu = false;
-    if (!target.closest('.agent-mode-picker')) showAgentModeMenu = false;
     if (!target.closest('.more-actions-picker')) showGoalActions = false;
   }
 
@@ -1844,64 +1651,6 @@
       !image.pending &&
       (value.trim().length > 0 || media.items.length > 0),
   );
-
-  // Dropdown, not a blind cycle button — all three modes stay visible and
-  // pickable without clicking through the others.
-  let showAgentModeMenu = $state(false);
-
-  const AGENT_MODE_OPTIONS = [
-    { value: 'auto', label: 'Auto', description: 'Kory decides per task', icon: Sparkles },
-    {
-      value: 'single',
-      label: 'Single Agent',
-      description: 'One agent handles everything',
-      icon: User,
-    },
-    {
-      value: 'multi',
-      label: 'Multi-Agent',
-      description: 'Enforce workers and parallelize when useful',
-      icon: Users,
-    },
-  ] as const;
-
-  function setAgentExecutionMode(next: 'auto' | 'single' | 'multi') {
-    showAgentModeMenu = false;
-    if (effectiveAgentExecutionMode === next) return;
-    setChatAgentOverrides({ agentExecutionMode: next });
-  }
-
-  let effectiveAgentExecutionMode = $derived(
-    chatAgentOverrides.agentExecutionMode ??
-      agentSettingsStore.settings.agentExecutionMode ??
-      'auto',
-  );
-  let effectiveCriticMode = $derived(
-    resolveCriticMode(chatAgentOverrides, resolveCriticMode(agentSettingsStore.settings)),
-  );
-
-  /** The composer's critic control doubles as the default for new chats.
-   *
-   *  It used to be a per-chat override only, so choosing a mode here left every
-   *  later chat on the project default — the choice never reached the value new
-   *  sessions inherit. Persist it as the project default (which a chat without
-   *  its own override reads) while still pinning this chat, and say so: silently
-   *  changing a workspace-wide default would be worse than not changing it. */
-  function selectCriticMode(criticMode: CriticMode) {
-    const criticGateEnabled = criticMode !== 'off';
-    setChatAgentOverrides({ criticMode, criticGateEnabled });
-    const label =
-      CRITIC_MODE_OPTIONS.find((option) => option.value === criticMode)?.label ?? criticMode;
-    void agentSettingsStore
-      .saveSettings({ criticMode, criticGateEnabled }, { quietSuccess: true })
-      .then((saved) => {
-        // A failed save is already reported by the settings store.
-        if (!saved) return;
-        toastStore.success(`Critic ${label} — this chat and new chats`);
-      });
-  }
-
-  let agentExecutionModeMeta = $derived(agentModeMetaFor(effectiveAgentExecutionMode));
 
   function formatFileReference(path: string): string {
     return path.includes(' ') ? `@"${path}"` : `@${path}`;
@@ -2747,97 +2496,11 @@
               : 'Plan'}</span
         >
       </button>
-      <div class="permission-picker relative" data-testid="composer-permission-control">
-        <button
-          type="button"
-          class="permission-picker-trigger flex min-h-9 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:brightness-110"
-          onclick={() => (showPermissionMenu = !showPermissionMenu)}
-          title={`Permissions: ${permissionModeMeta.label} · ${permissionEnforcement.label}`}
-          aria-haspopup="menu"
-          aria-expanded={showPermissionMenu}
-          aria-label={`Permissions: ${permissionModeMeta.label}`}
-        >
-          <span class="relative inline-flex">
-            <permissionModeMeta.icon size={17} class={permissionModeMeta.tone} />
-            {#if selectedModel && !permissionEnforced}
-              <span class="permission-unenforced-dot" aria-hidden="true"></span>
-            {/if}
-          </span>
-          <span class="composer-control-label" data-collapse-rank="6">{permissionModeMeta.label}</span>
-          <ChevronDown size={14} class="text-text-muted" data-collapse-rank="6" />
-        </button>
-        {#if showPermissionMenu}
-          <div
-            class="absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
-            style="background: var(--color-surface-2); border-color: var(--color-border);"
-            role="menu"
-            aria-label="Permission mode"
-          >
-            <div
-              class="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3"
-            >
-              <span class="text-xs font-medium text-[var(--color-text-secondary)]">Permissions</span
-              >
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-3)]"
-                onclick={() => {
-                  showPermissionMenu = false;
-                  onOpenSettings?.('agent', 'permissions');
-                }}
-                title="Open permission settings"><Settings size={13} /> Settings</button
-              >
-            </div>
-            <div
-              class="flex items-start gap-2.5 border-b border-[var(--color-border)] px-4 py-2.5"
-              data-testid="permission-enforcement"
-              data-level={permissionEnforcement.level}
-            >
-              {#if permissionEnforced}
-                <ShieldCheck size={15} class="mt-0.5 shrink-0 text-[var(--color-success)]" />
-              {:else}
-                <ShieldAlert size={15} class="mt-0.5 shrink-0 text-[var(--color-warning)]" />
-              {/if}
-              <span class="min-w-0">
-                <span class="block text-xs font-semibold text-[var(--color-text-primary)]"
-                  >{permissionEnforcement.label}</span
-                >
-                <span class="block text-[11px] leading-relaxed text-[var(--color-text-muted)]"
-                  >{permissionEnforcement.detail}</span
-                >
-              </span>
-            </div>
-            <div class="py-1">
-              {#each PERMISSION_OPTIONS as option (option.value)}
-                {@const active = permissionMode === option.value}
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  class="flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--color-surface-3)]"
-                  onclick={() => selectPermissionMode(option.value)}
-                >
-                  <option.icon size={16} class="mt-0.5 shrink-0 {option.tone}" />
-                  <span class="min-w-0 flex-1">
-                    <span
-                      class="block text-sm font-semibold"
-                      style="color: {active ? 'var(--color-accent)' : 'var(--color-text-primary)'};"
-                      >{option.label}</span
-                    >
-                    <span class="block text-[11px] leading-relaxed text-[var(--color-text-muted)]"
-                      >{option.description}</span
-                    >
-                  </span>
-                  {#if active}<Check
-                      size={14}
-                      class="mt-1 shrink-0 text-[var(--color-accent)]"
-                    />{/if}
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/if}
-      </div>
+      <PermissionPicker
+        {posture}
+        showUnenforcedDot={!!selectedModel && !posture.permissionEnforced}
+        onOpenPermissionSettings={() => onOpenSettings?.('agent', 'permissions')}
+      />
 
       {#if sessionStore.activeSessionId}
         <!-- Rank 10 hides the branch name and chevron inside GitWorkspaceControl.
@@ -2862,11 +2525,11 @@
           aria-label="Worker isolation preset for delegated agents"
           data-testid="composer-worktree-toggle"
           data-collapse-rank="9"
-          title={worktreeModeTitle()}
-          onclick={cycleWorktreeMode}
+          title={posture.worktreeModeTitle}
+          onclick={posture.cycleWorktreeMode}
         >
           <span class="composer-control-label" data-collapse-rank="9"
-            >Worktree: {worktreeModeLabel()}</span
+            >Worktree: {posture.worktreeModeLabel}</span
           >
         </button>
       {/if}
@@ -3076,66 +2739,15 @@
             </div>
           {/if}
         </div>
-        <div class="agent-mode-picker relative" data-testid="composer-agent-mode-control">
-          <button
-            type="button"
-            class="agent-mode-trigger flex min-h-9 items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-md transition-colors {agentExecutionModeMeta.className}"
-            onclick={() => (showAgentModeMenu = !showAgentModeMenu)}
-            title={agentExecutionModeMeta.title}
-            aria-haspopup="menu"
-            aria-expanded={showAgentModeMenu}
-            aria-label={`Agent mode: ${agentExecutionModeMeta.label}`}
-          >
-            <agentExecutionModeMeta.icon size={12} />
-            <span class="composer-control-label" data-collapse-rank="5">{agentExecutionModeMeta.label}</span>
-            <ChevronDown size={10} class="opacity-60" data-collapse-rank="5" />
-          </button>
-          {#if showAgentModeMenu}
-            <div
-              class="absolute bottom-full right-0 mb-1.5 w-56 rounded-xl border shadow-xl z-30 overflow-hidden"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="menu"
-            >
-              {#each AGENT_MODE_OPTIONS as option (option.value)}
-                {@const active = effectiveAgentExecutionMode === option.value}
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  class="w-full flex items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-[var(--color-surface-3)]"
-                  onclick={() => setAgentExecutionMode(option.value)}
-                >
-                  <option.icon
-                    size={13}
-                    class="mt-0.5 shrink-0"
-                    style="color: {active ? 'var(--color-accent)' : 'var(--color-text-muted)'};"
-                  />
-                  <span class="min-w-0 flex-1">
-                    <span
-                      class="block text-[11px] font-medium"
-                      style="color: {active ? 'var(--color-accent)' : 'var(--color-text-primary)'};"
-                      >{option.label}</span
-                    >
-                    <span class="block text-[11px]" style="color: var(--color-text-muted);"
-                      >{option.description}</span
-                    >
-                  </span>
-                  {#if active}
-                    <Check size={12} class="mt-0.5 shrink-0" style="color: var(--color-accent);" />
-                  {/if}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        <AgentModePicker {posture} />
 
         <!-- Rank 11 (last to collapse): the critic trigger swaps to its short word. -->
         <div class="composer-critic-slot" data-collapse-rank="11" data-collapse-mode="swap">
           <CriticModeSelect
             compact
             shortLabels
-            value={effectiveCriticMode}
-            onchange={(criticMode) => selectCriticMode(criticMode)}
+            value={posture.criticMode}
+            onchange={(criticMode) => posture.selectCriticMode(criticMode)}
           />
         </div>
         {#if interactionMode === 'plan' && planReady}
@@ -3301,36 +2913,6 @@
       box-shadow: 0 0 14px 0 color-mix(in srgb, var(--color-warning) 25%, transparent);
     }
   }
-  .waiting-dots {
-    display: inline-flex;
-    gap: 3px;
-  }
-  .waiting-dots span {
-    width: 5px;
-    height: 5px;
-    border-radius: 9999px;
-    background: currentColor;
-    animation: waiting-dot 1.2s ease-in-out infinite;
-  }
-  .waiting-dots span:nth-child(2) {
-    animation-delay: 0.2s;
-  }
-  .waiting-dots span:nth-child(3) {
-    animation-delay: 0.4s;
-  }
-  @keyframes waiting-dot {
-    0%,
-    60%,
-    100% {
-      opacity: 0.35;
-      transform: translateY(0);
-    }
-    30% {
-      opacity: 1;
-      transform: translateY(-2px);
-    }
-  }
-
   /* A populated composer changes the running action from destructive stop to
    * a guided continuation. Keep it in the accent family so the distinction is
    * visible without making steering look like an error state. */
@@ -3473,36 +3055,6 @@
     column-gap: 0.375rem;
   }
 
-  .permission-unenforced-dot {
-    position: absolute;
-    top: -2px;
-    right: -3px;
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background: var(--color-warning);
-    box-shadow: 0 0 0 2px var(--color-surface-2);
-  }
-
-  /* Fusion slot chips keep this numbered badge when the label collapses, so the
-     icon-only state still reads as "1" / "2" (plus the lead's Zap glyph). */
-  .fusion-slot-badge {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    min-width: 1.15rem;
-    height: 1.15rem;
-    padding-inline: 0.3rem;
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface-3));
-    color: var(--color-accent);
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1;
-  }
-
   .composer-model-name {
     display: inline-flex;
     min-width: 0;
@@ -3548,8 +3100,6 @@
 
     .model-picker-trigger,
     .reasoning-picker-trigger,
-    .agent-mode-trigger,
-    .permission-picker-trigger,
     .composer-control-button,
     .fast-mode-control {
       gap: 0.375rem;
@@ -3560,8 +3110,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     :global(.stop-pulse::after),
-    :global(.waiting-btn),
-    .waiting-dots span {
+    :global(.waiting-btn) {
       animation: none;
     }
   }
