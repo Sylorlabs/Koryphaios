@@ -12,7 +12,7 @@ directory before being consolidated here).
 - [`tauri-macos/`](tauri-macos/) — **reusable.** Real, executable Tauri v2
   arm64 fixture plus a packaged WebView-to-Rust IPC smoke test, with its own
   reproduction instructions in [tauri-macos/README.md](tauri-macos/README.md).
-  It is deliberately a *partial* qualification: it must never be used to set
+  It is deliberately a _partial_ qualification: it must never be used to set
   `nativeDeviceVerified` or `scenarioQualified`.
 - [`vm-fixture/`](vm-fixture/) — **reusable.** Tauri v2 fixture used by the
   VM/Xvfb native drivers (`scripts/kory-vm-*-driver.sh`,

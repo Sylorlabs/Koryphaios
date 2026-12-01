@@ -26,7 +26,7 @@ This document is the source of truth for the prompt-cache design. Evidence cachi
 | `backend/src/providers/cache-maintenance.ts`      | Scheduled keepalive, prewarm, cooldowns, stale-route cancellation, unattended refresh limits                                  |
 | `backend/src/providers/openai.ts`                 | OpenAI, OpenRouter, and OpenAI-compatible gateway telemetry; OpenAI native cache controls; OpenRouter sticky routing          |
 | `backend/src/providers/anthropic.ts`              | Anthropic cache controls, TTL selection, provider cache telemetry                                                             |
-| `backend/src/tools/tool-exposure.ts`              | Advertised tool surface: real names + hints + identical permissive stub schemas that shrink the cached prefix                |
+| `backend/src/tools/tool-exposure.ts`              | Advertised tool surface: real names + hints + identical permissive stub schemas that shrink the cached prefix                 |
 | `backend/src/kory/manager.ts`                     | Assigns manager, worker, critic, and compaction lanes; prewarm orchestration                                                  |
 | `backend/src/bootstrap.ts`                        | Isolated research lane                                                                                                        |
 | `backend/src/kory/prompts/index.ts`               | Produces stable prompt components and the base cache plan                                                                     |

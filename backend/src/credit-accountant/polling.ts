@@ -49,7 +49,10 @@ async function fetchOpenAICreditGrants(apiKey: string): Promise<void> {
       totalAvailable = data.total_available ?? data.total_available_amount;
     } catch (err: unknown) {
       // keep raw payload
-      serverLog.debug({ err: err instanceof Error ? err.message : String(err) }, 'OpenAI credit_grants JSON parse failed — keeping raw payload');
+      serverLog.debug(
+        { err: err instanceof Error ? err.message : String(err) },
+        'OpenAI credit_grants JSON parse failed — keeping raw payload',
+      );
     }
     saveCloudSnapshot('openai', text, totalUsed, totalGranted, totalAvailable);
     serverLog.debug(
@@ -57,7 +60,10 @@ async function fetchOpenAICreditGrants(apiKey: string): Promise<void> {
       'OpenAI credit_grants snapshot saved',
     );
   } catch (err: unknown) {
-    serverLog.warn({ err: err instanceof Error ? err.message : String(err) }, 'OpenAI credit_grants poll failed');
+    serverLog.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'OpenAI credit_grants poll failed',
+    );
   }
 }
 
@@ -77,7 +83,10 @@ async function fetchGitHubCopilotMetrics(enterpriseId: string, token: string): P
     saveCloudSnapshot('github_copilot', text);
     serverLog.debug('GitHub Copilot metrics snapshot saved');
   } catch (err: unknown) {
-    serverLog.warn({ err: err instanceof Error ? err.message : String(err) }, 'GitHub Copilot metrics poll failed');
+    serverLog.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      'GitHub Copilot metrics poll failed',
+    );
   }
 }
 
