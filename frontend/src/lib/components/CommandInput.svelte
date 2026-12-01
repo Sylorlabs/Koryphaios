@@ -132,6 +132,10 @@
   import GoalComposerPanel from '$lib/composer/GoalComposerPanel.svelte';
   import ContextOverflowDialog from '$lib/composer/ContextOverflowDialog.svelte';
   import { createImageAdmission } from '$lib/composer/image-admission.svelte';
+  import {
+    createModelSelection,
+    MODEL_STORAGE_KEY,
+  } from '$lib/composer/model-selection.svelte';
   import { estimateCacheBreakImpact, formatCompactTokens } from '$lib/utils/cache-break-impact';
   import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
 
@@ -245,10 +249,6 @@
     clearDraftRequest = 0,
     forcedModel = '',
   }: Props = $props();
-  let showModelPicker = $state(false);
-  /** Provider the model picker opens expanded on (the selected model's). */
-  let modelPickerExpandedProvider = $state<string | undefined>(undefined);
-  const MODEL_STORAGE_KEY = 'koryphaios-selected-model';
   let _storedModel =
     typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null;
   if (_storedModel === 'auto') {
@@ -265,7 +265,6 @@
   });
   let lastContextPreviewKey = $state('');
   let contextPreviewAbortController: AbortController | null = null;
-  let modelSelectionGeneration = 0;
   let freebuffAccountRows = $state<
     Array<{
       accountId: string;
@@ -510,7 +509,6 @@
     lastClearDraftRequest = clearDraftRequest;
     clearCurrentDraft();
   });
-  let modelPickerVisionOnly = $state(false);
   let contextImagePreview = $state<{
     sessionId: string;
     imageCount: number;
@@ -528,9 +526,9 @@
     setContextImagePreview: (preview) => {
       contextImagePreview = preview;
     },
-    applyModelSelection,
+    applyModelSelection: (modelValue) => modelSel.apply(modelValue),
     dispatchSend,
-    openModelPicker,
+    openModelPicker: (visionOnly) => modelSel.openPicker(visionOnly),
   });
   // File/drop/clipboard reads, the 15 MB media budget, and the lightbox
   // preview live in the attachments composable.
@@ -553,6 +551,26 @@
       media.items = media.items.filter((item) => item !== attachment);
     },
     openVoiceSettings: () => onOpenSettings?.('voice'),
+  });
+
+  // Picker open/expanded state, warm-cache warnings, image admission on
+  // switch, and the context-won't-fit dialog live in model-selection. The
+  // bindable selectedModel itself stays here so parents keep their mirror.
+  const modelSel = createModelSelection({
+    selectedModel: () => selectedModel,
+    setSelectedModel: (next) => {
+      selectedModel = next;
+    },
+    reasoningLevel: () => reasoningLevel,
+    providerNames: () => providerNames,
+    availableModels: () => availableModels,
+    currentProvider: () => currentProvider,
+    findModelDef,
+    image,
+    mediaItems: () => media.items,
+    send: (message, model, level) => onSend(message, model, level),
+    executeCommand: (command) => onExecuteCommand?.(command),
+    refreshFreebuffAccount,
   });
   let referenceFileInputRef = $state<HTMLInputElement>();
   let referenceFolderInputRef = $state<HTMLInputElement>();
@@ -1103,7 +1121,7 @@
   /** The picker's catalog: everything, or only image-capable models when the
    *  picker was opened to resolve an image attachment. */
   let pickerOptions = $derived(
-    modelPickerVisionOnly
+    modelSel.visionOnly
       ? availableModels.filter(
           (model) => modelHasVerifiedImageInput(model) || image.hasAllowConsent(model.value),
         )
@@ -1560,7 +1578,7 @@
       return;
     }
     if (!selectedModel) {
-      openModelPicker();
+      modelSel.openPicker();
       return;
     }
     if (image.pending) return;
@@ -1695,7 +1713,7 @@
       if (
         e.key === 'Escape' &&
         isRunning &&
-        !showModelPicker &&
+        !modelSel.pickerOpen &&
         !showReasoningMenu &&
         !picker.open
       ) {
@@ -1727,160 +1745,9 @@
     requestAnimationFrame(() => autoResize());
   });
 
-  // Set when the user picks a model whose window can't hold the current
-  // session context — they choose how to shrink it instead of a silent break.
-  let overflowWarning = $state<{
-    value: string;
-    label: string;
-    window: number;
-    used: number;
-  } | null>(null);
-
-  function warnWarmCacheBreak(
-    change: string,
-    modelDef: ReturnType<typeof findModelDef>,
-    compareWithCachedRate: boolean,
-  ) {
-    const impact = estimateCacheBreakImpact(
-      wsStore.contextUsage.cachedInputTokens ?? 0,
-      modelDef?.costPerMInputTokens,
-      compareWithCachedRate ? modelDef?.costPerMInputCached : undefined,
-    );
-    if (!impact) return;
-
-    let message = `${change} changes the prompt-cache identity. ~${formatCompactTokens(impact.cachedTokens)} warm input tokens will be re-read fresh on the next turn.`;
-    if (impact.freshCostUsd !== undefined) {
-      message += ` Estimated fresh input: $${impact.freshCostUsd.toFixed(4)}.`;
-    }
-    if (impact.incrementalCostUsd !== undefined) {
-      message += ` About $${impact.incrementalCostUsd.toFixed(4)} more than the cached read.`;
-    }
-    toastStore.warning(message, { duration: 9_000 });
-  }
-
-  function applyModelSelection(value: string) {
-    if (value !== selectedModel) {
-      const parsed = parseProviderModelSelection(value, providerNames);
-      warnWarmCacheBreak(
-        `Switching to ${parsed.model ?? 'this model'}`,
-        parsed.provider && parsed.model ? findModelDef(parsed.provider, parsed.model) : undefined,
-        false,
-      );
-    }
-    const targetConsentKey = image.consentKey(value);
-    if (
-      image.omitConsents.size > 0 &&
-      !(image.omitConsents.size === 1 && image.omitConsents.has(targetConsentKey))
-    ) {
-      image.omitConsents = image.omitConsents.has(targetConsentKey)
-        ? new Set([targetConsentKey])
-        : new Set();
-    }
-    if (
-      image.allowConsents.size > 0 &&
-      !(image.allowConsents.size === 1 && image.allowConsents.has(targetConsentKey))
-    ) {
-      image.allowConsents = image.allowConsents.has(targetConsentKey)
-        ? new Set([targetConsentKey])
-        : new Set();
-    }
-    selectedModel = value;
-    showModelPicker = false;
-    if (typeof localStorage !== 'undefined') localStorage.setItem(MODEL_STORAGE_KEY, value);
-    // The selectedModel effect is the single owner of preview requests. A
-    // second call here used to race the effect and briefly replace the new
-    // model's context meter with an older response.
-  }
-
-  async function selectModel(value: string) {
-    const generation = ++modelSelectionGeneration;
-    const selectionSessionId = sessionStore.activeSessionId;
-    const target = availableModels.find((m) => m.value === value);
-    const usage = wsStore.contextUsage;
-    if (target?.contextWindow && usage.isReliable && usage.used > target.contextWindow) {
-      showModelPicker = false;
-      overflowWarning = {
-        value,
-        label: target.label,
-        window: target.contextWindow,
-        used: usage.used,
-      };
-      return;
-    }
-    if (image.pending) return;
-    image.pending = true;
-    const admissionAttachments = media.items;
-    try {
-      const historicalImageCount = await image.authoritativeContextImageCount(value);
-      if (
-        generation !== modelSelectionGeneration ||
-        sessionStore.activeSessionId !== selectionSessionId ||
-        media.items !== admissionAttachments
-      )
-        return;
-      const imageCount =
-        historicalImageCount +
-        admissionAttachments.filter((attachment) => attachment.type === 'image').length;
-      if (
-        target &&
-        needsImageInputChoice(
-          imageCount,
-          target,
-          image.hasOmitConsent(value) || image.hasAllowConsent(value),
-        )
-      ) {
-        showModelPicker = false;
-        image.fallbackWarning = {
-          sessionId: selectionSessionId,
-          mode: 'model-switch',
-          targetValue: value,
-          targetLabel: target.label,
-          imageCount,
-        };
-        return;
-      }
-      applyModelSelection(value);
-    } finally {
-      image.pending = false;
-    }
-  }
-
-  function openModelPicker(visionOnly = false) {
-    modelPickerVisionOnly = visionOnly;
-    showModelPicker = true;
-    void refreshFreebuffAccount();
-    modelPickerExpandedProvider = selectedModel
-      ? (parseProviderModelSelection(selectedModel, providerNames).provider ?? currentProvider)
-      : undefined;
-  }
-
-  function overflowAskAgentPrune() {
-    const w = overflowWarning;
-    if (!w) return;
-    overflowWarning = null;
-    onSend(
-      `I want to switch to ${w.label}, which has a ~${formatContextSize(w.window)} context window, but this session currently uses ~${formatContextSize(w.used)} tokens. Please prune your context down below ${formatContextSize(w.window)}: run fetch_context (no arguments) to review what you did, then prune_context on everything nonessential. Keep only what's needed to continue.`,
-      selectedModel,
-      reasoningLevel,
-    );
-  }
-
-  async function overflowCompact() {
-    overflowWarning = null;
-    await onExecuteCommand?.('/compact');
-    toastStore.info('Once compaction finishes, pick the model again.');
-  }
-
-  async function overflowNewChat() {
-    const w = overflowWarning;
-    overflowWarning = null;
-    await onExecuteCommand?.('/new');
-    if (w) await selectModel(w.value);
-  }
-
   function selectReasoning(value: string) {
     if (value !== reasoningLevel) {
-      warnWarmCacheBreak(
+      modelSel.warnWarmCacheBreak(
         `Changing reasoning to ${reasoningLabel(value)}`,
         findModelDef(currentProvider, currentModel),
         true,
@@ -1959,7 +1826,7 @@
     // model-selection dismissal action. Keep the picker open while the Git
     // panel is opened or closed.
     if (!target.closest('.model-picker') && !target.closest('.git-workspace'))
-      showModelPicker = false;
+      modelSel.pickerOpen = false;
     if (!target.closest('.reasoning-picker')) showReasoningMenu = false;
     if (!target.closest('.fast-mode-picker')) showFastMenu = false;
     if (!target.closest('.model-params-picker')) showModelParametersMenu = false;
@@ -2323,17 +2190,17 @@
         <button
           type="button"
           class="model-picker-trigger flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-          aria-expanded={showModelPicker}
+          aria-expanded={modelSel.pickerOpen}
           aria-label={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
           title={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
           style="background: var(--color-surface-2); color: {selectedModel
             ? 'var(--color-text-primary)'
             : 'var(--color-text-muted)'}; border: 1px solid var(--color-border);"
           onclick={() => {
-            if (showModelPicker) {
-              showModelPicker = false;
+            if (modelSel.pickerOpen) {
+              modelSel.pickerOpen = false;
             } else {
-              openModelPicker();
+              modelSel.openPicker();
             }
           }}
         >
@@ -2353,7 +2220,7 @@
           <ChevronDown size={14} class="text-text-muted" data-collapse-rank="9" />
         </button>
 
-        {#if showModelPicker}
+        {#if modelSel.pickerOpen}
           <div
             class="absolute bottom-full left-0 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl z-50"
             style="background: var(--color-surface-2); border-color: var(--color-border);"
@@ -2361,14 +2228,14 @@
             <ModelPickerMenu
               options={pickerOptions}
               selectedValue={selectedModel}
-              onSelect={(value) => void selectModel(value)}
+              onSelect={(value) => void modelSel.select(value)}
               {providerLabel}
-              initialExpandedProvider={modelPickerExpandedProvider}
+              initialExpandedProvider={modelSel.expandedProvider}
               catalogSize={availableModels.length}
               searchLabel="Search quick models"
             >
               {#snippet header()}
-                {#if modelPickerVisionOnly}
+                {#if modelSel.visionOnly}
                   <div
                     class="border-b border-[var(--color-border)] bg-[var(--color-accent)]/8 px-3 py-2 text-xs text-[var(--color-text-secondary)]"
                   >
@@ -2392,7 +2259,7 @@
                       type="button"
                       class="text-[var(--color-accent)] hover:underline"
                       onclick={() => {
-                        showModelPicker = false;
+                        modelSel.pickerOpen = false;
                         onOpenSettings();
                       }}
                     >
@@ -2402,7 +2269,7 @@
                 </div>
               {/snippet}
               {#snippet noMatch(query)}
-                {#if modelPickerVisionOnly && !query.trim()}
+                {#if modelSel.visionOnly && !query.trim()}
                   No enabled models report verified image input.
                 {:else}
                   No models match “{query}”.
@@ -3401,19 +3268,19 @@
 
 
 
-{#if overflowWarning}
+{#if modelSel.overflowWarning}
   <ContextOverflowDialog
-    warning={overflowWarning}
+    warning={modelSel.overflowWarning}
     onManualPrune={() => {
-      overflowWarning = null;
+      modelSel.overflowWarning = null;
       toastStore.info(
         'Hover tool outputs in the feed and use the agent-hide button to prune them.',
       );
     }}
-    onAgentPrune={overflowAskAgentPrune}
-    onCompact={overflowCompact}
-    onNewChat={overflowNewChat}
-    onCancel={() => (overflowWarning = null)}
+    onAgentPrune={modelSel.overflowAskAgentPrune}
+    onCompact={modelSel.overflowCompact}
+    onNewChat={modelSel.overflowNewChat}
+    onCancel={() => (modelSel.overflowWarning = null)}
   />
 {/if}
 
