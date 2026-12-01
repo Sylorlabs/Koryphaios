@@ -99,7 +99,18 @@ export type {
 export { isAgentBackgroundProcess } from './types/ProcessTypes';
 
 // ============== Provider & Model Definitions ==============
-export { ProviderName, isValidProvider } from './providers/ProviderNames';
+export {
+  ProviderName,
+  isValidProvider,
+  getAllProviderNames,
+} from './providers/ProviderNames';
+export {
+  PROVIDER_MANIFEST,
+  RESERVED_PROVIDER_NAMES,
+  getProviderManifestEntry,
+  isProviderImplemented,
+} from './providers/ProviderManifest';
+export type { ProviderManifestEntry } from './providers/ProviderManifest';
 
 export type {
   ModelTier,
