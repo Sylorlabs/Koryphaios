@@ -131,80 +131,20 @@
   import { CRITIC_MODE_OPTIONS, resolveCriticMode, type CriticMode } from '@koryphaios/shared';
   import { providerPermissionEnforcement } from '@koryphaios/shared';
   import { runStateStore } from '$lib/stores/run-state.svelte';
-  import MediaAttachment from './MediaAttachment.svelte';
   import { createVoiceCapture } from '$lib/composer/voice-capture.svelte';
   import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
-  import { blobBase64 } from '$lib/composer/audio';
-  import { chatMediaKind, chatMediaMimeType, MAX_CHAT_MEDIA_BYTES } from '@koryphaios/shared';
+  import {
+    createComposerAttachments,
+    type ComposerAttachment,
+  } from '$lib/composer/attachments.svelte';
+  import ComposerAttachments from '$lib/composer/ComposerAttachments.svelte';
   import { loadLocalFormDraft, saveLocalFormDraft } from '$lib/utils/local-form-drafts';
   import { estimateCacheBreakImpact, formatCompactTokens } from '$lib/utils/cache-break-impact';
   import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
 
-  export type Attachment = {
-    type: 'image' | 'file';
-    data: string;
-    name: string;
-    mimeType?: string;
-  };
+  export type Attachment = ComposerAttachment;
 
   let mediaFileInputRef: HTMLInputElement;
-  let mediaReadQueue = Promise.resolve();
-
-  async function addMediaFiles(files: File[]) {
-    const sessionId = sessionStore.activeSessionId;
-    const draft = draftKey;
-    for (const file of files) {
-      const mimeType = chatMediaMimeType(file.name, file.type);
-      const kind = chatMediaKind(mimeType);
-      if (!kind) {
-        toastStore.error(`Unsupported media file: ${file.name}`);
-        continue;
-      }
-      if (!file.size) {
-        toastStore.error(`The media file is empty: ${file.name}`);
-        continue;
-      }
-      const existingBytes = attachments.reduce(
-        (sum, attachment) => sum + Math.ceil((attachment.data.length * 3) / 4),
-        0,
-      );
-      if (existingBytes + file.size > MAX_CHAT_MEDIA_BYTES) {
-        toastStore.error('Chat media attachments must total 15 MB or less. Choose a smaller clip.');
-        continue;
-      }
-      try {
-        const data = await blobBase64(file);
-        if (sessionStore.activeSessionId !== sessionId || draftKey !== draft) return;
-        attachments = [
-          ...attachments,
-          { type: kind === 'image' ? 'image' : 'file', data, name: file.name, mimeType },
-        ];
-      } catch (error) {
-        toastStore.error(error instanceof Error ? error.message : `Could not read ${file.name}`);
-      }
-    }
-  }
-
-  function queueMediaFiles(files: File[]) {
-    if (disabled || imageAdmissionPending) return;
-    let pending: Promise<void>;
-    const sessionId = sessionStore.activeSessionId;
-    const draft = draftKey;
-    pending = mediaReadQueue
-      .then(() => {
-        if (sessionStore.activeSessionId !== sessionId || draftKey !== draft) return;
-        return addMediaFiles(files);
-      })
-      .finally(() => pendingAttachmentReads.delete(pending));
-    mediaReadQueue = pending.catch(() => {});
-    pendingAttachmentReads.add(pending);
-  }
-
-  function handleMediaDrop(event: DragEvent) {
-    if (!event.dataTransfer?.files.length) return;
-    event.preventDefault();
-    queueMediaFiles(Array.from(event.dataTransfer.files));
-  }
 
   interface Props {
     onSend: (
@@ -351,7 +291,6 @@
   let freebuffAccountRefreshTimer: ReturnType<typeof setInterval> | null = null;
   let freebuffAccountRefreshInFlight: Promise<void> | null = null;
   let imageAdmissionPending = $state(false);
-  let attachments = $state<Attachment[]>([]);
   let hydratedDraftKey = $state<string | null>(null);
   let lastClearDraftRequest = $state<number | undefined>(undefined);
   // False while a restored draft's attachment payloads are still being read.
@@ -444,7 +383,7 @@
 
   function clearCurrentDraft() {
     value = '';
-    attachments = [];
+    media.items = [];
     void clearComposerDraft(currentDraftKey());
     resizeToMin();
   }
@@ -458,7 +397,7 @@
     const previousKey = hydratedDraftKey;
     hydratedDraftKey = nextKey;
     if (previousKey !== null) {
-      void saveComposerDraft(previousKey, value, attachments as ComposerDraftAttachment[]);
+      void saveComposerDraft(previousKey, value, media.items as ComposerDraftAttachment[]);
     }
     const recovered = loadComposerDraft(nextKey);
     // Text is available immediately; attachment payloads live on disk and are
@@ -466,10 +405,10 @@
     // triggered by this restore cannot overwrite the draft with no images.
     draftPayloadsReady = false;
     value = recovered.text;
-    attachments = recovered.attachments as Attachment[];
+    media.items = recovered.attachments as Attachment[];
     void loadComposerDraftAttachments(nextKey).then((stored) => {
       if (composerUnmounted || hydratedDraftKey !== nextKey) return;
-      if (stored.length > 0) attachments = stored as Attachment[];
+      if (stored.length > 0) media.items = stored as Attachment[];
       draftPayloadsReady = true;
     });
     // Controls (model, effort, fast mode) are chat-scoped too: restore the
@@ -568,7 +507,7 @@
     if (hydratedDraftKey !== key || !draftPayloadsReady) return;
     // A save in flight must not be abandoned on the next keystroke: the draft
     // is the user's work, so every autosave is allowed to land.
-    void saveComposerDraft(key, value, attachments as ComposerDraftAttachment[]);
+    void saveComposerDraft(key, value, media.items as ComposerDraftAttachment[]);
   });
 
   $effect(() => {
@@ -598,11 +537,14 @@
     historicalImageCount?: number;
     message?: string;
   } | null>(null);
-  let previewAttachment = $state<Attachment | null>(null);
-  let previewDialogRef = $state<HTMLDivElement>();
-  let previewTriggerRef: HTMLButtonElement | null = null;
-  let isReadingClipboard = $state(false);
-  const pendingAttachmentReads = new Set<Promise<void>>();
+  // File/drop/clipboard reads, the 15 MB media budget, and the lightbox
+  // preview live in the attachments composable.
+  const media = createComposerAttachments({
+    sessionId: () => sessionStore.activeSessionId,
+    draftKey: () => draftKey,
+    queueBlocked: () => disabled || imageAdmissionPending,
+    admissionPending: () => imageAdmissionPending,
+  });
 
   // Microphone dictation, push-to-talk holds, the conductor route, the consent
   // sheet, and audio-file transcription live in the voice-capture composable.
@@ -611,9 +553,9 @@
     inputBlocked: () => disabled || imageAdmissionPending || !!configurationWarning,
     admissionPending: () => imageAdmissionPending,
     draftContext: () => `${sessionStore.activeSessionId}|${draftKey}`,
-    hasAttachment: (attachment) => attachments.includes(attachment as Attachment),
+    hasAttachment: (attachment) => media.items.includes(attachment as Attachment),
     removeAttachment: (attachment) => {
-      attachments = attachments.filter((item) => item !== attachment);
+      media.items = media.items.filter((item) => item !== attachment);
     },
     openVoiceSettings: () => onOpenSettings?.('voice'),
   });
@@ -780,11 +722,6 @@
 
   $effect(() => {
     void skillInvocationStore.load(skillInvocationContextKey);
-  });
-
-  $effect(() => {
-    if (!previewAttachment || !previewDialogRef) return;
-    previewDialogRef.querySelector<HTMLButtonElement>('button')?.focus();
   });
 
   type ComposerPickerItem =
@@ -1891,7 +1828,7 @@
     // Mod+Shift+V (Ctrl on Windows/Linux, ⌘ on macOS) → force paste image
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'v' || e.key === 'V')) {
       e.preventDefault();
-      void pasteImageFromClipboard();
+      void media.pasteImageFromClipboard();
       return;
     }
 
@@ -2069,7 +2006,7 @@
     const now = Date.now();
     if (now - lastSendAt < SEND_COOLDOWN_MS) return;
     lastSendAt = now;
-    const outgoingAttachments = attachments.length > 0 ? [...attachments] : undefined;
+    const outgoingAttachments = media.items.length > 0 ? [...media.items] : undefined;
     const outgoingImageCount =
       outgoingAttachments?.filter((attachment) => attachment.type === 'image').length ?? 0;
     const modelValue = selectedModel;
@@ -2196,11 +2133,11 @@
     if (imageAdmissionPending) return;
     imageAdmissionPending = true;
     try {
-      if (pendingAttachmentReads.size > 0) {
-        await Promise.all([...pendingAttachmentReads]);
+      if (media.pendingAttachmentReads().length > 0) {
+        await Promise.all(media.pendingAttachmentReads());
       }
       const admissionValue = value;
-      const admissionAttachments = attachments;
+      const admissionAttachments = media.items;
       const trimmed = admissionValue.trim();
       if (!trimmed && admissionAttachments.length === 0) return;
       const currentImages = admissionAttachments.filter(
@@ -2219,7 +2156,7 @@
         sessionStore.activeSessionId !== sendSessionId ||
         selectedModel !== sendModelValue ||
         value !== admissionValue ||
-        attachments !== admissionAttachments
+        media.items !== admissionAttachments
       )
         return;
       const totalImages = historicalImages + currentImages;
@@ -2443,13 +2380,13 @@
     }
     if (imageAdmissionPending) return;
     imageAdmissionPending = true;
-    const admissionAttachments = attachments;
+    const admissionAttachments = media.items;
     try {
       const historicalImageCount = await authoritativeContextImageCount(value);
       if (
         generation !== modelSelectionGeneration ||
         sessionStore.activeSessionId !== selectionSessionId ||
-        attachments !== admissionAttachments
+        media.items !== admissionAttachments
       )
         return;
       const imageCount =
@@ -2609,7 +2546,7 @@
     !disabled &&
       !voice.isTranscribing &&
       !imageAdmissionPending &&
-      (value.trim().length > 0 || attachments.length > 0),
+      (value.trim().length > 0 || media.items.length > 0),
   );
 
   // Dropdown, not a blind cycle button — all three modes stay visible and
@@ -2752,170 +2689,9 @@
     referenceFolderInputRef?.click();
   }
 
-  function removeAttachment(index: number) {
-    if (imageAdmissionPending) return;
-    if (previewAttachment === attachments[index]) {
-      previewAttachment = null;
-      previewTriggerRef = null;
-    }
-    attachments = attachments.filter((_, i) => i !== index);
-  }
-
-  function openAttachmentPreview(attachment: Attachment, trigger: HTMLButtonElement) {
-    previewTriggerRef = trigger;
-    previewAttachment = attachment;
-  }
-
-  function closeAttachmentPreview() {
-    previewAttachment = null;
-    const trigger = previewTriggerRef;
-    previewTriggerRef = null;
-    requestAnimationFrame(() => trigger?.focus());
-  }
-
-  function imageExtension(mimeType: string): string {
-    if (mimeType === 'image/jpeg') return 'jpg';
-    if (mimeType === 'image/gif') return 'gif';
-    if (mimeType === 'image/webp') return 'webp';
-    if (mimeType === 'image/avif') return 'avif';
-    return 'png';
-  }
-
-  function readClipboardBlob(blob: Blob, name?: string): Promise<Attachment> {
-    const mimeType = blob.type.startsWith('image/') ? blob.type : 'image/png';
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error ?? new Error('Could not read clipboard image'));
-      reader.onload = () => {
-        const loaded = typeof reader.result === 'string' ? reader.result : '';
-        const comma = loaded.indexOf(',');
-        if (comma < 0 || comma === loaded.length - 1) {
-          reject(new Error('Clipboard image was empty'));
-          return;
-        }
-        resolve({
-          type: 'image',
-          data: loaded.slice(comma + 1),
-          name: name || `clipboard-image.${imageExtension(mimeType)}`,
-          mimeType,
-        });
-      };
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  function addClipboardBlob(blob: Blob, name?: string): Promise<void> {
-    let pending: Promise<void>;
-    pending = readClipboardBlob(blob, name)
-      .then((attachment) => {
-        attachments = [...attachments, attachment];
-      })
-      .catch((error) => {
-        toastStore.error(error instanceof Error ? error.message : 'Could not read clipboard image');
-      })
-      .finally(() => pendingAttachmentReads.delete(pending));
-    pendingAttachmentReads.add(pending);
-    return pending;
-  }
-
-  async function addTauriClipboardImage() {
-    const { readImage } = await import('@tauri-apps/plugin-clipboard-manager');
-    const image = await readImage();
-    const [{ width, height }, rgba] = await Promise.all([image.size(), image.rgba()]);
-    if (!width || !height || rgba.length !== width * height * 4) {
-      throw new Error('Clipboard returned an invalid image');
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Could not prepare clipboard image');
-    context.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (encoded) =>
-          encoded ? resolve(encoded) : reject(new Error('Could not encode clipboard image')),
-        'image/png',
-      );
-    });
-    await addClipboardBlob(blob, 'clipboard-image.png');
-  }
-
-  /** Force-paste image from OS clipboard (bypasses text). Used by the
-   *  platform-correct Mod+Shift+V chord and the paste-image button. */
-  async function pasteImageFromClipboard() {
-    if (isReadingClipboard || imageAdmissionPending) return;
-    isReadingClipboard = true;
-    try {
-      // Prefer the browser API when available. It preserves the original image format.
-      try {
-        if (navigator.clipboard?.read) {
-          const clipboardItems = await navigator.clipboard.read();
-          for (const item of clipboardItems) {
-            const type = item.types.find((candidate) => candidate.startsWith('image/'));
-            if (type) {
-              await addClipboardBlob(await item.getType(type));
-              return;
-            }
-          }
-        }
-      } catch (err: unknown) {
-        console.debug(
-          'Clipboard read blocked or unavailable:',
-          err instanceof Error ? err.message : String(err),
-        );
-        // Browser clipboard access is commonly blocked in a webview; use the native API below.
-      }
-
-      // Native clipboard handles screenshots and images copied outside the webview.
-      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-        try {
-          await addTauriClipboardImage();
-          return;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (
-            !message.toLowerCase().includes('clipboard') &&
-            !message.toLowerCase().includes('image')
-          ) {
-            toastStore.error(`Clipboard error: ${message}`);
-            return;
-          }
-        }
-      }
-
-      toastStore.error('No image found in clipboard');
-    } finally {
-      isReadingClipboard = false;
-    }
-  }
-
   // Track whether we already handled this paste event (prevents double-fire
   // from the container + textarea both seeing the same bubbling event).
   let lastPasteEvent: ClipboardEvent | null = null;
-
-  function clipboardImageFiles(data: DataTransfer | null): File[] {
-    if (!data) return [];
-    const files: File[] = [];
-    const seen = new Set<File>();
-    for (const item of Array.from(data.items ?? [])) {
-      if (!item.type.startsWith('image/')) continue;
-      const file = item.getAsFile();
-      if (file && !seen.has(file)) {
-        seen.add(file);
-        files.push(file);
-      }
-    }
-    // WebKitGTK can expose screenshot clipboard data only through files.
-    for (const file of Array.from(data.files ?? [])) {
-      if (file.type.startsWith('image/') && !seen.has(file)) {
-        seen.add(file);
-        files.push(file);
-      }
-    }
-    return files;
-  }
 
   /** Preserve rich text before considering image-only clipboard contents. */
   function handlePaste(e: ClipboardEvent) {
@@ -2956,10 +2732,10 @@
     // A copied document may also offer an image representation. If its rich
     // structure cannot be recovered, preserve text rather than attach a bitmap.
     if (e.clipboardData?.getData('text/plain')) return;
-    const imageFiles = clipboardImageFiles(e.clipboardData);
+    const imageFiles = media.clipboardImageFiles(e.clipboardData);
     if (imageFiles.length > 0) {
       e.preventDefault();
-      for (const file of imageFiles) void addClipboardBlob(file, file.name || undefined);
+      for (const file of imageFiles) void media.addClipboardBlob(file, file.name || undefined);
       requestAnimationFrame(() => {
         lastPasteEvent = null;
       });
@@ -2973,7 +2749,7 @@
       // Some WebKitGTK builds omit images from the paste event. Fall back to
       // the Tauri clipboard path for an ordinary paste as well.
       e.preventDefault();
-      void pasteImageFromClipboard();
+      void media.pasteImageFromClipboard();
     }
     // Preserve the textarea's native text paste, selection, input, and undo.
 
@@ -2990,7 +2766,7 @@
 <div
   class="command-input px-2 py-2 sm:px-4 sm:py-3"
   onpaste={handlePaste}
-  ondrop={handleMediaDrop}
+  ondrop={media.handleMediaDrop}
   ondragover={(event) => {
     if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
   }}
@@ -3224,59 +3000,7 @@
       {/if}
 
       <!-- Attachments Preview -->
-      {#if attachments.length > 0}
-        <div class="mb-3 flex flex-wrap gap-2">
-          {#each attachments as attachment, i}
-            <div
-              class="relative group rounded-lg overflow-hidden border"
-              style="border-color: var(--color-border); width: {attachment.type === 'image'
-                ? '64px'
-                : 'min(100%, 360px)'};"
-            >
-              {#if attachment.type === 'image'}
-                <button
-                  type="button"
-                  class="block h-full w-full cursor-zoom-in overflow-hidden bg-[var(--color-surface-2)] outline-none transition-all hover:brightness-110 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)]"
-                  aria-label={`Open ${attachment.name} preview`}
-                  aria-haspopup="dialog"
-                  onclick={(event) => openAttachmentPreview(attachment, event.currentTarget)}
-                >
-                  <img
-                    src={`data:${attachment.mimeType ?? 'image/png'};base64,${attachment.data}`}
-                    alt={attachment.name}
-                    class="h-16 w-16 object-cover transition-transform duration-200 group-hover:scale-105"
-                  />
-                </button>
-              {:else}
-                <MediaAttachment
-                  data={attachment.data}
-                  name={attachment.name}
-                  mimeType={attachment.mimeType}
-                />
-                {#if chatMediaKind(attachment.mimeType) === 'audio'}
-                  <button
-                    type="button"
-                    class="px-3 pb-2 text-xs text-[var(--color-accent)]"
-                    disabled={voice.isTranscribing || imageAdmissionPending}
-                    title="Replace this audio attachment with editable speech-to-text using your Voice settings"
-                    onclick={() => void voice.useAudioTranscript(attachment)}
-                    >{voice.isTranscribing ? 'Transcribing…' : 'Use transcript'}</button
-                  >
-                {/if}
-              {/if}
-              <button
-                type="button"
-                class="absolute right-1 top-1 rounded-full bg-black/70 p-0.5 text-white opacity-0 shadow-md transition-opacity hover:bg-black/90 focus:opacity-100 group-hover:opacity-100"
-                onclick={() => removeAttachment(i)}
-                aria-label={`Remove ${attachment.name}`}
-                disabled={imageAdmissionPending}
-              >
-                <X size={12} />
-              </button>
-            </div>
-          {/each}
-        </div>
-      {/if}
+      <ComposerAttachments {media} {voice} admissionPending={imageAdmissionPending} />
 
       <textarea
         bind:this={inputRef}
@@ -4318,7 +4042,7 @@
             aria-label="Attach images, audio, or video"
             bind:this={mediaFileInputRef}
             onchange={(event) => {
-              queueMediaFiles(Array.from(event.currentTarget.files ?? []));
+              media.queueMediaFiles(Array.from(event.currentTarget.files ?? []));
               event.currentTarget.value = '';
             }}
           />
@@ -4451,12 +4175,12 @@
             type="button"
             class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 disabled:cursor-not-allowed"
             style="color: var(--color-text-muted);"
-            onclick={() => void pasteImageFromClipboard()}
+            onclick={() => void media.pasteImageFromClipboard()}
             disabled={disabled ||
               imageAdmissionPending ||
               !!configurationWarning ||
-              isReadingClipboard}
-            aria-label={isReadingClipboard
+              media.isReadingClipboard}
+            aria-label={media.isReadingClipboard
               ? 'Reading image from clipboard'
               : 'Paste image from clipboard'}
             title="Paste image from clipboard ({formatShortcut('Mod+Shift+V')})"
@@ -4687,62 +4411,7 @@
   onCancel={() => voice.settleMicrophoneConsent(false)}
 />
 
-{#if previewAttachment}
-  <div
-    class="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md sm:p-8"
-    role="presentation"
-    onmousedown={(event) => {
-      if (event.target === event.currentTarget) closeAttachmentPreview();
-    }}
-  >
-    <div
-      bind:this={previewDialogRef}
-      class="flex max-h-[calc(100vh-2rem)] max-w-[min(96vw,1440px)] flex-col overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-1)] shadow-2xl shadow-black/70 sm:max-h-[calc(100vh-4rem)]"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Image preview: ${previewAttachment.name}`}
-      tabindex="-1"
-      onkeydown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeAttachmentPreview();
-        } else if (event.key === 'Tab') {
-          event.preventDefault();
-          previewDialogRef?.querySelector<HTMLButtonElement>('button')?.focus();
-        }
-      }}
-    >
-      <header
-        class="flex min-h-12 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-2)] px-4 py-2.5"
-      >
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium text-[var(--color-text-primary)]">
-            {previewAttachment.name}
-          </p>
-          <p class="text-xs text-[var(--color-text-muted)]">Image preview</p>
-        </div>
-        <span class="hidden text-[11px] text-[var(--color-text-muted)] sm:block">Esc to close</span>
-        <button
-          type="button"
-          class="rounded-lg p-2 text-[var(--color-text-muted)] outline-none transition-colors hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
-          aria-label="Close image preview"
-          onclick={closeAttachmentPreview}
-        >
-          <X size={18} />
-        </button>
-      </header>
-      <div
-        class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black/30 p-3 sm:p-5"
-      >
-        <img
-          src={`data:${previewAttachment.mimeType ?? 'image/png'};base64,${previewAttachment.data}`}
-          alt={previewAttachment.name}
-          class="block max-h-[calc(100vh-8rem)] max-w-full rounded-lg object-contain shadow-2xl shadow-black/50"
-        />
-      </div>
-    </div>
-  </div>
-{/if}
+
 
 {#if overflowWarning}
   <div
