@@ -350,7 +350,7 @@ V5 skill packages are installed with `scripts/install-skill-v5-package.ts --root
 The flag is load-bearing: the default root is **project**, and a skill that exists in both
 stores (or a leftover `~/.koryphaios/skills/.<skill>.retired/` shadow that still holds a
 readable SKILL.md) is a resolver **collision** — `resolveSkills` returns `blocked: true` for
-every prompt, `run-skill-v5-routing-evidence.ts` fails hundreds of cases across *unrelated*
+every prompt, `run-skill-v5-routing-evidence.ts` fails hundreds of cases across _unrelated_
 skills (the children report the skill as a missing broader/facet), and the audit reads
 "Observed pass rate is below 80%" for skills whose own evidence never changed. The signature
 is a `collisions` entry in the resolver result and `blocked: true` with empty per-arm

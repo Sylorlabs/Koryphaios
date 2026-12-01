@@ -1365,12 +1365,7 @@ describe('SessionRunCoordinator', () => {
 
     const started = await coordinator.start(SESSION_ID);
     // A second retained row so each drain has real serial work to attempt.
-    await coordinator.phase(
-      SESSION_ID,
-      started.runId!,
-      started.revision,
-      'thinking',
-    );
+    await coordinator.phase(SESSION_ID, started.runId!, started.revision, 'thinking');
     expect(store.listUnpublished().length).toBeGreaterThanOrEqual(2);
 
     resetLanesForTesting();

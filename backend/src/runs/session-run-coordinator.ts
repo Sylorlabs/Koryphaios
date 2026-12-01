@@ -438,9 +438,7 @@ export class SessionRunCoordinator {
     // wedged drain is timed out rather than freezing the pump silently.
     // drainOutbox's own outboxDrainRunning guard still covers direct
     // drainOutbox() calls racing a pump tick.
-    this.outboxPump = laneInterval('session-run.outbox-pump', intervalMs, () =>
-      this.drainOutbox(),
-    );
+    this.outboxPump = laneInterval('session-run.outbox-pump', intervalMs, () => this.drainOutbox());
   }
 
   stopOutboxPump(): void {

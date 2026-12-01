@@ -346,14 +346,18 @@ function cmdSeries(args: string[]): void {
   const rev = activeRevision(skill);
   if (!rev) die(`${skill}: not active/valid`);
   const runs = listSkillEvaluationRuns(projectRoot, skill).filter(
-    (r) => r.evaluator === 'deterministic' && r.revisionHash === rev.hash && !r.infrastructureFailure,
+    (r) =>
+      r.evaluator === 'deterministic' && r.revisionHash === rev.hash && !r.infrastructureFailure,
   );
   const byPair = new Map<string, typeof runs>();
   for (const r of runs) {
     if (!r.comparisonId) continue;
     byPair.set(r.comparisonId, [...(byPair.get(r.comparisonId) ?? []), r]);
   }
-  const series = new Map<string, { key: string; cand: typeof runs; base: typeof runs; at: string }>();
+  const series = new Map<
+    string,
+    { key: string; cand: typeof runs; base: typeof runs; at: string }
+  >();
   for (const [key, group] of byPair) {
     const cand = group.filter((r) => r.variant === 'with-skill');
     const base = group.filter((r) => r.variant === 'without-skill');
@@ -363,10 +367,7 @@ function cmdSeries(args: string[]): void {
     const sk = [r0.caseId, r0.provider, r0.model, r0.harnessVersion, r0.role, r0.medium ?? ''].join(
       '|',
     );
-    const at = [...cand, ...base].reduce(
-      (a, b) => (b.recordedAt > a ? b.recordedAt : a),
-      '',
-    );
+    const at = [...cand, ...base].reduce((a, b) => (b.recordedAt > a ? b.recordedAt : a), '');
     const cur = series.get(sk);
     if (!cur || at > cur.at || (at === cur.at && key > cur.key))
       series.set(sk, { key, cand, base, at });
@@ -379,8 +380,7 @@ function cmdSeries(args: string[]): void {
     const dp =
       mean(s.cand.map((r) => (r.passed ? 1 : 0))) - mean(s.base.map((r) => (r.passed ? 1 : 0)));
     const dq = mean(s.cand.map((r) => r.quality)) - mean(s.base.map((r) => r.quality));
-    const dv =
-      mean(s.cand.map((r) => r.verification)) - mean(s.base.map((r) => r.verification));
+    const dv = mean(s.cand.map((r) => r.verification)) - mean(s.base.map((r) => r.verification));
     sp += dp;
     sq += dq;
     sv += dv;
