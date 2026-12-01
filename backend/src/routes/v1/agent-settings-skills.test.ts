@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -76,6 +76,87 @@ describe('agent settings skill routes', () => {
       displayLabel: 'ChatGPT web — planning',
       model: 'chatgpt-web/pro',
     });
+  });
+
+  test('serves a lightweight project-aware skill invocation catalog', async () => {
+    const personalDirectory = join(skillsHome, 'zz-route-manual-skill');
+    const projectDirectory = join(projectRoot, '.koryphaios', 'skills', 'zz-route-project-skill');
+    const skillContent = (
+      name: string,
+      invocationMode: 'model-invoked' | 'user-invoked',
+      activation: string,
+    ) => `---
+name: ${name}
+description: Exercise ${name} through the invocation route. Use when composer skill discovery is audited.
+metadata:
+  koryphaios:
+    version: 1.0.0
+    baseVersion: 1.0.0
+    baseHash: ${name}-test
+    activation: ["${activation}"]
+    invocationMode: ${invocationMode}
+    contextBudget: 1000
+    sourceScope: local-only
+---
+# ${name}
+
+Apply the ${name} procedure and report concise completion evidence.
+`;
+    mkdirSync(personalDirectory, { recursive: true });
+    mkdirSync(projectDirectory, { recursive: true });
+    writeFileSync(
+      join(personalDirectory, 'SKILL.md'),
+      skillContent('zz-route-manual-skill', 'user-invoked', 'route manual catalog audit'),
+    );
+    writeFileSync(
+      join(projectDirectory, 'SKILL.md'),
+      skillContent('zz-route-project-skill', 'model-invoked', 'route project catalog audit'),
+    );
+
+    try {
+      const response = await app.handle(getRequest('/api/agent/skills/invocations'));
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as {
+        ok: boolean;
+        data: Array<{
+          name: string;
+          source: string;
+          invocationMode: string;
+          activation: string[];
+          bundled: boolean;
+          collision: boolean;
+          content?: string;
+          instructions?: string;
+        }>;
+      };
+      expect(payload.ok).toBe(true);
+      const byName = new Map(payload.data.map((entry) => [entry.name, entry]));
+      expect(byName.get('zz-route-manual-skill')).toMatchObject({
+        source: 'personal',
+        invocationMode: 'user-invoked',
+        activation: ['route manual catalog audit'],
+        bundled: false,
+        collision: false,
+      });
+      expect(byName.get('zz-route-project-skill')).toMatchObject({
+        source: 'project',
+        invocationMode: 'model-invoked',
+        activation: ['route project catalog audit'],
+      });
+      expect(byName.get('plan-mode')).toMatchObject({
+        source: 'personal',
+        invocationMode: 'user-invoked',
+        bundled: true,
+      });
+      expect(byName.get('zz-route-manual-skill')).not.toHaveProperty('content');
+      expect(byName.get('zz-route-manual-skill')).not.toHaveProperty('instructions');
+      expect(
+        payload.data.findIndex((entry) => entry.name === 'zz-route-manual-skill'),
+      ).toBeLessThan(payload.data.findIndex((entry) => entry.name === 'zz-route-project-skill'));
+    } finally {
+      rmSync(personalDirectory, { recursive: true, force: true });
+      rmSync(projectDirectory, { recursive: true, force: true });
+    }
   });
 
   test('accepts protocol-v3 evaluation evidence through the live API', async () => {

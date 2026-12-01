@@ -2072,6 +2072,34 @@
         "x-koryphaios-auth": "local-bearer"
       }
     },
+    "/api/agent/skills/invocations": {
+      "get": {
+        "operationId": "getApiAgentSkillsInvocations",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/agent/skills/invocations",
+        "tags": ["Agents"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
     "/api/agent/skills/qualifications": {
       "get": {
         "operationId": "getApiAgentSkillsQualifications",
@@ -10604,6 +10632,34 @@
           }
         ],
         "summary": "POST /api/memory/rules/init",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/memory/semantic-status": {
+      "get": {
+        "operationId": "getApiMemorySemanticStatus",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/memory/semantic-status",
         "tags": ["Memory"],
         "x-koryphaios-auth": "local-bearer"
       }

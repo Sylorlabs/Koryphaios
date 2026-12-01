@@ -87,6 +87,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   unorouter: 'UnoRouter',
   hundredmillionseek: '100MillionSeek',
   numes: 'Numes',
+  ccode: 'CCode',
   coarena: 'Coarena',
   crowllm: 'CrowLLM',
   radeon: 'AMD Radeon Cloud',

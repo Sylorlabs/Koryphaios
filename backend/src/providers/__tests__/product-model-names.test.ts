@@ -8,6 +8,7 @@ import {
 describe('productModelCreditLabel', () => {
   it('turns a zero-credit label into "free"', () => {
     expect(productModelCreditLabel('x0.00 credits')).toBe('free');
+    expect(productModelCreditLabel('x0.00')).toBe('free');
     expect(productModelCreditLabel('0 credits')).toBe('free');
     expect(productModelCreditLabel('  x0.00  credits ')).toBe('free');
   });
@@ -16,6 +17,7 @@ describe('productModelCreditLabel', () => {
     // The vendor writes a multiplier of the plan's credit allowance; the
     // picker shows it next to the model name as "0.29x".
     expect(productModelCreditLabel('x0.03 credits')).toBe('0.03x');
+    expect(productModelCreditLabel('x0.03')).toBe('0.03x');
     expect(productModelCreditLabel('x0.29 credits')).toBe('0.29x');
   });
 

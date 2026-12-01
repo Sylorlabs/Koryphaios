@@ -5,7 +5,7 @@
 // needs to render. It retains the analyser reference during transcription so
 // the waveform component can freeze its last measured frame before clearing.
 
-export type VoicePhase = 'idle' | 'recording' | 'transcribing';
+export type VoicePhase = 'idle' | 'starting' | 'recording' | 'transcribing';
 
 /** Dictation fills the composer; conductor speech is a workspace command and
  *  is shown with its own colour and label so the two are never confused. */

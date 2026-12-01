@@ -24,6 +24,7 @@ import {
   writePersistedManagerContext,
 } from '$lib/utils/context-carry';
 import { boundOpaqueCumulativeOccupancy } from '@koryphaios/shared';
+import { insertByChronology } from '$lib/utils/feed-timeline';
 
 // ─── Agent State ────────────────────────────────────────────────────────────
 
@@ -59,6 +60,8 @@ export interface AgentState {
   /** When the agent was spawned (event timestamp). Display only: the rail and
    *  the lineage view use it for elapsed/duration labels. */
   startedAt?: number;
+  /** Server/event time of the newest status transition the client applied. */
+  updatedAt?: number;
   /** When the agent last reached a terminal status. Cleared if it resumes. */
   endedAt?: number;
   /** Agent that spawned this one, when the spawn event names it (or a Critic
@@ -129,6 +132,15 @@ function reactiveAgent(state: AgentState): AgentState {
 let agentThreadFeeds = $state<Map<string, FeedEntry[]>>(new Map());
 let agentSteeringQueues = $state<Map<string, AgentSteeringCommand[]>>(new Map());
 let agentThreadVersion = $state(0);
+let agentThreadVersionTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleAgentThreadVersion(): void {
+  if (agentThreadVersionTimer !== undefined) return;
+  agentThreadVersionTimer = setTimeout(() => {
+    agentThreadVersionTimer = undefined;
+    agentThreadVersion++;
+  }, 32);
+}
 let managerContextSelection: { sessionId: string; provider: string; model: string } | null = null;
 // Monotonic counter bumped by every authoritative occupancy write (a real
 // `stream.usage` report, a durable seed, or a selection change). A model
@@ -293,6 +305,7 @@ function commitAgents() {
  *  resumed) along with a stale cancellation reason. */
 function applyStatus(agent: AgentState, status: AgentStatus, at: number = Date.now()): void {
   agent.status = status;
+  agent.updatedAt = at;
   if (TERMINAL_AGENT_STATUSES.has(status)) {
     if (agent.endedAt === undefined) agent.endedAt = at;
   } else {
@@ -402,7 +415,7 @@ function getAgentThreadKey(sessionId: string, agentId: string): string {
 
 function setAgentThreadFeed(sessionId: string, agentId: string, entries: FeedEntry[]) {
   agentThreadFeeds.set(getAgentThreadKey(sessionId, agentId), entries);
-  agentThreadVersion++;
+  scheduleAgentThreadVersion();
 }
 
 /** Map values are not deep Svelte proxies. Publish a replacement row with the
@@ -488,17 +501,33 @@ function accumulateAgentThreadEntry(
     threadStreamTargets.delete(`${key}::thinking::visible`);
     threadStreamTargets.delete(`${key}::thinking::hidden`);
   }
+  const incomingThreadEntryId = entry.metadata?.threadEntryId;
+  if (
+    incomingThreadEntryId &&
+    current.some(
+      (row) =>
+        row.metadata?.threadEntryId === incomingThreadEntryId &&
+        row.metadata?.threadEntryDurable === true,
+    )
+  ) {
+    return;
+  }
   const lastIdx = current.length - 1;
   const last = lastIdx >= 0 ? current[lastIdx] : null;
   const targetKey = continuationTargetKey(key, entry.type, entry.userHidden);
   const continuesTurn = isTranscriptContinuation(entry.type);
-  const target = continuesTurn
+  const continuationTarget = continuesTurn
     ? openThreadStreamTarget(current, targetKey, key, entry as FeedEntry)
     : last &&
         last.type === entry.type &&
         last.agentId === entry.agentId &&
         Boolean(last.userHidden) === Boolean(entry.userHidden)
       ? last
+      : null;
+  const targetThreadEntryId = continuationTarget?.metadata?.threadEntryId;
+  const target =
+    continuationTarget && targetThreadEntryId === entry.metadata?.threadEntryId
+      ? continuationTarget
       : null;
 
   if (target) {
@@ -507,7 +536,7 @@ function accumulateAgentThreadEntry(
     if (target.type === 'thinking') {
       Object.assign(target, resumeThinkingTiming(target, entry));
     }
-    agentThreadVersion++;
+    scheduleAgentThreadVersion();
     if (continuesTurn) {
       threadStreamTargets.set(targetKey, { sessionId, agentId, entryId: target.id });
     }
@@ -598,6 +627,121 @@ function completeAgentThreadEntry(
   );
 }
 
+interface DurableAgentThreadEntry {
+  id: string;
+  role: 'manager' | 'user' | 'assistant';
+  content: string;
+  createdAt: number;
+}
+
+function durableThreadEntryRow(
+  sessionId: string,
+  agentId: string,
+  entry: DurableAgentThreadEntry,
+  eventMetadata: Record<string, unknown> = {},
+): FeedEntry {
+  const identity = getAgent(sessionId, agentId)?.identity;
+  return {
+    id: `ath-${entry.id}`,
+    timestamp: entry.createdAt,
+    type: entry.role === 'user' ? 'user_message' : 'content',
+    agentId: entry.role === 'manager' ? 'kory-manager' : entry.role === 'user' ? 'user' : agentId,
+    agentName:
+      entry.role === 'manager'
+        ? 'Manager'
+        : entry.role === 'user'
+          ? 'You'
+          : (identity?.name ?? 'Agent'),
+    glowClass:
+      entry.role === 'assistant'
+        ? feedStore.resolveGlowClass(identity)
+        : entry.role === 'manager'
+          ? 'glow-kory'
+          : '',
+    text: entry.content,
+    metadata: {
+      ...eventMetadata,
+      sessionId,
+      sourceAgentId: agentId,
+      threadRole: entry.role,
+      threadEntryId: entry.id,
+      threadEntryDurable: true,
+    },
+  };
+}
+
+function mergeThreadEntryMetadata(
+  existing: Record<string, unknown> | undefined,
+  eventMetadata: Record<string, unknown>,
+  durable: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged = { ...eventMetadata, ...existing, ...durable };
+  const existingStart = Number(existing?.sequenceStart);
+  const eventStart = Number(eventMetadata.sequenceStart);
+  if (Number.isSafeInteger(existingStart)) {
+    merged.sequenceStart = existingStart;
+    if (existing?.eventEpoch !== undefined) merged.eventEpoch = existing.eventEpoch;
+    if (Number.isSafeInteger(eventStart)) {
+      merged.sequenceEnd = Math.max(Number(existing?.sequenceEnd ?? existingStart), eventStart);
+    }
+  }
+  return merged;
+}
+
+function mergeDurableThreadEntryInto(
+  entries: FeedEntry[],
+  sessionId: string,
+  agentId: string,
+  entry: DurableAgentThreadEntry,
+  eventMetadata: Record<string, unknown> = {},
+): FeedEntry[] {
+  const durableRow = durableThreadEntryRow(sessionId, agentId, entry, eventMetadata);
+  const durableIndex = entries.findIndex(
+    (row) => row.id === durableRow.id || row.metadata?.threadEntryId === entry.id,
+  );
+  const next = [...entries];
+
+  if (durableIndex >= 0) {
+    const existing = next[durableIndex];
+    next[durableIndex] = {
+      ...existing,
+      timestamp: entry.createdAt,
+      text: entry.content,
+      agentName: durableRow.agentName,
+      glowClass: durableRow.glowClass,
+      metadata: mergeThreadEntryMetadata(existing.metadata, eventMetadata, {
+        sessionId,
+        sourceAgentId: agentId,
+        threadRole: entry.role,
+        threadEntryId: entry.id,
+        threadEntryDurable: true,
+      }),
+    };
+  } else {
+    insertByChronology(next, durableRow);
+  }
+
+  if (next.length > MAX_THREAD_ENTRIES) next.splice(0, next.length - MAX_THREAD_ENTRIES);
+  return next;
+}
+
+function mergeAgentThreadEntry(
+  sessionId: string,
+  agentId: string,
+  entry: DurableAgentThreadEntry,
+  eventMetadata: Record<string, unknown> = {},
+): void {
+  const key = getAgentThreadKey(sessionId, agentId);
+  const merged = mergeDurableThreadEntryInto(
+    agentThreadFeeds.get(key) ?? [],
+    sessionId,
+    agentId,
+    entry,
+    eventMetadata,
+  );
+  setAgentThreadFeed(sessionId, agentId, feedStore.visibleEntriesForSession(sessionId, merged));
+}
+
 function getAgentFeedLabel(sessionId: string, agentId: string, fallback = 'Agent'): string {
   return getAgent(sessionId, agentId)?.identity.name ?? fallback;
 }
@@ -644,6 +788,7 @@ export function spawnAgent(
       sessionId,
       closed: false,
       startedAt: options.startedAt ?? Date.now(),
+      updatedAt: options.startedAt ?? Date.now(),
       ...(parentAgentId && parentAgentId !== identity.id ? { parentAgentId } : {}),
     }),
   );
@@ -1148,7 +1293,7 @@ export function removeAgent(sessionId: string, agentId: string) {
   if (!agent) return;
   // The card is gone, so its transcript is unreachable: release the buffered entries.
   if (agentThreadFeeds.delete(getAgentThreadKey(sessionId, agentId))) {
-    agentThreadVersion++;
+    scheduleAgentThreadVersion();
   }
   agents.delete(key);
   agents = new Map(agents);
@@ -1206,7 +1351,7 @@ function clearSessionAgentState(sessionId: string): void {
     managerPreviewIssuedAtRevision = managerOccupancyRevision;
   }
 
-  if (threadsChanged) agentThreadVersion++;
+  if (threadsChanged) scheduleAgentThreadVersion();
   if (threadsChanged || agentsChanged) {
     agents = new Map(agents);
   }
@@ -1315,7 +1460,7 @@ export function clearNonManagerAgents(activeSessionId: string) {
       threadStateChanged = true;
     }
   }
-  if (threadStateChanged) agentThreadVersion++;
+  if (threadStateChanged) scheduleAgentThreadVersion();
 }
 
 /** Mark all agents for this session as done (optimistic UI when user clicks Stop). */
@@ -1364,7 +1509,7 @@ export function finalizeThreadThinking(
       }
     }
   }
-  if (changed) agentThreadVersion++;
+  if (changed) scheduleAgentThreadVersion();
 }
 
 /**
@@ -1560,6 +1705,9 @@ async function loadAgentThreads(sessionId: string): Promise<void> {
       data?: Array<{
         agent: AgentIdentity;
         status: AgentStatus;
+        updatedAt?: number;
+        task?: string;
+        lastMessage?: string;
       }>;
     }>(res);
     if (!res.ok || data?.ok === false || !Array.isArray(data?.data)) return;
@@ -1580,6 +1728,18 @@ async function loadAgentThreads(sessionId: string): Promise<void> {
         thread.agent.id === 'kory-manager' && managerContextSelection?.sessionId === sessionId
           ? managerContextSelection
           : null;
+      const backendStatusIsCurrent =
+        !existing ||
+        typeof thread.updatedAt !== 'number' ||
+        typeof existing.updatedAt !== 'number' ||
+        thread.updatedAt >= existing.updatedAt;
+      const effectiveStatus = backendStatusIsCurrent
+        ? thread.status
+        : (existing?.status ?? thread.status);
+      const restoreFinishedResult =
+        backendStatusIsCurrent &&
+        TERMINAL_AGENT_STATUSES.has(effectiveStatus) &&
+        Boolean(thread.lastMessage);
       agents.set(
         key,
         reactiveAgent({
@@ -1593,11 +1753,16 @@ async function loadAgentThreads(sessionId: string): Promise<void> {
                 model: selectedManager.model,
               }
             : thread.agent,
-          status: thread.status,
-          content: existing?.content ?? '',
+          status: effectiveStatus,
+          updatedAt: backendStatusIsCurrent
+            ? (thread.updatedAt ?? existing?.updatedAt)
+            : existing?.updatedAt,
+          content: restoreFinishedResult
+            ? (thread.lastMessage ?? '')
+            : existing?.content || thread.lastMessage || '',
           thinking: existing?.thinking ?? '',
           toolCalls: existing?.toolCalls ?? [],
-          task: existing?.task ?? '',
+          task: existing?.task || thread.task || '',
           tokensUsed: existing?.tokensUsed ?? 0,
           contextMax: existing?.contextMax ?? 0,
           contextKnown: existing?.contextKnown ?? false,
@@ -1641,33 +1806,12 @@ async function loadAgentThreadMessages(sessionId: string, agentId: string): Prom
       sessionRemovalGeneration !== removalGeneration
     )
       return;
-    const identity = getAgent(sessionId, agentId)?.identity;
-    const entries = data.data.map((entry) => ({
-      id: `ath-${entry.id}`,
-      timestamp: entry.createdAt,
-      type: entry.role === 'user' ? ('user_message' as const) : ('content' as const),
-      agentId: entry.role === 'manager' ? 'kory-manager' : entry.role === 'user' ? 'user' : agentId,
-      agentName:
-        entry.role === 'manager'
-          ? 'Manager'
-          : entry.role === 'user'
-            ? 'You'
-            : (identity?.name ?? 'Agent'),
-      glowClass:
-        entry.role === 'assistant'
-          ? feedStore.resolveGlowClass(identity)
-          : entry.role === 'manager'
-            ? 'glow-kory'
-            : '',
-      text: entry.content,
-      metadata: {
-        sessionId,
-        sourceAgentId: agentId,
-        threadRole: entry.role,
-        threadEntryId: entry.id,
-      },
-    }));
-    setAgentThreadFeed(sessionId, agentId, feedStore.visibleEntriesForSession(sessionId, entries));
+    const key = getAgentThreadKey(sessionId, agentId);
+    let merged = agentThreadFeeds.get(key) ?? [];
+    for (const entry of data.data) {
+      merged = mergeDurableThreadEntryInto(merged, sessionId, agentId, entry);
+    }
+    setAgentThreadFeed(sessionId, agentId, feedStore.visibleEntriesForSession(sessionId, merged));
   } catch (error) {
     if (import.meta.env.DEV) console.warn('Failed to load agent thread messages', error);
   }
@@ -1682,7 +1826,7 @@ function applySessionFeedVisibility(sessionId: string): void {
     agentThreadFeeds.set(key, feedStore.visibleEntriesForSession(sessionId, entries));
     changed = true;
   }
-  if (changed) agentThreadVersion++;
+  if (changed) scheduleAgentThreadVersion();
 }
 
 function steeringKey(sessionId: string, agentId: string): string {
@@ -1780,6 +1924,7 @@ export const agentStore = {
   accumulateAgentThreadEntry,
   closeAgentThreadTurn,
   completeAgentThreadEntry,
+  mergeAgentThreadEntry,
   getAgentFeedLabel,
   getAgentThreadEntries,
   getAgentThreadFeed,

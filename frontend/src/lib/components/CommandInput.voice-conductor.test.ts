@@ -161,7 +161,7 @@ function composer() {
   });
 }
 
-/** Presses the voice binding, which is Control+Space on every platform. */
+/** Presses the portable voice binding used by these composer tests. */
 function pressVoiceToggle(repeat = false) {
   window.dispatchEvent(
     new KeyboardEvent('keydown', {
@@ -245,7 +245,9 @@ describe('voice conductor routing in the composer', () => {
     conductorSettings.reload();
     shortcutStore.list = defaultShortcuts.map((shortcut) => ({
       ...shortcut,
-      keys: [...shortcut.keys],
+      // Most composer tests exercise the portable chord explicitly; shortcut
+      // store tests own the platform-dependent Fn default.
+      keys: shortcut.id === 'voice_mode' ? ['Ctrl', ' '] : [...shortcut.keys],
     }));
     invoke.mockReset();
     apiFetch.mockReset();

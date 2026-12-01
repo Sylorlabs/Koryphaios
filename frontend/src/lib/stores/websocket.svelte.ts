@@ -679,50 +679,7 @@ function handleMessage(msg: WSMessage) {
       const p = msg.payload as AgentThreadMessagePayload;
       const sessionId = sm.sessionId;
       if (!sessionId) break;
-      const threadCurrent = agentStore.getAgentThreadEntries(sessionId, p.agentId);
-      const last = threadCurrent[threadCurrent.length - 1];
-      if (
-        p.entry.role === 'assistant' &&
-        last?.type === 'content' &&
-        last.agentId === p.agentId &&
-        last.text === p.entry.content.trim()
-      ) {
-        // The streamed assistant row and this durable thread transcript row
-        // are the same visible evidence. Retain both stable identities so a
-        // later Hide/Delete survives either a websocket replay or a direct
-        // thread-history reload.
-        last.metadata = {
-          ...last.metadata,
-          ...orderedEventMetadata(msg),
-          sessionId,
-          sourceAgentId: p.agentId,
-          threadRole: p.entry.role,
-          threadEntryId: p.entry.id,
-        };
-        break;
-      }
-      const agentName = agentStore.getAgentFeedLabel(sm.sessionId, p.agentId);
-      const role = p.entry.role;
-      agentStore.upsertAgentThreadEntry(sessionId, p.agentId, {
-        timestamp: p.entry.createdAt,
-        type: role === 'user' ? 'user_message' : 'content',
-        agentId: role === 'manager' ? 'kory-manager' : role === 'user' ? 'user' : p.agentId,
-        agentName: role === 'manager' ? 'Manager' : role === 'user' ? 'You' : agentName,
-        glowClass:
-          role === 'assistant'
-            ? feedStore.resolveGlowClass(agentStore.getAgent(sm.sessionId, p.agentId)?.identity)
-            : role === 'manager'
-              ? 'glow-kory'
-              : '',
-        text: p.entry.content,
-        metadata: {
-          ...orderedEventMetadata(msg),
-          sessionId,
-          sourceAgentId: p.agentId,
-          threadRole: role,
-          threadEntryId: p.entry.id,
-        },
-      });
+      agentStore.mergeAgentThreadEntry(sessionId, p.agentId, p.entry, orderedEventMetadata(msg));
       break;
     }
 
@@ -938,7 +895,11 @@ function handleMessage(msg: WSMessage) {
             agentStore.getAgent(sm.sessionId, p.agentId)?.identity,
           ),
           text: p.content,
-          metadata: { ...orderedEventMetadata(msg), sessionId: sm.sessionId },
+          metadata: {
+            ...orderedEventMetadata(msg),
+            sessionId: sm.sessionId,
+            ...(p.threadEntryId ? { threadEntryId: p.threadEntryId } : {}),
+          },
         });
       }
       break;
@@ -1543,7 +1504,7 @@ function handleMessage(msg: WSMessage) {
           if (!feedStore.ownsFeed(sessionId)) return;
           void sessionStore
             .fetchMessages(sessionId)
-            .then((messages) => loadSessionMessages(sessionId, messages))
+            .then((messages) => loadSessionMessages(sessionId, messages, { resetAgents: true }))
             .catch((error: unknown) =>
               console.debug(
                 'Reloading history after a fork merge failed:',
@@ -1984,6 +1945,7 @@ function applyTimelineRewrite(
       await loadSessionMessages(sessionId, messages, {
         generation: rewriteGeneration,
         signal: lease.signal,
+        resetAgents: true,
       });
     } catch (error) {
       if (lease.signal.aborted) return;
@@ -2491,9 +2453,10 @@ async function loadSessionMessages(
     variantGroupId?: string;
     variantIndex?: number;
   }>,
-  options: { generation?: number; signal?: AbortSignal } = {},
+  options: { generation?: number; signal?: AbortSignal; resetAgents?: boolean } = {},
 ) {
   if (!feedStore.ownsFeed(sessionId, options.generation)) return;
+  const { resetAgents = false, ...feedLoadOptions } = options;
   const boundary = sessionStore.getMessageDisplayBoundary?.(messages);
   const priorRevision = feedStore.feed.find((entry) =>
     Number.isSafeInteger(entry.metadata?.providerConversationRevision),
@@ -2515,11 +2478,11 @@ async function loadSessionMessages(
   // fetched history is ready, avoiding a blank flash during the round trip.
   activeFileEdits = new Map();
   detectedContext = [];
-  agentStore.clearNonManagerAgents(sessionId);
+  if (resetAgents) agentStore.clearNonManagerAgents(sessionId);
   koryThought = '';
   koryPhase = '';
   await feedStore.loadSessionMessages(sessionId, messages, {
-    ...options,
+    ...feedLoadOptions,
     onUsage: (usage) => {
       // History is a request-time snapshot. A newer live report, preview, or
       // branch invalidation wins while that request is in flight.
@@ -2528,6 +2491,7 @@ async function loadSessionMessages(
       }
     },
   });
+  void agentStore.loadAgentThreads(sessionId);
 }
 
 async function rewind(hash: string) {
@@ -2601,7 +2565,7 @@ async function confirmRewind() {
       // Code-only checkpoints deliberately retain the current transcript, but
       // preserve the existing history refresh behavior.
       const messages = await sessionStore.fetchMessages(sessionId);
-      await loadSessionMessages(sessionId, messages);
+      await loadSessionMessages(sessionId, messages, { resetAgents: true });
     }
     window.dispatchEvent(new CustomEvent('kory:rewind-applied', { detail: { sessionId } }));
   } catch (err) {

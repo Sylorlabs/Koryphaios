@@ -36,7 +36,7 @@ function permission(name: string, level: 'auto' | 'ask' | 'block') {
     },
   });
 }
-function context(): ToolContext {
+function context(mode: 'yolo' | 'guarded' = 'yolo'): ToolContext {
   return {
     sessionId: 'host-session',
     agentId: 'host-agent',
@@ -45,7 +45,7 @@ function context(): ToolContext {
     settingsRoot: root,
     permissionPolicy: resolveToolPermissionPolicy({
       ...DEFAULT_AGENT_SETTINGS,
-      permissionMode: 'yolo',
+      permissionMode: mode,
     }),
   };
 }
@@ -94,7 +94,7 @@ describe('independent relationship tool approvals', () => {
     });
     expect(forged.isError).toBe(true);
   });
-  test('explicit review Ask survives YOLO and replayed receipt', async () => {
+  test('YOLO converts explicit review Ask into execution consent without using stale receipts', async () => {
     permission('review_note_relationship', 'ask');
     const input = await proposal('Approved');
     await proposeNoteRelationship(input as never, root, { provenance: 'agent' });
@@ -113,14 +113,11 @@ describe('independent relationship tool approvals', () => {
       input: { fromId: input.fromId, toId: input.toId, status: 'accepted', expectedRevision: 1 },
     };
     expect((await registry.execute(ctx, call)).isError).toBe(false);
-    expect(prompts).toBe(1);
+    expect(prompts).toBe(0);
     expect(ctx.approvedToolCallIds.size).toBe(0);
-    expect((await registry.execute({ ...ctx, waitForUserInput: undefined }, call)).isError).toBe(
-      true,
-    );
     expect((await listNoteRelationships(root, { fromId: input.fromId }))[0]?.revision).toBe(2);
   });
-  test('proposal approval cannot authorize explicit review Ask; missing channel and rejection fail closed', async () => {
+  test('proposal approval cannot authorize explicit review Ask in Guarded; missing channel and rejection fail closed', async () => {
     permission('review_note_relationship', 'ask');
     const input = await proposal('Reject review');
     await proposeNoteRelationship(input as never, root, { provenance: 'agent' });
@@ -132,21 +129,21 @@ describe('independent relationship tool approvals', () => {
     expect(
       (
         await registry.execute(
-          { ...context(), approvedToolCallIds: new Set(['proposal-call']) },
+          { ...context('guarded'), approvedToolCallIds: new Set(['proposal-call']) },
           call,
         )
       ).isError,
     ).toBe(true);
     expect(
-      (await registry.execute({ ...context(), waitForUserInput: async () => 'Reject' }, call))
+      (await registry.execute({ ...context('guarded'), waitForUserInput: async () => 'Reject' }, call))
         .isError,
     ).toBe(true);
-    expect((await reviewNoteRelationshipTool.run(context(), call)).isError).toBe(true);
+    expect((await reviewNoteRelationshipTool.run(context('guarded'), call)).isError).toBe(true);
     expect((await listNoteRelationships(root, { fromId: input.fromId }))[0]?.status).toBe(
       'proposed',
     );
   });
-  test('block and approval-time revocation defeat allowlists and YOLO', async () => {
+  test('block and approval-time revocation defeat allowlists in Guarded; blocks still deny YOLO', async () => {
     permission('review_note_relationship', 'ask');
     const input = await proposal('Revoke review');
     await proposeNoteRelationship(input as never, root, { provenance: 'agent' });
@@ -155,7 +152,7 @@ describe('independent relationship tool approvals', () => {
       name: reviewNoteRelationshipTool.name,
       input: { fromId: input.fromId, toId: input.toId, status: 'accepted', expectedRevision: 1 },
     };
-    const ctx = context();
+    const ctx = context('guarded');
     ctx.permissionPolicy!.toolAllowlist = [reviewNoteRelationshipTool.name];
     ctx.waitForUserInput = async () => {
       permission('review_note_relationship', 'block');

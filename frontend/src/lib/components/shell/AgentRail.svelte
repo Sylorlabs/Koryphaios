@@ -27,11 +27,15 @@
   let hasActiveAgents = $derived(
     rail.sessionAgentChats.some((agent) => !['done', 'idle', 'error'].includes(agent.status)),
   );
-  // The strip holds what still needs attention: live and parked workers, and
-  // failed ones until the user dismisses them. A failure that vanished from
-  // the strip the moment it happened was only discoverable in Activity.
+  // The strip holds what still needs attention: live and parked workers,
+  // failed ones until the user dismisses them, and the finished worker whose
+  // transcript is open. A failure that vanished from the strip the moment it
+  // happened was only discoverable in Activity.
   let activeAgentChats = $derived(
-    rail.sessionAgentChats.filter((agent) => !['done', 'idle'].includes(agent.status)),
+    rail.sessionAgentChats.filter(
+      (agent) =>
+        !['done', 'idle'].includes(agent.status) || agent.identity.id === rail.selectedAgentId,
+    ),
   );
   const motion = (duration: number) => (prefersReducedMotion.current ? 0 : duration);
   let selectedId = $derived(rail.selectedAgentId ?? '__main');

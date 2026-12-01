@@ -76,6 +76,16 @@ describe('AgentRail active worker tabs', () => {
     );
   });
 
+  it('keeps the selected finished worker in the top row while its transcript is open', () => {
+    const state = rail([agent('worker-1', 'done', 'Finished Worker')]);
+    state.selectedAgentId = 'worker-1';
+    render(AgentRail, { props: { rail: state, visible: false } });
+
+    expect(screen.getByTestId('active-agent-tabs')).toContainElement(
+      screen.getByText('Finished Worker'),
+    );
+  });
+
   it('lets the user close a live worker from its top-row tab', async () => {
     const state = rail([agent('worker-1', 'streaming', 'Streaming Worker')]);
     render(AgentRail, { props: { rail: state, visible: false } });

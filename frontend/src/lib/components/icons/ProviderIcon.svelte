@@ -39,6 +39,7 @@
     unorouter: ['unorouter'],
     hundredmillionseek: ['hundredmillionseek'],
     numes: ['numes'],
+    ccode: ['ccode'],
     radeon: ['radeon'],
     runcrate: ['runcrate'],
     respan: ['respan'],

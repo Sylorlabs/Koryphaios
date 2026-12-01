@@ -111,6 +111,11 @@ export const PROVIDER_SUPPORT: Readonly<Record<string, ProviderSupportRecord>> =
     'openai-compatible-contract',
     'Numes is an OpenAI-compatible multi-model gateway with an OpenRouter-shaped /api/v1/models catalog: real context and output limits, per-token USD pricing (input, output, cache read), reasoning effort ladders, modalities and supported parameters all come from the live catalog rather than a table. Live-verified against api.numes.ai/api/v1: catalog, streaming, tool calls and reasoning controls on a zero-priced model. Paid-model turns were not executed because the verification key had no credit, so account entitlement for every listed model is not claimed.',
   ),
+  ccode: preview(
+    ['chat', 'gateway'],
+    'openai-compatible-contract',
+    'CCode is an OpenAI- and Anthropic-compatible multi-model gateway at api.ccode.si. Koryphaios uses Chat Completions. The authenticated GET /v1/models catalog is the sole catalog source: it is plan-entitled and publishes the model names, per-million prices, context windows and output limits; any effort ladders, modalities, tool support or parameters are consumed only when that live catalog states them. GET /v1/key and /v1/limits are wired into the billing view. A Free-plan key was live-verified on 2026-11-28: /models authenticates but returns zero rows because CCode documents that external tools require Starter or Pro, so no hardcoded fallback is ever shown. Paid-plan chat, streaming, tool calls and per-model entitlement still require live verification.',
+  ),
   coarena: preview(
     ['chat', 'gateway'],
     'openai-compatible-contract',

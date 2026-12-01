@@ -30,7 +30,12 @@ export function productModelCreditLabel(raw: string | undefined): string | undef
   if (typeof raw !== 'string') return undefined;
   const text = raw.trim();
   if (!text) return undefined;
-  const match = text.match(/^x?\s*(\d+(?:\.\d+)?)\s*credits?$/i);
+  // Install-time catalogs write "x0.29 credits"; the account-shaped runtime
+  // catalog writes the same multiplier as bare "x0.29". Require either the x
+  // prefix or the credits unit so arbitrary prose is never reinterpreted.
+  const match =
+    text.match(/^x\s*(\d+(?:\.\d+)?)\s*(?:credits?)?$/i) ??
+    text.match(/^(\d+(?:\.\d+)?)\s+credits?$/i);
   if (!match) return text;
   return Number(match[1]) === 0 ? 'free' : `${match[1]}x`;
 }

@@ -244,10 +244,12 @@ export class ManagerRoutingService {
   }
 
   /**
-   * Route a delegated worker. With no explicit model the user's category pool
-   * is the preferred default, exactly as before. An explicit `model` may name
-   * any connected, chat-capable provider:model. The old pool gate stays behind
-   * `restrictDelegationToPools` for users who want it.
+   * Route a delegated worker's explicit model choice. `auto` (or a direct call
+   * with no model) selects the user's category pool; KoryManager handles an
+   * omitted tool argument before this point as inheritance from the delegating
+   * agent instead. An explicit `model` may name any connected, chat-capable
+   * provider:model. The old pool gate stays behind `restrictDelegationToPools`
+   * for users who want it.
    */
   resolveDelegatedWorkerRouting(input: {
     avoidModel?: string;

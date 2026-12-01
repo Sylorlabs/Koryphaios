@@ -723,10 +723,18 @@ describe('chat-control permission defaults', () => {
     }
   });
 
-  test('plan mode denies chat writes, since planning cannot change other work', () => {
+  test('plan mode leaves chat-write permission to the preset, like every other tool', () => {
     const plan = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'plan');
+    const act = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'act');
     for (const tool of writeTools) {
-      expect(decideToolPermission(plan, tool).action).toBe('deny');
+      expect(decideToolPermission(plan, tool)).toEqual(decideToolPermission(act, tool));
+    }
+    const planYolo = resolveToolPermissionPolicy(
+      { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'yolo' },
+      'plan',
+    );
+    for (const tool of writeTools) {
+      expect(decideToolPermission(planYolo, tool).action).toBe('allow');
     }
   });
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -32,7 +32,7 @@ describe('the voice waveform strip sits above the context bar in flow', () => {
     const el = strip();
     expect(el.getAttribute('data-state')).toBe('idle');
     expect(el.textContent?.trim()).toBe('');
-    expect(el.getAttribute('style')).toContain('padding-top: 0');
+    expect(el.querySelector('.border-t')).toBeNull();
     // aria-hidden while idle: it is not a live region when nothing is recorded.
     expect(el.getAttribute('aria-hidden')).toBe('true');
     unmount();
@@ -52,11 +52,11 @@ describe('the voice waveform strip sits above the context bar in flow', () => {
     // In flow, never an overlay over the chat or the Context row.
     expect(el.className).toContain('shrink-0');
     expect(el.className).not.toContain('absolute');
-    expect(el.getAttribute('style')).toContain('padding-top:');
+    expect(el.querySelector('.border-t.py-2')).toBeTruthy();
     unmount();
   });
 
-  it('keeps the strip up through transcription, then clears it', () => {
+  it('keeps the strip up through transcription, then clears it', async () => {
     const { unmount } = shell();
     voiceRecorder.begin('transcribing', null, 12_000);
     flushSync();
@@ -68,7 +68,7 @@ describe('the voice waveform strip sits above the context bar in flow', () => {
     voiceRecorder.end();
     flushSync();
     expect(strip().getAttribute('data-state')).toBe('idle');
-    expect(strip().textContent?.trim()).toBe('');
+    await waitFor(() => expect(strip().textContent?.trim()).toBe(''));
     unmount();
   });
 
@@ -92,7 +92,7 @@ describe('the voice waveform strip sits above the context bar in flow', () => {
     unmount();
   });
 
-  it('shows the live transcript as the speech is transcribed', () => {
+  it('shows the live transcript as the speech is transcribed', async () => {
     const { unmount } = shell();
     voiceRecorder.begin('recording', fakeAnalyser(), 4_000);
     voiceRecorder.setPartialText('the quick brown fox');
@@ -103,7 +103,17 @@ describe('the voice waveform strip sits above the context bar in flow', () => {
 
     voiceRecorder.end();
     flushSync();
-    expect(strip().textContent?.trim()).toBe('');
+    await waitFor(() => expect(strip().textContent?.trim()).toBe(''));
+    unmount();
+  });
+
+  it('labels startup before the microphone is live', () => {
+    const { unmount } = shell();
+    voiceRecorder.begin('starting', null, 0);
+    flushSync();
+    expect(strip().getAttribute('data-state')).toBe('starting');
+    expect(strip()).toHaveTextContent('Starting…');
+    expect(strip()).toHaveTextContent('Starting voice capture');
     unmount();
   });
 

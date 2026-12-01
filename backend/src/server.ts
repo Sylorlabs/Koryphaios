@@ -44,6 +44,7 @@ import { deviceService } from './devices/service';
 import { setDeviceWorkbenchHandler } from './devices/workbench';
 import { isContainedBy, isUnix } from './runtime/platform';
 import { recordRequestPeer } from './auth/request-peer';
+import { isAllowedBootstrapOrigin, isAllowedRequestHost, type HostPolicy } from './auth/host-guard';
 import { deviceRoutes } from './routes/v1/devices';
 import { systemRoutes } from './routes/v1/system';
 import {
@@ -184,6 +185,19 @@ function isIpInCidr(ip: string, cidr: string): boolean {
   return (ipNum & mask) === (baseNum & mask);
 }
 
+/** Paths whose data is only safe to hand to a client that named this server. */
+function isGuardedPath(pathname: string): boolean {
+  return pathname === '/ws' || pathname === '/mcp' || pathname.startsWith('/api');
+}
+
+/** JSON refusal emitted at the transport boundary, before any route runs. */
+function refuseRequest(status: number, error: string): Response {
+  return new Response(JSON.stringify({ ok: false, error }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 async function main() {
   serverLog.info('═══════════════════════════════════════');
   serverLog.info(`       KORYPHAIOS v${VERSION}`);
@@ -243,6 +257,17 @@ async function main() {
     host: process.env.KORYPHAIOS_HOST || config.server?.host || '127.0.0.1',
   };
   const isLoopbackServer = ['127.0.0.1', '::1', 'localhost'].includes(serverConfig.host);
+
+  // Names this server answers to. The API authenticates the peer, and a page
+  // bounced onto 127.0.0.1 by DNS rebinding has the same peer as the desktop
+  // app — the Host header is the signal that separates them.
+  const hostPolicy: HostPolicy = {
+    bindHost: serverConfig.host,
+    allowedHosts: (process.env.KORYPHAIOS_ALLOWED_HOSTS ?? '')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean),
+  };
 
   const rateLimiter = new RateLimiter(RATE_LIMIT.MAX_REQUESTS, RATE_LIMIT.WINDOW_MS);
 
@@ -332,6 +357,27 @@ async function main() {
   // Capture the fetch handler so the server closure can use it.
   const fetchHandler = async (req: Request, srv: Server<WSClientData>): Promise<Response> => {
     const url = new URL(req.url);
+
+    // 0. DNS-rebinding guard. The local API trusts the peer address, and a
+    // rebound page arrives from 127.0.0.1 exactly like the desktop app does,
+    // so the Host header is the discriminator: a real client asks for
+    // localhost, an IP literal, or a configured name, while the rebinding
+    // page keeps asking for the attacker's name. Refusing here happens
+    // before routing, so no handler and no auth check ever runs.
+    if (isGuardedPath(url.pathname) && !isAllowedRequestHost(req.headers.get('host'), hostPolicy)) {
+      return refuseRequest(403, 'Host not allowed');
+    }
+
+    // 0b. The bootstrap route mints a `*` bearer, so it also refuses a
+    // cross-origin browser. Non-browser clients (CLI, desktop shell) send no
+    // Origin and are covered by the peer and Host checks.
+    if (
+      req.method === 'POST' &&
+      url.pathname === '/api/auth/session' &&
+      !isAllowedBootstrapOrigin(req.headers.get('origin'), req.url, corsOrigins)
+    ) {
+      return refuseRequest(403, 'Cross-origin session bootstrap rejected');
+    }
 
     // 1. WebSocket upgrade
     if (url.pathname === '/ws') {

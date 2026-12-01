@@ -34,6 +34,7 @@ export const PROVIDER_BASE_URLS: Partial<Record<ProviderName, string>> = {
   experientiallabs: 'https://api.experientiallabs.ai/v1',
   hundredmillionseek: 'https://100milionseek.top/v1',
   numes: 'https://api.numes.ai/api/v1',
+  ccode: 'https://api.ccode.si/v1',
   coarena: 'https://coarena.ai/api/v1',
   crowllm: 'https://crowllm.com/v1',
   // AMD Radeon Cloud Token Factory — OpenAI-compatible, one rc- key for the
@@ -167,6 +168,7 @@ export function buildAuthHeaders(
     case 'experientiallabs':
     case 'hundredmillionseek':
     case 'numes':
+    case 'ccode':
     case 'coarena':
     case 'crowllm':
     case 'radeon':
@@ -240,6 +242,7 @@ export function getVerifyUrl(
     case 'experientiallabs':
     case 'hundredmillionseek':
     case 'numes':
+    case 'ccode':
     case 'coarena':
     case 'crowllm':
     case 'radeon':

@@ -11,7 +11,11 @@ import {
 function start(
   ledger: AsyncChildLedger,
   agentId: string,
-  extra: Partial<{ compareGroupId: string; now: number }> = {},
+  extra: Partial<{
+    compareGroupId: string;
+    completionNotification: 'per_agent' | 'all_done';
+    now: number;
+  }> = {},
 ) {
   return ledger.start({
     agentId,
@@ -19,6 +23,9 @@ function start(
     abort: new AbortController(),
     now: extra.now ?? 1,
     ...(extra.compareGroupId ? { compareGroupId: extra.compareGroupId } : {}),
+    ...(extra.completionNotification
+      ? { completionNotification: extra.completionNotification }
+      : {}),
   });
 }
 
@@ -48,6 +55,38 @@ describe('async child ledger', () => {
     expect(ledger.pending()).toEqual([]);
     expect(ledger.releaseBatch('batch-1')).toBe(1);
     expect(ledger.claimPending('batch-2').map((record) => record.agentId)).toEqual(['a']);
+  });
+
+  test('per_agent remains the default automatic delivery policy', () => {
+    const ledger = new AsyncChildLedger();
+    const record = start(ledger, 'a');
+    start(ledger, 'still-running');
+    ledger.settle('a', { status: 'completed', result: 'A' });
+    expect(record.completionNotification).toBe('per_agent');
+    expect(ledger.claimPending('batch-1').map((child) => child.agentId)).toEqual(['a']);
+  });
+
+  test('all_done holds finished workers until no background worker is running', () => {
+    const ledger = new AsyncChildLedger();
+    start(ledger, 'a', { completionNotification: 'all_done', now: 1 });
+    start(ledger, 'b', { completionNotification: 'all_done', now: 2 });
+    ledger.settle('a', { status: 'completed', result: 'A', now: 10 });
+
+    expect(ledger.deliverablePending()).toEqual([]);
+    expect(ledger.claimPending('batch-early')).toEqual([]);
+
+    ledger.settle('b', { status: 'failed', result: 'WORKER_FAILED: B', now: 20 });
+    expect(ledger.claimPending('batch-final').map((child) => child.agentId)).toEqual(['a', 'b']);
+  });
+
+  test('all_done is not released by a cancelled worker, but completed siblings are', () => {
+    const ledger = new AsyncChildLedger();
+    start(ledger, 'done', { completionNotification: 'all_done' });
+    start(ledger, 'cancelled', { completionNotification: 'all_done' });
+    ledger.settle('done', { status: 'completed', result: 'finished' });
+    ledger.settle('cancelled', { status: 'cancelled', result: 'stopped' });
+
+    expect(ledger.claimPending('batch-final').map((child) => child.agentId)).toEqual(['done']);
   });
 
   test('settlement is idempotent: the first outcome wins', () => {

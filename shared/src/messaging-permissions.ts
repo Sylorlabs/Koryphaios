@@ -52,8 +52,10 @@ export function resolveMessagingPermission(
 ): MessagingPermissionLevel {
   const tier = tierKeyOf(settings.permissionMode);
   const roleKey = role === 'manager' ? 'manager' : 'subAgents';
-  return (
+  const configured =
     settings.messagingPermissionsByTier?.[tier]?.[roleKey] ??
-    DEFAULT_MESSAGING_PERMISSIONS[tier][roleKey]
-  );
+    DEFAULT_MESSAGING_PERMISSIONS[tier][roleKey];
+  // YOLO is zero-prompt across Kory tools, including cross-chat messaging.
+  // An explicit block remains a block; an applicable ask becomes consent.
+  return tier === 'yolo' && configured === 'ask' ? 'allow' : configured;
 }

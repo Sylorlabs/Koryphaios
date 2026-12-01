@@ -158,16 +158,34 @@ test('an outside write is approved once but cannot broaden a worker/review write
   expect(human).not.toHaveBeenCalled();
 });
 
-test('Plan still denies an outside write before any human approval', async () => {
+test('a host read-only context still denies an outside write before any human approval', async () => {
   const human = mock(async () => 'Allow once');
+  const readOnly = {
+    ...policy('yolo'),
+    hostReadOnly: true,
+  };
   const result = await registry.execute(
-    context({ permissionPolicy: policy('guarded', 'plan'), waitForUserInput: human }),
+    context({ permissionPolicy: readOnly, waitForUserInput: human }),
     call('write_file', { path: join(outside, 'plan-denied.txt'), content: 'blocked' }),
   );
   expect(result.isError).toBe(true);
-  expect(result.output).toContain('Planning mode blocked write-capable tool');
+  expect(result.output).toContain('Host read-only context blocked write-capable tool');
   expect(human).not.toHaveBeenCalled();
   expect(existsSync(join(outside, 'plan-denied.txt'))).toBe(false);
+});
+
+test('Plan interaction mode treats an outside write exactly like Act', async () => {
+  const human = mock(async () => 'Allow once');
+  const plan = await registry.execute(
+    context({ permissionPolicy: policy('guarded', 'plan'), waitForUserInput: human }),
+    call('write_file', { path: join(outside, 'plan-act-parity.txt'), content: 'same' }),
+  );
+  const act = await registry.execute(
+    context({ permissionPolicy: policy('guarded', 'act'), waitForUserInput: human }),
+    call('write_file', { path: join(outside, 'plan-act-parity.txt'), content: 'same' }),
+  );
+  expect(plan.isError).toBe(act.isError);
+  expect(human).toHaveBeenCalled();
 });
 
 test('revalidates canonical symlink targets after human approval', async () => {

@@ -151,6 +151,7 @@ const protectedRoutes: RouteCheck[] = [
     body: { code: 'const x = 1;', filePath: 'src/app.ts', changeDescription: 'Test change' },
   },
   { method: 'GET', path: '/api/agent/stats' },
+  { method: 'GET', path: '/api/agent/skills/invocations' },
   { method: 'GET', path: '/api/agent/defaults' },
   {
     method: 'POST',

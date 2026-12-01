@@ -53,7 +53,7 @@ class NoopResizeObserver {
 import CommandInput from './CommandInput.svelte';
 import { voiceRecorder } from '$lib/stores/voice-recorder.svelte';
 import { shortcutStore, defaultShortcuts } from '$lib/stores/shortcuts.svelte';
-import { formatChord } from '$lib/utils/platform';
+import { formatChord, setPlatformForTesting } from '$lib/utils/platform';
 
 const VOICE_SETTINGS = {
   input: { provider: 'kory-local', modelId: 'kory-local-voice', language: 'en' },
@@ -161,7 +161,7 @@ function composer() {
   });
 }
 
-/** Presses the voice binding, which is Control+Space on every platform. */
+/** Presses the portable voice binding used by these composer tests. */
 function pressVoiceToggle(repeat = false) {
   window.dispatchEvent(
     new KeyboardEvent('keydown', {
@@ -213,7 +213,9 @@ describe('voice mode toggling and microphone control', () => {
     // test would still be bound when the next composer mounts.
     shortcutStore.list = defaultShortcuts.map((shortcut) => ({
       ...shortcut,
-      keys: [...shortcut.keys],
+      // Most composer tests exercise the portable chord explicitly; shortcut
+      // store tests own the platform-dependent Fn default.
+      keys: shortcut.id === 'voice_mode' ? ['Ctrl', ' '] : [...shortcut.keys],
     }));
     invoke.mockReset();
     apiFetch.mockReset();
@@ -270,6 +272,112 @@ describe('voice mode toggling and microphone control', () => {
     // than being caught mid-transcription.
     await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'idle'));
     unmount();
+  });
+
+  it('disables echo cancellation so macOS does not duck music and other audio', async () => {
+    const getUserMedia = installMicrophone();
+    const { unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    pressVoiceToggle();
+    await waitFor(() =>
+      expect(getUserMedia).toHaveBeenCalledWith({
+        audio: expect.objectContaining({ echoCancellation: false }),
+      }),
+    );
+    await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+    releaseVoiceToggle();
+    unmount();
+  });
+
+  it('holds and releases a custom voice binding when Option composes a different character', async () => {
+    setPlatformForTesting('mac');
+    try {
+      installMicrophone();
+      shortcutStore.list = shortcutStore.list.map((shortcut) =>
+        shortcut.id === 'voice_mode' ? { ...shortcut, keys: ['Mod', 'Alt', 'V'] } : shortcut,
+      );
+      const { unmount } = composer();
+      await screen.findByRole('button', { name: /record a voice prompt/i });
+
+      // macOS reports ⌘⌥V as the composed character "√". The physical code is
+      // still KeyV, and both edges of push-to-talk must use it.
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: '√',
+          code: 'KeyV',
+          metaKey: true,
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+
+      FakeAudioContext.emitAudio();
+      window.dispatchEvent(
+        new KeyboardEvent('keyup', {
+          key: '√',
+          code: 'KeyV',
+          metaKey: true,
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith('transcribe_local_voice', expect.anything()),
+      );
+      unmount();
+    } finally {
+      setPlatformForTesting(null);
+    }
+  });
+
+  it('does not enter recording when the hold ends while the microphone is opening', async () => {
+    const getUserMedia = installMicrophone();
+    const stopTrack = vi.fn();
+    let openMicrophone!: () => void;
+    getUserMedia.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          openMicrophone = () =>
+            resolve({ getTracks: () => [{ stop: stopTrack }] });
+        }),
+    );
+    const beginSpy = vi.spyOn(voiceRecorder, 'begin');
+    const { unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    try {
+      pressVoiceToggle();
+      expect(voiceRecorder.state.phase).toBe('starting');
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+      releaseVoiceToggle();
+      openMicrophone();
+
+      await waitFor(() => expect(stopTrack).toHaveBeenCalled());
+      expect(beginSpy).not.toHaveBeenCalledWith(
+        'recording',
+        expect.anything(),
+        expect.anything(),
+      );
+      expect(recorderPanel()).toHaveAttribute('data-state', 'idle');
+      expect(voiceRecorder.state.phase).toBe('idle');
+      expect(invoke).not.toHaveBeenCalledWith('transcribe_local_voice', expect.anything());
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      pressVoiceToggle();
+      await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+      FakeAudioContext.emitAudio();
+      releaseVoiceToggle();
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith('transcribe_local_voice', expect.anything()),
+      );
+    } finally {
+      beginSpy.mockRestore();
+      unmount();
+    }
   });
 
   it('ends a held capture when the window loses focus so the key cannot stick', async () => {
@@ -561,6 +669,7 @@ describe('voice mode toggling and microphone control', () => {
     pressVoiceToggle();
     const sheet = await screen.findByText('“Koryphaios” Would Like to Access the Microphone');
     expect(sheet).toBeTruthy();
+    expect(screen.getByText(/click the microphone or hold the voice shortcut/i)).toBeTruthy();
     expect(getUserMedia).not.toHaveBeenCalled();
     expect(recorderPanel()).toHaveAttribute('data-state', 'idle');
 

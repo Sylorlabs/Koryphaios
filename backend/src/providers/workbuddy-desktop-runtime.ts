@@ -338,16 +338,7 @@ export function modelsFromWorkBuddyProductJson(parsed: unknown): ModelDef[] {
   return out;
 }
 
-/**
- * The desktop runtime's model catalog ships in the bundled CLI's
- * `product.json` — the same file the runtime itself selects models from
- * (productName "WorkBuddy AI", platform "workbuddy-ai"). Reading it live (no
- * hardcoded list) means a desktop app update that changes the catalog is
- * picked up on the next refresh.
- */
-export function readWorkBuddyDesktopModels(runtime: WorkBuddyDesktopRuntimePaths): ModelDef[] {
-  const productFile = join(runtime.cliDir, 'product.json');
-  if (!existsSync(productFile)) return [];
+function readProductCatalogFile(productFile: string): ModelDef[] {
   try {
     return modelsFromWorkBuddyProductJson(JSON.parse(readFileSync(productFile, 'utf-8')));
   } catch (err: unknown) {
@@ -357,6 +348,50 @@ export function readWorkBuddyDesktopModels(runtime: WorkBuddyDesktopRuntimePaths
     );
     return [];
   }
+}
+
+/**
+ * Read the newest account/product catalog WorkBuddy has cached. The bundled
+ * `cli/product.json` is only the install-time fallback: WorkBuddy 5.11.x also
+ * downloads an account-shaped catalog (`acc-product-config-v3-*.json`) whose
+ * rows are the ones the desktop model selector actually offers. That dynamic
+ * catalog is where time-limited free rows such as `hy4flash-free` appear.
+ * Cache files are local non-secret JSON; choosing the newest parseable catalog
+ * mirrors the app's own most recent successful product-config refresh.
+ */
+function readCachedWorkBuddyProductCatalog(configDir: string): ModelDef[] {
+  const cacheDir = join(configDir, 'cache');
+  try {
+    const candidates = readdirSync(cacheDir)
+      .filter((name) => /^acc-product-config-v3-.*\.json$/i.test(name))
+      .map((name) => {
+        const path = join(cacheDir, name);
+        return { path, mtimeMs: statSync(path).mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const candidate of candidates) {
+      const models = readProductCatalogFile(candidate.path);
+      if (models.length > 0) return models;
+    }
+  } catch {
+    // Cache is optional; the bundled product catalog remains the fallback.
+  }
+  return [];
+}
+
+/**
+ * The desktop runtime's authoritative model catalog is account-shaped and
+ * refreshed at runtime. Prefer WorkBuddy's newest cached catalog and fall back
+ * to the bundled CLI `product.json` when the app has not cached one yet (or
+ * the cache is unreadable). Reading both live — no hardcoded list — means an
+ * app update or server-side free-model promotion is picked up on refresh.
+ */
+export function readWorkBuddyDesktopModels(runtime: WorkBuddyDesktopRuntimePaths): ModelDef[] {
+  const cached = readCachedWorkBuddyProductCatalog(runtime.configDir);
+  if (cached.length > 0) return cached;
+  const productFile = join(runtime.cliDir, 'product.json');
+  if (!existsSync(productFile)) return [];
+  return readProductCatalogFile(productFile);
 }
 
 // ── Sidecar control protocol (attach mode) ─────────────────────────────────

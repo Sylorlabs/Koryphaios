@@ -26,6 +26,26 @@ describe('provider icon assets', () => {
     expect(EXISTING_PROVIDER_ICON_PATHS.has('/provider-icons/commandcode-color.svg')).toBe(true);
   });
 
+  it('ships and maps the first-party CCode logomark', () => {
+    // The mark is fixed purple pixel art, so it is a -color asset and must not
+    // be inverted as a monochrome icon. backend provider-display points at the
+    // exact manifest path checked here.
+    expect(EXISTING_PROVIDER_ICON_PATHS.has('/provider-icons/ccode-color.svg')).toBe(true);
+    const svgSource = readFileSync(
+      join(process.cwd(), 'static/provider-icons/ccode-color.svg'),
+      'utf8',
+    );
+    const svg = new DOMParser().parseFromString(svgSource, 'image/svg+xml');
+    expect(svg.querySelector('parsererror')).toBeNull();
+    expect(svg.documentElement.getAttribute('viewBox')).toBe('0 0 16 12');
+    expect(svgSource).toContain('#7b6cf6');
+    const component = readFileSync(
+      join(process.cwd(), 'src/lib/components/icons/ProviderIcon.svelte'),
+      'utf8',
+    );
+    expect(component).toMatch(/ccode:\s*\['ccode'\]/);
+  });
+
   it('maps the commandcode provider id to its own icon slug', () => {
     // The -color variant is tried first, which matters here: the official
     // logomark is a fixed black square with a white glyph, so it must never be

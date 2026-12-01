@@ -60,6 +60,10 @@ const ENDPOINTS: Record<string, { url: string; auth: 'x-api-key' | 'bearer' | 'q
     url: 'https://api.numes.ai/api/v1/models',
     auth: 'bearer',
   },
+  ccode: {
+    url: 'https://api.ccode.si/v1/models',
+    auth: 'bearer',
+  },
   coarena: {
     url: 'https://coarena.ai/api/v1/models',
     auth: 'bearer',

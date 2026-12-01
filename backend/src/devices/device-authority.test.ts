@@ -247,7 +247,7 @@ test('mobile forwarding cannot bypass durable command deduplication', async () =
   );
   expect(calls).toBe(1);
 });
-test('linked-device tools deny workers and plan-mode writes before reaching the target', async () => {
+test('linked-device tools deny workers and treat plan-mode writes exactly like act', async () => {
   const call = {
     id: 'call',
     name: 'control_linked_device',
@@ -269,16 +269,20 @@ test('linked-device tools deny workers and plan-mode writes before reaching the 
       )
     ).isError,
   ).toBe(true);
-  const result = await new ControlLinkedDeviceTool().run(
-    {
-      callerRole: 'manager',
-      sessionId: 'chat',
-      permissionPolicy: { mode: 'guarded', interactionMode: 'plan' },
-    } as ToolContext,
-    call,
+  // Plan is an interaction posture, not a permission setting: the device
+  // mutation decision is identical to act for the same preset (guarded asks).
+  const { decideToolPermission } = await import('../tools/permission-policy');
+  expect(
+    decideToolPermission(
+      { mode: 'guarded', interactionMode: 'plan' } as never,
+      'control_linked_device',
+    ),
+  ).toEqual(
+    decideToolPermission(
+      { mode: 'guarded', interactionMode: 'act' } as never,
+      'control_linked_device',
+    ),
   );
-  expect(result.isError).toBe(true);
-  expect(result.output).toContain('Planning mode');
   expect(prompts).toBe(0);
 });
 

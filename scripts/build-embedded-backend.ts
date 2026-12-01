@@ -24,6 +24,10 @@ import { gzipSync } from 'node:zlib';
 import type { BuildConfig } from 'bun';
 import { hostOS } from '../backend/src/runtime/platform';
 import { currentV5SkillEvaluationContractsPlugin } from '../backend/scripts/build-current-v5-contracts';
+import {
+  buildFreebuffMcpBridgeArtifact,
+  freebuffMcpBridgeArtifactPlugin,
+} from '../backend/scripts/build-freebuff-bridge-artifact';
 
 const PROJECT_ROOT = join(import.meta.dir, '..');
 const BACKEND_ENTRY = join(PROJECT_ROOT, 'backend', 'src', 'packaged-entry.ts');
@@ -99,6 +103,7 @@ export interface EmbeddedBackendCompileOptions {
   relayUrl?: string;
   /** Build-coherent bundle hash baked into the payload's own identity. */
   bundleHash?: string;
+  freebuffBridgeArtifact?: string;
 }
 
 /** Shared by the real desktop route and a credential-free native compile smoke. */
@@ -120,14 +125,23 @@ export function embeddedBackendBuildConfig(options: EmbeddedBackendCompileOption
     compile: { target: options.bunTarget, outfile: options.outfile },
     define: Object.keys(define).length > 0 ? define : undefined,
     // Each invocation collects actual current source packages/registered IDs.
-    plugins: [currentV5SkillEvaluationContractsPlugin()],
+    plugins: [
+      currentV5SkillEvaluationContractsPlugin(),
+      ...(options.freebuffBridgeArtifact
+        ? [freebuffMcpBridgeArtifactPlugin(options.freebuffBridgeArtifact)]
+        : []),
+    ],
   };
 }
 
 export async function compileEmbeddedBackend(
   options: EmbeddedBackendCompileOptions,
 ): Promise<void> {
-  const result = await Bun.build(embeddedBackendBuildConfig(options));
+  const freebuffBridgeArtifact =
+    options.freebuffBridgeArtifact ?? (await buildFreebuffMcpBridgeArtifact());
+  const result = await Bun.build(
+    embeddedBackendBuildConfig({ ...options, freebuffBridgeArtifact }),
+  );
   if (!result.success) {
     throw new AggregateError(
       result.logs,

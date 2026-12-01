@@ -22,5 +22,5 @@ const KEYS: Record<string, string> = {
 
 /** Mirrors `formatChord` in `frontend/src/lib/utils/platform.ts`. */
 export function chordLabel(...keys: string[]): string {
-  return keys.map((key) => KEYS[key] ?? key).join(' + ');
+  return keys.map((key) => (key.toLowerCase() === 'fn' ? 'fn' : (KEYS[key] ?? key))).join(' + ');
 }

@@ -13,9 +13,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { join, resolve } from 'node:path';
 import type { CliMcpServerConfig } from './cli-bridge';
 import { readBridgeGrantScopeFromFile } from './bridge-grant';
-import { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS } from './kory-mcp-bridge';
+import { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
 import { isCompiledStandalone } from '../runtime/standalone';
 import { terminateChildProcess } from './terminate-child';
+import { EMBEDDED_FREEBUFF_MCP_BRIDGE_BUNDLE } from './freebuff-embedded-mcp-bridge';
 
 const CATALOG = '/api/v1/mcp-bridge/catalog';
 const EXECUTE = '/api/v1/mcp-bridge/execute';
@@ -342,52 +343,51 @@ export async function prepareFreebuffBridge(
       env.KORY_BACKEND_URL = relay.url.replace('127.0.0.1', 'host.docker.internal');
       env.KORY_BRIDGE_RELAY_TOKEN = relay.token;
     }
-    // A compiled backend has no bridge source under import.meta.dir — Bun's
-    // virtual root cannot feed `bun build` — so staging the sandbox bridge
-    // would fail as an opaque build error. Fail closed with the real reason.
-    if (isCompiledStandalone()) {
-      throw new Error(
-        'Freebuff managed turns are unavailable in the packaged backend: the compiled binary cannot restage the Kory bridge source for the Linux sandbox.',
-      );
-    }
     const stagedBundle = join(directory, 'kory-mcp-bridge.js');
-    const stage = freebuffBridgeStagePlan(import.meta.dir);
-    if (stage.prebuilt) {
-      // The bundled backend ships the bridge as a sibling bundle — the exact
-      // artifact `bun build` would produce from source — so stage it directly.
-      copyFileSync(stage.prebuilt, stagedBundle);
+    if (isCompiledStandalone()) {
+      if (!EMBEDDED_FREEBUFF_MCP_BRIDGE_BUNDLE) {
+        throw new Error('Freebuff MCP bridge artifact is missing from the packaged backend');
+      }
+      writeFileSync(stagedBundle, EMBEDDED_FREEBUFF_MCP_BRIDGE_BUNDLE, { mode: 0o600 });
     } else {
-      // Use a fresh bundler process: Bun's in-process build cache can retain
-      // stale source descriptors across repeated turns after stdio child cleanup.
-      const build = Bun.spawn(
-        [
-          process.execPath,
-          'build',
-          stage.source,
-          '--target=bun',
-          '--format=esm',
-          '--minify',
-          '--outfile',
-          stagedBundle,
-        ],
-        {
-          env: { PATH: '/usr/bin:/bin' },
-          stdout: 'ignore',
-          stderr: 'ignore',
-        },
-      );
-      const cancelBuild = () => {
-        // Escalating termination: a bundler child that ignores SIGTERM must
-        // not linger past abort or the staging deadline.
-        void terminateChildProcess(build, { label: 'freebuff' });
-      };
-      options.signal?.addEventListener('abort', cancelBuild, { once: true });
-      const buildDeadline = setTimeout(cancelBuild, BRIDGE_CATALOG_TIMEOUT_MS);
-      try {
-        if ((await build.exited) !== 0) throw new Error('Unable to stage standalone Kory bridge');
-      } finally {
-        clearTimeout(buildDeadline);
-        options.signal?.removeEventListener('abort', cancelBuild);
+      const stage = freebuffBridgeStagePlan(import.meta.dir);
+      if (stage.prebuilt) {
+        // The bundled backend ships the bridge as a sibling bundle — the exact
+        // artifact `bun build` would produce from source — so stage it directly.
+        copyFileSync(stage.prebuilt, stagedBundle);
+      } else {
+        // Use a fresh bundler process: Bun's in-process build cache can retain
+        // stale source descriptors across repeated turns after stdio child cleanup.
+        const build = Bun.spawn(
+          [
+            process.execPath,
+            'build',
+            stage.source,
+            '--target=bun',
+            '--format=esm',
+            '--minify',
+            '--outfile',
+            stagedBundle,
+          ],
+          {
+            env: { PATH: '/usr/bin:/bin' },
+            stdout: 'ignore',
+            stderr: 'ignore',
+          },
+        );
+        const cancelBuild = () => {
+          // Escalating termination: a bundler child that ignores SIGTERM must
+          // not linger past abort or the staging deadline.
+          void terminateChildProcess(build, { label: 'freebuff' });
+        };
+        options.signal?.addEventListener('abort', cancelBuild, { once: true });
+        const buildDeadline = setTimeout(cancelBuild, BRIDGE_CATALOG_TIMEOUT_MS);
+        try {
+          if ((await build.exited) !== 0) throw new Error('Unable to stage standalone Kory bridge');
+        } finally {
+          clearTimeout(buildDeadline);
+          options.signal?.removeEventListener('abort', cancelBuild);
+        }
       }
     }
     chmodSync(stagedBundle, 0o600);

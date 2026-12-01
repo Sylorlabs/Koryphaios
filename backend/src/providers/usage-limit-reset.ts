@@ -126,6 +126,9 @@ const RESET_HEADER_NAMES = [
   'anthropic-ratelimit-tokens-reset',
   'anthropic-ratelimit-input-tokens-reset',
   'anthropic-ratelimit-output-tokens-reset',
+  'x-ccode-limit-5h-reset',
+  'x-ccode-limit-weekly-reset',
+  'x-ccode-limit-monthly-reset',
 ] as const;
 
 type HeaderBag = { get?: (name: string) => string | null | undefined } & Record<string, unknown>;

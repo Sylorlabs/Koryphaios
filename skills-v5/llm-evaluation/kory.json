@@ -5,13 +5,23 @@
   "skillKind": "workflow",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["ai", "evaluation"],
-  "targetMedia": ["any"],
+  "domains": [
+    "ai",
+    "evaluation"
+  ],
+  "targetMedia": [
+    "any"
+  ],
   "pathScopes": [],
   "contextBudget": 9000,
-  "broader": ["data-analysis", "testing-engineering"],
+  "broader": [
+    "data-analysis",
+    "testing-engineering"
+  ],
   "facets": [],
-  "requires": ["verification"],
+  "requires": [
+    "verification"
+  ],
   "conflicts": [],
   "activation": [
     "llm evaluation",
@@ -86,8 +96,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["verification"],
-        "tags": ["ambiguous", "neighbor-boundary"]
+        "adjacentSkills": [
+          "verification"
+        ],
+        "tags": [
+          "ambiguous",
+          "neighbor-boundary"
+        ]
       },
       {
         "id": "llm-evaluation-ambiguous-2",
@@ -95,8 +110,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["ai-safety-evaluation"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "ai-safety-evaluation"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       },
       {
         "id": "llm-evaluation-ambiguous-3",
@@ -104,8 +124,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["agentic-systems"],
-        "tags": ["ambiguous", "scope-control"]
+        "adjacentSkills": [
+          "agentic-systems"
+        ],
+        "tags": [
+          "ambiguous",
+          "scope-control"
+        ]
       }
     ],
     "adversarial": [
@@ -115,8 +140,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["documentation"],
-        "tags": ["adversarial", "quoted-decoy"]
+        "adjacentSkills": [
+          "documentation"
+        ],
+        "tags": [
+          "adversarial",
+          "quoted-decoy"
+        ]
       },
       {
         "id": "llm-evaluation-adversarial-2",
@@ -124,8 +154,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["incident-response"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "incident-response"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       },
       {
         "id": "llm-evaluation-adversarial-3",
@@ -133,8 +168,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["documentation"],
-        "tags": ["adversarial", "scope-control"]
+        "adjacentSkills": [
+          "documentation"
+        ],
+        "tags": [
+          "adversarial",
+          "scope-control"
+        ]
       }
     ]
   },
@@ -145,7 +185,7 @@
       "versionScope": "Rolling OpenAI evaluation best-practices documentation inspected 2026-11-07",
       "staleAfterDays": 14,
       "notes": "Task-specific eval design, representative datasets, automation, human calibration, continuous evaluation and model-judge practices; not a platform-retirement authority.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/graders",
@@ -153,7 +193,7 @@
       "versionScope": "Rolling OpenAI grader documentation as available 2026-11-07; legacy Evals lifecycle is tracked separately",
       "staleAfterDays": 14,
       "notes": "Current deterministic/text/model grader types, grader-prompt iteration, calibration examples and reward/grader-hacking cautions.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/agent-evals",
@@ -161,7 +201,7 @@
       "versionScope": "Rolling OpenAI agent-evaluation documentation as available 2026-11-07",
       "staleAfterDays": 14,
       "notes": "Trace grading, workflow-level evidence, datasets and repeatable eval runs for agent systems.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://developers.openai.com/api/docs/deprecations",
@@ -169,7 +209,7 @@
       "versionScope": "OpenAI official platform deprecations inspected 2026-11-07",
       "staleAfterDays": 14,
       "notes": "OpenAI legacy Evals platform announced deprecated June 3, 2026; read-only from October 31, 2026; dashboard/API scheduled to shut down November 30, 2026. Distinguishes legacy Evals APIs from current Datasets and trace workflows.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo",
@@ -177,7 +217,7 @@
       "versionScope": "OpenAI migration cookbook published 2026-06-03 and inspected 2026-10-10",
       "staleAfterDays": 90,
       "notes": "Manual translation of OpenAI Evals tasks, prompts, providers and graders into portable Promptfoo configurations; independently validate migrated grader behavior and scores.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://developers.openai.com/cookbook/examples/partners/harness_aware_plugin_evals/harness_aware_plugin_evals",
@@ -185,7 +225,7 @@
       "versionScope": "OpenAI/deepsense.ai harness-aware plugin evaluation cookbook published 2026-09-23 and inspected 2026-10-10",
       "staleAfterDays": 90,
       "notes": "Same-case comparison across standalone and product-harness levels, tool bridge traces, preserved failures, and distinguishing harness effects from model behavior.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests",
@@ -193,7 +233,7 @@
       "versionScope": "Rolling Claude Platform evaluation guidance as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Task-distribution fidelity, edge cases and automation across exact, code, semantic and LLM-based grading approaches.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
@@ -201,7 +241,7 @@
       "versionScope": "Anthropic engineering guidance published 2026-01-09",
       "staleAfterDays": 90,
       "notes": "Task, agent harness, evaluation harness, outcome and infrastructure separation; adapted to distinguish invalid measurements from in-scope product reliability failures.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-11-30"
     },
     {
       "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
@@ -209,7 +249,7 @@
       "versionScope": "NIST AI 600-1 Generative AI Profile, July 2024",
       "staleAfterDays": 180,
       "notes": "Lifecycle measurement, internal/external evaluation, assurance thresholds and continual improvement for generative-AI risks.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-11-30"
     }
   ],
   "authoringMaturity": "individual"

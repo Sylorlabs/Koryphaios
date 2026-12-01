@@ -84,12 +84,13 @@ If you want to reset to the new defaults, delete the key from your
 
 ### Server
 
-| Variable                     | Purpose                                                    | Default               |
-| ---------------------------- | ---------------------------------------------------------- | --------------------- |
-| `KORYPHAIOS_HOST`            | Bind address                                               | `127.0.0.1`           |
-| `KORYPHAIOS_PORT`            | Bind port                                                  | `3001`                |
-| `KORYPHAIOS_TRUSTED_PROXIES` | CIDR list of trusted reverse proxies (for X-Forwarded-For) | (empty — XFF ignored) |
-| `KORYPHAIOS_OS_SANDBOX`      | Force-disable OS-level confinement (`0`)                   | (unset — auto)        |
+| Variable                     | Purpose                                                                                                                        | Default               |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| `KORYPHAIOS_HOST`            | Bind address                                                                                                                   | `127.0.0.1`           |
+| `KORYPHAIOS_ALLOWED_HOSTS`   | Extra `Host` names the API accepts (comma-separated; set this behind a reverse proxy or when reaching the server by mDNS name) | (empty)               |
+| `KORYPHAIOS_PORT`            | Bind port                                                                                                                      | `3001`                |
+| `KORYPHAIOS_TRUSTED_PROXIES` | CIDR list of trusted reverse proxies (for X-Forwarded-For)                                                                     | (empty — XFF ignored) |
+| `KORYPHAIOS_OS_SANDBOX`      | Force-disable OS-level confinement (`0`)                                                                                       | (unset — auto)        |
 
 ### KMS provider
 

@@ -149,6 +149,16 @@ export interface SkillRevision {
   bundledUpdateAvailable?: boolean;
 }
 
+export interface SkillInvocationCatalogEntry {
+  name: string;
+  description: string;
+  source: SkillSource;
+  invocationMode: 'model-invoked' | 'user-invoked';
+  activation: string[];
+  bundled: boolean;
+  collision: boolean;
+}
+
 interface SkillRevisionSidecar {
   storageVersion: 2;
   name: string;
@@ -2915,6 +2925,50 @@ export function listSkills(projectRoot: string): SkillRevision[] {
     ...scan(personalRoot(), 'personal'),
     ...scan(join(resolve(projectRoot), '.koryphaios', 'skills'), 'project'),
   ];
+}
+
+function isUnmodifiedBundledRevision(skill: SkillRevision): boolean {
+  return (
+    skill.source === 'personal' &&
+    BUNDLED_SKILL_DEFINITIONS.some((item) => item.name === skill.name) &&
+    skill.bundledUpdateAvailable === false
+  );
+}
+
+export function listSkillInvocationCatalog(
+  projectRoot: string,
+  collisionChoices: Record<string, SkillSource> = {},
+): SkillInvocationCatalogEntry[] {
+  const grouped = new Map<string, SkillRevision[]>();
+  for (const skill of listSkills(projectRoot)) {
+    if (skill.state !== 'active' || !skill.validation.valid) continue;
+    grouped.set(skill.name, [...(grouped.get(skill.name) ?? []), skill]);
+  }
+
+  return [...grouped.entries()]
+    .map(([name, versions]) => {
+      const preferred = collisionChoices[name];
+      const skill =
+        versions.find((item) => item.source === preferred) ??
+        versions.find((item) => item.source === 'project') ??
+        versions.find((item) => item.source === 'personal') ??
+        versions[0]!;
+      return {
+        name,
+        description: skill.description,
+        source: skill.source,
+        invocationMode: skill.metadata.invocationMode,
+        activation: [...skill.metadata.activation],
+        bundled: isUnmodifiedBundledRevision(skill),
+        collision: versions.length > 1,
+      };
+    })
+    .sort((a, b) => {
+      const invocationOrder =
+        (a.invocationMode === 'user-invoked' ? 0 : 1) -
+        (b.invocationMode === 'user-invoked' ? 0 : 1);
+      return invocationOrder || a.name.localeCompare(b.name);
+    });
 }
 
 export function saveSkillDraft(

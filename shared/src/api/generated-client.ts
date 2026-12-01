@@ -334,6 +334,11 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'GET /api/agent/skills/invocations': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'GET /api/agent/skills/qualifications': {
     input: undefined;
     response: unknown;
@@ -1857,6 +1862,11 @@ export interface KoryApiOperations {
     auth: 'local-bearer';
   };
   'POST /api/memory/rules/init': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/memory/semantic-status': {
     input: undefined;
     response: unknown;
     auth: 'local-bearer';
@@ -4129,6 +4139,7 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   },
   'POST /api/agent/skills/freeform': { method: 'POST', path: '/api/agent/skills/freeform' },
   'GET /api/agent/skills/health': { method: 'GET', path: '/api/agent/skills/health' },
+  'GET /api/agent/skills/invocations': { method: 'GET', path: '/api/agent/skills/invocations' },
   'GET /api/agent/skills/qualifications': {
     method: 'GET',
     path: '/api/agent/skills/qualifications',
@@ -4358,6 +4369,7 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   'GET /api/memory/rules': { method: 'GET', path: '/api/memory/rules' },
   'PUT /api/memory/rules': { method: 'PUT', path: '/api/memory/rules' },
   'POST /api/memory/rules/init': { method: 'POST', path: '/api/memory/rules/init' },
+  'GET /api/memory/semantic-status': { method: 'GET', path: '/api/memory/semantic-status' },
   'DELETE /api/memory/sessions/{id}': { method: 'DELETE', path: '/api/memory/sessions/{id}' },
   'GET /api/memory/sessions/{id}': { method: 'GET', path: '/api/memory/sessions/{id}' },
   'PUT /api/memory/sessions/{id}': { method: 'PUT', path: '/api/memory/sessions/{id}' },

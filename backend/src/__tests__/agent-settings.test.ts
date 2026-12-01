@@ -519,6 +519,27 @@ describe('inter-agent messaging permissions', () => {
     ).toBe('block');
   });
 
+  it('YOLO converts configured asks to allow without overriding blocks', () => {
+    expect(
+      resolveMessagingPermission(
+        {
+          permissionMode: 'yolo',
+          messagingPermissionsByTier: { yolo: { manager: 'ask', subAgents: 'ask' } },
+        },
+        'subAgent',
+      ),
+    ).toBe('allow');
+    expect(
+      resolveMessagingPermission(
+        {
+          permissionMode: 'guarded',
+          messagingPermissionsByTier: { guarded: { subAgents: 'ask' } },
+        },
+        'subAgent',
+      ),
+    ).toBe('ask');
+  });
+
   it('migrates legacy agentMessaging: off blocks, approval-cross-project asks, open defaults', () => {
     const root = mkdtempSync(join(tmpdir(), 'kory-msg-migration-'));
     try {

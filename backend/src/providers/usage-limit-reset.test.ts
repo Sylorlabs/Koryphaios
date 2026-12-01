@@ -164,6 +164,20 @@ describe('provider response headers', () => {
     });
   });
 
+  test('CCode window reset headers participate in the latest-reset rule', () => {
+    const weekly = new Date(NOW_MS + 30 * 60_000).toISOString();
+    const monthly = new Date(NOW_MS + 2 * 3_600_000).toISOString();
+    const headers = new Headers({
+      'x-ccode-limit-5h-reset': new Date(NOW_MS + 10 * 60_000).toISOString(),
+      'x-ccode-limit-weekly-reset': weekly,
+      'x-ccode-limit-monthly-reset': monthly,
+    });
+    expect(usageLimitHintsFromError({ status: 429, headers }, NOW_MS)).toEqual({
+      retryAfter: null,
+      resetHeader: monthly,
+    });
+  });
+
   test('a plain header record is read case-insensitively and via error.response', () => {
     const error = { response: { headers: { 'X-RateLimit-Reset-Tokens': '6m0s' } } };
     const hints = usageLimitHintsFromError(error, NOW_MS);

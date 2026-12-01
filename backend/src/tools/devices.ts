@@ -102,9 +102,10 @@ export class ControlLinkedDeviceTool implements Tool {
       const operations = this.inputSchema.properties.operation.enum as readonly string[];
       const operation = String(call.input.operation);
       if (!operations.includes(operation)) throw new Error('Unsupported device operation');
-      // A remote mutation is still a mutation: the host policy that governs
-      // local writes must deny it while the user is planning, before anything
-      // reaches the linked desktop.
+      // A remote mutation is still a mutation: the host permission preset
+      // governs it exactly like a local write in every interaction mode. The
+      // pipeline owns approval; this deny check is defense in depth before
+      // anything reaches the linked desktop.
       const host = decideToolPermission(ctx.permissionPolicy, 'control_linked_device');
       if (host.action === 'deny') throw new Error(host.reason);
       await deviceService.initialize();

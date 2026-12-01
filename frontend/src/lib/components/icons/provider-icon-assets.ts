@@ -867,6 +867,7 @@ export const EXISTING_PROVIDER_ICON_PATHS = new Set<string>([
   '/provider-icons/workbuddy.svg',
   '/provider-icons/workbuddy-color.png',
   '/provider-icons/zai-color.svg',
+  '/provider-icons/ccode-color.svg',
   '/provider-icons/tokenharbor.svg',
   '/provider-icons/logfare-color.png',
   '/provider-icons/apinex-color.png',

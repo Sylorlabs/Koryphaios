@@ -9,8 +9,10 @@ vi.mock('$lib/utils/api-url', () => ({ apiUrl: (path: string) => path }));
 
 const STORAGE_KEY = 'koryphaios-shortcuts';
 
-async function loadStore() {
+async function loadStore(platform?: 'mac' | 'windows' | 'linux') {
   vi.resetModules();
+  const platformUtils = await import('$lib/utils/platform');
+  platformUtils.setPlatformForTesting(platform ?? null);
   return (await import('./shortcuts.svelte')).shortcutStore;
 }
 
@@ -38,22 +40,32 @@ describe('shortcut store voice binding', () => {
     localStorage.clear();
   });
 
-  it('binds voice mode to Control+Space push-to-talk by default', async () => {
-    const store = await loadStore();
+  it('binds voice mode to fn push-to-talk by default on macOS', async () => {
+    const store = await loadStore('mac');
+    const { formatKey: formatPinnedKey } = await import('$lib/utils/platform');
     const voice = store.list.find((s) => s.id === 'voice_mode');
-    expect(voice?.keys).toEqual(['Ctrl', ' ']);
+    expect(voice?.keys).toEqual(['Fn']);
     expect(voice?.action).toBe('Voice mode');
     expect(voice?.description).toMatch(/hold to talk, release to transcribe/i);
-    expect(store.label('voice_mode')).toBe(`${formatKey('Ctrl')}+${formatKey(' ')}`);
+    expect(store.label('voice_mode')).toBe(formatPinnedKey('Fn'));
   });
 
-  it('keeps the voice Control across a reload instead of retargeting it to Mod', async () => {
-    const store = await loadStore();
-    // What save() writes: the in-memory bindings, Control included.
+  it.each(['windows', 'linux'] as const)(
+    'binds voice mode to Control+Space push-to-talk by default on %s',
+    async (platform) => {
+      const store = await loadStore(platform);
+      const voice = store.list.find((s) => s.id === 'voice_mode');
+      expect(voice?.keys).toEqual(['Ctrl', ' ']);
+      expect(voice?.description).toMatch(/hold to talk, release to transcribe/i);
+    },
+  );
+
+  it('keeps the platform voice default across a reload instead of retargeting it to Mod', async () => {
+    const store = await loadStore('mac');
+    expect(store.keys('voice_mode')).toEqual(['Fn']);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store.list));
-    const reloaded = await loadStore();
-    expect(reloaded.keys('voice_mode')).toEqual(['Ctrl', ' ']);
-    expect(reloaded.matches('voice_mode', controlSpaceEvent())).toBe(true);
+    const reloaded = await loadStore('mac');
+    expect(reloaded.keys('voice_mode')).toEqual(['Fn']);
   });
 
   it('repairs a voice binding an older build retargeted to Mod+Space', async () => {
@@ -68,9 +80,9 @@ describe('shortcut store voice binding', () => {
         },
       ]),
     );
-    const store = await loadStore();
-    expect(store.keys('voice_mode')).toEqual(['Ctrl', ' ']);
-    expect(store.matches('voice_mode', controlSpaceEvent())).toBe(true);
+    const store = await loadStore('mac');
+    expect(store.keys('voice_mode')).toEqual(['Fn']);
+    expect(store.matches('voice_mode', controlSpaceEvent())).toBe(false);
   });
 
   it('keeps a voice binding the user selected themselves', async () => {
@@ -105,23 +117,25 @@ describe('shortcut store voice binding', () => {
     expect(store.keys('voice_mode')).toEqual(['Fn']);
   });
 
-  it('matches Control+Space and has no legacy fallback', async () => {
-    const store = await loadStore();
-    expect(store.matches('voice_mode', controlSpaceEvent())).toBe(true);
+  it('matches fn on macOS and has no legacy fallback', async () => {
+    const store = await loadStore('mac');
+    expect(store.matches('voice_mode', bareKeyEvent('Fn'))).toBe(true);
+    expect(store.matches('voice_mode', controlSpaceEvent())).toBe(false);
     expect(store.matches('voice_mode', chordKeyEvent('M', true))).toBe(false);
     expect(store.matches('voice_mode', bareKeyEvent('K'))).toBe(false);
     expect(store.matchesVoiceFallback(chordKeyEvent('M', true))).toBe(false);
     expect(store.voiceFallbackKeys()).toEqual([]);
   });
 
-  it('reports the Control+Space binding as non-bare', async () => {
-    const store = await loadStore();
+  it('reports the voice binding as non-bare because fn does not type', async () => {
+    const store = await loadStore('mac');
+    expect(store.keys('voice_mode')).toEqual(['Fn']);
     expect(store.isBare('voice_mode')).toBe(false);
     expect(store.list.find((s) => s.id === 'send')?.keys).not.toEqual(['Ctrl', ' ']);
     expect(store.isBare('send')).toBe(false);
   });
 
-  it('moves an untouched legacy voice binding onto Control+Space', async () => {
+  it('moves an untouched legacy voice binding onto the platform default', async () => {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify([
@@ -129,9 +143,9 @@ describe('shortcut store voice binding', () => {
         { id: 'voice_mode', keys: ['Mod', 'Shift', 'M'], action: 'Voice mode' },
       ]),
     );
-    const store = await loadStore();
+    const store = await loadStore('mac');
     const voice = store.list.find((s) => s.id === 'voice_mode');
-    expect(voice?.keys).toEqual(['Ctrl', ' ']);
+    expect(voice?.keys).toEqual(['Fn']);
     expect(store.matches('voice_mode', chordKeyEvent('M', true))).toBe(false);
   });
 
@@ -147,11 +161,27 @@ describe('shortcut store voice binding', () => {
         },
       ]),
     );
-    const store = await loadStore();
+    const store = await loadStore('mac');
     const voice = store.list.find((s) => s.id === 'voice_mode');
-    expect(voice?.keys).toEqual(['Ctrl', ' ']);
+    expect(voice?.keys).toEqual(['Fn']);
     expect(voice).not.toHaveProperty('altKeys');
     expect(store.matches('voice_mode', chordKeyEvent('M', true))).toBe(false);
+  });
+
+  it('moves the prior Control+Space default back to fn on macOS', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: 'voice_mode',
+          keys: ['Ctrl', ' '],
+          action: 'Voice mode',
+          description: 'Hold to talk, release to transcribe',
+        },
+      ]),
+    );
+    const store = await loadStore('mac');
+    expect(store.keys('voice_mode')).toEqual(['Fn']);
   });
 
   it('leaves a binding the user chose alone', async () => {
@@ -169,9 +199,10 @@ describe('shortcut store voice binding', () => {
       STORAGE_KEY,
       JSON.stringify([{ id: 'send', keys: ['Mod', 'Enter'], action: 'Send message' }]),
     );
-    const store = await loadStore();
+    const store = await loadStore('mac');
     expect(store.list.map((s) => s.id)).toContain('voice_mode');
-    expect(store.matches('voice_mode', controlSpaceEvent())).toBe(true);
+    expect(store.keys('voice_mode')).toEqual(['Fn']);
+    expect(store.matches('voice_mode', bareKeyEvent('Fn'))).toBe(true);
   });
 
   it('keeps a reassigned voice binding and updates its label', async () => {
@@ -192,39 +223,92 @@ describe('shortcut store voice binding', () => {
     expect(reloaded.matches('voice_mode', chordKeyEvent('V', false, true))).toBe(true);
   });
 
-  it('exposes the keys bound to an action', async () => {
+  it('matches the physical letter when Option composes a different character', async () => {
     const store = await loadStore();
-    expect(store.keys('voice_mode')).toEqual(['Ctrl', ' ']);
-    expect(store.keys('not_a_shortcut')).toEqual([]);
-  });
-
-  it.each(['mac', 'windows', 'linux'] as const)('matches Control+Space on %s', async (platform) => {
-    const store = await loadStore();
+    store.list = store.list.map((shortcut) =>
+      shortcut.id === 'voice_mode' ? { ...shortcut, keys: ['Mod', 'Alt', 'V'] } : shortcut,
+    );
     const { setPlatformForTesting } = await import('$lib/utils/platform');
-    setPlatformForTesting(platform);
+    setPlatformForTesting('mac');
     try {
       expect(
         store.matches(
           'voice_mode',
           new KeyboardEvent('keydown', {
-            key: ' ',
-            ctrlKey: true,
+            key: '√',
+            code: 'KeyV',
+            metaKey: true,
+            altKey: true,
           }),
         ),
       ).toBe(true);
-      expect(
-        store.matches(
-          'voice_mode',
-          new KeyboardEvent('keydown', {
-            key: ' ',
-            ctrlKey: false,
-            metaKey: true,
-          }),
-        ),
-      ).toBe(false);
     } finally {
       setPlatformForTesting(null);
     }
+  });
+
+  it('matches Space from the physical key when Control produces a control character', async () => {
+    const store = await loadStore('windows');
+    expect(
+      store.matches(
+        'voice_mode',
+        new KeyboardEvent('keydown', {
+          key: '\0',
+          code: 'Space',
+          ctrlKey: true,
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('records the physical key rather than the character Option composes', async () => {
+    const { shortcutKeyForRecording } = await import('./shortcuts.svelte');
+    expect(
+      shortcutKeyForRecording(
+        new KeyboardEvent('keydown', {
+          key: '√',
+          code: 'KeyV',
+          metaKey: true,
+          altKey: true,
+        }),
+      ),
+    ).toBe('V');
+  });
+
+  it('exposes the keys bound to an action', async () => {
+    const store = await loadStore('mac');
+    expect(store.keys('voice_mode')).toEqual(['Fn']);
+    expect(store.keys('not_a_shortcut')).toEqual([]);
+  });
+
+  it('matches fn rather than Control+Space on macOS', async () => {
+    const store = await loadStore('mac');
+    expect(store.matches('voice_mode', bareKeyEvent('Fn'))).toBe(true);
+    expect(store.matches('voice_mode', bareKeyEvent('Globe'))).toBe(true);
+    expect(store.matches('voice_mode', controlSpaceEvent())).toBe(false);
+  });
+
+  it.each(['windows', 'linux'] as const)('matches Control+Space on %s', async (platform) => {
+    const store = await loadStore(platform);
+    expect(
+      store.matches(
+        'voice_mode',
+        new KeyboardEvent('keydown', {
+          key: ' ',
+          ctrlKey: true,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      store.matches(
+        'voice_mode',
+        new KeyboardEvent('keydown', {
+          key: ' ',
+          ctrlKey: false,
+          metaKey: true,
+        }),
+      ),
+    ).toBe(false);
   });
 
   it('re-describes a stored voice binding as push-to-talk', async () => {

@@ -152,7 +152,7 @@ describe('ManageMcpServerTool', () => {
     }
   });
 
-  test('add action is blocked in planning interaction', async () => {
+  test('mutations follow the permission preset in every interaction mode, including plan', async () => {
     const tool = new ManageMcpServerTool();
     const ctx = makeCtx({
       permissionPolicy: {
@@ -160,41 +160,15 @@ describe('ManageMcpServerTool', () => {
         interactionMode: 'plan',
       } as ToolContext['permissionPolicy'],
     });
-    const result = await tool.run(
-      ctx,
-      makeCall({ action: 'add', name: 'test', type: 'stdio', command: 'node' }),
-    );
-    expect(result.isError).toBe(true);
-    expect(result.output).toContain('planning mode');
-  });
-
-  test('update action is blocked in planning interaction', async () => {
-    const tool = new ManageMcpServerTool();
-    const ctx = makeCtx({
-      permissionPolicy: {
-        mode: 'guarded',
-        interactionMode: 'plan',
-      } as ToolContext['permissionPolicy'],
-    });
-    const result = await tool.run(
-      ctx,
-      makeCall({ action: 'update', name: 'test', type: 'stdio', command: 'node' }),
-    );
-    expect(result.isError).toBe(true);
-    expect(result.output).toContain('planning mode');
-  });
-
-  test('remove action is blocked in planning interaction', async () => {
-    const tool = new ManageMcpServerTool();
-    const ctx = makeCtx({
-      permissionPolicy: {
-        mode: 'guarded',
-        interactionMode: 'plan',
-      } as ToolContext['permissionPolicy'],
-    });
-    const result = await tool.run(ctx, makeCall({ action: 'remove', name: 'test' }));
-    expect(result.isError).toBe(true);
-    expect(result.output).toContain('planning mode');
+    for (const input of [
+      { action: 'add', name: 'test', type: 'stdio', command: 'node' },
+      { action: 'update', name: 'test', type: 'stdio', command: 'node' },
+      { action: 'remove', name: 'test' },
+    ]) {
+      const result = await tool.run(ctx, makeCall(input));
+      expect(result.output).not.toContain('planning mode');
+      expect(result.output).not.toContain('Blocked');
+    }
   });
 
   test('add action requires name', async () => {

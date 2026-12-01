@@ -267,17 +267,22 @@ describe('computer tools', () => {
     ).toBe(true);
     expect(f.calls.every((call) => call.kind === 'discover')).toBe(true);
   });
-  it('uses the planning interaction policy and asks rather than applying a hidden hard block', async () => {
+  it('applies the configured tier unchanged in plan mode: yolo clicks without prompting', async () => {
     const f = fixture();
+    let prompted = false;
     const result = await f.run('computer_click', {
       ...ctx,
       permissionPolicy: {
-        mode: 'guarded',
+        mode: 'yolo',
         interactionMode: 'plan',
       } as ToolContext['permissionPolicy'],
-      waitForUserInput: async () => 'Allow once',
+      waitForUserInput: async () => {
+        prompted = true;
+        return 'Allow once';
+      },
     });
     expect(result.isError).toBe(false);
+    expect(prompted).toBe(false);
     expect(f.calls.some((call) => call.kind === 'click')).toBe(true);
   });
   it('returns authorized screenshots in image transport, not textual base64', async () => {

@@ -20,7 +20,7 @@
 // The CLI spawns this as a subprocess (stdio MCP). Session ID correlates tool
 // calls back to the Kory session that owns the turn.
 
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, writeSync } from 'node:fs';
 import { McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
 import {
   proposeNoteRelationshipSchema,
@@ -32,11 +32,10 @@ import { laneWrap } from '../runtime/lanes';
 import { roleIncludesTool } from '../tools/tool-roles';
 import { MCP_DISCOVERY_SCHEMA, MCP_INVOCATION_SCHEMA } from '../tools/external-mcp-schemas';
 import { readBridgeGrantScopeFromFile, signedBridgeHeadersFromFile } from './bridge-grant';
+import { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
 
-// Catalog startup should fail promptly; tools may wait for explicit human
-// approval. Neither deadline is unlimited and neither bypasses backend policy.
-export const BRIDGE_CATALOG_TIMEOUT_MS = 30_000;
-export const BRIDGE_EXECUTE_TIMEOUT_MS = 5 * 60_000;
+export { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS };
+
 const bridgeProcessAbort = new AbortController();
 
 function relayHeaders(): Record<string, string> {
@@ -1480,6 +1479,16 @@ export function toolsForRole(role: string): KoryToolDef[] {
   );
 }
 
+
+function refreshBridgeGrantScope(config: ReturnType<typeof parseArgs>): void {
+  if (!config.authFile) return;
+  try {
+    const scope = readBridgeGrantScopeFromFile(config.authFile);
+    config.sessionId = scope.sessionId;
+    config.role = scope.role;
+  } catch {}
+}
+
 // ─── Backend proxy ─────────────────────────────────────────────────────────
 
 export type RuntimeKoryToolDef = Omit<KoryToolDef, 'role'>;
@@ -1495,6 +1504,7 @@ export async function fetchAuthoritativeToolCatalog(
     throw new Error('Kory bridge catalog authorization is unavailable');
   }
   try {
+    refreshBridgeGrantScope(config);
     const path = '/api/v1/mcp-bridge/catalog';
     const body = {
       sessionId: config.sessionId,
@@ -1557,6 +1567,7 @@ async function proxyToolCall(
     if (!config.authFile) {
       return { content: 'Kory MCP bridge authorization is unavailable.', isError: true };
     }
+    refreshBridgeGrantScope(config);
     const path = '/api/v1/mcp-bridge/execute';
     const body = {
       sessionId: config.sessionId,
@@ -1759,7 +1770,7 @@ export async function runBridge(): Promise<void> {
   }
   const allowedTools = await fetchAuthoritativeToolCatalog(config);
   if (process.argv.includes('--probe')) {
-    process.stdout.write(`${JSON.stringify({ ready: true, toolCount: allowedTools.length })}\n`);
+    writeSync(1, `${JSON.stringify({ ready: true, toolCount: allowedTools.length })}\n`);
     return;
   }
   const readyPath = process.env.KORY_BRIDGE_READY_FILE;

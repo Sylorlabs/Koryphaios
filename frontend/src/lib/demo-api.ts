@@ -984,6 +984,27 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
 
   // The skills surface has enough state to explore qualification and selection
   // without pretending that a browser can execute a local SKILL.md toolchain.
+  if (path === '/api/agent/skills/invocations')
+    return ok([
+      {
+        name: 'plan-mode',
+        description: 'Plan the virtual workspace change before editing it.',
+        source: 'personal',
+        invocationMode: 'user-invoked',
+        activation: ['plan mode', 'careful planning'],
+        bundled: true,
+        collision: false,
+      },
+      {
+        name: 'test-plan',
+        description: 'Plan and record test evidence for a trial change.',
+        source: 'project',
+        invocationMode: 'model-invoked',
+        activation: ['test plan', 'verification evidence'],
+        bundled: false,
+        collision: false,
+      },
+    ]);
   if (path === '/api/agent/skills')
     return ok([
       {

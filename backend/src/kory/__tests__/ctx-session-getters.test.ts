@@ -71,20 +71,16 @@ afterAll(() => rmSync(testWorkDir, { recursive: true, force: true }));
 describe('session-scoped ctx policy getters', () => {
   test('installWorkerSessionGetters getters read without throwing', () => {
     const ctx = {} as ToolContext;
-    manager['installWorkerSessionGetters'](
-      ctx,
-      'sess-g',
-      'worker-1',
-      'do the thing',
-      new AbortController(),
-      false,
-    );
+    manager['installWorkerSessionGetters'](ctx, 'sess-g', false);
     expect(() => {
       void ctx.permissionPolicy;
       void ctx.sandboxOptions;
       void ctx.isSandboxed;
       void ctx.requestToolApproval;
     }).not.toThrow();
+    // Worker approvals use the shared independent waitForToolApproval channel;
+    // no critic/manager-only override is installed.
+    expect(ctx.requestToolApproval).toBeUndefined();
     expect(typeof ctx.permissionPolicy.mode).toBe('string');
 
     // The getters re-resolve durable overrides on every read.
@@ -131,6 +127,7 @@ describe('session-scoped ctx policy getters', () => {
       void captured!.isSandboxed;
       void captured!.requestToolApproval;
     }).not.toThrow();
+    expect(captured!.requestToolApproval).toBeUndefined();
     expect(captured!.permissionPolicy.mode).toBeTruthy();
     // Default guarded preset keeps the workspace pin; YOLO drops it.
     expect(captured!.requiredWorkspaceRoot).toBeTruthy();

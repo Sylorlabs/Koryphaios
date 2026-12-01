@@ -105,6 +105,16 @@ export const PROVIDER_CONFIGS: ProviderConfig[] = [
     authMode: 'api_key',
     envKeys: ['NUMES_API_KEY'],
   },
+  // CCode — one key for its curated multi-model gateway. The authenticated
+  // /v1/models catalog owns entitlement, prices, context/output limits and
+  // capability metadata. External inference requires a Starter or Pro plan.
+  // https://ccode.si/docs/api
+  {
+    name: 'ccode',
+    baseUrl: 'https://api.ccode.si/v1',
+    authMode: 'api_key',
+    envKeys: ['CCODE_API_KEY'],
+  },
   // Coarena — OpenAI-compatible Model API on one key. The public /models
   // catalog carries real context/output limits, vision/tools/reasoning flags
   // and the provider's reasoning_effort ladder; /credits and /limits expose

@@ -13,12 +13,12 @@ export function effectiveNotePermission(
   const level = permissions.overrides?.[name] ?? permissions.tools[name];
   // Block is absolute: no permission mode may widen it.
   if (level === 'block') return level;
-  // Guarded and YOLO relax inherited defaults only. The Notes vault is its own
-  // security surface, so a tool the user set explicitly (recorded in
-  // `overrides`, which normalization also fills from a non-default preset)
-  // keeps its Ask even when the chat preset is YOLO — a preset chosen to avoid
-  // chat approvals is not consent to publish, edit or review notes silently.
-  if (mode === 'yolo' || mode === 'guarded') {
+  // YOLO is the zero-approval tier for every Kory tool surface. It never
+  // widens an explicit Block, but applicable Ask choices become execution
+  // consent. Guarded relaxes inherited defaults only: a user-selected Ask is
+  // treated as the risky-action boundary for that Notes operation.
+  if (mode === 'yolo') return 'auto';
+  if (mode === 'guarded') {
     // A choice is explicit when it is recorded in `overrides` (which also picks
     // up a non-default preset) or when the stored level differs from that
     // tool's default — older configs write the level without an override row.

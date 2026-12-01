@@ -193,6 +193,158 @@ export function crowllmBalanceFrom(subscription: unknown, usage: unknown): Provi
   };
 }
 
+/**
+ * Build one balance row from CCode's real `/v1/key` and `/v1/limits` payloads.
+ *
+ * `/key` separates plan credits from usage-credit topups; both are dollar
+ * amounts the same key can spend, so the displayed available total is their
+ * sum only when the endpoint actually reported one of them. `/limits` reports
+ * the 5-hour, weekly and monthly allowance windows. The highest consumed
+ * percentage is the operative allowance pressure, while the detail text keeps
+ * each window distinct instead of collapsing provider state into a guess.
+ */
+export function ccodeBalanceFrom(
+  keyPayload: unknown,
+  limitsPayload: unknown,
+  usagePayload?: unknown,
+): ProviderBalance {
+  const key = asRecord(keyPayload) ?? {};
+  const credits = asRecord(key.credits) ?? {};
+  const topup = asRecord(key.topup_credits) ?? {};
+  const rateLimits = asRecord(key.rate_limits) ?? {};
+  const limitsRoot = asRecord(limitsPayload) ?? {};
+  const windows = asRecord(limitsRoot.windows) ?? {};
+
+  const planCreditsRemaining = asNumber(credits.remaining);
+  const topupRemaining = asNumber(topup.remaining);
+  const availableParts = [planCreditsRemaining, topupRemaining].filter(
+    (value): value is number => value !== undefined,
+  );
+  const available = availableParts.length
+    ? availableParts.reduce((total, value) => total + value, 0)
+    : undefined;
+  const used = asNumber(credits.used);
+  const plan =
+    asRecord(key.plan) === undefined && typeof key.plan === 'string' ? key.plan : undefined;
+
+  type WindowRow = {
+    label: string;
+    used?: number;
+    limit?: number;
+    remaining?: number;
+    percent?: number;
+    resetsAt?: number;
+  };
+  const rows: WindowRow[] = [
+    ['five_hour', '5h'],
+    ['weekly', 'week'],
+    ['monthly', 'month'],
+  ].map(([keyName, label]) => {
+    const row = asRecord(windows[keyName]) ?? {};
+    const usedValue = asNumber(row.used);
+    const limit = asNumber(row.limit);
+    const percent =
+      asNumber(row.percent) ??
+      (limit !== undefined && limit > 0 && usedValue !== undefined
+        ? (usedValue / limit) * 100
+        : undefined);
+    return {
+      label,
+      used: usedValue,
+      limit,
+      remaining: asNumber(row.remaining),
+      percent,
+      resetsAt: asTimestampMs(row.resets_at),
+    };
+  });
+
+  const operative = rows
+    .filter((row) => row.percent !== undefined)
+    .sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0];
+  const allowanceUsedPercent =
+    operative?.percent !== undefined ? Math.min(100, Math.max(0, operative.percent)) : undefined;
+  const resetCandidates = rows
+    .filter(
+      (row) =>
+        row.resetsAt !== undefined &&
+        row.resetsAt > Date.now() &&
+        (operative === undefined || row.label === operative.label || (row.percent ?? 0) >= 100),
+    )
+    .map((row) => row.resetsAt!)
+    .sort((a, b) => a - b);
+  const allowanceResetsAt = resetCandidates[0];
+
+  const rpm = asNumber(rateLimits.requests_per_minute);
+  const concurrency = asNumber(rateLimits.concurrent_requests);
+  const expiresAt = asTimestampMs(key.expires_at);
+  const usageRoot = asRecord(usagePayload) ?? {};
+  const usageTotals = asRecord(usageRoot.totals) ?? {};
+  const usageCost = asNumber(usageTotals.cost);
+  const usageRequests = asNumber(usageTotals.requests);
+  const usageInput = asNumber(usageTotals.input_tokens);
+  const usageOutput = asNumber(usageTotals.output_tokens);
+  const compactTokens = (value: number): string => {
+    if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(1))}M`;
+    if (value >= 1_000) return `${Number((value / 1_000).toFixed(1))}K`;
+    return String(Math.round(value));
+  };
+  const usageParts = [
+    usageCost !== undefined ? `$${usageCost.toFixed(2)} spent` : undefined,
+    usageRequests !== undefined ? `${usageRequests} req` : undefined,
+    usageInput !== undefined && usageOutput !== undefined
+      ? `${compactTokens(usageInput)} in/${compactTokens(usageOutput)} out tok`
+      : undefined,
+  ].filter((part): part is string => !!part);
+  let usageLabel = 'usage';
+  if (typeof usageRoot.from === 'string' && typeof usageRoot.to === 'string') {
+    const from = Date.parse(usageRoot.from);
+    const to = Date.parse(usageRoot.to);
+    if (Number.isFinite(from) && Number.isFinite(to) && to >= from) {
+      usageLabel = `${Math.max(1, Math.round((to - from) / 86_400_000))}d usage`;
+    }
+  }
+  const detail = [
+    ...rows.flatMap((row) => {
+      if (row.limit === undefined && row.remaining === undefined) return [];
+      const remaining =
+        row.remaining ??
+        (row.limit !== undefined && row.used !== undefined
+          ? Math.max(0, row.limit - row.used)
+          : undefined);
+      return [
+        remaining !== undefined
+          ? `$${remaining.toFixed(2)} left/${row.label}`
+          : `$${row.limit!.toFixed(2)}/${row.label}`,
+      ];
+    }),
+    rpm !== undefined ? `${rpm} req/min` : undefined,
+    concurrency !== undefined ? `${concurrency} concurrent` : undefined,
+    expiresAt !== undefined
+      ? `key expires ${new Date(expiresAt).toISOString().slice(0, 10)}`
+      : undefined,
+    usageParts.length ? `${usageLabel}: ${usageParts.join(' · ')}` : undefined,
+  ].filter((part): part is string => !!part);
+
+  // A Free plan's external model catalog is empty by design, but the account
+  // still has in-app dollar allowances. If the wallet fields are zero while a
+  // monthly/weekly allowance exists, leave the wallet unknown so the billing
+  // card renders the real allowance pressure rather than a misleading $0.
+  const hasAllowance = rows.some((row) => (row.limit ?? 0) > 0);
+  const availableForDisplay =
+    plan === 'free' && available === 0 && hasAllowance ? null : (available ?? null);
+
+  return {
+    provider: 'ccode',
+    availableUsd: availableForDisplay,
+    ...(used !== undefined ? { usedUsd: used } : {}),
+    ...(plan ? { plan } : {}),
+    ...(allowanceUsedPercent !== undefined ? { allowanceUsedPercent } : {}),
+    ...(allowanceResetsAt !== undefined ? { allowanceResetsAt } : {}),
+    ...(detail.length ? { detail: detail.join(' · ') } : {}),
+    fetchedAt: Date.now(),
+  };
+}
+
 const FETCHERS: Record<string, Fetcher> = {
   // GET /api/v1/credits → { data: { total_credits, total_usage } }
   openrouter: async (key) => {
@@ -337,6 +489,23 @@ const FETCHERS: Record<string, Fetcher> = {
       ...(Number.isFinite(reset) ? { allowanceResetsAt: reset } : {}),
       fetchedAt: Date.now(),
     };
+  },
+  // CCode exposes the key's plan, credits and rate limits at GET /v1/key,
+  // the 5-hour/weekly/monthly windows at GET /v1/limits, and aggregate token
+  // usage at GET /v1/usage. The key row is authoritative; auxiliary failures
+  // must not manufacture a zero wallet or hide the credential state.
+  ccode: async (key) => {
+    const headers = {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'Koryphaios/1.0',
+    };
+    const [keyPayload, limitsPayload, usagePayload] = await Promise.all([
+      getJson('https://api.ccode.si/v1/key', headers),
+      getJson('https://api.ccode.si/v1/limits', headers).catch(() => undefined),
+      getJson('https://api.ccode.si/v1/usage', headers).catch(() => undefined),
+    ]);
+    return ccodeBalanceFrom(keyPayload, limitsPayload, usagePayload);
   },
   // Coarena exposes both the wallet and today's allowance to a normal key:
   // GET /api/v1/credits → { plan, balance_usd, held_usd, available_usd, ... }

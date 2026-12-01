@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
-  DEFAULT_DESKTOP_SHORTCUTS,
   cloneDefaultDesktopShortcuts,
   cloneDefaultWelcomePreferences,
   defaultDesktopUiSettings,
@@ -12,6 +11,7 @@ import {
   type WelcomePreferences,
 } from '@koryphaios/shared';
 import { serverLog } from './logger';
+import { isMac } from './runtime/platform';
 
 function settingsPath(): string {
   const override = process.env.KORYPHAIOS_DESKTOP_UI_SETTINGS_PATH?.trim();
@@ -19,6 +19,18 @@ function settingsPath(): string {
   const dataRoot =
     process.env.KORYPHAIOS_DATA_DIR?.trim() || join(homedir(), '.config', 'koryphaios');
   return join(dataRoot, 'desktop-ui.json');
+}
+
+function hostDefaultDesktopShortcuts(): DesktopShortcut[] {
+  const shortcuts = cloneDefaultDesktopShortcuts();
+  if (!isMac()) return shortcuts;
+  return shortcuts.map((shortcut) =>
+    shortcut.id === 'voice_mode' ? { ...shortcut, keys: ['Fn'] } : shortcut,
+  );
+}
+
+function hostDefaultDesktopUiSettings(): DesktopUiSettings {
+  return { ...defaultDesktopUiSettings(), shortcuts: hostDefaultDesktopShortcuts() };
 }
 
 function normalizeWelcome(value: unknown): WelcomePreferences {
@@ -170,20 +182,20 @@ function normalizeShortcut(value: unknown, fallback: DesktopShortcut): DesktopSh
 }
 
 function normalizeShortcuts(value: unknown): DesktopShortcut[] {
-  if (!Array.isArray(value)) return cloneDefaultDesktopShortcuts();
+  if (!Array.isArray(value)) return hostDefaultDesktopShortcuts();
   const supplied = new Map<string, unknown>();
   for (const shortcut of value) {
     if (!shortcut || typeof shortcut !== 'object' || Array.isArray(shortcut)) continue;
     const id = (shortcut as { id?: unknown }).id;
     if (typeof id === 'string') supplied.set(id, shortcut);
   }
-  return DEFAULT_DESKTOP_SHORTCUTS.map((fallback) =>
+  return hostDefaultDesktopShortcuts().map((fallback) =>
     normalizeShortcut(supplied.get(fallback.id), fallback),
   );
 }
 
 function normalizeSettings(value: unknown): DesktopUiSettings {
-  const defaults = defaultDesktopUiSettings();
+  const defaults = hostDefaultDesktopUiSettings();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
   const record = value as Partial<DesktopUiSettings>;
   return {
@@ -214,12 +226,12 @@ function writeSettings(settings: DesktopUiSettings): DesktopUiSettings {
 
 export function loadDesktopUiSettings(): DesktopUiSettings {
   const path = settingsPath();
-  if (!existsSync(path)) return defaultDesktopUiSettings();
+  if (!existsSync(path)) return hostDefaultDesktopUiSettings();
   try {
     return normalizeSettings(JSON.parse(readFileSync(path, 'utf8')));
   } catch (error) {
     serverLog.warn({ path, error }, 'Failed to load desktop UI settings');
-    return defaultDesktopUiSettings();
+    return hostDefaultDesktopUiSettings();
   }
 }
 
@@ -235,7 +247,7 @@ export function saveDesktopShortcuts(value: unknown): DesktopUiSettings {
 
 export function resetDesktopShortcuts(): DesktopUiSettings {
   const current = loadDesktopUiSettings();
-  return writeSettings({ ...current, shortcuts: cloneDefaultDesktopShortcuts() });
+  return writeSettings({ ...current, shortcuts: hostDefaultDesktopShortcuts() });
 }
 
 export function requestOnboardingReplay(): DesktopUiSettings {

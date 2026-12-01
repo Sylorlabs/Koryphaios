@@ -22,6 +22,7 @@ vi.mock('$lib/utils/api-url', () => ({
 vi.mock('$lib/api.svelte', () => ({ apiFetch: vi.fn(), parseJsonResponse: vi.fn() }));
 vi.mock('./run-state.svelte', () => ({
   runStateStore: {
+    states: new Map(),
     applyEvent: () => true,
     getAgentStatusForSession: () => 'idle',
     isRunning: () => false,
@@ -34,6 +35,7 @@ vi.mock('./notes.svelte', () => ({ notesStore: {} }));
 vi.mock('./goals.svelte', () => ({ goalStore: {} }));
 vi.mock('./checklists.svelte', () => ({ checklistStore: {} }));
 
+import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
 import { wsStore } from './websocket.svelte';
 import { feedStore } from './feed.svelte';
 import { agentStore } from './agents.svelte';
@@ -119,6 +121,46 @@ describe('realtime command completion', () => {
       type: 'tool_result',
       metadata: { toolCall, toolResult },
     });
+  });
+
+  it('keeps finished worker state through a passive history refresh', async () => {
+    receive(
+      'agent.spawned',
+      {
+        agent: {
+          id: 'worker-refresh',
+          name: 'Refresh Worker',
+          role: 'worker',
+          domain: 'general',
+          provider: 'openai',
+          model: 'gpt-test',
+          glowColor: 'var(--color-accent)',
+        },
+        task: 'Inspect the workspace',
+      },
+      1,
+    );
+    receive(
+      'stream.delta',
+      { agentId: 'worker-refresh', content: 'Worker answer', model: 'gpt-test' },
+      2,
+    );
+    receive('agent.status', { agentId: 'worker-refresh', status: 'done' }, 3);
+    expect(agentStore.getAgent(state.activeSessionId, 'worker-refresh')).toBeTruthy();
+    expect(
+      agentStore.getAgentThreadEntries(state.activeSessionId, 'worker-refresh').length,
+    ).toBeGreaterThan(0);
+
+    vi.mocked(apiFetch).mockResolvedValue({ ok: true } as Response);
+    vi.mocked(parseJsonResponse).mockResolvedValue({ ok: true, data: {} });
+    await wsStore.loadSessionMessages(state.activeSessionId, []);
+
+    expect(agentStore.getAgent(state.activeSessionId, 'worker-refresh')).toMatchObject({
+      status: 'done',
+    });
+    expect(
+      agentStore.getAgentThreadEntries(state.activeSessionId, 'worker-refresh').length,
+    ).toBeGreaterThan(0);
   });
 
   it('keeps a Critic spawn in the rail while using one persistent evaluation link', () => {

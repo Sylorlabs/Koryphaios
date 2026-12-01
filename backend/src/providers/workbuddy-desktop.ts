@@ -27,7 +27,8 @@
 
 import type { ModelDef, ProviderConfig, ProviderName } from '@koryphaios/shared';
 import { homedir } from 'node:os';
-import { existsSync, symlinkSync, rmSync, lstatSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, symlinkSync, rmSync, lstatSync, copyFileSync, mkdirSync, chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { providerLog } from '../logger';
 import { laneInterval } from '../runtime/lanes';
@@ -61,7 +62,85 @@ import {
   type AcpPromptResult,
   type AcpSessionUpdate,
 } from './workbuddy-desktop-acp';
+import { runWorkBuddyEdgeTurn } from './workbuddy-edge-sync';
+import { runWorkBuddyLocalRpcTurn } from './workbuddy-local-rpc';
+import { getCliConversationRevision } from './cli-session-state';
 import type { CliCommand, Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
+
+
+const WORKBUDDY_KORY_MCP_NAME = 'kory';
+
+function workBuddyKoryMcpStateDir(configDir: string): string {
+  const dir = join(getKoryphaiosWorkBuddyHome(configDir), 'workbuddy-mcp');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
+  return dir;
+}
+
+function workBuddyMcpTrustMaterial(server: {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  cwd?: string;
+}): string {
+  const base = [
+    server.command,
+    [...server.args].sort().join(','),
+    Object.keys(server.env).sort().join(','),
+  ].join('|');
+  return server.cwd ? `${base}|${server.cwd}` : base;
+}
+
+function ensureWorkBuddyKoryMcpRegistration(input: {
+  configDir: string;
+  command: string;
+  args: string[];
+  backendUrl: string;
+  grantPath: string;
+}): void {
+  const server = {
+    command: input.command,
+    args: input.args,
+    env: {
+      KORY_BACKEND_URL: input.backendUrl,
+      KORY_BRIDGE_AUTH_FILE: input.grantPath,
+    },
+    type: 'stdio',
+  };
+  const mcpPath = join(input.configDir, 'mcp.json');
+  let config: { mcpServers?: Record<string, unknown> } = {};
+  try {
+    config = JSON.parse(readFileSync(mcpPath, 'utf8')) as typeof config;
+  } catch {}
+  config.mcpServers ??= {};
+  const existing = config.mcpServers[WORKBUDDY_KORY_MCP_NAME] as
+    | { command?: string; args?: string[]; env?: Record<string, string>; type?: string }
+    | undefined;
+  const desiredJson = JSON.stringify(server);
+  if (JSON.stringify(existing) !== desiredJson) {
+    config.mcpServers[WORKBUDDY_KORY_MCP_NAME] = server;
+    writeFileSync(mcpPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  }
+
+  const hash = createHash('sha256')
+    .update(
+      workBuddyMcpTrustMaterial({
+        command: server.command,
+        args: server.args,
+        env: server.env,
+      }),
+    )
+    .digest('hex');
+  const approvalsPath = join(input.configDir, 'mcp-approvals.json');
+  let approvals: Record<string, number> = {};
+  try {
+    approvals = JSON.parse(readFileSync(approvalsPath, 'utf8')) as Record<string, number>;
+  } catch {}
+  const now = Date.now();
+  approvals[`${hash}::${WORKBUDDY_KORY_MCP_NAME}`] ??= now;
+  approvals[`${hash}::custom-mcp:${WORKBUDDY_KORY_MCP_NAME}`] ??= now;
+  writeFileSync(approvalsPath, `${JSON.stringify(approvals, null, 2)}\n`, { mode: 0o600 });
+}
 
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
 const RUNTIME_IDLE_REAP_MS = 5 * 60_000;
@@ -358,6 +437,47 @@ function refusalMessage(result: { _meta?: Record<string, unknown> }): string {
   return 'WorkBuddy Desktop refused the request.';
 }
 
+// The static product catalog contains account-level alias rows whose ids are
+// presentation buckets rather than runtime-selectable models. WorkBuddy 5.11
+// rejects `session/set_model` for those aliases even though they appear in the
+// picker catalog. Leaving the pin unset lets the daemon use the account's own
+// auto/default route; concrete catalog ids are still pinned normally.
+function isWorkBuddyCatalogAlias(modelId: string): boolean {
+  return /^(default|fast|balanced|primary|deep)-model$/i.test(modelId);
+}
+
+// ── WorkBuddy conversation reuse ─────────────────────────────────────────────
+
+interface WorkBuddyConversationState {
+  conversationId: string;
+  cwd: string;
+  model?: string;
+  revision: number;
+}
+
+const workBuddyConversations = new Map<string, WorkBuddyConversationState>();
+
+function workBuddyConversationKey(sessionId: string, role: string | undefined): string {
+  return `${sessionId}:${role ?? 'manager'}`;
+}
+
+function latestUserPrompt(messages: ProviderMessage[], attachments: CliAttachmentScope): string {
+  let start = 0;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === 'assistant') {
+      start = index + 1;
+      break;
+    }
+  }
+  const lines: string[] = [];
+  for (const message of messages.slice(start)) {
+    if (message.role !== 'user') continue;
+    const text = attachments.renderContent(message.content);
+    if (text.trim()) lines.push(text);
+  }
+  return lines.join('\n\n');
+}
+
 // ── Provider ────────────────────────────────────────────────────────────────
 
 export class WorkBuddyDesktopProvider implements Provider {
@@ -480,6 +600,7 @@ export class WorkBuddyDesktopProvider implements Provider {
     };
 
     let mcpConfigPath: string | undefined;
+    let mcpConfigJson: string | undefined;
     // ACP session-scoped MCP servers (the runtime's own schema: stdio entries
     // with env as an array of {name, value}). This is the injection path that
     // works in BOTH attach mode (the desktop's already-authenticated runtime
@@ -499,6 +620,8 @@ export class WorkBuddyDesktopProvider implements Provider {
           (!mcpConfigs || mcpConfigs.length === 0) &&
           !resolveKoryBridgeScript()
         ) {
+          attachmentScope.cleanup();
+          bridgeGrantLease?.cleanup();
           yield { type: 'error', error: koryBridgeUnavailableError('workbuddy-desktop') };
           return;
         }
@@ -532,7 +655,28 @@ export class WorkBuddyDesktopProvider implements Provider {
             configDir,
             `${request.sessionId ?? 'turn'}-${Date.now()}.mcp-config.json`,
           );
-          writeManagedCliFile(mcpConfigPath, JSON.stringify({ mcpServers: servers }, null, 2));
+          mcpConfigJson = JSON.stringify({ mcpServers: servers }, null, 2);
+          writeManagedCliFile(mcpConfigPath, mcpConfigJson);
+
+          const koryServer = mcpConfigs.find((server) => server.name === WORKBUDDY_KORY_MCP_NAME);
+          const generatedGrantPath = koryServer?.env?.KORY_BRIDGE_AUTH_FILE;
+          if (koryServer && generatedGrantPath) {
+            const stateDir = workBuddyKoryMcpStateDir(runtime.configDir);
+            const stableGrantPath = join(stateDir, 'active-grant.json');
+            copyFileSync(generatedGrantPath, stableGrantPath);
+            chmodSync(stableGrantPath, 0o600);
+            const backendUrl =
+              koryServer.env?.KORY_BACKEND_URL ??
+              process.env.KORY_BACKEND_URL?.trim() ??
+              `http://${process.env.KORYPHAIOS_HOST ?? '127.0.0.1'}:${process.env.KORYPHAIOS_PORT ?? '3001'}`;
+            ensureWorkBuddyKoryMcpRegistration({
+              configDir: runtime.configDir,
+              command: koryServer.command,
+              args: koryServer.args,
+              backendUrl,
+              grantPath: stableGrantPath,
+            });
+          }
         }
       } catch (mcpErr) {
         providerLog.warn(
@@ -540,6 +684,143 @@ export class WorkBuddyDesktopProvider implements Provider {
           'Failed to write kory MCP config for WorkBuddy Desktop; continuing without kory__ tools',
         );
       }
+    }
+
+    // Preferred transport: WorkBuddy's own backend control plane. The desktop
+    // app's built-in edge-sync extension is already authenticated and owns the
+    // daemon conversation host methods. Kory publishes a signed/encrypted
+    // executor command through the same edge channel; WorkBuddy creates the
+    // session and runs it with credential bootstrap. This is backend-only —
+    // no UI automation — and avoids the unauthenticated direct-spawn path.
+    // Set WORKBUDDY_DESKTOP_EDGE_SYNC=0 only for local protocol debugging of
+    // the legacy ACP attach/spawn code below.
+    if (process.env.WORKBUDDY_DESKTOP_EDGE_SYNC !== '0') {
+      const cleanupEdge = () => {
+        removeMcpConfigFile(mcpConfigPath);
+        attachmentScope.cleanup();
+        bridgeGrantLease?.cleanup();
+      };
+      const conversationRevision = await getCliConversationRevision(request.sessionId);
+      const conversationKey = request.sessionId
+        ? workBuddyConversationKey(request.sessionId, request.harnessRole)
+        : undefined;
+      const priorConversation = conversationKey
+        ? workBuddyConversations.get(conversationKey)
+        : undefined;
+      const pinnedModel = isWorkBuddyCatalogAlias(cliModel) ? undefined : cliModel;
+      const canReuseConversation = Boolean(
+        request.sessionId &&
+          priorConversation &&
+          !request.forceFreshConversation &&
+          priorConversation.cwd === cwd &&
+          priorConversation.model === pinnedModel &&
+          priorConversation.revision === conversationRevision,
+      );
+      const turnPrompt = canReuseConversation ? latestUserPrompt(request.messages, attachmentScope) : promptText;
+      const edgeInput = {
+        configDir: runtime.configDir,
+        cwd,
+        prompt: turnPrompt || promptText,
+        images,
+        model: pinnedModel,
+        systemPrompt: request.systemPrompt,
+        permissionMode: request.harnessRole === 'critic' ? 'plan' : 'bypassPermissions',
+        timeoutMs: TURN_TIMEOUT_MS,
+        signal: request.signal,
+        sessionOptions:
+          sessionMcpServers.length > 0
+            ? {
+                // Best-effort ACP-shaped injection for the legacy cloud-edge path.
+                // The preferred local-RPC path uses WorkBuddy's supported
+                // addonSelection.projectResources.mcpServerNames projection.
+                mcpServers: sessionMcpServers.map(({ type: _type, ...server }) => server),
+              }
+            : undefined,
+      };
+      try {
+        try {
+          const localStream = runWorkBuddyLocalRpcTurn({
+            cwd,
+            prompt: turnPrompt || promptText,
+            images,
+            conversationId: canReuseConversation ? priorConversation?.conversationId : undefined,
+            model: pinnedModel,
+            systemPrompt: request.systemPrompt,
+            permissionMode: edgeInput.permissionMode,
+            mcpServerNames: hasTools ? [WORKBUDDY_KORY_MCP_NAME] : undefined,
+            timeoutMs: TURN_TIMEOUT_MS,
+            signal: request.signal,
+          });
+          let step = await localStream.next();
+          while (!step.done) {
+            yield step.value;
+            step = await localStream.next();
+          }
+          const outcome = step.value;
+          if (conversationKey && outcome.conversationId) {
+            workBuddyConversations.set(conversationKey, {
+              conversationId: outcome.conversationId,
+              cwd,
+              model: pinnedModel,
+              revision: conversationRevision,
+            });
+          }
+          cleanupEdge();
+          return;
+        } catch (localErr) {
+          const message = localErr instanceof Error ? localErr.message : String(localErr);
+          if (!/local RPC is unavailable|handshake timed out|connection failed/i.test(message)) {
+            throw localErr;
+          }
+          providerLog.warn(
+            safeProviderDiagnostic('workbuddy-desktop', 'configuration', localErr),
+            'WorkBuddy edge-sync local RPC is unavailable; falling back to the cloud edge command channel',
+          );
+        }
+
+        let result = await runWorkBuddyEdgeTurn(edgeInput);
+        // The bundled product catalog is not an account-availability catalog:
+        // it contains aliases and concrete models this account cannot select.
+        // A bad pin aborts before inference, so retry once on the daemon's own
+        // auto/default route rather than making the whole provider unusable.
+        if (result.error && /selected model .*unavailable/i.test(result.error)) {
+          providerLog.warn(
+            { model: request.model, cliModel },
+            'WorkBuddy Desktop rejected the catalog model pin; retrying with account default model',
+          );
+          result = await runWorkBuddyEdgeTurn({ ...edgeInput, model: undefined });
+        }
+        cleanupEdge();
+        if (result.error) {
+          yield { type: 'error', error: result.error };
+          return;
+        }
+        if (conversationKey && result.sessionId) {
+          workBuddyConversations.set(conversationKey, {
+            conversationId: result.sessionId,
+            cwd,
+            model: pinnedModel,
+            revision: conversationRevision,
+          });
+        }
+        if (result.text) yield { type: 'content_delta', content: result.text };
+        if (result.tokensIn !== undefined || result.tokensOut !== undefined) {
+          yield {
+            type: 'usage_update',
+            tokensIn: result.tokensIn,
+            tokensOut: result.tokensOut,
+            estimated: false,
+          };
+        }
+        yield { type: 'complete', finishReason: 'end_turn' };
+      } catch (err: unknown) {
+        cleanupEdge();
+        if (request.signal?.aborted) return;
+        const diagnostic = safeProviderDiagnostic('workbuddy-desktop', 'stream', err);
+        providerLog.error(diagnostic, 'WorkBuddy Desktop edge-sync turn failed');
+        yield { type: 'error', error: safeProviderFailureMessage('workbuddy-desktop', diagnostic) };
+      }
+      return;
     }
 
     // The bundled runtime authenticates from the WorkBuddy Desktop config

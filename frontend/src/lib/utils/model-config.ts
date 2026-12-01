@@ -14,6 +14,7 @@ function formatProviderName(provider: string): string {
   if (provider === 'unorouter') return 'UnoRouter';
   if (provider === 'hundredmillionseek') return '100MillionSeek';
   if (provider === 'numes') return 'Numes';
+  if (provider === 'ccode') return 'CCode';
   if (provider === 'coarena') return 'Coarena';
   if (provider === 'crowllm') return 'CrowLLM';
   if (provider === 'radeon') return 'AMD Radeon Cloud';

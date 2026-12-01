@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Component, Snippet } from 'svelte';
   import { onMount } from 'svelte';
+  import { slide } from 'svelte/transition';
   import ChevronLeft from 'lucide-svelte/icons/chevron-left';
   import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import Plus from 'lucide-svelte/icons/plus';
@@ -504,15 +505,18 @@
         <ScopedErrorBoundary label="Voice capture">
         <div
           class="shrink-0 overflow-hidden px-4"
-          style="background: var(--color-surface-1); transition: padding var(--duration-normal); {voiceRecorder.active
-            ? 'padding-top: var(--space-sm); padding-bottom: var(--space-sm); border-top: 1px solid var(--color-border);'
-            : 'padding-top: 0; padding-bottom: 0;'}"
+          style="background: var(--color-surface-1);"
           data-testid="voice-waveform-strip"
           data-state={voiceRecorder.state.phase}
           data-mode={voiceRecorder.state.mode}
           aria-hidden={!voiceRecorder.active}
         >
           {#if voiceRecorder.active}
+            <div
+              transition:slide={{ duration: 180 }}
+              class="border-t py-2"
+              style="border-color: var(--color-border);"
+            >
             <div class="flex items-center gap-3">
               {#if voiceRecorder.state.mode === 'conductor'}
                 <!-- A conductor capture is a command, not dictation: its own
@@ -531,7 +535,7 @@
               >
               <VoiceWaveform
                 analyser={voiceRecorder.state.analyser}
-                active={voiceRecorder.state.phase === 'recording'}
+                active={voiceRecorder.state.phase !== 'transcribing'}
                 class="min-w-0 flex-1"
               />
               <span
@@ -542,13 +546,15 @@
                   : voiceRecorder.state.mode === 'conductor'
                     ? 'var(--color-info)'
                     : 'var(--color-error)'};"
-                >{voiceRecorder.state.mode === 'conductor'
-                  ? voiceRecorder.state.phase === 'recording'
-                    ? 'Listening for a command'
-                    : 'Understanding command'
-                  : voiceRecorder.state.phase === 'recording'
-                    ? 'Recording'
-                    : 'Transcribing'}</span
+                >{voiceRecorder.state.phase === 'starting'
+                  ? 'Starting…'
+                  : voiceRecorder.state.mode === 'conductor'
+                    ? voiceRecorder.state.phase === 'recording'
+                      ? 'Listening for a command'
+                      : 'Understanding command'
+                    : voiceRecorder.state.phase === 'recording'
+                      ? 'Recording'
+                      : 'Transcribing'}</span
               >
             </div>
             {#if voiceRecorder.state.partialText}
@@ -564,14 +570,17 @@
             {/if}
             <span class="sr-only" aria-live="polite">
               {voiceRecorder.state.partialText ||
-                (voiceRecorder.state.mode === 'conductor'
-                  ? voiceRecorder.state.phase === 'recording'
-                    ? 'Listening for a voice command'
-                    : 'Understanding the voice command'
-                  : voiceRecorder.state.phase === 'recording'
-                    ? 'Recording a voice prompt'
-                    : 'Transcribing the recording')}
+                (voiceRecorder.state.phase === 'starting'
+                  ? 'Starting voice capture'
+                  : voiceRecorder.state.mode === 'conductor'
+                    ? voiceRecorder.state.phase === 'recording'
+                      ? 'Listening for a voice command'
+                      : 'Understanding the voice command'
+                    : voiceRecorder.state.phase === 'recording'
+                      ? 'Recording a voice prompt'
+                      : 'Transcribing the recording')}
             </span>
+            </div>
           {/if}
         </div>
         </ScopedErrorBoundary>

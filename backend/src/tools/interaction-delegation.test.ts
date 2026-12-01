@@ -26,7 +26,52 @@ describe('delegate_to_worker wait and compare', () => {
       }),
     );
     expect(result.isError).toBe(false);
-    expect(options).toEqual({ wait: false, compareGroupId: 'auth-models' });
+    expect(options).toEqual({
+      wait: false,
+      completionNotification: 'per_agent',
+      compareGroupId: 'auth-models',
+    });
+  });
+
+  test('completionNotification all_done is passed to the host', async () => {
+    let options: unknown;
+    const ctx = {
+      delegateToWorker: async (...args: unknown[]) => {
+        options = args[7];
+        return 'Started background worker child-1';
+      },
+    } as unknown as ToolContext;
+    const result = await new DelegateToWorkerTool().run(
+      ctx,
+      call('delegate_to_worker', {
+        task: 'Fix it',
+        wait: false,
+        completionNotification: 'all_done',
+      }),
+    );
+    expect(result.isError).toBe(false);
+    expect(options).toEqual({ wait: false, completionNotification: 'all_done' });
+  });
+
+  test('an invalid completionNotification is refused before any worker starts', async () => {
+    let started = false;
+    const ctx = {
+      delegateToWorker: async () => {
+        started = true;
+        return 'done';
+      },
+    } as unknown as ToolContext;
+    const result = await new DelegateToWorkerTool().run(
+      ctx,
+      call('delegate_to_worker', {
+        task: 'Fix it',
+        wait: false,
+        completionNotification: 'whenever',
+      }),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.output).toContain('completionNotification');
+    expect(started).toBe(false);
   });
 
   test('wait defaults to true when omitted', async () => {
@@ -38,7 +83,7 @@ describe('delegate_to_worker wait and compare', () => {
       },
     } as unknown as ToolContext;
     await new DelegateToWorkerTool().run(ctx, call('delegate_to_worker', { task: 'Read it' }));
-    expect(options).toEqual({ wait: true });
+    expect(options).toEqual({ wait: true, completionNotification: 'per_agent' });
   });
 
   test('a compare attempt without worktree:true is refused before any worker starts', async () => {
@@ -89,14 +134,15 @@ describe('delegate_to_worker wait and compare', () => {
     expect(result.output).toContain('maximum delegation depth');
   });
 
-  test('the schema advertises wait, compare and model', () => {
+  test('the schema advertises wait, completion notification, compare and model', () => {
     const schema = new DelegateToWorkerTool().inputSchema as {
       properties: Record<string, unknown>;
     };
     expect(Object.keys(schema.properties)).toEqual(
-      expect.arrayContaining(['model', 'wait', 'compare', 'worktree']),
+      expect.arrayContaining(['model', 'wait', 'completionNotification', 'compare', 'worktree']),
     );
     expect(new DelegateToWorkerTool().description).toContain('wait:false');
+    expect(new DelegateToWorkerTool().description).toContain('per_agent');
   });
 });
 
