@@ -20,11 +20,7 @@
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
   import { skillInvocationStore } from '$lib/stores/skill-invocations.svelte';
-  import {
-    buildReasoningConfigFromLevels,
-    resolveReasoningLevel,
-    type ContextBreakdown,
-  } from '@koryphaios/shared';
+  import { buildReasoningConfigFromLevels, resolveReasoningLevel } from '@koryphaios/shared';
   import BrainIcon from '$lib/components/icons/BrainIcon.svelte';
   import ProviderIcon from '$lib/components/icons/ProviderIcon.svelte';
   import FreebuffBalance from './FreebuffBalance.svelte';
@@ -47,8 +43,6 @@
   import { isGuidedDemo } from '$lib/demo-flags';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { projectStore } from '$lib/stores/project.svelte';
-  import { apiFetch } from '$lib/api.svelte';
-  import { apiUrl } from '$lib/utils/api-url';
   import { goalDisplayStore } from '$lib/stores/goal-display.svelte';
   import GoalMode from './GoalMode.svelte';
   import ChecklistPanel from './ChecklistPanel.svelte';
@@ -91,6 +85,7 @@
   import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
   import { createModelParameters } from '$lib/composer/model-parameters.svelte';
   import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
+  import { createContextPreview } from '$lib/composer/context-preview.svelte';
   import { createFreebuff } from '$lib/composer/freebuff.svelte';
   import { createSpeedTier } from '$lib/composer/speed-tier.svelte';
   import SpeedTierMenu from '$lib/composer/SpeedTierMenu.svelte';
@@ -238,8 +233,6 @@
   untrack(() => {
     if (!selectedModel && !initialModel && _storedModel) selectedModel = _storedModel;
   });
-  let lastContextPreviewKey = $state('');
-  let contextPreviewAbortController: AbortController | null = null;
   let hydratedDraftKey = $state<string | null>(null);
   let lastClearDraftRequest = $state<number | undefined>(undefined);
   // False while a restored draft's attachment payloads are still being read.
@@ -247,7 +240,6 @@
   let composerUnmounted = false;
   onDestroy(() => {
     composerUnmounted = true;
-    contextPreviewAbortController?.abort();
   });
 
   // The Freebuff account poll, per-model rate labels, and this session's
@@ -256,6 +248,16 @@
     providerNames: () => providerNames,
     availableModels: () => availableModels,
     findModelDef,
+  });
+
+  // The model-preview round trip, its abort/generation guards, and the
+  // session-scoped optimistic image count live in the context-preview
+  // composable.
+  const contextPreview = createContextPreview({
+    selectedModel: () => selectedModel,
+    availableModels: () => availableModels,
+    providerNames: () => providerNames,
+    disablePreviewRequests: () => disableModelPreviewRequests,
   });
 
   function currentDraftKey(): string {
@@ -400,10 +402,6 @@
     lastClearDraftRequest = clearDraftRequest;
     clearCurrentDraft();
   });
-  let contextImagePreview = $state<{
-    sessionId: string;
-    imageCount: number;
-  } | null>(null);
   // Which models may see pixels, the per-send one-shot consents, the
   // authoritative transcript image count, and the unverified-model fallback
   // dialog all live in the image-admission composable.
@@ -414,9 +412,7 @@
     value: () => value,
     visibleTranscriptImageCount,
     contextImageCount,
-    setContextImagePreview: (preview) => {
-      contextImagePreview = preview;
-    },
+    setContextImagePreview: contextPreview.setImagePreview,
     applyModelSelection: (modelValue) => modelSel.apply(modelValue),
     dispatchSend,
     openModelPicker: (visionOnly) => modelSel.openPicker(visionOnly),
@@ -756,121 +752,6 @@
     return findModelDef(parsed.provider, parsed.model)?.name ?? parsed.model;
   });
 
-  let contextPreviewGeneration = 0;
-
-  async function previewSelectedModelContext(value: string) {
-    const sid = sessionStore.activeSessionId;
-    if (!sid || !value) return;
-    if (contextImagePreview?.sessionId !== sid) contextImagePreview = null;
-    const generation = ++contextPreviewGeneration;
-    const target = availableModels.find((m) => m.value === value);
-    const { provider, model } = parseProviderModelSelection(value, providerNames);
-    if (!provider || !model) {
-      wsStore.clearManagerContextPreview(sid);
-      return;
-    }
-    contextPreviewAbortController?.abort();
-    const abortController = new AbortController();
-    contextPreviewAbortController = abortController;
-    // A selection is a new telemetry epoch. Clear the prior provider/model's
-    // usage composition immediately; the matching backend response is the only
-    // thing allowed to repopulate it.
-    wsStore.beginManagerContextPreview(sid, provider, model, target?.contextWindow);
-    if (disableModelPreviewRequests) return;
-    if (provider && model) {
-      // listModels() starts provider/CLI discovery in the background. Recheck
-      // a few times so a live limit replaces the catalog fallback as soon as
-      // discovery lands, without requiring another model change or message.
-      for (const delay of [0, 1_000, 3_000, 6_000]) {
-        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-        if (
-          generation !== contextPreviewGeneration ||
-          sessionStore.activeSessionId !== sid ||
-          selectedModel !== value
-        )
-          return;
-        try {
-          const response = await apiFetch(apiUrl(`/api/sessions/${sid}/context/model-preview`), {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ model, provider }),
-            signal: abortController.signal,
-          });
-          const result = (await response.json()) as {
-            error?: string;
-            usage?: {
-              provider?: string;
-              model?: string;
-              used?: number;
-              contextWindow?: number;
-              contextKnown?: boolean;
-              contextSource?: 'live' | 'catalog' | 'alias';
-              usageKnown?: boolean;
-              hasImageAttachments?: boolean;
-              imageAttachmentCount?: number;
-              cachedInputTokens?: number;
-              breakdown?: ContextBreakdown;
-            };
-          };
-          if (!response.ok || !result.usage) {
-            throw new Error(result.error || `Context preview failed (${response.status})`);
-          }
-          if (
-            generation !== contextPreviewGeneration ||
-            sessionStore.activeSessionId !== sid ||
-            selectedModel !== value
-          )
-            return;
-          contextImagePreview = {
-            sessionId: sid,
-            imageCount:
-              typeof result.usage?.imageAttachmentCount === 'number'
-                ? result.usage.imageAttachmentCount
-                : result.usage?.hasImageAttachments
-                  ? 1
-                  : 0,
-          };
-          wsStore.applyManagerContextPreview(sid, provider, model, result.usage);
-          if (result.usage?.contextSource === 'live' || result.usage?.contextSource === 'alias')
-            return;
-        } catch (err: unknown) {
-          if (abortController.signal.aborted) return;
-          console.debug(
-            'Context preview request failed:',
-            err instanceof Error ? err.message : String(err),
-          );
-          // Keep the current value and allow the next discovery recheck.
-        }
-      }
-    }
-  }
-
-  // Also preview a model restored from local storage, or when a new session
-  // becomes active. Previously context metadata only appeared after the first
-  // message unless the user manually changed the picker during that session.
-  $effect(() => {
-    const sid = sessionStore.activeSessionId;
-    const model = selectedModel;
-    if (!sid) return;
-    // No model selected — clear stale context metadata from the previous chat
-    // instead of continuing to show the previous model's window.
-    if (!model) {
-      const key = `${sid}:none`;
-      if (key === lastContextPreviewKey) return;
-      lastContextPreviewKey = key;
-      contextImagePreview = null;
-      wsStore.clearManagerContextPreview(sid);
-      return;
-    }
-    // Track catalog changes so a late provider discovery can replace an
-    // initially unknown window with verified metadata.
-    const targetWindow = availableModels.find((m) => m.value === model)?.contextWindow ?? 0;
-    const key = `${sid}:${model}:${targetWindow}`;
-    if (key === lastContextPreviewKey) return;
-    lastContextPreviewKey = key;
-    previewSelectedModelContext(model);
-  });
-
   // Cooldown to prevent duplicate sends (double Enter, key repeat, double-click)
   const SEND_COOLDOWN_MS = 800;
   let lastSendAt = $state(0);
@@ -1040,10 +921,11 @@
 
   function contextImageCount(): number {
     const sid = sessionStore.activeSessionId;
-    if (sid && contextImagePreview?.sessionId === sid) {
+    const preview = contextPreview.imagePreview;
+    if (sid && preview?.sessionId === sid) {
       // The backend preview is the authoritative active-context count. The
       // visible feed may include entries excluded by Time Travel/compaction.
-      return contextImagePreview.imageCount;
+      return preview.imageCount;
     }
     return visibleTranscriptImageCount();
   }
@@ -1062,7 +944,7 @@
     const modelValue = selectedModel;
     // A preview started before this turn cannot overwrite the optimistic
     // post-send image count with its older database snapshot.
-    contextPreviewGeneration++;
+    contextPreview.invalidate();
     let accepted = false;
     try {
       const submit = isRunning && canSend && onSteer ? onSteer : onSend;
@@ -1087,10 +969,10 @@
     if (!accepted) return;
     if (outgoingImageCount > 0 && sessionStore.activeSessionId) {
       const sid = sessionStore.activeSessionId;
-      contextImagePreview = {
+      contextPreview.setImagePreview({
         sessionId: sid,
         imageCount: historicalImageCount + outgoingImageCount,
-      };
+      });
     }
     image.consumeOneShotOmitConsent(modelValue);
     image.consumeOneShotAllowConsent(modelValue);
