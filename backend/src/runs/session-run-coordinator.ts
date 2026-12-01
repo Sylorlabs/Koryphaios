@@ -23,6 +23,7 @@ import {
   type SessionTurnCommandRecord,
 } from './session-run-store';
 import { RunResumptionStore, type RunResumeRecord } from './run-resumption-store';
+import { laneInterval, type LaneTimer } from '../runtime/lanes';
 
 /** Source-command prefix for host-authored continuations of interrupted runs. */
 export const RESTART_RESUME_SOURCE_PREFIX = 'resume:';
@@ -42,7 +43,7 @@ export type SessionRunPublisher = (sessionId: string, message: WSMessage) => voi
  * crash cannot roll the lifecycle fact back into inference.
  */
 export class SessionRunCoordinator {
-  private outboxTimer: ReturnType<typeof setInterval> | null = null;
+  private outboxPump: LaneTimer | null = null;
   private outboxDrainRunning = false;
   private lastOutboxPruneAt = 0;
 
@@ -430,19 +431,20 @@ export class SessionRunCoordinator {
   }
 
   startOutboxPump(intervalMs = 2_000): void {
-    if (this.outboxTimer) return;
-    this.outboxTimer = setInterval(() => {
-      void this.drainOutbox().catch((error) =>
-        serverLog.error({ error }, 'Session run outbox retry failed'),
-      );
-    }, intervalMs);
-    this.outboxTimer.unref?.();
+    if (this.outboxPump) return;
+    // laneInterval, not raw setInterval: drain ticks are serial so a slow
+    // drain never overlaps the next tick, a throwing drain is contained
+    // against the lane (with cooldown) instead of surfacing per tick, and a
+    // wedged drain is timed out rather than freezing the pump silently.
+    // drainOutbox's own outboxDrainRunning guard still covers direct
+    // drainOutbox() calls racing a pump tick.
+    this.outboxPump = laneInterval('session-run.outbox-pump', intervalMs, () => this.drainOutbox());
   }
 
   stopOutboxPump(): void {
-    if (!this.outboxTimer) return;
-    clearInterval(this.outboxTimer);
-    this.outboxTimer = null;
+    if (!this.outboxPump) return;
+    this.outboxPump.stop();
+    this.outboxPump = null;
   }
 
   private async terminal(

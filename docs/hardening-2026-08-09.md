@@ -1,7 +1,8 @@
 # Native reliability hardening — 2026-08-09
 
-This document records the behavior and recovery contracts established by the
-2026-08-09 local hardening run. The run began from `fb40ddc58c85` on `master`.
+**Status: point-in-time report.** This document records the behavior and
+recovery contracts established by the 2026-08-09 local hardening run. The run
+began from `fb40ddc58c85` on `master`.
 Raw before/after artifacts live under the ignored evidence root
 `.koryphaios/evidence/20260809-025000/`; credentials, full prompts, and
 unbounded tool output are deliberately excluded.
