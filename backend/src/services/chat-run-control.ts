@@ -11,9 +11,9 @@ export interface StopChatRunOptions {
   message?: string;
 }
 
-/** Cancel the chat's active run, its workers, pending goal drive and queued
- *  LLM jobs, then tell the chat's clients. The stop response never waits on
- *  the follow-up goal and queue cleanup. */
+/** Cancel the chat's active run, its workers and pending goal drive, then
+ *  tell the chat's clients. The stop response never waits on the follow-up
+ *  goal cleanup. */
 export async function stopChatRun(
   sessionId: string,
   options: StopChatRunOptions = {},
@@ -21,9 +21,6 @@ export async function stopChatRun(
   const { kory, goalDriver, wsManager } = getContext();
   await kory.cancelSessionWorkers(sessionId);
   void goalDriver.pauseForSession(sessionId).catch(() => undefined);
-  void import('../queue/workers/llm-worker')
-    .then(({ cancelLLMJobsForSession }) => cancelLLMJobsForSession(sessionId))
-    .catch(() => undefined);
   if (options.steering) return;
   wsManager.broadcastToSession(sessionId, {
     type: 'system.info',

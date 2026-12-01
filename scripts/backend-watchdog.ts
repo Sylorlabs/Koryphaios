@@ -11,8 +11,8 @@
  *   3. Saves the backend's direct file log tail for correlation.
  *   4. Kills and restarts the backend.
  *
- * The backend calls prctl(PR_SET_PTRACER, -1) at startup (via the event-loop
- * monitor), so gdb can attach even when kernel.yama.ptrace_scope=1.
+ * On hosts where kernel.yama.ptrace_scope=1, gdb attach may be denied; the
+ * /proc diagnostics and file-log tail are still captured in that case.
  *
  * Usage:
  *   bun scripts/backend-watchdog.ts [--inspect-port=9230]
@@ -99,7 +99,8 @@ async function fetchHealth(timeoutMs = 3_000): Promise<boolean> {
 }
 
 function getBackendPid(): number | null {
-  // Try .backend-pid first (written by the event-loop monitor)
+  // Try .backend-pid first (legacy marker an older event-loop monitor wrote;
+  // nothing writes it now, but a stale file costs nothing to check)
   try {
     if (existsSync(BACKEND_PID_PATH)) {
       return Number(readFileSync(BACKEND_PID_PATH, 'utf-8').trim());
