@@ -51,6 +51,7 @@ export { GenerateVideoTool } from './video';
 export { ForgetTool, RecallTool, RememberTool } from './external-memory';
 export {
   AskUserTool,
+  SuggestNextStepTool,
   AskManagerTool,
   DelegateToWorkerTool,
   RequestCriticReviewTool,

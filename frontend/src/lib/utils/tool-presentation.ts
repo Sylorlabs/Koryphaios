@@ -141,7 +141,8 @@ export function toolPresentation(entry: FeedEntryLocal) {
   const internalBridge = !registered && !registryAlias && mcpServer.toLowerCase() === 'kory';
   const unresolvedInternal = internalBridge && ['call_mcp_tool', 'invoke_mcp_tool'].includes(name);
   const nativeActivity =
-    internalBridge || (!isMcp && (name === 'rename_session' || name === 'manage_mcp_server'));
+    internalBridge ||
+    (!isMcp && ['rename_session', 'manage_mcp_server', 'suggest_next_step'].includes(name));
   const displayName = internalBridge
     ? unresolvedInternal
       ? 'Tool'
@@ -235,6 +236,11 @@ export function toolPresentation(entry: FeedEntryLocal) {
       'this chat';
     icon = 'session';
     intent = 'edit';
+  } else if (name === 'suggest_next_step') {
+    action = complete ? 'Offered next step' : 'Offering next step';
+    target = text(input.question) || 'a decision';
+    icon = 'session';
+    intent = 'use';
   } else if (name === 'manage_mcp_server') {
     const actions: Record<string, [string, string]> = {
       list: ['Listing', 'Listed'],

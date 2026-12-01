@@ -47,6 +47,10 @@ export interface AgentListing {
   repository?: string;
   license?: string;
   icon?: string;
+  /** The registry icon inlined by the backend as an SVG data URI. */
+  iconData?: string;
+  /** Set when Kory already supports this registry agent as a provider. */
+  builtinProvider?: string;
   command?: string;
   args?: string[];
   envNames?: string[];
@@ -67,9 +71,19 @@ export interface AgentRegistryMeta {
   error?: string;
 }
 
+/** An agent CLI Kory drives as a built-in provider. */
+export interface BuiltinAgentTool {
+  provider: string;
+  name: string;
+  installed: boolean;
+  binaryPath?: string;
+  registryIds: string[];
+}
+
 export interface AgentRegistryListing {
   registry: AgentRegistryMeta;
   agents: AgentListing[];
+  builtins?: BuiltinAgentTool[];
 }
 
 export interface CustomAgentInput {
@@ -121,6 +135,64 @@ export function partitionAgentListing(agents: readonly AgentListing[]): AgentReg
 }
 
 export type StatusTone = 'success' | 'warning' | 'error' | 'muted' | 'accent';
+
+export interface BuiltinProviderState {
+  name: string;
+  enabled: boolean;
+  authenticated: boolean;
+  adapterAvailable?: boolean;
+}
+
+/** Where a built-in tool stands, joining PATH presence with provider status. */
+export function builtinStatusBadge(
+  tool: BuiltinAgentTool | undefined,
+  provider: BuiltinProviderState | undefined,
+): { label: string; tone: StatusTone } {
+  if (provider?.enabled && (provider.adapterAvailable ?? provider.authenticated))
+    return { label: 'Connected', tone: 'success' };
+  if (!tool?.installed) return { label: 'Not installed', tone: 'muted' };
+  if (!provider?.enabled) return { label: 'Installed, turned off', tone: 'warning' };
+  return { label: 'Installed, not connected', tone: 'warning' };
+}
+
+/** Case-insensitive match of every search word against the given fields. */
+export function matchesAgentSearch(
+  query: string,
+  ...fields: Array<string | undefined>
+): boolean {
+  const haystack = fields.filter(Boolean).join(' ').toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => haystack.includes(word));
+}
+
+export interface RegistrySection {
+  key: 'added' | 'builtin' | 'available';
+  title: string;
+  agents: AgentListing[];
+}
+
+/** Registry entries grouped by what the user can do with them, each A to Z.
+ *  Empty sections are dropped. */
+export function groupRegistryAgents(agents: readonly AgentListing[]): RegistrySection[] {
+  const sorted = [...agents].sort((a, b) => a.name.localeCompare(b.name));
+  const sections: RegistrySection[] = [
+    { key: 'added', title: 'Added by you', agents: sorted.filter((a) => a.status === 'added') },
+    {
+      key: 'builtin',
+      title: 'Already built into Kory',
+      agents: sorted.filter((a) => a.status !== 'added' && a.builtinProvider),
+    },
+    {
+      key: 'available',
+      title: 'Available to add',
+      agents: sorted.filter((a) => a.status !== 'added' && !a.builtinProvider),
+    },
+  ];
+  return sections.filter((section) => section.agents.length > 0);
+}
 
 export function agentStatusBadge(status: AgentListingStatus): { label: string; tone: StatusTone } {
   switch (status) {

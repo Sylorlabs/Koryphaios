@@ -30,6 +30,8 @@ export interface ProbeOptions {
   secretEnv?: Record<string, string>;
   /** Base environment source (tests may pin it). */
   baseEnv?: NodeJS.ProcessEnv;
+  /** Aborting ends the probe at once and terminates the agent. */
+  signal?: AbortSignal;
 }
 
 /** Pull model ids out of session config options (category "model" or id "model"). */
@@ -93,9 +95,17 @@ export async function probeAcpAgent(
     timer.unref?.();
   });
 
+  let onAbort: (() => void) | undefined;
+  const cancelled = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new Error('probe cancelled'));
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
   let result: Omit<AcpProbeVerdict, 'checkedAt' | 'durationMs'>;
   try {
-    result = await Promise.race([run(), timeout]);
+    // An already-aborted signal never spawns the agent.
+    if (opts.signal?.aborted) throw new Error('probe cancelled');
+    result = await Promise.race([run(), timeout, cancelled]);
   } catch (err) {
     result = {
       ok: false,
@@ -104,6 +114,7 @@ export async function probeAcpAgent(
     };
   } finally {
     if (timer) clearTimeout(timer);
+    if (onAbort) opts.signal?.removeEventListener('abort', onAbort);
     await client.disconnect().catch(() => undefined);
     rmSync(workdir, { recursive: true, force: true });
   }

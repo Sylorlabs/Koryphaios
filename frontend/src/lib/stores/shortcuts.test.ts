@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatKey, isMac } from '$lib/utils/platform';
+import { formatChord, isMac } from '$lib/utils/platform';
 import { apiFetch } from '$lib/api.svelte';
 
 // Reload the real shortcut store without importing the API's application-store
@@ -275,6 +275,34 @@ describe('shortcut store voice binding', () => {
     ).toBe('V');
   });
 
+  it('records a lone primary modifier as Mod and keeps the non-primary modifier explicit', async () => {
+    await loadStore('mac');
+    let helpers = await import('./shortcuts.svelte');
+    expect(
+      helpers.shortcutModifierKeysForRecording(
+        new KeyboardEvent('keydown', { key: 'k', metaKey: true }),
+      ),
+    ).toEqual(['Mod']);
+    expect(
+      helpers.shortcutModifierKeysForRecording(
+        new KeyboardEvent('keydown', { key: 'o', ctrlKey: true, altKey: true }),
+      ),
+    ).toEqual(['Ctrl']);
+
+    await loadStore('windows');
+    helpers = await import('./shortcuts.svelte');
+    expect(
+      helpers.shortcutModifierKeysForRecording(
+        new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }),
+      ),
+    ).toEqual(['Mod']);
+    expect(
+      helpers.shortcutModifierKeysForRecording(
+        new KeyboardEvent('keydown', { key: 'o', metaKey: true, altKey: true }),
+      ),
+    ).toEqual(['Meta']);
+  });
+
   it('exposes the keys bound to an action', async () => {
     const store = await loadStore('mac');
     expect(store.keys('voice_mode')).toEqual(['Fn']);
@@ -379,11 +407,14 @@ describe('terminal panel binding', () => {
     expect(store.keys('toggle_terminal')).toEqual(['Mod', 'J']);
     expect(store.matches('toggle_terminal', chordKeyEvent('j'))).toBe(true);
     expect(store.matches('toggle_terminal', chordKeyEvent('j', true))).toBe(false);
-    expect(store.label('toggle_terminal')).toBe(['Mod', 'J'].map(formatKey).join('+'));
+    expect(store.label('toggle_terminal')).toBe(formatChord('Mod', 'J'));
   });
 
   it('is part of the server-persisted defaults', async () => {
     const { DEFAULT_DESKTOP_SHORTCUTS } = await import('@koryphaios/shared');
-    expect(DEFAULT_DESKTOP_SHORTCUTS.find((s) => s.id === 'toggle_terminal')?.keys).toEqual(['Mod', 'J']);
+    expect(DEFAULT_DESKTOP_SHORTCUTS.find((s) => s.id === 'toggle_terminal')?.keys).toEqual([
+      'Mod',
+      'J',
+    ]);
   });
 });

@@ -7,10 +7,14 @@
   } from '@koryphaios/shared';
   import { providersStore } from '$lib/stores/providers.svelte';
   import { theme } from '$lib/stores/theme.svelte';
-  import { shortcutKeyForRecording, shortcutStore } from '$lib/stores/shortcuts.svelte';
+  import {
+    shortcutKeyForRecording,
+    shortcutModifierKeysForRecording,
+    shortcutStore,
+  } from '$lib/stores/shortcuts.svelte';
   import { defaultShortcuts as globalDefaultShortcuts } from '$lib/stores/shortcuts.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
-  import { formatKey } from '$lib/utils/platform';
+  import { formatChord } from '$lib/utils/platform';
   import Key from 'lucide-svelte/icons/key';
   import Palette from 'lucide-svelte/icons/palette';
   import Keyboard from 'lucide-svelte/icons/keyboard';
@@ -1265,8 +1269,7 @@
     const keys: string[] = [];
     // A single platform modifier is recorded as 'Mod' so the binding follows
     // the platform: capturing ⌘ on a Mac should still mean Ctrl elsewhere.
-    const primaryModifier = e.metaKey !== e.ctrlKey ? (e.metaKey ? 'Meta' : 'Ctrl') : 'Mod';
-    if (e.ctrlKey || e.metaKey) keys.push(primaryModifier);
+    keys.push(...shortcutModifierKeysForRecording(e));
     if (e.shiftKey) keys.push('Shift');
     if (e.altKey) keys.push('Alt');
     const key = shortcutKeyForRecording(e);
@@ -3551,11 +3554,7 @@
                     {#if editingShortcutId === shortcut.id}
                       <span class="animate-pulse">Waiting for keys...</span>
                     {:else}
-                      {#each shortcut.keys as key, i (i)}
-                        <span>{formatKey(key)}</span>
-                        {#if i < shortcut.keys.length - 1}<span class="opacity-30 mx-0.5">+</span
-                          >{/if}
-                      {/each}
+                      <span>{formatChord(...shortcut.keys)}</span>
                     {/if}
                   </button>
                 </div>

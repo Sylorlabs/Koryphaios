@@ -41,6 +41,8 @@ const EXPOSURE_HINTS: Readonly<Record<string, string>> = Object.freeze({
   ask_manager: 'Ask the manager agent, not the human. params: question',
   ask_user:
     'Ask the human whenever you are unsure; waits for the answer. params: question, options (2-4 short strings; a custom-answer box is always shown)',
+  suggest_next_step:
+    'End your turn with buttons for the pending decision (does not wait). params: question, options (1-3 short button labels, recommended first)',
   rename_session: 'Rename this chat as its topic evolves. params: title (3-6 descriptive words)',
   fork_chat:
     'Fork a chat into a new one from a finished point (default: latest). Original is unchanged. params: sessionId, messageId, title',

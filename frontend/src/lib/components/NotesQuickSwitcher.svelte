@@ -363,8 +363,8 @@
       <div class="sr-only">
         <h2 id={titleId}>Open a note</h2>
         <p id={descriptionId}>
-          Search the complete note catalog. Use the arrow keys to move, Enter to open, Alt+F to
-          favorite, and Escape to close.
+          Search the complete note catalog. Use the arrow keys to move, {formatKey('Enter')} to open,
+          {formatChord('Alt', 'F')} to favorite, and {formatKey('Escape')} to close.
         </p>
       </div>
 

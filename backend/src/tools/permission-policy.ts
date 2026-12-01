@@ -206,6 +206,7 @@ export type ToolPermissionDecision =
 // permission mode or an action-tool blocklist.
 const INTERACTION_TOOLS = new Set([
   'ask_user',
+  'suggest_next_step',
   'ask_manager',
   'rename_session',
   // Creates a new chat from copied history. It never touches the workspace or the source.

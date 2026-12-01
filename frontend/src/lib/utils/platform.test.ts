@@ -57,7 +57,8 @@ describe('mod key labelling', () => {
   it('never labels Ctrl on macOS', () => {
     on('mac');
     expect(formatKey('Mod')).toBe('⌘');
-    expect(formatShortcut('Mod+Shift+V')).toBe('⌘+⇧+V');
+    expect(formatShortcut('Mod+K')).toBe('⌘K');
+    expect(formatShortcut('Mod+Shift+V')).toBe('⌘⇧V');
   });
 
   it('distinguishes the bare Ctrl key from the primary modifier on macOS', () => {
@@ -80,9 +81,9 @@ describe('mod key labelling', () => {
 describe('navigation and editing key labels', () => {
   it('uses macOS glyphs on macOS and words elsewhere', () => {
     on('mac');
-    expect(formatShortcut('Mod+Enter')).toBe('⌘+↵');
+    expect(formatShortcut('Mod+Enter')).toBe('⌘↵');
     expect(formatShortcut('Esc')).toBe('esc');
-    expect(formatChord('ArrowUp', 'ArrowDown')).toBe('↑+↓');
+    expect(formatChord('ArrowUp', 'ArrowDown')).toBe('↑↓');
     on('linux');
     expect(formatShortcut('Mod+Enter')).toBe('Ctrl+Enter');
     expect(formatShortcut('Esc')).toBe('Esc');

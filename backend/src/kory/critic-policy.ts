@@ -47,6 +47,7 @@ export function isConsequentialCriticTool(name: string): boolean {
     'fetch_context',
     'request_tools',
     'ask_user',
+    'suggest_next_step',
     'question',
     'rename_session',
     'request_critic_review',

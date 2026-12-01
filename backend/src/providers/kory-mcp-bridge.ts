@@ -728,6 +728,26 @@ export const KORY_TOOLS: KoryToolDef[] = [
     role: 'manager',
   },
   {
+    name: 'kory__suggest_next_step',
+    description:
+      'Offer the user their next decision as buttons under your reply, without waiting. Call it just before your final answer whenever the work leaves a choice to the user (apply a fix, pick an approach, continue, commit). A click sends that label back as their next message. Put your recommendation first. Use kory__ask_user instead only when you cannot continue without the answer.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', maxLength: 140 },
+        options: {
+          type: 'array',
+          items: { type: 'string', maxLength: 40 },
+          minItems: 1,
+          maxItems: 3,
+          description: '1-3 short button labels in the user\'s voice, recommended first',
+        },
+      },
+      required: ['question', 'options'],
+    },
+    role: 'manager',
+  },
+  {
     name: 'kory__ask_manager',
     description: 'Ask the manager agent a question (for worker agents).',
     inputSchema: {

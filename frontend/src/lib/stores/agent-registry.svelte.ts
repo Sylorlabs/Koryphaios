@@ -14,6 +14,7 @@ import type {
   AgentProbeSummary,
   AgentRegistryListing,
   AgentRegistryMeta,
+  BuiltinAgentTool,
   CustomAgentInput,
   CustomAgentResult,
 } from '$lib/utils/agent-registry';
@@ -24,11 +25,30 @@ const PROBE_TIMEOUT_MS = 60_000;
 
 type ApiEnvelope<T> = { ok: boolean; data?: T; error?: string };
 
-export type AgentMutationResult<T> = { ok: true; data: T } | { ok: false; error: string; status?: number };
+export type AgentMutationResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; status?: number; cancelled?: true };
+
+const CANCELLED = { ok: false, error: 'Cancelled', cancelled: true } as const;
+
+/** apiFetch drops its own timeout when given a signal, so a cancellable probe
+ *  request carries both in one signal. */
+function probeSignal(cancel: AbortSignal): AbortSignal {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  const abort = () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+  if (cancel.aborted) abort();
+  else cancel.addEventListener('abort', abort, { once: true });
+  return controller.signal;
+}
 
 function createAgentRegistryStore() {
   let agents = $state<AgentListing[]>([]);
   let registry = $state<AgentRegistryMeta | null>(null);
+  let builtins = $state<BuiltinAgentTool[]>([]);
   let loading = $state(false);
   let loaded = $state(false);
   let error = $state<string | null>(null);
@@ -54,6 +74,7 @@ function createAgentRegistryStore() {
       }
       agents = Array.isArray(body.data.agents) ? body.data.agents : [];
       registry = body.data.registry ?? null;
+      builtins = Array.isArray(body.data.builtins) ? body.data.builtins : [];
       loaded = true;
     } catch (err) {
       if (current === revision) error = err instanceof Error ? err.message : 'Could not load agents';
@@ -62,7 +83,10 @@ function createAgentRegistryStore() {
     }
   }
 
-  async function addCustom(input: CustomAgentInput): Promise<AgentMutationResult<CustomAgentResult>> {
+  async function addCustom(
+    input: CustomAgentInput,
+    cancel?: AbortSignal,
+  ): Promise<AgentMutationResult<CustomAgentResult>> {
     try {
       const res = await apiFetch(
         apiUrl('/api/agents/custom'),
@@ -70,6 +94,7 @@ function createAgentRegistryStore() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
+          ...(cancel ? { signal: probeSignal(cancel) } : {}),
         },
         PROBE_TIMEOUT_MS,
       );
@@ -86,6 +111,7 @@ function createAgentRegistryStore() {
       await load();
       return { ok: true, data: body.data };
     } catch (err) {
+      if (cancel?.aborted) return CANCELLED;
       return { ok: false, error: err instanceof Error ? err.message : 'Could not add the agent' };
     }
   }
@@ -112,12 +138,15 @@ function createAgentRegistryStore() {
     }
   }
 
-  async function probe(id: string): Promise<AgentMutationResult<AgentProbeSummary>> {
+  async function probe(
+    id: string,
+    cancel?: AbortSignal,
+  ): Promise<AgentMutationResult<AgentProbeSummary>> {
     probing = new Set([...probing, id]);
     try {
       const res = await apiFetch(
         apiUrl(`/api/agents/${encodeURIComponent(id)}/probe`),
-        { method: 'POST' },
+        { method: 'POST', ...(cancel ? { signal: probeSignal(cancel) } : {}) },
         PROBE_TIMEOUT_MS,
       );
       const body = await parseJsonResponse<ApiEnvelope<AgentProbeSummary>>(res);
@@ -132,6 +161,7 @@ function createAgentRegistryStore() {
       );
       return { ok: true, data: verdict };
     } catch (err) {
+      if (cancel?.aborted) return CANCELLED;
       return { ok: false, error: err instanceof Error ? err.message : 'Could not run the probe' };
     } finally {
       const next = new Set(probing);
@@ -146,6 +176,9 @@ function createAgentRegistryStore() {
     },
     get registry() {
       return registry;
+    },
+    get builtins() {
+      return builtins;
     },
     get loading() {
       return loading;

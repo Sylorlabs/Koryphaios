@@ -198,9 +198,15 @@ export function formatKey(key: string): string {
   return key;
 }
 
+function chordSeparator(): string {
+  // macOS writes chords as adjacent key-cap glyphs (⌘K, ⌘⇧V); Windows and
+  // Linux spell the keys as words and need the plus sign to stay legible.
+  return getPlatform() === 'mac' ? '' : '+';
+}
+
 /** Formats a chord given as separate tokens: `formatChord('Mod', 'Shift', 'V')`. */
 export function formatChord(...keys: string[]): string {
-  return keys.map(formatKey).join('+');
+  return keys.map(formatKey).join(chordSeparator());
 }
 
 /**
@@ -209,5 +215,5 @@ export function formatChord(...keys: string[]): string {
  * modifier that belongs to a different platform.
  */
 export function formatShortcut(chord: string): string {
-  return chord.split('+').map(formatKey).join('+');
+  return chord.split('+').map(formatKey).join(chordSeparator());
 }

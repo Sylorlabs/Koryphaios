@@ -503,6 +503,7 @@ describe('agent lifecycle service', () => {
     );
     const listing = await listAcpAgents({
       root,
+      iconLoad: async () => new Map(),
       registryFetch: async () => ({
         ok: false,
         url: OFFICIAL_ACP_REGISTRY_URL,
@@ -532,6 +533,7 @@ describe('agent lifecycle service', () => {
     expect(registry.ok).toBe(true);
     const listing = await listAcpAgents({
       root,
+      iconLoad: async () => new Map(),
       registryFetch: async () => registry,
     });
     const entry = listing.agents.find((a) => a.source === 'registry' && a.id === 'agoragentic-acp');

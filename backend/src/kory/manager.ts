@@ -560,6 +560,10 @@ type ThreadToolContextState = {
 // They are useful while a user is inspecting or continuing an agent, but must
 // never become an unbounded process-lifetime transcript store. Persistent chat
 // history belongs in the session/message stores, not this live UI cache.
+/** Encourages every manager to close a turn with buttons when a decision waits. */
+const NEXT_STEP_GUIDANCE =
+  '\n\n• NEXT-STEP BUTTONS: When your final answer leaves the user a decision (apply the fix you diagnosed, choose between approaches, continue with a follow-up, commit), call suggest_next_step just before that answer with one short question and 1-3 button labels, your recommendation first. The user can then answer with one click. Prefer this to ending your answer with "Want me to…?". Skip it when nothing is pending, never invent a decision to fill it, and use ask_user only when you cannot continue the turn without the answer.';
+
 const AGENT_THREAD_IDLE_TTL_MS = 30 * 60 * 1000;
 const MAX_COMPLETED_AGENT_THREADS_PER_SESSION = 24;
 
@@ -8560,6 +8564,7 @@ export class KoryManager implements WorkerPipelineHost {
         'web_fetch',
         'view_image',
         'ask_user',
+        'suggest_next_step',
         'search_notes',
         'recall_notes',
         'retrieve_note_context',
@@ -8613,6 +8618,9 @@ export class KoryManager implements WorkerPipelineHost {
         deep: '\n\n• CLARIFYING QUESTIONS: DEEP — Before starting any non-trivial task, inspect the relevant code, then interview the user: call ask_user for each of the 1-3 decisions that would most change the approach, one decision per call, before you begin. Keep asking whenever new ambiguity appears.',
       };
       systemPrompt += intentInterviewGuidance[settings.intentInterview ?? 'adaptive'];
+      if (allowedManagerTools.some((tool) => tool.name === 'suggest_next_step')) {
+        systemPrompt += NEXT_STEP_GUIDANCE;
+      }
     }
     ctx.allowedToolNames = supportsControlPlaneTools
       ? new Set(allowedManagerTools.map((tool) => tool.name))
@@ -8630,6 +8638,7 @@ export class KoryManager implements WorkerPipelineHost {
         // read state, record goal evidence, and pull context back.
         const essential = new Set([
           'ask_user',
+          'suggest_next_step',
           'rename_session',
           'read_file',
           'grep',

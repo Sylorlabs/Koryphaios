@@ -1,6 +1,6 @@
 // Keyboard shortcuts — editable, persisted to localStorage, Svelte 5 runes
 
-import { isMac, formatKey } from '$lib/utils/platform';
+import { isMac, formatChord } from '$lib/utils/platform';
 import { browser } from '$app/environment';
 import { apiFetch } from '$lib/api.svelte';
 import { apiUrl } from '$lib/utils/api-url';
@@ -258,11 +258,11 @@ function createShortcutStore() {
       return isBareKeyChord(shortcut.keys);
     },
 
-    /** Human-readable binding for a shortcut, e.g. "⌘+Shift+K" */
+    /** Human-readable binding for a shortcut, e.g. "⌘⇧K" on macOS. */
     label(id: string): string {
       const shortcut = shortcuts.find((s) => s.id === id);
       if (!shortcut) return '';
-      return shortcut.keys.map(formatKey).join('+');
+      return formatChord(...shortcut.keys);
     },
   };
 }
@@ -303,7 +303,8 @@ function usesCharacterComposingModifier(e: KeyboardEvent): boolean {
 
 export function keyMatchesEvent(target: string, e: KeyboardEvent): boolean {
   if ((target === 'Esc' || target === 'Escape') && e.key === 'Escape') return true;
-  if (target.toLowerCase() === 'fn') return e.key === 'Fn' || e.key === 'Globe' || e.key === 'FnLock';
+  if (target.toLowerCase() === 'fn')
+    return e.key === 'Fn' || e.key === 'Globe' || e.key === 'FnLock';
   const targetKey = normalizedKeyToken(target);
   if (normalizedKeyToken(e.key) === targetKey) return true;
   const physical = physicalKeyForEvent(e);
@@ -321,6 +322,16 @@ export function shortcutKeyForRecording(e: KeyboardEvent): string {
   if (physical && (usesCharacterComposingModifier(e) || eventKeyNeedsPhysicalFallback(e.key)))
     return normalizedKeyToken(physical);
   return normalizedKeyToken(e.key);
+}
+
+/** Modifier tokens for a recorded chord. A lone primary modifier is stored as
+ *  `Mod` so the binding follows the host platform; a non-primary Ctrl or Meta
+ *  remains explicit. */
+export function shortcutModifierKeysForRecording(e: KeyboardEvent): string[] {
+  const keys: string[] = [];
+  if (e.ctrlKey) keys.push(isMac() ? 'Ctrl' : 'Mod');
+  if (e.metaKey) keys.push(isMac() ? 'Mod' : 'Meta');
+  return keys;
 }
 
 /** Check if a KeyboardEvent matches a set of shortcut key strings */
