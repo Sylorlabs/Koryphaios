@@ -38,9 +38,29 @@ import {
   GEMINI_V1BETA_BASE,
   GEMINI_V1_BASE,
   PROVIDER_BASE_URLS,
-  VERTEX_EXPRESS_VERIFY_URL,
   safeEndpointUrl,
 } from './api-endpoints';
+import {
+  isDefinitiveVerificationFailure,
+  safeVerificationHttpError,
+  verifyBearerGet,
+  verifyCapabilityGet,
+  verifyCCodeKey,
+  verifyGitHubModelsCatalog,
+  verifyHttp,
+  verifyModelCatalog,
+  verifyModelCatalogWithStatus,
+  verifyVertexExpressKey,
+} from './verification-probes';
+import type {
+  CircuitState,
+  ProviderConnectionState,
+  ProviderRefreshResult,
+  ProviderVerificationRecord,
+  ProviderVerificationResult,
+  ProviderVerificationScope,
+} from './provider-registry-types';
+export type { ProviderRefreshResult } from './provider-registry-types';
 import { AnthropicProvider } from './anthropic';
 import {
   OpenAIProvider,
@@ -216,56 +236,7 @@ import { enforceChatProviderIsolation } from './chat-isolation';
 import { withBridgeWorkspace } from './bridge-grant';
 import { currentProviderExecutionScope } from './execution-scope';
 
-function safeVerificationHttpError(
-  status: number,
-  label = 'Provider verification request',
-): string {
-  if (status === 401) return `${label} was not authenticated (HTTP 401).`;
-  if (status === 403) return `${label} was denied by the provider (HTTP 403).`;
-  if (status === 404) return `${label} endpoint was not found (HTTP 404).`;
-  if (status === 408) return `${label} timed out (HTTP 408).`;
-  if (status === 429) return `${label} was rate-limited (HTTP 429).`;
-  return `${label} failed (HTTP ${status}).`;
-}
-
-
-// Circuit breaker states
-interface CircuitState {
-  failures: number;
-  lastFailure: number;
-  isOpen: boolean;
-}
-
-type ProviderConnectionState = 'verified' | 'detected' | 'unknown' | 'failed';
-type ProviderVerificationScope = 'credential' | 'account' | 'endpoint' | 'catalog' | 'runtime';
-
-/** Outcome of one provider's user-requested refresh. `skipped` means the
- *  request was coalesced into an in-flight refresh or hit the cooldown; the UI
- *  treats that as a no-op rather than an error. */
-export type ProviderRefreshResult = {
-  name: ProviderName;
-  skipped?: 'in_flight' | 'cooldown';
-  verification?: ProviderVerificationResult;
-  status?: ReturnType<ProviderRegistry['getStatus']>[number];
-};
-
-type ProviderVerificationResult = {
-  /** The configuration/probe was accepted. This is not itself a verification verdict. */
-  success: boolean;
-  /** Omitted successful results are fully verified for backwards compatibility. */
-  state?: ProviderConnectionState;
-  /** Exact evidence established by this probe. */
-  scope?: ProviderVerificationScope;
-  error?: string;
-};
-
-interface ProviderVerificationRecord {
-  state: ProviderConnectionState;
-  checkedAt: number;
-  scope: ProviderVerificationScope;
-  error?: string;
-}
-
+// Circuit breaker tuning
 const CIRCUIT_THRESHOLD = 5;
 const CIRCUIT_TIMEOUT = 60_000; // 1 minute
 
@@ -644,12 +615,6 @@ class ProviderRegistry {
       checkedAt: config.lastVerifiedAt,
       scope: config.lastVerificationScope,
     });
-  }
-
-  private isDefinitiveVerificationFailure(error: string | undefined): boolean {
-    return /\b(?:401|403|unauthori[sz]ed|not authenticated|not signed in|no .+ login|missing (?:api key|token|authtoken)|invalid api key|login material was detected)\b/i.test(
-      error ?? '',
-    );
   }
 
   async autoConnectCliProviders(force = false): Promise<void> {
@@ -2007,7 +1972,7 @@ class ProviderRegistry {
       if (result.success && nextState === 'detected') {
         return { success: true, state: 'verified' };
       }
-      if (!result.success && !this.isDefinitiveVerificationFailure(result.error)) {
+      if (!result.success && !isDefinitiveVerificationFailure(result.error)) {
         return result;
       }
     }
@@ -2026,7 +1991,7 @@ class ProviderRegistry {
     } else if (
       nextState === 'failed' &&
       existing &&
-      this.isDefinitiveVerificationFailure(result.error)
+      isDefinitiveVerificationFailure(result.error)
     ) {
       existing.lastVerifiedAt = undefined;
       existing.lastVerificationScope = undefined;
@@ -2457,7 +2422,7 @@ class ProviderRegistry {
           const url =
             getVerifyUrl(name, undefined, { apiKey, authToken }) ||
             `${PROVIDER_BASE_URLS.anthropic}/models`;
-          const res = await this.verifyModelCatalogWithStatus(
+          const res = await verifyModelCatalogWithStatus(
             url,
             { method: 'GET', headers },
             'openai',
@@ -2474,7 +2439,7 @@ class ProviderRegistry {
           return { success: false, error: res.error };
         }
         case 'openai':
-          return this.verifyBearerGet('https://api.openai.com/v1/models', apiKey);
+          return verifyBearerGet('https://api.openai.com/v1/models', apiKey);
         case 'codex-auth': {
           try {
             // This runs while connecting, before the provider instance exists.
@@ -2500,10 +2465,10 @@ class ProviderRegistry {
             const path = `${base.replace(/\/?$/, '')}/models`;
             if (useHeader) {
               const { headers } = buildAuthHeaders(name, creds, { useGeminiHeader: true });
-              return this.verifyModelCatalogWithStatus(path, { method: 'GET', headers }, 'gemini');
+              return verifyModelCatalogWithStatus(path, { method: 'GET', headers }, 'gemini');
             }
             const urlWithKey = `${path}?key=${encodeURIComponent(apiKey!)}`;
-            return this.verifyModelCatalogWithStatus(
+            return verifyModelCatalogWithStatus(
               urlWithKey,
               {
                 method: 'GET',
@@ -2553,7 +2518,7 @@ class ProviderRegistry {
           const bearer = await exchangeGitHubTokenForCopilotAsync(token);
           if (!bearer)
             return { success: false, error: 'Failed to exchange GitHub token for Copilot bearer' };
-          return this.verifyModelCatalog(
+          return verifyModelCatalog(
             'https://api.githubcopilot.com/models',
             {
               headers: {
@@ -2592,7 +2557,7 @@ class ProviderRegistry {
           }
         }
         case 'openrouter':
-          return this.verifyModelCatalog(
+          return verifyModelCatalog(
             'https://openrouter.ai/api/v1/models',
             {
               headers: {
@@ -2605,7 +2570,7 @@ class ProviderRegistry {
         case 'github-models': {
           const token = apiKey || authToken;
           if (!token) return { success: false, error: 'Missing GitHub token' };
-          return this.verifyGitHubModelsCatalog(token);
+          return verifyGitHubModelsCatalog(token);
         }
         case 'gitlab': {
           // No catalog or identity endpoint also proves Duo entitlement, so the
@@ -2624,7 +2589,7 @@ class ProviderRegistry {
           const resolvedToken = await resolveKimiCodeAccessToken(authToken ?? apiKey ?? null);
           if (!resolvedToken) return { success: false, error: 'Missing authToken' };
           const base = baseUrl?.replace(/\/+$/, '') || 'https://api.kimi.com/coding/v1';
-          return this.verifyModelCatalog(
+          return verifyModelCatalog(
             `${base}/models`,
             {
               method: 'GET',
@@ -2637,30 +2602,30 @@ class ProviderRegistry {
           );
         }
         case 'mistral':
-          return this.verifyBearerGet('https://api.mistral.ai/v1/models', apiKey);
+          return verifyBearerGet('https://api.mistral.ai/v1/models', apiKey);
         case 'workbuddy':
           // TokenHub gateway: GET /v1/models is the documented low-cost probe
           // (an invalid key returns 401 gateway_error on every endpoint).
-          return this.verifyBearerGet(
+          return verifyBearerGet(
             'https://tokenhub-intl.tencentcloudmaas.com/v1/models',
             apiKey,
           );
         case 'groq':
-          return this.verifyBearerGet('https://api.groq.com/openai/v1/models', apiKey);
+          return verifyBearerGet('https://api.groq.com/openai/v1/models', apiKey);
         case 'deepgram':
           if (!apiKey) return { success: false, error: 'Missing API key' };
-          return this.verifyCapabilityGet(
+          return verifyCapabilityGet(
             `${(baseUrl || 'https://api.deepgram.com/v1').replace(/\/$/, '')}/projects`,
             { Authorization: `Token ${apiKey}` },
           );
         case 'assemblyai':
           if (!apiKey) return { success: false, error: 'Missing API key' };
-          return this.verifyCapabilityGet(
+          return verifyCapabilityGet(
             `${(baseUrl || 'https://api.assemblyai.com/v2').replace(/\/$/, '')}/account`,
             { Authorization: apiKey },
           );
         case 'xai':
-          return this.verifyBearerGet('https://api.x.ai/v1/models', apiKey);
+          return verifyBearerGet('https://api.x.ai/v1/models', apiKey);
         case 'azure': {
           if (!apiKey && !authToken)
             return { success: false, error: 'Missing apiKey or authToken' };
@@ -2683,7 +2648,7 @@ class ProviderRegistry {
           const headers: Record<string, string> = {};
           if (apiKey) headers['api-key'] = apiKey;
           if (authToken) headers.Authorization = `Bearer ${authToken}`;
-          const catalog = await this.verifyModelCatalog(
+          const catalog = await verifyModelCatalog(
             `${trimmed}/openai/models?api-version=2024-10-21`,
             { headers },
             'openai',
@@ -2697,13 +2662,13 @@ class ProviderRegistry {
         case 'local': {
           if (!baseUrl) return { success: false, error: 'Missing baseUrl' };
           const trimmed = baseUrl.replace(/\/+$/, '');
-          return this.verifyModelCatalog(`${trimmed}/models`, undefined, 'openai');
+          return verifyModelCatalog(`${trimmed}/models`, undefined, 'openai');
         }
         case 'ollama': {
           if (!baseUrl)
             return { success: false, error: 'Missing baseUrl (e.g. http://localhost:11434)' };
           const trimmed = baseUrl.replace(/\/+$/, '');
-          return this.verifyModelCatalog(`${trimmed}/api/tags`, undefined, 'ollama');
+          return verifyModelCatalog(`${trimmed}/api/tags`, undefined, 'ollama');
         }
         case 'bedrock': {
           const hasStoredAwsCreds = !!(existing?.apiKey && existing?.authToken);
@@ -2728,7 +2693,7 @@ class ProviderRegistry {
               error:
                 'Vertex AI requires an explicit API key (set GOOGLE_VERTEX_AI_API_KEY or add apiKey in settings)',
             };
-          return this.verifyVertexExpressKey(apiKey);
+          return verifyVertexExpressKey(apiKey);
         case 'codex': {
           const codexBin = whichBinary('codex');
           if (!codexBin) {
@@ -2772,13 +2737,13 @@ class ProviderRegistry {
           // treating the empty external catalog as a broken key.
           const base = baseUrl?.trim() || providerDefaultBaseUrl(name);
           if (!base) return { success: false, error: 'Missing CCode base URL' };
-          return this.verifyCCodeKey(`${base.replace(/\/?$/, '')}/key`, token);
+          return verifyCCodeKey(`${base.replace(/\/?$/, '')}/key`, token);
         }
         case 'opencodezen': {
           if (!apiKey)
             return { success: false, error: 'Missing API key (get one at opencode.ai/auth)' };
           const base = 'https://opencode.ai/zen/v1';
-          return this.verifyBearerGet(`${base}/models`, apiKey);
+          return verifyBearerGet(`${base}/models`, apiKey);
         }
         case 'opencodego': {
           if (!apiKey)
@@ -2787,13 +2752,13 @@ class ProviderRegistry {
               error: 'Missing API key — subscribe to OpenCode Go at opencode.ai/auth',
             };
           const base = 'https://opencode.ai/zen/go/v1';
-          return this.verifyBearerGet(`${base}/models`, apiKey);
+          return verifyBearerGet(`${base}/models`, apiKey);
         }
         case 'llamacpp': {
           const url = baseUrl ?? LLAMACPP_DEFAULT;
           if (!url)
             return { success: false, error: 'Missing baseUrl (e.g. http://127.0.0.1:8080/v1)' };
-          return this.verifyModelCatalog(
+          return verifyModelCatalog(
             `${url.replace(/\/v1\/?$/, '')}/v1/models`,
             undefined,
             'openai',
@@ -2803,7 +2768,7 @@ class ProviderRegistry {
           const url = baseUrl ?? LMSTUDIO_DEFAULT;
           if (!url)
             return { success: false, error: 'Missing baseUrl (e.g. http://localhost:1234/v1)' };
-          return this.verifyModelCatalog(
+          return verifyModelCatalog(
             `${url.replace(/\/v1\/?$/, '')}/v1/models`,
             undefined,
             'openai',
@@ -2824,7 +2789,7 @@ class ProviderRegistry {
             };
           }
           const trimmed = baseUrl.replace(/\/+$/, '');
-          const catalog = await this.verifyModelCatalog(
+          const catalog = await verifyModelCatalog(
             `${trimmed}/openai/models?api-version=2024-10-21`,
             { headers: { 'api-key': apiKey } },
             'openai',
@@ -2849,7 +2814,7 @@ class ProviderRegistry {
           // Z.AI: https://api.z.ai/api/paas/v4 (Standard) or .../api/coding/paas/v4 (Coding Plan) or open.bigmodel.cn (China)
           if (!apiKey) return { success: false, error: 'Missing API key' };
           const base = baseUrl?.replace(/\/+$/, '') ?? 'https://api.z.ai/api/paas/v4';
-          return this.verifyHttp(`${base}/chat/completions`, {
+          return verifyHttp(`${base}/chat/completions`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2895,7 +2860,7 @@ class ProviderRegistry {
 
           // Universal OpenAI-compatible verification
           if (effectiveBase && effectiveApiKey) {
-            return this.verifyBearerGet(
+            return verifyBearerGet(
               `${effectiveBase.replace(/\/?$/, '')}/models`,
               effectiveApiKey,
             );
@@ -3658,291 +3623,6 @@ class ProviderRegistry {
     }
   }
 
-  private async verifyCapabilityGet(
-    url: string,
-    headers: Record<string, string>,
-  ): Promise<{ success: boolean; error?: string }> {
-    try {
-      const response = await fetch(url, {
-        headers: { ...headers, 'User-Agent': 'Koryphaios/1.0' },
-        signal: AbortSignal.timeout(5_000),
-      });
-      if (!response.ok)
-        return { success: false, error: safeVerificationHttpError(response.status) };
-      return { success: true };
-    } catch {
-      return { success: false, error: 'Provider verification failed safely.' };
-    }
-  }
-
-  /** Verify CCode's authenticated key metadata by status and shape. */
-  private async verifyCCodeKey(
-    url: string,
-    token: string,
-  ): Promise<{ success: boolean; error?: string }> {
-    const timeoutMs = 5_000;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'User-Agent': 'Koryphaios/1.0',
-        },
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        await response.arrayBuffer();
-        return { success: false, error: safeVerificationHttpError(response.status) };
-      }
-      let payload: unknown;
-      try {
-        payload = JSON.parse(await response.text()) as unknown;
-      } catch {
-        return { success: false, error: 'CCode key verification did not return valid JSON' };
-      }
-      const body =
-        payload && typeof payload === 'object' && !Array.isArray(payload)
-          ? (payload as Record<string, unknown>)
-          : undefined;
-      const credits = body?.credits;
-      if (
-        typeof body?.plan === 'string' &&
-        credits &&
-        typeof credits === 'object' &&
-        !Array.isArray(credits)
-      ) {
-        return { success: true };
-      }
-      return { success: false, error: 'CCode key verification returned an unrecognized payload' };
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (message.includes('abort') || message.includes('timeout')) {
-        return { success: false, error: 'Request timeout (5s)' };
-      }
-      return { success: false, error: 'CCode key verification request failed.' };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private async verifyBearerGet(
-    url: string,
-    token?: string | null,
-  ): Promise<{ success: boolean; error?: string }> {
-    if (!token) return { success: false, error: 'Missing token' };
-    return this.verifyModelCatalog(
-      url,
-      { headers: { Authorization: `Bearer ${token}` } },
-      'openai',
-    );
-  }
-
-  /**
-   * Verify a model-catalog endpoint by both authentication outcome and response
-   * shape. HTTP 2xx alone is not evidence: reverse-proxy login pages, generic
-   * mocks, empty accounts, and malformed JSON all remain unverified.
-   */
-  private async verifyModelCatalog(
-    url: string,
-    init: RequestInit | undefined,
-    shape: 'openai' | 'gemini' | 'ollama',
-  ): Promise<{ success: boolean; error?: string }> {
-    const result = await this.verifyModelCatalogWithStatus(url, init, shape);
-    return { success: result.success, error: result.error };
-  }
-
-  private async verifyModelCatalogWithStatus(
-    url: string,
-    init: RequestInit | undefined,
-    shape: 'openai' | 'gemini' | 'ollama',
-  ): Promise<{ success: boolean; status?: number; error?: string }> {
-    const timeoutMs = 5_000;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const headers = new Headers(init?.headers ?? {});
-      if (!headers.has('User-Agent')) headers.set('User-Agent', 'Koryphaios/1.0');
-      const response = await fetch(url, {
-        method: 'GET',
-        ...init,
-        headers,
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        await response.arrayBuffer();
-        return {
-          success: false,
-          status: response.status,
-          error: safeVerificationHttpError(response.status),
-        };
-      }
-
-      let payload: unknown;
-      try {
-        payload = JSON.parse(await response.text()) as unknown;
-      } catch {
-        return {
-          success: false,
-          status: response.status,
-          error: `HTTP ${response.status}: model catalog did not return valid JSON`,
-        };
-      }
-
-      if (!this.hasValidModelCatalogEntry(payload, shape)) {
-        return {
-          success: false,
-          status: response.status,
-          error: `HTTP ${response.status}: model catalog contained no valid ${shape} model entries`,
-        };
-      }
-      return { success: true, status: response.status };
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (message.includes('abort') || message.includes('timeout')) {
-        return { success: false, error: 'Request timeout (5s)' };
-      }
-      return { success: false, error: 'Provider model-catalog verification request failed.' };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private hasValidModelCatalogEntry(
-    payload: unknown,
-    shape: 'openai' | 'gemini' | 'ollama',
-  ): boolean {
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
-    const body = payload as Record<string, unknown>;
-    const validId = (value: unknown): boolean =>
-      typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 512;
-
-    if (shape === 'openai') {
-      return (
-        Array.isArray(body.data) &&
-        body.data.some(
-          (entry) =>
-            !!entry &&
-            typeof entry === 'object' &&
-            !Array.isArray(entry) &&
-            validId((entry as Record<string, unknown>).id),
-        )
-      );
-    }
-
-    if (!Array.isArray(body.models)) return false;
-    if (shape === 'ollama') {
-      return body.models.some(
-        (entry) =>
-          !!entry &&
-          typeof entry === 'object' &&
-          !Array.isArray(entry) &&
-          (validId((entry as Record<string, unknown>).name) ||
-            validId((entry as Record<string, unknown>).model)),
-      );
-    }
-
-    return body.models.some((entry) => {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
-      const model = entry as Record<string, unknown>;
-      if (!validId(model.name) || !(model.name as string).trim().startsWith('models/'))
-        return false;
-      const methods = model.supportedGenerationMethods;
-      return (
-        !Array.isArray(methods) ||
-        methods.some((method) => method === 'generateContent' || method === 'streamGenerateContent')
-      );
-    });
-  }
-
-  private async verifyGitHubModelsCatalog(
-    token: string,
-  ): Promise<{ success: boolean; error?: string }> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10_000);
-    try {
-      const response = await fetch(GITHUB_MODELS_CATALOG_URL, {
-        method: 'GET',
-        headers: githubModelsHeaders(token),
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        await response.arrayBuffer();
-        return {
-          success: false,
-          error: safeVerificationHttpError(response.status, 'GitHub Models catalog verification'),
-        };
-      }
-      const models = parseGitHubModelsCatalog(await response.json());
-      if (models.length === 0) {
-        return {
-          success: false,
-          error: 'GitHub Models catalog returned no chat-capable models for this token',
-        };
-      }
-      return { success: true };
-    } catch (error: unknown) {
-      return { success: false, error: 'GitHub Models verification request failed.' };
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  /**
-   * Prove a Vertex AI express-mode key against Google's authenticated API.
-   * Presence alone is never treated as authentication. countTokens performs
-   * no content generation and its response shape gives us authenticated
-   * service metadata to validate instead of accepting an arbitrary HTTP 200.
-   */
-  private async verifyVertexExpressKey(
-    apiKey: string,
-  ): Promise<{ success: boolean; error?: string }> {
-    const timeoutMs = 5_000;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const { headers } = buildAuthHeaders('vertexai', { apiKey });
-      const response = await fetch(VERTEX_EXPRESS_VERIFY_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'Koryphaios connection check' }] }],
-        }),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        await response.arrayBuffer();
-        return {
-          success: false,
-          error: safeVerificationHttpError(response.status, 'Vertex AI verification'),
-        };
-      }
-
-      const payload = (await response.json()) as { totalTokens?: unknown };
-      if (typeof payload.totalTokens !== 'number' || !Number.isFinite(payload.totalTokens)) {
-        return {
-          success: false,
-          error:
-            'Vertex AI returned an invalid countTokens response; connection remains unverified',
-        };
-      }
-
-      return { success: true };
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (message.toLowerCase().includes('abort') || message.toLowerCase().includes('timeout')) {
-        return { success: false, error: 'Vertex AI verification timed out after 5 seconds' };
-      }
-      return { success: false, error: 'Vertex AI verification request failed.' };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
   /** Identify if an error is a quota/rate limit error that should trigger a reroute. */
   isQuotaError(error: unknown): boolean {
     const msg = String(
@@ -4052,48 +3732,6 @@ class ProviderRegistry {
     }
   }
 
-  /** Like verifyHttp but returns status for 401/404 handling. */
-  private async verifyHttpWithStatus(
-    url: string,
-    init?: RequestInit,
-  ): Promise<{ success: boolean; status?: number; error?: string }> {
-    const timeoutMs = 5_000;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const headers = new Headers(init?.headers ?? {});
-      if (!headers.has('User-Agent')) headers.set('User-Agent', 'Koryphaios/1.0');
-      const response = await fetch(url, {
-        method: 'GET',
-        ...init,
-        headers,
-        signal: controller.signal,
-      });
-      if (response.ok) return { success: true, status: response.status };
-      await response.arrayBuffer();
-      return {
-        success: false,
-        status: response.status,
-        error: safeVerificationHttpError(response.status),
-      };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('abort') || msg.includes('timeout')) {
-        return { success: false, error: 'Request timeout (5s)' };
-      }
-      return { success: false, error: 'Provider verification request failed.' };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private async verifyHttp(
-    url: string,
-    init?: RequestInit,
-  ): Promise<{ success: boolean; error?: string }> {
-    const res = await this.verifyHttpWithStatus(url, init);
-    return { success: res.success, error: res.error };
-  }
 }
 
 export { ProviderRegistry };
