@@ -116,6 +116,16 @@ export const PROVIDER_SUPPORT: Readonly<Record<string, ProviderSupportRecord>> =
     'openai-compatible-contract',
     'CCode is an OpenAI- and Anthropic-compatible multi-model gateway at api.ccode.si. Koryphaios uses Chat Completions. The authenticated GET /v1/models catalog is the sole catalog source: it is plan-entitled and publishes the model names, per-million prices, context windows and output limits; any effort ladders, modalities, tool support or parameters are consumed only when that live catalog states them. GET /v1/key and /v1/limits are wired into the billing view. A Free-plan key was live-verified on 2026-11-28: /models authenticates but returns zero rows because CCode documents that external tools require Starter or Pro, so no hardcoded fallback is ever shown. Paid-plan chat, streaming, tool calls and per-model entitlement still require live verification.',
   ),
+  infron: preview(
+    ['chat', 'gateway'],
+    'openai-compatible-contract',
+    'Infron is an OpenAI-compatible gateway on one key. Live-verified on 2026-11-30 against llm.onerouter.pro/v1: the catalog (307 chat rows among 564) with context windows, output limits, modalities and per-tier USD prices; 401 on an invalid key; /v1/balance; and request-type validation for temperature, top_p, frequency_penalty, presence_penalty, seed and max_tokens. Reasoning support comes from Infron’s marketplace tags and the upstream labs’ metadata. No completion was executed because the verification account had a zero balance, so streaming, reasoning output, tool calls, usage cost and per-model availability are not attested.',
+  ),
+  cantrustai: preview(
+    ['chat', 'gateway'],
+    'openai-compatible-contract',
+    'CanTrustAI serves an OpenAI-compatible /v1/chat/completions on one key. Checked on 2026-12-01 without a key: the public catalogs (context windows, output limits, modalities, per-model supported parameters, reasoning ladders, market prices and discounts) and the 401 answers of the chat and balance routes. Prices shown are market prices, the most a request can cost; CanTrustAI covers a share of each up to a per-request cap. No authenticated request was executed, so key verification success, streaming, reasoning output, tool calls and usage reporting are not attested.',
+  ),
   coarena: preview(
     ['chat', 'gateway'],
     'openai-compatible-contract',

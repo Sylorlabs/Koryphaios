@@ -147,12 +147,12 @@ describe('Skill Steward registry', () => {
     });
   });
 
-  test('reports steward coverage and aggregate runtime usage without storing prompts', () => {
+  test('reports steward coverage and aggregate runtime usage without storing prompts', async () => {
     syncSkillStewardRegistry(root, { now: '2026-08-31T20:00:00.000Z' });
     recordSkillUsage(root, ['planning', 'planning', 'verification'], '2026-08-31T20:01:00.000Z');
     recordSkillUsage(root, ['planning'], '2026-08-31T20:02:00.000Z');
 
-    const health = buildSkillHealthSnapshot(root);
+    const health = await buildSkillHealthSnapshot(root);
     expect(health.summary.active).toBe(BUNDLED_SKILL_DEFINITIONS.length);
     expect(health.summary.stewarded).toBe(BUNDLED_SKILL_DEFINITIONS.length);
     expect(health.records.find((record) => record.name === 'planning')).toMatchObject({

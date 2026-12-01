@@ -1,5 +1,6 @@
 import { type Locator, type Page } from '@playwright/test';
 import { test, expect } from './helpers/fixture';
+import { waitForAppShell } from './helpers/app-shell';
 
 interface LifecycleSession {
   id: string;
@@ -43,7 +44,7 @@ test('archives a chat and manages its complete lifecycle from Settings', async (
   const renamedTitle = `${originalTitle} renamed`;
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   const sidebar = page.getByRole('navigation', { name: 'Session navigation' });
   await expect(sidebar).toBeVisible({ timeout: 10_000 });

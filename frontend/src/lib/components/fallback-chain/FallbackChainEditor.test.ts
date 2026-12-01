@@ -86,15 +86,46 @@ describe('FallbackChainEditor', () => {
     // A new step is unsaved until the server checks it.
     expect(screen.getAllByTestId('fallback-step')[1].querySelector('[data-status]')?.getAttribute('data-status')).toBe('unsaved');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        steps: [
-          { provider: 'openai', model: 'gpt-5' },
-          { provider: 'openai', model: 'gpt-4.1' },
-        ],
-      }),
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await vi.waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          steps: [
+            { provider: 'openai', model: 'gpt-5' },
+            { provider: 'openai', model: 'gpt-4.1' },
+          ],
+        }),
+      ),
     );
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('fallback-save-state').textContent?.trim()).toBe('Saved'),
+    );
+  });
+
+  it('saves nothing until something changes', async () => {
+    const onSave = setup(described([['openai', 'gpt-5']]));
+    await Promise.resolve();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('writes one save at a time and sends edits made meanwhile in the next one', async () => {
+    const finish: Array<() => void> = [];
+    const onSave: SaveMock = vi.fn(
+      (_chain: FallbackChain) =>
+        new Promise<FallbackSaveResult>((resolve) => finish.push(() => resolve({ ok: true }))),
+    );
+    setup(described([['openai', 'gpt-5'], ['openai', 'gpt-4.1'], ['anthropic', 'sonnet']]), onSave);
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove GPT-5' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove GPT-4.1' }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    finish[0]!();
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave.mock.calls[1]![0].steps).toEqual([{ provider: 'anthropic', model: 'sonnet' }]);
+    finish[1]!();
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('fallback-save-state').textContent?.trim()).toBe('Saved'),
+    );
+    expect(onSave).toHaveBeenCalledTimes(2);
   });
 
   it('reorders with the move buttons and removes a step', async () => {
@@ -171,21 +202,22 @@ describe('FallbackChainEditor', () => {
     );
     setup(described([['openai', 'gpt-5']]), onSave);
     await pick('openai:gpt-4.1');
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() =>
       expect(screen.getByTestId('fallback-error').textContent).toContain('Step 2: gpt-4.1'),
     );
     const rows = screen.getAllByTestId('fallback-step');
     expect(rows).toHaveLength(2);
     expect(rows[1].classList.contains('is-error')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByTestId('fallback-save-state').textContent?.trim()).toBe('Not saved');
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
   });
 
   it('toggles triggers with native switches and saves them', async () => {
     const onSave = setup(described([['openai', 'gpt-5']]));
     await fireEvent.click(screen.getByRole('button', { name: /When to fall back/ }));
     await fireEvent.click(screen.getByRole('switch', { name: 'Timeout' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0][0].triggers).toEqual({
       usageLimit: true,
       rateLimit: true,
@@ -205,20 +237,5 @@ describe('FallbackChainEditor', () => {
     expect(rows[1].classList.contains('is-active')).toBe(true);
     expect(rows[1].textContent).toContain('Running now');
     expect(rows[0].classList.contains('is-active')).toBe(false);
-  });
-
-  it('Cancel restores the saved chain', async () => {
-    const onCancel = vi.fn();
-    render(FallbackChainEditor, {
-      chain: described([['openai', 'gpt-5'], ['openai', 'gpt-4.1']]),
-      options: OPTIONS,
-      onSave: vi.fn(),
-      onCancel,
-    });
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove GPT-5' }));
-    expect(stepNames()).toEqual(['GPT-4.1']);
-    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(stepNames()).toEqual(['GPT-5', 'GPT-4.1']);
-    expect(onCancel).toHaveBeenCalled();
   });
 });

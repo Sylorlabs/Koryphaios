@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { ApiClient } from './helpers/api';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
+import { waitForAppShell } from './helpers/app-shell';
 
 /**
  * Verifies that sending a message through the real backend produces no
@@ -24,7 +25,7 @@ test('sending a message through the real backend produces no errors', async ({ p
   await page.goto('/');
 
   // Wait for the app to render (real content, not loading state)
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   // ─── 3. Collect console errors and network failures ─────────────────────
   const consoleErrors: string[] = [];

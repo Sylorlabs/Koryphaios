@@ -214,6 +214,8 @@ export function generateProviderLabel(name: string): string {
     hundredmillionseek: '100MillionSeek',
     numes: 'Numes',
     ccode: 'CCode',
+    infron: 'Infron',
+    cantrustai: 'CanTrustAI',
     crowllm: 'CrowLLM',
     radeon: 'AMD Radeon Cloud',
     runcrate: 'Runcrate',

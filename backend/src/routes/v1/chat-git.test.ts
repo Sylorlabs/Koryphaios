@@ -344,7 +344,7 @@ describe('chat-scoped Git API and tools', () => {
     expect(git(a.path, 'branch', '--show-current')).toBe('agent-branch');
   });
 
-  test('Git inspection is read-only but switching asks in guarded mode and denies in planning interaction', () => {
+  test('Git inspection is read-only and switching asks in guarded mode, in plan and act alike', () => {
     const policy = {
       mode: 'guarded' as const,
       autoRunTools: true,
@@ -360,7 +360,7 @@ describe('chat-scoped Git API and tools', () => {
     expect(decideToolPermission(policy, 'git_inspect').action).toBe('allow');
     expect(decideToolPermission(policy, 'git_switch').action).toBe('ask');
     expect(decideToolPermission({ ...policy, interactionMode: 'plan' }, 'git_switch').action).toBe(
-      'deny',
+      'ask',
     );
   });
 });

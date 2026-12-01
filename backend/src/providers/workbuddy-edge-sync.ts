@@ -307,13 +307,15 @@ function hiddenWorkBuddyLaunch(configDir: string): { command: string; args: stri
   if (!runtime) {
     throw new Error('WorkBuddy Desktop installation is incomplete; its embedded runtime could not be resolved.');
   }
+  void runtime;
   return {
-    command: runtime.electronBin,
-    // WorkBuddy's broker-only office launch suppresses creation of the main
-    // desktop window while still starting the daemon, extension host, WBIPC
-    // broker, and edge-sync extension. This is a backend process, not UI
-    // automation; no window is required or driven.
-    args: ['--wb-window-app=office'],
+    command: '/usr/bin/open',
+    // LaunchServices' hidden/background open mode starts the signed-in desktop
+    // backend without presenting its window. We intentionally do not use
+    // --wb-window-app=office: that mode opens a transient visible office broker
+    // window and then deliberately exits when idle. This is process launch only,
+    // not UI automation; Kory never drives or inspects the window.
+    args: ['-j', '-g', '-a', app.appPath],
   };
 }
 

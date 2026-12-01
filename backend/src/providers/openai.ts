@@ -151,6 +151,11 @@ export class OpenAIProvider implements Provider {
     return this.cachedModels ?? [];
   }
 
+  /** The raw catalog rows. Overridden by gateways with no `/models` route. */
+  protected async listRemoteModels(): Promise<AsyncIterable<unknown> | Iterable<unknown>> {
+    return withRetry(() => this.client.models.list());
+  }
+
   /**
    * Many OpenAI-compatible /models endpoints return capability metadata beyond
    * the bare id (OpenRouter: `context_length`; GitHub Copilot:
@@ -220,7 +225,7 @@ export class OpenAIProvider implements Provider {
         // Kick models.dev refresh early so enrichment has data by the time
         // discovery completes (non-blocking, idempotent within TTL).
         refreshModelsDevCache();
-        const response = await withRetry(() => this.client.models.list());
+        const response = await this.listRemoteModels();
         const discovered: ModelDef[] = [];
         for await (const model of response) {
           const id = this.getModelIdFromRemote(model);
@@ -241,10 +246,11 @@ export class OpenAIProvider implements Provider {
             modelsDevKeysFor(this.name, this.config.kind),
           ),
         );
-        this.cachedModels =
+        this.cachedModels = this.finalizeDiscoveredCatalog(
           this.name === 'openai'
             ? speedFolded.map((m) => ({ ...m, speedTiers: [SPEED_TIER_PRIORITY_OPENAI] }))
-            : speedFolded;
+            : speedFolded,
+        );
         this.modelCatalogAuthoritative = true;
         this.modelDiscoveryError = undefined;
         this.modelDiscoveryHttpStatus = undefined;
@@ -280,6 +286,46 @@ export class OpenAIProvider implements Provider {
 
     return this.refreshInProgress;
   }
+
+  /** Last pass over the discovered catalog, after third-party metadata has
+   *  filled the gaps. For gateways whose own facts must have the final word. */
+  protected finalizeDiscoveredCatalog(models: ModelDef[]): ModelDef[] {
+    return models;
+  }
+
+  /** Gateway-specific body fields (routing, usage accounting). */
+  protected decorateRequestParams(
+    _params: Record<string, unknown>,
+    _request: StreamRequest,
+    _modelDef?: ModelDef,
+  ): void {}
+
+  /** Overrides for the retry policy around opening a stream. */
+  protected streamRetryOverrides(): { shouldRetry?: (error: unknown) => boolean } {
+    return {};
+  }
+
+  /** The USD charge the provider reported on a chunk that carries usage. */
+  protected reportedCostFromChunk(chunk: unknown): number | undefined {
+    const cost = (chunk as { usage?: { cost?: unknown } })?.usage?.cost;
+    return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
+  }
+
+  /** Reasoning text on a stream delta. OpenAI-family providers stream it as
+   *  `reasoning_content`; gateways that follow the OpenRouter shape use plain
+   *  `reasoning`. */
+  protected extractReasoningDelta(delta: unknown): string | undefined {
+    const record = delta as { reasoning_content?: string; reasoning?: string } | undefined;
+    return record?.reasoning_content ?? record?.reasoning;
+  }
+
+  /** Sees each raw tool-call delta, for providers that attach fields the
+   *  assistant turn must carry back. */
+  protected observeToolCallDelta(
+    _toolCall: unknown,
+    _callId: string,
+    _request: StreamRequest,
+  ): void {}
 
   isModelCatalogAuthoritative(): boolean {
     // Built-in OpenAI-family adapters may intentionally merge a provider
@@ -582,6 +628,7 @@ export class OpenAIProvider implements Provider {
         requestModel: modelDef?.apiModelId ?? request.model,
       });
     }
+    this.decorateRequestParams(params as unknown as Record<string, unknown>, request, liveDef);
 
     try {
       // Apply 60-second hard timeout to prevent indefinite hangs
@@ -591,12 +638,14 @@ export class OpenAIProvider implements Provider {
       const timeoutSignal = withTimeoutSignal(request.signal, 1_800_000);
       const createStream = () =>
         this.client.chat.completions.create(params, { signal: timeoutSignal });
+      const retryOptions = {
+        providerName: this.name,
+        modelName: request.model,
+        ...this.streamRetryOverrides(),
+      };
       let stream: Awaited<ReturnType<typeof createStream>>;
       try {
-        stream = await withRetry(createStream, {
-          providerName: this.name,
-          modelName: request.model,
-        });
+        stream = await withRetry(createStream, retryOptions);
       } catch (err) {
         // A vision rejection is about the attachment, not about a parameter Kory
         // added: the degrade ladder below must not retry it, or a confirmed-image
@@ -610,10 +659,7 @@ export class OpenAIProvider implements Provider {
             'Model rejected image input — retrying without attachments',
           );
           params.messages = stripImageParts(params.messages);
-          stream = await withRetry(createStream, {
-            providerName: this.name,
-            modelName: request.model,
-          });
+          stream = await withRetry(createStream, retryOptions);
         } else if (hasReasoningParams(params) && isParameterRejectionError(err)) {
           // Some OpenAI-compatible providers/models reject reasoning controls
           // outright (e.g. a model whose metadata flipped `canReason` on after
@@ -625,10 +671,7 @@ export class OpenAIProvider implements Provider {
             'Model rejected reasoning parameters — retrying without them',
           );
           stripReasoningParams(params);
-          stream = await withRetry(createStream, {
-            providerName: this.name,
-            modelName: request.model,
-          });
+          stream = await withRetry(createStream, retryOptions);
         } else if (
           !visionRejection &&
           isParameterRejectionError(err) &&
@@ -643,10 +686,7 @@ export class OpenAIProvider implements Provider {
             'Provider rejected stream_options — retrying without usage streaming',
           );
           delete (params as unknown as Record<string, unknown>).stream_options;
-          stream = await withRetry(createStream, {
-            providerName: this.name,
-            modelName: request.model,
-          });
+          stream = await withRetry(createStream, retryOptions);
         } else if (
           !visionRejection &&
           isParameterRejectionError(err) &&
@@ -661,10 +701,7 @@ export class OpenAIProvider implements Provider {
           const limit = mutableParams.max_completion_tokens;
           delete mutableParams.max_completion_tokens;
           mutableParams.max_tokens = limit;
-          stream = await withRetry(createStream, {
-            providerName: this.name,
-            modelName: request.model,
-          });
+          stream = await withRetry(createStream, retryOptions);
         } else {
           throw err;
         }
@@ -769,12 +806,8 @@ export class OpenAIProvider implements Provider {
           yield {
             type: 'usage_update',
             ...(() => {
-              const reportedCost = (chunk.usage as { cost?: unknown })?.cost;
-              return typeof reportedCost === 'number' &&
-                Number.isFinite(reportedCost) &&
-                reportedCost >= 0
-                ? { reportedCostUsd: reportedCost }
-                : {};
+              const reportedCost = this.reportedCostFromChunk(chunk);
+              return reportedCost !== undefined ? { reportedCostUsd: reportedCost } : {};
             })(),
             // prompt_tokens already includes cached tokens — omit tokensCache
             // so context occupancy isn't double counted downstream.
@@ -814,13 +847,7 @@ export class OpenAIProvider implements Provider {
           yield { type: 'content_delta', content: contentCandidate as string };
         }
 
-        // Reasoning content. OpenAI-family providers stream it as
-        // `reasoning_content`; OpenAI-compatible gateways that follow the
-        // OpenRouter shape use plain `reasoning` (Cline documents `reasoning`
-        // plus `reasoning_details` for encrypted reasoning blocks).
-        const reasoningContent =
-          (delta as { reasoning_content?: string; reasoning?: string } | undefined)
-            ?.reasoning_content ?? (delta as { reasoning?: string } | undefined)?.reasoning;
+        const reasoningContent = this.extractReasoningDelta(delta);
         if (reasoningContent) {
           yield { type: 'thinking_delta', thinking: reasoningContent };
         }
@@ -856,6 +883,7 @@ export class OpenAIProvider implements Provider {
             }
 
             if (tc.id) buf.id = tc.id;
+            this.observeToolCallDelta(tc, buf.id, request);
             if (tc.function?.name) buf.name = tc.function.name;
             if (tc.function?.arguments) buf.args += tc.function.arguments;
             if (!buf.started && buf.id && buf.name) {
@@ -1262,6 +1290,7 @@ const REASONING_PARAM_KEYS = [
   'thinking',
   'enable_thinking',
   'chat_template_kwargs',
+  'reasoning',
 ] as const;
 
 function hasReasoningParams(params: unknown): boolean {

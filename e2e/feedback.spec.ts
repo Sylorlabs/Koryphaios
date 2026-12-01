@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
+import { waitForAppShell } from './helpers/app-shell';
 
 /**
  * Verifies the feedback dialog opens, accepts input, and attempts to open
@@ -28,7 +29,7 @@ test('submits feedback by opening a prefilled GitHub issue without a reply email
   });
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   // Open the feedback dialog
   await page.getByRole('button', { name: /Feedback/ }).click();
@@ -75,7 +76,7 @@ test('presents an in-app error when the issue page cannot be opened', async ({ p
   });
 
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   await page.getByRole('button', { name: /Feedback/ }).click();
   await expect(page.getByTestId('feedback-dialog')).toBeVisible({ timeout: 10_000 });

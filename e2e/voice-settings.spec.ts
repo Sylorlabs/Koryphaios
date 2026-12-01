@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
+import { waitForAppShell } from './helpers/app-shell';
 
 /**
  * Voice settings — multi-provider speech input/output catalog with local
@@ -10,7 +11,7 @@ import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
 
 async function openVoiceSettings(page: import('@playwright/test').Page) {
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
   const walkthrough = page.getByTestId('onboarding-walkthrough');
   if (await walkthrough.isVisible().catch(() => false)) {
     await walkthrough.getByRole('button', { name: /Skip/ }).click();
@@ -19,7 +20,7 @@ async function openVoiceSettings(page: import('@playwright/test').Page) {
   await page.keyboard.press('ControlOrMeta+,');
   const settingsDialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(settingsDialog).toBeVisible({ timeout: 10_000 });
-  await settingsDialog.getByRole('button', { name: /Voice/ }).click();
+  await settingsDialog.locator('.settings-tab').filter({ hasText: 'Voice' }).click();
   await expect(
     settingsDialog.locator('header').getByRole('heading', { name: 'Voice', exact: true }),
   ).toBeVisible();
@@ -70,6 +71,5 @@ test.describe('Voice settings', () => {
     await expect(
       dialog.getByText('Configure its endpoint under Providers & models', { exact: false }),
     ).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Save voice settings' })).toBeVisible();
   });
 });

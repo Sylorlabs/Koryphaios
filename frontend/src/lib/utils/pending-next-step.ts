@@ -14,12 +14,19 @@ export interface PendingNextStep {
  */
 export function pendingNextStep(feed: readonly FeedEntryLocal[]): PendingNextStep | null {
   const failed = new Set<string>();
+  let newestTurn: string | undefined;
   for (let index = feed.length - 1; index >= 0; index--) {
     const entry = feed[index]!;
     if (entry.type === 'user_message') return null;
     if (entry.metadata?.isSubAgent) continue;
-    const result = entry.metadata?.toolResult as
-      { callId?: string; isError?: boolean } | undefined;
+    // Only the newest turn's decision is pending: a restart or usage-limit
+    // continuation starts a new turn without a user message in between.
+    const turn = entry.metadata?.turnMessageId;
+    if (typeof turn === 'string') {
+      newestTurn ??= turn;
+      if (turn !== newestTurn) return null;
+    }
+    const result = entry.metadata?.toolResult as { callId?: string; isError?: boolean } | undefined;
     if (result?.isError) {
       if (result.callId) failed.add(result.callId);
       continue;

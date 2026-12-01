@@ -10,6 +10,7 @@
 //
 // The agent is selectable only after a stored probe verdict says ok.
 
+import { turnTimeout } from '../../runtime/user-wait';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -337,14 +338,13 @@ export class AcpAgentProvider implements Provider {
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
-    const timeout = setTimeout(() => {
+    const timeout = turnTimeout(request.sessionId, ACP_STREAM_TIMEOUT_MS, () => {
       providerLog.warn({ provider: this.name }, `${agent.label} turn timed out — cancelling`);
       client.cancel(sessionId);
       const killer = setTimeout(() => void client.disconnect(), 5_000);
       killer.unref?.();
       wake();
-    }, ACP_STREAM_TIMEOUT_MS);
-    timeout.unref?.();
+    });
 
     while (true) {
       while (queue.length > 0) {
@@ -360,7 +360,7 @@ export class AcpAgentProvider implements Provider {
     }
     while (queue.length > 0) yield queue.shift()!;
 
-    clearTimeout(timeout);
+    timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     await promptPromise;
     await teardown();

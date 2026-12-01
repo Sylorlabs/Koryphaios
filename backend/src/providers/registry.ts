@@ -91,6 +91,8 @@ import { CoarenaProvider } from './coarena';
 import { CrowLLMProvider } from './crowllm';
 import { RadeonProvider } from './radeon';
 import { RuncrateProvider } from './runcrate';
+import { InfronProvider } from './infron';
+import { CanTrustAIProvider } from './cantrustai';
 import { TokenHarborProvider } from './tokenharbor';
 import { CCodeProvider } from './ccode';
 import { KiloCodeProvider } from './kilo-cli';
@@ -347,6 +349,10 @@ const PROVIDER_FACTORIES: Partial<Record<ProviderName, ProviderFactory>> = {
   // Runcrate — OpenAI-compatible inference; its public catalog owns the model
   // list, limits, modalities and USD prices.
   runcrate: (c) => (c.apiKey || c.authToken ? new RuncrateProvider(c) : null),
+  // Infron — OpenAI-compatible gateway; its catalog owns limits, tiers and prices.
+  infron: (c) => (c.apiKey || c.authToken ? new InfronProvider(c) : null),
+  // CanTrustAI — OpenAI-compatible chat; public catalogs own limits and prices.
+  cantrustai: (c) => (c.apiKey || c.authToken ? new CanTrustAIProvider(c) : null),
   // Token Harbor — OpenAI-compatible gateway; its catalog owns USD prices,
   // context limits and the reasoning_effort ladder.
   tokenharbor: (c) => (c.apiKey || c.authToken ? new TokenHarborProvider(c) : null),
@@ -2422,6 +2428,24 @@ class ProviderRegistry {
           return {
             success: false,
             error: safeVerificationHttpError(response.status, 'Codebuff account verification'),
+          };
+        }
+        case 'cantrustai': {
+          // Both model catalogs are public, so they prove nothing about a key.
+          const token = apiKey || authToken;
+          if (!token) return { success: false, error: 'Missing CanTrustAI API key' };
+          const base = (baseUrl?.trim() || providerDefaultBaseUrl(name))!.replace(/\/+$/, '');
+          const response = await fetch(`${base}/balance`, {
+            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'Koryphaios/1.0' },
+            signal: AbortSignal.timeout(10_000),
+          });
+          const body: unknown = await response.json().catch(() => null);
+          if (response.ok && body && typeof body === 'object') {
+            return { success: true, state: 'verified', scope: 'credential' };
+          }
+          return {
+            success: false,
+            error: safeVerificationHttpError(response.status, 'CanTrustAI key verification'),
           };
         }
         case 'hoplite': {

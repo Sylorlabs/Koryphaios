@@ -41,6 +41,11 @@ export const PROVIDER_SHARE_RISK: Record<string, ProviderShareClassification> = 
   experientiallabs: { risk: 'ok', reason: 'Your Experiential Labs key — you pay for their usage.' },
   hundredmillionseek: { risk: 'ok', reason: 'Your 100MillionSeek key — you pay for their usage.' },
   numes: { risk: 'ok', reason: 'Your Numes key — you pay for their usage.' },
+  infron: { risk: 'ok', reason: 'Your Infron key — usage draws on your own account credit.' },
+  cantrustai: {
+    risk: 'ok',
+    reason: 'Your CanTrustAI key — usage draws on your own account credits.',
+  },
   ccode: { risk: 'ok', reason: 'Your CCode key — usage draws on your own plan credits.' },
   radeon: {
     risk: 'ok',

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { ApiClient } from './helpers/api';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
+import { waitForAppShell } from './helpers/app-shell';
 
 /**
  * The sub-agent rail is a horizontal strip of one-row tiles. It only has a real
@@ -79,7 +80,7 @@ async function openRail(
 
   await injectAuthIntoPage(page, auth.bearerToken);
   await page.goto('/');
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 30_000 });
+  await waitForAppShell(page, 30_000);
 
   await page.evaluate(async (sid) => {
     const mod = await import('/src/lib/stores/sessions.svelte.ts');

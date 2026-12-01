@@ -382,7 +382,56 @@ const usesModernEvidenceProtocol = (run: SkillEvaluationRun) =>
   run.infrastructureFailure !== undefined ||
   run.artifacts !== undefined;
 
+export interface SkillEvaluationSnapshot {
+  path: string;
+  all: SkillEvaluationRun[];
+  bySkill: Map<string, SkillEvaluationRun[]>;
+}
+
+let ledgerSnapshot: SkillEvaluationSnapshot | null = null;
+
+/** Parse the ledger once, for reuse through `useSkillEvaluationSnapshot`. */
+export function loadSkillEvaluationSnapshot(projectRoot: string): SkillEvaluationSnapshot {
+  const all = listSkillEvaluationRuns(projectRoot);
+  const bySkill = new Map<string, SkillEvaluationRun[]>();
+  for (const run of all) {
+    const runs = bySkill.get(run.skill);
+    if (runs) runs.push(run);
+    else bySkill.set(run.skill, [run]);
+  }
+  return { path: ledgerPath(projectRoot), all, bySkill };
+}
+
+/**
+ * Run synchronous work against an already parsed ledger. `work` must not be
+ * async: the snapshot is visible to every reader while it is installed, so no
+ * writer may run in between.
+ */
+export function useSkillEvaluationSnapshot<T>(snapshot: SkillEvaluationSnapshot, work: () => T): T {
+  const outer = ledgerSnapshot;
+  ledgerSnapshot = snapshot;
+  try {
+    return work();
+  } finally {
+    ledgerSnapshot = outer;
+  }
+}
+
+/**
+ * Run synchronous work against one parse of the ledger. A mature ledger is
+ * hundreds of megabytes: parsing it again for every skill blocked the server for
+ * long enough that the watchdog killed it.
+ */
+export function withSkillEvaluationSnapshot<T>(projectRoot: string, work: () => T): T {
+  if (ledgerSnapshot?.path === ledgerPath(projectRoot)) return work();
+  return useSkillEvaluationSnapshot(loadSkillEvaluationSnapshot(projectRoot), work);
+}
+
 export function listSkillEvaluationRuns(projectRoot: string, skill?: string): SkillEvaluationRun[] {
+  if (ledgerSnapshot?.path === ledgerPath(projectRoot)) {
+    const runs = skill ? ledgerSnapshot.bySkill.get(skill) : ledgerSnapshot.all;
+    return runs ? runs.slice() : [];
+  }
   try {
     const data = JSON.parse(readFileSync(ledgerPath(projectRoot), 'utf8'));
     const runs = Array.isArray(data) ? data.filter(validRun) : [];
@@ -2126,6 +2175,16 @@ export function evaluateSkillPromotion(
 }
 
 export function buildSkillEvaluationCard(
+  projectRoot: string,
+  skill: SkillRevision,
+  baselineHash?: string,
+): SkillEvaluationCard {
+  return withSkillEvaluationSnapshot(projectRoot, () =>
+    evaluationCard(projectRoot, skill, baselineHash),
+  );
+}
+
+function evaluationCard(
   projectRoot: string,
   skill: SkillRevision,
   baselineHash?: string,

@@ -3,6 +3,7 @@ import {
   E2E_BACKEND_URL as BACKEND_URL,
   E2E_FRONTEND_ORIGIN as FRONTEND_ORIGIN,
 } from './helpers/urls';
+import { waitForAppShell } from './helpers/app-shell';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
@@ -39,7 +40,7 @@ test('does not render the application when its backend is unavailable', async ({
   ).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.locator('#main-content')).toBeEmpty();
+  await expect(page.getByRole('button', { name: 'Open settings' })).toHaveCount(0);
 });
 
 /**
@@ -132,8 +133,8 @@ test('Retry now recovers the UI after the backend returns', async ({ page }) => 
     .getByRole('button', { name: 'Retry now' })
     .click({ timeout: 5_000 })
     .catch(() => undefined);
-  // Verify the app recovered — the feedback button or main content should appear
-  await expect(page.locator('#main-content')).not.toBeEmpty({ timeout: 10_000 });
+  // Verify the app recovered — the interactive shell should appear.
+  await waitForAppShell(page, 10_000);
 });
 
 /**

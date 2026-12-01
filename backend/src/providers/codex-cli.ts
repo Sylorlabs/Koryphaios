@@ -3,6 +3,7 @@
 // Koryphaios never copies, refreshes, or sends the CLI's ChatGPT credential.
 // The installed, logged-in CLI owns authentication and performs each turn.
 
+import { turnTimeout } from '../runtime/user-wait';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -1110,8 +1111,7 @@ export class CodexCliProvider implements Provider {
       jail?.cleanup();
       if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
     });
-    const timeout = setTimeout(requestTermination, CODEX_TIMEOUT_MS);
-    timeout.unref?.();
+    const timeout = turnTimeout(request.sessionId, CODEX_TIMEOUT_MS, requestTermination);
 
     child.stderr.on('data', (chunk: Buffer) => (stderr = appendPrivateDiagnostic(stderr, chunk)));
     const consumeLine = (line: string) => {
@@ -1176,7 +1176,7 @@ export class CodexCliProvider implements Provider {
         if (queue.length > 0 || exited || terminationRequested) wake();
       });
     }
-    clearTimeout(timeout);
+    timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     if (streamFrameFailure) {
       const diagnostic = safeProviderDiagnostic('codex', 'stdout', streamFrameFailure);

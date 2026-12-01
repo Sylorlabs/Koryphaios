@@ -1,3 +1,4 @@
+import { AGENT } from '../../constants';
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
   existsSync,
@@ -279,7 +280,7 @@ describe('Freebuff fixed-route authenticated relay', () => {
   it('keeps approval execution longer than catalog readiness but bounded by the grant lifetime', () => {
     expect(BRIDGE_CATALOG_TIMEOUT_MS).toBe(30_000);
     expect(BRIDGE_EXECUTE_TIMEOUT_MS).toBeGreaterThan(BRIDGE_CATALOG_TIMEOUT_MS);
-    expect(BRIDGE_EXECUTE_TIMEOUT_MS).toBeLessThanOrEqual(10 * 60_000);
+    expect(BRIDGE_EXECUTE_TIMEOUT_MS).toBeLessThanOrEqual(AGENT.PROCESS_TASK_TIMEOUT_MS);
   });
 });
 

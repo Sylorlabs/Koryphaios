@@ -15,6 +15,7 @@
 //   POST /api/v1/mcp-bridge/hooks/session-start — SessionStart hook → register
 //   POST /api/v1/mcp-bridge/hooks/session-end   — SessionEnd hook → flush
 
+import { NEXT_STEP_TOOL } from '@koryphaios/shared';
 import { forkChatCoordinated } from '../../services/session-fork-coordinator';
 import { Elysia, t } from 'elysia';
 import { mcpProjectScope } from '../../mcp/project-scope';
@@ -588,6 +589,9 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
           isError: result.isError,
           at: Date.now(),
         });
+        if (toolName === NEXT_STEP_TOOL && normalizedRole === 'manager' && !result.isError) {
+          kory.recordBridgeNextStep?.(sessionId, input, result.output);
+        }
         return {
           ok: true,
           output: result.output,
