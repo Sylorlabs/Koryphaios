@@ -2,41 +2,17 @@
 
 import { createHash } from 'node:crypto';
 import type {
-  ModelDef,
   ProviderAuthMode,
   ProviderConfig,
   ProviderName,
   KoryphaiosConfig,
 } from '@koryphaios/shared';
 
-/** Filter each catalog entry's user-tunable `parameters` down to the keys the
- * provider's adapter actually forwards. A provider without a forwarding set
- * (CLI harnesses, inert adapters) gets everything stripped, so the composer
- * only ever sees settings that would reach the wire. */
-export function gateModelParametersToForwarded(
-  provider: Provider | undefined,
-  models: ModelDef[],
-): ModelDef[] {
-  const forwarded = provider?.forwardedModelParameters?.();
-  return models.map((model) => {
-    if (!model.parameters?.length) return model;
-    const filtered = forwarded ? model.parameters.filter((def) => forwarded.has(def.key)) : [];
-    if (filtered.length === model.parameters.length) return model;
-    const next = { ...model };
-    if (filtered.length > 0) next.parameters = filtered;
-    else delete next.parameters;
-    return next;
-  });
-}
-
 import {
   providerLog,
   serverLog,
 } from '../logger';
-import {
-  maskApiKey,
-  safeEndpointUrl,
-} from './api-endpoints';
+import { maskApiKey } from './api-endpoints';
 import type {
   CircuitState,
   ProviderRefreshResult,
@@ -45,6 +21,9 @@ import type {
   ProviderVerificationScope,
 } from './provider-registry-types';
 export type { ProviderRefreshResult } from './provider-registry-types';
+// gateModelParametersToForwarded lives in provider-status; re-exported so
+// existing import sites and tests keep working against the registry path.
+export { gateModelParametersToForwarded } from './provider-status';
 import {
   verificationScopeFor,
   verifyProviderConnection,
@@ -62,6 +41,11 @@ import {
   setProviderCredentials,
   type ProviderCredentialHost,
 } from './provider-credentials';
+import {
+  assembleProviderStatus,
+  type ProviderStatusHost,
+} from './provider-status';
+import type { ProviderStatusEntry } from './provider-registry-types';
 
 import { imageAttachmentTransportError } from './attachment-admission';
 import { mediaInputAdmissionError } from './media-input';
@@ -70,8 +54,6 @@ import {
   isCodexTurnTokenFailure,
   isTransientCodexFailure,
 } from './codex-cli';
-import { resolveEnabledModelIds } from './model-availability';
-import { FREEBUFF_CLI_DEFAULT_MODEL_ID } from './freebuff-bundled-catalog';
 import {
   hasAwsCredentialSource,
   scanAwsCredentialSources,
@@ -86,30 +68,21 @@ import {
 import { type AcpProbeVerdict } from './acp/agent-store';
 import { getWireAdapter } from './wire-adapters/registry';
 import { cliAutoEnableCreds } from './cli-detection';
-import { getProviderDisplay } from './provider-display';
 import {
   CLI_HARNESS_PROVIDERS,
   MANAGED_CLI_PROVIDERS,
   UNSUPPORTED_CHAT_PROVIDER_NAMES,
   DEDICATED_CAPABILITY_PROVIDER_NAMES,
-  generateProviderLabel,
   unavailableProviderReason,
-  inferProviderDeployment,
 } from './provider-taxonomy';
 
 // The taxonomy sets live in `provider-taxonomy.ts`; re-exported so existing
 // import sites and tests keep working against the historical registry path.
 export { UNSUPPORTED_CHAT_PROVIDER_NAMES, DEDICATED_CAPABILITY_PROVIDER_NAMES };
 import {
-  providerExecutionCapabilities,
-  type ProviderExecutionCapabilities,
-} from '@koryphaios/shared';
-import {
   resolveModel,
   isLegacyModel,
   registerLiveModelResolver,
-  lifecycleCapabilities,
-  type LifecycleCapabilities,
   type StreamRequest,
   type ProviderEvent,
   type ProviderMessage,
@@ -121,11 +94,7 @@ import {
   ENV_API_KEY_MAP,
   ENV_URL_MAP,
   ENV_AUTH_TOKEN_MAP,
-  LLAMACPP_DEFAULT,
-  LMSTUDIO_DEFAULT,
-  BASE_URL_PLACEHOLDERS,
   PROVIDER_AUTH_MODE,
-  providerDefaultBaseUrl,
 } from './constants';
 import {
   safeProviderDiagnostic,
@@ -357,31 +326,6 @@ class ProviderRegistry {
     return cause;
   }
 
-  private hasDetectedConnectionMaterial(
-    name: ProviderName,
-    config: ProviderConfig | undefined,
-    providerAvailable: boolean,
-  ): boolean {
-    if (providerAvailable) return true;
-    if (!config) return false;
-    // A disabled, unverified API-key provider can still have a saved key for
-    // retry. Presence is not authentication and must not enable the adapter.
-    if (config.disabled) return !!config.apiKey?.trim();
-    if (config.custom) return !!config.baseUrl?.trim();
-    const authMode = this.authModeFor(name);
-    if (authMode === 'env_auth') {
-      // A system AWS credential source OR credentials the user entered in
-      // Settings (access key ID + secret access key) both count as detected.
-      return this.hasBedrockEnvironment() || !!(config.apiKey && config.authToken);
-    }
-    if (authMode === 'base_url_only') return !!config.baseUrl?.trim();
-    if (authMode === 'auth_only') return !!config.authToken?.trim();
-    if (authMode === 'api_key_or_auth') {
-      return !!(config.apiKey?.trim() || config.authToken?.trim());
-    }
-    return !!config.apiKey?.trim();
-  }
-
   async autoConnectCliProviders(force = false): Promise<void> {
     if (this.cliAutoConnectInFlight) return this.cliAutoConnectInFlight;
     if (!force && Date.now() - this.cliAutoConnectCheckedAt < 5_000) return;
@@ -547,338 +491,24 @@ class ProviderRegistry {
   }
 
   /** Get explicit detection, verification, availability, and model status for every provider. */
-  getStatus(options: { refreshModels?: boolean } = {}): Array<{
-    name: ProviderName;
-    enabled: boolean;
-    authenticated: boolean;
-    adapterAvailable: boolean;
-    credentialDetected: boolean;
-    connectionState:
-      'not_configured' | 'detected' | 'verified' | 'failed' | 'unknown' | 'unavailable';
-    verifiedAt?: number;
-    verificationScope?: ProviderVerificationScope;
-    verificationError?: string;
-    endpointUrl?: string;
-    modelCatalogUrl?: string;
-    modelDiscoveryHttpStatus?: number;
-    models: string[];
-    allAvailableModels: ReturnType<Provider['listModels']>;
-    modelCatalogAuthoritative?: boolean;
-    selectedModels: string[];
-    hideModelSelector: boolean;
-    /** Selected effective context budget; undefined means the maximum tier. */
-    contextWindow?: number;
-    /** Real context tiers reported by this provider's live model catalog. */
-    contextWindowOptions: number[];
-    /** Where auto-detected connection material came from (env var, AWS, local URL). */
-    autoDetectedSource?: string;
-    authMode: ProviderAuthMode;
-    supportsApiKey: boolean;
-    supportsAuthToken: boolean;
-    requiresBaseUrl: boolean;
-    requiresDeployment?: boolean;
-    deploymentName?: string;
-    circuitOpen: boolean;
-    error?: string;
-    extraAuthModes?: Array<{ id: string; label: string; description?: string }>;
-    /** Placeholder for base URL input; backend is single source of truth so UI does not hardcode endpoints. */
-    baseUrlPlaceholder?: string;
-    /** True for user-defined custom providers. */
-    custom?: boolean;
-    /** Display label for custom providers. */
-    label?: string;
-    iconPath?: string;
-    customIcon?: ProviderConfig['customIcon'];
-    deployment?: 'cloud' | 'api' | 'local' | 'hybrid';
-    execution?: ProviderExecutionCapabilities;
-    /** Read-only lifecycle contract (interrupt, resume, rollback...). Conservative default when the adapter declares none. */
-    lifecycle?: LifecycleCapabilities;
-    description?: string;
-    credentialUrl?: string;
-  }> {
-    const scope = currentProviderExecutionScope();
-    if (scope)
-      return [...scope.providers.values()].map((provider) => ({
-        name: provider.name,
-        enabled: !provider.config.disabled,
-        authenticated: provider.isAvailable(),
-        adapterAvailable: provider.isAvailable(),
-        credentialDetected: true,
-        connectionState: provider.isAvailable() ? ('verified' as const) : ('unavailable' as const),
-        models: provider.listModels().map((model) => model.id),
-        allAvailableModels: gateModelParametersToForwarded(provider, provider.listModels()),
-        selectedModels: provider.listModels().map((model) => model.id),
-        hideModelSelector: false,
-        contextWindowOptions: Array.from(
-          new Set(provider.listModels().flatMap((model) => model.contextWindowOptions ?? [])),
-        ).sort((a, b) => a - b),
-        authMode: 'api_key' as const,
-        supportsApiKey: false,
-        supportsAuthToken: false,
-        requiresBaseUrl: false,
-        circuitOpen: false,
-        label: provider.config.label ?? String(provider.name),
-      }));
-    const names = this.getVisibleProviderNames();
-    // A status read means the user is looking at the provider surface (Settings,
-    // the model picker, the composer). That counts as activity for the adaptive
-    // catalog scheduler, so returning to the app refreshes what is stale instead
-    // of waiting out an idle-backoff interval.
-    getCatalogRefreshScheduler()?.noteActivity();
-    const result: Array<{
-      name: ProviderName;
-      enabled: boolean;
-      authenticated: boolean;
-      adapterAvailable: boolean;
-      credentialDetected: boolean;
-      connectionState:
-        'not_configured' | 'detected' | 'verified' | 'failed' | 'unknown' | 'unavailable';
-      verifiedAt?: number;
-      verificationScope?: ProviderVerificationScope;
-      verificationError?: string;
-      endpointUrl?: string;
-      modelCatalogUrl?: string;
-      modelDiscoveryHttpStatus?: number;
-      models: string[];
-      allAvailableModels: ReturnType<Provider['listModels']>;
-      modelCatalogAuthoritative?: boolean;
-      selectedModels: string[];
-      hideModelSelector: boolean;
-      contextWindow?: number;
-      contextWindowOptions: number[];
-      autoDetectedSource?: string;
-      authMode: ProviderAuthMode;
-      supportsApiKey: boolean;
-      supportsAuthToken: boolean;
-      requiresBaseUrl: boolean;
-      requiresDeployment?: boolean;
-      deploymentName?: string;
-      configurationBlocked?: boolean;
-      circuitOpen: boolean;
-      error?: string;
-      extraAuthModes?: Array<{ id: string; label: string; description?: string }>;
-      baseUrlPlaceholder?: string;
-      custom?: boolean;
-      label?: string;
-      iconPath?: string;
-      customIcon?: ProviderConfig['customIcon'];
-      deployment?: 'cloud' | 'api' | 'local' | 'hybrid';
-      execution?: ProviderExecutionCapabilities;
-      lifecycle?: LifecycleCapabilities;
-      description?: string;
-      credentialUrl?: string;
-    }> = [];
+  getStatus(options: { refreshModels?: boolean } = {}): ProviderStatusEntry[] {
+    return assembleProviderStatus(this.statusHost(), options);
+  }
 
-    for (const name of names) {
-      const provider = this.providers.get(name);
-      const config = this.providerConfigs.get(name);
-      const isCustom = this.customProviderIds.has(name) || !!config?.custom;
-      const authMode = this.authModeFor(name);
-      const circuitOpen = this.isCircuitOpen(name);
-
-      const isProviderAvailable = provider?.isAvailable() ?? false;
-      const isEnabled = config ? !config.disabled : false;
-      const credentialDetected = this.hasDetectedConnectionMaterial(
-        name,
-        config,
-        isProviderAvailable,
-      );
-      const verification = this.verificationRecords.get(name);
-      let allModels = [] as ReturnType<Provider['listModels']>;
-      if (isEnabled) {
-        if (provider) {
-          if (options.refreshModels) {
-            provider.refreshModels?.(true);
-          }
-          allModels = provider.listModels();
-        }
-      }
-
-      // Before account-owned Freebuff catalogs existed, the provider persisted
-      // its CLI-default sentinel as the only selected model. That sentinel is
-      // a selection policy, not an entitlement restriction: once account rows
-      // are available, treating it as an explicit filter hides every real
-      // Freebuff model from the main picker. Preserve explicit multi-model
-      // selections, but expand this legacy default-only state to the catalog.
-      const configuredSelectedModels = config?.selectedModels ?? [];
-      const selectedModels =
-        name === 'freebuff' &&
-        configuredSelectedModels.length === 1 &&
-        configuredSelectedModels[0] === FREEBUFF_CLI_DEFAULT_MODEL_ID &&
-        allModels.some((model) => model.apiModelId?.startsWith('freebuff/catalog-'))
-          ? []
-          : configuredSelectedModels;
-      const hideModelSelector = config?.hideModelSelector ?? false;
-      // Only real tiers reported by a provider's own catalog can appear in the
-      // context selector. A generated ladder would offer budgets the CLI does
-      // not accept.
-      const contextWindowOptions = Array.from(
-        new Set(allModels.flatMap((model) => model.contextWindowOptions ?? [])),
-      ).sort((a, b) => a - b);
-      const providerUnavailableReason = unavailableProviderReason(name);
-      // A failed background refresh keeps the last good catalog (see
-      // refreshModelsInBackground), so a stale discovery error must not be
-      // shown while the provider still reports models — that is exactly the
-      // "Connected · 23/23 models enabled" alongside "No models were
-      // reported" contradiction. Discovery trouble is surfaced only when
-      // there is actually nothing to offer.
-      const discoveryFailure = provider?.getModelDiscoveryError?.();
-      // A cold catalog read starts discovery and returns the models already
-      // cached, which is none on the first read. Reporting that as a discovery
-      // failure made every first visit to a provider card flash "No models were
-      // reported" before the request it just started had a chance to finish.
-      const discoveryInFlight = provider?.isModelDiscoveryInFlight?.() === true;
-      const modelDiscoveryError =
-        providerUnavailableReason ??
-        (isEnabled &&
-        isProviderAvailable &&
-        !hideModelSelector &&
-        allModels.length === 0 &&
-        !discoveryInFlight
-          ? (discoveryFailure ??
-            'No models were reported by this configured provider. Refresh discovery or check its account and CLI/API authentication.')
-          : undefined);
-
-      // All-stale selections resolve to zero live entries → unfiltered,
-      // matching the picker rule that an empty enabled list means "all".
-      const enabledModels = resolveEnabledModelIds(allModels, selectedModels);
-
-      const blocksChatConfiguration = !!providerUnavailableReason;
-      const connectionState = blocksChatConfiguration
-        ? ('unavailable' as const)
-        : verification?.state === 'verified' &&
-            (isProviderAvailable || DEDICATED_CAPABILITY_PROVIDER_NAMES.has(name))
-          ? ('verified' as const)
-          : verification?.state === 'failed'
-            ? ('failed' as const)
-            : verification?.state === 'unknown'
-              ? ('unknown' as const)
-              : verification?.state === 'detected'
-                ? ('detected' as const)
-                : credentialDetected
-                  ? ('detected' as const)
-                  : isEnabled
-                    ? ('unknown' as const)
-                    : ('not_configured' as const);
-      const requiresDeployment = name === 'azure' || name === 'azurecognitive' || name === 'sapai';
-      const requiresBaseUrl =
-        !blocksChatConfiguration &&
-        (isCustom ||
-          authMode === 'base_url_only' ||
-          name === 'cloudflare' ||
-          name === 'modal' ||
-          name === 'azure' ||
-          name === 'azurecognitive' ||
-          name === 'sapai' ||
-          // Self-managed GitLab is a different host, so the instance URL has to
-          // be configurable even though gitlab.com is the default.
-          name === 'gitlab' ||
-          name === 'zai');
-      const baseUrlPlaceholder: string | undefined = requiresBaseUrl
-        ? (BASE_URL_PLACEHOLDERS[name] ??
-          providerDefaultBaseUrl(name) ??
-          (name === 'ollama'
-            ? 'http://localhost:11434'
-            : name === 'llamacpp'
-              ? LLAMACPP_DEFAULT
-              : name === 'lmstudio'
-                ? LMSTUDIO_DEFAULT
-                : isCustom
-                  ? config?.baseUrl || 'https://your-endpoint.example/v1'
-                  : undefined))
-        : undefined;
-
-      const display = getProviderDisplay(name);
-      const endpointUrl = safeEndpointUrl(config?.baseUrl ?? providerDefaultBaseUrl(name));
-      const modelCatalogUrl = endpointUrl ? `${endpointUrl}/models` : undefined;
-      const discoveryStatus = provider as
-        (Provider & { getModelDiscoveryHttpStatus?: () => number | undefined }) | undefined;
-      const inferredDeployment = inferProviderDeployment(
-        name,
-        authMode,
-        isCustom,
-        display?.deployment,
-      );
-
-      result.push({
-        name,
-        enabled: isEnabled,
-        // Keep the compatibility field truthful: detection and adapter
-        // construction alone do not establish authenticated provider access.
-        authenticated: connectionState === 'verified',
-        adapterAvailable: isProviderAvailable,
-        credentialDetected,
-        connectionState,
-        ...(verification &&
-          (verification.state === 'verified' || verification.state === 'detected') && {
-            verificationScope: verification.scope,
-          }),
-        ...(verification?.state === 'verified' && { verifiedAt: verification.checkedAt }),
-        ...(verification?.error && { verificationError: verification.error }),
-        ...(endpointUrl && { endpointUrl }),
-        ...(modelCatalogUrl && { modelCatalogUrl }),
-        ...(discoveryStatus?.getModelDiscoveryHttpStatus && {
-          modelDiscoveryHttpStatus: discoveryStatus.getModelDiscoveryHttpStatus(),
-        }),
-        models: enabledModels,
-        allAvailableModels: gateModelParametersToForwarded(provider, allModels),
-        ...(provider?.isModelCatalogAuthoritative?.() === true
-          ? { modelCatalogAuthoritative: true }
-          : {}),
-        selectedModels,
-        hideModelSelector,
-        ...(config?.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
-        contextWindowOptions,
-        ...(this.autoDetectedSources.has(name) && {
-          autoDetectedSource: this.autoDetectedSources.get(name),
-        }),
-        authMode,
-        supportsApiKey:
-          !blocksChatConfiguration &&
-          (isCustom ||
-            authMode === 'api_key' ||
-            authMode === 'api_key_or_auth' ||
-            // Bedrock's env_auth mode also accepts explicit AWS keys in Settings.
-            name === 'bedrock'),
-        supportsAuthToken:
-          !blocksChatConfiguration &&
-          !CLI_HARNESS_PROVIDERS.has(name) &&
-          (authMode === 'auth_only' || authMode === 'api_key_or_auth' || name === 'bedrock'),
-        requiresBaseUrl,
-        ...(requiresDeployment && { requiresDeployment: true }),
-        ...(config?.deployment && { deploymentName: config.deployment }),
-        ...(blocksChatConfiguration && { configurationBlocked: true }),
-        circuitOpen,
-        ...(modelDiscoveryError && { error: modelDiscoveryError }),
-        ...(isCustom && {
-          custom: true,
-          label: config?.label ?? String(name),
-          ...(config?.customIcon && { customIcon: config.customIcon }),
-        }),
-        ...(display?.label && !isCustom && { label: display.label }),
-        // Auto-generate a human-readable label for providers without a display entry.
-        ...(!display?.label &&
-          !isCustom &&
-          !String(name).startsWith('remote-') && {
-            label: generateProviderLabel(String(name)),
-          }),
-        ...(display?.iconPath && { iconPath: display.iconPath }),
-        deployment: inferredDeployment,
-        execution: providerExecutionCapabilities(String(name), inferredDeployment),
-        ...(provider && { lifecycle: lifecycleCapabilities(provider) }),
-        ...(display?.credentialUrl && { credentialUrl: display.credentialUrl }),
-        ...(baseUrlPlaceholder && { baseUrlPlaceholder }),
-        // Remote providers (served by another machine) carry an agentic flag so
-        // the composer can confirm the "your files go to the host" CLI flow.
-        ...(String(name).startsWith('remote-') && {
-          remote: true,
-          remoteAgentic: (provider as { agentic?: boolean } | undefined)?.agentic === true,
-          label: config?.label ?? String(name),
-        }),
-      });
-    }
-
-    return result;
+  /** The narrow slice of registry state the status seam reads. */
+  private statusHost(): ProviderStatusHost {
+    return {
+      providers: this.providers,
+      providerConfigs: this.providerConfigs,
+      verificationRecords: this.verificationRecords,
+      customProviderIds: this.customProviderIds,
+      acpAgentIds: this.acpAgentIds,
+      autoDetectedSources: this.autoDetectedSources,
+      visibleProviderNames: () => this.getVisibleProviderNames(),
+      authModeFor: (name) => this.authModeFor(name),
+      isCircuitOpen: (name) => this.isCircuitOpen(name),
+      hasBedrockEnvironment: () => this.hasBedrockEnvironment(),
+    };
   }
 
   /** Refresh model catalogs for enabled providers that expose a refresh hook. */
