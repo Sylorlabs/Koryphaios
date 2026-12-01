@@ -29,6 +29,7 @@ import {
   createFreeformSkillDraft,
   createSkillDraft,
   listSkills,
+  listSkillInvocationCatalog,
   resolveSkills,
   saveSkillDraft,
   saveSkillDocumentDraft,
@@ -571,6 +572,14 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
   .get('/skills', ({ request, set }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
     return { ok: true, data: listSkills(getRequestProjectRoot(request)) };
+  })
+  .get('/skills/invocations', ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+    const root = getRequestProjectRoot(request);
+    return {
+      ok: true,
+      data: listSkillInvocationCatalog(root, loadAgentSettings(root).skillCollisionChoices),
+    };
   })
   .post(
     '/skills',

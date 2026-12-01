@@ -70,8 +70,8 @@ Settings → Notes exposes a dedicated **Allow / Ask / Block** control for each 
 
 - Inherited defaults: reads **Allow**, writes **Ask**.
 - Guarded and YOLO skip inherited Notes approval defaults.
-- An explicit per-operation **Ask** or **Block** applies in every mode, including Guarded and YOLO.
-- Explicit host block/ask rules also apply. Plan interaction mode and critic roles stay read-only.
+- **Block** applies in every mode. In Guarded, an explicit per-operation **Ask** is the risky-action approval boundary; YOLO converts applicable Ask choices to execution consent and does not prompt.
+- Explicit host block rules apply in every mode; host Ask rules apply below YOLO. Plan mode is an interaction posture, not a permission setting: note writes while planning follow the same active preset. Critic roles stay read-only.
 - Relationship review follows its own dedicated permission rather than an unconditional approval exception. Current evidence and optimistic revisions are still mandatory.
 - Click an operation's reset arrow to return it to its mode-aware default. Global Reset restores all inherited defaults.
 - Legacy restrictive presets are migrated conservatively; existing custom Ask choices remain explicit.

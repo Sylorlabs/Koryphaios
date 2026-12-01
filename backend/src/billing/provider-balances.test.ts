@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { coarenaBalanceFrom, crowllmBalanceFrom } from './provider-balances';
+import { ccodeBalanceFrom, coarenaBalanceFrom, crowllmBalanceFrom } from './provider-balances';
 
 describe('Coarena account usage', () => {
   it('reports the wallet and today’s allowance from the real endpoint shapes', () => {
@@ -100,5 +100,90 @@ describe('CrowLLM account usage', () => {
     expect(balance.usedUsd).toBe(2.5);
     expect(balance.allowanceUsedPercent).toBe(25);
     expect(balance.detail).toContain('$10.00 spend cap');
+  });
+});
+
+describe('CCode account usage', () => {
+  it('combines plan and topup credits and reports the operative allowance window', () => {
+    const balance = ccodeBalanceFrom(
+      {
+        id: 'key-id',
+        prefix: 'sk-lg-test',
+        plan: 'pro',
+        credits: { limit: 70, used: 12.5, remaining: 57.5 },
+        topup_credits: { remaining: 4.5 },
+        rate_limits: { requests_per_minute: 60, tokens_per_minute: null, concurrent_requests: 8 },
+        expires_at: '2027-02-26T10:09:52.457Z',
+      },
+      {
+        plan: 'pro',
+        windows: {
+          five_hour: {
+            used: 3.5,
+            limit: 14,
+            remaining: 10.5,
+            percent: 25,
+            resets_at: '2026-11-28T15:00:00Z',
+          },
+          weekly: {
+            used: 17.5,
+            limit: 35,
+            remaining: 17.5,
+            percent: 50,
+            resets_at: '2026-11-30T00:00:00Z',
+          },
+          monthly: {
+            used: 12.5,
+            limit: 70,
+            remaining: 57.5,
+            percent: 17.9,
+            resets_at: '2026-12-01T00:00:00Z',
+          },
+        },
+      },
+      {
+        from: '2026-10-29',
+        to: '2026-11-28',
+        totals: { requests: 12, input_tokens: 120_000, output_tokens: 24_000, cost: 1.25 },
+        data: [],
+      },
+    );
+
+    expect(balance).toMatchObject({
+      provider: 'ccode',
+      availableUsd: 62,
+      usedUsd: 12.5,
+      plan: 'pro',
+      allowanceUsedPercent: 50,
+    });
+    expect(balance.detail).toContain('$10.50 left/5h');
+    expect(balance.detail).toContain('60 req/min');
+    expect(balance.detail).toContain('8 concurrent');
+    expect(balance.detail).toContain('key expires 2027-02-26');
+    expect(balance.detail).toContain('30d usage: $1.25 spent · 12 req · 120K in/24K out tok');
+  });
+
+  it('does not present a Free plan allowance as a zero wallet', () => {
+    const balance = ccodeBalanceFrom(
+      {
+        plan: 'free',
+        credits: { limit: 0, used: 0, remaining: 0 },
+        topup_credits: { remaining: 0 },
+        rate_limits: { requests_per_minute: 30, concurrent_requests: 4 },
+      },
+      {
+        plan: 'free',
+        windows: {
+          five_hour: { used: 0, limit: 2, remaining: 2, percent: 0, resets_at: null },
+          weekly: { used: 0, limit: 5, remaining: 5, percent: 0, resets_at: null },
+          monthly: { used: 0, limit: 10, remaining: 10, percent: 0, resets_at: null },
+        },
+      },
+    );
+
+    expect(balance.availableUsd).toBeNull();
+    expect(balance.plan).toBe('free');
+    expect(balance.allowanceUsedPercent).toBe(0);
+    expect(balance.detail).toContain('$10.00 left/month');
   });
 });

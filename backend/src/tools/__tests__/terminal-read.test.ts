@@ -97,16 +97,20 @@ describe('read_terminal permission', () => {
     extra: Partial<typeof DEFAULT_AGENT_SETTINGS> = {},
   ) => resolveToolPermissionPolicy({ ...DEFAULT_AGENT_SETTINGS, ...extra, permissionMode: mode });
 
-  test('asks by default in every mode, including YOLO', () => {
-    for (const mode of ['ask', 'guarded', 'yolo'] as const) {
+  test('asks by default in prompting tiers but never in YOLO', () => {
+    for (const mode of ['ask', 'guarded'] as const) {
       expect(decideToolPermission(settings(mode), 'read_terminal').action).toBe('ask');
     }
+    expect(decideToolPermission(settings('yolo'), 'read_terminal').action).toBe('allow');
   });
 
-  test('is a read in plan mode but still asks', () => {
+  test('is a read whose prompting is unchanged by interaction mode', () => {
     expect(READ_ONLY_TOOLS.has('read_terminal')).toBe(true);
     const plan = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'plan');
-    expect(decideToolPermission(plan, 'read_terminal').action).toBe('ask');
+    const act = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'act');
+    expect(decideToolPermission(plan, 'read_terminal')).toEqual(
+      decideToolPermission(act, 'read_terminal'),
+    );
   });
 
   test('an explicit allowlist entry is the only standing consent', () => {

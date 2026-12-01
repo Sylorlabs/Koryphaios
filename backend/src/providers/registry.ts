@@ -92,6 +92,7 @@ import { CrowLLMProvider } from './crowllm';
 import { RadeonProvider } from './radeon';
 import { RuncrateProvider } from './runcrate';
 import { TokenHarborProvider } from './tokenharbor';
+import { CCodeProvider } from './ccode';
 import { KiloCodeProvider } from './kilo-cli';
 import { CommandCodeProvider } from './command-code';
 import { HopliteProvider } from './hoplite';
@@ -448,6 +449,7 @@ function generateProviderLabel(name: string): string {
     experientiallabs: 'Experiential Labs',
     hundredmillionseek: '100MillionSeek',
     numes: 'Numes',
+    ccode: 'CCode',
     crowllm: 'CrowLLM',
     radeon: 'AMD Radeon Cloud',
     runcrate: 'Runcrate',
@@ -599,6 +601,9 @@ const PROVIDER_FACTORIES: Partial<Record<ProviderName, ProviderFactory>> = {
   // Token Harbor — OpenAI-compatible gateway; its catalog owns USD prices,
   // context limits and the reasoning_effort ladder.
   tokenharbor: (c) => (c.apiKey || c.authToken ? new TokenHarborProvider(c) : null),
+  // CCode — OpenAI-compatible gateway; its authenticated catalog owns the
+  // plan-entitled model list, prices, limits, capabilities and effort ladders.
+  ccode: (c) => (c.apiKey || c.authToken ? new CCodeProvider(c) : null),
   // Freebuff — real TUI driven through a sandboxed tmux PTY + Kory MCP.
   freebuff: (c) => new FreebuffProvider(c),
   // Omnirush — official local CLI harness; the CLI owns auth and model metadata.
@@ -3003,6 +3008,23 @@ class ProviderRegistry {
           }
           return { success: true, state: 'verified' };
         }
+        case 'ccode': {
+          const token = apiKey?.trim() || authToken?.trim();
+          if (!token) {
+            return {
+              success: false,
+              error: 'Missing CCode API key (create one at https://app.ccode.si/keys)',
+            };
+          }
+          // `/models` is entitlement-filtered and is legitimately empty on a
+          // valid Free-plan key, so it cannot prove or disprove authentication.
+          // `/key` is the provider's authenticated key-metadata endpoint: a
+          // 200 with a plan/credits object proves the credential without
+          // treating the empty external catalog as a broken key.
+          const base = baseUrl?.trim() || providerDefaultBaseUrl(name);
+          if (!base) return { success: false, error: 'Missing CCode base URL' };
+          return this.verifyCCodeKey(`${base.replace(/\/?$/, '')}/key`, token);
+        }
         case 'opencodezen': {
           if (!apiKey)
             return { success: false, error: 'Missing API key (get one at opencode.ai/auth)' };
@@ -3901,6 +3923,59 @@ class ProviderRegistry {
       return { success: true };
     } catch {
       return { success: false, error: 'Provider verification failed safely.' };
+    }
+  }
+
+  /** Verify CCode's authenticated key metadata by status and shape. */
+  private async verifyCCodeKey(
+    url: string,
+    token: string,
+  ): Promise<{ success: boolean; error?: string }> {
+    const timeoutMs = 5_000;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'Koryphaios/1.0',
+        },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        await response.arrayBuffer();
+        return { success: false, error: safeVerificationHttpError(response.status) };
+      }
+      let payload: unknown;
+      try {
+        payload = JSON.parse(await response.text()) as unknown;
+      } catch {
+        return { success: false, error: 'CCode key verification did not return valid JSON' };
+      }
+      const body =
+        payload && typeof payload === 'object' && !Array.isArray(payload)
+          ? (payload as Record<string, unknown>)
+          : undefined;
+      const credits = body?.credits;
+      if (
+        typeof body?.plan === 'string' &&
+        credits &&
+        typeof credits === 'object' &&
+        !Array.isArray(credits)
+      ) {
+        return { success: true };
+      }
+      return { success: false, error: 'CCode key verification returned an unrecognized payload' };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes('abort') || message.includes('timeout')) {
+        return { success: false, error: 'Request timeout (5s)' };
+      }
+      return { success: false, error: 'CCode key verification request failed.' };
+    } finally {
+      clearTimeout(timer);
     }
   }
 

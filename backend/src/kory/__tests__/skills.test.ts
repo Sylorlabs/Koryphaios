@@ -17,6 +17,7 @@ import {
   compareBundledSkill,
   countBundledUpdates,
   listSkills,
+  listSkillInvocationCatalog,
   resolveSkills,
   saveSkillDraft,
   testSkill,
@@ -200,6 +201,118 @@ describe('local Koryphaios skills', () => {
     for (const name of INCOMPATIBLE_EXTERNAL_SKILL_RESOURCES.keys()) {
       expect(existsSync(join(personalRoot(), name, 'SKILL.md'))).toBe(false);
     }
+  });
+
+  test('builds a lightweight invocation catalog for every invocable library skill', () => {
+    const skillContent = (
+      name: string,
+      invocationMode: 'model-invoked' | 'user-invoked',
+      activation: string,
+    ) => `---
+name: ${name}
+description: Exercise ${name} through the invocation catalog. Use when composer skill discovery is audited.
+metadata:
+  koryphaios:
+    version: 1.0.0
+    baseVersion: 1.0.0
+    baseHash: ${name}-test
+    activation: ["${activation}"]
+    invocationMode: ${invocationMode}
+    contextBudget: 1000
+    sourceScope: local-only
+---
+# ${name}
+
+Apply the ${name} procedure and report concise completion evidence.
+`;
+    const writeSkill = (
+      storeRoot: string,
+      name: string,
+      content: string,
+      file = 'SKILL.md',
+      project = false,
+    ) => {
+      const base = project ? join(storeRoot, '.koryphaios', 'skills', name) : join(storeRoot, name);
+      mkdirSync(base, { recursive: true });
+      writeFileSync(join(base, file), content);
+    };
+
+    writeSkill(
+      skillsHome,
+      'zz-manual-catalog-skill',
+      skillContent('zz-manual-catalog-skill', 'user-invoked', 'manual catalog audit'),
+    );
+    writeSkill(
+      root,
+      'zz-project-catalog-skill',
+      skillContent('zz-project-catalog-skill', 'model-invoked', 'project catalog audit'),
+      'SKILL.md',
+      true,
+    );
+    writeSkill(
+      skillsHome,
+      'zz-collision-catalog-skill',
+      skillContent('zz-collision-catalog-skill', 'model-invoked', 'personal collision audit'),
+    );
+    writeSkill(
+      root,
+      'zz-collision-catalog-skill',
+      skillContent('zz-collision-catalog-skill', 'model-invoked', 'project collision audit'),
+      'SKILL.md',
+      true,
+    );
+    writeSkill(root, 'zz-invalid-catalog-skill', 'not a skill document', 'SKILL.md', true);
+    writeSkill(
+      root,
+      'zz-draft-catalog-skill',
+      skillContent('zz-draft-catalog-skill', 'model-invoked', 'draft catalog audit'),
+      'DRAFT.md',
+      true,
+    );
+
+    const catalog = listSkillInvocationCatalog(root);
+    const byName = new Map(catalog.map((entry) => [entry.name, entry]));
+
+    const manual = byName.get('zz-manual-catalog-skill');
+    expect(manual).toMatchObject({
+      source: 'personal',
+      invocationMode: 'user-invoked',
+      activation: ['manual catalog audit'],
+      bundled: false,
+      collision: false,
+    });
+    expect(manual).not.toHaveProperty('content');
+    expect(manual).not.toHaveProperty('instructions');
+    expect(manual).not.toHaveProperty('hash');
+
+    expect(byName.get('zz-project-catalog-skill')).toMatchObject({
+      source: 'project',
+      invocationMode: 'model-invoked',
+      activation: ['project catalog audit'],
+    });
+    expect(catalog.filter((entry) => entry.name === 'zz-collision-catalog-skill')).toHaveLength(1);
+    expect(byName.get('zz-collision-catalog-skill')).toMatchObject({
+      source: 'project',
+      collision: true,
+    });
+    expect(
+      listSkillInvocationCatalog(root, { 'zz-collision-catalog-skill': 'personal' }).find(
+        (entry) => entry.name === 'zz-collision-catalog-skill',
+      ),
+    ).toMatchObject({
+      source: 'personal',
+      collision: true,
+    });
+    expect(byName.has('zz-invalid-catalog-skill')).toBe(false);
+    expect(byName.has('zz-draft-catalog-skill')).toBe(false);
+    expect(byName.get('plan-mode')).toMatchObject({
+      source: 'personal',
+      invocationMode: 'user-invoked',
+      bundled: true,
+    });
+    expect(catalog.findIndex((entry) => entry.name === 'zz-manual-catalog-skill')).toBeLessThan(
+      catalog.findIndex((entry) => entry.name === 'zz-project-catalog-skill'),
+    );
   });
 
   test('audits 182 package definitions separately from the two runtime critic controls', () => {

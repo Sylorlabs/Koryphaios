@@ -231,25 +231,20 @@ textarea:focus-visible,
 }
 
 /* WebKit can composite native overlay scrollbars above a blurred backdrop,
-   independently of the scroller's z-index. Remove background history scrollbar
-   painting for the entire lifetime of an open overlay (including transitions).
-   Scroll positions and wheel/keyboard scrolling are retained; overlay-owned
-   scrollers keep their own scrollbars. :has also handles nested overlays without
-   a JS counter that can get out of sync on dismissal or unmount. */
-body:has([aria-modal='true'], [role='menu'], [role='listbox'], [data-scrollbar-overlay])
-  :is(.session-tree, .feed-scroll, .virtual-list),
-body:has([aria-modal='true'], [role='menu'], [role='listbox'], [data-scrollbar-overlay])
-  :is(.session-tree, .feed-scroll, .virtual-list)
-  * {
-  scrollbar-width: none;
-}
-
+   independently of the scroller's z-index. Hide background history scrollbar
+   painting for the entire lifetime of an open overlay (including transitions)
+   without changing scrollbar geometry. `display: none` and
+   `scrollbar-width: none` would reclaim the gutter and reflow every unrelated
+   row whenever a menu opened. Visibility preserves each scroller's width and
+   offset; wheel/keyboard scrolling and overlay-owned scrollbars still work.
+   :has also handles nested overlays without a JS counter that can get out of
+   sync on dismissal or unmount. */
 body:has([aria-modal='true'], [role='menu'], [role='listbox'], [data-scrollbar-overlay])
   :is(.session-tree, .feed-scroll, .virtual-list)::-webkit-scrollbar,
 body:has([aria-modal='true'], [role='menu'], [role='listbox'], [data-scrollbar-overlay])
   :is(.session-tree, .feed-scroll, .virtual-list)
   *::-webkit-scrollbar {
-  display: none;
+  visibility: hidden;
 }
 
 /* Code */

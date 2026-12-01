@@ -261,7 +261,21 @@ function main() {
   // A packaged artifact is only certifiable when every source input comes
   // from one committed checkout. The hash script fails closed on any dirty
   // or untracked source instead of stamping an old HEAD into a new binary.
-  run('bun', ['run', 'scripts/write-compat-hash.ts', '--release']);
+  // KORY_BUILD_ALLOW_DIRTY=1 is the explicit operator opt-out for local-only
+  // builds: the hash stays content-based, so all three consumers still pin
+  // together — the artifact simply is not attributable to a commit.
+  const allowDirty = process.env.KORY_BUILD_ALLOW_DIRTY === '1';
+  if (allowDirty) {
+    console.warn(
+      '[build-desktop] KORY_BUILD_ALLOW_DIRTY=1: building a local-only artifact from a dirty checkout.',
+    );
+  }
+  run(
+    'bun',
+    allowDirty
+      ? ['run', 'scripts/write-compat-hash.ts']
+      : ['run', 'scripts/write-compat-hash.ts', '--release'],
+  );
 
   // 2. Build embedded backend payload for the host target
   console.log('[build-desktop] Building embedded backend payload...');

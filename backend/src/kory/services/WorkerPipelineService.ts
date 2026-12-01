@@ -862,8 +862,8 @@ export class WorkerPipelineService {
 
     // A worker's natural posture is confined: it holds a single worktree grant,
     // so kernel enforcement is what makes that grant real. This is independent
-    // of approval — a YOLO chat still confines its workers, it just does not
-    // prompt. Tasks that genuinely need host access are routed elsewhere.
+    // of approval. The live worker context later applies the chat preset: YOLO
+    // drops the confinement/pin, while every other preset keeps the grant real.
     const isSandboxed = !this.requiresSystemAccess(userMessage);
     let project: ProjectExecutionResources;
     try {

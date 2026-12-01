@@ -153,6 +153,8 @@ export interface StreamDeltaPayload {
    *  the frontend replaces a live turn with persisted history by this id, never by text.
    *  See docs/architecture/transcript-integrity.md. */
   messageId?: string;
+  /** Durable worker-thread entry id correlated with this streamed worker answer. */
+  threadEntryId?: string;
 }
 
 export interface StreamClearContentPayload {

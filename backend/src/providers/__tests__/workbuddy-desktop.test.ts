@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import {
   locateWorkBuddyDesktopApp,
   modelsFromWorkBuddyProductJson,
+  readWorkBuddyDesktopModels,
   resolveWorkBuddyDesktopRuntime,
   sidecarRuntimeDir,
   findRunningDesktopSidecar,
@@ -139,6 +140,39 @@ describe('workbuddy-desktop adapter offline contracts', () => {
     ]);
     expect(models[0].creditsLabel).toBe('free');
     expect(models[1].creditsLabel).toBe('0.03x');
+  });
+
+
+
+  it("prefers WorkBuddy's newest cached account catalog so server-side free models appear", () => {
+    const appPath = makeFakeApp();
+    process.env.WORKBUDDY_DESKTOP_APP_PATH = appPath;
+    const configDir = mkdtempSync(join(tmpdir(), 'wb-config-test-'));
+    process.env.WORKBUDDY_CONFIG_DIR = configDir;
+    const runtime = resolveWorkBuddyDesktopRuntime(locateWorkBuddyDesktopApp()!)!;
+    mkdirSync(join(configDir, 'cache'), { recursive: true });
+    writeFileSync(
+      join(configDir, 'cache', 'acc-product-config-v3-test-dynamic.json'),
+      JSON.stringify({
+        productName: 'WorkBuddy AI',
+        models: [
+          {
+            id: 'hy4flash-free',
+            name: 'Hy4 flash',
+            credits: 'x0.00',
+            maxInputTokens: 960000,
+            maxOutputTokens: 64000,
+            supportsToolCall: true,
+            supportsImages: true,
+            supportsReasoning: true,
+          },
+        ],
+      }),
+    );
+    const models = readWorkBuddyDesktopModels(runtime);
+    expect(models.map((model) => model.apiModelId)).toEqual(['hy4flash-free']);
+    expect(models[0].id).toBe('workbuddy-desktop-hy4flash-free');
+    expect(models[0].creditsLabel).toBe('free');
   });
 
   it('shows the app’s real context tiers instead of hiding its smaller default', () => {

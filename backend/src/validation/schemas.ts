@@ -29,6 +29,7 @@ export const ProviderNameSchema = z.enum([
   'experientiallabs',
   'hundredmillionseek',
   'numes',
+  'ccode',
   'coarena',
   'crowllm',
   'radeon',

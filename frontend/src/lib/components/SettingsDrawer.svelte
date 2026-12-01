@@ -7,7 +7,7 @@
   } from '@koryphaios/shared';
   import { providersStore } from '$lib/stores/providers.svelte';
   import { theme } from '$lib/stores/theme.svelte';
-  import { shortcutStore } from '$lib/stores/shortcuts.svelte';
+  import { shortcutKeyForRecording, shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { defaultShortcuts as globalDefaultShortcuts } from '$lib/stores/shortcuts.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { formatKey } from '$lib/utils/platform';
@@ -1269,7 +1269,7 @@
     if (e.ctrlKey || e.metaKey) keys.push(primaryModifier);
     if (e.shiftKey) keys.push('Shift');
     if (e.altKey) keys.push('Alt');
-    const key = e.key;
+    const key = shortcutKeyForRecording(e);
     if (!['Control', 'Shift', 'Alt', 'Meta'].includes(key))
       keys.push(key.length === 1 ? key.toUpperCase() : key);
     if (keys.length === 0) return;
@@ -4241,16 +4241,28 @@
                       <div class="text-xs font-medium text-[var(--color-text-muted)] mt-1">
                         {getProviderDisplayLabel(bal.provider)}
                       </div>
-                      {#if bal.availableUsd == null && (bal.plan || bal.allowanceResetsAt)}
-                        <div class="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                          {[
-                            bal.plan ? `${bal.plan} plan` : '',
-                            bal.allowanceResetsAt
-                              ? `resets ${formatBalanceReset(bal.allowanceResetsAt)}`
-                              : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                      {#if bal.usedUsd != null || bal.plan || bal.allowanceResetsAt || bal.detail}
+                        <div class="mt-1 space-y-0.5 text-[11px] text-[var(--color-text-muted)]">
+                          {#if bal.usedUsd != null}
+                            <div>${bal.usedUsd.toFixed(2)} used</div>
+                          {/if}
+                          {#if bal.plan || bal.allowanceResetsAt}
+                            <div>
+                              {[
+                                bal.plan ? `${bal.plan} plan` : '',
+                                bal.allowanceResetsAt
+                                  ? `resets ${formatBalanceReset(bal.allowanceResetsAt)}`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
+                          {/if}
+                          {#if bal.detail}
+                            <div class="break-words leading-snug" title={bal.detail}>
+                              {bal.detail}
+                            </div>
+                          {/if}
                         </div>
                       {/if}
                     </div>

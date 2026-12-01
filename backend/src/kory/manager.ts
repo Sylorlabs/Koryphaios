@@ -791,10 +791,11 @@ interface DelegatedWorkerRequest {
   reasoningLevel?: string;
   worktree?: boolean;
   fallbacks?: AgentFallbackStep[];
-  /** The manager's own model pin for this turn (manager-level calls only). */
+  /** The delegating agent's own model pin for this turn. */
   preferredModel?: string;
   wait: boolean;
   compareGroupId?: string;
+  completionNotification?: 'per_agent' | 'all_done';
   signal?: AbortSignal;
 }
 
@@ -4427,6 +4428,7 @@ export class KoryManager implements WorkerPipelineHost {
     if (provider === 'unorouter') return 'UnoRouter';
     if (provider === 'hundredmillionseek') return '100MillionSeek';
     if (provider === 'numes') return 'Numes';
+    if (provider === 'ccode') return 'CCode';
     if (provider === 'coarena') return 'Coarena';
     if (provider === 'crowllm') return 'CrowLLM';
     if (provider === 'radeon') return 'AMD Radeon Cloud';
@@ -4595,26 +4597,38 @@ export class KoryManager implements WorkerPipelineHost {
       const workerRuntime = this.runtimes.get(sessionId);
       workerRuntime.workerStartCount = (workerRuntime.workerStartCount ?? 0) + 1;
       const sessionRoot = await this.resolveSessionWorkingDirectory(sessionId);
-      const managerRouting = this.resolveActiveRouting(
-        preferredModel,
-        'general',
-        true,
-        task,
-        undefined,
-        sessionRoot,
-      );
+      // Delegation normally carries the live delegator route in preferredModel.
+      // Bridge-originated managers do not always have that pin in scope; while
+      // their turn is active, the session's authoritative manager route is the
+      // same inheritance baseline rather than a fresh automatic route.
+      const activeManagerRouting = this.runtimes.peek(sessionId)?.managerRouting;
+      const managerRouting =
+        preferredModel && preferredModel !== 'auto'
+          ? this.resolveActiveRouting(preferredModel, 'general', true, task, undefined, sessionRoot)
+          : (activeManagerRouting ??
+            this.resolveActiveRouting(
+              preferredModel,
+              'general',
+              true,
+              task,
+              undefined,
+              sessionRoot,
+            ));
       const workerDomain = workerDomainOf(domainHint);
       const requestedWorkerModel = preferredWorkerModel?.trim();
-      // An explicit model may name any connected chat model; the pool is only
-      // the default when none is named (see ManagerRoutingService).
-      const workerRouting = this.managerRouting.resolveDelegatedWorkerRouting({
-        avoidModel: managerRouting.model,
-        avoidProvider: managerRouting.provider,
-        domain: workerDomain,
-        task,
-        workingDirectory: sessionRoot,
-        requestedModel: requestedWorkerModel,
-      });
+      // Omission is inheritance, not pool routing: a sub-agent defaults to the
+      // delegating agent's current identity. The manager must consciously pass
+      // `auto` for pool routing or provider:model for a different worker.
+      const workerRouting = requestedWorkerModel
+        ? this.managerRouting.resolveDelegatedWorkerRouting({
+            avoidModel: managerRouting.model,
+            avoidProvider: managerRouting.provider,
+            domain: workerDomain,
+            task,
+            workingDirectory: sessionRoot,
+            requestedModel: requestedWorkerModel,
+          })
+        : managerRouting;
       const selectedWorkerRouting = workerRouting ?? managerRouting;
       if (requestedWorkerModel && requestedWorkerModel !== 'auto' && workerRouting) {
         this.emitThought(
@@ -4622,17 +4636,23 @@ export class KoryManager implements WorkerPipelineHost {
           'delegating',
           `Routing the ${workerDomain} subagent through ${workerRouting.provider ?? 'unknown'}:${workerRouting.model} as requested.`,
         );
-      } else if (!workerRouting) {
+      } else if (requestedWorkerModel === 'auto' && !workerRouting) {
         this.emitThought(
           sessionId,
           'delegating',
           `The user-enabled ${workerDomain} pool has only the manager model; reusing ${managerRouting.provider ?? 'unknown'}:${managerRouting.model} for the subagent.`,
         );
-      } else {
+      } else if (requestedWorkerModel === 'auto') {
         this.emitThought(
           sessionId,
           'delegating',
           `Routing the ${workerDomain} subagent through ${selectedWorkerRouting.provider ?? 'unknown'}:${selectedWorkerRouting.model} from the enabled ${workerDomain} pool.`,
+        );
+      } else if (!requestedWorkerModel) {
+        this.emitThought(
+          sessionId,
+          'delegating',
+          `Routing the ${workerDomain} subagent through ${selectedWorkerRouting.provider ?? 'unknown'}:${selectedWorkerRouting.model}, inheriting the delegating agent's current model.`,
         );
       }
       const workerChoice = selectedWorkerRouting.provider
@@ -4756,6 +4776,7 @@ export class KoryManager implements WorkerPipelineHost {
       task: request.task,
       ...(request.workerModel ? { requestedModel: request.workerModel } : {}),
       ...(request.compareGroupId ? { compareGroupId: request.compareGroupId } : {}),
+      completionNotification: request.completionNotification ?? 'per_agent',
       abort: new AbortController(),
     });
     void runAtDelegationDepth(
@@ -4822,7 +4843,9 @@ export class KoryManager implements WorkerPipelineHost {
         result: text,
       });
     }
-    if (status === 'cancelled') return;
+    // Cancelled children themselves are filtered out of automatic delivery,
+    // but their terminal transition can be the one that releases completed
+    // all_done siblings. Schedule after every terminal outcome for that reason.
     void runAtDelegationDepth(0, () => this.scheduleAsyncChildDelivery(sessionId)).catch(
       (error: unknown) => {
         koryLog.warn({ sessionId, agentId, error }, 'Async worker result delivery failed');
@@ -4830,9 +4853,9 @@ export class KoryManager implements WorkerPipelineHost {
     );
   }
 
-  /** Claim every finished, undelivered worker into one batch and deliver it as a
-   *  host-authored continuation: parked at the manager's next checkpoint while a
-   *  turn is live, otherwise admitted as an internal turn. */
+  /** Claim every finished, undelivered worker eligible for automatic delivery
+   *  into one batch: parked at the manager's next checkpoint while a turn is
+   *  live, otherwise admitted as an internal turn. */
   private async scheduleAsyncChildDelivery(sessionId: string): Promise<void> {
     const runtime = this.runtimes.peek(sessionId);
     if (!runtime || runtime.asyncDeliveryHeld) return;
@@ -5530,12 +5553,7 @@ export class KoryManager implements WorkerPipelineHost {
             .reverse()
             .find((message) => message.role === 'assistant' && !message.tool_calls?.length);
           if (typeof answer?.content === 'string') {
-            this.appendAgentThreadEntry(producerThread, 'assistant', answer.content);
-            this.emitWSMessage(sessionId, 'stream.delta', {
-              agentId: producerThread.identity.id,
-              content: answer.content,
-              model: producerThread.modelId,
-            });
+            this.releaseDeferredAgentResponse(producerThread, answer.content);
           }
         }
         return { passed: true, skipped: true, feedback: decision.reason };
@@ -6270,12 +6288,7 @@ export class KoryManager implements WorkerPipelineHost {
         .reverse()
         .find((message) => message.role === 'assistant' && !message.tool_calls?.length);
       if (typeof answer?.content === 'string') {
-        this.appendAgentThreadEntry(producerThread, 'assistant', answer.content);
-        this.emitWSMessage(sessionId, 'stream.delta', {
-          agentId: producerThread.identity.id,
-          content: answer.content,
-          model: producerThread.modelId,
-        });
+        this.releaseDeferredAgentResponse(producerThread, answer.content);
       }
     }
     return {
@@ -6892,8 +6905,8 @@ export class KoryManager implements WorkerPipelineHost {
       );
 
       const directGit = new GitManager(directWorkingDirectory);
-      const directNaturalSandboxed = interactionMode === 'plan' || regenerationBranch !== undefined;
-      const permissionInteractionMode = regenerationBranch ? 'plan' : interactionMode;
+      const directNaturalSandboxed = regenerationBranch !== undefined;
+      const hostReadOnly = regenerationBranch !== undefined;
       const managerCtx: ToolContext = {
         sessionId,
         agentId: KORY_IDENTITY.id,
@@ -6933,8 +6946,13 @@ export class KoryManager implements WorkerPipelineHost {
           workerWorktree?: boolean,
           workerFallbacks?: AgentFallbackStep[],
           options?: DelegateToWorkerOptions,
-        ) =>
-          this.delegateWorkerForCaller(sessionId, {
+        ) => {
+          // Capture the live route at delegation time. A fallback hop may have
+          // moved the manager away from the user's original pin, and the
+          // inheritance contract means the worker follows the manager the user
+          // is actually running on now.
+          const delegatorModel = `${provider!.name}:${routing.model}`;
+          return this.delegateWorkerForCaller(sessionId, {
             task,
             domainHint,
             skills,
@@ -6942,11 +6960,13 @@ export class KoryManager implements WorkerPipelineHost {
             reasoningLevel: workerReasoningLevel ?? this.getWorkerReasoningLevel(),
             worktree: workerWorktree,
             fallbacks: workerFallbacks,
-            preferredModel,
+            preferredModel: delegatorModel,
             wait: options?.wait !== false,
             compareGroupId: options?.compareGroupId,
+            completionNotification: options?.completionNotification,
             signal: abort.signal,
-          }),
+          });
+        },
         waitForAgents: (input) =>
           this.waitForAsyncChildren(sessionId, { ...input, signal: abort.signal }),
         manageAgents: (input) => this.manageAgentsForSession(sessionId, input),
@@ -6994,8 +7014,9 @@ export class KoryManager implements WorkerPipelineHost {
       this.installManagerSessionGetters(
         managerCtx,
         sessionId,
-        permissionInteractionMode,
+        interactionMode,
         directNaturalSandboxed,
+        hostReadOnly,
       );
 
       const history = await this.loadHistory(sessionId, regenerationBranch?.promptMessageId);
@@ -8520,7 +8541,12 @@ export class KoryManager implements WorkerPipelineHost {
     if (settings.localWebSearch === 'off') {
       allowedManagerTools = allowedManagerTools.filter((t) => t.name !== 'web_search');
     }
-    if (interactionMode === 'plan' || forceFreshConversation) {
+    // The strict read-only catalog is reserved for internal anchored turns
+    // (regeneration branches and fresh-conversation research). User-facing Plan
+    // mode is an interaction posture, not a permission setting: it keeps the
+    // full catalog and lets the active permission preset govern execution while
+    // the pinned plan-mode skill carries the behavioral contract.
+    if (forceFreshConversation) {
       const allowed = new Set([
         'list_mcp_tools',
         'git_inspect',
@@ -8543,21 +8569,18 @@ export class KoryManager implements WorkerPipelineHost {
         'get_note_properties',
         'query_note_base',
         'render_note',
-        ...(!forceFreshConversation ? ['fetch_context'] : []),
         'load_skill_detail',
         // Conversation control-plane: reshapes what the feeder injects, never
         // the workspace.
         'manage_skill_feeding',
-        // Read-only so a plan can account for work already in flight. The
-        // checklist *write* tools stay out: plan mode must not change state.
+        // Read-only so an anchored turn can account for work already in flight.
         'list_checklists',
         'read_checklist',
         'request_critic_review',
       ]);
       allowedManagerTools = allowedManagerTools.filter((tool) => allowed.has(tool.name));
-      systemPrompt += forceFreshConversation
-        ? '\n\nREAD-ONLY TOOL POLICY IS ENFORCED BY THE HOST. Answer the user request using the supplied conversation and available read-only tools. You cannot edit project files, run shell commands, commit, create pull requests, delegate, or write Notes.'
-        : '\n\nPLAN MODE IS ENFORCED BY THE HOST. You cannot edit project files, run shell commands, commit, create pull requests, delegate, or write arbitrary Notes. Koryphaios synchronizes the dedicated Plan note after each turn.';
+      systemPrompt +=
+        '\n\nREAD-ONLY TOOL POLICY IS ENFORCED BY THE HOST. Answer the user request using the supplied conversation and available read-only tools. You cannot edit project files, run shell commands, commit, create pull requests, delegate, or write Notes.';
     }
 
     const supportsControlPlaneTools = supportsKoryControlPlaneTools(provider.name);
@@ -8777,7 +8800,8 @@ export class KoryManager implements WorkerPipelineHost {
     const normalizedSpeedTier = normalizeSpeedTier(provider.name, speedTier, fastMode);
     const permissionPolicy = resolveToolPermissionPolicy(
       settings,
-      forceFreshConversation ? 'plan' : interactionMode,
+      interactionMode,
+      forceFreshConversation,
     );
 
     const runtime = new TurnRuntime({
@@ -9952,6 +9976,7 @@ export class KoryManager implements WorkerPipelineHost {
     sessionId: string,
     permissionInteractionMode: 'act' | 'plan',
     directNaturalSandboxed: boolean,
+    hostReadOnly: boolean,
   ): void {
     Object.defineProperties(ctx, {
       permissionPolicy: {
@@ -9959,6 +9984,7 @@ export class KoryManager implements WorkerPipelineHost {
           return resolveToolPermissionPolicy(
             this.settingsForSession(sessionId),
             permissionInteractionMode,
+            hostReadOnly,
           );
         },
         enumerable: true,
@@ -10153,8 +10179,10 @@ export class KoryManager implements WorkerPipelineHost {
                   reasoningLevel: workerReasoningLevel,
                   worktree: workerWorktree,
                   fallbacks: workerFallbacks,
+                  preferredModel: `${provider.name}:${modelId}`,
                   wait: true,
                   compareGroupId: options?.compareGroupId,
+                  completionNotification: options?.completionNotification,
                   signal: abort.signal,
                 }),
               ),
@@ -11550,6 +11578,7 @@ export class KoryManager implements WorkerPipelineHost {
     status: AgentStatus;
     kind: 'worker' | 'critic';
     updatedAt: number;
+    task?: string;
     lastMessage?: string;
     busy: boolean;
     model: string;
@@ -11560,18 +11589,24 @@ export class KoryManager implements WorkerPipelineHost {
     return Array.from(this.agentThreads.values())
       .filter((thread) => thread.sessionId === sessionId)
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .map((thread) => ({
-        agent: thread.identity,
-        status: thread.status,
-        kind: thread.kind,
-        updatedAt: thread.updatedAt,
-        lastMessage: thread.threadEntries.at(-1)?.content,
-        busy: thread.busy,
-        model: thread.modelId,
-        provider: thread.providerName,
-        ...(thread.reasoningLevel ? { reasoningLevel: thread.reasoningLevel } : {}),
-        fallbacks: [...thread.fallbacks],
-      }));
+      .map((thread) => {
+        const lastAssistant = [...thread.threadEntries]
+          .reverse()
+          .find((entry) => entry.role === 'assistant')?.content;
+        return {
+          agent: thread.identity,
+          status: thread.status,
+          kind: thread.kind,
+          updatedAt: thread.updatedAt,
+          task: thread.threadEntries.find((entry) => entry.role === 'manager')?.content,
+          lastMessage: lastAssistant ?? thread.threadEntries.at(-1)?.content,
+          busy: thread.busy,
+          model: thread.modelId,
+          provider: thread.providerName,
+          ...(thread.reasoningLevel ? { reasoningLevel: thread.reasoningLevel } : {}),
+          fallbacks: [...thread.fallbacks],
+        };
+      });
   }
 
   /** Full manager-visible control snapshot: every agent, view-only unless owned. */
@@ -12141,11 +12176,12 @@ export class KoryManager implements WorkerPipelineHost {
     thread: AgentThreadState,
     role: AgentThreadEntry['role'],
     content: string,
-  ): void {
+    id?: string,
+  ): AgentThreadEntry | undefined {
     const trimmed = content.trim();
-    if (!trimmed) return;
+    if (!trimmed) return undefined;
     const entry: AgentThreadEntry = {
-      id: nanoid(12),
+      id: id ?? nanoid(12),
       role,
       content: trimmed,
       createdAt: Date.now(),
@@ -12156,6 +12192,39 @@ export class KoryManager implements WorkerPipelineHost {
       agentId: thread.identity.id,
       entry,
     });
+    return entry;
+  }
+
+  private releaseDeferredAgentResponse(
+    thread: AgentThreadState,
+    content: string,
+    criticUnavailableFeedback?: string,
+  ): void {
+    const trimmed = content.trim();
+    if (!trimmed) return;
+    const warning = criticUnavailableFeedback
+      ? `UNVERIFIED: Critic could not run:\n${criticUnavailableFeedback}`
+      : '';
+    const alreadyRecorded = thread.threadEntries.some(
+      (entry) => entry.role === 'assistant' && entry.content === trimmed,
+    );
+    if (!alreadyRecorded) {
+      const delivered = warning ? `${trimmed}\n\n${warning}` : trimmed;
+      const entry = this.appendAgentThreadEntry(thread, 'assistant', delivered);
+      this.emitWSMessage(thread.sessionId, 'stream.delta', {
+        agentId: thread.identity.id,
+        content: delivered,
+        model: thread.modelId,
+        ...(entry ? { threadEntryId: entry.id } : {}),
+      });
+      return;
+    }
+    if (
+      warning &&
+      !thread.threadEntries.some((entry) => entry.role === 'manager' && entry.content === warning)
+    ) {
+      this.appendAgentThreadEntry(thread, 'manager', warning);
+    }
   }
 
   /**
@@ -12318,15 +12387,11 @@ export class KoryManager implements WorkerPipelineHost {
           .reverse()
           .find((message) => message.role === 'assistant' && !message.tool_calls?.length);
         if (thread.ctx.deferResponse && typeof answer?.content === 'string') {
-          const delivered = gate.criticUnavailable
-            ? `${answer.content}\n\nUNVERIFIED: Critic could not run:\n${gate.feedback}`
-            : answer.content;
-          this.appendAgentThreadEntry(thread, 'assistant', delivered);
-          this.emitWSMessage(thread.sessionId, 'stream.delta', {
-            agentId: thread.identity.id,
-            content: delivered,
-            model: thread.modelId,
-          });
+          this.releaseDeferredAgentResponse(
+            thread,
+            answer.content,
+            gate.criticUnavailable ? gate.feedback : undefined,
+          );
         }
       }
       thread.status = 'done';
@@ -12978,6 +13043,7 @@ export class KoryManager implements WorkerPipelineHost {
     );
 
     let assistantContent = '';
+    let assistantThreadEntryId: string | undefined;
     let reasoningContent: string | undefined;
     let pendingToolCalls = new Map<string, { name: string; input: string }>();
     const completedToolCalls: CompletedToolCall[] = [];
@@ -12997,14 +13063,15 @@ export class KoryManager implements WorkerPipelineHost {
         }
         if (event.type === 'content_delta') {
           assistantContent += event.content ?? '';
+          assistantThreadEntryId ??= nanoid(12);
           thread.status = 'streaming';
           thread.updatedAt = Date.now();
-          if (!thread.ctx.deferResponse)
-            this.emitWSMessage(thread.sessionId, 'stream.delta', {
-              agentId: thread.identity.id,
-              content: event.content,
-              model: thread.modelId,
-            });
+          this.emitWSMessage(thread.sessionId, 'stream.delta', {
+            agentId: thread.identity.id,
+            content: event.content,
+            model: thread.modelId,
+            threadEntryId: assistantThreadEntryId,
+          });
         } else if (event.type === 'thinking_delta') {
           if (event.thinking !== undefined)
             reasoningContent = (reasoningContent ?? '') + event.thinking;
@@ -13026,6 +13093,58 @@ export class KoryManager implements WorkerPipelineHost {
             provider.name,
             event,
           );
+        } else if (event.type === 'file_edit') {
+          if (event.filePath) {
+            thread.status = 'tool_calling';
+            thread.updatedAt = Date.now();
+            const content = event.fileContent ?? '';
+            const operation = event.fileOperation ?? 'edit';
+            thread.ctx.emitFileEdit?.({
+              path: event.filePath,
+              delta: content,
+              totalLength: content.length,
+              operation,
+              oldStr: event.fileOldContent,
+            });
+            thread.ctx.emitFileComplete?.({
+              path: event.filePath,
+              totalLines: content ? content.split('\n').length : 0,
+              operation,
+            });
+          }
+        } else if (event.type === 'tool_executed') {
+          thread.status = 'tool_calling';
+          thread.updatedAt = Date.now();
+          const callId = event.toolCallId?.trim() || `native-${nanoid(8)}`;
+          let input: Record<string, unknown> = {};
+          try {
+            const parsed = JSON.parse(event.toolInput || '{}') as unknown;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              input = parsed as Record<string, unknown>;
+            }
+          } catch (err: unknown) {
+            serverLog.debug(
+              { err: err instanceof Error ? err.message : String(err) },
+              'Malformed agentic tool input JSON, defaults to {}',
+            );
+          }
+          const name = event.toolName ?? '';
+          this.emitWSMessage(thread.sessionId, 'stream.tool_call', {
+            agentId: thread.identity.id,
+            sourceProvider: provider.name,
+            toolCall: { id: callId, name, input },
+          });
+          this.emitWSMessage(thread.sessionId, 'stream.tool_result', {
+            agentId: thread.identity.id,
+            sourceProvider: provider.name,
+            toolResult: {
+              callId,
+              name,
+              output: event.toolOutput ?? '',
+              isError: event.isError === true,
+              durationMs: 0,
+            },
+          });
         } else if (event.type === 'tool_use_start') {
           thread.status = 'tool_calling';
           thread.updatedAt = Date.now();
@@ -13062,8 +13181,8 @@ export class KoryManager implements WorkerPipelineHost {
       idle.clear();
     }
 
-    if (assistantContent.trim() && !thread.ctx.deferResponse) {
-      this.appendAgentThreadEntry(thread, 'assistant', assistantContent);
+    if (assistantContent.trim()) {
+      this.appendAgentThreadEntry(thread, 'assistant', assistantContent, assistantThreadEntryId);
     }
 
     thread.messages.push({

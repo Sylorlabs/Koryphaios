@@ -483,7 +483,7 @@ export type NoteToolPermissions = Record<NoteToolName, NotePermissionLevel>;
 export interface NotesAgentPermissions {
   preset: NotesPermissionPreset;
   tools: NoteToolPermissions;
-  /** Explicit user choices survive Guarded/YOLO defaults, including Ask. */
+  /** Explicit user choices survive Guarded defaults; YOLO converts Ask to allow but never overrides Block. */
   overrides?: Partial<NoteToolPermissions>;
 }
 

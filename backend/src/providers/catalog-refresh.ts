@@ -98,6 +98,9 @@ const CHEAP_CATALOG_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   // providers' limits/pricing, so they are polled on the cheap cadence.
   'hundredmillionseek',
   'numes',
+  // One authenticated read-only GET, and the only source of CCode's
+  // plan-entitled catalog, prices, limits and effort metadata.
+  'ccode',
   // Coarena's /models is a public read-only GET and the only source of its
   // context/output limits, modalities and reasoning ladder.
   'coarena',

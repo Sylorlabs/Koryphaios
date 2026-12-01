@@ -352,8 +352,9 @@ export function createComputerUseTools(deps: ComputerUseToolDependencies = {}): 
             const check = () => {
               signal.throwIfAborted();
               const settings = load(ctx);
-              const tier =
-                ctx.permissionPolicy?.interactionMode === 'plan' ? 'ask' : settings.permissionMode;
+              // Plan is an interaction mode, not a permission setting: the
+              // configured computer-use tier applies unchanged while planning.
+              const tier = settings.permissionMode;
               const decision = decideComputerPermission(
                 settings.computerUse,
                 tier,

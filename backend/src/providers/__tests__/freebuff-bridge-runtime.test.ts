@@ -315,11 +315,12 @@ async function probe(f: Awaited<ReturnType<typeof stagedFixture>>) {
   cleanup.push(() => {
     child.kill();
   });
-  return {
-    code: await child.exited,
-    stdout: await new Response(child.stdout).text(),
-    stderr: await new Response(child.stderr).text(),
-  };
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  return { code, stdout, stderr };
 }
 
 describe('standalone staged bridge and real stdio MCP', () => {

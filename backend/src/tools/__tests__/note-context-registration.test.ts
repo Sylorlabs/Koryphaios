@@ -308,17 +308,18 @@ describe('manager retrieval permission gate', () => {
     expect(result.output).toContain('blocklist');
   });
 
-  test('retrieval Notes Ask is not bypassed by YOLO or a host allowlist', async () => {
+  test('YOLO converts retrieval Notes Ask into execution consent without a prompt', async () => {
     setPermission('ask');
     const registry = new ToolRegistry();
     registry.register(noteTools.find((tool) => tool.name === NAME)!);
     const ctx: ToolContext = {
       sessionId: 'session',
       workingDirectory: root,
-      permissionPolicy: { ...policy('yolo'), toolAllowlist: [NAME] },
+      permissionPolicy: policy('yolo'),
+      waitForUserInput: async () => {
+        throw new Error('YOLO must not prompt');
+      },
     };
-    expect((await registry.execute(ctx, call)).isError).toBe(true);
-    ctx.waitForUserInput = async () => 'Allow once';
     expect((await registry.execute(ctx, call)).isError).toBe(false);
   });
 

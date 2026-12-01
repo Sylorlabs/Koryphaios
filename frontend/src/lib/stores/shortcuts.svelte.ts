@@ -13,19 +13,24 @@ export interface Shortcut extends DesktopShortcut {}
  *  hardware modifier. */
 const MODIFIER_KEYS = ['Ctrl', 'Shift', 'Alt', 'Meta', 'Mod'];
 
-/** True when a chord has no modifier, so it would collide with plain typing. */
+/** True when a chord has no modifier and types a character, so it would
+ *  collide with plain typing. Fn does not type a character. */
 export function isBareKeyChord(keys: string[]): boolean {
-  return !keys.some((key) => key === 'Mod' || key === 'Ctrl' || key === 'Meta' || key === 'Alt');
+  if (keys.some((key) => key === 'Mod' || key === 'Ctrl' || key === 'Meta' || key === 'Alt'))
+    return false;
+  return keys.some((key) => key.toLowerCase() !== 'fn');
 }
 
 const STORAGE_KEY = 'koryphaios-shortcuts';
 
 const VOICE_DESCRIPTION = 'Hold to talk, release to transcribe';
 
-/** Voice mode keeps a literal Control on every platform: `Mod` would mean
- *  Command on macOS, and Command+Space is Spotlight, so the chord would never
- *  reach the composer. The stored 'Ctrl' → 'Mod' migration must skip it. */
-const VOICE_DEFAULT_KEYS = ['Ctrl', ' '];
+/** Fn is the push-to-talk key on macOS, where the shell relays the key edges
+ *  that AppKit keeps out of the webview. Other desktop platforms often handle
+ *  Fn below the OS, so they keep the portable Control+Space binding. */
+function voiceDefaultKeys(): string[] {
+  return isMac() ? ['Fn'] : ['Ctrl', ' '];
+}
 
 function isVoiceDefaultCandidate(keys: string[], description?: string): boolean {
   const tokens = Array.isArray(keys) ? keys : [];
@@ -35,6 +40,11 @@ function isVoiceDefaultCandidate(keys: string[], description?: string): boolean 
     lowered.includes('mod') &&
     lowered.includes('shift') &&
     lowered.includes('m');
+  // Control+Space was the portable default before the native macOS Fn relay.
+  // Treat it as an application-assigned default so macOS users move back to
+  // Fn; on other platforms the migration target is this same chord.
+  const onPortableDefault =
+    tokens.length === 2 && lowered.includes('ctrl') && lowered.includes(' ');
   // A stored bare fn is the old default when it is not already described as a
   // toggle: that wording is what a release shipped, so an fn the user picked
   // themselves stays theirs.
@@ -47,11 +57,7 @@ function isVoiceDefaultCandidate(keys: string[], description?: string): boolean 
   // 'Ctrl' to 'Mod'. Nothing records that chord on its own, so it is damage
   // from that rewrite rather than a binding anyone picked.
   const onRetargetedMod = tokens.length === 2 && lowered[0] === 'mod' && lowered[1] === ' ';
-  return onLegacyChord || onLegacyFn || onRetargetedMod;
-}
-
-function voiceDefaultKeys(): string[] {
-  return [...VOICE_DEFAULT_KEYS];
+  return onLegacyChord || onPortableDefault || onLegacyFn || onRetargetedMod;
 }
 
 const defaultShortcuts: Shortcut[] = [
@@ -79,7 +85,7 @@ const defaultShortcuts: Shortcut[] = [
   },
   {
     id: 'voice_mode',
-    keys: VOICE_DEFAULT_KEYS,
+    keys: voiceDefaultKeys(),
     action: 'Voice mode',
     description: VOICE_DESCRIPTION,
   },
@@ -111,7 +117,7 @@ function loadShortcuts(): Shortcut[] {
       let parsed = JSON.parse(stored) as (Shortcut & { altKeys?: string[][] })[];
 
       // Preserve chosen bindings, retire the old altKeys shape, and update
-      // the description now that voice mode is press-to-toggle.
+      // the description now that voice mode is hold-to-talk.
       parsed = parsed.map((s) => {
         if (s.id !== 'voice_mode') return s;
         const { altKeys: _retired, ...rest } = s;
@@ -261,6 +267,62 @@ function createShortcutStore() {
   };
 }
 
+const PHYSICAL_KEY_BY_CODE: Record<string, string> = {
+  Space: ' ',
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Semicolon: ';',
+  Quote: "'",
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Minus: '-',
+  Equal: '=',
+  Backquote: '`',
+};
+
+function physicalKeyForEvent(e: KeyboardEvent): string | null {
+  if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3);
+  if (/^Digit[0-9]$/.test(e.code)) return e.code.slice(5);
+  return PHYSICAL_KEY_BY_CODE[e.code] ?? null;
+}
+
+function normalizedKeyToken(key: string): string {
+  if (key === 'Space' || key === 'Spacebar') return ' ';
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
+function eventKeyNeedsPhysicalFallback(key: string): boolean {
+  return !key || key === 'Unidentified' || (key.length === 1 && key.charCodeAt(0) < 32);
+}
+
+function usesCharacterComposingModifier(e: KeyboardEvent): boolean {
+  return e.altKey || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'));
+}
+
+export function keyMatchesEvent(target: string, e: KeyboardEvent): boolean {
+  if ((target === 'Esc' || target === 'Escape') && e.key === 'Escape') return true;
+  if (target.toLowerCase() === 'fn') return e.key === 'Fn' || e.key === 'Globe' || e.key === 'FnLock';
+  const targetKey = normalizedKeyToken(target);
+  if (normalizedKeyToken(e.key) === targetKey) return true;
+  const physical = physicalKeyForEvent(e);
+  if (!physical) return false;
+  const physicalKey = normalizedKeyToken(physical);
+  if (physicalKey === ' ') return targetKey === ' ';
+  return (
+    physicalKey === targetKey &&
+    (usesCharacterComposingModifier(e) || eventKeyNeedsPhysicalFallback(e.key))
+  );
+}
+
+export function shortcutKeyForRecording(e: KeyboardEvent): string {
+  const physical = physicalKeyForEvent(e);
+  if (physical && (usesCharacterComposingModifier(e) || eventKeyNeedsPhysicalFallback(e.key)))
+    return normalizedKeyToken(physical);
+  return normalizedKeyToken(e.key);
+}
+
 /** Check if a KeyboardEvent matches a set of shortcut key strings */
 function keysMatch(keys: string[], e: KeyboardEvent): boolean {
   const isMacPlatform = isMac();
@@ -304,7 +366,7 @@ function keysMatch(keys: string[], e: KeyboardEvent): boolean {
     return eventKey === 'Fn' || eventKey === 'Globe' || eventKey === 'FnLock';
   }
 
-  return eventKey === target.toUpperCase() || eventKey === target;
+  return keyMatchesEvent(target, e);
 }
 
 export const shortcutStore = createShortcutStore();

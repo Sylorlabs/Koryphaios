@@ -181,6 +181,7 @@ export interface SkillRevision {
     conflicts: string[];
     activation: string[];
     excludes: string[];
+    invocationMode: 'model-invoked' | 'user-invoked';
     domains: string[];
     targetMedia: string[];
     contextBudget: number;

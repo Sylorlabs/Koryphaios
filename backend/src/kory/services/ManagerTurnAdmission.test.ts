@@ -1332,6 +1332,7 @@ describe('KoryManager turn admission', () => {
         get(id: string): {
           runClaimed: boolean;
           pendingSteerInputs: Map<string, unknown>;
+          managerRouting?: { model: string; provider?: string };
           asyncChildren: {
             get(id: string): { delivery: string; status: string; result?: string } | undefined;
           };
@@ -1347,6 +1348,21 @@ describe('KoryManager turn admission', () => {
         request: Record<string, unknown>,
       ) => Promise<string>;
       waitForAsyncChildren: (sessionId: string, input: Record<string, unknown>) => Promise<string>;
+      workerPipeline: {
+        runWorkerPipelineDetailed: (...args: unknown[]) => Promise<{
+          success: boolean;
+          text: string;
+          model?: string;
+        }>;
+        dispose: () => Promise<void>;
+      };
+      managerRouting: {
+        resolveDelegatedWorkerRouting: (...args: unknown[]) => {
+          provider?: string;
+          model: string;
+        } | null;
+      };
+      resolveSessionWorkingDirectory: (sessionId: string) => Promise<string>;
     };
 
     async function until(check: () => boolean): Promise<void> {
@@ -1354,6 +1370,195 @@ describe('KoryManager turn admission', () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
     }
+
+    function agentIdFromHandle(handle: string): string {
+      const agentId = /Started background worker (child-\S+?)\./.exec(handle)?.[1];
+      expect(agentId).toBeTruthy();
+      return agentId!;
+    }
+
+    test('an omitted worker model inherits the delegating agent route exactly', async () => {
+      const sessionId = 'worker-route-inheritance';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const manager = createManager(coordinator);
+      const internal = manager as unknown as Internal;
+      let routedChoice: unknown;
+      const resolveDelegated = mock(() => ({ provider: 'openai', model: 'pool-model' }));
+      internal.managerRouting.resolveDelegatedWorkerRouting = resolveDelegated;
+      internal.resolveSessionWorkingDirectory = async () => tmpdir();
+      internal.workerPipeline = {
+        runWorkerPipelineDetailed: mock(async (...args: unknown[]) => {
+          routedChoice = args[2];
+          return { success: true, text: 'worker done', model: String(args[2]) };
+        }),
+        dispose: async () => undefined,
+      } as Internal['workerPipeline'];
+      try {
+        const result = await manager.runWorkerPipeline(
+          sessionId,
+          'Implement the piece',
+          'anthropic:claude-manager',
+          'medium',
+        );
+        expect(result).toBe('worker done');
+        expect(routedChoice).toBe('anthropic:claude-manager');
+        expect(resolveDelegated).not.toHaveBeenCalled();
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
+
+    test('a bridge delegation without a route pin inherits the active session manager route', async () => {
+      const sessionId = 'worker-route-runtime-inheritance';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const manager = createManager(coordinator);
+      const internal = manager as unknown as Internal;
+      let routedChoice: unknown;
+      internal.runtimes.get(sessionId).managerRouting = {
+        provider: 'anthropic',
+        model: 'claude-active-manager',
+      };
+      internal.resolveSessionWorkingDirectory = async () => tmpdir();
+      internal.workerPipeline = {
+        runWorkerPipelineDetailed: mock(async (...args: unknown[]) => {
+          routedChoice = args[2];
+          return { success: true, text: 'worker done', model: String(args[2]) };
+        }),
+        dispose: async () => undefined,
+      } as Internal['workerPipeline'];
+      try {
+        await manager.runWorkerPipeline(sessionId, 'Implement the piece', undefined, 'medium');
+        expect(routedChoice).toBe('anthropic:claude-active-manager');
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
+
+    test('model auto remains an explicit choice of domain-pool routing', async () => {
+      const sessionId = 'worker-route-auto';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const manager = createManager(coordinator);
+      const internal = manager as unknown as Internal;
+      let routedChoice: unknown;
+      const resolveDelegated = mock(() => ({ provider: 'openai', model: 'pool-model' }));
+      internal.managerRouting.resolveDelegatedWorkerRouting = resolveDelegated;
+      internal.resolveSessionWorkingDirectory = async () => tmpdir();
+      internal.workerPipeline = {
+        runWorkerPipelineDetailed: mock(async (...args: unknown[]) => {
+          routedChoice = args[2];
+          return { success: true, text: 'worker done', model: String(args[2]) };
+        }),
+        dispose: async () => undefined,
+      } as Internal['workerPipeline'];
+      try {
+        await manager.runWorkerPipeline(
+          sessionId,
+          'Implement the piece',
+          'anthropic:claude-manager',
+          'medium',
+          undefined,
+          undefined,
+          'auto',
+        );
+        expect(routedChoice).toBe('openai:pool-model');
+        expect(resolveDelegated).toHaveBeenCalledTimes(1);
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
+
+    test('per_agent completion delivers the first background worker without waiting for another', async () => {
+      const sessionId = 'async-per-agent-delivery';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const { store } = createMessageStore();
+      const manager = createManager(coordinator, store);
+      const internal = manager as unknown as Internal;
+      const finishers = new Map<string, (text: string) => void>();
+      internal.runWorkerPipeline = (_sessionId: unknown, task: unknown) =>
+        new Promise<string>((resolve) => {
+          finishers.set(String(task), resolve);
+        });
+      const admitted: string[] = [];
+      internal.startSessionTurn = async (input) => {
+        admitted.push(input.userMessage);
+        return { accepted: true, completion: Promise.resolve({ status: 'completed' }) };
+      };
+      try {
+        const firstHandle = await internal.delegateWorkerForCaller(sessionId, {
+          task: 'First task',
+          wait: false,
+        });
+        const secondHandle = await internal.delegateWorkerForCaller(sessionId, {
+          task: 'Second task',
+          wait: false,
+        });
+        const firstId = agentIdFromHandle(firstHandle);
+        const secondId = agentIdFromHandle(secondHandle);
+
+        finishers.get('First task')!('First result.');
+        await until(() => admitted.length === 1);
+        expect(admitted).toHaveLength(1);
+        expect(admitted[0]).toContain(`Worker ${firstId}`);
+        expect(admitted[0]).not.toContain(`Worker ${secondId}`);
+
+        finishers.get('Second task')!('Second result.');
+        await until(() => admitted.length === 2);
+        expect(admitted[1]).toContain(`Worker ${secondId}`);
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
+
+    test('all_done holds finished background workers until every worker finishes', async () => {
+      const sessionId = 'async-all-done-delivery';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const { store } = createMessageStore();
+      const manager = createManager(coordinator, store);
+      const internal = manager as unknown as Internal;
+      const finishers = new Map<string, (text: string) => void>();
+      internal.runWorkerPipeline = (_sessionId: unknown, task: unknown) =>
+        new Promise<string>((resolve) => {
+          finishers.set(String(task), resolve);
+        });
+      const admitted: string[] = [];
+      internal.startSessionTurn = async (input) => {
+        admitted.push(input.userMessage);
+        return { accepted: true, completion: Promise.resolve({ status: 'completed' }) };
+      };
+      try {
+        const firstHandle = await internal.delegateWorkerForCaller(sessionId, {
+          task: 'First task',
+          wait: false,
+          completionNotification: 'all_done',
+        });
+        const secondHandle = await internal.delegateWorkerForCaller(sessionId, {
+          task: 'Second task',
+          wait: false,
+          completionNotification: 'all_done',
+        });
+        const firstId = agentIdFromHandle(firstHandle);
+        const secondId = agentIdFromHandle(secondHandle);
+
+        finishers.get('First task')!('First result.');
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(admitted).toHaveLength(0);
+
+        finishers.get('Second task')!('Second result.');
+        await until(() => admitted.length === 1);
+        expect(admitted).toHaveLength(1);
+        expect(admitted[0]).toContain(`Worker ${firstId}`);
+        expect(admitted[0]).toContain(`Worker ${secondId}`);
+        expect(admitted[0]).toContain('First result.');
+        expect(admitted[0]).toContain('Second result.');
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
 
     test('a finished background worker is admitted as a host-authored internal turn when the chat is idle', async () => {
       const sessionId = 'async-idle-delivery';

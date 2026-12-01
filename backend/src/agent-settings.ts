@@ -219,8 +219,7 @@ export interface AgentSettings {
   sandbox: SandboxSettings;
 
   /** Sub-agent (worker) approval policy.
-   *  - 'manager' → Guarded workers can be reviewed by the manager; other
-   *    presets use their normal user-facing policy (default)
+   *  - 'manager' → workers inherit the chat permission preset exactly (default)
    *  - 'user'    → every worker tool action prompts the user before running
    *  - 'auto'    → workers run with no approval prompts (YOLO-equivalent) */
   subAgentApproval: 'manager' | 'user' | 'auto';

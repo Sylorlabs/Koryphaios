@@ -30,7 +30,7 @@ describe('shared Canvas contract', () => {
   });
 });
 describe('dedicated Notes permissions', () => {
-  test('mode defaults never overwrite explicit choices, including Ask equal to the default', () => {
+  test('Guarded preserves explicit Ask while YOLO converts it to execution consent', () => {
     const defaults = normalizeNotesAgentPermissions({ preset: 'default' });
     expect(effectiveNotePermission(defaults, 'patch_note_canvas', 'ask')).toBe('ask');
     expect(effectiveNotePermission(defaults, 'patch_note_canvas', 'guarded')).toBe('auto');
@@ -39,24 +39,23 @@ describe('dedicated Notes permissions', () => {
       tools: DEFAULT_NOTE_TOOL_PERMISSIONS,
       overrides: { patch_note_canvas: 'ask' },
     });
-    // An explicit choice in `overrides` is the user's own Notes decision, so
-    // YOLO does not widen it. Only inherited defaults are relaxed.
-    expect(effectiveNotePermission(explicit, 'patch_note_canvas', 'yolo')).toBe('ask');
+    // An explicit choice in `overrides` remains the Guarded risky-action boundary.
+    // YOLO is zero-prompt, so it converts that Ask into execution consent.
+    expect(effectiveNotePermission(explicit, 'patch_note_canvas', 'yolo')).toBe('auto');
     const roundTrip = normalizeNotesAgentPermissions(JSON.parse(JSON.stringify(explicit)));
     expect(roundTrip.overrides?.patch_note_canvas).toBe('ask');
     expect(effectiveNotePermission(roundTrip, 'patch_note_canvas', 'guarded')).toBe('ask');
   });
   test('restrictive legacy presets and block overrides govern newly added operations', () => {
-    // A restrictive preset normalizes into explicit overrides, so it also
-    // survives YOLO: choosing "ask for everything" is not undone by the chat
-    // permission mode.
+    // A restrictive preset normalizes into explicit overrides. Guarded keeps
+    // those asks, while YOLO converts them into execution consent.
     expect(
       effectiveNotePermission(
         normalizeNotesAgentPermissions({ preset: 'ask_all' }),
         'patch_note_canvas',
         'yolo',
       ),
-    ).toBe('ask');
+    ).toBe('auto');
     const blocked = normalizeNotesAgentPermissions({
       preset: 'default',
       overrides: { patch_note_canvas: 'block' },

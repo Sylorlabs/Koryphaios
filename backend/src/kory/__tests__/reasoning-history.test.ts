@@ -191,3 +191,100 @@ test('loads existing thinking blocks verbatim at normal and regeneration boundar
   expect(boundary).toHaveLength(1);
   expect(boundary[0].reasoningContent).toBe(' \nfirst\tsecond  ');
 });
+
+test('worker output streams live under deferResponse and is released only once', async () => {
+  const f = await fixture([[{ type: 'content_delta', content: 'Final answer.' }]]);
+  const emitted: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  f.internal.emitWSMessage = mock(
+    (_sessionId: string, type: string, payload: Record<string, unknown>) => {
+      emitted.push({ type, payload });
+    },
+  );
+  const thread = {
+    sessionId: f.session.id,
+    identity: { id: 'worker-deferred' },
+    toolRole: 'worker',
+    modelId: 'gpt-4o',
+    systemPrompt: 'Test',
+    messages: [{ role: 'user', content: 'Inspect' }],
+    threadEntries: [],
+    ctx: { workingDirectory: f.root, deferResponse: true },
+    maxTokens: 100,
+  };
+
+  expect(await f.internal.processAgentThreadTurn(thread, f.provider)).toBe(false);
+  expect(
+    emitted
+      .filter((event) => event.type === 'stream.delta')
+      .map((event) => event.payload.content)
+      .join(''),
+  ).toBe('Final answer.');
+  expect(thread.threadEntries.filter((entry) => entry.content === 'Final answer.')).toHaveLength(1);
+  expect(emitted.find((event) => event.type === 'stream.delta')?.payload.threadEntryId).toBe(
+    thread.threadEntries[0]?.id,
+  );
+
+  const deltaCount = emitted.filter((event) => event.type === 'stream.delta').length;
+  f.internal.releaseDeferredAgentResponse(thread, 'Final answer.');
+  expect(thread.threadEntries.filter((entry) => entry.content === 'Final answer.')).toHaveLength(1);
+  expect(emitted.filter((event) => event.type === 'stream.delta')).toHaveLength(deltaCount);
+});
+
+test('worker relays agentic provider tool evidence without executing it again', async () => {
+  const f = await fixture([
+    [
+      {
+        type: 'tool_executed',
+        toolCallId: 'native-1',
+        toolName: 'bash',
+        toolInput: '{"command":"ls"}',
+        toolOutput: 'a.ts',
+      },
+      {
+        type: 'file_edit',
+        filePath: 'a.ts',
+        fileContent: 'one\ntwo',
+        fileOperation: 'edit',
+      },
+      { type: 'content_delta', content: 'done' },
+    ],
+  ]);
+  const emitted: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  f.internal.emitWSMessage = mock(
+    (_sessionId: string, type: string, payload: Record<string, unknown>) => {
+      emitted.push({ type, payload });
+    },
+  );
+  const fileEdits: unknown[] = [];
+  const fileCompletes: unknown[] = [];
+  const thread = {
+    sessionId: f.session.id,
+    identity: { id: 'worker-native' },
+    toolRole: 'worker',
+    modelId: 'gpt-4o',
+    systemPrompt: 'Test',
+    messages: [{ role: 'user', content: 'Inspect' }],
+    threadEntries: [],
+    ctx: {
+      workingDirectory: f.root,
+      emitFileEdit: (event: unknown) => fileEdits.push(event),
+      emitFileComplete: (event: unknown) => fileCompletes.push(event),
+    },
+    maxTokens: 100,
+  };
+
+  expect(await f.internal.processAgentThreadTurn(thread, f.provider)).toBe(false);
+  const toolCall = emitted.find((event) => event.type === 'stream.tool_call');
+  const toolResult = emitted.find((event) => event.type === 'stream.tool_result');
+  expect(toolCall?.payload).toMatchObject({
+    agentId: 'worker-native',
+    toolCall: { id: 'native-1', name: 'bash', input: { command: 'ls' } },
+  });
+  expect(toolResult?.payload).toMatchObject({
+    agentId: 'worker-native',
+    toolResult: { callId: 'native-1', name: 'bash', output: 'a.ts', isError: false },
+  });
+  expect(fileEdits).toHaveLength(1);
+  expect(fileCompletes).toHaveLength(1);
+  expect(f.internal.executeToolCall).not.toHaveBeenCalled();
+});

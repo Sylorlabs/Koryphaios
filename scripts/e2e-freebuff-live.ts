@@ -369,8 +369,13 @@ const roleRan = (t: TurnResult, role: string) =>
   t.spawned.some((a) => a.role === role && isFreebuffAgent(a));
 const anyRoleRan = (t: TurnResult, role: string) => t.spawned.some((a) => a.role === role);
 
+// KORY_E2E_BACKEND_BINARY points at a compiled-standalone backend binary,
+// which is the only layout that exercises the embedded Freebuff bridge
+// artifact; the default build/server.js bundle stages its sibling script.
+const backendBinary = process.env.KORY_E2E_BACKEND_BINARY;
+
 async function main(): Promise<void> {
-  if (!existsSync(bundlePath)) {
+  if (!backendBinary && !existsSync(bundlePath)) {
     const b = spawnSync('bun', ['run', 'build'], { cwd: backendDir, stdio: 'inherit' });
     if (b.status !== 0) throw new Error('backend bundle build failed');
   }
@@ -387,11 +392,18 @@ async function main(): Promise<void> {
     'init',
   ]);
 
-  backend = spawn('bun', [bundlePath], {
-    cwd: backendDir,
-    env: { ...process.env, KORYPHAIOS_PORT: String(port), KORYPHAIOS_DATA_DIR: dataDir },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const backendEnv = {
+    ...process.env,
+    KORYPHAIOS_PORT: String(port),
+    KORYPHAIOS_DATA_DIR: dataDir,
+  };
+  backend = backendBinary
+    ? spawn(backendBinary, [], { env: backendEnv, stdio: ['ignore', 'pipe', 'pipe'] })
+    : spawn('bun', [bundlePath], {
+        cwd: backendDir,
+        env: backendEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
   const logWriter = Bun.file(logPath).writer();
   backend.stdout?.on('data', (c: Buffer) => void logWriter.write(c));
   backend.stderr?.on('data', (c: Buffer) => void logWriter.write(c));
@@ -470,7 +482,12 @@ async function main(): Promise<void> {
   await setAccess();
   const scenarioTimes: Record<string, number> = {};
   const results: Record<string, Record<string, unknown>> = {};
+  const only = (process.env.KORY_E2E_SCENARIOS ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
   const timed = async (id: string, fn: () => Promise<Record<string, unknown>>): Promise<void> => {
+    if (only.length > 0 && !only.includes(id)) return;
     // Freebuff holds a server-side lease per TUI session; a turn that just
     // ended may not have released its slot yet, and the account's concurrent
     // limit terminates a fresh TUI admitted too quickly. Space the turns and

@@ -13,6 +13,9 @@
 
 export type AsyncChildStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
+/** Automatic host-message delivery policy chosen at delegation time. */
+export type AsyncChildCompletionNotification = 'per_agent' | 'all_done';
+
 /** `pending`: finished and not yet shown to the manager. `queued`: claimed by
  *  one delivery batch that has not been admitted yet. `delivered`: the manager
  *  has seen it, through a continuation or through wait_for_agents. */
@@ -25,6 +28,8 @@ export interface AsyncChildRecord {
   /** Model label the host actually routed to, set once routing completes. */
   routedModel?: string;
   readonly compareGroupId?: string;
+  /** Automatic delivery policy chosen for this child. Defaults to per_agent. */
+  readonly completionNotification: AsyncChildCompletionNotification;
   readonly startedAt: number;
   status: AsyncChildStatus;
   delivery: AsyncChildDelivery;
@@ -43,6 +48,7 @@ export interface AsyncChildStartInput {
   task: string;
   requestedModel?: string;
   compareGroupId?: string;
+  completionNotification?: AsyncChildCompletionNotification;
   abort: AbortController;
   now?: number;
 }
@@ -71,6 +77,7 @@ export class AsyncChildLedger {
       task: input.task,
       ...(input.requestedModel ? { requestedModel: input.requestedModel } : {}),
       ...(input.compareGroupId ? { compareGroupId: input.compareGroupId } : {}),
+      completionNotification: input.completionNotification ?? 'per_agent',
       startedAt: input.now ?? Date.now(),
       status: 'running',
       delivery: 'pending',
@@ -122,10 +129,26 @@ export class AsyncChildLedger {
       .sort(byCompletion);
   }
 
-  /** Claim every pending finished child into one batch. Returns the claimed
-   *  records in completion order; an empty array means nothing to deliver. */
+  /** Finished children eligible for automatic host delivery right now. A
+   *  cancelled child is never auto-delivered; an all_done child waits until no
+   *  background worker in this chat is still running. wait_for_agents is an
+   *  explicit join and is not constrained by this automatic-delivery rule. */
+  deliverablePending(): AsyncChildRecord[] {
+    const noneRunning = this.runningCount() === 0;
+    return this.pending()
+      .filter(
+        (record) =>
+          record.status !== 'cancelled' &&
+          (record.completionNotification !== 'all_done' || noneRunning),
+      )
+      .sort(byCompletion);
+  }
+
+  /** Claim every automatically deliverable finished child into one batch.
+   *  Returns the claimed records in completion order; an empty array means
+   *  nothing may be auto-delivered yet. */
   claimPending(batchId: string): AsyncChildRecord[] {
-    const claimed = this.pending();
+    const claimed = this.deliverablePending();
     for (const record of claimed) {
       record.delivery = 'queued';
       record.batchId = batchId;

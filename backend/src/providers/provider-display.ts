@@ -80,6 +80,15 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     description:
       'Multi-model OpenAI-compatible gateway. Its live catalog carries per-token USD pricing (input, output and cache read), real context and output limits, reasoning effort ladders, modalities and supported parameters, so the picker and billing use Numes’ own numbers rather than a table.',
   },
+  ccode: {
+    label: 'CCode',
+    // Official pixel mark from https://ccode.si/favicon.svg.
+    iconPath: '/provider-icons/ccode-color.svg',
+    deployment: 'api',
+    credentialUrl: 'https://app.ccode.si/keys',
+    description:
+      'One CCode key for its curated Claude, GPT, GLM, Kimi, Qwen and DeepSeek gateway. Koryphaios uses the OpenAI-compatible Chat Completions API; the authenticated /v1/models catalog supplies only the models the key can use, with provider-reported prices, context windows, output limits and any capability or reasoning-effort metadata the catalog publishes. External API access requires a Starter or Pro plan.',
+  },
   coarena: {
     label: 'Coarena',
     iconPath: '/provider-icons/coarena.svg',

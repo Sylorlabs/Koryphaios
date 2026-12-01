@@ -21,30 +21,66 @@ function policy(
 }
 
 describe('permission preset policy', () => {
-  it('makes planning interaction host-enforced read-only without changing the preset', () => {
-    const plan = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'plan');
-    expect(plan.mode).toBe('guarded');
-    expect(plan.interactionMode).toBe('plan');
-    expect(decideToolPermission(plan, 'read_file').action).toBe('allow');
-    expect(decideToolPermission(plan, 'write_file').action).toBe('deny');
-    expect(decideToolPermission(plan, 'record_work_note').action).toBe('deny');
-    expect(decideToolPermission(plan, 'bash').action).toBe('deny');
-    // Plan mode governs workspace mutation, not orchestration. A manager may
-    // delegate investigation while planning; each worker still runs under its
-    // own permission policy and worktree grant.
-    expect(decideToolPermission(plan, 'delegate_to_worker').action).toBe('allow');
-    expect(decideToolPermission(plan, 'manage_agents').action).toBe('allow');
-    expect(decideToolPermission(plan, 'send_agent_message').action).toBe('allow');
+  it('treats Plan as an interaction posture that never changes permission decisions', () => {
+    // Plan is a mode, not a permission setting: the identical preset must
+    // produce the identical decision in plan and act.
+    for (const mode of ['guarded', 'edits', 'ask', 'custom', 'yolo'] as const) {
+      for (const tool of ['read_file', 'write_file', 'bash', 'record_work_note', 'delete_file']) {
+        const settings = { ...DEFAULT_AGENT_SETTINGS, permissionMode: mode };
+        expect(decideToolPermission(resolveToolPermissionPolicy(settings, 'plan'), tool)).toEqual(
+          decideToolPermission(resolveToolPermissionPolicy(settings, 'act'), tool),
+        );
+      }
+    }
+    const planYolo = resolveToolPermissionPolicy(
+      { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'yolo' },
+      'plan',
+    );
+    expect(planYolo.interactionMode).toBe('plan');
+    expect(decideToolPermission(planYolo, 'write_file').action).toBe('allow');
+    expect(decideToolPermission(planYolo, 'bash').action).toBe('allow');
   });
 
-  it('makes YOLO bypass every local tool approval', () => {
-    const yolo = policy('yolo', { autonomyLimitsEnabled: true, approvalThresholdLines: 1 });
+  it('keeps host read-only enforcement for internal anchored contexts only', () => {
+    const readOnlyYolo = resolveToolPermissionPolicy(
+      { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'yolo' },
+      'act',
+      true,
+    );
+    expect(readOnlyYolo.hostReadOnly).toBe(true);
+    expect(decideToolPermission(readOnlyYolo, 'read_file').action).toBe('allow');
+    expect(decideToolPermission(readOnlyYolo, 'write_file').action).toBe('deny');
+    expect(decideToolPermission(readOnlyYolo, 'record_work_note').action).toBe('deny');
+    expect(decideToolPermission(readOnlyYolo, 'bash').action).toBe('deny');
+    // Read-only contexts govern workspace mutation, not orchestration. A
+    // manager may delegate investigation; each worker still runs under its own
+    // permission policy and worktree grant.
+    expect(decideToolPermission(readOnlyYolo, 'delegate_to_worker').action).toBe('allow');
+    expect(decideToolPermission(readOnlyYolo, 'manage_agents').action).toBe('allow');
+    expect(decideToolPermission(readOnlyYolo, 'send_agent_message').action).toBe('allow');
+    // User-facing Plan mode never sets the flag.
+    const plan = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'plan');
+    expect(plan.hostReadOnly).toBe(false);
+  });
+
+  it('makes YOLO bypass every local tool approval, including explicit Ask entries', () => {
+    const yolo = policy('yolo', {
+      autonomyLimitsEnabled: true,
+      approvalThresholdLines: 1,
+      toolPermissionsByTier: {
+        yolo: { allow: [], block: [], ask: ['delete_file', 'read_terminal'] },
+      },
+    });
     expect(decideToolPermission(yolo, 'delete_file').action).toBe('allow');
     expect(decideToolPermission(yolo, 'bash').action).toBe('allow');
+    expect(decideToolPermission(yolo, 'read_terminal').action).toBe('allow');
     expect(decideToolPermission(yolo, 'record_work_note').action).toBe('allow');
     expect(
       decideToolPermission(yolo, 'write_file', { fileCount: 10, linesChanged: 1000 }).action,
     ).toBe('allow');
+    expect(decideToolPermission(policy('yolo', { toolBlocklist: ['bash'] }), 'bash').action).toBe(
+      'deny',
+    );
   });
 
   it('makes Guarded allow every file edit and ask only for risky non-edit actions', () => {
@@ -61,7 +97,12 @@ describe('permission preset policy', () => {
       decideToolPermission(guarded, 'write_file', { fileCount: 10, linesChanged: 3000 }).action,
     ).toBe('allow');
     expect(decideToolPermission(guarded, 'delete_file').action).toBe('ask');
+    expect(decideToolPermission(guarded, 'invoke_mcp_tool').action).toBe('ask');
+    expect(decideToolPermission(guarded, 'control_linked_device').action).toBe('ask');
+    expect(decideToolPermission(guarded, 'schedule_monitor').action).toBe('ask');
+    expect(decideToolPermission(guarded, 'start_workflow').action).toBe('ask');
     expect(decideToolPermission(guarded, 'record_work_note').action).toBe('allow');
+    expect(decideToolPermission(guarded, 'bash').action).toBe('allow');
   });
 
   it('makes Accept Edits allow reads and edits while asking for other actions', () => {
@@ -128,12 +169,17 @@ describe('permission preset policy', () => {
     );
   });
 
-  it('denies merge_chat_back in Plan mode and honors blocklist precedence', () => {
-    const plan = resolveToolPermissionPolicy(
+  it('leaves merge_chat_back to the preset in Plan mode and honors blocklist precedence', () => {
+    const planYolo = resolveToolPermissionPolicy(
       { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'yolo' },
       'plan',
     );
-    expect(decideToolPermission(plan, 'merge_chat_back').action).toBe('deny');
+    expect(decideToolPermission(planYolo, 'merge_chat_back').action).toBe('allow');
+    const planGuarded = resolveToolPermissionPolicy(
+      { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'guarded' },
+      'plan',
+    );
+    expect(decideToolPermission(planGuarded, 'merge_chat_back').action).toBe('ask');
     const blocked = policy('yolo', { toolBlocklist: ['merge_chat_back'] });
     expect(decideToolPermission(blocked, 'merge_chat_back').action).toBe('deny');
   });
@@ -141,8 +187,13 @@ describe('permission preset policy', () => {
   it('applies normal mutating-tool policy to isolate_chat', () => {
     expect(decideToolPermission(policy('yolo'), 'isolate_chat').action).toBe('allow');
     expect(decideToolPermission(policy('ask'), 'isolate_chat').action).toBe('ask');
+    // Plan is an interaction posture, not a permission setting: the decision is
+    // identical to act for the same preset.
     const plan = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'plan');
-    expect(decideToolPermission(plan, 'isolate_chat').action).toBe('deny');
+    const act = resolveToolPermissionPolicy(DEFAULT_AGENT_SETTINGS, 'act');
+    expect(decideToolPermission(plan, 'isolate_chat')).toEqual(
+      decideToolPermission(act, 'isolate_chat'),
+    );
   });
 });
 

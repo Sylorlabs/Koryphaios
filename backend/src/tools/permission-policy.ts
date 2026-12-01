@@ -120,8 +120,14 @@ export function resolveSandboxOptions(
 
 export interface ToolPermissionPolicy {
   mode: PermissionMode;
-  /** Planning is an interaction posture, not a permission preset. */
+  /** Interaction posture marker carried for follow-up dispatch. It has no
+   *  enforcement meaning: Plan is a mode, not a permission setting. */
   interactionMode?: 'act' | 'plan';
+  /** Host-enforced read-only execution for internal anchored contexts
+   *  (response regeneration branches and fresh-conversation research turns).
+   *  This is the only write denial the permission layer applies beyond the
+   *  preset, and user-facing Plan mode never sets it. */
+  hostReadOnly?: boolean;
   autoRunTools: boolean;
   autoApplySafeFixes: boolean;
   confirmRiskyActions: boolean;
@@ -132,7 +138,7 @@ export interface ToolPermissionPolicy {
   toolAllowlist: string[];
   /** Tool names that are always denied (checked before everything else). */
   toolBlocklist: string[];
-  /** Tool names that always prompt, even when the mode default is Allow. */
+  /** Tool names that prompt below YOLO, even when the mode default is Allow. */
   toolAsklist: string[];
 }
 
@@ -140,8 +146,8 @@ export type SubAgentApprovalMode = 'manager' | 'user' | 'auto';
 
 /** Resolve the effective permission policy for a sub-agent (worker).
  *
- *  - 'manager' → Guarded workers can use manager review; other presets keep
- *                their normal user-facing policy (default)
+ *  - 'manager' → inherit the chat preset exactly, so Guarded asks the user
+ *                only for risky actions and YOLO does not ask (default)
  *  - 'user'    → use the dedicated sub-agent-user mode: reads and searches are
  *                free, but file edits, risky tools, and bash prompt the user
  *  - 'auto'    → force YOLO mode so workers run with no approval prompts
@@ -213,13 +219,13 @@ const INTERACTION_TOOLS = new Set([
 ]);
 
 /**
- * Plan mode restricts workspace mutation, not agent orchestration.
+ * Host read-only contexts restrict workspace mutation, not agent orchestration.
  *
  * Delegation and agent messaging schedule other agents; they do not write to
  * the workspace themselves, and each worker still runs under its own host
  * permission policy and worktree grant. Classifying them as write-capable made
- * Plan mode silently unable to use subagents, even though parallel
- * investigation is exactly what planning benefits from.
+ * read-only investigation silently unable to use subagents, even though
+ * parallel investigation is exactly what those contexts benefit from.
  */
 const PLAN_MODE_ORCHESTRATION_TOOLS = new Set([
   'delegate_to_worker',
@@ -298,7 +304,8 @@ export const FILE_EDIT_TOOLS = new Set([
  *  default for a generic non-read action would be. merge_chat_back writes the
  *  chat's work into the shared folder: in YOLO the merge runs without asking,
  *  in every other mode the user approves it first. Explicit block/ask/allow
- *  lists and Plan mode keep their existing precedence (checked earlier). */
+ *  lists and host read-only contexts keep their existing precedence (checked
+ *  earlier). */
 export const APPROVAL_UNLESS_YOLO_TOOLS = new Set([
   'merge_chat_back',
   // Agent actions on OTHER chats. An agent never approves these itself: the
@@ -318,6 +325,14 @@ const APPROVAL_UNLESS_YOLO_REASONS: Record<string, string> = {
 };
 
 const RISKY_TOOLS = new Set([
+  // Generic or externally effectful dispatch cannot be classified as routine
+  // without inspecting a server/device/workflow-specific action, so Guarded
+  // asks before it rather than treating the wrapper as a harmless local tool.
+  'invoke_mcp_tool',
+  'control_linked_device',
+  'schedule_monitor',
+  'start_workflow',
+  'generate_video',
   'computer_click',
   'computer_double_click',
   'computer_move',
@@ -340,6 +355,7 @@ const RISKY_TOOLS = new Set([
 export function resolveToolPermissionPolicy(
   settings: AgentSettings,
   interactionMode: 'act' | 'plan' = 'act',
+  hostReadOnly = false,
 ): ToolPermissionPolicy {
   const mode = settings.permissionMode;
   const tierEntry = settings.toolPermissionsByTier?.[mode as string];
@@ -348,6 +364,7 @@ export function resolveToolPermissionPolicy(
   return {
     mode,
     interactionMode,
+    hostReadOnly,
     autoRunTools: settings.autoRunTools !== false,
     autoApplySafeFixes: settings.autoApplySafeFixes === true,
     confirmRiskyActions: settings.confirmRuleViolations !== false,
@@ -375,24 +392,35 @@ export function decideToolPermission(
     return { action: 'deny', reason: `Tool '${toolName}' is blocked by the tool blocklist` };
   }
 
-  // Planning is an interaction posture the host enforces itself: while the user
-  // is still planning, nothing that can mutate the workspace may run, whatever
-  // the preset, allowlist, or per-tier Ask/Allow lists say. Reads stay available
-  // so the agent can investigate before proposing a plan, and orchestration
-  // tools stay available because delegating investigation is part of planning.
+  // Host-enforced read-only execution is reserved for internal anchored
+  // contexts (regeneration branches and fresh-conversation research turns),
+  // never for user-facing Plan mode: while one of those contexts is live,
+  // nothing that can mutate the workspace may run, whatever the preset,
+  // allowlist, or per-tier Ask/Allow lists say. Reads stay available so the
+  // agent can investigate, and orchestration tools stay available because
+  // delegating investigation is part of that work.
   if (
-    policy.interactionMode === 'plan' &&
+    policy.hostReadOnly === true &&
     !READ_ONLY_TOOLS.has(toolName) &&
     !PLAN_MODE_ORCHESTRATION_TOOLS.has(toolName)
   ) {
     return {
       action: 'deny',
-      reason: 'Planning mode blocked write-capable tool: switch to Act to make changes',
+      reason: 'Host read-only context blocked write-capable tool',
     };
   }
 
-  // Explicit per-tier Ask beats the mode default (e.g. forcing a read-only
-  // tool to prompt in Ask mode) but never overrides an explicit block.
+  // YOLO is the zero-approval tier: once explicit blocks and any host
+  // read-only context have been enforced, no per-tier Ask entry, mode default,
+  // or tool-specific local approval may turn it back into a prompting tier.
+  // Explicit blocks still deny, and command-level catastrophic floors remain
+  // inside Bash.
+  if (policy.mode === 'yolo') {
+    return { action: 'allow', reason: 'YOLO mode bypasses local approval prompts' };
+  }
+
+  // Explicit per-tier Ask beats the mode default below YOLO (e.g. forcing a
+  // read-only tool to prompt in Ask mode) but never overrides an explicit block.
   if (policy.toolAsklist?.includes(toolName)) {
     return { action: 'ask', reason: `Tool '${toolName}' is set to ask for approval` };
   }
@@ -403,9 +431,9 @@ export function decideToolPermission(
     return { action: 'allow', reason: `Tool '${toolName}' is on the tool allowlist` };
   }
 
-  // Reading a shell's output is a per-use grant of the user's own terminal.
-  // Ask in every mode, YOLO included. An explicit allowlist entry or per-tier
-  // allow (handled above) is the user's standing consent and wins.
+  // Reading a shell's output is a per-use grant of the user's own terminal in
+  // every prompting tier. An explicit allowlist entry or per-tier allow
+  // (handled above) is the user's standing consent and wins.
   if (toolName === 'read_terminal') {
     return { action: 'ask', reason: "Reading this terminal's output needs your approval" };
   }
@@ -426,10 +454,6 @@ export function decideToolPermission(
       change.linesChanged > policy.approvalThresholdLines),
   );
 
-  //
-  if (policy.mode === 'yolo') {
-    return { action: 'allow', reason: 'YOLO mode bypasses local approval prompts' };
-  }
   if (APPROVAL_UNLESS_YOLO_TOOLS.has(toolName)) {
     return {
       action: 'ask',

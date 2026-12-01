@@ -872,15 +872,11 @@ test('an eligible Critic review explains when no independent route can start', a
 });
 
 test.each(['yolo', 'guarded', 'ask'] as const)(
-  'routes Critic action approval to the correct owner in %s',
+  'routes policy-required Critic action approval to the user in %s',
   async (mode) => {
     const f = await fixture(mode);
     f.internal.waitForUserInputInternal = mock(async () => 'Allow once');
-    f.internal.runtimes.get(f.session.id).managerRouting = {
-      provider: 'openai',
-      model: 'producer',
-    };
-    const approved = await f.internal.approveCriticAction(
+    const approved = await f.internal.approveAgentAction(
       f.session.id,
       'critic-test',
       'Explain caching',
@@ -889,17 +885,12 @@ test.each(['yolo', 'guarded', 'ask'] as const)(
       new AbortController().signal,
     );
     expect(approved).toBe(true);
-    expect(f.internal.waitForUserInputInternal.mock.calls.length).toBe(mode === 'ask' ? 1 : 0);
-    expect((f.provider.streamResponse as any).mock.calls.length).toBe(mode === 'ask' ? 0 : 1);
-    if (mode !== 'ask') {
-      const request = (f.provider.streamResponse as any).mock.calls[0][0] as StreamRequest;
-      expect(request.tools).toEqual([]);
-      expect(request.forceFreshConversation).toBe(true);
-    }
+    expect(f.internal.waitForUserInputInternal).toHaveBeenCalledTimes(1);
+    expect((f.provider.streamResponse as any).mock.calls.length).toBe(0);
   },
 );
 
-test('universal Critic executes approved experiments and manages specialists in isolated copies', async () => {
+test('universal Critic executes experiments and manages specialists in isolated copies', async () => {
   const f = await fixture();
   writeFileSync(join(f.root, 'implementation.txt'), 'producer');
   f.tools.register(new DelegateToWorkerTool());
@@ -911,7 +902,6 @@ test('universal Critic executes approved experiments and manages specialists in 
     inputSchema: {},
     run: async (ctx, call) => {
       commandRoots.push(ctx.workingDirectory);
-      expect(ctx.approvedToolCallIds?.has(call.id)).toBe(true);
       expect(ctx.requiredWorkspaceRoot).toBe(ctx.workingDirectory);
       writeFileSync(join(ctx.workingDirectory, 'implementation.txt'), 'red-team experiment');
       return {

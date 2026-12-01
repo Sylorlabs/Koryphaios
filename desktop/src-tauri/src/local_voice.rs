@@ -14,10 +14,11 @@
 //! rejected with a message that names the formats the app can actually run.
 
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
-    time::{Duration, Instant},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use serde::Serialize;
@@ -293,6 +294,82 @@ pub fn validate_installed_model(
     }
 }
 
+struct CachedModelValidation {
+    fingerprint: String,
+    error: Option<String>,
+}
+
+static MODEL_VALIDATION_CACHE: OnceLock<Mutex<HashMap<String, CachedModelValidation>>> =
+    OnceLock::new();
+
+/// Fingerprint the model files that validation inspected. Size and modification
+/// time are enough here: replacing a model changes at least one of them, and an
+/// unchanged fingerprint means the expensive runtime load would repeat exactly
+/// the same work.
+fn validation_fingerprint(files: &[PathBuf]) -> String {
+    let mut entries: Vec<String> = files
+        .iter()
+        .map(|path| {
+            match fs::metadata(path) {
+                Ok(metadata) => {
+                    let modified = metadata
+                        .modified()
+                        .ok()
+                        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                        .map(|duration| duration.as_nanos())
+                        .unwrap_or(0);
+                    format!("{}:{}:{}", path.display(), metadata.len(), modified)
+                }
+                Err(_) => format!("{}:missing", path.display()),
+            }
+        })
+        .collect();
+    entries.sort();
+    entries.join("|")
+}
+
+/// Validation for a status query, memoized by the files on disk.
+///
+/// The full validation loads the speech runtime. For the bundled Parakeet model
+/// that means touching a roughly 670 MB ONNX bundle; doing it on every
+/// push-to-talk keypress made the capture strip appear only after a long pause.
+/// Installation and attachment still call `validate_installed_model` directly,
+/// while status queries reuse the result until the files change. The cache lock
+/// is held across validation so two simultaneous status queries cannot duplicate
+/// the same load; the second one waits and then reads the cached result.
+fn validate_installed_model_for_status(
+    path: &Path,
+    files: &[PathBuf],
+    format: VoiceModelFormat,
+) -> Result<(), String> {
+    let key = format!("{:?}:{}", format, path.display());
+    let fingerprint = validation_fingerprint(files);
+    let cache = MODEL_VALIDATION_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(mut guard) = cache.lock() {
+        if let Some(cached) = guard.get(&key) {
+            if cached.fingerprint == fingerprint {
+                return match &cached.error {
+                    Some(error) => Err(error.clone()),
+                    None => Ok(()),
+                };
+            }
+        }
+        let result = validate_installed_model(path, files, format);
+        if guard.len() >= 8 {
+            guard.clear();
+        }
+        guard.insert(
+            key,
+            CachedModelValidation {
+                fingerprint,
+                error: result.as_ref().err().cloned(),
+            },
+        );
+        return result;
+    }
+    validate_installed_model(path, files, format)
+}
+
 pub fn unknown_format_message(path: &Path) -> String {
     let name = path
         .file_name()
@@ -436,7 +513,7 @@ pub fn status_from(dir: &Path, model: Option<&InstalledVoiceModel>) -> LocalVoic
             let size_bytes = model.size_bytes();
             let installed = size_bytes >= MIN_MODEL_BYTES;
             let unsupported_reason = if installed {
-                validate_installed_model(&model.primary, &model.files, model.format).err()
+                validate_installed_model_for_status(&model.primary, &model.files, model.format).err()
             } else {
                 Some("That file is too small to be a voice model.".to_string())
             };

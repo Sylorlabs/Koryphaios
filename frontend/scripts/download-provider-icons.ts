@@ -19,6 +19,7 @@ const providers = [
   'unorouter',
   'hundredmillionseek',
   'numes',
+  'ccode',
   'radeon',
   'runcrate',
   'groq',

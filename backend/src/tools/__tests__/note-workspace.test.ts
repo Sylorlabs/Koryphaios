@@ -63,7 +63,7 @@ describe('Notes workspace tools', () => {
     }
   });
 
-  test('reads auto, edits ask, Guarded/YOLO skip defaults but explicit Ask and Block win', async () => {
+  test('reads auto, edits ask, Guarded honors explicit Ask, and YOLO never prompts', async () => {
     for (const mode of ['ask', 'guarded', 'yolo'] as const) {
       reset();
       const input = {
@@ -90,7 +90,7 @@ describe('Notes workspace tools', () => {
         overrides: { create_note_base: 'ask' },
       });
       await run('create_note_base', { ...input, name: `${input.name} explicit` }, ctx);
-      expect(prompts).toBe(mode === 'ask' ? 2 : 1);
+      expect(prompts).toBe(mode === 'ask' ? 2 : mode === 'guarded' ? 1 : 0);
       saveNotesAgentPermissions(root, {
         preset: 'custom',
         overrides: { create_note_base: 'block' },

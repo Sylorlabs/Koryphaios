@@ -16,6 +16,10 @@ export interface DelegateToWorkerOptions {
   wait?: boolean;
   /** Attempts sharing one group id are returned together and can be ranked. */
   compareGroupId?: string;
+  /** Delivery policy for wait:false workers. `per_agent` is the default;
+   *  `all_done` holds finished results until no background worker in this chat
+   *  is still running, then delivers one consolidated continuation. */
+  completionNotification?: 'per_agent' | 'all_done';
 }
 
 export interface ToolContext {
@@ -103,7 +107,7 @@ export interface ToolContext {
     options: string[],
     signal?: AbortSignal,
   ) => Promise<string>;
-  /** Optional manager review in Guarded; other modes use their normal policy. */
+  /** Optional role-specific approval channel used when the active policy requires approval. */
   requestToolApproval?: (call: ToolCallInput, reason: string) => Promise<boolean>;
   manageReviewAgents?: (input: Record<string, unknown>) => Promise<string>;
   /** Manager-only controls for workers it spawned in this session. */

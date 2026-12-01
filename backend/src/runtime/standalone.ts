@@ -8,6 +8,11 @@ import { join, resolve } from 'node:path';
  * root ("B:\~BUN\…" / "B:/~BUN/…"). Source runs and packaged-directory builds
  * never match these roots, so this predicate is the one allowed answer to
  * "are we inside the compiled binary?".
+ *
+ * The compile entrypoint must live inside the build `root`: an entrypoint
+ * outside it is embedded under escape-relative virtual paths that normalize
+ * away the virtual-root prefix, and this predicate then misreads a compiled
+ * binary as a source run.
  */
 export function isCompiledStandalone(dir: string = import.meta.dir): boolean {
   return dir.startsWith('/$bunfs/') || /^[a-zA-Z]:[\\/]~BUN[\\/]/.test(dir);

@@ -16,6 +16,7 @@ export const ProviderName = {
   ExperientialLabs: 'experientiallabs',
   HundredMillionSeek: 'hundredmillionseek',
   Numes: 'numes',
+  CCode: 'ccode',
   Coarena: 'coarena',
   CrowLLM: 'crowllm',
   RadeonCloud: 'radeon',

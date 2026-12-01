@@ -126,10 +126,11 @@ export const DEFAULT_DESKTOP_SHORTCUTS: DesktopShortcut[] = [
   },
   {
     id: 'voice_mode',
-    // Keep Control on macOS too: Command+Space belongs to Spotlight.
+    // Portable fallback for Windows and Linux. macOS uses Fn instead; its
+    // desktop shell relays the key edges that AppKit keeps out of the webview.
     keys: ['Ctrl', ' '],
     action: 'Voice mode',
-    description: 'Press to record, press again to transcribe',
+    description: 'Hold to talk, release to transcribe',
   },
   {
     id: 'voice_conductor',

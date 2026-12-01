@@ -699,8 +699,10 @@ export async function buildKoryToolContext(
   const ctx = getContext();
   // Session-scoped: this chat's own approval preset, not the workspace default.
   const settings = loadAgentSettingsForSession(cwd, sessionId);
+  // Plan mode is an interaction posture, not a permission setting: workers
+  // follow the same sub-agent policy whether the chat is planning or acting.
   const permissionPolicy =
-    role === 'worker' && interactionMode === 'act'
+    role === 'worker'
       ? resolveSubAgentPermissionPolicy(settings, settings.subAgentApproval)
       : resolveToolPermissionPolicy(settings, interactionMode);
 
@@ -742,10 +744,7 @@ export async function buildKoryToolContext(
     signal: request.signal,
     waitForUserInput: (question: string, options: string[]) =>
       ctx.kory.requestToolApproval(sessionId, question, options),
-    ...(role === 'worker' &&
-    !(settings.subAgentApproval === 'manager' && settings.permissionMode === 'guarded')
-      ? { waitForToolApproval }
-      : {}),
+    ...(role === 'worker' ? { waitForToolApproval } : {}),
     recordChange: (change) => {
       ctx.kory.recordChange?.(sessionId, change);
     },

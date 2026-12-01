@@ -7,9 +7,8 @@
 //   • Manager-only (role: 'manager').
 //   • Host approval is required in guarded/custom modes because adding an MCP
 //     server grants a new process/network tool surface to future turns.
-//   • Planning interaction blocks mutations (add/update/remove) — only list/test/reload
-//     are read-only enough for planning. This keeps a planning agent from
-//     wiring up new tool surfaces before the user approves the plan.
+//   • Plan mode is an interaction posture, not a permission setting: mutations
+//     follow the same active permission preset in every interaction mode.
 
 import type { Tool, ToolCallInput, ToolCallOutput, ToolContext } from './registry';
 import {
@@ -23,10 +22,6 @@ import {
 } from '../mcp/server-service';
 import { KoryphaiosError } from '../errors/types';
 import { mcpProjectScope } from '../mcp/project-scope';
-
-function isPlanMode(ctx: ToolContext): boolean {
-  return ctx.permissionPolicy?.interactionMode === 'plan';
-}
 
 function formatStatusLine(s: {
   name: string;
@@ -49,7 +44,7 @@ export class ManageMcpServerTool implements Tool {
     'Manage user-pluggable MCP servers: list, add, update, remove, test-connect, or reload. ' +
     'Adding an MCP server exposes its tools to all agents as mcp_<server>_<tool>. ' +
     'Env vars (including tokens) are stored in the 0600 secret store, never in koryphaios.json. ' +
-    'Mutations are blocked in planning mode — use action mode to add or remove servers.';
+    'Mutations follow the active permission preset in every interaction mode.';
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -125,15 +120,6 @@ export class ManageMcpServerTool implements Tool {
         }
 
         case 'add': {
-          if (isPlanMode(ctx)) {
-            return {
-              callId: call.id,
-              name: this.name,
-              output: 'Blocked: cannot add MCP servers in planning mode. Switch to action mode.',
-              isError: true,
-              durationMs: performance.now() - start,
-            };
-          }
           if (!name) return this.missingField(call.id, 'name', start);
           const input = this.buildInput(call.input, name, 'agent');
           const status = await addServer(projectRoot, input);
@@ -147,15 +133,6 @@ export class ManageMcpServerTool implements Tool {
         }
 
         case 'update': {
-          if (isPlanMode(ctx)) {
-            return {
-              callId: call.id,
-              name: this.name,
-              output: 'Blocked: cannot update MCP servers in planning mode. Switch to action mode.',
-              isError: true,
-              durationMs: performance.now() - start,
-            };
-          }
           if (!name) return this.missingField(call.id, 'name', start);
           const input = this.buildInput(call.input, name, 'agent');
           const status = await updateServer(projectRoot, name, input);
@@ -169,15 +146,6 @@ export class ManageMcpServerTool implements Tool {
         }
 
         case 'remove': {
-          if (isPlanMode(ctx)) {
-            return {
-              callId: call.id,
-              name: this.name,
-              output: 'Blocked: cannot remove MCP servers in planning mode. Switch to action mode.',
-              isError: true,
-              durationMs: performance.now() - start,
-            };
-          }
           if (!name) return this.missingField(call.id, 'name', start);
           await removeServer(projectRoot, name);
           return {

@@ -23,7 +23,7 @@ These levels describe individual claims, not a whole-provider certification. The
 | `codex-auth`        | Managed Codex app-server account/model state and CLI execution                                       | Mocked account/model activation                                                                                             | Unknown                                                     | Unknown                                     |
 | `grok`              | `grok`, headless JSON plus session telemetry                                                         | Final-output parser and research capability restrictions                                                                    | Unknown                                                     | Unknown                                     |
 | `codebuddy`         | `codebuddy`, Claude Code-style print mode NDJSON plus the CLI's product catalog                      | Product-catalog plumbing and availability gating; live login not attested                                                   | Unknown                                                     | Unknown                                     |
-| `workbuddy-desktop` | WorkBuddy AI desktop app's host runtime: bundled CLI `--serve`, ACP over HTTP SSE                    | Product-catalog plumbing, reasoning-ladder derivation, kory MCP bridge wiring; live desktop turns not attested              | Unknown                                                     | Unknown                                     |
+| `workbuddy-desktop` | WorkBuddy AI desktop app's authenticated edge-sync command plane; daemon-owned conversation runtime | Product-catalog plumbing, reasoning-ladder derivation, edge-envelope fixtures, terminal/error ledger parsing, and live exact-output CLI turns including the free Hy4 Flash model | Live only against the local 5.11.x install used for the proof | Not release-qualified                       |
 | `antigravity`       | `agy`, stream-json input/output                                                                      | Malformed-line rejection and synthetic final usage; private-input gate in source                                            | Unknown                                                     | Unknown                                     |
 | `cursor`            | `cursor-agent`, print / stream-json                                                                  | Model-list parser and mocked cache lifecycle; streaming is source evidence only                                             | Unknown                                                     | Unknown                                     |
 | `devin`             | `devin`, prompt-file / export                                                                        | Export preference, stdout fallback and model-list parsing                                                                   | Unknown                                                     | Unknown                                     |
@@ -32,6 +32,31 @@ These levels describe individual claims, not a whole-provider certification. The
 | `freebuff`          | Real OpenTUI via private tmux, root log.jsonl, mandatory Linux bubblewrap (native or Docker/Colima)  | Native 0.2.16 confined runtime plus live signed MCP Notes reads, long-prompt transport and account-attributed billing usage | Source reference: pinned native 0.2.16; separate live probe | Unknown beyond the qualified 0.2.16 runtime |
 
 The registry's standard and managed CLI harness sets define this inventory's scope. Managed `codex-auth` is included despite using a different account lifecycle. Kimi Code consumes CLI-owned credentials through its API adapter; Kilo's `kilo-cli.ts` implements an HTTP gateway adapter; Codebuff uses its separate API-key SDK. Those are not subprocess CLI adapters in this catalog. The provider conformance suite derives its CLI external-suite classification from this manifest and reports concrete evidence paths/levels plus version and live-verification status. Its dedicated Chatbase request, stream, and error coverage is documented below.
+
+
+## WorkBuddy Desktop live edge-sync proof
+
+`workbuddy-desktop` no longer relies on directly spawning WorkBuddy's bundled CLI for normal turns. That direct path starts but cannot receive the desktop credential bootstrap and fails inference authentication. The active path is backend-only but not fully local: Koryphaios obtains short-lived edge credentials through the authenticated local WBIPC `wb.request` channel, signs and encrypts an executor `prompt.submit` command, publishes it through WorkBuddy's edge channel, and lets the already-running authenticated desktop daemon create and execute the conversation. No UI automation, screenshots, keystrokes, or window control are involved.
+
+Live proof on this machine, WorkBuddy 5.11.x: a packaged-backend Kory CLI turn using the paid/default route completed with exit 0 and exact assistant text `KORY_WB_CLI_OK` in Kory session `YKlX7bi3g5ve`. After the account's paid credits were exhausted, the free Hy4 Flash variant was identified as WorkBuddy model id `hy4flash-free` and also proved end to end. This exact packaged-backend invocation:
+
+```bash
+KORYPHAIOS_PORT=3101 bun scripts/kory-cli.ts run \
+  --cwd /tmp/kory-wb-cli-hy4free \
+  --prompt 'Reply with exactly: KORY_WB_CLI_HY4FREE_OK' \
+  --model workbuddy-desktop/hy4flash-free \
+  --reasoning high --timeout 180 --title wb-hy4free-proof --json --quiet
+```
+
+completed with exit 0, Kory session `RBTzhcMF0yll`, exact text `KORY_WB_CLI_HY4FREE_OK`, in 176 seconds. The longer wall time is Kory's manager/critic orchestration, not a single WorkBuddy inference call. A direct provider turn with the same free pin completed exact text `KORY_WB_PROVIDER_HY4FREE_OK` with 29,685 input tokens and 27 output tokens; WorkBuddy ledger usage recorded zero credits for the free model. An earlier direct edge proof completed exact text `KORY_WB_OK` in WorkBuddy session `7773f04f-8b3a-46a0-ad15-80d606d796a4`, reached `TURN_COMPLETED`, and reported about 30,194 input tokens, 5 output tokens, and 1.29 WorkBuddy credits because WorkBuddy injects substantial workspace/identity context into even trivial prompts.
+
+Current limitations are explicit:
+
+- WorkBuddy must be installed, running, logged in, and edge-sync connected; the path uses WorkBuddy's cloud/edge transport before the local daemon consumes the command.
+- Output collection currently reads the daemon's local JSONL ledger and returns the completed assistant text. Incremental provider streaming, rich tool-event mapping, and multi-turn reuse are not certified.
+- Kory MCP/tool injection is **not yet working** through this transport. Both a raw `mcpConfigJson` and an ACP-shaped session `mcpServers` array were observed reaching WorkBuddy `conv.create` keys, but the generated runtime `CODEBUDDY_MCP_CONFIG` contained only WorkBuddy's own connector proxies. Live WorkBuddy session `fe976af5-05a6-4047-9657-e2169739116a` correctly reported that no `kory` MCP server was exposed, and no `bridge-proof.txt` file was created. Treat `kory__*` tool use through `workbuddy-desktop` as unproven/unsupported until this daemon-side projection is solved.
+- Static catalog aliases such as `default-model` are account presentation buckets, not runtime-selectable ids; they are left unpinned so WorkBuddy uses its own auto/default route. Concrete model ids are pinned and unavailable-model errors are surfaced. The concrete free model is `hy4flash-free`; the paid similarly named variant is `hy4flash`.
+- Cancellation sends a best-effort `session.stop` once the daemon conversation ledger has been associated. Very early cancellation can still leave a short-lived daemon turn because `prompt.submit` does not synchronously expose its new session id.
 
 ## Runtime diagnostic integration
 

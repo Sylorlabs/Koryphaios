@@ -3,7 +3,7 @@ import { tryResolveGitTreeEvidenceIdentity } from '../cache/git-evidence';
 import { toolLog } from '../logger';
 import { summarizeToolErrorForAudit } from '../security/bash-sandbox';
 import { screenToolCall } from '../security/banned-names';
-import { decideToolPermission, READ_ONLY_TOOLS } from './permission-policy';
+import { decideToolPermission } from './permission-policy';
 import { toolSchemaGuidance, validateToolInputAgainstSchema } from './tool-exposure';
 import { isNoteToolName } from '@koryphaios/shared';
 import { checkNoteToolPermission } from '../notes/notes-settings';
@@ -355,8 +355,8 @@ export async function executeTool(
     }
   }
   const decideBasePermission = () => {
-    // A filesystem allowlist must not turn planning interaction into a write grant.
-    // In plan mode, let the permission policy decide instead of unconditionally blocking
+    // A filesystem allowlist must not turn a host read-only context into a
+    // write grant; the permission policy decides uniformly in every interaction mode.
     const host = decideToolPermission(ctx.permissionPolicy, call.name, change);
     if (host.action === 'deny') return host;
     if (call.name !== 'retrieve_note_context') {
@@ -403,10 +403,7 @@ export async function executeTool(
         action: 'ask' as const,
         reason: 'Outside-directory filesystem access requires human approval',
       };
-    if (decision.action !== 'allow' || !ctx.requestToolApproval) return decision;
-    return READ_ONLY_TOOLS.has(call.name) || call.name === 'ask_manager' || call.name === 'ask_user'
-      ? decision
-      : { action: 'ask' as const, reason: 'Critic action requires approval' };
+    return decision;
   };
   const permission = decidePermission();
   if (permission.action === 'deny') {
@@ -430,7 +427,7 @@ export async function executeTool(
       '\n\nAllow this invocation only?';
     let selection: string;
     try {
-      // requestToolApproval is manager/LLM review, never human authority.
+      // waitForToolApproval carries the host approval prompt; requestToolApproval is not used here.
       selection = ctx.waitForToolApproval
         ? await ctx.waitForToolApproval(ctx, call, question, ['Allow once', 'Reject'], ctx.signal)
         : ctx.waitForUserInput

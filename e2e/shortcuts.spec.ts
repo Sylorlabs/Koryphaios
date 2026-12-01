@@ -57,7 +57,7 @@ test('a reassigned shortcut takes effect immediately and replaces its old bindin
   await expect(shortcutsHeading).toBeVisible({ timeout: 5_000 });
 });
 
-test('voice mode ships a default toggle binding in the shortcuts list', async ({
+test('voice mode ships a default push-to-talk binding in the shortcuts list', async ({
   page,
   request,
 }) => {
@@ -76,12 +76,12 @@ test('voice mode ships a default toggle binding in the shortcuts list', async ({
 
   const voiceMode = settingsDialog.locator('[data-shortcut-id="voice_mode"]');
   await expect(voiceMode).toBeVisible();
-  // Control+Space is the default on every platform: a literal Command would be
-  // Spotlight on macOS and could never reach the composer.
-  await expect(voiceMode.getByRole('button', { name: chordLabel('Ctrl', ' ') })).toBeVisible();
+  // macOS uses the native fn relay; Windows and Linux keep the portable chord
+  // because their keyboards often do not deliver Fn to applications at all.
+  const defaultKeys = process.platform === 'darwin' ? ['Fn'] : ['Ctrl', ' '];
+  await expect(voiceMode.getByRole('button', { name: chordLabel(...defaultKeys) })).toBeVisible();
   await expect(voiceMode).not.toContainText(/Ctrl\s*\+\s*Shift\s*\+\s*M|⌘\s*\+\s*Shift\s*\+\s*M/);
-  await expect(voiceMode).toContainText(/press to record/i);
-  await expect(voiceMode).not.toContainText(/hold to record/i);
+  await expect(voiceMode).toContainText(/hold to talk, release to transcribe/i);
 });
 
 test('the voice mode binding can be reassigned and the old chord stops firing', async ({

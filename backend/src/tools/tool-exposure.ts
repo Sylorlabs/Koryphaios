@@ -60,7 +60,7 @@ const EXPOSURE_HINTS: Readonly<Record<string, string>> = Object.freeze({
   'detect-errors': 'Scan a source tree for errors. params: source, language, files',
   'suggest-fixes': 'Propose fixes for a detected error. params: errorId',
   delegate_to_worker:
-    'Delegate to a local specialist worker. params: task, domain, model, wait, compare',
+    'Delegate to a local specialist worker. params: task, domain, model, wait, completionNotification, compare',
   wait_for_agents: 'Join background workers started with wait:false. params: agentIds, timeoutSec',
   manage_agents:
     'List or control spawned workers. params: action, agentId, message, model, reasoningLevel, keepRecent',

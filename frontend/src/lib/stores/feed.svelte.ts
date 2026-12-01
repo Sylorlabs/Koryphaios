@@ -184,6 +184,21 @@ const deletedMessageIds = new Set<string>();
 let lastGroupedFeed = $state<FeedEntry[]>([]);
 let feedVersion = $state(0);
 let streamingRevision = $state(0);
+let streamingRevisionTimer: ReturnType<typeof setTimeout> | undefined;
+
+function bumpStreamingRevision(): void {
+  if (streamingRevisionTimer !== undefined) return;
+  streamingRevisionTimer = setTimeout(() => {
+    streamingRevisionTimer = undefined;
+    streamingRevision++;
+  }, 32);
+}
+
+function resetStreamingRevision(): void {
+  if (streamingRevisionTimer !== undefined) clearTimeout(streamingRevisionTimer);
+  streamingRevisionTimer = undefined;
+  streamingRevision = 0;
+}
 
 // Track analyzing thought index to avoid O(N) filtering
 let analyzingThoughtId = $state<string | null>(null);
@@ -424,7 +439,7 @@ function activateSessionFeed(sessionId: string): number {
     oldestMessageCursorBySession.delete(previousSessionId);
   }
   feedTransitionBaseIds = new Set(feed.map((entry) => entry.id));
-  streamingRevision = 0;
+  resetStreamingRevision();
   analyzingThoughtId = null;
   // Only the chat being left loses its clocks; the target's (and any background
   // chat's) live reasoning timers keep running.
@@ -797,7 +812,7 @@ function accumulateFeedEntry(sessionId: string, entry: Omit<FeedEntry, 'id'>) {
 
     Object.assign(target, updates);
     if (displayed) patchGroupedFeedEntry(target.id, target.text, target.timestamp, updates);
-    streamingRevision++;
+    bumpStreamingRevision();
     feedStreamTargets.set(targetKey, { sessionId, agentId: entry.agentId, entryId: target.id });
     return;
   }
@@ -938,7 +953,7 @@ function upsertCompaction(
     existing.metadata = metadata;
     if (displayed)
       patchGroupedFeedEntry(existing.id, existing.text, existing.timestamp, { metadata });
-    streamingRevision++;
+    bumpStreamingRevision();
     return;
   }
   const visible = decorateEntryForSession(sessionId, {
@@ -1038,11 +1053,11 @@ function publishLiveTurnNow(turn: LiveTurn): void {
   });
   if (isDisplayedLane(turn.sessionId)) {
     if (patchLastTurnRowInPlace(feed, rows)) {
-      streamingRevision++;
+      bumpStreamingRevision();
       return;
     }
     feed = spliceTurnRows(feed, turn.messageId, rows);
-    streamingRevision++;
+    bumpStreamingRevision();
     feedVersion++;
     rebuildGroupedFeedCache();
     return;
@@ -1285,7 +1300,7 @@ function completeToolCall(
       toolResult,
     };
     if (ownsFeed(sessionId)) {
-      streamingRevision++;
+      bumpStreamingRevision();
       feedVersion++;
       rebuildGroupedFeedCache();
     }
@@ -1325,7 +1340,7 @@ function updateToolCall(
   entry.metadata = { ...entry.metadata, toolCall };
   if (ownsFeed(sessionId)) {
     patchGroupedFeedEntry(entry.id, entry.text, entry.timestamp, { metadata: entry.metadata });
-    streamingRevision++;
+    bumpStreamingRevision();
   }
   return true;
 }
@@ -1622,7 +1637,7 @@ function clearFeed(sessionId: string) {
   feed = [];
   feedTransitionBaseIds.clear();
   feedVersion++;
-  streamingRevision = 0;
+  resetStreamingRevision();
   analyzingThoughtId = null;
   rebuildGroupedFeedNow();
 }
@@ -1642,7 +1657,7 @@ function resetSessionFeed(sessionId: string): number {
   feed = [];
   beginSessionLoad(sessionId);
   feedTransitionBaseIds.clear();
-  streamingRevision = 0;
+  resetStreamingRevision();
   analyzingThoughtId = null;
   clearThinkingClocksForSession(sessionId);
   feedVersion++;
@@ -1696,7 +1711,7 @@ function forgetSessionFeed(sessionId: string): void {
   feed = [];
   loadingSessionId = '';
   feedTransitionBaseIds = new Set();
-  streamingRevision = 0;
+  resetStreamingRevision();
   analyzingThoughtId = null;
   clearThinkingClocksForSession(sessionId);
   deletedMessageIds.clear();
@@ -1713,7 +1728,7 @@ onSessionsRemoved((sessionIds) => {
   feed = [];
   loadingSessionId = '';
   feedTransitionBaseIds = new Set();
-  streamingRevision = 0;
+  resetStreamingRevision();
   analyzingThoughtId = null;
   deletedMessageIds.clear();
   feedVersion++;
@@ -2246,7 +2261,7 @@ async function loadSessionMessagesImpl(
   feedTransitionBaseIds = committedIds;
   sessionFeedCache.set(sessionId, cloneEntries(feed));
   feedVersion++;
-  streamingRevision = 0;
+  resetStreamingRevision();
   analyzingThoughtId = null;
   rebuildGroupedFeedNow();
   // Reveal the chat as soon as its text is committed. The previous version held
@@ -2382,7 +2397,7 @@ async function loadSessionMessagesImpl(
   feedTransitionBaseIds = new Set(feed.map((entry) => entry.id));
   sessionFeedCache.set(sessionId, cloneEntries(feed));
   feedVersion++;
-  streamingRevision = 0;
+  resetStreamingRevision();
   analyzingThoughtId = null;
   rebuildGroupedFeedNow();
   // The transcript is complete now. `loadSessionMessages` drops the loading

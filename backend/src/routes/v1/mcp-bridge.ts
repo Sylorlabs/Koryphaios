@@ -481,8 +481,10 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
           throw new AuthorizationError('Worker CLI calls require a host-bound workspace grant');
         }
         const mcpSettings = loadAgentSettingsForSession(root, sessionId);
+        // Plan mode is an interaction posture, not a permission setting: the
+        // permission preset governs bridge execution identically in plan and act.
         const permissionPolicy =
-          normalizedRole === 'worker' && session.interactionMode !== 'plan'
+          normalizedRole === 'worker'
             ? resolveSubAgentPermissionPolicy(mcpSettings, mcpSettings.subAgentApproval)
             : resolveToolPermissionPolicy(
                 mcpSettings,
@@ -564,10 +566,7 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
             : {}),
           waitForUserInput: (question, options, opts) =>
             kory.requestToolApproval(sessionId, question, options, opts),
-          ...(normalizedRole === 'worker' &&
-          !(mcpSettings.subAgentApproval === 'manager' && mcpSettings.permissionMode === 'guarded')
-            ? { waitForToolApproval }
-            : {}),
+          ...(normalizedRole === 'worker' ? { waitForToolApproval } : {}),
           recordChange: (change) => {
             kory.recordChange?.(sessionId, change);
           },

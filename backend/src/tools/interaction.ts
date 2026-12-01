@@ -256,10 +256,9 @@ export class DelegateToWorkerTool implements Tool {
   readonly role = 'any' as const;
   readonly description =
     'Delegate a task to a specialist worker (sub-agent) only when you have explicitly decided that the task needs one. ' +
-    'Pass model as provider:model to use any connected, chat-capable model; the host rejects an unconnected model and lists the closest connected ones. ' +
-    "Omit model and the host picks from the user's category pool for this domain, preferring an identity independent from the manager; if the pool holds only the manager model it reuses it and discloses the lack of independence. " +
-    'wait defaults to true: the call returns the worker result. With wait:false the call returns at once with an agentId, you keep working, and the result arrives later as a host message; join early with wait_for_agents. ' +
-    'compare.groupId runs the same task again under another model: send N calls with the same task, different models, worktree:true and one shared groupId; their results come back together, and request_critic_review with that compareGroupId ranks them. Offer a comparison to the user for a large or ambiguous task before starting one. ' +
+    "Honor any user instruction about how many sub-agents to spawn or which models they should use. Choose each worker model consciously: omit model to inherit your current provider and model, pass model as provider:model to use any connected, chat-capable model, or pass exactly 'auto' to choose the user's category pool for this domain. The host rejects an unconnected explicit model and lists the closest connected ones. " +
+    'wait defaults to true: the call returns the worker result. With wait:false the call returns at once with an agentId, you keep working, and the result arrives later as a host message; join early with wait_for_agents. completionNotification defaults to per_agent, so each finished background worker is reported as soon as possible; use all_done when one consolidated notification should wait until every outstanding background worker in this chat has finished. ' +
+    'compare.groupId runs the same task again under another model: send N calls with the same task, different models, worktree:true and one shared groupId; use completionNotification all_done when their results should come back together, and request_critic_review with that compareGroupId ranks them. Offer a comparison to the user for a large or ambiguous task before starting one. ' +
     'Provide a clear, self-contained task description and the most accurate domain hint.';
   readonly inputSchema = {
     type: 'object',
@@ -275,7 +274,7 @@ export class DelegateToWorkerTool implements Tool {
       model: {
         type: 'string',
         description:
-          'Optional provider:model for any connected, chat-capable model. Omit to use the domain pool default. An unconnected model is rejected with the closest connected matches.',
+          'Optional worker model. Omit to inherit your current provider and model. Pass provider:model for any connected, chat-capable model, or exactly "auto" to use the domain pool default. An unconnected explicit model is rejected with the closest connected matches.',
       },
       reasoningLevel: {
         type: 'string',
@@ -292,10 +291,16 @@ export class DelegateToWorkerTool implements Tool {
         description:
           'Default true: return the worker result in this call. false: return immediately with an agentId and deliver the result later as a host message, so you can keep working. Join with wait_for_agents.',
       },
+      completionNotification: {
+        type: 'string',
+        enum: ['per_agent', 'all_done'],
+        description:
+          'For wait:false only. Default per_agent: report this worker as soon as it finishes. all_done: hold finished results until every outstanding background worker in this chat has finished, then report them together.',
+      },
       compare: {
         type: 'object',
         description:
-          'Group this attempt with other attempts at the same task under different models. Results come back grouped and request_critic_review can rank the group.',
+          'Group this attempt with other attempts at the same task under different models. request_critic_review can rank the group; use completionNotification all_done when the attempts should be reported together.',
         properties: {
           groupId: {
             type: 'string',
@@ -361,6 +366,18 @@ export class DelegateToWorkerTool implements Tool {
       };
     }
     const wait = typeof call.input.wait === 'boolean' ? call.input.wait : true;
+    const rawCompletionNotification = call.input.completionNotification;
+    const completionNotification =
+      rawCompletionNotification === undefined ? 'per_agent' : rawCompletionNotification;
+    if (completionNotification !== 'per_agent' && completionNotification !== 'all_done') {
+      return {
+        callId: call.id,
+        name: this.name,
+        output: 'Error: completionNotification must be either "per_agent" or "all_done".',
+        isError: true,
+        durationMs: 0,
+      };
+    }
     let compareGroupId: string | undefined;
     if (call.input.compare !== undefined) {
       const compare = call.input.compare as { groupId?: unknown } | null;
@@ -417,7 +434,11 @@ export class DelegateToWorkerTool implements Tool {
         reasoningLevel,
         typeof worktree === 'boolean' ? worktree : undefined,
         fallbacks,
-        { wait, ...(compareGroupId ? { compareGroupId } : {}) },
+        {
+          wait,
+          completionNotification,
+          ...(compareGroupId ? { compareGroupId } : {}),
+        },
       );
       // A compare attempt carries a group header before the worker's own marker.
       const failed =

@@ -151,6 +151,10 @@ const GATEWAY_FALLBACK_PROVIDERS = new Set([
   // and has no models.dev key of its own. Its live catalog is still
   // authoritative; this only fills limits/efforts the catalog omits.
   'numes',
+  // CCode resells Claude/GPT/GLM/Kimi/Qwen/DeepSeek models under upstream-style
+  // ids and has no models.dev key of its own. Its authenticated catalog is still
+  // authoritative; this only fills capabilities the route omits.
+  'ccode',
   // AMD Token Factory resells upstream labs (DeepSeek, Qwen, MiniCPM) under
   // their upstream ids with no models.dev key of its own.
   'radeon',

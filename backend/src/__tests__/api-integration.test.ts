@@ -136,6 +136,44 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('API Integration Tests', () => {
     });
   });
 
+  describe('Host and Origin guards', () => {
+    test('rejects a foreign Host header (DNS rebinding)', () => {
+      const res = request('/api/auth/session', {
+        method: 'POST',
+        headers: { Host: 'rebind.attacker.test' },
+      });
+
+      expect(res.status).toBe(403);
+      expect(res.json?.ok).toBe(false);
+    });
+
+    test('rejects a foreign Host on a data route before auth', () => {
+      const res = request('/api/sessions', { headers: { Host: 'rebind.attacker.test' } });
+
+      expect(res.status).toBe(403);
+    });
+
+    test('rejects a cross-origin bootstrap', () => {
+      const res = request('/api/auth/session', {
+        method: 'POST',
+        headers: { Origin: 'https://attacker.example' },
+      });
+
+      expect(res.status).toBe(403);
+      expect(res.json?.ok).toBe(false);
+    });
+
+    test('still bootstraps for a loopback client', () => {
+      const res = request('/api/auth/session', {
+        method: 'POST',
+        headers: { Origin: 'http://localhost:5173' },
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.json?.data?.bearerToken).toBeDefined();
+    });
+  });
+
   describe('Sessions API', () => {
     let sessionId: string;
 
@@ -192,7 +230,9 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('API Integration Tests', () => {
       const data = res.json?.data;
       expect(data).toBeDefined();
       expect(Array.isArray(data?.messages)).toBe(true);
-      expect(data?.activeMessageId === null || typeof data?.activeMessageId === 'string').toBe(true);
+      expect(data?.activeMessageId === null || typeof data?.activeMessageId === 'string').toBe(
+        true,
+      );
       expect(typeof data?.conversationRevision).toBe('number');
       expect(typeof data?.providerConversationRevision).toBe('number');
     });

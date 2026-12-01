@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Koryphaios records audio only when you press the microphone button so it can transcribe your prompt.</string>
+  <string>Koryphaios records audio only when you click the microphone or hold the voice shortcut, so it can transcribe your prompt.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>Koryphaios uses speech recognition only when you press the microphone button to dictate a prompt.</string>
+  <string>Koryphaios uses speech recognition only when you click the microphone or hold the voice shortcut to dictate a prompt.</string>
 </dict>
 </plist>

@@ -29,11 +29,12 @@
   import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
   import Info from 'lucide-svelte/icons/info';
   import { wsStore } from '$lib/stores/websocket.svelte';
-  import { shortcutStore } from '$lib/stores/shortcuts.svelte';
+  import { keyMatchesEvent, shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { formatChord, formatShortcut, isMac } from '$lib/utils/platform';
   import { mergeTranscript, sliceAudioChunks, transcriptWords } from '$lib/utils/voice-transcript';
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
+  import { skillInvocationStore } from '$lib/stores/skill-invocations.svelte';
   import {
     buildReasoningConfigFromLevels,
     resolveReasoningLevel,
@@ -891,6 +892,18 @@
     void agentSettingsStore.loadSettings();
   });
 
+  let skillInvocationContextKey = $derived(
+    sessionStore.sessions?.find((session) => session.id === sessionStore.activeSessionId)
+      ?.workingDirectory ||
+      projectStore.requestPath ||
+      projectStore.currentPath ||
+      '',
+  );
+
+  $effect(() => {
+    void skillInvocationStore.load(skillInvocationContextKey);
+  });
+
   $effect(() => {
     if (!previewAttachment || !previewDialogRef) return;
     previewDialogRef.querySelector<HTMLButtonElement>('button')?.focus();
@@ -898,7 +911,18 @@
 
   type ComposerPickerItem =
     | { type: 'command'; key: string; label: string; value: string; description: string }
-    | { type: 'file'; key: string; label: string; value: string; description: string };
+    | { type: 'file'; key: string; label: string; value: string; description: string }
+    | {
+        type: 'skill';
+        key: string;
+        label: string;
+        value: string;
+        description: string;
+        invocationMode: 'model-invoked' | 'user-invoked';
+        source: 'personal' | 'project';
+        bundled: boolean;
+        collision: boolean;
+      };
 
   function providerLabel(provider: string): string {
     return providerDisplayLabel(provider);
@@ -1786,21 +1810,65 @@
     const query = ctx.query.trim().toLowerCase();
 
     if (ctx.trigger === '/') {
-      return slashCommands
-        .filter(
-          (item) =>
-            !query ||
-            item.command.toLowerCase().includes(query) ||
-            item.label.toLowerCase().includes(query),
-        )
-        .slice(0, 8)
-        .map((item) => ({
+      const skillQuery = query === 'skill' ? '' : query;
+      const commands = slashCommands.filter(
+        (item) =>
+          !query ||
+          item.command.toLowerCase().includes(query) ||
+          item.label.toLowerCase().includes(query),
+      );
+      const skills = skillInvocationStore.skills.filter(
+        (skill) =>
+          !skillQuery ||
+          skill.name.toLowerCase().includes(skillQuery) ||
+          skill.description.toLowerCase().includes(skillQuery) ||
+          skill.activation.some((term) => term.toLowerCase().includes(skillQuery)),
+      );
+
+      const commandMatches = commands.slice(0, 4).map((item) => ({
+        type: 'command' as const,
+        key: `command:${item.command}`,
+        label: item.label,
+        value: item.command,
+        description: item.description,
+      }));
+      const skillMatches = skills.slice(0, 6).map((skill) => ({
+        type: 'skill' as const,
+        key: `skill:${skill.name}`,
+        label: skill.name,
+        value: skill.name,
+        description: skill.description,
+        invocationMode: skill.invocationMode,
+        source: skill.source,
+        bundled: skill.bundled,
+        collision: skill.collision,
+      }));
+      const items: ComposerPickerItem[] = [...commandMatches, ...skillMatches];
+      for (const item of commands.slice(4)) {
+        if (items.length >= 10) break;
+        items.push({
           type: 'command' as const,
-          key: item.command,
+          key: `command:${item.command}`,
           label: item.label,
           value: item.command,
           description: item.description,
-        }));
+        });
+      }
+      for (const skill of skills.slice(6)) {
+        if (items.length >= 10) break;
+        items.push({
+          type: 'skill' as const,
+          key: `skill:${skill.name}`,
+          label: skill.name,
+          value: skill.name,
+          description: skill.description,
+          invocationMode: skill.invocationMode,
+          source: skill.source,
+          bundled: skill.bundled,
+          collision: skill.collision,
+        });
+      }
+      return items;
     }
 
     return mentionPaths
@@ -1815,8 +1883,18 @@
       }));
   });
   let pickerOpen = $derived(
-    !!triggerContext && (triggerContext.trigger === '@' || pickerItems.length > 0),
+    !!triggerContext &&
+      (triggerContext.trigger === '@' ||
+        pickerItems.length > 0 ||
+        (triggerContext.trigger === '/' && skillInvocationStore.loading)),
   );
+
+  let slashPickerActive = $derived(triggerContext?.trigger === '/');
+
+  $effect(() => {
+    if (!slashPickerActive) return;
+    void skillInvocationStore.load(skillInvocationContextKey);
+  });
 
   $effect(() => {
     if (fileMentions.length > 0) liveFileMentions = fileMentions;
@@ -1852,6 +1930,20 @@
       value = '';
       await onExecuteCommand?.(`/${item.value}`);
       resizeToMin();
+      return;
+    }
+
+    if (item.type === 'skill') {
+      const pin = `/skill ${item.value} `;
+      const beforeTrigger = value.slice(0, ctx.start);
+      let afterTrigger = value.slice(ctx.end);
+      if (beforeTrigger.endsWith(' ') && afterTrigger.startsWith(' ')) {
+        afterTrigger = afterTrigger.slice(1);
+      }
+      value = pin + (beforeTrigger + afterTrigger).trim();
+      await tick();
+      inputRef?.focus();
+      inputRef?.setSelectionRange(pin.length, pin.length);
       return;
     }
 
@@ -2620,19 +2712,43 @@
     resetLiveTranscript();
   }
 
-  async function startLocalRecording(settings: VoiceSettings) {
-    if (!navigator.mediaDevices?.getUserMedia)
-      throw new Error('Microphone recording is unavailable in this runtime');
+  const VOICE_CAPTURE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+    channelCount: 1,
+    echoCancellation: false,
+    noiseSuppression: true,
+  };
+
+  function stopMediaStream(stream: MediaStream) {
+    stream.getTracks().forEach((track) => track.stop());
+  }
+
+  function mediaDevices(): MediaDevices | undefined {
+    return (navigator as { mediaDevices?: MediaDevices }).mediaDevices;
+  }
+
+  async function openMicrophoneStream(
+    audio: boolean | MediaTrackConstraints,
+    stillWanted: () => boolean,
+  ): Promise<MediaStream | null> {
+    const devices = mediaDevices();
+    if (!devices?.getUserMedia) throw new Error('Microphone recording is unavailable in this runtime');
+    const stream = await devices.getUserMedia({ audio });
+    if (stillWanted()) return stream;
+    stopMediaStream(stream);
+    return null;
+  }
+
+  async function startLocalRecording(settings: VoiceSettings, stillWanted: () => boolean) {
     if (!(await requestMicrophoneConsent())) return;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-      },
-    });
+    const stream = await openMicrophoneStream(VOICE_CAPTURE_AUDIO_CONSTRAINTS, stillWanted);
+    if (!stream) return;
     const context = new AudioContext();
     await context.resume();
+    if (!stillWanted()) {
+      stopMediaStream(stream);
+      void context.close();
+      return;
+    }
     const source = context.createMediaStreamSource(stream);
     const processor = context.createScriptProcessor(4096, 1, 1);
     const sink = context.createGain();
@@ -2797,7 +2913,11 @@
     return `Speech recognition failed: ${readable}`;
   }
 
-  async function startSystemRecognition(settings: VoiceSettings, router: DictationRouter | null) {
+  async function startSystemRecognition(
+    settings: VoiceSettings,
+    router: DictationRouter | null,
+    stillWanted: () => boolean,
+  ) {
     const speechWindow = window as typeof window & {
       SpeechRecognition?: BrowserSpeechRecognitionConstructor;
       webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
@@ -2805,9 +2925,11 @@
     const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
     if (!Recognition) throw new Error('System speech recognition is unavailable in this runtime');
     if (!(await requestMicrophoneConsent())) return;
-    const stream = navigator.mediaDevices?.getUserMedia
-      ? await navigator.mediaDevices.getUserMedia({ audio: true })
-      : null;
+    let stream: MediaStream | null = null;
+    if (mediaDevices()?.getUserMedia) {
+      stream = await openMicrophoneStream(VOICE_CAPTURE_AUDIO_CONSTRAINTS, stillWanted);
+      if (!stream) return;
+    }
     const tapped = stream ? createVoiceTap(stream) : null;
     const releaseTap = () => {
       tapped?.tap.release();
@@ -2953,6 +3075,10 @@
     mode: CaptureMode = 'dictation',
   ) {
     const router = beginCaptureRouting(mode);
+    // Publish the capture immediately. Microphone permission, voice settings and
+    // the local model check can take a moment; without a starting phase the
+    // strip appears suddenly only after all of that work has finished.
+    voiceRecorder.begin('starting', null, 0);
     try {
       let settings = await loadComposerVoiceSettings();
       if (!stillWanted()) return;
@@ -2987,17 +3113,18 @@
           return;
         }
         if (!stillWanted()) return;
-        await startLocalRecording(settings);
+        await startLocalRecording(settings, stillWanted);
         return;
       }
       if (settings.input.provider === 'system') {
-        await startSystemRecognition(settings, router);
+        await startSystemRecognition(settings, router, stillWanted);
         return;
       }
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
         throw new Error('Microphone recording is unavailable in this runtime');
       if (!(await requestMicrophoneConsent())) return;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await openMicrophoneStream(VOICE_CAPTURE_AUDIO_CONSTRAINTS, stillWanted);
+      if (!stream) return;
       const chunks: BlobPart[] = [];
       const type = audioMimeType();
       const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
@@ -3029,6 +3156,11 @@
       beginRecordingUi(tapped?.tap ?? null, 'recording');
     } catch (error) {
       toastStore.error(microphoneErrorMessage(error));
+    } finally {
+      // A successful start replaces `starting` with `recording`; anything else
+      // (declined consent, missing model, release while opening, or an error)
+      // must not leave a loading strip behind.
+      if (voiceRecorder.state.phase === 'starting') voiceRecorder.end();
     }
   }
 
@@ -3086,9 +3218,10 @@
      *  macOS and Control elsewhere, so the modifier names are mapped here. */
     const releasesHeldBinding = (e: KeyboardEvent) => {
       const id = heldCaptureMode === 'conductor' ? 'voice_conductor' : 'voice_mode';
-      const keys = shortcutStore.keys(id).map((key) => key.toLowerCase());
+      const bindingKeys = shortcutStore.keys(id);
+      const keys = bindingKeys.map((key) => key.toLowerCase());
+      if (bindingKeys.some((key) => keyMatchesEvent(key, e))) return true;
       const released = e.key.toLowerCase();
-      if (keys.includes(released)) return true;
       if (released === 'control') return keys.includes('ctrl') || (!isMac() && keys.includes('mod'));
       if (released === 'meta') return keys.includes('meta') || (isMac() && keys.includes('mod'));
       return false;
@@ -3964,12 +4097,18 @@
             class="px-3 py-2 text-xs font-medium"
             style="color: var(--color-text-muted); border-bottom: 1px solid var(--color-border);"
           >
-            {triggerContext?.trigger === '/' ? 'Commands' : 'Files'}
+            {triggerContext?.trigger === '/' ? 'Commands & skills' : 'Files'}
           </div>
           <div class="py-1 max-h-56 overflow-y-auto">
             {#if pickerItems.length === 0}
               <div class="px-3 py-2 text-xs" style="color: var(--color-text-muted);">
-                {triggerContext?.trigger === '@' ? 'Loading project files…' : 'No matches'}
+                {triggerContext?.trigger === '@'
+                  ? 'Loading project files…'
+                  : skillInvocationStore.loading
+                    ? 'Loading skills…'
+                    : skillInvocationStore.error
+                      ? `Skills unavailable: ${skillInvocationStore.error}`
+                      : 'No matches'}
               </div>
             {:else}
               {#each pickerItems as item, index (item.key)}
@@ -3983,15 +4122,42 @@
                 >
                   <div class="min-w-0">
                     <div class="text-sm font-medium" style="color: var(--color-text-primary);">
-                      {item.type === 'command' ? `/${item.value}` : `@${item.label}`}
+                      {item.type === 'command'
+                        ? `/${item.value}`
+                        : item.type === 'skill'
+                          ? `/skill ${item.value}`
+                          : `@${item.label}`}
                     </div>
                     <div class="truncate text-xs" style="color: var(--color-text-muted);">
                       {item.description}
                     </div>
                   </div>
-                  <div class="shrink-0 text-xs" style="color: var(--color-text-muted);">
-                    {item.type}
-                  </div>
+                  {#if item.type === 'skill'}
+                    <div class="flex shrink-0 items-center gap-1">
+                      <span
+                        class="rounded-full border px-1.5 py-0.5 text-[10px] font-medium"
+                        style="border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border)); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 8%, transparent);"
+                        >Skill</span
+                      >
+                      <span
+                        class="rounded-full border px-1.5 py-0.5 text-[10px]"
+                        style="border-color: var(--color-border); color: var(--color-text-muted);"
+                        >{item.invocationMode === 'user-invoked' ? 'manual' : 'automatic'}</span
+                      >
+                      <span
+                        class="rounded-full border px-1.5 py-0.5 text-[10px]"
+                        style="border-color: var(--color-border); color: var(--color-text-muted);"
+                        title={item.collision
+                          ? 'Personal and project versions share this name; this is the current default or saved source choice'
+                          : undefined}
+                        >{item.bundled ? 'built-in' : item.source}</span
+                      >
+                    </div>
+                  {:else}
+                    <div class="shrink-0 text-xs" style="color: var(--color-text-muted);">
+                      {item.type}
+                    </div>
+                  {/if}
                 </button>
               {/each}
             {/if}
@@ -4933,7 +5099,7 @@
             : onInteractionModeChange?.(interactionMode === 'plan' ? 'act' : 'plan')}
         title={isGuidedDemo
           ? 'Not available in this demo'
-          : 'Plan mode keeps project files unchanged and preserves a planning note between restarts'}
+          : 'Plan mode has the agent research, ask questions, and prepare a plan before implementing; a planning note is preserved between restarts'}
       >
         <ClipboardList size={17} />
         <span class="composer-control-label" data-collapse-rank="3"
@@ -5455,7 +5621,7 @@
 <ConfirmDialog
   open={microphoneConsentOpen}
   title="“Koryphaios” Would Like to Access the Microphone"
-  message="Koryphaios records audio only when you press the microphone button so it can transcribe your prompt."
+  message="Koryphaios records audio only when you click the microphone or hold the voice shortcut, so it can transcribe your prompt."
   confirmLabel="Allow"
   cancelLabel="Don't Allow"
   variant="info"

@@ -5,13 +5,23 @@
   "skillKind": "rulebook",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": ["code", "frontend", "react"],
-  "targetMedia": ["web"],
+  "domains": [
+    "code",
+    "frontend",
+    "react"
+  ],
+  "targetMedia": [
+    "web"
+  ],
   "pathScopes": [],
   "contextBudget": 4600,
-  "broader": ["frontend-engineering"],
+  "broader": [
+    "frontend-engineering"
+  ],
   "facets": [],
-  "requires": ["verification"],
+  "requires": [
+    "verification"
+  ],
   "conflicts": [],
   "activation": [
     "react component",
@@ -51,8 +61,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["angular-engineering"],
-        "tags": ["ambiguous", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "angular-engineering"
+        ],
+        "tags": [
+          "ambiguous",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "react-engineering-ambiguous-2",
@@ -60,8 +75,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["svelte-engineering"],
-        "tags": ["ambiguous", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "svelte-engineering"
+        ],
+        "tags": [
+          "ambiguous",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "react-engineering-ambiguous-3",
@@ -69,8 +89,13 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["vue-engineering"],
-        "tags": ["ambiguous", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "vue-engineering"
+        ],
+        "tags": [
+          "ambiguous",
+          "hierarchy-boundary"
+        ]
       }
     ],
     "adversarial": [
@@ -80,8 +105,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["embedded-interface"],
-        "tags": ["adversarial", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "embedded-interface"
+        ],
+        "tags": [
+          "adversarial",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "react-engineering-adversarial-2",
@@ -89,8 +119,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["game-spatial-interface"],
-        "tags": ["adversarial", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "game-spatial-interface"
+        ],
+        "tags": [
+          "adversarial",
+          "hierarchy-boundary"
+        ]
       },
       {
         "id": "react-engineering-adversarial-3",
@@ -98,8 +133,13 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": ["native-interface"],
-        "tags": ["adversarial", "hierarchy-boundary"]
+        "adjacentSkills": [
+          "native-interface"
+        ],
+        "tags": [
+          "adversarial",
+          "hierarchy-boundary"
+        ]
       }
     ]
   },
@@ -110,7 +150,7 @@
       "versionScope": "React documentation as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Primary React state, rendering, effect, component, and hook guidance.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-11-29"
     },
     {
       "url": "https://react.dev/learn/you-might-not-need-an-effect",
@@ -118,7 +158,7 @@
       "versionScope": "React guidance as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Derived state, event logic, and the boundary for Effects.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-11-29"
     },
     {
       "url": "https://react.dev/learn/lifecycle-of-reactive-effects",
@@ -126,7 +166,7 @@
       "versionScope": "React guidance as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Effect synchronization lifecycle, dependencies, and cleanup.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-11-29"
     },
     {
       "url": "https://react.dev/learn/synchronizing-with-effects",
@@ -134,7 +174,7 @@
       "versionScope": "React v19.3 documentation read 2026-10-10; check installed version for differences",
       "staleAfterDays": 45,
       "notes": "Separate event work from synchronization and clean up or ignore obsolete async completions.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-11-29"
     },
     {
       "url": "https://react.dev/learn/preserving-and-resetting-state",
@@ -142,7 +182,7 @@
       "versionScope": "React v19.3 documentation read 2026-10-10; check installed version for differences",
       "staleAfterDays": 45,
       "notes": "State identity follows component position and keys; preserve domain IDs across list reordering.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-11-29"
     },
     {
       "url": "https://github.com/mattpocock/skills",
@@ -150,7 +190,7 @@
       "versionScope": "main commit 4588b32ecab9ecc9fc8cc6b6c5e7d675b6004b0d fetched 2026-10-05",
       "staleAfterDays": 30,
       "notes": "Community pattern for small composable skills and explicit router versus discipline separation; never React authority.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-11-29"
     }
   ],
   "authoringMaturity": "individual"

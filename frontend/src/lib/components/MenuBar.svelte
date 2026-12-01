@@ -21,8 +21,6 @@
   import { projectStore, projectDisplayName } from '$lib/stores/project.svelte';
   import { updater } from '$lib/stores/updater.svelte';
   import FeedbackDialog from './FeedbackDialog.svelte';
-  import CostPopover from './CostPopover.svelte';
-  import { sessionStore } from '$lib/stores/sessions.svelte';
   import { isDemoMode } from '$lib/demo.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
 
@@ -472,7 +470,7 @@
       >
         <Search size={14} />
         <span class="titlebar-wide-label text-xs font-medium">Commands</span>
-        <kbd class="kbd titlebar-shortcut">{formatShortcut('Mod+K')}</kbd>
+        <kbd class="titlebar-shortcut">{formatShortcut('Mod+K')}</kbd>
       </button>
 
       {#if activeAgents.length > 0}
@@ -498,10 +496,6 @@
           />
         </button>
       {/if}
-      <CostPopover
-        sessionId={sessionStore.activeSessionId || null}
-        onOpenBilling={() => action('open_settings_billing')}
-      />
       <button
         type="button"
         class="p-2 xl:p-2.5 rounded-lg transition-colors hover:bg-[var(--color-surface-2)] flex items-center justify-center"
@@ -616,6 +610,12 @@
 
   .titlebar-shortcut {
     display: inline-flex;
+    align-items: center;
+    color: var(--color-text-muted);
+    font-family: inherit;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1;
   }
 
   @container titlebar (max-width: 840px) {

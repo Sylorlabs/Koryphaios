@@ -195,10 +195,10 @@
   const SANDBOX_OPTIONS = [
     { value: 'auto', label: 'Auto', description: 'Sandbox planning, Critic and sub-agent commands; the manager runs unconfined.' },
     { value: 'always', label: 'Always', description: 'Sandbox every agent shell command, including the manager’s.' },
-    { value: 'off', label: 'Off', description: 'No sandbox. Catastrophic-command checks and approval prompts still apply.' },
+    { value: 'off', label: 'Off', description: 'No sandbox. Mode-based approvals and catastrophic-command checks still apply.' },
   ];
   const SUB_AGENT_APPROVAL_OPTIONS = [
-    { value: 'manager', label: 'Manager decides', description: 'In Guarded the manager reviews sub-agent actions; other presets ask you as usual.' },
+    { value: 'manager', label: 'Manager decides', description: 'Sub-agents inherit this chat’s permission preset exactly.' },
     { value: 'user', label: 'I decide', description: 'Sub-agents read and search freely; every edit, shell command and risky action asks you.' },
     { value: 'auto', label: 'Auto-approve', description: 'Sub-agents never prompt. Sandbox settings and hard safety floors still apply.' },
   ];
@@ -1029,11 +1029,28 @@
   ]);
   const FILE_EDIT = new Set(['write_file', 'edit_file', 'batch_edit', 'patch', 'move_file']);
   const RISKY = new Set([
+    'invoke_mcp_tool',
+    'control_linked_device',
+    'schedule_monitor',
+    'start_workflow',
+    'generate_video',
+    'computer_click',
+    'computer_double_click',
+    'computer_move',
+    'computer_drag',
+    'computer_type',
+    'computer_key',
+    'computer_scroll',
+    'computer_focus',
+    'computer_place_window',
+    'computer_sequence',
     'delete_file',
     'delete_note',
     'shell_manage',
     'commit_and_create_pr',
+    'git_switch',
     'manage_mcp_server',
+    'delete_checklist',
   ]);
 
   function tierDefault(toolName: string, tier: string): ToolAccessState | null {
@@ -1068,9 +1085,9 @@
     if (tierEntry) {
       if (tierEntry.block.includes(toolName)) return 'block';
       if (tierEntry.allow.includes(toolName)) return 'allow';
-      // Explicit Ask sticks even where the preset default is Allow (e.g.
-      // read-only tools in Ask mode). It renders on the Ask button.
-      if (tierEntry.ask?.includes(toolName)) return 'default';
+      // Explicit Ask sticks below YOLO even where the preset default is Allow
+      // (e.g. read-only tools in Ask mode). YOLO itself is zero-prompt.
+      if (tier !== 'yolo' && tierEntry.ask?.includes(toolName)) return 'default';
       const d = tierDefault(toolName, tier);
       if (d) return d;
       return 'default';
@@ -1098,9 +1115,9 @@
     if (state === 'allow') allow.push(toolName);
     else if (state === 'block') block.push(toolName);
     else if (tierDefault(toolName, tier) === 'allow') {
-      // Ask must stick even where the preset default is Allow (e.g. read-only
-      // tools in Ask mode), so record it explicitly. Where the preset already
-      // asks, clearing the override is equivalent.
+      // Ask must stick below YOLO even where the preset default is Allow (e.g.
+      // read-only tools in Ask mode), so record it explicitly. Where the preset
+      // already asks, clearing the override is equivalent.
       ask.push(toolName);
     }
     const nextByTier = { ...currentByTier, [tier]: { allow, block, ask } };
@@ -1572,7 +1589,7 @@
                           >
                           always runs without prompting.
                           <strong>Block</strong> denies the tool entirely.
-                          <strong>Ask</strong> always prompts for approval.
+                          <strong>Ask</strong> prompts for approval outside YOLO.
                         </p>
                       </div>
 
