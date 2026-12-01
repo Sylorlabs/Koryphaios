@@ -1,6 +1,20 @@
 import { resolveNoteAppearanceColorCss } from '@koryphaios/shared';
 import { notesStore } from '$lib/stores/notes.svelte';
 
+/** An unsaved note draft held in memory while its project is not loaded. */
+export interface StrandedNoteDraft {
+  projectPath: string;
+  noteId: string;
+  noteTitle: string;
+  title: string;
+  folderPath: string;
+  content: string;
+  tags: string[];
+  pinned: boolean;
+  includeInContext: boolean;
+  revision: number | null;
+}
+
 export function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`;

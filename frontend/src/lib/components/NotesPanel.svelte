@@ -53,6 +53,7 @@
   import NoteAppearanceEditor, { type NoteAppearanceTarget, type NoteAppearanceUpdate } from './NoteAppearanceEditor.svelte';
   import NoteIcon from './NoteIcon.svelte';
   import NotesListSidebar from './notes/NotesListSidebar.svelte';
+  import NotesStatusBanners from './notes/NotesStatusBanners.svelte';
   import {
     buildHtmlNotePreview,
     createNoteMarked,
@@ -65,6 +66,7 @@
     formatBytes,
     noteDraftKey,
     tagChipStyle,
+    type StrandedNoteDraft,
   } from './notes/panel-utils';
   import type {
     NoteWithLinks,
@@ -222,24 +224,11 @@
   let settingsTriggerEl = $state<HTMLButtonElement | undefined>(undefined);
   let settingsCloseEl = $state<HTMLButtonElement | undefined>(undefined);
   let attachmentObjectUrls = $state<Record<string, string>>({});
-  interface StrandedNoteDraft {
-    projectPath: string;
-    noteId: string;
-    noteTitle: string;
-    title: string;
-    folderPath: string;
-    content: string;
-    tags: string[];
-    pinned: boolean;
-    includeInContext: boolean;
-    revision: number | null;
-  }
   let loadedProjectPath = $state<string | null | undefined>(undefined);
   const draftRegistry = createDraftRegistry<StrandedNoteDraft>('notes-editor');
   let strandedDrafts = $state<StrandedNoteDraft[]>(draftRegistry.list());
   let strandedDraft = $derived(strandedDrafts[0] ?? null);
   let durableDrafts = $state<NoteDraftSummary[]>([]);
-  let durableDraft = $derived(durableDrafts[0] ?? null);
   let durableDraftsLoading = $state(false);
   let durableDraftError = $state<string | null>(null);
   let draftBackupState = $state<DraftBackupState>('idle');
@@ -1365,17 +1354,6 @@
     await notesStore.retryFailedOperation();
   }
 
-  function retryLabel(): string {
-    const kind = notesStore.failedOperation?.kind;
-    if (kind === 'save-note') return 'Retry save';
-    if (kind === 'delete-note') return 'Retry delete';
-    if (kind === 'delete-attachment') return 'Retry attachment delete';
-    if (kind === 'load-graph') return 'Retry graph';
-    if (kind === 'sync-project') return 'Retry indexing';
-    if (kind === 'import-memory') return 'Retry import';
-    return 'Retry load';
-  }
-
   async function recoverStrandedDraft() {
     const draft = strandedDraft;
     if (!draft) return;
@@ -1952,175 +1930,26 @@
       {/if}
     </div>
 
-    {#if strandedDraft}
-      <div
-        class="shrink-0 border-b px-4 py-2.5"
-        style="border-color: color-mix(in srgb, var(--color-warning) 30%, var(--color-border)); background: var(--color-warning-bg);"
-        role="alert"
-      >
-        <div class="flex flex-wrap items-center gap-3">
-          <AlertTriangle size={15} class="shrink-0 text-[var(--color-warning)]" />
-          <p class="min-w-56 flex-1 text-xs leading-5 text-[var(--color-text-primary)]">
-            An unsaved draft for “{strandedDraft.noteTitle}” is being held from
-            {projectDisplayName(strandedDraft.projectPath)}. It was not carried into
-            {projectDisplayName(projectStore.currentPath) ||
-              'the new workspace'}.{#if strandedDrafts.length > 1}
-              {strandedDrafts.length - 1} more draft{strandedDrafts.length === 2 ? '' : 's'} are also
-              held.{/if}
-          </p>
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:brightness-110"
-            style="background: var(--color-warning); color: var(--color-surface-0);"
-            onclick={() => void recoverStrandedDraft()}>Return and recover</button
-          >
-          <button
-            type="button"
-            class="rounded-lg border border-[var(--color-warning)]/30 px-2.5 py-1.5 text-xs text-[var(--color-warning)] hover:bg-[var(--color-warning-bg)]"
-            onclick={discardStrandedDraft}>Discard draft</button
-          >
-        </div>
-      </div>
-    {/if}
+    <NotesStatusBanners
+      {strandedDrafts}
+      {durableDrafts}
+      {durableDraftsLoading}
+      {durableDraftError}
+      currentNoteId={currentNote?.id}
+      {activeView}
+      {overNoteBudget}
+      overBudgetBy={contentBytes - noteByteLimit}
+      onRecoverStranded={() => void recoverStrandedDraft()}
+      onDiscardStranded={discardStrandedDraft}
+      onRecoverDurable={(summary) => void recoverDurableDraft(summary)}
+      onDiscardDurable={(summary) => void discardDurableDraft(summary)}
+      onRefreshDurable={() => void refreshDurableDrafts()}
+      onAcceptDeletion={(event) => void deleteCurrentNote(event)}
+      onLoadRemote={loadRemoteNote}
+      onKeepLocal={keepLocalNote}
+      onRetry={() => void retryCurrentAction()}
+    />
 
-    {#if durableDraft}
-      <div
-        class="shrink-0 border-b px-4 py-2.5"
-        style="border-color: color-mix(in srgb, var(--color-info) 30%, var(--color-border)); background: var(--color-info-bg);"
-        role="status"
-      >
-        <div class="flex flex-wrap items-center gap-3">
-          <History size={15} class="shrink-0 text-[var(--color-info)]" />
-          <p class="min-w-56 flex-1 text-xs leading-5 text-[var(--color-text-primary)]">
-            A crash-safe draft for “{durableDraft.title}” is available ({durableDraft.state}).
-            {#if durableDrafts.length > 1}
-              {durableDrafts.length - 1} more draft{durableDrafts.length === 2 ? '' : 's'} await review.
-            {/if}
-          </p>
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:brightness-110 disabled:opacity-50"
-            style="background: var(--color-info); color: var(--color-surface-0);"
-            disabled={durableDraftsLoading}
-            onclick={() => void recoverDurableDraft(durableDraft)}
-          >
-            {durableDraft.state === 'recoverable'
-              ? 'Open draft'
-              : durableDraft.state === 'conflict'
-                ? 'Review draft'
-                : 'Copy to new note'}
-          </button>
-          <button
-            type="button"
-            class="rounded-lg border border-[var(--color-border)] px-2.5 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-3)] disabled:opacity-50"
-            disabled={durableDraftsLoading}
-            onclick={() => void discardDurableDraft(durableDraft)}>Discard</button
-          >
-        </div>
-      </div>
-    {:else if durableDraftError}
-      <div
-        class="shrink-0 border-b px-4 py-2 text-xs text-[var(--color-error)]"
-        style="border-color: var(--color-border); background: var(--color-error-bg);"
-        role="alert"
-      >
-        Draft recovery could not load: {durableDraftError}
-        <button type="button" class="ml-2 underline" onclick={() => void refreshDurableDrafts()}
-          >Retry</button
-        >
-      </div>
-    {/if}
-
-    {#if notesStore.conflict && notesStore.conflict.noteId === currentNote?.id && activeView !== 'canvas'}
-      <div
-        class="shrink-0 border-b px-4 py-2.5"
-        style="border-color: color-mix(in srgb, var(--color-warning) 30%, var(--color-border)); background: var(--color-warning-bg);"
-        role="alert"
-      >
-        <div class="flex flex-wrap items-center gap-3">
-          <AlertTriangle size={15} class="shrink-0 text-[var(--color-warning)]" />
-          <p class="min-w-56 flex-1 text-xs leading-5 text-[var(--color-text-primary)]">
-            {notesStore.conflict.sourceDeleted
-              ? 'The project source file was deleted outside Koryphaios. Your draft is safe. Recreate the file or accept its deletion.'
-              : 'A newer revision was saved elsewhere. Your draft has not been overwritten.'}
-          </p>
-          {#if notesStore.conflict.sourceDeleted}
-            <button
-              type="button"
-              class="rounded-lg border border-[var(--color-warning)]/30 px-2.5 py-1.5 text-xs text-[var(--color-warning)] hover:bg-[var(--color-warning-bg)]"
-              onclick={(event) => void deleteCurrentNote(event)}>Accept deletion</button
-            >
-          {:else}
-            <button
-              type="button"
-              class="rounded-lg border border-[var(--color-warning)]/30 px-2.5 py-1.5 text-xs text-[var(--color-warning)] hover:bg-[var(--color-warning-bg)]"
-              onclick={loadRemoteNote}>Load newer version</button
-            >
-          {/if}
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:brightness-110"
-            style="background: var(--color-warning); color: var(--color-surface-0);"
-            onclick={keepLocalNote}
-            >{notesStore.conflict.sourceDeleted
-              ? 'Recreate from my draft'
-              : 'Keep my draft'}</button
-          >
-        </div>
-      </div>
-    {:else if notesStore.error && activeView !== 'canvas'}
-      <div
-        class="shrink-0 border-b px-4 py-2.5"
-        style="border-color: color-mix(in srgb, var(--color-error) 30%, var(--color-border)); background: var(--color-error-bg);"
-        role="alert"
-      >
-        <div class="flex items-center gap-3">
-          <AlertTriangle size={15} class="shrink-0 text-[var(--color-error)]" />
-          <p class="min-w-0 flex-1 text-xs text-[var(--color-text-primary)]">{notesStore.error}</p>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-[var(--color-error)] hover:bg-[var(--color-surface-2)]"
-            onclick={() => void retryCurrentAction()}><RefreshCw size={12} /> {retryLabel()}</button
-          >
-        </div>
-      </div>
-    {/if}
-
-    {#if notesStore.indexLimitNotice && !notesStore.error && !notesStore.conflict && activeView !== 'canvas'}
-      <div
-        class="shrink-0 border-b px-4 py-2"
-        style="border-color: color-mix(in srgb, var(--color-warning) 25%, var(--color-border)); background: var(--color-warning-bg);"
-        role="status"
-      >
-        <div class="flex items-center gap-3">
-          <AlertTriangle size={14} class="shrink-0 text-[var(--color-warning)]" />
-          <p class="min-w-0 flex-1 text-xs leading-5 text-[var(--color-text-primary)]">
-            {notesStore.indexLimitNotice}
-          </p>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-[var(--color-warning)] hover:bg-[var(--color-surface-2)]"
-            onclick={() => void notesStore.continueIndexing()}>Continue anyway</button
-          >
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]"
-            onclick={() => notesStore.dismissIndexLimitNotice()}>Keep limit</button
-          >
-        </div>
-      </div>
-    {/if}
-
-    {#if overNoteBudget}
-      <div
-        class="shrink-0 border-b px-4 py-2 text-xs text-[var(--color-text-primary)]"
-        style="border-color: color-mix(in srgb, var(--color-error) 30%, var(--color-border)); background: var(--color-error-bg);"
-        role="alert"
-      >
-        This draft is {formatBytes(contentBytes - noteByteLimit)} over its configured size budget. Shorten
-        it or raise the budget before saving.
-      </div>
-    {/if}
 
     <!-- Content -->
     <div
