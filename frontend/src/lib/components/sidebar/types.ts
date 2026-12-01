@@ -7,6 +7,8 @@ export interface ProjectSessionGroup {
   label: string;
   path: string;
   sessions: Session[];
+  /** The workspace node itself: its chats render without a project header. */
+  isWorkspaceRoot?: boolean;
   runningCount: number;
   failedCount: number;
   compactingCount: number;
@@ -32,6 +34,15 @@ export interface SessionBillingProvider {
   subscription: boolean;
   apiEquivalentUsd?: number | null;
   models: SessionBillingModel[];
+}
+
+export interface ProjectIconMenuState {
+  id: string;
+  projectName: string;
+  projectPath: string;
+  x: number;
+  y: number;
+  returnFocus: HTMLElement | null;
 }
 
 export interface RecentProject {
