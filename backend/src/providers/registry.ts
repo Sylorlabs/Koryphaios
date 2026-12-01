@@ -29,29 +29,14 @@ export function gateModelParametersToForwarded(
   });
 }
 
-import { providerLog, serverLog } from '../logger';
 import {
-  buildAuthHeaders,
-  getVerifyUrl,
+  providerLog,
+  serverLog,
+} from '../logger';
+import {
   maskApiKey,
-  withOpenRouterAttribution,
-  GEMINI_V1BETA_BASE,
-  GEMINI_V1_BASE,
-  PROVIDER_BASE_URLS,
   safeEndpointUrl,
 } from './api-endpoints';
-import {
-  isDefinitiveVerificationFailure,
-  safeVerificationHttpError,
-  verifyBearerGet,
-  verifyCapabilityGet,
-  verifyCCodeKey,
-  verifyGitHubModelsCatalog,
-  verifyHttp,
-  verifyModelCatalog,
-  verifyModelCatalogWithStatus,
-  verifyVertexExpressKey,
-} from './verification-probes';
 import type {
   CircuitState,
   ProviderConnectionState,
@@ -62,114 +47,47 @@ import type {
 } from './provider-registry-types';
 export type { ProviderRefreshResult } from './provider-registry-types';
 import {
-  restoreVerificationRecord,
   verificationScopeFor,
   verifyProviderConnection,
   type ProviderVerificationHost,
 } from './provider-verification';
-import { AnthropicProvider } from './anthropic';
 import {
-  OpenAIProvider,
-  GroqProvider,
-  OpenRouterProvider,
-  UnoRouterProvider,
-  ExperientialLabsProvider,
-  RespanProvider,
-  XAIProvider,
-  AzureProvider,
-} from './openai';
-import { OpenCodeGoProvider } from './opencodego';
+  buildProviderConfig,
+  createProviderInstance,
+  detectEnvKey,
+  detectEnvUrl,
+  initializeProviderRegistry,
+  type ProviderInitHost,
+} from './provider-factory';
 
-import { GoogleProvider } from './google';
 import { imageAttachmentTransportError } from './attachment-admission';
 import { mediaInputAdmissionError } from './media-input';
-import { CopilotProvider, exchangeGitHubTokenForCopilotAsync } from './copilot';
 import {
-  CodexCliProvider,
   codexTransientExhaustedMessage,
   isCodexTurnTokenFailure,
   isTransientCodexFailure,
 } from './codex-cli';
-import { CodexAuthProvider } from './codex-auth';
-import { getManagedCodexAppServer } from './codex-app-server';
-import { ClaudeCodeProvider } from './claude-code';
-import { GrokBuildProvider } from './grok-build';
-import { CodeBuddyProvider } from './codebuddy';
-import { WorkBuddyDesktopProvider } from './workbuddy-desktop';
-import {
-  locateWorkBuddyDesktopApp,
-  resolveWorkBuddyDesktopRuntime,
-} from './workbuddy-desktop-runtime';
-import { FreebuffProvider } from './freebuff-cli';
-import { OmnirushCliProvider } from './omnirush-cli';
-import { isModelEnabledInCatalog, resolveEnabledModelIds } from './model-availability';
-import { OpenCodeCliProvider } from './opencode-cli';
+import { resolveEnabledModelIds } from './model-availability';
 import { FREEBUFF_CLI_DEFAULT_MODEL_ID } from './freebuff-bundled-catalog';
-import { ensureFreebuffRuntimeReady } from './freebuff-runtime';
-import { CodebuffProvider } from './codebuff';
-import { AntigravityProvider } from './antigravity';
-import { CursorProvider } from './cursor';
-import { DevinProvider } from './devin';
-import { ClineProvider } from './cline';
-import { HundredMillionSeekProvider } from './hundredmillionseek';
-import { NumesProvider } from './numes';
-import { CoarenaProvider } from './coarena';
-import { CrowLLMProvider } from './crowllm';
-import { RadeonProvider } from './radeon';
-import { RuncrateProvider } from './runcrate';
-import { TokenHarborProvider } from './tokenharbor';
-import { CCodeProvider } from './ccode';
-import { KiloCodeProvider } from './kilo-cli';
-import { CommandCodeProvider } from './command-code';
-import { HopliteProvider } from './hoplite';
-import { BedrockProvider } from './bedrock';
-import { hasAwsCredentialSource, scanAwsCredentialSources } from './aws-credential-scan';
-import { GitLabProvider, normalizeGitLabBaseUrl, verifyGitLabDuoAccess } from './gitlab';
-import { SapAiProvider, verifySapAiConnection } from './sapai';
 import {
-  GITHUB_MODELS_CATALOG_URL,
-  GitHubModelsProvider,
-  githubModelsHeaders,
-  parseGitHubModelsCatalog,
-} from './github-models';
-import { NOTION_API_VERSION, NOTION_BASE_URL, NotionProvider } from './notion';
-import { CustomProvider, normalizeCustomProviderBaseUrl, probeCustomProvider } from './custom';
-import { AcpAgentProvider } from './acp/provider';
+  hasAwsCredentialSource,
+  scanAwsCredentialSources,
+} from './aws-credential-scan';
+import { normalizeGitLabBaseUrl } from './gitlab';
+import { normalizeCustomProviderBaseUrl } from './custom';
 import {
   acpProviderName,
-  isAcpProviderName,
   toAcpAgentProviderConfig,
   toAcpProbeConfig,
   type AcpAgentDefinition,
 } from './acp/agent-definitions';
-import {
-  acpStoreRoot,
-  loadAcpAgentDefinitions,
-  loadAcpAgentEnv,
-  loadAcpProbeVerdicts,
-  type AcpProbeVerdict,
-} from './acp/agent-store';
+import { type AcpProbeVerdict } from './acp/agent-store';
 import { getWireAdapter } from './wire-adapters/registry';
-import { getCapabilityAdapter, resolveCapabilityConfig } from './capabilities';
-import {
-  detectCodexCLILogin,
-  detectClaudeCodeLogin,
-  detectGrokCLILogin,
-  detectCodeBuddyCLILogin,
-  detectAntigravityCLILogin,
-  detectCursorCLILogin,
-  detectDevinCLILogin,
-  detectOmnirushCLILogin,
-  detectOpenCodeCLILogin,
-  discoverFreebuffAccounts,
-} from './auth-utils';
-import { cliAutoEnableCreds, probeCliConnection, whichBinary } from './cli-detection';
-import { discoverCliAccounts } from './cli-accounts';
-import { type ProviderDeployment, getProviderDisplay } from './provider-display';
+import { cliAutoEnableCreds } from './cli-detection';
+import { getProviderDisplay } from './provider-display';
 import {
   CLI_HARNESS_PROVIDERS,
   MANAGED_CLI_PROVIDERS,
-  LOCAL_PROVIDER_KEYS,
   UNSUPPORTED_CHAT_PROVIDER_NAMES,
   DEDICATED_CAPABILITY_PROVIDER_NAMES,
   generateProviderLabel,
@@ -184,9 +102,10 @@ import {
   providerExecutionCapabilities,
   type ProviderExecutionCapabilities,
 } from '@koryphaios/shared';
-import { KimiCodeProvider } from './kimicode';
-import { resolveKimiCodeAccessToken } from './kimicode-auth';
-import { secureDecrypt, isUsingSecureEncryption } from '../security';
+import {
+  secureDecrypt,
+  isUsingSecureEncryption,
+} from '../security';
 import {
   resolveModel,
   isLegacyModel,
@@ -199,7 +118,6 @@ import {
   type Provider,
 } from './types';
 import { CapabilityRegistry } from './CapabilityRegistry';
-import { withRetry } from './utils';
 import { recordUsage as creditRecordUsage } from '../credit-accountant';
 import {
   ENV_API_KEY_MAP,
@@ -212,7 +130,6 @@ import {
   providerDefaultBaseUrl,
 } from './constants';
 import {
-  providerStreamFailure,
   safeProviderDiagnostic,
   safeProviderFailureMessage,
   safeUpstreamDetail,
@@ -227,8 +144,10 @@ import {
   carriedToolKey,
   toCarriedToolMessage,
 } from './provider-retry';
-import { verifyRuntimeCompletion } from './runtime-verification';
-import { catalogRefreshTier, getCatalogRefreshScheduler } from './catalog-refresh';
+import {
+  catalogRefreshTier,
+  getCatalogRefreshScheduler,
+} from './catalog-refresh';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { syncProviderConfigsToConfig } from '../runtime/config';
 import { hydrateProviderEnvFromLoginShell } from '../runtime/login-shell-env';
@@ -272,139 +191,6 @@ const CIRCUIT_TIMEOUT = 60_000; // 1 minute
 const MANUAL_PROVIDER_REFRESH_COOLDOWN_MS = 10_000;
 
 const CONNECT_CATALOG_TIMEOUT_MS = 15_000;
-
-// ─── Provider factory registry ──────────────────────────────────────────────
-// Each built-in provider registers a factory here instead of being dispatched
-// from a central `switch (name)`. Adding a provider is now a single entry in
-// this map, not an edit to a switch in createProvider() AND a second switch in
-// the auth route. A factory returns null when the config lacks what the
-// provider needs (e.g. no API key / base URL), matching the prior switch's
-// per-case null returns.
-type ProviderFactory = (config: ProviderConfig) => Provider | null;
-
-const PROVIDER_FACTORIES: Partial<Record<ProviderName, ProviderFactory>> = {
-  anthropic: (c) => new AnthropicProvider(c),
-  // Claude Code subscription — runs the official `claude` CLI harness (no direct API calls).
-  claude: (c) => new ClaudeCodeProvider(c),
-  openai: (c) => new OpenAIProvider(c),
-  // Direct Google Gemini API only. It never consumes CLI OAuth, ADC, or any
-  // other Google provider's credentials.
-  google: (c) => (c.apiKey ? new GoogleProvider(c) : null),
-  // Google AI Studio — Gemini API key only (no gcloud OAuth).
-  aistudio: (c) => (c.apiKey ? new GoogleProvider({ ...c, name: 'aistudio' }) : null),
-  copilot: (c) => new CopilotProvider(c),
-  codex: (c) => new CodexCliProvider(c),
-  'codex-auth': (c) => new CodexAuthProvider(c),
-  // Grok Build subscription — runs the official `grok` CLI harness (no direct API calls).
-  grok: (c) => new GrokBuildProvider(c),
-  // CodeBuddy subscription — runs the official `codebuddy` CLI harness.
-  codebuddy: (c) => new CodeBuddyProvider(c),
-  // WorkBuddy AI desktop app — runs the app's own host runtime (bundled CLI
-  // in --serve mode inside the installed app), not the standalone CLI.
-  'workbuddy-desktop': (c) => new WorkBuddyDesktopProvider(c),
-  // Antigravity subscription — runs the official `agy` CLI harness (no direct API calls).
-  antigravity: (c) => new AntigravityProvider(c),
-  // Cursor subscription — runs the official `cursor-agent` CLI harness (no API key).
-  cursor: (c) => new CursorProvider(c),
-  // Devin subscription — runs Cognition's official `devin` CLI harness (no API key).
-  devin: (c) => new DevinProvider(c),
-  // Cline's hosted API — OpenAI-compatible Chat Completions on one API key.
-  cline: (c) => (c.apiKey || c.authToken ? new ClineProvider(c) : null),
-  // 100MillionSeek — OpenAI-compatible host; catalog owns limits and quota labels.
-  hundredmillionseek: (c) => (c.apiKey || c.authToken ? new HundredMillionSeekProvider(c) : null),
-  // Numes — OpenRouter-shaped gateway; catalog owns pricing, limits and efforts.
-  numes: (c) => (c.apiKey || c.authToken ? new NumesProvider(c) : null),
-  // Coarena — OpenAI-compatible Model API; public catalog, key-based usage.
-  coarena: (c) => (c.apiKey || c.authToken ? new CoarenaProvider(c) : null),
-  // CrowLLM — OpenAI-compatible gateway; public catalog, exact ids and variants.
-  crowllm: (c) => (c.apiKey || c.authToken ? new CrowLLMProvider(c) : null),
-  // AMD Radeon Cloud Token Factory — OpenAI-compatible; one rc-… key covers
-  // every model and the authenticated /v1/models catalog owns the list.
-  radeon: (c) => (c.apiKey || c.authToken ? new RadeonProvider(c) : null),
-  // Runcrate — OpenAI-compatible inference; its public catalog owns the model
-  // list, limits, modalities and USD prices.
-  runcrate: (c) => (c.apiKey || c.authToken ? new RuncrateProvider(c) : null),
-  // Token Harbor — OpenAI-compatible gateway; its catalog owns USD prices,
-  // context limits and the reasoning_effort ladder.
-  tokenharbor: (c) => (c.apiKey || c.authToken ? new TokenHarborProvider(c) : null),
-  // CCode — OpenAI-compatible gateway; its authenticated catalog owns the
-  // plan-entitled model list, prices, limits, capabilities and effort ladders.
-  ccode: (c) => (c.apiKey || c.authToken ? new CCodeProvider(c) : null),
-  // Freebuff — real TUI driven through a sandboxed tmux PTY + Kory MCP.
-  freebuff: (c) => new FreebuffProvider(c),
-  // Omnirush — official local CLI harness; the CLI owns auth and model metadata.
-  omnirush: (c) => new OmnirushCliProvider(c),
-  // OpenCode — official `opencode` CLI driven over ACP; the CLI owns auth, the
-  // live model catalog (with real context limits), and streaming.
-  opencode: (c) => new OpenCodeCliProvider(c),
-  codebuff: (c) => (c.apiKey ? new CodebuffProvider(c) : null),
-  // Kilo Code AI Gateway — OpenAI-compatible, API key auth.
-  // Notion Agent APIs — PAT auth, Custom Agents are the models.
-  notion: (c) => (c.apiKey ? new NotionProvider(c) : null),
-  kilocode: (c) => new KiloCodeProvider(c),
-  // Command Code Provider API — OpenAI and Anthropic formats on one key.
-  commandcode: (c) => new CommandCodeProvider(c),
-  // Hoplite — cloud async agent whose organization key is verifiable today;
-  // live delegation is not wired, so the adapter stays inert without a key.
-  hoplite: (c) => (c.apiKey ? new HopliteProvider(c) : null),
-  kimicode: (c) => new KimiCodeProvider(c),
-  openrouter: (c) => new OpenRouterProvider(c),
-  // UnoRouter — open-source OpenAI-compatible gateway (Bearer auth, /v1/models).
-  unorouter: (c) => new UnoRouterProvider(c),
-  // Experiential Labs — open-source AI gateway (Bearer auth, /v1/models).
-  experientiallabs: (c) => new ExperientialLabsProvider(c),
-  respan: (c) => (c.apiKey || c.authToken ? new RespanProvider(c) : null),
-  // OpenCode Go is dual-protocol — OpenCodeGoProvider dispatches per-model.
-  opencodego: (c) => new OpenCodeGoProvider(c),
-  groq: (c) => new GroqProvider(c),
-  xai: (c) => new XAIProvider(c),
-  azure: (c) => new AzureProvider(c),
-  // Azure Cognitive Services uses the same Azure OpenAI wire contract (api-key
-  // header + /openai/deployments/{deployment}?api-version), just a different host.
-  azurecognitive: (c) => (c.baseUrl ? new AzureProvider(c, 'azurecognitive') : null),
-  // Claude on Amazon Bedrock — SigV4-signed via the official AnthropicBedrock client.
-  bedrock: (c) => new BedrockProvider(c),
-  // GitHub Models has a distinct catalog host; its dedicated adapter keeps
-  // discovery separate from the OpenAI-compatible inference surface.
-  'github-models': (c) => new GitHubModelsProvider(c),
-  // GitLab Duo speaks POST /api/v4/chat/completions with a GitLab body and a
-  // bare-string answer, so it keeps its own adapter instead of the family path.
-  gitlab: (c) => (c.apiKey || c.authToken ? new GitLabProvider(c) : null),
-  // SAP AI Core — OAuth (service key) + /v2/inference/deployments/{id} + AI-Resource-Group.
-  sapai: (c) => (c.apiKey || c.authToken ? new SapAiProvider(c) : null),
-  // Requires explicit API key — never auto-enable from GCP environment variables.
-  vertexai: (c) =>
-    c.disabled || !c.apiKey ? null : new GoogleProvider({ ...c, name: 'vertexai' }),
-  local: (c) => openaiCompatLocal('local', c),
-  ollama: (c) => openaiCompatLocal('ollama', c),
-  llamacpp: (c) => openaiCompatLocal('llamacpp', c),
-  lmstudio: (c) => openaiCompatLocal('lmstudio', c),
-};
-
-/** Shared factory for the OpenAI-compatible local providers (local/ollama/llamacpp/lmstudio). */
-function openaiCompatLocal(name: ProviderName, config: ProviderConfig): Provider | null {
-  const defaultBase =
-    name === 'llamacpp' ? LLAMACPP_DEFAULT : name === 'lmstudio' ? LMSTUDIO_DEFAULT : undefined;
-  const configuredBase = config.baseUrl ?? defaultBase;
-  if (configuredBase) {
-    // Ollama, LM Studio, and llama.cpp expose OpenAI-compatible inference at
-    // /v1 even when their native discovery/health endpoint lives at the host
-    // root. Keep those control-plane URLs separate from the chat base.
-    const inferenceBase =
-      name === 'ollama' || name === 'lmstudio' || name === 'llamacpp'
-        ? `${configuredBase.replace(/\/v1\/?$/, '').replace(/\/+$/, '')}/v1`
-        : configuredBase;
-    return new OpenAICompatibleLocalProvider(config, name, inferenceBase);
-  }
-  return null;
-}
-
-/** Local OpenAI-compatible servers are endpoint-authenticated, not API-key-authenticated. */
-class OpenAICompatibleLocalProvider extends OpenAIProvider {
-  override isAvailable(): boolean {
-    return !this.config.disabled && !!this.config.baseUrl?.trim();
-  }
-}
 
 class ProviderRegistry {
   private providers = new Map<ProviderName, Provider>();
@@ -2001,7 +1787,7 @@ class ProviderRegistry {
       const resolvedApiKey =
         credentials.apiKey?.trim() ||
         existing?.apiKey ||
-        (!isEnvAuth ? this.detectEnvKey(name) : null) ||
+        (!isEnvAuth ? detectEnvKey(name) : null) ||
         undefined;
       // CLI harnesses own their credentials. A reconnect must re-read the local
       // CLI state, never ask the user to paste a token Koryphaios does not own.
@@ -2010,7 +1796,7 @@ class ProviderRegistry {
         ? localCliAuth?.authToken
         : credentials.authToken?.trim() || existing?.authToken || undefined;
       const rawResolvedBaseUrl =
-        credentials.baseUrl?.trim() || existing?.baseUrl || this.detectEnvUrl(name) || undefined;
+        credentials.baseUrl?.trim() || existing?.baseUrl || detectEnvUrl(name) || undefined;
       let resolvedBaseUrl = rawResolvedBaseUrl;
       if (rawResolvedBaseUrl && name === 'gitlab') {
         // Store the canonical API root so the settings field round-trips the
@@ -2415,78 +2201,21 @@ class ProviderRegistry {
   // ─── Private: Initialize all providers ──────────────────────────────────
 
   private initializeAll() {
-    for (const name of Object.keys(PROVIDER_AUTH_MODE) as ProviderName[]) {
-      const providerConfig = this.buildProviderConfig(name);
-      this.providerConfigs.set(name, providerConfig);
+    initializeProviderRegistry(this.initHost());
+  }
 
-      // A disabled provider is configuration metadata, not a runnable adapter.
-      // Several CLI adapters discover accounts or launch model probes from their
-      // constructor/listModels path, so constructing them here would bypass both
-      // the user's Disconnect choice and KORY_DISABLE_CLI_AUTODETECT.
-      if (providerConfig.disabled) continue;
-      restoreVerificationRecord(this.verificationRecords, name, providerConfig);
-
-      try {
-        const provider = this.createProvider(name, providerConfig);
-        if (provider) this.providers.set(name, provider);
-      } catch (error) {
-        providerLog.error(
-          safeProviderDiagnostic(name, 'configuration', error),
-          'Failed to initialize provider',
-        );
-      }
-    }
-
-    // Restore user-registered ACP agents from koryphaios.json (definitions) and
-    // the probe verdict store. Agents are never enabled by detection alone: an
-    // agent without an ok verdict stays listed but unavailable.
-    try {
-      const root = acpStoreRoot();
-      const verdicts = loadAcpProbeVerdicts(root);
-      for (const def of loadAcpAgentDefinitions(root)) {
-        this.registerAcpAgentProvider(def, verdicts[def.id]);
-      }
-    } catch (error) {
-      providerLog.error(
-        { errorType: error instanceof Error ? error.name : typeof error },
-        'Failed to restore ACP agent providers',
-      );
-    }
-
-    // Restore user-defined custom providers persisted in the config.
-    for (const [id, pc] of Object.entries(this.config?.providers ?? {})) {
-      if (!pc?.custom || PROVIDER_AUTH_MODE[id as ProviderName]) continue;
-      this.customProviderIds.add(id as ProviderName);
-      const providerConfig = this.buildProviderConfig(id as ProviderName);
-      this.providerConfigs.set(id, providerConfig);
-      if (providerConfig.disabled) continue;
-      restoreVerificationRecord(this.verificationRecords, id as ProviderName, providerConfig);
-      try {
-        const provider = this.createProvider(id as ProviderName, providerConfig);
-        if (provider) this.providers.set(id, provider);
-      } catch (error) {
-        providerLog.error(
-          safeProviderDiagnostic(id, 'configuration', error),
-          'Failed to initialize custom provider',
-        );
-      }
-    }
-
-    // Proactively warm only explicitly enabled adapters. Disabled adapters are
-    // deliberately absent from this.providers, so startup cannot spawn a CLI or
-    // contact an endpoint the user did not enable.
-    for (const provider of this.providers.values()) {
-      try {
-        provider.listModels();
-      } catch (error) {
-        providerLog.debug(
-          safeProviderDiagnostic(provider.name, 'configuration', error),
-          'Startup model-list warm-up failed',
-        );
-      }
-    }
-
-    this.logProviderStatus();
+  /** The narrow slice of registry state the initialization sweep needs. */
+  private initHost(): ProviderInitHost {
+    return {
+      config: this.config,
+      providerConfigs: this.providerConfigs,
+      providers: this.providers,
+      customProviderIds: this.customProviderIds,
+      verificationRecords: this.verificationRecords,
+      createProvider: (name, config) => this.createProvider(name, config),
+      registerAcpAgentProvider: (def, verdict) => this.registerAcpAgentProvider(def, verdict),
+      logProviderStatus: () => this.logProviderStatus(),
+    };
   }
 
   /**
@@ -2498,137 +2227,11 @@ class ProviderRegistry {
    * Opt out entirely with KORY_DISABLE_CLI_AUTODETECT=1.
    */
   private buildProviderConfig(name: ProviderName): ProviderConfig {
-    const userConfig = this.config?.providers?.[name];
-
-    // Default to disabled so startup never "auto-auths" from environment variables.
-    // Env/local connection material found on this machine is connected asynchronously by
-    // autoDetectProviders, and only after that provider's real verification probe succeeds.
-    // Explicit opt-in (via UI "Connect" or config) is otherwise required — EXCEPT for providers
-    // backed by an agent CLI the user has installed + logged in, which we treat as intent and
-    // auto-enable (Claude Code, Codex, Grok Build). Opt out with KORY_DISABLE_CLI_AUTODETECT=1.
-    const defaultDisabled = true;
-    const autoCli = userConfig?.disabled === true ? null : cliAutoEnableCreds(name);
-    const hasStoredCredential = !!(
-      userConfig?.apiKey?.trim() ||
-      userConfig?.authToken?.trim() ||
-      userConfig?.baseUrl?.trim() ||
-      userConfig?.deployment?.trim() ||
-      userConfig?.awsRegion?.trim() ||
-      userConfig?.lastVerifiedAt
-    );
-    const isDisabled =
-      userConfig?.disabled ?? (hasStoredCredential ? false : autoCli ? false : defaultDisabled);
-    // Retired TokenRouter hosts (the dead .me domain and the wrong .io default
-    // older versions may have persisted) count as "no explicit override" so the
-    // canonical default applies. Explicit user URLs on live hosts still win.
-    let normalizedUserBaseUrl = userConfig?.baseUrl?.replace(/\/+$/, '');
-    const canonicalCustomBaseUrl =
-      false && normalizedUserBaseUrl ? normalizedUserBaseUrl : (userConfig?.baseUrl ?? undefined);
-    const userBaseUrl =
-      name === 'tokenrouter' &&
-      (normalizedUserBaseUrl === 'https://tokenrouter.me/v1' ||
-        normalizedUserBaseUrl === 'https://api.tokenrouter.io/v1')
-        ? undefined
-        : canonicalCustomBaseUrl;
-
-    const providerConfig: ProviderConfig = {
-      name,
-      apiKey:
-        userConfig?.apiKey ??
-        autoCli?.apiKey ??
-        (isDisabled ? undefined : this.detectEnvKey(name)) ??
-        undefined,
-      authToken:
-        userConfig?.authToken ??
-        autoCli?.authToken ??
-        (isDisabled ? undefined : this.detectEnvAuthToken(name)) ??
-        undefined,
-      // One canonical default reaches both runtime construction and the
-      // synthetic request-shape suite. Explicit user/env URLs still win.
-      baseUrl: userBaseUrl ?? this.detectEnvUrl(name) ?? providerDefaultBaseUrl(name) ?? undefined,
-      deployment: userConfig?.deployment,
-      awsRegion: userConfig?.awsRegion,
-      awsSessionToken: userConfig?.awsSessionToken,
-      selectedModels: userConfig?.selectedModels ?? [],
-      hideModelSelector: userConfig?.hideModelSelector ?? false,
-      contextWindow: userConfig?.contextWindow,
-      lastVerifiedAt: userConfig?.lastVerifiedAt,
-      lastVerificationScope: userConfig?.lastVerificationScope,
-      lastVerificationState: userConfig?.lastVerificationState,
-      disabled: isDisabled,
-      headers: userConfig?.headers,
-      // Preserve custom-provider metadata so BYO providers survive restarts.
-      ...(userConfig?.custom && {
-        custom: true,
-        kind: userConfig.kind,
-        label: userConfig.label,
-        models: userConfig.models,
-        customIcon: userConfig.customIcon,
-      }),
-    };
-
-    return providerConfig;
-  }
-
-  private hasValidAuth(name: ProviderName, config: ProviderConfig): boolean {
-    if (config.custom) return !!config.baseUrl;
-    const authMode = this.authModeFor(name);
-    const hasApi = !!config.apiKey;
-    const hasAuth = !!config.authToken;
-    const hasUrl = !!config.baseUrl;
-
-    const hasAnyAuth =
-      (authMode === 'api_key' && hasApi) ||
-      (authMode === 'auth_only' && hasAuth) ||
-      (authMode === 'api_key_or_auth' && (hasApi || hasAuth)) ||
-      (authMode === 'env_auth' && (this.hasBedrockEnvironment() || (hasApi && hasAuth))) ||
-      (authMode === 'base_url_only' && (hasUrl || name === 'lmstudio' || name === 'llamacpp'));
-
-    if (hasAnyAuth) return true;
-
-    // Provider has no auth — it will fail at runtime when called
-    return false;
+    return buildProviderConfig(name, this.config?.providers?.[name]);
   }
 
   private createProvider(name: ProviderName, config: ProviderConfig): Provider | null {
-    // Non-chat APIs never inherit OpenAI-compatible chat by URL coincidence.
-    if (UNSUPPORTED_CHAT_PROVIDER_NAMES.has(name)) return null;
-
-    // User-registered ACP agents. The provider holds no endpoint; it spawns the
-    // registered command per turn with the agent's own env secrets.
-    if (isAcpProviderName(String(name))) {
-      return config.acpAgent ? new AcpAgentProvider(config) : null;
-    }
-
-    // User-defined custom providers (OpenAI/Anthropic/Gemini-compatible BYO endpoints).
-    if (config.custom || this.customProviderIds.has(name)) {
-      return config.baseUrl ? new CustomProvider(config) : null;
-    }
-    // Built-in providers with an explicit factory.
-    const factory = PROVIDER_FACTORIES[name];
-    if (factory) return factory(config);
-
-    // Unmapped names that still have a known OpenAI-compatible default base URL
-    // (302ai, deepseek, mistral, cohere, perplexity, novita, …) get a generic
-    // OpenAIProvider. This keeps BYO OpenAI-compatible endpoints working without
-    // requiring a per-name factory entry.
-    const defaultBase = providerDefaultBaseUrl(name);
-    const effectiveBase = config.baseUrl?.trim() || defaultBase;
-    if (effectiveBase && (config.apiKey || config.authToken)) {
-      return new OpenAIProvider(config, name, effectiveBase);
-    }
-    if (name === 'sapai' && config.apiKey && config.baseUrl) {
-      return new OpenAIProvider(config, 'sapai', config.baseUrl);
-    }
-    return null;
-  }
-
-  private detectEnvKey(name: ProviderName): string | null {
-    return envVarMaterial(name, 'apiKey')?.value ?? null;
-  }
-
-  private detectEnvAuthToken(name: ProviderName): string | null {
-    return envVarMaterial(name, 'authToken')?.value ?? null;
+    return createProviderInstance(name, config, this.customProviderIds);
   }
 
   /** Resolve envelope-encrypted credentials after encryption is initialized. */
@@ -2676,12 +2279,6 @@ class ProviderRegistry {
         if (provider) this.providers.set(name, provider);
       }
     }
-  }
-
-  private detectEnvUrl(name: ProviderName): string | null {
-    const envVar = ENV_URL_MAP[name];
-    if (envVar) return process.env[envVar] ?? null;
-    return null;
   }
 
   private hasBedrockEnvironment(): boolean {
