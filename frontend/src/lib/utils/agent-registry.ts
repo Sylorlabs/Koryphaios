@@ -151,7 +151,6 @@ export function builtinStatusBadge(
   if (provider?.enabled && (provider.adapterAvailable ?? provider.authenticated))
     return { label: 'Connected', tone: 'success' };
   if (!tool?.installed) return { label: 'Not installed', tone: 'muted' };
-  if (!provider?.enabled) return { label: 'Installed, turned off', tone: 'warning' };
   return { label: 'Installed, not connected', tone: 'warning' };
 }
 

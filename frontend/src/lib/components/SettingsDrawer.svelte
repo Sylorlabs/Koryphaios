@@ -2309,7 +2309,7 @@
                                   status?.label ?? prov.label,
                                 )
                             : undefined}
-                          class="provider-row-toggle group flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-[var(--color-surface-2)]"
+                          class="provider-row-toggle group flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-2 py-2 text-left"
                           aria-expanded={expandedProvider === prov.key}
                           aria-controls={`provider-details-${prov.key}`}
                         >
@@ -5225,11 +5225,17 @@
 />
 
 <style>
+  /* The hover highlight belongs to the whole row, so Refresh sits inside it. */
   .provider-row-header {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
+    border-radius: 0.375rem;
+    transition: background-color 150ms ease;
+  }
+  .provider-row-header:hover {
+    background: var(--color-surface-2);
   }
   .provider-row-refresh {
     min-height: 32px;

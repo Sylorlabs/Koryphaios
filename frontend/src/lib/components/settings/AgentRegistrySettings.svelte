@@ -474,9 +474,11 @@
                 {/if}
                 {#if section.key === 'builtin'}
                   <p class="text-[11px] text-[var(--color-text-muted)]">
-                    {tool?.installed
-                      ? 'Nothing to add. Use it from the provider list above.'
-                      : 'Supported natively. Install its CLI, then connect it in the provider list above.'}
+                    {badge.tone === 'success'
+                      ? 'Nothing to add. Use it from the model picker.'
+                      : tool?.installed
+                        ? 'Nothing to add. Connect it in the provider list above.'
+                        : 'Supported natively. Install its CLI, then connect it in the provider list above.'}
                   </p>
                 {:else if section.key === 'added'}
                   <p class="text-[11px] text-[var(--color-text-muted)]">Provider {agent.providerName}</p>
