@@ -36,6 +36,21 @@ afterEach(() => {
 });
 
 describe('MenuBar window controls', () => {
+  it.each([
+    ['mac', '⌘K'],
+    ['windows', 'Ctrl+K'],
+    ['linux', 'Ctrl+K'],
+  ] as const)(
+    'renders the command palette chord for %s without a macOS plus sign',
+    (platform, label) => {
+      setPlatformForTesting(platform);
+      menuBar();
+      const commands = screen.getByRole('button', { name: 'Command Palette' });
+      expect(commands).toHaveTextContent(label);
+      if (platform === 'mac') expect(commands).not.toHaveTextContent('⌘+K');
+    },
+  );
+
   it('uses native AppKit fullscreen on macOS and work-area zoom elsewhere', () => {
     const source = readFileSync(join(process.cwd(), 'src/lib/components/MenuBar.svelte'), 'utf8');
 

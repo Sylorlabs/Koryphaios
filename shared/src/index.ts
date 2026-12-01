@@ -40,6 +40,7 @@ export * from './agent-controls';
 export * from './fallback-chain';
 export * from './run/RunRefs';
 export * from './transcript';
+export * from './next-step';
 export * from './source-control';
 export * from './remote-protocol';
 export * from './updates';

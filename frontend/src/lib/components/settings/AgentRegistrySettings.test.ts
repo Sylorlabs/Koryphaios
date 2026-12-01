@@ -22,11 +22,13 @@ function json(body: unknown, status = 200): Response {
 }
 
 let agents: Array<Record<string, unknown>> = [];
+let builtins: Array<Record<string, unknown>> = [];
 const listing = () => ({
   ok: true,
   data: {
     registry: { ok: true, url: 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json', fetchedAt: Date.now(), source: 'network' },
     agents,
+    builtins,
   },
 });
 
@@ -34,6 +36,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   copyMock.mockReset();
   copyMock.mockResolvedValue(undefined);
+  builtins = [];
   agents = [
     {
       id: 'mine',
@@ -85,6 +88,12 @@ async function tab(name: RegExp) {
   await fireEvent.click(await screen.findByRole('radio', { name }));
 }
 
+async function openCustomForm() {
+  await tab(/Custom/);
+  await fireEvent.click(await screen.findByRole('button', { name: /Add an agent/ }));
+  return screen.findByRole('form', { name: 'Add a custom agent' });
+}
+
 describe('Agents settings', () => {
   it('does not fetch until the pane is active', async () => {
     const view = render(AgentRegistrySettings, { active: false });
@@ -100,7 +109,7 @@ describe('Agents settings', () => {
     const pane = await screen.findByTestId('agent-tab-installed');
     expect(within(pane).getByText('Goose')).toBeTruthy();
     expect(within(pane).getByText(/not verified/)).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /Installed on this machine \(1\)/ })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /On this machine \(1\)/ })).toBeTruthy();
   });
 
   it('shows registry descriptions and copyable install commands, and Add only prefills the form', async () => {
@@ -110,7 +119,7 @@ describe('Agents settings', () => {
     expect(within(pane).getByText('A registry agent')).toBeTruthy();
     await fireEvent.click(within(pane).getByRole('button', { name: 'Copy install command for Agoragentic' }));
     expect(copyMock).toHaveBeenCalledWith('npx -y agoragentic-mcp@1.3.0 --acp');
-    await fireEvent.click(within(pane).getByRole('button', { name: /Add/ }));
+    await fireEvent.click(within(pane).getByRole('button', { name: 'Add Agoragentic' }));
     // Nothing was posted: Add moved to the form with the suggestion prefilled.
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/agents/custom')).toBe(false);
     const form = await screen.findByRole('form', { name: 'Add a custom agent' });
@@ -126,7 +135,9 @@ describe('Agents settings', () => {
   it('adds a custom agent with secret env and shows the probe verdict', async () => {
     render(AgentRegistrySettings, { active: true });
     await tab(/Registry/);
-    await fireEvent.click(within(await screen.findByTestId('agent-tab-registry')).getByRole('button', { name: /Add/ }));
+    await fireEvent.click(
+      within(await screen.findByTestId('agent-tab-registry')).getByRole('button', { name: 'Add Agoragentic' }),
+    );
     const form = await screen.findByRole('form', { name: 'Add a custom agent' });
     await fireEvent.click(within(form).getByRole('button', { name: /Add variable/ }));
     const name = within(form).getByLabelText('Variable name');
@@ -151,8 +162,7 @@ describe('Agents settings', () => {
 
   it('refuses a loader variable before sending anything', async () => {
     render(AgentRegistrySettings, { active: true });
-    await tab(/Custom/);
-    const form = await screen.findByRole('form', { name: 'Add a custom agent' });
+    const form = await openCustomForm();
     await fireEvent.input(within(form).getByPlaceholderText('My agent'), { target: { value: 'X' } });
     await fireEvent.input(within(form).getByPlaceholderText(/absolute path/), { target: { value: 'x-agent' } });
     await fireEvent.click(within(form).getByRole('button', { name: /Add variable/ }));
@@ -167,8 +177,7 @@ describe('Agents settings', () => {
       url.startsWith('/api/agents/registry') ? json(listing()) : json({ ok: false, error: 'Agent "x" already exists' }, 409),
     );
     render(AgentRegistrySettings, { active: true });
-    await tab(/Custom/);
-    const form = await screen.findByRole('form', { name: 'Add a custom agent' });
+    const form = await openCustomForm();
     await fireEvent.input(within(form).getByPlaceholderText('My agent'), { target: { value: 'X' } });
     await fireEvent.input(within(form).getByPlaceholderText(/absolute path/), { target: { value: 'x-agent' } });
     await fireEvent.click(within(form).getByRole('button', { name: /Save without probe/ }));
@@ -191,5 +200,77 @@ describe('Agents settings', () => {
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith('/api/agents/custom/mine', { method: 'DELETE' }),
     );
+  });
+
+  it('shows built-in tools as already supported instead of asking to install them', async () => {
+    builtins = [
+      { provider: 'antigravity', name: 'Antigravity', installed: true, binaryPath: '/usr/bin/agy', registryIds: ['antigravity-acp'] },
+    ];
+    agents.push({
+      id: 'antigravity-acp',
+      name: 'Google Antigravity',
+      source: 'registry',
+      status: 'not-added',
+      builtinProvider: 'antigravity',
+      registryId: 'antigravity-acp',
+      install: { kind: 'binary', instructions: 'Published as a platform binary.' },
+    });
+    await agentRegistryStore.load();
+    render(AgentRegistrySettings, { active: true });
+    const machine = await screen.findByTestId('builtin-agent-antigravity');
+    expect(within(machine).getByText('Antigravity')).toBeTruthy();
+    expect(within(machine).queryByRole('button', { name: /Add/ })).toBeNull();
+    await tab(/Registry/);
+    const section = await screen.findByTestId('agent-section-builtin');
+    expect(within(section).getByText('Google Antigravity')).toBeTruthy();
+    expect(within(section).getByText(/Nothing to add/)).toBeTruthy();
+    expect(within(section).queryByRole('button', { name: 'Add Google Antigravity' })).toBeNull();
+  });
+
+  it('searches the registry by name and description, and clears', async () => {
+    agents.push({ id: 'zed-agent', name: 'Zed Agent', source: 'registry', status: 'not-added', description: 'Edits quickly' });
+    await agentRegistryStore.load();
+    render(AgentRegistrySettings, { active: true });
+    await tab(/Registry/);
+    const search = screen.getByLabelText('Search agents');
+    await fireEvent.input(search, { target: { value: 'quickly' } });
+    expect(screen.queryByText('Agoragentic')).toBeNull();
+    expect(screen.getByText('Zed Agent')).toBeTruthy();
+    await fireEvent.input(search, { target: { value: 'nothing-like-this' } });
+    expect(screen.getByText(/No registry agent matches/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByText('Agoragentic')).toBeTruthy();
+  });
+
+  it('cancels the add form and returns to the tab it came from', async () => {
+    render(AgentRegistrySettings, { active: true });
+    await tab(/Registry/);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add Agoragentic' }));
+    const form = await screen.findByRole('form', { name: 'Add a custom agent' });
+    await fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('form', { name: 'Add a custom agent' })).toBeNull();
+    expect(screen.getByTestId('agent-tab-registry')).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/agents/custom')).toBe(false);
+  });
+
+  it('cancels a running probe by aborting its request, without reporting an error', async () => {
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agents/registry')) return json(listing());
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>((_, reject) => {
+        signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    });
+    render(AgentRegistrySettings, { active: true });
+    const form = await openCustomForm();
+    await fireEvent.input(within(form).getByPlaceholderText('My agent'), { target: { value: 'X' } });
+    await fireEvent.input(within(form).getByPlaceholderText(/absolute path/), { target: { value: 'x-agent' } });
+    await fireEvent.click(within(form).getByRole('button', { name: /Add and probe/ }));
+    await fireEvent.click(await within(form).findByRole('button', { name: 'Cancel probe' }));
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByRole('form', { name: 'Add a custom agent' })).toBeNull();
+    expect(screen.queryByTestId('agent-form-error')).toBeNull();
+    expect(screen.queryByTestId('agent-probe-verdict')).toBeNull();
   });
 });

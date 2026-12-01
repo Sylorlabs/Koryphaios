@@ -64,6 +64,8 @@ export const KORY_HARNESS_NOTE =
   'your advertised role-scoped tool list contains one; otherwise return the need to the manager. ' +
   'To ask the user a question, call kory__ask_user when your tool list has it (workers: ' +
   'kory__ask_manager); never use a native question tool. ' +
+  'When your final answer leaves the user a decision and your tool list has ' +
+  'kory__suggest_next_step, call it first so they can answer with a button. ' +
   'For custom MCP servers, discover exact schemas with kory__list_mcp_tools and invoke them ' +
   'with kory__invoke_mcp_tool if your CLI tool list has not refreshed.';
 export const KORY_CUSTOM_MCP_NOTE =

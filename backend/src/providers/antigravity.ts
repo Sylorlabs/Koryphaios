@@ -2371,7 +2371,8 @@ const HARNESS_SYSTEM_NOTE =
   'kory__ls({ path, depth? }), ' +
   'kory__bash({ command, timeout? }), ' +
   'kory__delegate_to_worker({ task, domain? }), ' +
-  'kory__ask_user({ question, options? }). ' +
+  'kory__ask_user({ question, options? }), ' +
+  'kory__suggest_next_step({ question, options }). ' +
   KORY_CUSTOM_MCP_NOTE;
 
 // ── Prompt budget ────────────────────────────────────────────────────────────

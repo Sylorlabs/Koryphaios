@@ -16,6 +16,7 @@ export type ToolName =
   | 'web_fetch'
   | 'web_search'
   | 'ask_user'
+  | 'suggest_next_step'
   | 'ask_manager'
   | 'agent'
   | 'shell_manage'

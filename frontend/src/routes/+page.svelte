@@ -22,6 +22,7 @@
   import ChatHeader from '$lib/components/ChatHeader.svelte';
   import AgentThreadFeed from '$lib/components/AgentThreadFeed.svelte';
   import CommandInput from '$lib/components/CommandInput.svelte';
+  import NextStepCard from '$lib/components/NextStepCard.svelte';
   import DiffEditor from '$lib/components/DiffEditor.svelte';
   import type { FusionSelection, ChatFindingInput } from '@koryphaios/shared';
   import PermissionDialog from '$lib/components/PermissionDialog.svelte';
@@ -2574,6 +2575,17 @@
           onchange={() => void refreshActiveWorkflow()}
         />
       </PanelErrorBoundary>
+      {#if !isDemoMode && sessionStore.activeSessionId && !agentRail.selectedAgent}
+        <NextStepCard
+          sessionId={sessionStore.activeSessionId}
+          feed={wsStore.feed}
+          busy={runStateStore.isBusy(sessionStore.activeSessionId) ||
+            !!wsStore.pendingQuestion ||
+            wsStore.isLoadingSession}
+          onChoose={(reply) =>
+            handleSend(reply, activeComposerModel || undefined, activeComposerReasoning || undefined)}
+        />
+      {/if}
       <CommandInput
         bind:inputRef
         bind:value={composerDraft}

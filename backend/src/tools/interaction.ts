@@ -3,6 +3,13 @@ import type { Tool, ToolContext, ToolCallInput, ToolCallOutput } from './registr
 import { serverLog } from '../logger';
 import { normalizeSkillAssignment } from '../kory/skill-assignment';
 import { normalizeCompareGroupId } from '../kory/async-children';
+import {
+  NEXT_STEP_MAX_LABEL_LENGTH,
+  NEXT_STEP_MAX_OPTIONS,
+  NEXT_STEP_MAX_QUESTION_LENGTH,
+  NEXT_STEP_TOOL,
+  parseNextStep,
+} from '@koryphaios/shared';
 
 /**
  * Tool for the Manager to ask the user a question with predefined options.
@@ -211,6 +218,52 @@ export async function runAskUser(
           .map((entry) => `Q: ${entry.question}\nUser selected: ${entry.answer}`)
           .join('\n\n');
   return { callId, name, output, isError: false, durationMs: 0 };
+}
+
+/**
+ * Non-blocking counterpart of ask_user: the turn ends normally and the user gets
+ * buttons under the reply. Nothing waits, so there is nothing to time out.
+ */
+export class SuggestNextStepTool implements Tool {
+  readonly name = NEXT_STEP_TOOL;
+  readonly role = 'manager' as const;
+  readonly description =
+    'Offer the user their next decision as buttons under your reply, without waiting. Call it just before your final answer whenever the work leaves a choice to the user (apply a fix, pick an approach, continue, commit). A click sends that label back as their next message; they can also ignore the buttons and type. Put your recommendation first. Use ask_user instead only when you cannot continue this turn without the answer.';
+  readonly inputSchema = {
+    type: 'object',
+    properties: {
+      question: {
+        type: 'string',
+        maxLength: NEXT_STEP_MAX_QUESTION_LENGTH,
+        description: 'The one pending decision, as a short question that stands on its own',
+      },
+      options: {
+        type: 'array',
+        items: { type: 'string', maxLength: NEXT_STEP_MAX_LABEL_LENGTH },
+        minItems: 1,
+        maxItems: NEXT_STEP_MAX_OPTIONS,
+        description:
+          '1-3 button labels of a few words each, in the user\'s voice, recommended first. Example: ["Yes, fix it", "Not now"]',
+      },
+    },
+    required: ['question', 'options'],
+  };
+
+  async run(ctx: ToolContext, call: ToolCallInput): Promise<ToolCallOutput> {
+    const parsed =
+      ctx.callerRole === 'manager'
+        ? parseNextStep(call.input)
+        : { ok: false as const, error: 'only this chat’s manager can offer next-step buttons' };
+    return {
+      callId: call.id,
+      name: this.name,
+      output: parsed.ok
+        ? 'The buttons will appear under your reply. Now write your final answer and end the turn. Do not repeat the question or list the options in it.'
+        : `Error: ${parsed.error}`,
+      isError: !parsed.ok,
+      durationMs: 0,
+    };
+  }
 }
 
 export class AskUserTool implements Tool {

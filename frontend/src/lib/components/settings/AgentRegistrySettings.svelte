@@ -1,9 +1,11 @@
 <script lang="ts">
   /**
    * Settings → Providers → Agents. Three sources of ACP agents:
-   *   - Installed on this machine: candidates found on PATH (listing is never enablement)
-   *   - Registry: the official ACP registry, read-only, with copyable install steps
-   *   - Custom: agents the user has added, plus the add form
+   *   - On this machine: built-in tools found on PATH, plus ACP candidates
+   *     (listing is never enablement)
+   *   - Registry: the official ACP registry, read-only, searchable and grouped;
+   *     entries Kory already supports natively say so instead of "install this"
+   *   - Custom: agents the user has added, plus the add form (opened on demand)
    *
    * An added agent becomes the provider `acp:<id>`; the backend pushes
    * `provider.status`, so it shows up in model pickers like any other provider
@@ -15,6 +17,10 @@
   import Check from 'lucide-svelte/icons/check';
   import Plus from 'lucide-svelte/icons/plus';
   import X from 'lucide-svelte/icons/x';
+  import Search from 'lucide-svelte/icons/search';
+  import ProviderIcon from '../icons/ProviderIcon.svelte';
+  import AgentIcon from './AgentIcon.svelte';
+  import { providersStore } from '$lib/stores/providers.svelte';
   import Trash2 from 'lucide-svelte/icons/trash-2';
   import Eye from 'lucide-svelte/icons/eye';
   import EyeOff from 'lucide-svelte/icons/eye-off';
@@ -28,6 +34,9 @@
   import { formatAgo } from '$lib/utils/relative-time';
   import {
     agentStatusBadge,
+    builtinStatusBadge,
+    groupRegistryAgents,
+    matchesAgentSearch,
     customAgentRequestBody,
     describeProbe,
     draftFromListing,
@@ -56,14 +65,47 @@
   let confirmingRemove = $state<string | null>(null);
   let copiedKey = $state<string | null>(null);
   let now = $state(Date.now());
+  let query = $state('');
+  let formOpen = $state(false);
+  /** The tab the add form was opened from, so Cancel returns there. */
+  let returnTab: AgentTab = 'custom';
+  let submitAbort: AbortController | null = null;
+  let probeAborts = new Map<string, AbortController>();
 
   const partition = $derived(partitionAgentListing(agentRegistryStore.agents));
+  const builtinsByProvider = $derived(
+    new Map(agentRegistryStore.builtins.map((tool) => [tool.provider, tool])),
+  );
+  const providerStates = $derived(
+    new Map(providersStore.statusList.map((provider) => [provider.name as string, provider])),
+  );
+  const installedBuiltins = $derived(agentRegistryStore.builtins.filter((tool) => tool.installed));
+  const machineCount = $derived(installedBuiltins.length + partition.installed.length);
+  const shownBuiltins = $derived(
+    installedBuiltins.filter((tool) =>
+      matchesAgentSearch(query, tool.name, tool.provider, tool.binaryPath),
+    ),
+  );
+  const shownCandidates = $derived(
+    partition.installed.filter((agent) => matchesAgentSearch(query, agent.name, agent.id)),
+  );
+  const registrySections = $derived(
+    groupRegistryAgents(
+      partition.registry.filter((agent) =>
+        matchesAgentSearch(query, agent.name, agent.id, agent.description),
+      ),
+    ),
+  );
+  const shownCustom = $derived(
+    partition.custom.filter((agent) =>
+      matchesAgentSearch(query, agent.name, agent.id, agent.command),
+    ),
+  );
   const tabOptions = $derived([
     {
       value: 'installed',
-      label: `Installed on this machine (${partition.installed.length})`,
-      description:
-        'ACP-capable CLIs found on PATH. Their arguments are a guess until a probe passes.',
+      label: `On this machine (${machineCount})`,
+      description: 'Agent tools found on PATH. Built-in ones need no setup on this page.',
     },
     {
       value: 'registry',
@@ -131,13 +173,32 @@
     }
   }
 
-  function startFromSuggestion(agent: AgentListing) {
-    draft = draftFromListing(agent);
-    argInput = '';
-    revealed = new Set();
-    formError = null;
+  function openForm(from: AgentTab) {
+    returnTab = from;
+    formOpen = true;
     lastVerdict = null;
     tab = 'custom';
+  }
+
+  function startFromSuggestion(agent: AgentListing) {
+    // A running probe owns the form until it finishes or is cancelled.
+    if (!submitting) {
+      draft = draftFromListing(agent);
+      argInput = '';
+      revealed = new Set();
+      formError = null;
+      openForm(tab);
+    } else tab = 'custom';
+  }
+
+  /** Close the add form. A running probe is aborted, so nothing is saved. */
+  function cancelForm() {
+    submitAbort?.abort();
+    submitAbort = null;
+    submitting = false;
+    resetForm();
+    formOpen = false;
+    tab = returnTab;
   }
 
   function commitArgInput() {
@@ -193,25 +254,41 @@
     formError = null;
     submitting = true;
     const label = draft.label.trim();
+    const abort = new AbortController();
+    submitAbort = abort;
     try {
-      const result = await agentRegistryStore.addCustom(customAgentRequestBody(draft, probe));
+      const result = await agentRegistryStore.addCustom(
+        customAgentRequestBody(draft, probe),
+        abort.signal,
+      );
+      // Cancel already reset the form; ignore whatever the old request returns.
+      if (abort.signal.aborted) return;
       if (!result.ok) {
         formError = result.error;
         return;
       }
       lastVerdict = { label, status: result.data.status, probe: result.data.probe };
       resetForm();
+      formOpen = false;
       if (result.data.status === 'ready') toastStore.success(`${label} is ready as ${result.data.providerName}`);
       else if (result.data.status === 'probe-failed') toastStore.warning(`${label} was added, but its probe failed`);
       else toastStore.success(`${label} was added. Run the probe before using it.`);
     } finally {
-      submitting = false;
+      if (submitAbort === abort) {
+        submitAbort = null;
+        submitting = false;
+      }
     }
   }
 
   async function runProbe(agent: AgentListing) {
-    const result = await agentRegistryStore.probe(agent.id);
-    if (!result.ok) toastStore.error(result.error);
+    const abort = new AbortController();
+    probeAborts.set(agent.id, abort);
+    const result = await agentRegistryStore.probe(agent.id, abort.signal);
+    probeAborts.delete(agent.id);
+    if (!result.ok) {
+      if (!result.cancelled) toastStore.error(result.error);
+    }
     else if (result.data.ok) toastStore.success(`${agent.name} passed its probe`);
     else toastStore.warning(`${agent.name} failed its probe`);
   }
@@ -246,7 +323,7 @@
     </button>
   </div>
 
-  <div class="mt-3">
+  <div class="mt-3 flex flex-wrap items-start justify-between gap-3">
     <SegmentedChoice
       label="Agent source"
       value={tab}
@@ -255,6 +332,29 @@
         tab = value as AgentTab;
       }}
     />
+    <div class="search-field">
+      <Search size={13} class="shrink-0 text-[var(--color-text-muted)]" />
+      <input
+        type="text"
+        class="search-input"
+        placeholder="Search agents"
+        aria-label="Search agents"
+        bind:value={query}
+        onkeydown={(event) => {
+          if (event.key === 'Escape' && query) {
+            event.stopPropagation();
+            query = '';
+          }
+        }}
+        spellcheck="false"
+        autocomplete="off"
+      />
+      {#if query}
+        <button type="button" class="icon-btn" aria-label="Clear search" onclick={() => (query = '')}>
+          <X size={12} />
+        </button>
+      {/if}
+    </div>
   </div>
 
   {#if agentRegistryStore.error}
@@ -266,37 +366,60 @@
   {#if !agentRegistryStore.loaded && agentRegistryStore.loading}
     <p class="mt-3 text-xs text-[var(--color-text-muted)]">Loading agents…</p>
   {:else if tab === 'installed'}
-    <div class="mt-3 space-y-2" data-testid="agent-tab-installed">
-      {#if partition.installed.length === 0}
+    <div class="mt-3" data-testid="agent-tab-installed">
+      {#if machineCount === 0}
         <p class="text-xs text-[var(--color-text-muted)]">
-          No ACP-capable CLI was found on PATH. Install one, then refresh, or add it under Custom.
+          No agent CLI was found on PATH. Install one, then refresh, or add it under Custom.
         </p>
+      {:else if shownBuiltins.length + shownCandidates.length === 0}
+        <p class="text-xs text-[var(--color-text-muted)]">No agent on this machine matches “{query}”.</p>
       {/if}
-      {#each partition.installed as agent (agent.id)}
-        {@const badge = agentStatusBadge(agent.status)}
-        <div class="agent-row">
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-[var(--color-text-primary)]">{agent.name}</span>
-              <span class="badge" style={toneStyle(badge.tone)}>{badge.label}</span>
+      <div class="agent-grid">
+        {#each shownBuiltins as tool (tool.provider)}
+          {@const badge = builtinStatusBadge(tool, providerStates.get(tool.provider))}
+          <div class="agent-card" data-testid={`builtin-agent-${tool.provider}`}>
+            <div class="agent-card-head">
+              <span class="agent-card-icon"><ProviderIcon provider={tool.provider} size={20} /></span>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm font-medium text-[var(--color-text-primary)]">{tool.name}</div>
+                <span class="badge" style={toneStyle(badge.tone)}>{badge.label}</span>
+              </div>
             </div>
-            <code class="mt-1 block truncate text-[11px] text-[var(--color-text-muted)]" title={agent.binaryPath}>
+            <code class="block truncate text-[11px] text-[var(--color-text-muted)]" title={tool.binaryPath}>
+              {tool.binaryPath}
+            </code>
+            <p class="text-[11px] text-[var(--color-text-muted)]">
+              Built into Kory. Manage it in the provider list above.
+            </p>
+          </div>
+        {/each}
+        {#each shownCandidates as agent (agent.id)}
+          {@const badge = agentStatusBadge(agent.status)}
+          <div class="agent-card">
+            <div class="agent-card-head">
+              <span class="agent-card-icon"><AgentIcon name={agent.name} icon={agent.iconData} /></span>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm font-medium text-[var(--color-text-primary)]">{agent.name}</div>
+                <span class="badge" style={toneStyle(badge.tone)}>{badge.label}</span>
+              </div>
+              <button type="button" class="btn-secondary" onclick={() => startFromSuggestion(agent)}>
+                <Plus size={12} /> Add
+              </button>
+            </div>
+            <code class="block truncate text-[11px] text-[var(--color-text-muted)]" title={agent.binaryPath}>
               {formatCommandLine(agent.command, agent.args)}
             </code>
             {#if agent.argsVerified === false}
-              <p class="mt-1 text-[11px] text-[var(--color-text-muted)]">
+              <p class="text-[11px] text-[var(--color-text-muted)]">
                 Suggested arguments, not verified. Review them before adding; the probe decides.
               </p>
             {/if}
           </div>
-          <button type="button" class="btn-secondary" onclick={() => startFromSuggestion(agent)}>
-            <Plus size={12} /> Add
-          </button>
-        </div>
-      {/each}
+        {/each}
+      </div>
     </div>
   {:else if tab === 'registry'}
-    <div class="mt-3 space-y-2" data-testid="agent-tab-registry">
+    <div class="mt-3 space-y-3" data-testid="agent-tab-registry">
       {#if agentRegistryStore.registry}
         {@const meta = agentRegistryStore.registry}
         <p class="text-[11px] text-[var(--color-text-muted)]" data-testid="agent-registry-meta">
@@ -309,56 +432,92 @@
       {/if}
       {#if partition.registry.length === 0 && agentRegistryStore.registry?.ok}
         <p class="text-xs text-[var(--color-text-muted)]">The registry lists no agents.</p>
+      {:else if partition.registry.length > 0 && registrySections.length === 0}
+        <p class="text-xs text-[var(--color-text-muted)]">No registry agent matches “{query}”.</p>
       {/if}
-      {#each partition.registry as agent (agent.id)}
-        {@const badge = agentStatusBadge(agent.status)}
-        {@const installLine = formatCommandLine(agent.install?.command, agent.install?.args ?? [])}
-        <div class="agent-row items-start">
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-[var(--color-text-primary)]">{agent.name}</span>
-              {#if agent.version}<span class="text-[11px] text-[var(--color-text-muted)]">v{agent.version}</span>{/if}
-              <span class="badge" style={toneStyle(badge.tone)}>{badge.label}</span>
-              {#if agent.license}<span class="text-[11px] text-[var(--color-text-muted)]">{agent.license}</span>{/if}
-            </div>
-            {#if agent.description}
-              <p class="mt-1 text-xs leading-relaxed text-[var(--color-text-secondary)]">{agent.description}</p>
-            {/if}
-            <div class="mt-2 rounded-lg bg-[var(--color-surface-1)] p-2">
-              <p class="text-[11px] text-[var(--color-text-muted)]">{agent.install?.instructions ?? 'No install information published.'}</p>
-              {#if installLine}
-                <div class="mt-1.5 flex items-center gap-2">
-                  <code class="min-w-0 flex-1 truncate text-[11px] text-[var(--color-text-primary)]">{installLine}</code>
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    aria-label={`Copy install command for ${agent.name}`}
-                    onclick={() => void copy(`install-${agent.id}`, installLine)}
-                  >
-                    {#if copiedKey === `install-${agent.id}`}<Check size={12} />{:else}<Copy size={12} />{/if}
-                  </button>
+      {#each registrySections as section (section.key)}
+        <section aria-label={section.title} data-testid={`agent-section-${section.key}`}>
+          <h4 class="section-title">{section.title} <span>{section.agents.length}</span></h4>
+          <div class="agent-grid">
+            {#each section.agents as agent (agent.id)}
+              {@const tool = agent.builtinProvider ? builtinsByProvider.get(agent.builtinProvider) : undefined}
+              {@const badge =
+                section.key === 'builtin'
+                  ? builtinStatusBadge(tool, providerStates.get(agent.builtinProvider ?? ''))
+                  : agentStatusBadge(agent.status)}
+              {@const installLine = formatCommandLine(agent.install?.command, agent.install?.args ?? [])}
+              <article class="agent-card">
+                <div class="agent-card-head">
+                  <span class="agent-card-icon"><AgentIcon name={agent.name} icon={agent.iconData} /></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex min-w-0 items-baseline gap-1.5">
+                      <span class="truncate text-sm font-medium text-[var(--color-text-primary)]" title={agent.name}>{agent.name}</span>
+                      {#if agent.version}<span class="shrink-0 text-[11px] text-[var(--color-text-muted)]">v{agent.version}</span>{/if}
+                    </div>
+                    {#if section.key !== 'available'}
+                      <span class="badge" style={toneStyle(badge.tone)}>{badge.label}</span>
+                    {/if}
+                  </div>
+                  {#if section.key === 'available'}
+                    <button
+                      type="button"
+                      class="btn-secondary"
+                      aria-label={`Add ${agent.name}`}
+                      onclick={() => startFromSuggestion(agent)}
+                    >
+                      <Plus size={12} /> Add
+                    </button>
+                  {/if}
                 </div>
-              {/if}
-            </div>
-            {#if agent.website || agent.repository}
-              <div class="mt-1.5 flex flex-wrap gap-3 text-[11px]">
-                {#if agent.website}
-                  <a class="link" href={agent.website} target="_blank" rel="noopener noreferrer">Website <ArrowUpRight size={10} /></a>
+                {#if agent.description}
+                  <p class="line-clamp-2 text-xs leading-relaxed text-[var(--color-text-secondary)]" title={agent.description}>{agent.description}</p>
                 {/if}
-                {#if agent.repository}
-                  <a class="link" href={agent.repository} target="_blank" rel="noopener noreferrer">Repository <ArrowUpRight size={10} /></a>
+                {#if section.key === 'builtin'}
+                  <p class="text-[11px] text-[var(--color-text-muted)]">
+                    {tool?.installed
+                      ? 'Nothing to add. Use it from the provider list above.'
+                      : 'Supported natively. Install its CLI, then connect it in the provider list above.'}
+                  </p>
+                {:else if section.key === 'added'}
+                  <p class="text-[11px] text-[var(--color-text-muted)]">Provider {agent.providerName}</p>
                 {/if}
-              </div>
-            {/if}
+                <details class="agent-details">
+                  <summary>Details</summary>
+                  <div class="mt-2 space-y-2">
+                    <p class="text-[11px] text-[var(--color-text-muted)]">{agent.install?.instructions ?? 'No install information published.'}</p>
+                    {#if installLine}
+                      <div class="flex items-center gap-2 rounded-lg bg-[var(--color-surface-1)] p-2">
+                        <code class="min-w-0 flex-1 truncate text-[11px] text-[var(--color-text-primary)]" title={installLine}>{installLine}</code>
+                        <button
+                          type="button"
+                          class="icon-btn"
+                          aria-label={`Copy install command for ${agent.name}`}
+                          onclick={() => void copy(`install-${agent.id}`, installLine)}
+                        >
+                          {#if copiedKey === `install-${agent.id}`}<Check size={12} />{:else}<Copy size={12} />{/if}
+                        </button>
+                      </div>
+                    {/if}
+                    <div class="flex flex-wrap items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
+                      {#if agent.license}<span>{agent.license}</span>{/if}
+                      {#if agent.website}
+                        <a class="link" href={agent.website} target="_blank" rel="noopener noreferrer">Website <ArrowUpRight size={10} /></a>
+                      {/if}
+                      {#if agent.repository}
+                        <a class="link" href={agent.repository} target="_blank" rel="noopener noreferrer">Repository <ArrowUpRight size={10} /></a>
+                      {/if}
+                      {#if section.key === 'builtin'}
+                        <button type="button" class="link" onclick={() => startFromSuggestion(agent)}>
+                          Add the ACP version separately
+                        </button>
+                      {/if}
+                    </div>
+                  </div>
+                </details>
+              </article>
+            {/each}
           </div>
-          {#if agent.status === 'added'}
-            <span class="text-[11px] text-[var(--color-text-muted)]">{agent.providerName}</span>
-          {:else}
-            <button type="button" class="btn-secondary" onclick={() => startFromSuggestion(agent)}>
-              <Plus size={12} /> Add
-            </button>
-          {/if}
-        </div>
+        </section>
       {/each}
     </div>
   {:else}
@@ -366,8 +525,10 @@
       <div class="space-y-2">
         {#if partition.custom.length === 0}
           <p class="text-xs text-[var(--color-text-muted)]">No agents added yet.</p>
+        {:else if shownCustom.length === 0}
+          <p class="text-xs text-[var(--color-text-muted)]">No added agent matches “{query}”.</p>
         {/if}
-        {#each partition.custom as agent (agent.id)}
+        {#each shownCustom as agent (agent.id)}
           {@const badge = agentStatusBadge(agent.status)}
           {@const probing = agentRegistryStore.isProbing(agent.id)}
           <div class="agent-row items-start" data-testid={`custom-agent-${agent.id}`}>
@@ -400,6 +561,16 @@
                 <Activity size={12} class={probing ? 'animate-pulse' : ''} />
                 {probing ? 'Probing…' : 'Probe'}
               </button>
+              {#if probing}
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  aria-label={`Cancel probe of ${agent.name}`}
+                  onclick={() => probeAborts.get(agent.id)?.abort()}
+                >
+                  Cancel
+                </button>
+              {/if}
               {#if confirmingRemove === agent.id}
                 <button
                   type="button"
@@ -409,8 +580,13 @@
                 >
                   Confirm remove
                 </button>
-                <button type="button" class="icon-btn" aria-label="Cancel remove" onclick={() => (confirmingRemove = null)}>
-                  <X size={12} />
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  aria-label="Cancel remove"
+                  onclick={() => (confirmingRemove = null)}
+                >
+                  Cancel
                 </button>
               {:else}
                 <button
@@ -427,6 +603,22 @@
         {/each}
       </div>
 
+      {#if lastVerdict}
+        <div
+          class="rounded-lg px-3 py-2 text-xs"
+          style={toneStyle(agentStatusBadge(lastVerdict.status as AgentListing['status']).tone)}
+          data-testid="agent-probe-verdict"
+          role="status"
+        >
+          {lastVerdict.label}: {describeProbe(lastVerdict.probe)}
+        </div>
+      {/if}
+
+      {#if !formOpen}
+        <button type="button" class="btn-secondary" onclick={() => openForm('custom')}>
+          <Plus size={12} /> Add an agent
+        </button>
+      {:else}
       <form
         class="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3"
         aria-label="Add a custom agent"
@@ -542,17 +734,10 @@
         {#if formError}
           <p class="text-xs text-[var(--color-error)]" role="alert" data-testid="agent-form-error">{formError}</p>
         {/if}
-        {#if lastVerdict}
-          <div
-            class="rounded-lg px-3 py-2 text-xs"
-            style={toneStyle(agentStatusBadge(lastVerdict.status as AgentListing['status']).tone)}
-            data-testid="agent-probe-verdict"
-            role="status"
-          >
-            {lastVerdict.label}: {describeProbe(lastVerdict.probe)}
-          </div>
-        {/if}
         <div class="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" class="btn-secondary mr-auto" onclick={cancelForm}>
+            {submitting ? 'Cancel probe' : 'Cancel'}
+          </button>
           <button type="button" class="btn-secondary" disabled={submitting} onclick={() => void submit(false)}>
             Save without probe
           </button>
@@ -562,6 +747,7 @@
           </button>
         </div>
       </form>
+      {/if}
     </div>
   {/if}
 </section>
@@ -582,6 +768,79 @@
   }
   .agent-row.items-start {
     align-items: flex-start;
+  }
+  .agent-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    align-items: start;
+    gap: 0.6rem;
+  }
+  .agent-card {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    background: var(--color-surface-2);
+    padding: 0.75rem;
+  }
+  .agent-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .agent-card-icon {
+    display: inline-flex;
+    height: 2.25rem;
+    width: 2.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.55rem;
+    background: var(--color-surface-3);
+    color: var(--color-text-primary);
+  }
+  .section-title {
+    margin-bottom: 0.45rem;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+  .section-title span {
+    margin-left: 0.25rem;
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+  .agent-details summary {
+    cursor: pointer;
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+  .agent-details summary:hover {
+    color: var(--color-text-primary);
+  }
+  .search-field {
+    display: flex;
+    min-width: min(100%, 15rem);
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.6rem;
+    background: var(--color-surface-2);
+    padding: 0.1rem 0.35rem 0.1rem 0.6rem;
+  }
+  .search-field:focus-within {
+    border-color: var(--color-accent);
+  }
+  .search-input {
+    min-width: 0;
+    flex: 1;
+    background: transparent;
+    padding: 0.3rem 0;
+    font-size: 12px;
+    color: var(--color-text-primary);
+    outline: none;
   }
   .badge {
     border-radius: 9999px;

@@ -16,6 +16,7 @@ import { serverLog } from '../../logger';
 import {
   addCustomAcpAgent,
   AcpAgentConflictError,
+  AcpProbeCancelledError,
   listAcpAgents,
   probeCustomAcpAgent,
   removeCustomAcpAgent,
@@ -49,21 +50,30 @@ export const agentRoutes = new Elysia({ prefix: '/api/agents' })
       if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
       const { providers } = getContext();
       try {
-        const result = await addCustomAcpAgent(providers, {
-          id: body.id,
-          label: body.label,
-          command: body.command,
-          args: body.args,
-          env: body.env,
-          cwdPolicy: body.cwdPolicy,
-          permissionProfile: body.permissionProfile,
-          registryId: body.registryId,
-          probe: body.probe,
-        });
+        const result = await addCustomAcpAgent(
+          providers,
+          {
+            id: body.id,
+            label: body.label,
+            command: body.command,
+            args: body.args,
+            env: body.env,
+            cwdPolicy: body.cwdPolicy,
+            permissionProfile: body.permissionProfile,
+            registryId: body.registryId,
+            probe: body.probe,
+          },
+          // The client aborts the request to cancel a running probe.
+          { signal: request.signal },
+        );
         serverLog.info({ agent: result.id, status: result.status }, 'ACP agent registered');
         broadcastProviderStatus();
         return { ok: true, data: result };
       } catch (err) {
+        if (err instanceof AcpProbeCancelledError) {
+          set.status = 499;
+          return { ok: false, error: err.message };
+        }
         if (err instanceof AcpAgentConflictError) {
           set.status = 409;
           return { ok: false, error: err.message };
@@ -103,7 +113,14 @@ export const agentRoutes = new Elysia({ prefix: '/api/agents' })
   .post('/:id/probe', async ({ request, params: { id }, set }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
     const { providers } = getContext();
-    const verdict = await probeCustomAcpAgent(providers, id);
+    let verdict;
+    try {
+      verdict = await probeCustomAcpAgent(providers, id, { signal: request.signal });
+    } catch (err) {
+      if (!(err instanceof AcpProbeCancelledError)) throw err;
+      set.status = 499;
+      return { ok: false, error: err.message };
+    }
     if (!verdict) {
       set.status = 404;
       return { ok: false, error: 'Agent not found' };

@@ -24,6 +24,8 @@ import {
   saveAcpProbeVerdict,
   type AcpProbeVerdict,
 } from './agent-store';
+import { detectBuiltinAgentTools, type DetectedBuiltinAgentTool } from './builtins';
+import { loadAcpIcons } from './icons';
 import { probeAcpAgent } from './probe';
 import {
   autodetectAcpAgents,
@@ -64,6 +66,10 @@ export interface AcpAgentListing {
   repository?: string;
   license?: string;
   icon?: string;
+  /** The registry icon inlined as an SVG data URI. */
+  iconData?: string;
+  /** Set when Koryphaios already supports this registry agent as a provider. */
+  builtinProvider?: string;
   /** Command the agent runs as (custom: saved; autodetect/registry: suggestion only). */
   command?: string;
   args?: string[];
@@ -86,6 +92,8 @@ export interface AcpRegistryListing {
     error?: string;
   };
   agents: AcpAgentListing[];
+  /** Built-in agent providers and whether their CLI is on this machine. */
+  builtins: DetectedBuiltinAgentTool[];
 }
 
 function summarize(verdict: AcpProbeVerdict | undefined): AcpProbeSummary | undefined {
@@ -109,7 +117,13 @@ function customStatus(verdict: AcpProbeVerdict | undefined): AcpAgentListingStat
 
 /** Merged listing: custom agents, PATH candidates and the official registry. */
 export async function listAcpAgents(
-  opts: { refresh?: boolean; registryFetch?: typeof fetchAcpRegistry; root?: string } = {},
+  opts: {
+    refresh?: boolean;
+    registryFetch?: typeof fetchAcpRegistry;
+    iconLoad?: typeof loadAcpIcons;
+    detectBuiltins?: typeof detectBuiltinAgentTools;
+    root?: string;
+  } = {},
 ): Promise<AcpRegistryListing> {
   const root = opts.root ?? acpStoreRoot();
   const verdicts = loadAcpProbeVerdicts(root);
@@ -153,8 +167,17 @@ export async function listAcpAgents(
   const addedRegistryIds = new Map(
     customs.filter((d) => d.registryId).map((d) => [d.registryId as string, d.id]),
   );
+  const builtins = (opts.detectBuiltins ?? detectBuiltinAgentTools)();
+  const builtinByRegistryId = new Map(
+    builtins.flatMap((tool) => tool.registryIds.map((id) => [id, tool.provider] as const)),
+  );
+  const icons = await (opts.iconLoad ?? loadAcpIcons)(
+    registry.entries.flatMap((entry) => (entry.icon ? [entry.icon] : [])),
+  );
   for (const entry of registry.entries) {
     const addedAs = addedRegistryIds.get(entry.id);
+    const iconData = entry.icon ? icons.get(entry.icon) : undefined;
+    const builtinProvider = builtinByRegistryId.get(entry.id);
     agents.push({
       id: entry.id,
       name: entry.name,
@@ -167,6 +190,8 @@ export async function listAcpAgents(
       repository: entry.repository,
       license: entry.license,
       icon: entry.icon,
+      ...(iconData ? { iconData } : {}),
+      ...(builtinProvider ? { builtinProvider } : {}),
       registryId: entry.id,
       install: entry.install,
       // Suggestion only: the user reviews and confirms it through the add call.
@@ -185,6 +210,7 @@ export async function listAcpAgents(
       ...(registry.error ? { error: registry.error } : {}),
     },
     agents,
+    builtins,
   };
 }
 
@@ -203,7 +229,7 @@ export interface AddAcpAgentResult {
 export async function addCustomAcpAgent(
   host: AcpAgentHost,
   input: AcpAgentInput & { probe?: boolean },
-  opts: { root?: string; spawnChild?: typeof spawn } = {},
+  opts: { root?: string; spawnChild?: typeof spawn; signal?: AbortSignal } = {},
 ): Promise<AddAcpAgentResult> {
   const root = opts.root ?? acpStoreRoot();
   const validated = validateAcpAgentInput(input);
@@ -229,9 +255,11 @@ export async function addCustomAcpAgent(
   if (input.probe !== false) {
     verdict = await probeAcpAgent(
       { id: def.id, label: def.label, command: def.command, args: def.args },
-      { secretEnv: validated.env, spawnChild: opts.spawnChild },
+      { secretEnv: validated.env, spawnChild: opts.spawnChild, signal: opts.signal },
     );
   }
+  // A cancelled add leaves nothing behind: no definition, secret or provider.
+  if (opts.signal?.aborted) throw new AcpProbeCancelledError();
 
   saveAcpAgent(def, validated.env, root);
   if (verdict) saveAcpProbeVerdict(def.id, verdict, root);
@@ -243,6 +271,13 @@ export async function addCustomAcpAgent(
     status: verdict ? customStatus(verdict) : 'needs-probe',
     ...(verdict ? { probe: summarize(verdict) } : {}),
   };
+}
+
+export class AcpProbeCancelledError extends Error {
+  constructor() {
+    super('The probe was cancelled');
+    this.name = 'AcpProbeCancelledError';
+  }
 }
 
 export class AcpAgentConflictError extends Error {
@@ -267,15 +302,17 @@ export function removeCustomAcpAgent(
 export async function probeCustomAcpAgent(
   host: AcpAgentHost,
   id: string,
-  opts: { root?: string; spawnChild?: typeof spawn } = {},
+  opts: { root?: string; spawnChild?: typeof spawn; signal?: AbortSignal } = {},
 ): Promise<AcpProbeVerdict | null> {
   const root = opts.root ?? acpStoreRoot();
   const def = loadAcpAgentDefinitions(root).find((d) => d.id === id);
   if (!def) return null;
   const verdict = await probeAcpAgent(
     { id: def.id, label: def.label, command: def.command, args: def.args },
-    { secretEnv: loadAcpAgentEnv(id, root), spawnChild: opts.spawnChild },
+    { secretEnv: loadAcpAgentEnv(id, root), spawnChild: opts.spawnChild, signal: opts.signal },
   );
+  // The previous verdict stands when the user cancels a re-probe.
+  if (opts.signal?.aborted) throw new AcpProbeCancelledError();
   saveAcpProbeVerdict(id, verdict, root);
   host.registerAcpAgentProvider(def, verdict);
   return verdict;
