@@ -4,6 +4,7 @@
  */
 
 import { serverLog } from '../logger';
+import { laneInterval, laneRun, type LaneTimer } from '../runtime/lanes';
 import { saveCloudSnapshot } from './db';
 
 const POLL_INTERVAL_MS = 15 * 60 * 1000;
@@ -22,7 +23,7 @@ export interface PollingConfig {
   githubToken?: string;
 }
 
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollTimer: LaneTimer | null = null;
 let lastUsageAt = Date.now();
 
 /** Mark that token usage was recorded (called from recordUsage). Resets the
@@ -92,14 +93,20 @@ export function startCreditPolling(config: PollingConfig): void {
     }
   };
 
-  run();
-  pollTimer = setInterval(run, POLL_INTERVAL_MS);
+  // laneRun for the immediate first pass: its rejection is contained against
+  // the same lane instead of surfacing as an unhandled rejection.
+  laneRun('credit-accountant.poll', run);
+  // laneInterval, not raw setInterval: ticks are serial (a slow poll never
+  // overlaps itself), failures are contained and cool the lane down instead of
+  // reaching the process, and a wedged poll is timed out rather than freezing
+  // the duty forever.
+  pollTimer = laneInterval('credit-accountant.poll', POLL_INTERVAL_MS, run);
   serverLog.info({ intervalMinutes: 15 }, 'CreditAccountant polling started');
 }
 
 export function stopCreditPolling(): void {
   if (pollTimer) {
-    clearInterval(pollTimer);
+    pollTimer.stop();
     pollTimer = null;
     serverLog.info('CreditAccountant polling stopped');
   }
