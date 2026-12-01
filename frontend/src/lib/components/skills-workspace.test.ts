@@ -28,7 +28,7 @@ describe('Skills workspace contracts', () => {
   it('is the live Skills settings branch rather than a dormant preview', () => {
     expect(settingsSource).not.toContain('Skills library');
     expect(settingsSource).not.toContain('<SkillsWorkspace');
-    expect(drawerSource).toContain('open && skillsVisited');
+    expect(drawerSource).toContain('open && settingsShell.skillsVisited');
     expect(drawerSource).toContain("active={activeTab === 'skills'}");
     expect(drawerSource).toContain("active={open && activeTab === 'agent'}");
     expect(drawerSource).toContain('Keep skill drafts mounted');

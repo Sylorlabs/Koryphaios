@@ -1,5 +1,6 @@
 /**
- * Regression guard for the expanded provider card in SettingsDrawer.
+ * Regression guard for the expanded provider card in the Providers settings pane
+ * (`settings/providers/ProviderCardExpanded.svelte`, extracted from SettingsDrawer).
  *
  * The card's connected/detected branch used to interleave the grey model text
  * with the controls: the model-availability line ("1 enabled of 1 listed" /
@@ -18,7 +19,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const drawerSource = readFileSync(
-  join(process.cwd(), 'src/lib/components/SettingsDrawer.svelte'),
+  join(process.cwd(), 'src/lib/components/settings/providers/ProviderCardExpanded.svelte'),
   'utf8',
 );
 
