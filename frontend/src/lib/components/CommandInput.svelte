@@ -16,8 +16,6 @@
   import Workflow from 'lucide-svelte/icons/workflow';
   import ListChecks from 'lucide-svelte/icons/list-checks';
   import Zap from 'lucide-svelte/icons/zap';
-  import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
-  import Info from 'lucide-svelte/icons/info';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { formatShortcut } from '$lib/utils/platform';
@@ -41,7 +39,6 @@
   import ModelPickerMenu from './ModelPickerMenu.svelte';
   import FallbackChainButton from './fallback-chain/FallbackChainButton.svelte';
   import { buildModelPickerOptions, providerDisplayLabel } from '$lib/utils/model-picker-options';
-  import SettingsSwitch from './SettingsSwitch.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
     modelHasVerifiedImageInput,
@@ -84,26 +81,24 @@
     FusionSelection,
     ModelSpeedTier,
     ModelParameterDef,
-    ModelParameterKey,
     ModelParameterValues,
   } from '@koryphaios/shared';
   import {
     adjustFusionSelection,
     leadFastAvailable,
     parseFusionSlug,
-    sanitizeModelParameterValues,
   } from '@koryphaios/shared';
   import {
     loadComposerSessionState,
     saveComposerSessionState,
   } from '$lib/stores/composer-session-state';
-  import KorySlider from './KorySlider.svelte';
-  import NumberStepper from './NumberStepper.svelte';
   import CriticModeSelect from './CriticModeSelect.svelte';
   import { createApprovalPosture } from '$lib/composer/approval-posture.svelte';
   import PermissionPicker from '$lib/composer/PermissionPicker.svelte';
   import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
   import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
+  import { createModelParameters } from '$lib/composer/model-parameters.svelte';
+  import ModelParametersMenu from '$lib/composer/ModelParametersMenu.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
   import { createVoiceCapture } from '$lib/composer/voice-capture.svelte';
   import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
@@ -438,7 +433,7 @@
       ? initialSpeedTier(saved, scopeDef.speedTiers ?? [])
       : (saved.speedTier ?? null);
     speedTierPendingLegacy = !scopeDef && saved.fastMode === true;
-    modelParameterValues = initialModelParameters(saved, scopeDef?.parameters);
+    params.values = initialModelParameters(saved, scopeDef?.parameters);
   }
 
   // A worker tab pins the composer to that worker's own model. Leaving the tab
@@ -467,7 +462,7 @@
       model: selectedModel,
       reasoningLevel,
       speedTier,
-      modelParameters: modelParameterValues,
+      modelParameters: params.values,
       // The don't-overwrite-while-def-unknown rule: while the catalog can't
       // confirm devin:fusion, keep the chat's stored slot selection.
       fusion:
@@ -737,7 +732,7 @@
       ? initialSpeedTier(saved, def.speedTiers ?? [])
       : (saved.speedTier ?? null);
     speedTierPendingLegacy = !def && saved.fastMode === true;
-    modelParameterValues = initialModelParameters(saved, def?.parameters);
+    params.values = initialModelParameters(saved, def?.parameters);
     fusion.selection = initialFusionSelection(saved, def?.fusion);
     fusion.adjustedNote = null;
   });
@@ -794,27 +789,12 @@
     }
   });
 
-  // Model settings: provider-reported tunable parameters, already filtered to
-  // what this adapter actually sends. The chip renders only when the model
-  // declares at least one, and only overridden keys ever reach the request.
-  let modelParameterValues = $state<ModelParameterValues>({});
-  let modelParameters = $derived(
-    findModelDef(currentProvider, currentModel)?.parameters ?? [],
-  );
-  let sanitizedModelParameters = $derived(
-    sanitizeModelParameterValues(modelParameters, modelParameterValues),
-  );
-  let modelParameterOverrideCount = $derived(
-    Object.keys(sanitizedModelParameters).length,
-  );
-  let showModelParametersMenu = $state(false);
-
-  $effect(() => {
-    const model = selectedModel;
-    // Never write over stored overrides while the catalog can't confirm this
-    // model's parameter list — same race as the speed tier.
-    if (!model || modelParameters.length === 0) return;
-    saveComposerPreference(model, { modelParameters: modelParameterValues });
+  // Model settings (provider-reported tunable parameters) live in the
+  // model-parameters composable; the composer reads `params.values` for
+  // restore and `params.sanitized` for send.
+  const params = createModelParameters({
+    selectedModel: () => selectedModel,
+    defs: () => findModelDef(currentProvider, currentModel)?.parameters ?? [],
   });
 
   // Devin Fusion pairing state lives in the fusion composable; the composer
@@ -823,20 +803,6 @@
     catalog: () => findModelDef(currentProvider, currentModel)?.fusion,
     selectedModel: () => selectedModel,
   });
-
-  function setModelParameter(key: ModelParameterKey, value: number | string): void {
-    modelParameterValues = { ...modelParameterValues, [key]: value };
-  }
-
-  function resetModelParameter(key: ModelParameterKey): void {
-    const next = { ...modelParameterValues };
-    delete next[key];
-    modelParameterValues = next;
-  }
-
-  function resetAllModelParameters(): void {
-    modelParameterValues = {};
-  }
 
   // Per-chat approval posture (permission preset, agent execution mode, critic
   // mode, worktree isolation): pending/optimistic overrides, the project-default
@@ -1305,9 +1271,7 @@
           outgoingAttachments,
           speedTier && speedTiers.some((tier) => tier.id === speedTier) ? speedTier : undefined,
           imageInputMode,
-          Object.keys(sanitizedModelParameters).length > 0
-            ? sanitizedModelParameters
-            : undefined,
+          Object.keys(params.sanitized).length > 0 ? params.sanitized : undefined,
           fusion.catalog && fusion.selection ? fusion.selection : undefined,
         )) !== false;
     } catch (error) {
@@ -1466,8 +1430,8 @@
         showFastMenu = false;
         return;
       }
-      if (e.key === 'Escape' && showModelParametersMenu) {
-        showModelParametersMenu = false;
+      if (e.key === 'Escape' && params.menuOpen) {
+        params.menuOpen = false;
         return;
       }
       if (e.key === 'Escape' && (fusion.slot1Open || fusion.slot2Open)) {
@@ -1526,35 +1490,6 @@
     showFastMenu = false;
   }
 
-  function modelParameterNumber(def: ModelParameterDef): number {
-    const v = modelParameterValues[def.key];
-    if (typeof v === 'number') return v;
-    if (typeof def.default === 'number') return def.default;
-    return def.min ?? 0;
-  }
-
-  /** The value as the slider readout shows it — the override or, when unset,
-   *  the default in the same numeric format. */
-  function modelParameterFormattedValue(def: ModelParameterDef): string {
-    const v = modelParameterNumber(def);
-    return def.kind === 'float' ? v.toFixed(2) : String(Math.round(v));
-  }
-
-  /** Hover copy for parameters whose names are easy to confuse (verbosity vs
-   *  reasoning effort) or whose unset state is not obvious. */
-  function modelParameterHint(def: ModelParameterDef): string {
-    switch (def.key) {
-      case 'max_tokens':
-        return "Caps how many tokens the model may generate in one reply. With Force max off, the model's own maximum is used (∞).";
-      case 'seed':
-        return 'Makes sampling repeatable: the same prompt and seed tend to produce the same output. Some providers ignore it.';
-      case 'verbosity':
-        return 'Controls how long and detailed replies are. It is not reasoning effort: verbosity changes the answer, while thinking controls how much the model deliberates before answering.';
-      default:
-        return def.description;
-    }
-  }
-
   function reasoningLabel(value: string): string {
     const config = effectiveReasoningConfig(currentProvider, currentModel);
     if (config) {
@@ -1593,7 +1528,7 @@
       modelSel.pickerOpen = false;
     if (!target.closest('.reasoning-picker')) showReasoningMenu = false;
     if (!target.closest('.fast-mode-picker')) showFastMenu = false;
-    if (!target.closest('.model-params-picker')) showModelParametersMenu = false;
+    if (!target.closest('.model-params-picker')) params.menuOpen = false;
     if (!target.closest('.fusion-slot-1-picker') && fusion.slot1Open) fusion.closeMenus();
     if (!target.closest('.fusion-slot-2-picker') && fusion.slot2Open) fusion.closeMenus();
     if (!target.closest('.more-actions-picker')) showGoalActions = false;
@@ -2135,226 +2070,8 @@
         </div>
       {/if}
 
-      {#if modelParameters.length > 0 && !fusion.catalog}
-        <div class="relative model-params-picker" data-testid="composer-model-params-control">
-          <button
-            type="button"
-            class="fast-mode-control flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
-            style="background: var(--color-surface-3); color: var(--color-text-primary); border: 1px solid var(--color-border);"
-            aria-haspopup="dialog"
-            aria-expanded={showModelParametersMenu}
-            aria-label="Model settings"
-            onclick={() => (showModelParametersMenu = !showModelParametersMenu)}
-          >
-            <SlidersHorizontal
-              size={17}
-              color={modelParameterOverrideCount > 0 ? 'var(--color-accent)' : 'currentColor'}
-            />
-            <span class="composer-control-label" data-collapse-rank="4">Model settings</span>
-            <ChevronDown size={14} class="text-text-muted" data-collapse-rank="4" />
-          </button>
-
-          {#if showModelParametersMenu}
-            <div
-              class="absolute bottom-full left-0 mb-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-              role="dialog"
-              aria-label="Model settings"
-            >
-              <div
-                class="px-4 py-2.5 text-xs font-medium"
-                style="color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);"
-              >
-                {`${modelDisplayName} · Model settings`}
-              </div>
-              <div class="max-h-[60vh] overflow-y-auto py-1">
-                {#each modelParameters as def (def.key)}
-                  {@const bounded =
-                    def.kind !== 'enum' && def.min !== undefined && def.max !== undefined}
-                  {@const overridden = modelParameterValues[def.key] !== undefined}
-                  <div
-                    class="px-4 py-2"
-                    style="border-bottom: 1px solid color-mix(in srgb, var(--color-border) 45%, transparent);"
-                  >
-                    {#if def.key === 'max_tokens'}
-                      <div class="flex items-center gap-3">
-                        <div class="shrink-0">
-                          <SettingsSwitch
-                            checked={overridden}
-                            label="Force max"
-                            description="Force an explicit maximum output-token limit."
-                            minimal
-                            compact
-                            quiet
-                            onchange={() =>
-                              overridden
-                                ? resetModelParameter(def.key)
-                                : setModelParameter(def.key, def.max ?? 1)}
-                          />
-                        </div>
-                        <div class="flex min-w-0 flex-1 items-center gap-1.5">
-                          <span
-                            class="text-xs font-medium {overridden
-                              ? 'text-[var(--color-accent)]'
-                              : 'text-[var(--color-text-primary)]'}">{def.label}</span
-                          >
-                          <span
-                            class="inline-flex shrink-0 cursor-help items-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)]"
-                            role="img"
-                            aria-label={modelParameterHint(def)}
-                            title={modelParameterHint(def)}
-                          >
-                            <Info size={12} />
-                          </span>
-                          <span
-                            class="font-mono text-xs tabular-nums {overridden
-                              ? 'text-[var(--color-accent)]'
-                              : 'text-[var(--color-text-muted)]'}"
-                          >
-                            {overridden ? modelParameterFormattedValue(def) : '∞'}
-                          </span>
-                        </div>
-                      </div>
-                      <div
-                        class="mt-1 text-[11px] leading-snug line-clamp-2"
-                        style="color: var(--color-text-muted);"
-                      >
-                        {def.description}
-                      </div>
-                      {#if overridden}
-                        <div class="mt-2">
-                          <KorySlider
-                            id={`model-param-${def.key}`}
-                            label="Limit"
-                            description=""
-                            displayValue={modelParameterFormattedValue(def)}
-                            valueTone="accent"
-                            value={modelParameterNumber(def)}
-                            min={def.min!}
-                            max={def.max!}
-                            step={def.step ?? 1}
-                            onchange={(v) => setModelParameter(def.key, v)}
-                            compact
-                          />
-                        </div>
-                      {/if}
-                    {:else if bounded}
-                      <KorySlider
-                        id={`model-param-${def.key}`}
-                        label={def.label}
-                        description={def.description}
-                        displayValue={modelParameterFormattedValue(def)}
-                        valueTone={overridden ? 'accent' : 'muted'}
-                        value={modelParameterNumber(def)}
-                        min={def.min!}
-                        max={def.max!}
-                        step={def.step ?? 1}
-                        onchange={(v) => setModelParameter(def.key, v)}
-                        compact
-                      />
-                    {:else if def.kind === 'enum'}
-                      <div
-                        class="flex items-center gap-1.5 text-xs font-medium {overridden
-                          ? 'text-[var(--color-accent)]'
-                          : 'text-[var(--color-text-primary)]'}"
-                      >
-                        <span>{def.label}</span>
-                        <span
-                          class="inline-flex shrink-0 cursor-help items-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)]"
-                          role="img"
-                          aria-label={modelParameterHint(def)}
-                          title={modelParameterHint(def)}
-                        >
-                          <Info size={12} />
-                        </span>
-                      </div>
-                      <div
-                        class="mt-1.5 flex rounded-lg p-0.5"
-                        style="background: var(--color-surface-3);"
-                        role="radiogroup"
-                        aria-label={def.label}
-                      >
-                        {#each def.options ?? [] as option (option)}
-                          <button
-                            type="button"
-                            role="radio"
-                            aria-checked={modelParameterValues[def.key] === option}
-                            class="flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors {modelParameterValues[
-                              def.key
-                            ] === option
-                              ? 'text-[var(--color-accent)]'
-                              : 'text-[var(--color-text-secondary)]'}"
-                            style={modelParameterValues[def.key] === option
-                              ? 'background: var(--color-surface-2);'
-                              : ''}
-                            onclick={() =>
-                              modelParameterValues[def.key] === option
-                                ? resetModelParameter(def.key)
-                                : setModelParameter(def.key, option)}
-                          >
-                            {option}
-                          </button>
-                        {/each}
-                      </div>
-                      <div
-                        class="mt-1 text-[11px] leading-snug line-clamp-2"
-                        style="color: var(--color-text-muted);"
-                      >
-                        {def.description}
-                      </div>
-                    {:else}
-                      <div class="flex items-center justify-between gap-3">
-                        <span
-                          class="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium {overridden
-                            ? 'text-[var(--color-accent)]'
-                            : 'text-[var(--color-text-primary)]'}"
-                        >
-                          <span>{def.label}</span>
-                          <span
-                            class="inline-flex shrink-0 cursor-help items-center text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)]"
-                            role="img"
-                            aria-label={modelParameterHint(def)}
-                            title={modelParameterHint(def)}
-                          >
-                            <Info size={12} />
-                          </span>
-                        </span>
-                        <NumberStepper
-                          value={modelParameterNumber(def)}
-                          min={def.min ?? 0}
-                          max={Number.MAX_SAFE_INTEGER}
-                          step={def.step ?? 1}
-                          label={def.label}
-                          onchange={(v) => setModelParameter(def.key, v)}
-                          compact
-                          quiet
-                        />
-                      </div>
-                      <div
-                        class="mt-1 text-[11px] leading-snug line-clamp-2"
-                        style="color: var(--color-text-muted);"
-                      >
-                        {def.description}
-                      </div>
-                    {/if}
-                  </div>
-                {/each}
-              </div>
-              {#if modelParameterOverrideCount > 0}
-                <div class="flex items-center justify-end px-4 py-2">
-                  <button
-                    type="button"
-                    class="text-xs font-medium transition-colors hover:brightness-125"
-                    style="color: var(--color-accent);"
-                    onclick={resetAllModelParameters}
-                  >
-                    Reset all
-                  </button>
-                </div>
-              {/if}
-            </div>
-          {/if}
-        </div>
+      {#if params.defs.length > 0 && !fusion.catalog}
+        <ModelParametersMenu {params} {modelDisplayName} />
       {/if}
       <button
         type="button"
