@@ -1,6 +1,6 @@
 # Koryphaios Skill Library V5 — Execution Handoff / Compaction
 
-Use this file to resume the skill-quality program without needing the originating conversation.
+**Status: active resumable handoff.** Use this file to resume the skill-quality program without needing the originating conversation.
 
 ## Goal
 

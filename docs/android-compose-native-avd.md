@@ -1,5 +1,8 @@
 # Android Compose native fixture: dedicated macOS arm64 emulator
 
+**Status: procedure document with point-in-time host notes.** The commands are
+the reusable part; the dated host inventory below reflects one machine.
+
 This procedure runs the existing Android Compose red/green instrumented tests on
 an isolated, named Google Play emulator. It does not run a V5 campaign or write an
 evaluation ledger. The emulator uses its own AVD directory and a fixed, checked

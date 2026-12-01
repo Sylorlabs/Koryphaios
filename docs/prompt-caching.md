@@ -26,7 +26,7 @@ This document is the source of truth for the prompt-cache design. Evidence cachi
 | `backend/src/providers/cache-maintenance.ts`      | Scheduled keepalive, prewarm, cooldowns, stale-route cancellation, unattended refresh limits                                  |
 | `backend/src/providers/openai.ts`                 | OpenAI, OpenRouter, and OpenAI-compatible gateway telemetry; OpenAI native cache controls; OpenRouter sticky routing          |
 | `backend/src/providers/anthropic.ts`              | Anthropic cache controls, TTL selection, provider cache telemetry                                                             |
-| `backend/src/tools/deferred-tools.ts`             | Stable resident tool surface and deferred schemas used to shrink the cached prefix                                            |
+| `backend/src/tools/tool-exposure.ts`              | Advertised tool surface: real names + hints + identical permissive stub schemas that shrink the cached prefix                |
 | `backend/src/kory/manager.ts`                     | Assigns manager, worker, critic, and compaction lanes; prewarm orchestration                                                  |
 | `backend/src/bootstrap.ts`                        | Isolated research lane                                                                                                        |
 | `backend/src/kory/prompts/index.ts`               | Produces stable prompt components and the base cache plan                                                                     |
@@ -119,9 +119,11 @@ Live per-turn receipts include cache-read tokens, cache-write tokens, estimated 
 
 The controller separately prices cached replay tokens and fresh tail tokens. It cancels stale identity routes, limits unattended refreshes, supports sibling-tab prewarm, and rate-limits repeated prewarm attempts. Cold first-turn typing prewarm remains opt-in because it can spend tokens before the user actually sends a request.
 
-## Deferred tool schemas
+## Stubbed tool schemas
 
-Manager tools use a stable resident declaration set plus deferred schemas. The deterministic benchmark records total declarations, resident/deferred counts, full/resident serialized schema size, and reduction percentage. This reduces the part of the prompt that must remain byte-stable while preserving tool availability through the deferred-tool path.
+Manager tools are exposed through `backend/src/tools/tool-exposure.ts`. Every tool stays callable by its real name on every turn — nothing is hidden behind a discovery step — but the advertised declaration carries a short hint and an identical permissive stub input schema instead of the tool's full JSON Schema. The authoritative schema is still enforced at execution time, and a rejected call returns the real schema in its tool result so the model can correct itself on the next attempt.
+
+Because every stub is identical, the serialized tool belt stays byte-stable regardless of registration order or schema churn, shrinking the part of the prompt that must remain cache-stable. The deterministic benchmark (`scripts/benchmark-cache-fabric.ts`) records the full vs exposed serialized schema size, the reduction percentage, the stubbed-tool count, and verifies that no manager tool is hidden.
 
 ## Cross-window model switches
 
