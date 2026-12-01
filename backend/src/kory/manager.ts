@@ -21,14 +21,11 @@ import type {
   KorySessionChangesPayload,
   KorySessionChangesResolvedPayload,
   ChangeSummary,
-  StreamUsagePayload,
-  StreamThinkingPayload,
   ContextBreakdown,
   SessionRunActivePhase,
   SessionRunPhase,
   SessionRunSnapshot,
   StoredMessage,
-  SessionManagerControl,
 } from '@koryphaios/shared';
 import {
   SANDBOX_PRESETS,
@@ -52,13 +49,8 @@ import {
   ProviderRegistry,
   applyContextWindowOverride,
   resolveTrustedContextWindow,
-  isLegacyModel,
-  getNonLegacyModels,
   withTimeoutSignal,
-  createIdleAbortSignal,
-  mergeAbortSignals,
   splitProviderKey,
-  type StreamRequest,
   type ProviderEvent,
   type Provider,
 } from '../providers';
@@ -80,9 +72,6 @@ import { promptCacheMaintenance } from '../providers/cache-maintenance';
 import { createPromptCachePlan, derivePromptCacheLane } from '../providers/prompt-cache';
 import {
   ToolRegistry,
-  deriveToolContext,
-  READ_ONLY_TOOLS,
-  decideToolPermission,
   resolveToolPermissionPolicy,
   resolveSandboxOptions,
   resolveSubAgentPermissionPolicy,
@@ -94,7 +83,6 @@ import {
   type ToolCallOutput,
 } from '../tools';
 import { waitForToolApproval } from '../tools/approval-queue';
-import { wsBroker } from '../pubsub';
 import { koryLog, serverLog } from '../logger';
 import {
   initContextArchive,
@@ -102,7 +90,6 @@ import {
   usageSnapshotMatchesBoundary,
 } from './context-archive';
 import { nanoid } from 'nanoid';
-import { createCriticWorkspace } from './critic-workspace';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { redactSecretsInText, sanitizeForPrompt } from '../security';
 import {
@@ -110,7 +97,6 @@ import {
   filterToolDefsForNotesPermissions,
   buildNotesNetworkSystemHint,
   hasAnyVisibleNoteTools,
-  formatNoteToolApprovalSummary,
 } from '../notes/notes-settings';
 import { NOTE_TOOL_DEFINITIONS, isNoteToolName } from '@koryphaios/shared';
 import {
@@ -118,12 +104,9 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
-  rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { canonicalizePath } from '../runtime/platform';
+import { join, resolve } from 'node:path';
 import { laneWrap } from '../runtime/lanes';
 import { db, sessions } from '../db';
 import { eq } from 'drizzle-orm';
@@ -149,10 +132,8 @@ import {
   type SessionRunRestartHandoff,
 } from '../runs/session-run-store';
 import { GitManager } from './git-manager';
-import { GitExecutor } from './git-executor';
 import { WorkspaceManager, type ReconcileResult, type WorktreeStatus } from './workspace-manager';
 import {
-  createSessionWorkspace,
   sessionSettingsRoot,
   sessionWorkspaceOwnership,
 } from './session-workspace';
@@ -196,15 +177,19 @@ import { CompactionService } from './services/CompactionService';
 import { CriticService } from './services/CriticService';
 import type { CriticGateResult } from './services/CriticService';
 import { WorkspaceBindingService } from './services/WorkspaceBindingService';
+import { AgentThreadService } from './services/AgentThreadService';
 import { RestartHandoffService } from './services/RestartHandoffService';
-import type { AgentThreadEntry, AgentThreadState } from './agent-thread';
+import {
+  hostSteerBatchId,
+  type AgentThreadEntry,
+  type AgentThreadState,
+} from './agent-thread';
 import { TurnRuntime } from './services/TurnRuntime';
 import type { OutputLoopDetection } from './output-loop-detector';
 import {
   durableRunOwnsTurn,
   TurnOwnershipLostError,
   TurnStreamFailure,
-  SessionBusyError,
   type CompletedToolCall,
   type InternalMessage,
   type TurnStreamResult,
@@ -235,10 +220,7 @@ import {
   requiresMultiAgentDelegation,
   textTokenUpperBound,
 } from './prompts';
-import {
-  getProviderHarnessCapabilities,
-  supportsKoryControlPlaneTools,
-} from '../providers/provider-harness';
+import { supportsKoryControlPlaneTools } from '../providers/provider-harness';
 import { runAskUser } from '../tools/interaction';
 import type { DelegateToWorkerOptions } from '../tools/registry';
 import { collaborationManager } from '../collaboration/manager';
@@ -269,38 +251,21 @@ import {
 } from '../stores/session-review-store';
 import { ensurePlanNote, syncPlanNote } from './plan-mode';
 import { resolveLiveOccupancy } from './context-occupancy';
-import { TurnUsageFold } from './services/turn-usage-fold';
 import { isAutoCompactCoolingDown } from './auto-compact';
 import { evaluateAutoCompactPressure } from './auto-compact-pressure';
 import { automaticMemoryPrompt } from './settings-contract';
 import { isPersonalSkillPinnable, listSkills, resolveSkills } from './skills';
 import { isContextLimitFailureMessage } from '../providers/provider-diagnostics';
 import {
-  beginFallbackTurnState,
-  classifyFallbackFailure,
-  decideFallbackHop,
-  fallbackReasonEnabled,
-  FALLBACK_RESET_COOLDOWN_MS,
   fallbackChainExhausted,
-  formatFallbackExhaustedSummary,
   onFallbackChainExhausted,
   registerFallbackChainExhaustedHandler,
-  resolveFallbackChain,
-  type FallbackHopRecord,
-  type FallbackTurnState,
 } from './fallback-chain';
+import { normalizeFallbackStepsInput } from './fallback-chain-input';
 import {
-  normalizeFallbackStepInput,
-  normalizeFallbackStepsInput,
-  toAgentFallbackSteps,
-} from './fallback-chain-input';
-import {
-  DEFAULT_FALLBACK_TRIGGERS,
-  fallbackStepKey,
   type FallbackChain,
   type FallbackChainRole,
   type FallbackStep,
-  type SessionFallbackHopPayload,
 } from '@koryphaios/shared';
 import { collectProviderEvents } from '../providers/provider-retry';
 import {
@@ -364,7 +329,6 @@ import {
   normalizeSkillAssignment,
   persistSkillDeliveryEvidence,
   type SkillAssignment,
-  type SkillDeliveryEvidence,
   type SkillReviewContext,
 } from './skill-assignment';
 import { decideCriticReview, isConsequentialCriticTool } from './critic-policy';
@@ -438,7 +402,7 @@ export type { CriticGateResult } from './services/CriticService';
 
 /** The subset of `manage_context` state one thread owns. The Manager's lives in
  *  SessionRuntime; each Worker and Critic keeps its own. */
-type ThreadToolContextState = {
+export type ThreadToolContextState = {
   overrides?: ReadonlyMap<string, ToolContextMode>;
   /** Mutable: a `summary` policy records its generated summary here so the
    *  same text is reused instead of re-summarizing on every turn. */
@@ -470,7 +434,7 @@ const MAX_FINAL_ANSWER_CONTINUATIONS = 2;
 const MAX_OUTPUT_LIMIT_CONTINUATIONS = 3;
 
 /** What a failed attempt means for the fallback chain. */
-type ManagerFallbackOutcome =
+export type ManagerFallbackOutcome =
   | { kind: 'hop'; model: string; provider: Provider; reasoningLevel?: string }
   | { kind: 'exhausted'; summary: string };
 
@@ -726,12 +690,6 @@ function waitForSettlement(
   });
 }
 
-/** Steering row ids for host continuations are `hoststeer_<sessionId>_<batchId>`. */
-function hostSteerBatchId(sessionId: string, rowId: string): string | undefined {
-  const prefix = `hoststeer_${sessionId}_`;
-  return rowId.startsWith(prefix) ? rowId.slice(prefix.length) : undefined;
-}
-
 export class KoryManager implements WorkerPipelineHost {
   private memoryDir: string;
   private isProcessing = false;
@@ -773,6 +731,7 @@ export class KoryManager implements WorkerPipelineHost {
   // reads, so construction happens on first call from whatever is on `this`.
   private criticLazy?: CriticService;
   private workspacesLazy?: WorkspaceBindingService;
+  private agentLaneLazy?: AgentThreadService;
 
   /** Emit prompt-compilation warnings, deduplicating repetitive notices per
    *  session. The "Context window unverified" notice dedupes per
@@ -4281,6 +4240,157 @@ export class KoryManager implements WorkerPipelineHost {
         workspaceForSession: (sessionId) =>
           this.workerPipeline.workspaceForSession(sessionId),
         hasSessionWorkers: (sessionId) => this.workers.hasSessionWorkers(sessionId),
+      },
+    }));
+  }
+
+  /** Agent steering / thread lifecycle / fallback lane. Lazy so bare-prototype
+   *  test managers construct it on first use from whatever fields exist. */
+  private get agentLane(): AgentThreadService {
+    return (this.agentLaneLazy ??= new AgentThreadService({
+      providers: this.providers,
+      tools: this.tools,
+      runtimes: this.runtimes,
+      runContext: this.runContext,
+      runLifecycle: this.runLifecycle,
+      agentThreads: this.agentThreads,
+      events: this.events,
+      workers: this.workers,
+      managerAgentId: KORY_IDENTITY.id,
+      managerIdentity: () => KORY_IDENTITY,
+      host: {
+        emitWSMessage: (sessionId, type, payload) =>
+          this.emitWSMessage(sessionId, type, payload),
+        emitCompilationWarnings: (sessionId, warnings, provider, model) =>
+          this.emitCompilationWarnings(sessionId, warnings, provider, model),
+        sessionStore: () => this.sessions,
+        runCoordinator: () => this.runs,
+        getActiveSession: (sessionId) => this.getActiveSession(sessionId),
+        settingsForSession: (sessionId) => this.settingsForSession(sessionId),
+        sessionSettingsRoot: (sessionId) => this.sessionSettingsRoot(sessionId),
+        getWorktreeMode: (sessionId) => this.getWorktreeMode(sessionId),
+        ensureSessionAgentOverrides: (sessionId) =>
+          this.ensureSessionAgentOverrides(sessionId),
+        resolveActiveRouting: (preferredModel, domain, avoidLegacy, prompt, preferCheap, wd) =>
+          this.resolveActiveRouting(
+            preferredModel,
+            domain,
+            avoidLegacy,
+            prompt,
+            preferCheap,
+            wd,
+          ),
+        resolveSessionWorkingDirectory: (sessionId) =>
+          this.resolveSessionWorkingDirectory(sessionId),
+        hasActiveSessionExecution: (sessionId) => this.hasActiveSessionExecution(sessionId),
+        startSessionTurn: (input, allowRecoveryRetry) =>
+          this.startSessionTurn(input, allowRecoveryRetry),
+        reserveSessionTurn: (sessionId, reason) =>
+          this.reserveSessionTurn(sessionId, reason),
+        cancelSessionTurn: (admission, reason) =>
+          this.cancelSessionTurn(admission, reason),
+        rejectSessionTurn: (admission, reason) =>
+          this.rejectSessionTurn(admission, reason),
+        admissionController: (admission) => this.turnAdmissions.get(admission)?.controller,
+        dispatchAdmittedWork: (admission, work, completeReason) =>
+          this.dispatchAdmittedWork(admission, work, completeReason),
+        requireRunHandle: (sessionId) => this.requireRunHandle(sessionId),
+        approveAgentAction: (sessionId, agentId, objective, call, reason, signal) =>
+          this.approveAgentAction(sessionId, agentId, objective, call, reason, signal),
+        cleanupCriticSpecialists: (criticId) => this.cleanupCriticSpecialists(criticId),
+        runCriticGate: (
+          sessionId,
+          workerMessages,
+          preferredModel,
+          task,
+          reviewDirectory,
+          producerIdentity,
+        ) =>
+          this.runCriticGate(
+            sessionId,
+            workerMessages,
+            preferredModel,
+            task,
+            reviewDirectory,
+            producerIdentity,
+          ),
+        recordWorkerUsage: (sessionId, usage) => this.recordWorkerUsage(sessionId, usage),
+        executeToolCall: (sessionId, workerId, tc, ctx) =>
+          this.executeToolCall(sessionId, workerId, tc, ctx),
+        archiveToolResult: (sessionId, tc, toolResult) =>
+          this.archiveToolResult(sessionId, tc, toolResult),
+        buildContextualToolMessage: (input) => this.buildContextualToolMessage(input),
+        buildViewImageMessage: (toolResult) => this.buildViewImageMessage(toolResult),
+        rewriteLiveToolMessages: (messages, predicate, build) =>
+          this.rewriteLiveToolMessages(messages, predicate, build),
+        summarizeToolOutputForContext: (input) => this.summarizeToolOutputForContext(input),
+        contextSizeLabel: (chars) => this.contextSizeLabel(chars),
+        updateUsageFromEvent: (sessionId, workerId, modelId, provider, event) =>
+          this.updateUsageFromEvent(sessionId, workerId, modelId, provider, event),
+        scheduleAsyncChildDelivery: (sessionId) =>
+          this.scheduleAsyncChildDelivery(sessionId),
+        hostBatchTurnInput: (sessionId, batchId) =>
+          this.hostBatchTurnInput(sessionId, batchId),
+        contextPaths: () => this.config.contextPaths,
+
+        // Lane methods re-dispatched through the manager so own-property test
+        // patches stay authoritative inside the extracted service.
+        getAgentThreadsForSession: (sessionId) => this.getAgentThreadsForSession(sessionId),
+        agentControlSnapshots: (sessionId) => this.agentControlSnapshots(sessionId),
+        sendMessageToAgent: (sessionId, agentId, content, options) =>
+          this.sendMessageToAgent(sessionId, agentId, content, options),
+        updateAgentControls: (sessionId, agentId, options) =>
+          this.updateAgentControls(sessionId, agentId, options),
+        persistManagerControls: (sessionId, controls) =>
+          this.persistManagerControls(sessionId, controls),
+        pruneAgentContext: (sessionId, agentId, keepRecent) =>
+          this.pruneAgentContext(sessionId, agentId, keepRecent),
+        cancelWorker: (agentId) => this.cancelWorker(agentId),
+        publishAgentSteeringQueue: (sessionId, agentId) =>
+          this.publishAgentSteeringQueue(sessionId, agentId),
+        drainSessionSteeringQueues: (sessionId) => this.drainSessionSteeringQueues(sessionId),
+        drainManagerSteeringQueue: (sessionId) => this.drainManagerSteeringQueue(sessionId),
+        drainAgentSteeringQueue: (sessionId, agentId) =>
+          this.drainAgentSteeringQueue(sessionId, agentId),
+        dispatchAgentSteeringCommand: (sessionId, agentId, content, options, commandId) =>
+          this.dispatchAgentSteeringCommand(sessionId, agentId, content, options, commandId),
+        appendAgentThreadEntry: (thread, role, content, id) =>
+          this.appendAgentThreadEntry(thread, role, content, id),
+        releaseDeferredAgentResponse: (thread, content, criticUnavailableFeedback) =>
+          this.releaseDeferredAgentResponse(thread, content, criticUnavailableFeedback),
+        recordAgentThreadRunMembership: (thread, active) =>
+          this.recordAgentThreadRunMembership(thread, active),
+        runAgentThread: (agentId, providerOverride, reviewCompletion) =>
+          this.runAgentThread(agentId, providerOverride, reviewCompletion),
+        agentFallbackChain: (thread) => this.agentFallbackChain(thread),
+        agentFallbackStepCount: (thread) => this.agentFallbackStepCount(thread),
+        resolveFallbackRouteAsync: (step) => this.resolveFallbackRouteAsync(step),
+        resolveAgentFallback: (thread, start, failure) =>
+          this.resolveAgentFallback(thread, start, failure),
+        discardIncompleteAgentTurn: (thread) => this.discardIncompleteAgentTurn(thread),
+        installAgentContextControls: (thread) => this.installAgentContextControls(thread),
+        threadArchiveIds: (thread) => this.threadArchiveIds(thread),
+        manageAgentThreadContext: (thread, request) =>
+          this.manageAgentThreadContext(thread, request),
+        pruneAgentThreadContext: (thread, keepRecent) =>
+          this.pruneAgentThreadContext(thread, keepRecent),
+        enforceCompletedAgentThreadLimit: (sessionId) =>
+          this.enforceCompletedAgentThreadLimit(sessionId),
+        fallbackChainFor: (sessionId, role) => this.fallbackChainFor(sessionId, role),
+        resolveFallbackStep: (step) => this.resolveFallbackStep(step),
+        processAgentThreadTurn: (thread, provider) =>
+          this.processAgentThreadTurn(thread, provider),
+        processProviderTurn: (sessionId, workerId, modelId, provider, messages, ctx, reasoningLevel) =>
+          this.processProviderTurn(
+            sessionId,
+            workerId,
+            modelId,
+            provider,
+            messages,
+            ctx,
+            reasoningLevel,
+          ),
+        toProviderMessages: (messages) => this.toProviderMessages(messages),
       },
     }));
   }
@@ -8280,16 +8390,7 @@ export class KoryManager implements WorkerPipelineHost {
     return result;
   }
   cancelWorker(agentId: string): boolean {
-    const thread = this.agentThreads.get(agentId);
-    if (thread?.abort && thread.busy) {
-      thread.abort.abort(new DOMException('Worker cancelled by user', 'AbortError'));
-      // The owner stack clears busy and emits its terminal state only after
-      // provider/tool work acknowledges the signal. Clearing it here allowed
-      // a second follow-up to overlap the still-running cancelled one.
-      return true;
-    }
-    if (thread) return false;
-    return this.workers.cancelWorker(agentId);
+    return this.agentLane.cancelWorker(agentId);
   }
 
   /** Effective session window = the composer's context-window override
@@ -8857,17 +8958,7 @@ export class KoryManager implements WorkerPipelineHost {
 
   /** Wait for a direct worker cancellation before allowing another steering turn. */
   async waitForAgentIdle(agentId: string, timeoutMs = 15_000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (true) {
-      const thread = this.agentThreads.get(agentId);
-      if (!thread || (!thread.busy && !thread.activeRun)) return;
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `Agent ${agentId} cancellation timed out waiting for active work to settle`,
-        );
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    return this.agentLane.waitForAgentIdle(agentId, timeoutMs);
   }
 
   /** Persist the manager-control map in the chat's durable agent overrides.
@@ -8877,33 +8968,7 @@ export class KoryManager implements WorkerPipelineHost {
     sessionId: string,
     controls: Map<string, SessionRuntimeManagerControl>,
   ): Promise<void> {
-    const managerControls: Record<string, SessionManagerControl> = {};
-    for (const [managerId, control] of controls) {
-      managerControls[managerId] = {
-        model: control.model,
-        ...(control.provider ? { provider: control.provider } : {}),
-        ...(control.reasoningLevel ? { reasoningLevel: control.reasoningLevel } : {}),
-        fallbacks: control.fallbacks.map((step) => ({ ...step })),
-      };
-    }
-    const overrides: SessionAgentOverrides = { ...getSessionAgentOverrides(sessionId) };
-    if (Object.keys(managerControls).length > 0) {
-      overrides.managerControls = managerControls;
-    } else {
-      delete overrides.managerControls;
-    }
-    if (this.sessions) {
-      const current = await this.sessions.get(sessionId).catch(() => undefined);
-      if (!current) throw new Error('Session not found while saving manager controls');
-      const updated =
-        typeof this.sessions.updateWithCurrentVersion === 'function'
-          ? await this.sessions.updateWithCurrentVersion(sessionId, {
-              agentOverrides: overrides,
-            })
-          : await this.sessions.update(sessionId, { agentOverrides: overrides }, current.version);
-      if (!updated) throw new ConflictError('Manager controls changed concurrently; retry');
-    }
-    syncSessionAgentOverrides(sessionId, overrides);
+    return this.agentLane.persistManagerControls(sessionId, controls);
   }
 
   /** Update a stopped worker's route controls for its next follow-up turn. */
@@ -8917,89 +8982,7 @@ export class KoryManager implements WorkerPipelineHost {
     reasoningLevel?: string;
     fallbacks: AgentFallbackStep[];
   }> {
-    if (agentId === KORY_IDENTITY.id) {
-      await this.ensureSessionAgentOverrides(sessionId);
-      const runtime = this.runtimes.get(sessionId);
-      const current = runtime.managerControls.get(agentId);
-      const base = runtime.managerRouting ?? this.resolveActiveRouting(undefined, 'general', true);
-      let model = current?.model ?? base.model;
-      let provider = current?.provider ?? base.provider;
-      let reasoningLevel = current?.reasoningLevel;
-      let fallbacks = current?.fallbacks ?? [];
-      if (options.model && options.model !== 'auto') {
-        const parsed = splitProviderKey(options.model);
-        const resolved = await this.providers.resolveProvider(
-          parsed.model,
-          parsed.provider as ProviderName,
-        );
-        if (!resolved) throw new Error('The selected manager provider/model is unavailable');
-        model = parsed.model;
-        provider = resolved.name;
-      }
-      if (options.reasoningLevel !== undefined) {
-        reasoningLevel = options.reasoningLevel || undefined;
-      }
-      if (options.fallbacks !== undefined) {
-        fallbacks = [];
-        // Saved even when not connected yet: an unverifiable step is skipped at
-        // runtime, never rejected at control-setting time.
-        fallbacks.push(...toAgentFallbackSteps(options.fallbacks));
-      }
-      const nextControl = { model, provider, reasoningLevel, fallbacks: [...fallbacks] };
-      const controls = new Map(runtime.managerControls);
-      controls.set(agentId, nextControl);
-      await this.persistManagerControls(sessionId, controls);
-      runtime.managerControls.set(agentId, nextControl);
-      this.emitWSMessage(sessionId, 'agent.updated', {
-        agentId: KORY_IDENTITY.id,
-        model,
-        provider,
-        reasoningLevel,
-        fallbacks: [...fallbacks],
-      });
-      return {
-        model,
-        provider,
-        ...(reasoningLevel ? { reasoningLevel } : {}),
-        fallbacks: [...fallbacks],
-      };
-    }
-
-    const thread = this.agentThreads.get(agentId);
-    if (!thread || thread.sessionId !== sessionId) throw new Error('Agent thread not found');
-    if (thread.busy) throw new ConflictError('Stop the agent before changing its controls');
-
-    if (options.model && options.model !== 'auto') {
-      const { provider, model } = splitProviderKey(options.model);
-      const resolved = await this.providers.resolveProvider(model, provider as ProviderName);
-      if (!resolved) throw new Error('The selected worker provider/model is unavailable');
-      thread.providerName = provider as ProviderName;
-      thread.modelId = model;
-      thread.identity.provider = thread.providerName;
-      thread.identity.model = thread.modelId;
-    }
-    if (options.reasoningLevel !== undefined) {
-      thread.reasoningLevel = options.reasoningLevel || undefined;
-    }
-    if (options.fallbacks !== undefined) {
-      const normalized: AgentFallbackStep[] = [];
-      // Saved even when not connected yet; the runtime skips unconnected steps.
-      normalized.push(...toAgentFallbackSteps(options.fallbacks));
-      thread.fallbacks = normalized;
-    }
-    thread.updatedAt = Date.now();
-    this.emitWSMessage(sessionId, 'agent.updated', {
-      agentId,
-      model: thread.modelId,
-      provider: thread.providerName,
-      reasoningLevel: thread.reasoningLevel,
-    });
-    return {
-      model: thread.modelId,
-      provider: thread.providerName,
-      ...(thread.reasoningLevel ? { reasoningLevel: thread.reasoningLevel } : {}),
-      fallbacks: [...thread.fallbacks],
-    };
+    return this.agentLane.updateAgentControls(sessionId, agentId, options);
   }
 
   /**
@@ -9008,24 +8991,7 @@ export class KoryManager implements WorkerPipelineHost {
    * provider request can never observe a half-pruned message list.
    */
   pruneAgentContext(sessionId: string, agentId: string, keepRecent = 12): number {
-    const thread = this.agentThreads.get(agentId);
-    if (!thread || thread.sessionId !== sessionId) throw new Error('Agent thread not found');
-    if (thread.busy) throw new ConflictError('Stop the agent before pruning its context');
-    const keep = Math.max(2, Math.min(100, Math.floor(keepRecent)));
-    const removed = Math.max(0, thread.messages.length - keep);
-    if (!removed) return 0;
-    thread.messages = thread.messages.slice(-keep);
-    thread.updatedAt = Date.now();
-    this.appendAgentThreadEntry(
-      thread,
-      'manager',
-      `Worker context pruned: removed ${removed} older prompt messages; the visible transcript was retained.`,
-    );
-    this.emitWSMessage(sessionId, 'agent.updated', {
-      agentId,
-      contextPruned: removed,
-    });
-    return removed;
+    return this.agentLane.pruneAgentContext(sessionId, agentId, keepRecent);
   }
 
   /** True if the session has an active manager run or any worker. */
@@ -9372,127 +9338,20 @@ export class KoryManager implements WorkerPipelineHost {
     reasoningLevel?: string;
     fallbacks: AgentFallbackStep[];
   }> {
-    return Array.from(this.agentThreads.values())
-      .filter((thread) => thread.sessionId === sessionId)
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .map((thread) => {
-        const lastAssistant = [...thread.threadEntries]
-          .reverse()
-          .find((entry) => entry.role === 'assistant')?.content;
-        return {
-          agent: thread.identity,
-          status: thread.status,
-          kind: thread.kind,
-          updatedAt: thread.updatedAt,
-          task: thread.threadEntries.find((entry) => entry.role === 'manager')?.content,
-          lastMessage: lastAssistant ?? thread.threadEntries.at(-1)?.content,
-          busy: thread.busy,
-          model: thread.modelId,
-          provider: thread.providerName,
-          ...(thread.reasoningLevel ? { reasoningLevel: thread.reasoningLevel } : {}),
-          fallbacks: [...thread.fallbacks],
-        };
-      });
+    return this.agentLane.getAgentThreadsForSession(sessionId);
   }
 
   /** Full manager-visible control snapshot: every agent, view-only unless owned. */
   agentControlSnapshots(sessionId: string): AgentControlsSnapshot[] {
-    const settings = this.settingsForSession(sessionId);
-    const worktreeMode = this.getWorktreeMode(sessionId);
-    const managerRouting = this.resolveActiveRouting(undefined, 'general', true);
-    const managerControl = this.runtimes.peek(sessionId)?.managerControls.get(KORY_IDENTITY.id);
-    const manager: AgentControlsSnapshot = {
-      agentId: KORY_IDENTITY.id,
-      name: KORY_IDENTITY.name ?? 'Kory Manager',
-      role: 'manager',
-      status: 'active',
-      busy: this.hasActiveSessionExecution(sessionId),
-      controllable: true,
-      model: managerControl?.model ?? managerRouting.model,
-      provider: managerControl?.provider ?? managerRouting.provider ?? 'unknown',
-      ...(managerControl?.reasoningLevel ? { reasoningLevel: managerControl.reasoningLevel } : {}),
-      fallbacks: [...(managerControl?.fallbacks ?? [])],
-      permissionMode: settings.permissionMode,
-      worktreeMode,
-      updatedAt: Date.now(),
-    };
-    const workers: AgentControlsSnapshot[] = this.getAgentThreadsForSession(sessionId).map(
-      (thread) => ({
-        agentId: thread.agent.id,
-        name: thread.agent.name ?? thread.agent.id,
-        role: thread.kind === 'critic' ? 'critic' : 'worker',
-        status: thread.status,
-        busy: thread.busy,
-        controllable: true,
-        model: thread.model,
-        provider: thread.provider,
-        ...(thread.reasoningLevel ? { reasoningLevel: thread.reasoningLevel } : {}),
-        fallbacks: thread.fallbacks,
-        permissionMode:
-          settings.subAgentApproval === 'auto'
-            ? 'yolo'
-            : settings.subAgentApproval === 'user'
-              ? 'sub-agent-user'
-              : settings.permissionMode,
-        worktreeMode,
-        updatedAt: thread.updatedAt,
-      }),
-    );
-    return [manager, ...workers];
+    return this.agentLane.agentControlSnapshots(sessionId);
   }
 
   async manageAgentsForSession(sessionId: string, input: Record<string, unknown>): Promise<string> {
-    await this.ensureSessionAgentOverrides(sessionId);
-    const action = typeof input.action === 'string' ? input.action : '';
-    const agentId = typeof input.agentId === 'string' ? input.agentId : undefined;
-    if (action === 'list') return JSON.stringify(this.agentControlSnapshots(sessionId));
-    if (!agentId) throw new Error('agentId is required for this worker action');
-    if (agentId === KORY_IDENTITY.id && action !== 'set_controls') {
-      throw new Error('Only set_controls is available for the manager row.');
-    }
-    if (action === 'cancel') {
-      const cancelled = this.cancelWorker(agentId);
-      return cancelled
-        ? `Cancellation requested for ${agentId}.`
-        : `Worker ${agentId} is not running.`;
-    }
-    if (action === 'prune_context') {
-      const keepRecent = typeof input.keepRecent === 'number' ? input.keepRecent : 12;
-      return `Pruned ${this.pruneAgentContext(sessionId, agentId, keepRecent)} older worker messages.`;
-    }
-    if (action === 'set_controls') {
-      const fallbacks = Array.isArray(input.fallbacks)
-        ? normalizeFallbackStepsInput(input.fallbacks)
-        : undefined;
-      const updated = await this.updateAgentControls(sessionId, agentId, {
-        model: typeof input.model === 'string' ? input.model : undefined,
-        reasoningLevel: typeof input.reasoningLevel === 'string' ? input.reasoningLevel : undefined,
-        fallbacks,
-      });
-      const fallbackText = updated.fallbacks.length
-        ? ` Fallbacks: ${updated.fallbacks.map((step) => `${step.model}${step.reasoningLevel ? `/${step.reasoningLevel}` : ''}`).join(' -> ')}.`
-        : ' No fallback chain is configured.';
-      const subject = agentId === KORY_IDENTITY.id ? 'Manager' : 'Worker';
-      return `${subject} ${agentId} will use ${updated.provider ?? 'auto'}:${updated.model}${updated.reasoningLevel ? ` with ${updated.reasoningLevel} reasoning` : ''} on its next turn.${fallbackText}`;
-    }
-    if (action === 'message') {
-      if (typeof input.message !== 'string' || !input.message.trim()) {
-        throw new Error('message is required for the message action');
-      }
-      const accepted = await this.sendMessageToAgent(sessionId, agentId, input.message);
-      return accepted.status === 'queued'
-        ? `Message queued for ${agentId} at position ${accepted.position}; it runs when the session frees.`
-        : `Message sent to ${agentId}; run ${accepted.runId} started.`;
-    }
-    throw new Error(
-      'Unknown worker action. Use list, message, cancel, set_controls, or prune_context.',
-    );
+    return this.agentLane.manageAgentsForSession(sessionId, input);
   }
 
   getAgentThreadEntries(sessionId: string, agentId: string): AgentThreadEntry[] {
-    const thread = this.agentThreads.get(agentId);
-    if (!thread || thread.sessionId !== sessionId) return [];
-    return [...thread.threadEntries];
+    return this.agentLane.getAgentThreadEntries(sessionId, agentId);
   }
 
   async sendMessageToAgent(
@@ -9506,55 +9365,11 @@ export class KoryManager implements WorkerPipelineHost {
     status: 'queued' | 'running';
     position: number;
   }> {
-    if (this.sessions && !(await this.getActiveSession(sessionId))) {
-      throw new ConflictError('Recover this archived chat before messaging this agent.');
-    }
-    const thread = this.agentThreads.get(agentId);
-    if (!thread || thread.sessionId !== sessionId) {
-      throw new Error('Agent thread not found');
-    }
-    const trimmed = content.trim();
-    if (!trimmed) {
-      throw new Error('Message cannot be empty');
-    }
-    // An idle agent follow-up must own a fresh SessionRun, so it can only run
-    // once the session is free — but a busy session is a queue, never a
-    // rejection. drainAgentSteeringQueue admits the command as soon as the
-    // current work releases its claim (stale or orphaned runs are recovered at
-    // admission), and endSessionRun re-fires the drain whenever a run ends.
-
-    const command = await agentSteeringStore.enqueue({
-      sessionId,
-      agentId,
-      content: trimmed,
-      model: options?.model,
-      reasoningLevel: options?.reasoningLevel,
-    });
-    await this.publishAgentSteeringQueue(sessionId, agentId);
-    if (thread.busy) {
-      return { commandId: command.id, status: 'queued', position: command.position };
-    }
-    const accepted = await this.drainAgentSteeringQueue(sessionId, agentId);
-    if (!accepted) {
-      const current = (await agentSteeringStore.list(sessionId, agentId)).find(
-        (item) => item.id === command.id,
-      );
-      return {
-        commandId: command.id,
-        status: 'queued',
-        position: current?.position ?? command.position,
-      };
-    }
-    return {
-      commandId: command.id,
-      status: 'running',
-      position: command.position,
-      runId: accepted.runId,
-    };
+    return this.agentLane.sendMessageToAgent(sessionId, agentId, content, options);
   }
 
   async getAgentSteering(sessionId: string, agentId: string): Promise<AgentSteeringCommand[]> {
-    return agentSteeringStore.list(sessionId, agentId);
+    return this.agentLane.getAgentSteering(sessionId, agentId);
   }
 
   async editAgentSteering(
@@ -9563,17 +9378,7 @@ export class KoryManager implements WorkerPipelineHost {
     commandId: string,
     content: string,
   ): Promise<AgentSteeringCommand[]> {
-    const existing = (await agentSteeringStore.list(sessionId, agentId)).find(
-      (item) => item.id === commandId,
-    );
-    if (!existing) throw new ConflictError('Steering command belongs to another agent');
-    const command = await agentSteeringStore.edit(commandId, content.trim());
-    if (agentId === KORY_IDENTITY.id) {
-      const parked = this.runtimes.peek(sessionId)?.pendingSteerInputs.get(commandId);
-      if (parked) parked.userMessage = command.content;
-    }
-    await this.publishAgentSteeringQueue(sessionId, agentId);
-    return agentSteeringStore.list(sessionId, agentId);
+    return this.agentLane.editAgentSteering(sessionId, agentId, commandId, content);
   }
 
   async deleteAgentSteering(
@@ -9581,16 +9386,7 @@ export class KoryManager implements WorkerPipelineHost {
     agentId: string,
     commandId: string,
   ): Promise<AgentSteeringCommand[]> {
-    const commands = await agentSteeringStore.list(sessionId, agentId);
-    const command = commands.find((item) => item.id === commandId);
-    if (!command) throw new Error('Steering command not found');
-    if (command.status !== 'queued') throw new ConflictError('Only queued steering can be deleted');
-    await agentSteeringStore.remove(commandId);
-    // Its parked input leaves with the row so the flag stops telling the live
-    // turn to yield for a steer the user just deleted.
-    this.runtimes.peek(sessionId)?.pendingSteerInputs.delete(commandId);
-    await this.publishAgentSteeringQueue(sessionId, agentId);
-    return agentSteeringStore.list(sessionId, agentId);
+    return this.agentLane.deleteAgentSteering(sessionId, agentId, commandId);
   }
 
   async reorderAgentSteering(
@@ -9599,49 +9395,23 @@ export class KoryManager implements WorkerPipelineHost {
     commandId: string,
     beforeId: string | null,
   ): Promise<AgentSteeringCommand[]> {
-    const commands = await agentSteeringStore.list(sessionId, agentId);
-    const command = commands.find((item) => item.id === commandId);
-    if (!command) throw new Error('Steering command not found');
-    if (beforeId && !commands.some((item) => item.id === beforeId))
-      throw new Error('Reorder target not found');
-    const result = await agentSteeringStore.reorder(commandId, beforeId);
-    await this.publishAgentSteeringQueue(sessionId, agentId);
-    return result;
+    return this.agentLane.reorderAgentSteering(sessionId, agentId, commandId, beforeId);
   }
 
   private async publishAgentSteeringQueue(sessionId: string, agentId: string): Promise<void> {
-    const commands = await agentSteeringStore.list(sessionId, agentId);
-    this.emitWSMessage(sessionId, 'agent.steering_queue', { agentId, commands });
+    return this.agentLane.publishAgentSteeringQueue(sessionId, agentId);
   }
 
   /** Speculatively drain every idle agent's steering queue for this session.
    *  Called when a run releases; a still-busy session simply re-queues. */
   private drainSessionSteeringQueues(sessionId: string): void {
-    if (!this.runtimes.peek(sessionId)?.asyncDeliveryHeld) {
-      void runAtDelegationDepth(0, () => this.scheduleAsyncChildDelivery(sessionId)).catch(
-        (error) => {
-          koryLog.debug({ sessionId, error }, 'Async worker result delivery stopped');
-        },
-      );
-    }
-    for (const [agentId, thread] of this.agentThreads) {
-      if (thread.sessionId !== sessionId || thread.busy) continue;
-      void this.drainAgentSteeringQueue(sessionId, agentId).catch((error) => {
-        koryLog.debug({ sessionId, agentId, error }, 'Queued steering drain stopped');
-      });
-    }
-    void this.drainManagerSteeringQueue(sessionId).catch((error) => {
-      koryLog.debug(
-        { sessionId, agentId: KORY_IDENTITY.id, error },
-        'Queued steering drain stopped',
-      );
-    });
+    return this.agentLane.drainSessionSteeringQueues(sessionId);
   }
 
   /** Resume steering drains that survived in the durable queue across a
    *  restart. Called once at boot for every session holding live queue rows. */
   resumeSessionSteering(sessionId: string): void {
-    this.drainSessionSteeringQueues(sessionId);
+    return this.agentLane.resumeSessionSteering(sessionId);
   }
 
   /** Drain user sends parked behind a live run (agentId = the manager
@@ -9649,168 +9419,14 @@ export class KoryManager implements WorkerPipelineHost {
    *  as soon as the blocking run releases — the same write path a direct send
    *  takes, just deferred to a safe boundary instead of cancelling. */
   private async drainManagerSteeringQueue(sessionId: string): Promise<{ runId: string } | null> {
-    const agentId = KORY_IDENTITY.id;
-    const steeringDrains = this.runtimes.get(sessionId).steeringDrains;
-    const existing = steeringDrains.get(agentId);
-    if (existing) return existing;
-    const drain = (async (): Promise<{ runId: string } | null> => {
-      const command = await agentSteeringStore.claimNext(sessionId, agentId);
-      if (!command) return null;
-      await this.publishAgentSteeringQueue(sessionId, agentId);
-      const runtime = this.runtimes.peek(sessionId);
-      const hostBatchId = hostSteerBatchId(sessionId, command.id);
-      try {
-        // The parked input carries full fidelity (attachments, model
-        // parameters); a durable row surviving a restart is reconstructed
-        // from what the queue itself records. Its message was persisted at
-        // queue time either way, so inputAlreadyPersisted always holds.
-        const hostInput =
-          hostBatchId === undefined ? undefined : this.hostBatchTurnInput(sessionId, hostBatchId);
-        if (hostBatchId !== undefined && !hostInput) {
-          // Every result in this batch was claimed by wait_for_agents first.
-          runtime?.pendingSteerInputs.delete(command.id);
-          await agentSteeringStore.updateStatus(
-            command.id,
-            'cancelled',
-            'results_already_delivered',
-          );
-          await this.publishAgentSteeringQueue(sessionId, agentId);
-          return null;
-        }
-        const parked = runtime?.pendingSteerInputs.get(command.id);
-        const input: SessionTurnCommandInput = hostInput ??
-          parked ?? {
-            sessionId,
-            source: 'user',
-            sourceCommandId: command.id.startsWith(`usrsteer_${sessionId}_`)
-              ? command.id.slice(`usrsteer_${sessionId}_`.length)
-              : crypto.randomUUID(),
-            userMessage: command.content,
-            preferredModel: command.model,
-            reasoningLevel: command.reasoningLevel,
-            inputAlreadyPersisted: true,
-          };
-        const submission = await this.startSessionTurn(input);
-        if (submission.accepted === true) {
-          runtime?.pendingSteerInputs.delete(command.id);
-          if (hostBatchId !== undefined) {
-            this.runtimes.get(sessionId).asyncChildren.markBatchDelivered(hostBatchId);
-          }
-          await agentSteeringStore.updateStatus(command.id, 'running');
-          void submission.completion
-            .then(async (result) => {
-              await agentSteeringStore.updateStatus(
-                command.id,
-                result.status === 'completed' || result.status === 'waiting'
-                  ? 'completed'
-                  : 'failed',
-                result.status === 'completed' || result.status === 'waiting'
-                  ? undefined
-                  : (result.reason ?? 'steered turn did not complete'),
-              );
-              await this.publishAgentSteeringQueue(sessionId, agentId);
-            })
-            .catch(async (error: unknown) => {
-              await agentSteeringStore.updateStatus(
-                command.id,
-                'failed',
-                error instanceof Error ? error.message : String(error),
-              );
-              await this.publishAgentSteeringQueue(sessionId, agentId);
-            });
-          await this.publishAgentSteeringQueue(sessionId, agentId);
-          return { runId: submission.runId };
-        }
-        if (submission.accepted === 'queued') {
-          // Another run won the race, so the send re-parked itself on this
-          // same row — it stays live in the queue (and its parked input) for
-          // the next release rather than being terminalized un-dispatched.
-          await agentSteeringStore.updateStatus(command.id, 'queued');
-          await this.publishAgentSteeringQueue(sessionId, agentId);
-          return null;
-        }
-        // Not admitted and not parked — replay of an already-terminal
-        // command or a real rejection. The next run release re-drains only
-        // 'queued' rows, so mark the record rather than leave it claimed.
-        await agentSteeringStore.updateStatus(
-          command.id,
-          submission.result.status === 'completed' || submission.result.status === 'waiting'
-            ? 'completed'
-            : submission.result.status === 'cancelled'
-              ? 'cancelled'
-              : 'failed',
-          submission.result.reason ?? undefined,
-        );
-        runtime?.pendingSteerInputs.delete(command.id);
-        if (hostBatchId !== undefined) {
-          this.runtimes.get(sessionId).asyncChildren.releaseBatch(hostBatchId);
-        }
-        await this.publishAgentSteeringQueue(sessionId, agentId);
-        return null;
-      } catch (error) {
-        runtime?.pendingSteerInputs.delete(command.id);
-        if (hostBatchId !== undefined) {
-          this.runtimes.get(sessionId).asyncChildren.releaseBatch(hostBatchId);
-        }
-        await agentSteeringStore.updateStatus(
-          command.id,
-          'failed',
-          error instanceof Error ? error.message : String(error),
-        );
-        await this.publishAgentSteeringQueue(sessionId, agentId);
-        throw error;
-      }
-    })().finally(() => {
-      if (steeringDrains.get(agentId) === drain) steeringDrains.delete(agentId);
-    });
-    steeringDrains.set(agentId, drain);
-    return drain;
+    return this.agentLane.drainManagerSteeringQueue(sessionId);
   }
 
   private async drainAgentSteeringQueue(
     sessionId: string,
     agentId: string,
   ): Promise<{ runId: string } | null> {
-    // Steering drains are per (session, agent); the runtime owns the map.
-    const steeringDrains = this.runtimes.get(sessionId).steeringDrains;
-    const existing = steeringDrains.get(agentId);
-    if (existing) return existing;
-    const drain = (async () => {
-      const thread = this.agentThreads.get(agentId);
-      if (!thread || thread.sessionId !== sessionId || thread.busy) return null;
-      const command = await agentSteeringStore.claimNext(sessionId, agentId);
-      if (!command) return null;
-      await this.publishAgentSteeringQueue(sessionId, agentId);
-      try {
-        return await this.dispatchAgentSteeringCommand(
-          sessionId,
-          agentId,
-          command.content,
-          {
-            model: command.model,
-            reasoningLevel: command.reasoningLevel,
-          },
-          command.id,
-        );
-      } catch (error) {
-        if (error instanceof ConflictError) {
-          await agentSteeringStore.updateStatus(command.id, 'queued');
-          await this.publishAgentSteeringQueue(sessionId, agentId);
-          return null;
-        }
-        await agentSteeringStore.updateStatus(
-          command.id,
-          'failed',
-          error instanceof Error ? error.message : String(error),
-        );
-        await this.publishAgentSteeringQueue(sessionId, agentId);
-        throw error;
-      }
-    })().finally(() => {
-      if (steeringDrains.get(agentId) === drain) steeringDrains.delete(agentId);
-    });
-    steeringDrains.set(agentId, drain);
-    return drain;
+    return this.agentLane.drainAgentSteeringQueue(sessionId, agentId);
   }
 
   private async dispatchAgentSteeringCommand(
@@ -9820,142 +9436,7 @@ export class KoryManager implements WorkerPipelineHost {
     options?: { model?: string; reasoningLevel?: string },
     commandId?: string,
   ): Promise<{ runId: string }> {
-    const thread = this.agentThreads.get(agentId);
-    if (!thread || thread.sessionId !== sessionId) throw new Error('Agent thread not found');
-    const trimmed = content.trim();
-    if (!trimmed) throw new Error('Message cannot be empty');
-
-    // A follow-up is a new provider/tool turn, not a UI mutation and not an
-    // extension that may silently borrow whichever manager run happens to be
-    // active. It therefore acquires its own durable, cancellable SessionRun.
-    const admission = await this.reserveSessionTurn(sessionId, 'agent_followup_turn');
-    if (!admission) {
-      throw new ConflictError(
-        'Wait for chat lifecycle work to finish before messaging this agent.',
-      );
-    }
-    let dispatched = false;
-    try {
-      // Recheck after admission so a stale preflight cannot race another
-      // cancellation control against the thread object.
-      if (this.agentThreads.get(agentId) !== thread || thread.sessionId !== sessionId) {
-        throw new Error('Agent thread is no longer available');
-      }
-      if (thread.busy) {
-        throw new Error('Agent is already working');
-      }
-      if (thread.reviewParentId)
-        throw new Error(
-          'This specialist belongs to a completed review. Ask the Critic to start a new verification task.',
-        );
-      // Same controls as the manager: the user can retarget a sub-agent's model
-      // and reasoning tier per message (picker value is "provider:modelId").
-      if (options?.model && options.model !== 'auto') {
-        const { provider: prov, model: bareModel } = splitProviderKey(options.model);
-        if (prov && bareModel) {
-          thread.providerName = prov as ProviderName;
-          thread.modelId = bareModel;
-        } else {
-          thread.modelId = options.model;
-        }
-        thread.identity.model = thread.modelId;
-        thread.identity.provider = thread.providerName;
-      }
-      if (options?.reasoningLevel) thread.reasoningLevel = options.reasoningLevel;
-
-      const ownerController = this.turnAdmissions.get(admission)?.controller;
-      if (!ownerController) throw new Error('Agent follow-up lost its session admission');
-      thread.abort = ownerController;
-      thread.ctx = deriveToolContext(thread.ctx, { signal: ownerController.signal });
-      if (thread.toolRole === 'worker') {
-        thread.ctx.deferResponse = this.settingsForSession(sessionId).criticGateEnabled;
-      }
-      if (thread.toolRole === 'critic' && thread.ctx.reviewWorkspaceRoot) {
-        const settingsRoot = await this.resolveSessionWorkingDirectory(sessionId);
-        const directory = await createCriticWorkspace(settingsRoot);
-        thread.ctx = deriveToolContext(thread.ctx, {
-          workingDirectory: directory,
-          allowedPaths: [directory],
-          requiredWorkspaceRoot: directory,
-          reviewWorkspaceRoot: directory,
-          settingsRoot,
-          requestToolApproval: (call, reason) =>
-            this.approveAgentAction(
-              sessionId,
-              agentId,
-              trimmed,
-              call,
-              reason,
-              ownerController.signal,
-            ),
-        });
-      }
-      // Publish busy before dispatching. A second message or individual cancel
-      // must see ownership even while provider resolution is awaiting.
-      thread.busy = true;
-      thread.updatedAt = Date.now();
-      thread.messages.push({ role: 'user', content: trimmed });
-      this.appendAgentThreadEntry(thread, 'user', trimmed);
-
-      const work = this.dispatchAdmittedWork(
-        admission,
-        async ({ signal, phase }) => {
-          await phase('thinking', 'agent_followup_started');
-          signal.throwIfAborted();
-          thread.ownerRunHandle = this.requireRunHandle(sessionId);
-          try {
-            await this.runAgentThread(agentId);
-          } finally {
-            if (thread.ctx.reviewWorkspaceRoot) {
-              this.cleanupCriticSpecialists(agentId);
-              rmSync(thread.ctx.reviewWorkspaceRoot, { recursive: true, force: true });
-            }
-          }
-        },
-        'agent_followup_completed',
-      );
-      dispatched = true;
-      thread.activeRun = work;
-      let workFailed = false;
-      void work
-        .catch((err) => {
-          workFailed = true;
-          const cancelled = admission.signal.aborted;
-          const detail = {
-            agentId,
-            sessionId,
-            err: err instanceof Error ? err.message : String(err),
-          };
-          if (cancelled) koryLog.debug(detail, 'Direct agent message cancelled');
-          else koryLog.error(detail, 'Direct agent message failed');
-        })
-        .finally(async () => {
-          if (commandId) {
-            await agentSteeringStore.updateStatus(commandId, workFailed ? 'failed' : 'completed');
-            await this.publishAgentSteeringQueue(sessionId, agentId);
-          }
-          if (thread.activeRun === work) thread.activeRun = undefined;
-          void this.drainAgentSteeringQueue(sessionId, agentId).catch((error) => {
-            koryLog.debug({ sessionId, agentId, error }, 'Queued steering drain stopped');
-          });
-        });
-      return { runId: admission.runId };
-    } catch (error) {
-      thread.busy = false;
-      if (!dispatched && this.turnAdmissions.has(admission)) {
-        await (
-          admission.signal.aborted
-            ? this.cancelSessionTurn(admission, 'agent_followup_cancelled_before_dispatch')
-            : this.rejectSessionTurn(admission, 'agent_followup_dispatch_failed')
-        ).catch((settleError) => {
-          koryLog.error(
-            { sessionId, agentId, settleError },
-            'Failed to settle an undispatched agent follow-up',
-          );
-        });
-      }
-      throw error;
-    }
+    return this.agentLane.dispatchAgentSteeringCommand(sessionId, agentId, content, options, commandId);
   }
 
   private appendAgentThreadEntry(
@@ -9964,21 +9445,7 @@ export class KoryManager implements WorkerPipelineHost {
     content: string,
     id?: string,
   ): AgentThreadEntry | undefined {
-    const trimmed = content.trim();
-    if (!trimmed) return undefined;
-    const entry: AgentThreadEntry = {
-      id: id ?? nanoid(12),
-      role,
-      content: trimmed,
-      createdAt: Date.now(),
-    };
-    thread.threadEntries.push(entry);
-    thread.updatedAt = entry.createdAt;
-    this.emitWSMessage(thread.sessionId, 'agent.thread_message', {
-      agentId: thread.identity.id,
-      entry,
-    });
-    return entry;
+    return this.agentLane.appendAgentThreadEntry(thread, role, content, id);
   }
 
   private releaseDeferredAgentResponse(
@@ -9986,31 +9453,7 @@ export class KoryManager implements WorkerPipelineHost {
     content: string,
     criticUnavailableFeedback?: string,
   ): void {
-    const trimmed = content.trim();
-    if (!trimmed) return;
-    const warning = criticUnavailableFeedback
-      ? `UNVERIFIED: Critic could not run:\n${criticUnavailableFeedback}`
-      : '';
-    const alreadyRecorded = thread.threadEntries.some(
-      (entry) => entry.role === 'assistant' && entry.content === trimmed,
-    );
-    if (!alreadyRecorded) {
-      const delivered = warning ? `${trimmed}\n\n${warning}` : trimmed;
-      const entry = this.appendAgentThreadEntry(thread, 'assistant', delivered);
-      this.emitWSMessage(thread.sessionId, 'stream.delta', {
-        agentId: thread.identity.id,
-        content: delivered,
-        model: thread.modelId,
-        ...(entry ? { threadEntryId: entry.id } : {}),
-      });
-      return;
-    }
-    if (
-      warning &&
-      !thread.threadEntries.some((entry) => entry.role === 'manager' && entry.content === warning)
-    ) {
-      this.appendAgentThreadEntry(thread, 'manager', warning);
-    }
+    return this.agentLane.releaseDeferredAgentResponse(thread, content, criticUnavailableFeedback);
   }
 
   /**
@@ -10024,40 +9467,7 @@ export class KoryManager implements WorkerPipelineHost {
     thread: AgentThreadState,
     active: boolean,
   ): Promise<void> {
-    if (!this.runs) return;
-    const handle = this.runContext.getStore();
-    if (!handle || handle.sessionId !== thread.sessionId) return;
-    const snapshot = this.runs.get(thread.sessionId);
-    if (
-      !snapshot ||
-      snapshot.runId !== handle.runId ||
-      snapshot.status !== 'active' ||
-      !(
-        snapshot.phase === 'analyzing' ||
-        snapshot.phase === 'thinking' ||
-        snapshot.phase === 'streaming' ||
-        snapshot.phase === 'tool_calling' ||
-        snapshot.phase === 'compacting'
-      )
-    ) {
-      return;
-    }
-    const known = new Set(snapshot.activeAgentIds);
-    if (active) known.add(thread.identity.id);
-    else known.delete(thread.identity.id);
-    const activeAgentIds = [...known].sort();
-    if (
-      activeAgentIds.length === snapshot.activeAgentIds.length &&
-      activeAgentIds.every((agentId, index) => agentId === snapshot.activeAgentIds[index])
-    ) {
-      return;
-    }
-    await this.runLifecycle.phase(
-      handle,
-      snapshot.phase,
-      active ? 'agent_thread_started' : 'agent_thread_settled',
-      activeAgentIds,
-    );
+    return this.agentLane.recordAgentThreadRunMembership(thread, active);
   }
 
   private async runAgentThread(
@@ -10065,174 +9475,7 @@ export class KoryManager implements WorkerPipelineHost {
     providerOverride?: Provider,
     reviewCompletion = true,
   ): Promise<void> {
-    const thread = this.agentThreads.get(agentId);
-    if (!thread) throw new Error('Agent thread not found');
-    thread.busy = true;
-    thread.status = 'thinking';
-    thread.updatedAt = Date.now();
-    thread.usageFold = new TurnUsageFold();
-
-    try {
-      await this.recordAgentThreadRunMembership(thread, true);
-      this.emitWSMessage(thread.sessionId, 'agent.status', {
-        agentId: thread.identity.id,
-        status: thread.status,
-      });
-      let provider =
-        providerOverride ??
-        (await this.providers.resolveProvider(thread.modelId, thread.providerName));
-      thread.fallbackHops = [];
-      let fallbackCursor = 0;
-      if (!provider) {
-        const fallback = await this.resolveAgentFallback(thread, fallbackCursor);
-        if (!fallback) throw new Error('Agent provider unavailable');
-        provider = fallback.provider;
-        fallbackCursor = fallback.cursor;
-      }
-      let turnCount = 0;
-      while (turnCount < thread.maxTurns) {
-        thread.ctx.signal?.throwIfAborted();
-        turnCount++;
-        // Workers and Critics own their private prompt history. Reclaim bulky
-        // old tool output before the next provider request, while preserving
-        // the task message and recent tool exchange for protocol integrity.
-        this.installAgentContextControls(thread);
-        this.pruneAgentThreadContext(thread);
-        let shouldContinue: boolean;
-        try {
-          shouldContinue =
-            thread.kind === 'worker'
-              ? await this.processProviderTurn(
-                  thread.sessionId,
-                  thread.identity.id,
-                  thread.modelId,
-                  provider,
-                  thread.messages,
-                  thread.ctx,
-                  thread.reasoningLevel,
-                )
-              : await this.processAgentThreadTurn(thread, provider);
-        } catch (err: unknown) {
-          // A provider stream failure is exactly what a fallback chain is for:
-          // the thread is still alive, so advance its route and replay the turn
-          // rather than terminalizing the worker. Tool failures never reach
-          // this branch; they are returned as tool results.
-          if (thread.ctx.signal?.aborted) throw err;
-          const failure = err instanceof Error ? err : new Error(String(err));
-          const fallback = await this.resolveAgentFallback(thread, fallbackCursor, failure);
-          if (!fallback) {
-            const hops = thread.fallbackHops ?? [];
-            if (hops.length === 0) throw err;
-            // Summarize every hop this run tried so the failure names the whole route.
-            const summary = formatFallbackExhaustedSummary(
-              hops,
-              hops[0]!.fromModel,
-              this.agentFallbackStepCount(thread),
-            );
-            throw new Error(`${failure.message}\n\n${summary}`);
-          }
-          provider = fallback.provider;
-          fallbackCursor = fallback.cursor;
-          this.discardIncompleteAgentTurn(thread);
-          koryLog.warn(
-            {
-              sessionId: thread.sessionId,
-              agentId: thread.identity.id,
-              err: err instanceof Error ? err.message : String(err),
-              fallback: `${thread.providerName}:${thread.modelId}`,
-            },
-            'Agent provider failed; continuing on fallback route',
-          );
-          continue;
-        }
-        if (!shouldContinue) break;
-      }
-      // Ordinary direct follow-ups to a worker use the same universal gate.
-      // Pipeline workers are gated by their caller; review specialists return
-      // evidence to the owning Critic instead of spawning recursive reviewers.
-      if (
-        reviewCompletion &&
-        thread.toolRole === 'worker' &&
-        this.settingsForSession(thread.sessionId).criticGateEnabled
-      ) {
-        const request = [...thread.messages].reverse().find((message) => message.role === 'user');
-        const objective =
-          typeof request?.content === 'string' ? request.content : 'Review agent response';
-        const gate = await this.runCriticGate(
-          thread.sessionId,
-          thread.messages,
-          `${thread.providerName}:${thread.modelId}`,
-          objective,
-          thread.ctx.workingDirectory,
-          { provider: thread.providerName, model: thread.modelId },
-        );
-        thread.ctx.signal?.throwIfAborted();
-        if (!gate.passed && !gate.criticUnavailable)
-          throw new Error(`Critic did not approve this agent response: ${gate.feedback}`);
-        const answer = [...thread.messages]
-          .reverse()
-          .find((message) => message.role === 'assistant' && !message.tool_calls?.length);
-        if (thread.ctx.deferResponse && typeof answer?.content === 'string') {
-          this.releaseDeferredAgentResponse(
-            thread,
-            answer.content,
-            gate.criticUnavailable ? gate.feedback : undefined,
-          );
-        }
-      }
-      thread.status = 'done';
-      thread.updatedAt = Date.now();
-      this.emitWSMessage(thread.sessionId, 'agent.status', {
-        agentId: thread.identity.id,
-        status: 'done',
-      });
-    } catch (err) {
-      const aborted = thread.abort?.signal.aborted === true;
-      thread.status = aborted ? 'done' : 'error';
-      thread.updatedAt = Date.now();
-      if (!aborted) {
-        this.emitWSMessage(thread.sessionId, 'agent.error', {
-          agentId: thread.identity.id,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      this.emitWSMessage(thread.sessionId, 'agent.status', {
-        agentId: thread.identity.id,
-        status: thread.status,
-      });
-      throw err;
-    } finally {
-      thread.busy = false;
-      try {
-        // A terminal agent.status was emitted immediately before this finally
-        // block. If the durable membership cleanup cannot be acknowledged, it
-        // is safer to leave the id for restart recovery to terminalize again.
-        await this.recordAgentThreadRunMembership(thread, false);
-      } catch (error) {
-        koryLog.warn(
-          { error, sessionId: thread.sessionId, agentId: thread.identity.id },
-          'Could not clear durable agent-thread run membership',
-        );
-      }
-      if (thread.kind === 'worker') {
-        if (thread.reviewParentId) {
-          const usage = this.workers.getUsage(agentId);
-          if (usage?.usageKnown)
-            this.recordWorkerUsage(thread.sessionId, {
-              provider: thread.providerName,
-              model: thread.modelId,
-              tokensIn: usage.tokensIn,
-              tokensOut: usage.tokensOut,
-            });
-        }
-        this.workers.removeWorker(agentId);
-      }
-      // A completed worker/critic remains available for the current session's
-      // agent feed, but retain a bounded recent set. Before this, every
-      // completed thread (including its full prompt, responses, and tool
-      // results) remained in agentThreads until the backend exited.
-      this.enforceCompletedAgentThreadLimit(thread.sessionId);
-    }
+    return this.agentLane.runAgentThread(agentId, providerOverride, reviewCompletion);
   }
 
   /** Resolve the next configured fallback for an existing agent thread. The
@@ -10241,18 +9484,11 @@ export class KoryManager implements WorkerPipelineHost {
   /** The chain a worker or critic thread walks: its own per-agent list when set,
    *  otherwise the chat's role chain. */
   private agentFallbackChain(thread: AgentThreadState): FallbackChain {
-    if (thread.fallbacks.length > 0) {
-      return {
-        steps: normalizeFallbackStepsInput(thread.fallbacks),
-        triggers: { ...DEFAULT_FALLBACK_TRIGGERS },
-        returnToPrimary: 'next_turn',
-      };
-    }
-    return this.fallbackChainFor(thread.sessionId, thread.kind);
+    return this.agentLane.agentFallbackChain(thread);
   }
 
   private agentFallbackStepCount(thread: AgentThreadState): number {
-    return this.agentFallbackChain(thread).steps.length;
+    return this.agentLane.agentFallbackStepCount(thread);
   }
 
   /** Awaited route lookup for worker threads. Provider lookups may answer
@@ -10260,12 +9496,7 @@ export class KoryManager implements WorkerPipelineHost {
   private async resolveFallbackRouteAsync(
     step: FallbackStep,
   ): Promise<{ model: string; provider: Provider } | undefined> {
-    const provider = step.provider
-      ? await this.providers.resolveProvider(step.model, step.provider as ProviderName)
-      : await this.providers.resolveProvider(step.model);
-    if (!provider) return undefined;
-    if (step.provider && provider.name !== step.provider) return undefined;
-    return { model: step.model, provider };
+    return this.agentLane.resolveFallbackRouteAsync(step);
   }
 
   private async resolveAgentFallback(
@@ -10273,117 +9504,23 @@ export class KoryManager implements WorkerPipelineHost {
     start: number,
     failure?: Error,
   ): Promise<{ provider: Provider; cursor: number } | undefined> {
-    // A per-agent list is the agent's own chain; otherwise the role's chain applies.
-    const chain = this.agentFallbackChain(thread);
-    const steps = chain.steps;
-    const triggers = chain.triggers;
-    const reason = failure ? classifyFallbackFailure(failure) : undefined;
-    // Auth and disabled triggers never hop; the thread fails as it does without a chain.
-    if (failure && (!reason || !fallbackReasonEnabled(reason, triggers))) return undefined;
-    for (let index = start; index < steps.length; index++) {
-      const step = steps[index];
-      if (!step) continue;
-      const resolved = await this.resolveFallbackRouteAsync(step);
-      if (!resolved) continue;
-      const fromModel = thread.modelId;
-      const fromProvider = thread.providerName;
-      thread.providerName = resolved.provider.name as ProviderName;
-      thread.modelId = resolved.model;
-      thread.identity.provider = resolved.provider.name as ProviderName;
-      thread.identity.model = resolved.model;
-      if (step.reasoningLevel !== undefined) {
-        thread.reasoningLevel = step.reasoningLevel;
-      }
-      thread.updatedAt = Date.now();
-      this.emitWSMessage(thread.sessionId, 'agent.updated', {
-        agentId: thread.identity.id,
-        model: thread.modelId,
-        provider: thread.providerName,
-        reasoningLevel: thread.reasoningLevel,
-        fallbacks: [...thread.fallbacks],
-      });
-      if (failure && reason) {
-        const hop: FallbackHopRecord = {
-          fromModel,
-          fromProvider,
-          toModel: resolved.model,
-          toProvider: resolved.provider.name,
-          reason,
-          stepIndex: index,
-          at: Date.now(),
-        };
-        thread.fallbackHops = [...(thread.fallbackHops ?? []), hop];
-        // Worker and critic hops are not folded into a manager turn, so the
-        // notice carries no turn messageId and the feed shows it as a system notice.
-        const payload: SessionFallbackHopPayload & { agentId: string } = {
-          sessionId: thread.sessionId,
-          messageId: '',
-          agentId: thread.identity.id,
-          fromModel,
-          toModel: resolved.model,
-          fromProvider,
-          toProvider: resolved.provider.name,
-          reason,
-          stepIndex: index,
-        };
-        this.emitWSMessage(
-          thread.sessionId,
-          'session.fallback.hop',
-          payload as unknown as WSMessage['payload'],
-        );
-      }
-      return { provider: resolved.provider, cursor: index + 1 };
-    }
-    if (failure && thread.fallbackHops?.length) {
-      const summary = formatFallbackExhaustedSummary(
-        thread.fallbackHops,
-        thread.fallbackHops[0]!.fromModel,
-        steps.length,
-      );
-      onFallbackChainExhausted(thread.sessionId, {
-        role: thread.kind,
-        hops: [...thread.fallbackHops],
-        lastReason: reason ?? 'provider_error',
-        lastError: failure.message,
-        stepCount: steps.length,
-        summary,
-      });
-    }
-    return undefined;
+    return this.agentLane.resolveAgentFallback(thread, start, failure);
   }
 
   /** Remove only an empty assistant row left by a failed provider attempt. A
    *  partial response or any tool call is preserved so fallback never erases
    *  evidence that was already produced. */
   private discardIncompleteAgentTurn(thread: AgentThreadState): void {
-    const last = thread.messages.at(-1);
-    if (last?.role !== 'assistant' || last.tool_calls?.length) return;
-    const content = typeof last.content === 'string' ? last.content.trim() : '';
-    if (!content) thread.messages.pop();
+    return this.agentLane.discardIncompleteAgentTurn(thread);
   }
 
   private installAgentContextControls(thread: AgentThreadState): void {
-    thread.ctx = deriveToolContext(thread.ctx, {
-      pruneOwnContext: async (keepRecent) => {
-        const removed = this.pruneAgentThreadContext(thread, keepRecent ?? 16);
-        return removed > 0
-          ? `Pruned ${removed} older worker/critic tool outputs. Recent context and the visible transcript were retained.`
-          : 'No older bulky tool outputs needed pruning.';
-      },
-      // Installed on every turn so it always wins over an inherited manager
-      // handler: a Worker or Critic may reshape only its own prompt history.
-      manageContext: (input) => this.manageAgentThreadContext(thread, input),
-    });
+    return this.agentLane.installAgentContextControls(thread);
   }
 
   /** Archive ids this thread is currently holding in its own prompt history. */
   private threadArchiveIds(thread: AgentThreadState): string[] {
-    const ids: string[] = [];
-    for (const message of thread.messages) {
-      const id = (message as { archiveId?: string }).archiveId;
-      if (typeof id === 'string') ids.push(id);
-    }
-    return ids;
+    return this.agentLane.threadArchiveIds(thread);
   }
 
   /**
@@ -10399,244 +9536,13 @@ export class KoryManager implements WorkerPipelineHost {
     thread: AgentThreadState,
     request: Record<string, unknown>,
   ): Promise<string> {
-    const action = typeof request.action === 'string' ? request.action.trim() : '';
-    const ids = Array.isArray(request.ids)
-      ? (request.ids as unknown[])
-          .filter((value): value is string => typeof value === 'string')
-          .slice(0, 20)
-      : [];
-    const overrides = (thread.toolContextOverrides ??= new Map<string, ToolContextMode>());
-    const summaries = (thread.toolSummaries ??= new Map<
-      string,
-      { summary: string; toolName: string; ts: number; source: 'agent' | 'model' }
-    >());
-    const hidden = (thread.toolHidden ??= new Set<string>());
-    const settings = this.settingsForSession(thread.sessionId);
-    const archive = getContextArchive();
-    const held = this.threadArchiveIds(thread);
-    const heldSet = new Set(held);
-    const sizeLabel = (chars: number) => this.contextSizeLabel(chars);
-
-    if (action === 'report') {
-      const recent = archive ? await archive.listRecent(thread.sessionId, 80) : [];
-      const mine = recent.filter((entry) => heldSet.has(entry.id));
-      const lines = mine.map((entry) => {
-        const mode = summaries.has(entry.id)
-          ? 'summarized'
-          : hidden.has(entry.id)
-            ? 'hidden'
-            : 'full';
-        return `[${entry.id}] ${formatToolContextTimestamp(entry.ts)} ${entry.label} — ${sizeLabel(entry.originalByteCount)} chars — ${mode}`;
-      });
-      const userPolicies = Object.entries(settings.toolContextPolicies ?? {}).slice(0, 20);
-      return (
-        `Context control for this agent's private history.\n` +
-        `User per-tool policies: ${userPolicies.length ? userPolicies.map(([tool, mode]) => `${tool}=${mode}`).join(', ') : 'none (everything is full)'}.\n` +
-        `Your overrides: ${overrides.size ? [...overrides].map(([tool, mode]) => `${tool}=${mode}`).join(', ') : 'none'}.\n` +
-        `Your tool output (newest last):\n${lines.length ? lines.join('\n') : '[nothing archived for this agent yet]'}\n\n` +
-        `Actions: hide (ids), summarize (ids, optional summary text), restore (ids), ` +
-        `set_policy (tool, mode: full|summary|hidden), compact (reason). ` +
-        `Changes affect only this agent; the Manager's context is untouched.`
-      );
-    }
-
-    if (action === 'hide') {
-      if (ids.length === 0) throw new Error('hide needs at least one archive id from report.');
-      const hiddenIds: string[] = [];
-      for (const id of ids) {
-        if (!heldSet.has(id)) continue;
-        hidden.add(id);
-        const entry = archive ? await archive.get(thread.sessionId, id) : undefined;
-        this.rewriteLiveToolMessages(
-          thread.messages,
-          (meta) => meta.archiveId === id,
-          (meta) =>
-            renderHiddenToolOutput({
-              toolName: meta.name || entry?.label.split(' ')[0] || 'tool',
-              outputChars: entry?.originalByteCount ?? String(meta.original.output ?? '').length,
-              ts: entry?.ts ?? Date.now(),
-              archiveId: id,
-            }),
-        );
-        hiddenIds.push(id);
-      }
-      return hiddenIds.length
-        ? `Hidden from your context: ${hiddenIds.join(', ')}. The tool name, time and size remain; fetch_context id returns the preview.`
-        : 'None of those ids are in your context.';
-    }
-
-    if (action === 'summarize') {
-      if (ids.length === 0) throw new Error('summarize needs at least one archive id from report.');
-      const agentSummaries = new Map<string, string>();
-      const single = typeof request.summary === 'string' ? request.summary.trim() : '';
-      if (single && ids.length === 1) agentSummaries.set(ids[0]!, single);
-      if (Array.isArray(request.summaries)) {
-        for (const item of request.summaries as unknown[]) {
-          if (!item || typeof item !== 'object') continue;
-          const record = item as Record<string, unknown>;
-          const id = typeof record.id === 'string' ? record.id : '';
-          const summary = typeof record.summary === 'string' ? record.summary.trim() : '';
-          if (id && summary)
-            agentSummaries.set(id, summary.slice(0, TOOL_CONTEXT_SUMMARY_MAX_CHARS));
-        }
-      }
-      let provider: Provider | undefined;
-      const signal = thread.ctx.signal ?? new AbortController().signal;
-      const summarized: string[] = [];
-      let modelCalls = 0;
-      for (const id of ids) {
-        if (!heldSet.has(id)) continue;
-        const entry = archive ? await archive.get(thread.sessionId, id) : undefined;
-        const toolName = entry?.label.split(' ')[0] || 'tool';
-        const content = entry?.content ?? '';
-        let summary = agentSummaries.get(id);
-        if (!summary && modelCalls < 3 && isSummaryWorthwhile(content.length)) {
-          provider ??= await this.providers.resolveProvider(thread.modelId, thread.providerName);
-          if (provider) {
-            modelCalls++;
-            summary =
-              (await this.summarizeToolOutputForContext({
-                provider,
-                model: thread.modelId,
-                reasoningLevel: thread.reasoningLevel,
-                projectRoot: thread.ctx.workingDirectory,
-                sessionId: thread.sessionId,
-                signal,
-                toolName,
-                label: entry?.label ?? toolName,
-                output: content,
-              })) ?? undefined;
-          }
-        }
-        if (!summary) {
-          summary = fallbackToolOutputPreview(content, TOOL_CONTEXT_SUMMARY_MAX_CHARS);
-        }
-        summaries.set(id, {
-          summary,
-          toolName,
-          ts: entry?.ts ?? Date.now(),
-          source: agentSummaries.get(id) === summary ? 'agent' : 'model',
-        });
-        hidden.delete(id);
-        this.rewriteLiveToolMessages(
-          thread.messages,
-          (meta) => meta.archiveId === id,
-          (meta) =>
-            `${renderSummaryHeader({
-              toolName: toolName || meta.name || 'tool',
-              outputChars: entry?.originalByteCount ?? 0,
-              ts: entry?.ts ?? Date.now(),
-              archiveId: id,
-            })}\n${summary}`,
-        );
-        summarized.push(id);
-      }
-      return summarized.length
-        ? `Replaced ${summarized.join(', ')} with summaries (${modelCalls > 0 ? 'model-written where you gave no text' : 'your own text'}). The full outputs stay in the archive and via fetch_context.`
-        : 'None of those ids are in your context.';
-    }
-
-    if (action === 'restore') {
-      if (ids.length === 0) throw new Error('restore needs at least one archive id from report.');
-      const restored: string[] = [];
-      for (const id of ids) {
-        if (!heldSet.has(id)) continue;
-        hidden.delete(id);
-        summaries.delete(id);
-        const entry = archive ? await archive.get(thread.sessionId, id) : undefined;
-        this.rewriteLiveToolMessages(
-          thread.messages,
-          (meta) => meta.archiveId === id,
-          (meta) =>
-            `${entry?.label ?? meta.name ?? 'tool'}\n${fallbackToolOutputPreview(
-              entry?.content ?? String(meta.original.output ?? ''),
-              TOOL_CONTEXT_SUMMARY_MAX_CHARS * 2,
-            )}`,
-        );
-        restored.push(id);
-      }
-      return restored.length
-        ? `Restored ${restored.join(', ')} to your context (bounded archived preview).`
-        : 'None of those ids are in your context.';
-    }
-
-    if (action === 'set_policy') {
-      const tool = typeof request.tool === 'string' ? request.tool.trim() : '';
-      const mode = normalizeToolContextMode(request.mode);
-      if (!tool) throw new Error('set_policy needs a tool name.');
-      if (!mode) throw new Error("set_policy needs mode: 'full', 'summary' or 'hidden'.");
-      overrides.set(tool, mode);
-      let applied = 0;
-      if (mode === 'hidden') {
-        applied = this.rewriteLiveToolMessages(
-          thread.messages,
-          (meta) => meta.name === tool,
-          (meta) =>
-            renderHiddenToolOutput({
-              toolName: tool,
-              outputChars: String(meta.original.output ?? '').length,
-              ts: Date.now(),
-              ...(meta.archiveId ? { archiveId: meta.archiveId } : {}),
-            }),
-        );
-      }
-      return (
-        `Your context now receives '${mode}' for ${tool}: ` +
-        (mode === 'hidden'
-          ? `future and ${applied} existing result(s) show only the tool name, time and size.`
-          : mode === 'summary'
-            ? 'future outputs are compressed by a model call before they enter your context.'
-            : 'future outputs enter your context in full.') +
-        ` This override applies to this agent only.`
-      );
-    }
-
-    if (action === 'compact') {
-      const reason =
-        typeof request.reason === 'string' && request.reason.trim()
-          ? request.reason.trim().slice(0, 240)
-          : 'agent requested compaction';
-      const removed = this.pruneAgentThreadContext(thread, 8);
-      return (
-        `Reclaimed ${removed} older tool output(s) from your context (${reason}). ` +
-        `This agent runs no post-turn compaction, so nothing was queued; older outputs are ` +
-        `recoverable with fetch_context, and prune_context keepRecent reclaims more.`
-      );
-    }
-
-    throw new Error(
-      `Unknown action '${action}'. Use report, hide, summarize, restore, set_policy or compact.`,
-    );
+    return this.agentLane.manageAgentThreadContext(thread, request);
   }
 
   /** Replace old tool payloads with protocol-safe stubs instead of deleting
    * tool-call/result pairs and creating malformed provider histories. */
   private pruneAgentThreadContext(thread: AgentThreadState, keepRecent = 16): number {
-    const keep = Math.max(4, Math.min(100, Math.floor(keepRecent)));
-    const cutoff = Math.max(1, thread.messages.length - keep);
-    let pruned = 0;
-    for (let index = 1; index < cutoff; index++) {
-      const message = thread.messages[index];
-      if (!message || message.role !== 'tool') continue;
-      if (typeof message.content === 'string') {
-        if (message.content.length <= 400) continue;
-        message.content =
-          '[Earlier tool output pruned to reclaim context. Rerun the tool if needed.]';
-        pruned++;
-        continue;
-      }
-      let changed = false;
-      message.content = message.content.map((block) => {
-        if (block.type !== 'tool_result' || (block.toolOutput?.length ?? 0) <= 400) return block;
-        changed = true;
-        return {
-          ...block,
-          toolOutput: '[Earlier tool output pruned to reclaim context. Rerun the tool if needed.]',
-        };
-      });
-      if (changed) pruned++;
-    }
-    return pruned;
+    return this.agentLane.pruneAgentThreadContext(thread, keepRecent);
   }
 
   // ── Fallback chain ────────────────────────────────────────────────────────
@@ -10645,23 +9551,14 @@ export class KoryManager implements WorkerPipelineHost {
 
   /** The chain that applies to a role in this chat: chat override, role, default. */
   private fallbackChainFor(sessionId: string, role: FallbackChainRole): FallbackChain {
-    return resolveFallbackChain({
-      sessionOverride: getSessionAgentOverrides(sessionId).fallbackChain,
-      roleChains: this.settingsForSession(sessionId).fallbackChains,
-      role,
-    });
+    return this.agentLane.fallbackChainFor(sessionId, role);
   }
 
   /** A step's live route, or undefined when its provider cannot serve it now. */
   private resolveFallbackStep(
     step: FallbackStep,
   ): { model: string; provider: Provider } | undefined {
-    const provider = step.provider
-      ? this.providers.resolveProvider(step.model, step.provider as ProviderName)
-      : this.providers.resolveProvider(step.model);
-    if (!provider) return undefined;
-    if (step.provider && provider.name !== step.provider) return undefined;
-    return { model: step.model, provider };
+    return this.agentLane.resolveFallbackStep(step);
   }
 
   /** Start the manager's hop state for a turn. Returns the sticky route to begin
@@ -10669,26 +9566,7 @@ export class KoryManager implements WorkerPipelineHost {
   private beginManagerFallbackTurn(
     sessionId: string,
   ): { model: string; provider: Provider; reasoningLevel?: string } | undefined {
-    const runtime = this.runtimes.get(sessionId);
-    const chain = this.fallbackChainFor(sessionId, 'manager');
-    const began = beginFallbackTurnState({
-      role: 'manager',
-      chain,
-      sticky: runtime.fallbackSticky,
-      now: Date.now(),
-    });
-    runtime.fallbackTurn = began.state;
-    runtime.fallbackSticky = began.sticky;
-    if (began.state.activeIndex < 0) return undefined;
-    const step = chain.steps[began.state.activeIndex]!;
-    const resolved = this.resolveFallbackStep(step);
-    if (!resolved) {
-      // The sticky step is no longer connected, so this turn starts on the primary.
-      began.state.activeIndex = -1;
-      runtime.fallbackSticky = undefined;
-      return undefined;
-    }
-    return { ...resolved, reasoningLevel: step.reasoningLevel };
+    return this.agentLane.beginManagerFallbackTurn(sessionId);
   }
 
   /**
@@ -10700,340 +9578,14 @@ export class KoryManager implements WorkerPipelineHost {
     current: { model: string; provider: string },
     failure: Error,
   ): ManagerFallbackOutcome | undefined {
-    const runtime = this.runtimes.peek(sessionId);
-    const prior = runtime?.fallbackTurn;
-    if (!runtime || !prior) return undefined;
-    const decision = decideFallbackHop<Provider>({
-      state: prior,
-      sticky: runtime.fallbackSticky,
-      failure: {
-        message: failure.message,
-        name: failure.name,
-        resetHints: usageLimitHintsFromError(failure, Date.now()),
-      },
-      current,
-      now: Date.now(),
-      sourceRunId: this.runContext.getStore()?.runId ?? null,
-      resolve: (step) => {
-        const route = this.resolveFallbackStep(step);
-        return (
-          route && {
-            model: route.model,
-            provider: route.provider,
-            providerName: route.provider.name,
-          }
-        );
-      },
-    });
-    runtime.fallbackTurn = decision.state;
-    if (decision.kind === 'none') return undefined;
-    if (decision.kind === 'exhausted') {
-      onFallbackChainExhausted(sessionId, decision.info);
-      return { kind: 'exhausted', summary: decision.info.summary };
-    }
-    runtime.fallbackSticky = decision.sticky;
-    const { hop, route } = decision;
-    const payload: SessionFallbackHopPayload = {
-      sessionId,
-      messageId: this.events.transcript.currentMessageId(sessionId) ?? '',
-      fromModel: hop.fromModel,
-      toModel: hop.toModel,
-      fromProvider: hop.fromProvider,
-      toProvider: hop.toProvider,
-      reason: hop.reason,
-      stepIndex: hop.stepIndex,
-    };
-    this.emitWSMessage(
-      sessionId,
-      'session.fallback.hop',
-      payload as unknown as WSMessage['payload'],
-    );
-    koryLog.warn(
-      {
-        sessionId,
-        from: `${hop.fromProvider}:${hop.fromModel}`,
-        to: `${hop.toProvider}:${hop.toModel}`,
-        reason: hop.reason,
-        stepIndex: hop.stepIndex,
-      },
-      'Fallback chain hop',
-    );
-    return {
-      kind: 'hop',
-      model: route.model,
-      provider: route.provider,
-      reasoningLevel: decision.step.reasoningLevel,
-    };
+    return this.agentLane.tryManagerFallbackHop(sessionId, current, failure);
   }
 
   private async processAgentThreadTurn(
     thread: AgentThreadState,
     provider: Provider,
   ): Promise<boolean> {
-    // Auto means Koryphaios decides the effort from the task, so resolve it here
-    // too — a thread turn must not hand a literal "auto" to the provider.
-    const normalizedReasoning = normalizeReasoningLevel(
-      provider.name,
-      thread.modelId,
-      thread.reasoningLevel === 'auto'
-        ? determineAutoReasoningLevel(
-            typeof thread.messages[thread.messages.length - 1]?.content === 'string'
-              ? (thread.messages[thread.messages.length - 1].content as string)
-              : '',
-          )
-        : thread.reasoningLevel,
-    );
-    // Idle timeout (resets on every event) replaces the old hard 10-minute
-    // wall-clock cap that cut actively-streaming models mid-generation. A
-    // genuinely hung provider is still aborted after the idle window.
-    const idle = createIdleAbortSignal(AGENT.LLM_STREAM_TIMEOUT_MS);
-    const streamSignal = mergeAbortSignals(thread.ctx.signal, idle.signal);
-    const { ensureProjectMcpServers } = await import('../mcp/server-service');
-    await ensureProjectMcpServers(thread.ctx.settingsRoot ?? thread.ctx.workingDirectory);
-    const stream = this.providers.executeWithRetry(
-      {
-        model: thread.modelId,
-        systemPrompt: thread.systemPrompt,
-        messages: this.toProviderMessages(thread.messages),
-        tools: filterToolDefsForNotesPermissions(
-          this.tools.getToolDefsForRole(
-            thread.toolRole,
-            thread.ctx.settingsRoot ?? thread.ctx.workingDirectory,
-          ),
-          thread.ctx.settingsRoot ?? thread.ctx.workingDirectory,
-        ).filter(
-          (tool) => !thread.ctx.allowedToolNames || thread.ctx.allowedToolNames.has(tool.name),
-        ),
-        maxTokens: thread.maxTokens,
-        signal: streamSignal,
-        workingDirectory: thread.ctx.workingDirectory,
-        sessionId: thread.sessionId,
-        sandbox: SANDBOX_PRESETS.readonly,
-        harnessRole: thread.toolRole,
-        // Critic verification is isolated to its disposable workspace. It is
-        // an active interaction posture there so approved verification tools
-        // remain callable; the host ToolContext still enforces the actual
-        // permission preset and sandbox boundary.
-        interactionMode: thread.ctx.permissionPolicy?.interactionMode ?? 'act',
-        permissionMode:
-          thread.ctx.permissionPolicy?.mode === 'sub-agent-user'
-            ? undefined
-            : thread.ctx.permissionPolicy?.mode,
-        promptManifestHash: thread.promptManifestHash,
-        taskContractHash: thread.taskContractHash,
-        promptCache: thread.promptCache,
-        cacheLaneKind: thread.cacheLaneKind,
-        ...(normalizedReasoning !== undefined && { reasoningLevel: normalizedReasoning }),
-      },
-      provider.name,
-    );
-
-    let assistantContent = '';
-    let assistantThreadEntryId: string | undefined;
-    let reasoningContent: string | undefined;
-    let pendingToolCalls = new Map<string, { name: string; input: string }>();
-    const completedToolCalls: CompletedToolCall[] = [];
-    let streamError: Error | undefined;
-
-    try {
-      for await (const event of stream) {
-        // Any event means the producer is alive — push the idle deadline forward
-        // so an actively-streaming model is never cut mid-generation.
-        idle.reset();
-        if (event.type === 'error') {
-          // Preserve any content received before a provider-side terminal error
-          // so the Critic result can distinguish "never ran" from "ran and
-          // failed after producing evidence".
-          streamError = new Error(event.error ?? 'LLM stream error');
-          break;
-        }
-        if (event.type === 'content_delta') {
-          assistantContent += event.content ?? '';
-          assistantThreadEntryId ??= nanoid(12);
-          thread.status = 'streaming';
-          thread.updatedAt = Date.now();
-          this.emitWSMessage(thread.sessionId, 'stream.delta', {
-            agentId: thread.identity.id,
-            content: event.content,
-            model: thread.modelId,
-            threadEntryId: assistantThreadEntryId,
-          });
-        } else if (event.type === 'thinking_delta') {
-          if (event.thinking !== undefined)
-            reasoningContent = (reasoningContent ?? '') + event.thinking;
-          // Workers reason too — without this branch their thinking text was
-          // silently dropped and never reached the agent thread feed.
-          if (event.thinking) {
-            thread.status = 'thinking';
-            thread.updatedAt = Date.now();
-            this.emitWSMessage(thread.sessionId, 'stream.thinking', {
-              agentId: thread.identity.id,
-              thinking: event.thinking,
-            } satisfies StreamThinkingPayload);
-          }
-        } else if (event.type === 'usage_update') {
-          this.updateUsageFromEvent(
-            thread.sessionId,
-            thread.identity.id,
-            thread.modelId,
-            provider.name,
-            event,
-          );
-        } else if (event.type === 'file_edit') {
-          if (event.filePath) {
-            thread.status = 'tool_calling';
-            thread.updatedAt = Date.now();
-            const content = event.fileContent ?? '';
-            const operation = event.fileOperation ?? 'edit';
-            thread.ctx.emitFileEdit?.({
-              path: event.filePath,
-              delta: content,
-              totalLength: content.length,
-              operation,
-              oldStr: event.fileOldContent,
-            });
-            thread.ctx.emitFileComplete?.({
-              path: event.filePath,
-              totalLines: content ? content.split('\n').length : 0,
-              operation,
-            });
-          }
-        } else if (event.type === 'tool_executed') {
-          thread.status = 'tool_calling';
-          thread.updatedAt = Date.now();
-          const callId = event.toolCallId?.trim() || `native-${nanoid(8)}`;
-          let input: Record<string, unknown> = {};
-          try {
-            const parsed = JSON.parse(event.toolInput || '{}') as unknown;
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-              input = parsed as Record<string, unknown>;
-            }
-          } catch (err: unknown) {
-            serverLog.debug(
-              { err: err instanceof Error ? err.message : String(err) },
-              'Malformed agentic tool input JSON, defaults to {}',
-            );
-          }
-          const name = event.toolName ?? '';
-          this.emitWSMessage(thread.sessionId, 'stream.tool_call', {
-            agentId: thread.identity.id,
-            sourceProvider: provider.name,
-            toolCall: { id: callId, name, input },
-          });
-          this.emitWSMessage(thread.sessionId, 'stream.tool_result', {
-            agentId: thread.identity.id,
-            sourceProvider: provider.name,
-            toolResult: {
-              callId,
-              name,
-              output: event.toolOutput ?? '',
-              isError: event.isError === true,
-              durationMs: 0,
-            },
-          });
-        } else if (event.type === 'tool_use_start') {
-          thread.status = 'tool_calling';
-          thread.updatedAt = Date.now();
-          pendingToolCalls.set(event.toolCallId!, { name: event.toolName!, input: '' });
-          this.emitWSMessage(thread.sessionId, 'stream.tool_call', {
-            agentId: thread.identity.id,
-            toolCall: { id: event.toolCallId, name: event.toolName, input: {} },
-          });
-        } else if (event.type === 'tool_use_delta') {
-          const tc = pendingToolCalls.get(event.toolCallId!);
-          if (tc) tc.input += event.toolInput ?? '';
-        } else if (event.type === 'tool_use_stop') {
-          const call = pendingToolCalls.get(event.toolCallId!);
-          if (call) {
-            let parsedInput = {};
-            try {
-              parsedInput = JSON.parse(call.input || '{}');
-            } catch (err: unknown) {
-              serverLog.debug(
-                { err: err instanceof Error ? err.message : String(err) },
-                'Malformed tool input JSON, defaults to {}',
-              );
-            }
-            this.emitWSMessage(thread.sessionId, 'stream.tool_call', {
-              agentId: thread.identity.id,
-              toolCall: { id: event.toolCallId, name: call.name, input: parsedInput },
-            });
-            completedToolCalls.push({ id: event.toolCallId!, name: call.name, input: parsedInput });
-            pendingToolCalls.delete(event.toolCallId!);
-          }
-        }
-      }
-    } finally {
-      idle.clear();
-    }
-
-    if (assistantContent.trim()) {
-      this.appendAgentThreadEntry(thread, 'assistant', assistantContent, assistantThreadEntryId);
-    }
-
-    thread.messages.push({
-      role: 'assistant',
-      content: assistantContent,
-      reasoningContent,
-      tool_calls: completedToolCalls.length
-        ? completedToolCalls.map((tc) => ({ id: tc.id, name: tc.name, input: tc.input }))
-        : undefined,
-    });
-
-    if (streamError) throw streamError;
-
-    if (completedToolCalls.length === 0) {
-      return false;
-    }
-
-    // Snapshot the user's per-tool policy once per turn; the thread's own
-    // overrides are read live so a `set_policy` midway still applies.
-    const threadContextSettings = this.settingsForSession(thread.sessionId);
-    for (const tc of completedToolCalls) {
-      const result =
-        thread.toolRole === 'critic'
-          ? await this.tools.execute(thread.ctx, { id: tc.id, name: tc.name, input: tc.input })
-          : await this.executeToolCall(thread.sessionId, thread.identity.id, tc, thread.ctx);
-      this.emitWSMessage(thread.sessionId, 'stream.tool_result', {
-        agentId: thread.identity.id,
-        toolResult: withoutToolImages(result),
-      });
-      if (thread.toolRole === 'critic')
-        this.appendAgentThreadEntry(
-          thread,
-          'manager',
-          `Verification tool ${tc.name}:\n${redactSecretsInText(result.output, 8_000)}`,
-        );
-      // Archived and policy-filtered exactly like a manager result: the id is
-      // what `manage_context`/`fetch_context` address, and the per-tool policy
-      // (user default plus this thread's own override) decides what the agent
-      // actually reads.
-      const archiveId = await this.archiveToolResult(thread.sessionId, tc, result);
-      thread.messages.push(
-        await this.buildContextualToolMessage({
-          sessionId: thread.sessionId,
-          tc,
-          toolResult: result,
-          archiveId,
-          turnCount: 0,
-          settings: threadContextSettings,
-          provider,
-          model: thread.modelId,
-          reasoningLevel: thread.reasoningLevel,
-          workingDirectory: thread.ctx.workingDirectory,
-          signal: thread.ctx.signal ?? new AbortController().signal,
-          state: {
-            overrides: thread.toolContextOverrides,
-            summaries: thread.toolSummaries,
-            hidden: thread.toolHidden,
-          },
-        }),
-      );
-      const visionMsg = this.buildViewImageMessage(result);
-      if (visionMsg) thread.messages.push(visionMsg);
-    }
-
-    return true;
+    return this.agentLane.processAgentThreadTurn(thread, provider);
   }
 
   private async processProviderTurn(
@@ -11045,89 +9597,12 @@ export class KoryManager implements WorkerPipelineHost {
     ctx: ToolContext,
     reasoningLevel?: string,
   ): Promise<boolean> {
-    const latestWorkerRequest = [...messages].reverse().find((message) => message.role === 'user');
-    const workerGoal =
-      typeof latestWorkerRequest?.content === 'string'
-        ? latestWorkerRequest.content
-        : 'Continue the assigned worker task.';
-    const thread = this.agentThreads.get(workerId);
-    if (thread) {
-      thread.sessionId = sessionId;
-      thread.modelId = modelId;
-      thread.providerName = provider.name;
-      thread.messages = messages;
-      thread.ctx = ctx;
-      thread.reasoningLevel = reasoningLevel;
-      return this.processAgentThreadTurn(thread, provider);
-    }
-
-    const fallbackCompilation = compilePrompt({
-      role: 'worker',
-      provider: provider.name,
-      model: modelId,
-      occupiedContextTokenUpperBound: estimateOccupiedContextTokenUpperBound(messages),
-      reservedOutputTokens: WORKER_OUTPUT_TOKEN_LIMIT,
-      requireVerifiedContextWindow: true,
-      workingDirectory: ctx.workingDirectory,
-      taskContract: createTaskContract(workerGoal, {
-        scope: ctx.allowedPaths ?? [],
-        goalContext: this.runtimes.peek(sessionId)?.goalContext,
-      }),
-      contextPaths: this.config.contextPaths,
-      skillSelection: {
-        collisionChoices: this.runtimes.peek(sessionId)?.skillCollisionChoices,
-        ...skillBudgetSelection(this.sessionSettingsRoot(sessionId), sessionId),
-      },
-    });
-    this.emitCompilationWarnings(sessionId, fallbackCompilation.warnings, provider.name, modelId);
-    const fallbackSettings = this.settingsForSession(sessionId);
-    const fallbackMaxTurns =
-      fallbackSettings.autonomyLimitsEnabled === true ? 1 : Number.MAX_SAFE_INTEGER;
-
-    const fallbackThread: AgentThreadState = {
-      sessionId,
-      identity: {
-        id: workerId,
-        name: 'Worker',
-        role: 'coder',
-        model: modelId,
-        provider: provider.name,
-        domain: 'general',
-        glowColor: DOMAIN.GLOW_COLORS.general,
-      },
-      kind: 'worker',
-      fallbacks: [],
-      status: 'thinking',
-      providerName: provider.name,
-      modelId,
-      systemPrompt: fallbackCompilation.systemPrompt,
-      promptManifestHash: fallbackCompilation.manifest.hash,
-      taskContractHash: fallbackCompilation.manifest.taskContractHash,
-      promptCache: fallbackCompilation.promptCache,
-      cacheLaneKind: 'worker',
-      toolRole: 'worker',
-      reasoningLevel,
-      maxTurns: fallbackMaxTurns,
-      maxTokens: WORKER_OUTPUT_TOKEN_LIMIT,
-      messages,
-      threadEntries: [],
-      ctx,
-      busy: true,
-      updatedAt: Date.now(),
-    };
-    return this.processAgentThreadTurn(fallbackThread, provider);
+    return this.agentLane.processProviderTurn(sessionId, workerId, modelId, provider, messages, ctx, reasoningLevel);
   }
 
   /** Build provider messages with tool_call_id for role "tool" and tool_calls for assistant so APIs accept tool results. */
   private toProviderMessages(messages: InternalMessage[]): ProviderMessage[] {
-    return messages.map((m) => {
-      const out: ProviderMessage = { role: m.role, content: m.content };
-      if (m.role === 'assistant' && m.reasoningContent !== undefined)
-        out.reasoningContent = m.reasoningContent;
-      if (m.role === 'tool' && m.tool_call_id != null) out.tool_call_id = m.tool_call_id;
-      if (m.role === 'assistant' && m.tool_calls?.length) out.tool_calls = m.tool_calls;
-      return out;
-    });
+    return this.agentLane.toProviderMessages(messages);
   }
 
   abortManagerRun(sessionId: string): void {
@@ -11300,12 +9775,7 @@ export class KoryManager implements WorkerPipelineHost {
 
   /** Keep the live agent-feed cache bounded even during a very active session. */
   private enforceCompletedAgentThreadLimit(sessionId: string): void {
-    const completed = [...this.agentThreads.entries()]
-      .filter(([, thread]) => thread.sessionId === sessionId && !thread.busy)
-      .sort(([, a], [, b]) => b.updatedAt - a.updatedAt);
-    for (const [agentId] of completed.slice(MAX_COMPLETED_AGENT_THREADS_PER_SESSION)) {
-      this.agentThreads.delete(agentId);
-    }
+    return this.agentLane.enforceCompletedAgentThreadLimit(sessionId);
   }
 
   /**
