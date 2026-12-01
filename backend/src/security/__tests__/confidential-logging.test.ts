@@ -33,7 +33,14 @@ afterEach(() => {
 describe('confidential operational logging', () => {
   test('assistant persistence and native-command diagnostics retain metadata only', () => {
     const sentinel = 'SYNTHETIC_CONFIDENTIAL_LOG_SENTINEL';
-    const manager = readFileSync(resolve(import.meta.dir, '../../kory/manager.ts'), 'utf8');
+    // The manager turn lane (where assistant persistence lives) is extracted
+    // to services/ManagerTurnService.ts; the contract covers both files.
+    const manager =
+      readFileSync(resolve(import.meta.dir, '../../kory/manager.ts'), 'utf8') +
+      readFileSync(
+        resolve(import.meta.dir, '../../kory/services/ManagerTurnService.ts'),
+        'utf8',
+      );
     const nativeCommands = readFileSync(
       resolve(import.meta.dir, '../../routes/v1/native-commands.ts'),
       'utf8',

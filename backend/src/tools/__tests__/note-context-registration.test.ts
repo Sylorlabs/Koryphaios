@@ -10,7 +10,7 @@ import {
 } from '@koryphaios/shared';
 import { DEFAULT_AGENT_SETTINGS } from '../../agent-settings';
 import { initTools } from '../../bootstrap';
-import { KoryManager } from '../../kory/manager';
+import { ManagerTurnService } from '../../kory/services/ManagerTurnService';
 import {
   buildNotesNetworkSystemHint,
   checkNoteToolPermission,
@@ -152,9 +152,10 @@ describe('associative Notes retrieval registration', () => {
 });
 
 describe('manager retrieval permission gate', () => {
-  // Exercise the exact manager/worker gate without booting its orchestration loop.
+  // Exercise the exact manager/worker gate without booting its orchestration
+  // loop. The gate moved with the manager turn lane to ManagerTurnService.
   const gate = (
-    KoryManager.prototype as unknown as {
+    ManagerTurnService.prototype as unknown as {
       gateNoteToolCall(
         sessionId: string,
         call: ToolCallInput,
