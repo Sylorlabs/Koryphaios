@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process';
 import { access, chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { rmSync } from 'node:fs';
 import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +16,7 @@ import { LINUX_HELPER_SOURCE } from './platform-linux';
 import { hostOS, isUnix } from '../runtime/platform';
 import { NativeComputerController } from './native-controller';
 import { killOwnerDisplayProcesses } from '../security/owner-display-guard';
+import { discardTree } from '../runtime/discard-tree';
 
 const MAX_OUTPUT = 24 * 1024 * 1024;
 const ACTIONS = new Set([
@@ -74,6 +74,21 @@ function target(value: unknown): ComputerTarget {
 }
 function sameTarget(a: ComputerTarget, b: ComputerTarget): boolean {
   return a.appId === b.appId && a.windowId === b.windowId && a.pid === b.pid;
+}
+/** Agent cursor inside the target, as reported by the helper that moved it. */
+function cursor(value: unknown): { x: number; y: number } | undefined {
+  if (!object(value)) return undefined;
+  const x = value.x;
+  const y = value.y;
+  // Fractions of the target window: resolution- and scale-independent.
+  return Number.isFinite(x) &&
+    Number.isFinite(y) &&
+    (x as number) >= 0 &&
+    (x as number) <= 1 &&
+    (y as number) >= 0 &&
+    (y as number) <= 1
+    ? { x: x as number, y: y as number }
+    : undefined;
 }
 function environment(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): NodeJS.ProcessEnv {
   // Do not inherit LD_PRELOAD, DYLD_*, PYTHONPATH, PowerShell profiles or compiler injection variables.
@@ -180,7 +195,7 @@ function nativeInvoker(platform: NodeJS.Platform, originalEnv: NodeJS.ProcessEnv
     await chmod(directory, 0o700);
     const cleanup = () => {
       try {
-        rmSync(directory, { recursive: true, force: true });
+        discardTree(directory);
       } catch {
         /* OS cleanup may be needed after hard process termination. */
       }
@@ -421,6 +436,8 @@ export function createComputerPlatformAdapter(
     const result: ComputerActionResult = {};
     if (typeof response.text === 'string') result.text = response.text;
     if (typeof response.observationId === 'string') result.observationId = response.observationId;
+    const sequenceCursor = cursor(response.cursor);
+    if (sequenceCursor) result.cursor = sequenceCursor;
     if (Array.isArray(response.steps)) {
       result.steps = (response.steps as Array<Record<string, unknown>>)
         .filter((step) => object(step))
@@ -606,7 +623,11 @@ export function createComputerPlatformAdapter(
       }
       if (typeof response.text !== 'string' || !response.text)
         throw new Error('Native action did not confirm completion');
-      return { text: response.text.slice(0, 4096) };
+      const actionCursor = cursor(response.cursor);
+      return {
+        text: response.text.slice(0, 4096),
+        ...(actionCursor ? { cursor: actionCursor } : {}),
+      };
     },
   };
 }

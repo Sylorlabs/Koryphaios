@@ -19,13 +19,9 @@ const SCAN_CACHE_TTL_MS = 5 * 60_000;
 const MAX_SCAN_STDOUT_BYTES = 64 * 1024 * 1024;
 const MAX_SCAN_STDERR_BYTES = 64 * 1024;
 
-type ScanPayload =
-  | { ok: true; result: unknown }
-  | { ok: false; error?: string };
+type ScanPayload = { ok: true; result: unknown } | { ok: false; error?: string };
 
-type CliChatWorkerJob =
-  | { kind: 'discover' }
-  | { kind: 'import'; chatIds: string[] };
+type CliChatWorkerJob = { kind: 'discover' } | { kind: 'import'; chatIds: string[] };
 
 function encodeJob(job: CliChatWorkerJob): string {
   return `--kory-cli-chat-job=${Buffer.from(JSON.stringify(job), 'utf8').toString('base64url')}`;
@@ -35,7 +31,11 @@ let cache: { at: number; result: CliChatDiscoveryResult } | null = null;
 let inflight: Promise<CliChatDiscoveryResult> | null = null;
 let scannerForTests: (() => Promise<CliChatDiscoveryResult>) | null = null;
 
-function scannerCommand(job: CliChatWorkerJob): { command: string; args: string[]; script?: string } {
+function scannerCommand(job: CliChatWorkerJob): {
+  command: string;
+  args: string[];
+  script?: string;
+} {
   const jobArg = encodeJob(job);
   if (isCompiledStandalone()) {
     return { command: process.execPath, args: [KORY_CLI_CHAT_SCAN_ARG, jobArg] };
@@ -144,7 +144,9 @@ async function runWorkerProcess(job: CliChatWorkerJob): Promise<unknown> {
  * share one child scan; successful scans are briefly cached because external
  * CLI history changes slowly compared with the cost of a full-machine scan.
  */
-export async function discoverCliChatsIsolated(options: { force?: boolean } = {}): Promise<CliChatDiscoveryResult> {
+export async function discoverCliChatsIsolated(
+  options: { force?: boolean } = {},
+): Promise<CliChatDiscoveryResult> {
   const now = Date.now();
   if (!options.force && cache && now - cache.at < SCAN_CACHE_TTL_MS) return cache.result;
   if (inflight) return inflight;

@@ -224,6 +224,11 @@ export interface AgentSettings {
    *  - 'auto'    → workers run with no approval prompts (YOLO-equivalent) */
   subAgentApproval: 'manager' | 'user' | 'auto';
 
+  /** How moving a chat's session to another computer is approved. `preset`
+   *  moves without asking under Guarded and YOLO and asks under every stricter
+   *  preset; `allow` never asks; `ask` asks in every preset that can ask. */
+  sessionTransferApproval: 'preset' | 'ask' | 'allow';
+
   /** Tool names that always bypass approval prompts, regardless of
    *  permissionMode. Checked after the blocklist. Interaction tools
    *  (ask_user, ask_manager) are always allowed and don't need to be listed. */
@@ -332,6 +337,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   autonomyLimitsEnabled: false,
   sandbox: { ...DEFAULT_SANDBOX_SETTINGS },
   subAgentApproval: 'manager',
+  sessionTransferApproval: 'preset',
   toolAllowlist: [],
   toolBlocklist: [],
   toolPermissionsByTier: {},
@@ -774,6 +780,7 @@ const SETTING_ENUMS: Partial<Record<keyof AgentSettings, readonly string[]>> = {
   promptCacheKeepaliveMode: ['economic', 'always', 'off'],
   permissionMode: ['yolo', 'guarded', 'edits', 'ask', 'custom'],
   subAgentApproval: ['manager', 'user', 'auto'],
+  sessionTransferApproval: ['preset', 'ask', 'allow'],
 };
 
 const SETTINGS_NUMERIC_RANGES: Partial<Record<keyof AgentSettings, { min: number; max: number }>> =

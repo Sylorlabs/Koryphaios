@@ -43,7 +43,9 @@ export const systemRoutes = new Elysia()
       // point of lanes is that the rest of the process is fine.
       lanes: {
         summary: getLaneSummary(),
-        degraded: getLaneReport().filter((lane) => lane.state === 'degraded' || lane.state === 'cooling-down'),
+        degraded: getLaneReport().filter(
+          (lane) => lane.state === 'degraded' || lane.state === 'cooling-down',
+        ),
         // Cost visibility, separate from fault state: the lanes with the
         // slowest single invocations regardless of health. A healthy lane
         // whose ticks take seconds is exactly the degradation a fault report
@@ -58,7 +60,8 @@ export const systemRoutes = new Elysia()
             lastDurationMs: lane.lastDurationMs,
             meanDurationMs:
               lane.successes + lane.totalFailures > 0
-                ? Math.round((lane.totalDurationMs / (lane.successes + lane.totalFailures)) * 100) / 100
+                ? Math.round((lane.totalDurationMs / (lane.successes + lane.totalFailures)) * 100) /
+                  100
                 : null,
             invocations: lane.successes + lane.totalFailures,
           })),

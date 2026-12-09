@@ -44,6 +44,7 @@ import {
   AskUserTool,
   SuggestNextStepTool,
   RenameSessionTool,
+  SetChatModeTool,
   ForkChatTool,
   AskManagerTool,
   DelegateToWorkerTool,
@@ -95,7 +96,11 @@ import { startBackgroundCleanup } from './memory/background-cleanup';
 import { startCatalogRefresh } from './providers/catalog-refresh';
 import { GoalDriveService } from './kory/goal-drive-service';
 import { SANDBOX_PRESETS } from '@koryphaios/shared';
-import { ListLinkedDevicesTool, ControlLinkedDeviceTool } from './tools/devices';
+import {
+  ListLinkedDevicesTool,
+  ControlLinkedDeviceTool,
+  TransferSessionTool,
+} from './tools/devices';
 import { cliResearchBoundary, hasResearchCitation } from './providers/cli-research';
 import { createPromptCachePlan } from './providers/prompt-cache';
 import { initEnforcedSpendCapsTable } from './security/spend-caps-enforced';
@@ -415,6 +420,7 @@ export async function initTools(providers: ProviderRegistry) {
   const defaultTools = [
     new ListLinkedDevicesTool(),
     new ControlLinkedDeviceTool(),
+    new TransferSessionTool(),
     ...createComputerUseTools(),
     new BashTool(),
     new ShellManageTool(),
@@ -516,6 +522,7 @@ export async function initTools(providers: ProviderRegistry) {
     new SuggestNextStepTool(),
     new RequestCriticReviewTool(),
     new RenameSessionTool(),
+    new SetChatModeTool(),
     new ForkChatTool(),
     new AskManagerTool(),
     new DelegateToWorkerTool(),

@@ -103,6 +103,7 @@ export const sessionTurnCommands = sqliteTable(
     source: text('source', { enum: ['goal', 'collaboration', 'internal', 'user'] }).notNull(),
     sourceCommandId: text('source_command_id').notNull(),
     inputHash: text('input_hash').notNull(),
+    preferredModel: text('preferred_model'),
     userMessageId: text('user_message_id').notNull(),
     responseMessageId: text('response_message_id').notNull(),
     runId: text('run_id').notNull(),

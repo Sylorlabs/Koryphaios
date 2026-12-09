@@ -8,14 +8,8 @@
 // path that can throw turns a recoverable degradation into a startup crash.
 
 import { Database } from 'bun:sqlite';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { copyFile, readdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { serverLog } from '../logger';
 
@@ -106,6 +100,79 @@ export function createDatabaseBackup(dbPath: string, reason: string): BackupResu
   } catch (error) {
     serverLog.warn({ dbPath, reason, err: errorMessage(error) }, 'Database backup failed');
     return { ok: false, error: errorMessage(error) };
+  }
+}
+
+/**
+ * The same snapshot as `createDatabaseBackup`, with the file copies off the
+ * event loop. Copying a 200 MB database synchronously blocked every request
+ * for the length of the copy.
+ *
+ * `holdCheckpoints` must stop the live connection from checkpointing until the
+ * returned function is called. With checkpoints held the main database file is
+ * not rewritten, so a copy made over several event-loop turns is still a
+ * consistent snapshot (the WAL sidecar, copied afterwards, carries every later
+ * commit).
+ */
+export async function createDatabaseBackupAsync(
+  dbPath: string,
+  reason: string,
+  holdCheckpoints: () => () => void,
+): Promise<BackupResult> {
+  try {
+    if (dbPath === ':memory:') {
+      return { ok: false, error: 'cannot back up an in-memory database' };
+    }
+    const dir = backupsDirectory(dbPath);
+    mkdirSync(dir, { recursive: true });
+    const release = holdCheckpoints();
+    try {
+      let checkpoint: Database | null = null;
+      try {
+        checkpoint = new Database(dbPath);
+        checkpoint.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch (error) {
+        serverLog.warn(
+          { dbPath, err: errorMessage(error) },
+          'WAL checkpoint before backup failed — copying sidecars for consistency',
+        );
+      } finally {
+        try {
+          checkpoint?.close();
+        } catch {
+          /* already broken */
+        }
+      }
+      const backupPath = join(dir, backupFileName(reason));
+      await copyFile(dbPath, backupPath);
+      for (const suffix of SIDECAR_SUFFIXES) {
+        const sidecar = `${dbPath}${suffix}`;
+        if (existsSync(sidecar)) await copyFile(sidecar, `${backupPath}${suffix}`);
+      }
+      await pruneBackupsAsync(dir);
+      return { ok: true, path: backupPath };
+    } finally {
+      release();
+    }
+  } catch (error) {
+    serverLog.warn({ dbPath, reason, err: errorMessage(error) }, 'Database backup failed');
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
+async function pruneBackupsAsync(dir: string): Promise<void> {
+  try {
+    const backups = (await readdir(dir))
+      .filter((name) => name.startsWith('kory-') && name.endsWith('.db'))
+      .sort()
+      .reverse();
+    for (const stale of backups.slice(MAX_RETAINED_BACKUPS)) {
+      for (const suffix of ['', ...SIDECAR_SUFFIXES]) {
+        await rm(join(dir, stale + suffix), { force: true });
+      }
+    }
+  } catch (error) {
+    serverLog.warn({ dir, err: errorMessage(error) }, 'Database backup pruning failed');
   }
 }
 

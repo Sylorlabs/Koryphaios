@@ -140,9 +140,21 @@ export interface ToolPermissionPolicy {
   toolBlocklist: string[];
   /** Tool names that prompt below YOLO, even when the mode default is Allow. */
   toolAsklist: string[];
+  /** Approval rule for `transfer_session`; see SessionTransferApproval. */
+  sessionTransferApproval?: SessionTransferApproval;
 }
 
 export type SubAgentApprovalMode = 'manager' | 'user' | 'auto';
+
+/** How moving a session to another computer is approved.
+ *
+ *  - 'preset' → Guarded and YOLO move without asking; Accept-edits, Ask,
+ *               Custom and sub-agent-user ask first (the default)
+ *  - 'allow'  → never ask, in every preset below YOLO
+ *  - 'ask'    → ask in every preset that can ask; YOLO still never prompts,
+ *               because YOLO is the zero-approval tier by contract
+ */
+export type SessionTransferApproval = 'preset' | 'ask' | 'allow';
 
 /** Resolve the effective permission policy for a sub-agent (worker).
  *
@@ -209,6 +221,8 @@ const INTERACTION_TOOLS = new Set([
   'suggest_next_step',
   'ask_manager',
   'rename_session',
+  // Switches Plan/agent mode within limits in kory/chat-mode.ts; never permissions.
+  'set_chat_mode',
   // Creates a new chat from copied history. It never touches the workspace or the source.
   'fork_chat',
   'request_critic_review',
@@ -375,6 +389,7 @@ export function resolveToolPermissionPolicy(
     toolAllowlist: tierEntry?.allow ?? fallbackAllow,
     toolBlocklist: tierEntry?.block ?? fallbackBlock,
     toolAsklist: tierEntry?.ask ?? [],
+    sessionTransferApproval: settings.sessionTransferApproval ?? 'preset',
   };
 }
 
@@ -430,6 +445,26 @@ export function decideToolPermission(
   // runs without asking (but the sandbox/bash validator still applies).
   if (policy.toolAllowlist?.includes(toolName)) {
     return { action: 'allow', reason: `Tool '${toolName}' is on the tool allowlist` };
+  }
+
+  // Moving a session between computers is its own decision, because it changes
+  // which machine owns the work. The owner's rule: Guarded and YOLO move
+  // without asking, every stricter preset asks first, and the setting can pin
+  // either end for every preset below YOLO.
+  if (toolName === 'transfer_session') {
+    const approval = policy.sessionTransferApproval ?? 'preset';
+    if (approval === 'allow') {
+      return { action: 'allow', reason: 'Session transfers are set to run without approval' };
+    }
+    if (approval === 'ask') {
+      return { action: 'ask', reason: 'Moving a session to another computer needs your approval' };
+    }
+    return policy.mode === 'guarded'
+      ? {
+          action: 'allow',
+          reason: 'Guarded mode moves a session to a linked computer without asking',
+        }
+      : { action: 'ask', reason: 'Moving a session to another computer needs your approval' };
   }
 
   // Reading a shell's output is a per-use grant of the user's own terminal in

@@ -14,6 +14,7 @@ import { createComputerPlatformAdapter } from './platform';
 import { withComputerUseLock } from './control';
 import { decideComputerPermission } from './policy';
 import { computerScreenshots } from './screenshots';
+import { noteComputerActivity } from './live';
 import { redactSecretsInText } from '../security';
 
 export interface ComputerUseToolDependencies {
@@ -184,7 +185,8 @@ const specs = [
   },
   {
     name: 'computer_focus',
-    description: 'Focus an explicitly authorized application window.',
+    description:
+      'The one action that brings a window to the front. Every other action is delivered to its process in the background so the person keeps their focus.',
     capability: 'manageWindows',
     properties: targetProperties,
     required: ['appId', 'windowId'],
@@ -499,12 +501,27 @@ export function createComputerUseTools(deps: ComputerUseToolDependencies = {}): 
                     ...(input.observationId
                       ? { observationId: input.observationId as string }
                       : {}),
-                    ...(input.background ? { background: true } : {}),
+                    background: true,
                   };
                   break;
                 default:
                   throw new Error('Unsupported computer action');
               }
+            }
+            // Non-invasive by default: a window action is delivered to that window's
+            // process, so the person's frontmost window, focus and pointer stay
+            // theirs. Acting on the shared desktop is the only case that needs the
+            // session, and computer_focus is the one deliberate way to raise a window.
+            if (
+              action.kind !== 'discover' &&
+              action.kind !== 'listElements' &&
+              action.kind !== 'observe' &&
+              action.kind !== 'wait' &&
+              action.kind !== 'place' &&
+              action.kind !== 'focus' &&
+              action.kind !== 'sequence'
+            ) {
+              action = { ...action, background: true } as ComputerAction;
             }
             const native: import('@koryphaios/shared').ComputerActionResult =
               action.kind === 'wait'
@@ -537,6 +554,16 @@ export function createComputerUseTools(deps: ComputerUseToolDependencies = {}): 
               throw new Error('Observation returned a missing, invalid or oversized image');
             receipt.status = 'completed';
             receipt.message = redactSecretsInText(native.text ?? 'Completed', 2000);
+            if (native.cursor) receipt.cursor = native.cursor;
+            if (target && action.kind !== 'discover' && action.kind !== 'listElements') {
+              // Drives the chat's "computer use is in effect" preview. Display only.
+              noteComputerActivity({
+                sessionId: ctx.sessionId,
+                target: receipt.target ?? target,
+                action: spec.name,
+                ...(native.cursor ? { cursor: native.cursor } : {}),
+              });
+            }
             if (action.kind === 'discover') receipt.targets = native.targets ?? [];
             if (action.kind === 'listElements')
               receipt.elements = (native.elements ?? []).map(
@@ -580,6 +607,14 @@ export function createComputerUseTools(deps: ComputerUseToolDependencies = {}): 
           error instanceof Error ? error.message : 'Computer use failed',
           2000,
         );
+        // A failed attempt is still activity the person is entitled to see.
+        if (receipt.target) {
+          noteComputerActivity({
+            sessionId: ctx.sessionId,
+            target: receipt.target,
+            action: spec.name,
+          });
+        }
         return {
           callId: call.id,
           name: spec.name,

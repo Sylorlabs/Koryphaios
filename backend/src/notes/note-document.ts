@@ -81,6 +81,22 @@ export function projectDocumentId(projectRoot: string, sourcePath: string): stri
   );
 }
 
+// Every project-document row decodes to the same few roots, and resolving each
+// one is a realpath syscall: listing a 45,000-note vault made 45,000 of them on
+// the event loop. A short lifetime keeps a re-pointed symlink from being trusted.
+const ROOT_IDENTITY_TTL_MS = 2_000;
+const rootIdentities = new Map<string, { value: string; expiresAt: number }>();
+
+function cachedRootIdentity(projectRoot: string): string {
+  const now = Date.now();
+  const hit = rootIdentities.get(projectRoot);
+  if (hit && hit.expiresAt > now) return hit.value;
+  const value = resolveProjectIdentity(projectRoot);
+  if (rootIdentities.size >= 256) rootIdentities.clear();
+  rootIdentities.set(projectRoot, { value, expiresAt: now + ROOT_IDENTITY_TTL_MS });
+  return value;
+}
+
 export function projectDocumentIdentity(
   id: string,
 ): { projectRoot: string; sourcePath: string } | undefined {
@@ -91,7 +107,7 @@ export function projectDocumentIdentity(
     ) as [string, string];
     if (!path || path.startsWith('/') || path.split(/[\\/]/).includes('..')) return undefined;
     if (!projectRoot) return undefined;
-    return { projectRoot: resolveProjectIdentity(projectRoot), sourcePath: path };
+    return { projectRoot: cachedRootIdentity(projectRoot), sourcePath: path };
   } catch (err: unknown) {
     serverLog.debug(
       { err: err instanceof Error ? err.message : String(err) },

@@ -74,6 +74,12 @@ export const RATE_LIMIT = {
 export const SERVER = {
   /** Default HTTP port - using port 3001 for unified desktop experience */
   DEFAULT_PORT: 3001,
+  /**
+   * Default port of the installed desktop app's background service, kept clear
+   * of common development ports and of every OS's ephemeral range. Mirrors
+   * `ServerConfig::default` in desktop/src-tauri/src/config.rs.
+   */
+  PACKAGED_PORT: 27631,
   /** Default host (loopback for safer local defaults) */
   DEFAULT_HOST: '127.0.0.1',
   /** WebSocket path */
@@ -157,15 +163,13 @@ export const AGENT = {
    *  30 min: skill-guided full-task runs compose large final deliverables in one stream;
    *  at 10 min the stream was aborted mid-write, ending the turn terminal with no final
    *  message — the signature of every long-turn campaign failure on slow providers.
-   *  PROCESS_TASK_TIMEOUT_MS still bounds the whole turn. */
+   *  There is no whole-turn bound by default. */
   LLM_STREAM_TIMEOUT_MS: 1_800_000, // 30 minutes
 
-  /** Max total wall-clock time for processTask before hard abort (prevents indefinite hangs).
-   *  45 min: skill-guided full-task runs legitimately need more than 30 min; at 30 min the
-   *  turn was aborted after the work was done but before the final message, which blind
-   *  reviewers then scored as a failed completion claim. Matches the V5 campaign's
-   *  per-run wall-clock budget. */
-  PROCESS_TASK_TIMEOUT_MS: 2_700_000, // 45 minutes
+  /** Wall-clock cap on a whole turn. 0 means none, which is the default: work
+   *  is never cut off for taking long. Frozen, silent providers are still caught
+   *  by the idle timeouts. */
+  PROCESS_TASK_TIMEOUT_MS: 0 as number,
 
   /** Max time to wait for a single user input response before auto-resolving (prevents indefinite hangs) */
   USER_INPUT_TIMEOUT_MS: 300_000, // 5 minutes

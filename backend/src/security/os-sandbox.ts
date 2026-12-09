@@ -20,7 +20,7 @@
 // `workspace.sandbox` in the permission policy, not by an environment variable.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, isAbsolute } from 'node:path';
 import { serverLog } from '../logger';
@@ -34,6 +34,7 @@ import {
   isWindows,
   windowsPathToWsl,
 } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 export interface OsSandboxOptions {
   /** Host roots the child is allowed to read/write. */
@@ -215,7 +216,8 @@ export function spawnSandboxed(
   // It is never eligible as a caller-selected cwd or a broader workspace grant.
   const scratch = canonicalizePath(mkdtempSync(join(tmpdir(), 'kory-sandbox-runtime-')));
   if (readOnlyRoots.some((root) => isContainedBy(root, scratch) || isContainedBy(scratch, root))) {
-    rmSync(scratch, { recursive: true, force: true });
+    // Just created, so still empty: remove it now and leave nothing in the read-only root.
+    rmdirSync(scratch);
     throw new Error('Read-only root overlaps a writable sandbox root');
   }
   roots.push(scratch);
@@ -243,7 +245,7 @@ export function spawnSandboxed(
       if (cleaned) return;
       cleaned = true;
       spawned.cleanup();
-      rmSync(scratch, { recursive: true, force: true });
+      discardTree(scratch);
     };
     spawned.proc.on('exit', cleanup);
     spawned.proc.on('error', cleanup);
@@ -259,7 +261,7 @@ export function spawnSandboxed(
     try {
       return attachScratchCleanup(spawnLinuxSandbox(argv, opts, roots, readOnlyRoots, env, cwd));
     } catch (error) {
-      rmSync(scratch, { recursive: true, force: true });
+      discardTree(scratch);
       throw error;
     }
   }
@@ -269,7 +271,7 @@ export function spawnSandboxed(
     try {
       return attachScratchCleanup(spawnWindowsSandbox(argv, opts, roots, readOnlyRoots, env, cwd));
     } catch (error) {
-      rmSync(scratch, { recursive: true, force: true });
+      discardTree(scratch);
       throw error;
     }
   }
@@ -279,13 +281,13 @@ export function spawnSandboxed(
     try {
       return attachScratchCleanup(spawnMacSandbox(argv, opts, roots, readOnlyRoots, env, cwd));
     } catch (error) {
-      rmSync(scratch, { recursive: true, force: true });
+      discardTree(scratch);
       throw error;
     }
   }
 
   // ─── Unsupported / not enabled: fail closed ──────────────────────────
-  rmSync(scratch, { recursive: true, force: true });
+  discardTree(scratch);
   throw new Error(`OS sandbox enforcement is unavailable on ${hostOS()}`);
 }
 
@@ -644,7 +646,7 @@ function spawnMacSandbox(
 
   const cleanup = () => {
     try {
-      rmSync(profileDir, { recursive: true, force: true });
+      discardTree(profileDir);
     } catch {
       /* ignore */
     }

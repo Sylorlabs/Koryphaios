@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Long-session soak against a running Koryphaios service (default: installed app on :3000).
+ * Long-session soak against a running Koryphaios service (default: installed app on :27631).
  * One chat, sequential real-model turns with real tool use in a throwaway workspace,
  * every outcome verified on disk; service RSS / FDs / child processes / health latency sampled.
  *
@@ -19,20 +19,22 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { SERVER } from '../backend/src/constants';
 
 const arg = (name: string, fallback?: string) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : fallback;
 };
-const ORIGIN = arg('origin', 'http://127.0.0.1:3000')!;
+const ORIGIN = arg('origin', `http://127.0.0.1:${SERVER.PACKAGED_PORT}`)!;
 const MODEL = arg('model', 'logfare:glm-5.3')!;
 const CONTEXT = Number(arg('context', '98304'));
 const HOURS = Number(arg('hours', '8'));
 const MAX_TURNS = Number(arg('turns', '0')) || Infinity;
 const DB_PATH = arg(
   'db',
-  '/Users/Shared/micah/Library/Application Support/com.sylorlabs.koryphaios/data/koryphaios.db',
+  join(homedir(), 'Library/Application Support/com.sylorlabs.koryphaios/data/koryphaios.db'),
 )!;
 const TURN_DEADLINE_MS = 45 * 60_000; // above Kory's own 30-min cap, so Kory's terminal is what we observe
 const IDLE_BETWEEN_TURNS_MS = 15_000;

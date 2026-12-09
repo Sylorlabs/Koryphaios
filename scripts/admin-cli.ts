@@ -1,3 +1,4 @@
+import { SERVER } from '../backend/src/constants';
 import { validateDeviceRelayUrl } from '../shared/src/devices';
 
 export const ADMIN_HELP = `Koryphaios administrative CLI
@@ -18,6 +19,8 @@ Usage: koryphaios [--port PORT | --url http://127.0.0.1:PORT] [--json] COMMAND
   devices rename NAME            Change this desktop's display name
   devices grants ID [--incoming on|off] [--outgoing on|off]
                                  Set directional agent grants explicitly
+  devices access on|off          Allow this desktop to reach its linked devices
+                                 (user access; agent grants stay separate)
   devices workspaces ID          Discover a linked desktop's workspace IDs
   workspace status               Show this instance's workspace
   workspace open PATH            Open a workspace on this instance
@@ -38,9 +41,12 @@ agent.reasoningExpandedByDefault, agent.agentExecutionMode.
 Use --project PATH for project-scoped agent settings.
 An empty device.relay disables device linking.
 
-The CLI manages Koryphaios; it does not accept coding prompts or run agent tools.
-API targets are loopback only. Use an SSH tunnel for a remote backend.
-Without an explicit target, one running backend is discovered on ports 3001/3000.
+These administrative commands never spend provider tokens. Running turns and
+driving linked machines live in the developer/agent surface (status, models,
+sessions, targets, run, collect, dispatch, wait, unblock), printed above this
+section by "koryphaios help". API targets are loopback only; use an SSH tunnel
+for a remote backend.
+Without an explicit target, one running backend is discovered on ports 3001/27631.
 --json emits compact JSON for scripts. Pairing codes and checks are shown only
 by commands that create or inspect pairing. Auth tokens/private keys are never printed.
 `;
@@ -145,6 +151,7 @@ function publicStatus(status: DeviceStatus) {
     connected: status.connected,
     relayUrl: status.relayUrl,
     error: status.error,
+    accountWideDeviceAccess: status.accountWideDeviceAccess !== false,
     peers: status.peers.map((p) => ({
       id: p.id,
       name: p.name,
@@ -218,6 +225,7 @@ export async function runAdminCli(
       unlink: 3,
       rename: 3,
       grants: 3,
+      access: 3,
       workspaces: 3,
     },
     workspace: { status: 2, open: 3, select: 3, clear: 2 },
@@ -302,7 +310,7 @@ export async function runAdminCli(
     }
   } else {
     const found = await Promise.all(
-      [3001, 3000].map(async (port) => {
+      [SERVER.DEFAULT_PORT, SERVER.PACKAGED_PORT].map(async (port) => {
         const url = `http://127.0.0.1:${port}`;
         try {
           return { url, health: await healthAt(url) };
@@ -434,6 +442,12 @@ export async function runAdminCli(
             }),
           ),
         );
+      } else if (verb === 'access') {
+        // Cross-device access is a desktop preference, but every remote RPC
+        // depends on it. A terminal operator needs the same switch Settings has,
+        // or a paired machine fails with an opaque server error.
+        if (a !== 'on' && a !== 'off') throw new Error('devices access takes on or off');
+        emit(publicStatus(await api('/api/devices/access', 'PATCH', { enabled: a === 'on' })));
       } else if (verb === 'workspaces')
         emit(await api(`/api/devices/${a}/rpc`, 'POST', { operation: 'workspaces', input: {} }));
       return;

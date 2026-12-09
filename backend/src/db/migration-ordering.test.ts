@@ -75,6 +75,7 @@ const EXPECTED_ORDER: readonly string[] = [
   '0061',
   '0062',
   '0063',
+  '0064',
 ];
 
 describe('migration manifest ordering', () => {

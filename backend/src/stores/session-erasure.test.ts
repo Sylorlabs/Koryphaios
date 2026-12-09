@@ -445,4 +445,3 @@ describe('automatic-resume ledgers follow their chat', () => {
     expect(count(sqlite, 'session_pending_resumes', 'session_id = ?', 'other')).toBe(1);
   });
 });
-

@@ -31,6 +31,7 @@ import { PROJECT_ROOT } from './runtime/paths';
 import { resumeInterruptedRunsEnabled } from './runs/resume-setting';
 import { clearStartupStatus, markStartupReady, reportStartupPhase } from './runtime/startup-status';
 import { createWebSocketHandlers } from './server/websocket-handler';
+import { beginActivity, requestLabel } from './runtime/activity';
 import { stopCatalogRefresh } from './providers/catalog-refresh';
 import { disposeMonitors } from './kory/services/monitor-service';
 import type { WSClientData } from './ws/ws-manager';
@@ -93,6 +94,7 @@ import { errorHandlingMiddleware, errorHandler } from './middleware/error-handli
 import { laneInterval, laneRun } from './runtime/lanes';
 import { startSelfWatchdog } from './runtime/self-watchdog';
 import { startLoopLagMonitor } from './runtime/loop-lag';
+import { bindWithPortFallback } from './runtime/port-binding';
 
 // Define base Elysia App for export
 const baseApp = new Elysia()
@@ -344,16 +346,6 @@ async function main() {
 
   // ─── Start Server ───────────────────────────────────────────────────
 
-  // Bind directly to the requested port. The old code pre-probed the port
-  // with a throwaway TCP server and then asked Bun to bind — a TOCTOU race
-  // (another process could grab the port between the probe and the bind)
-  // and a sequential scan up to 65535 when the port was taken. Now we bind
-  // directly and handle EADDRINUSE by incrementing the port once. If the
-  // next port is also taken, we fail loudly instead of scanning — the
-  // desktop launcher and the user should know, not silently climb.
-  let actualPort = serverConfig.port;
-  let server: Server<WSClientData>;
-
   // Capture the fetch handler so the server closure can use it.
   const fetchHandler = async (req: Request, srv: Server<WSClientData>): Promise<Response> => {
     const url = new URL(req.url);
@@ -434,7 +426,8 @@ async function main() {
     // 2. API Routes
     if (url.pathname.startsWith('/api')) {
       recordRequestPeer(req, srv.requestIP(req)?.address ?? null);
-      return runningApp.handle(req);
+      const endActivity = beginActivity(requestLabel(req.method, url.pathname));
+      return Promise.resolve(runningApp.handle(req)).finally(endActivity);
     }
 
     // 3. Static Frontend Files — packaged app ships the build as a Tauri
@@ -517,22 +510,17 @@ async function main() {
       },
     });
 
-  try {
-    server = startServer(actualPort);
-  } catch (err: unknown) {
-    // Bun.serve throws synchronously on EADDRINUSE. Retry once on the
-    // next port; if that's also taken, fail loudly.
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('EADDRINUSE') && actualPort < 65_535) {
-      actualPort = actualPort + 1;
-      serverLog.warn(
-        { requestedPort: serverConfig.port, actualPort },
-        'Requested port in use, using next available port',
-      );
-      server = startServer(actualPort);
-    } else {
-      throw err;
-    }
+  // Bind directly (no probe first, so nothing can take the port in between)
+  // and walk forward over a short range when it is already in use.
+  const activePortPath = join(PROJECT_ROOT, '.koryphaios', '.active-port.json');
+  const { server, port: actualPort } = await bindWithPortFallback(serverConfig.port, startServer, {
+    activePortPath,
+  });
+  if (actualPort !== serverConfig.port) {
+    serverLog.warn(
+      { requestedPort: serverConfig.port, actualPort },
+      'Requested port in use, using the next free port',
+    );
   }
 
   // Keep the env in sync with the bound port: CLI bridges and hooks build
@@ -541,7 +529,6 @@ async function main() {
   process.env.KORYPHAIOS_PORT = String(actualPort);
 
   const clientHost = serverConfig.host === '0.0.0.0' ? '127.0.0.1' : serverConfig.host;
-  const activePortPath = join(PROJECT_ROOT, '.koryphaios', '.active-port.json');
 
   try {
     writeFileSync(

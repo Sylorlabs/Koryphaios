@@ -14,9 +14,10 @@ export const SessionIdSchema = z
 // Provider ids are derived from the canonical shared manifest
 // (shared/src/providers/ProviderManifest.ts) — never maintain a second list.
 // 'custom' is not a manifest entry; it marks user-defined providers.
-export const ProviderNameSchema = z.enum(
-  ['custom', ...getAllProviderNames()] as [string, ...string[]],
-);
+export const ProviderNameSchema = z.enum(['custom', ...getAllProviderNames()] as [
+  string,
+  ...string[],
+]);
 
 export const ContentSchema = z
   .string()

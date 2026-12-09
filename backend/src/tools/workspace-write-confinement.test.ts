@@ -256,7 +256,12 @@ describe('owned chat mandatory write boundary', () => {
 
   test('retains approval requirements even within the mandatory grant', async () => {
     const ctx = context();
-    ctx.permissionPolicy = { ...ctx.permissionPolicy!, toolAsklist: ['write_file'] };
+    // YOLO ignores per-tier Ask rules by design, so assert below it.
+    ctx.permissionPolicy = {
+      ...ctx.permissionPolicy!,
+      mode: 'guarded',
+      toolAsklist: ['write_file'],
+    };
     const result = await registry.execute(ctx, {
       id: 'approval',
       name: 'write_file',

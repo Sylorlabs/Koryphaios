@@ -1233,7 +1233,11 @@ export function rateLimit(options: ExpressRateLimitOptions = {}) {
   const algorithm = options.algorithm || 'sliding-window';
   const config = options.config || DEFAULT_MIDDLEWARE_CONFIG;
 
-  return async (req: RateLimitRequest, res: RateLimitResponse, next: RateLimitNextFunction): Promise<void> => {
+  return async (
+    req: RateLimitRequest,
+    res: RateLimitResponse,
+    next: RateLimitNextFunction,
+  ): Promise<void> => {
     try {
       if (options.skipAuthenticated && req.authenticatedUser) {
         return next();

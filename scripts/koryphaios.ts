@@ -3,8 +3,50 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
-import { parseAdminArgs, runAdminCli } from './admin-cli';
+import { ADMIN_HELP, parseAdminArgs, runAdminCli } from './admin-cli';
+import { AGENT_HELP, runAgentCli } from './kory-cli';
 import { validateDeviceRelayUrl } from '../shared/src/devices';
+
+/**
+ * One binary, two clearly separated surfaces:
+ *
+ *   admin (this file)  — pairing, grants, workspace, providers, config, serve
+ *   agent (kory-cli)   — status/models/sessions/targets/run/collect/dispatch
+ *
+ * They share a process because an operator who pairs a machine from a terminal
+ * then wants to drive it from the same terminal. Anything that runs a turn lives
+ * in the agent surface, so `koryphaios help` names both halves and a reader can
+ * tell which command spends provider tokens.
+ */
+const AGENT_COMMANDS = new Set([
+  'models',
+  'sessions',
+  'targets',
+  'run',
+  'collect',
+  'dispatch',
+  'wait',
+  'unblock',
+]);
+/**
+ * The command must be resolved before any parser runs: `parseAdminArgs` rejects
+ * flags it does not know, and an agent command legitimately carries `--device`,
+ * `--prompt` and friends. Only the global value flags can precede the command.
+ */
+const GLOBAL_VALUE_FLAGS = new Set(['port', 'url', 'project']);
+function leadingCommand(args: string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === '--') return args[i + 1];
+    if (arg.startsWith('--')) {
+      if (!arg.includes('=') && GLOBAL_VALUE_FLAGS.has(arg.slice(2))) i += 1;
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    return arg;
+  }
+  return undefined;
+}
 
 async function serve(args: string[]) {
   const { words, flags, json } = parseAdminArgs(args);
@@ -55,8 +97,12 @@ async function serve(args: string[]) {
 }
 try {
   const args = process.argv.slice(2);
-  const parsed = parseAdminArgs(args);
-  if (parsed.words[0] === 'serve' && !parsed.help) await serve(args);
+  const command = leadingCommand(args);
+  if (!command || command === 'help' || command === '--help') {
+    console.log(AGENT_HELP);
+    console.log(ADMIN_HELP);
+  } else if (command === 'serve') await serve(args);
+  else if (AGENT_COMMANDS.has(command)) process.exitCode = await runAgentCli(args);
   else await runAdminCli(args);
 } catch (error) {
   console.error(`koryphaios: ${error instanceof Error ? error.message : 'Command failed'}`);

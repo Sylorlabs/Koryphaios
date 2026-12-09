@@ -266,6 +266,9 @@ export const sessionRoutes = new Elysia({ prefix: '/api/sessions' })
         ...(title !== undefined ? { title } : {}),
       });
       if (!updated) throw new NotFoundError('Session', id);
+      if (body.interactionMode !== undefined || body.agentOverrides?.agentExecutionMode) {
+        getContext().kory.forgetAgentModeChoices(id);
+      }
       // Keep the in-process turn-path mirror in step with the durable row so the
       // next turn enforces this chat's approval preset, agent mode, and critic
       // toggle instead of the project-wide defaults.

@@ -7,7 +7,7 @@ import { PROJECT_ROOT } from '../runtime/paths';
 import { laneInterval } from '../runtime/lanes';
 import { serverLog } from '../logger';
 import { ensureDatabaseDirectory, resolveDatabasePath } from './database-path';
-import { createDatabaseBackup, recoverCorruptDatabase } from './backup';
+import { createDatabaseBackupAsync, recoverCorruptDatabase } from './backup';
 
 // Get database path from env or default to data/ directory.
 // Handle both `sqlite://path` (URL form) and `sqlite:path` (test-runner form).
@@ -114,8 +114,20 @@ export const db = drizzle(dbHolder.sqlite, { schema });
 // backup can never touch the process. Skipped under test so importing this
 // module never writes backups beside a test DATABASE_URL.
 if (dbPath !== ':memory:' && process.env.NODE_ENV !== 'test' && !process.env.BUN_TEST) {
-  laneInterval('db.periodic-backup', 24 * 60 * 60 * 1000, () => {
-    createDatabaseBackup(dbPath, 'periodic');
+  laneInterval('db.periodic-backup', 24 * 60 * 60 * 1000, async () => {
+    // The copy spans many event-loop turns, so the live connection must not
+    // rewrite the database file underneath it.
+    const result = await createDatabaseBackupAsync(dbPath, 'periodic', () => {
+      dbHolder.sqlite.exec('PRAGMA wal_autocheckpoint = 0;');
+      return () => {
+        try {
+          dbHolder.sqlite.exec('PRAGMA wal_autocheckpoint = 1000;');
+        } catch {
+          /* the connection was closed or replaced */
+        }
+      };
+    });
+    if (!result.ok) serverLog.warn({ error: result.error }, 'Periodic database backup failed');
   });
 }
 

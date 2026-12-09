@@ -80,10 +80,6 @@ const ENDPOINTS: Record<string, { url: string; auth: 'x-api-key' | 'bearer' | 'q
     url: 'https://llm.onerouter.pro/v1/models',
     auth: 'bearer',
   },
-  cantrustai: {
-    url: 'https://api.cantrustai.xyz/v1/balance',
-    auth: 'bearer',
-  },
   runcrate: {
     url: 'https://api.runcrate.ai/v1/models',
     auth: 'bearer',

@@ -137,8 +137,11 @@ function captureDiagnostics(pid: number, reason: string) {
     writePrivateLogFile(gdbFile, gdbOutput);
     log(`gdb backtrace saved to ${gdbFile} (${gdbOutput.length} bytes)`);
   } catch (e: unknown) {
-    log(`gdb capture failed: ${(e instanceof Error ? e.message : String(e))}`);
-    writePrivateLogFile(gdbFile, `gdb capture failed: ${(e instanceof Error ? e.message : String(e))}\n`);
+    log(`gdb capture failed: ${e instanceof Error ? e.message : String(e)}`);
+    writePrivateLogFile(
+      gdbFile,
+      `gdb capture failed: ${e instanceof Error ? e.message : String(e)}\n`,
+    );
   }
 
   // 2. /proc diagnostics
@@ -154,21 +157,21 @@ function captureDiagnostics(pid: number, reason: string) {
     try {
       lines.push(readFileSync(`/proc/${pid}/status`, 'utf-8'));
     } catch (e: unknown) {
-      lines.push(`(error: ${(e instanceof Error ? e.message : String(e))})`);
+      lines.push(`(error: ${e instanceof Error ? e.message : String(e)})`);
     }
     lines.push('');
     lines.push('--- /proc/' + pid + '/smaps_rollup ---');
     try {
       lines.push(readFileSync(`/proc/${pid}/smaps_rollup`, 'utf-8'));
     } catch (e: unknown) {
-      lines.push(`(error: ${(e instanceof Error ? e.message : String(e))})`);
+      lines.push(`(error: ${e instanceof Error ? e.message : String(e)})`);
     }
     lines.push('');
     lines.push('--- /proc/' + pid + '/stat ---');
     try {
       lines.push(readFileSync(`/proc/${pid}/stat`, 'utf-8'));
     } catch (e: unknown) {
-      lines.push(`(error: ${(e instanceof Error ? e.message : String(e))})`);
+      lines.push(`(error: ${e instanceof Error ? e.message : String(e)})`);
     }
     lines.push('');
     lines.push('--- per-thread CPU (top 5) ---');
@@ -179,12 +182,12 @@ function captureDiagnostics(pid: number, reason: string) {
       );
       lines.push(threadOut);
     } catch (e: unknown) {
-      lines.push(`(error: ${(e instanceof Error ? e.message : String(e))})`);
+      lines.push(`(error: ${e instanceof Error ? e.message : String(e)})`);
     }
     writePrivateLogFile(procFile, lines.join('\n'));
     log(`proc diagnostics saved to ${procFile}`);
   } catch (e: unknown) {
-    log(`proc dump failed: ${(e instanceof Error ? e.message : String(e))}`);
+    log(`proc dump failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   // 3. Tail of backend-direct.log
@@ -199,7 +202,7 @@ function captureDiagnostics(pid: number, reason: string) {
       log(`backend log tail saved to ${logTailFile}`);
     }
   } catch (e: unknown) {
-    log(`log tail failed: ${(e instanceof Error ? e.message : String(e))}`);
+    log(`log tail failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 

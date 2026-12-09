@@ -935,4 +935,14 @@ export const LATE_MIGRATIONS: Migration[] = [
       ALTER TABLE session_pending_resumes DROP COLUMN source_run_id;
     `,
   },
+  {
+    version: '0064',
+    description: 'Turn commands remember the chosen model so automatic resumes keep it',
+    up: `
+      ALTER TABLE session_turn_commands ADD COLUMN preferred_model TEXT;
+    `,
+    down: `
+      ALTER TABLE session_turn_commands DROP COLUMN preferred_model;
+    `,
+  },
 ];

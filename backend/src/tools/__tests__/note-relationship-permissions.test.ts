@@ -135,8 +135,12 @@ describe('independent relationship tool approvals', () => {
       ).isError,
     ).toBe(true);
     expect(
-      (await registry.execute({ ...context('guarded'), waitForUserInput: async () => 'Reject' }, call))
-        .isError,
+      (
+        await registry.execute(
+          { ...context('guarded'), waitForUserInput: async () => 'Reject' },
+          call,
+        )
+      ).isError,
     ).toBe(true);
     expect((await reviewNoteRelationshipTool.run(context('guarded'), call)).isError).toBe(true);
     expect((await listNoteRelationships(root, { fromId: input.fromId }))[0]?.status).toBe(

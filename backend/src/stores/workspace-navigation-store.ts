@@ -63,6 +63,34 @@ function canonicalDirectory(path: string, label: string): string {
   return realpathSync(resolved);
 }
 
+/** Resolve a project path for a close request.
+ *
+ *  The folder may be gone — deleted, moved, unmounted, or never created by a
+ *  chat that carried its own working directory. Closing an entry is a
+ *  navigation change, not filesystem work, so it must not require the
+ *  directory to still exist: canonicalise the longest existing prefix and keep
+ *  the missing tail, and return `null` for a request that identifies nothing. */
+function closeTarget(path: string): string | null {
+  const trimmed = path.trim();
+  if (!trimmed) return null;
+  const resolved = resolve(trimmed);
+  if (isFilesystemRoot(resolved)) return null;
+  const missing: string[] = [];
+  let current = resolved;
+  for (let hops = 0; hops < 64; hops++) {
+    try {
+      const canonical = realpathSync(current);
+      return missing.length ? join(canonical, ...missing.reverse()) : canonical;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) break;
+      missing.push(basename(current));
+      current = parent;
+    }
+  }
+  return resolved;
+}
+
 /** Workspace roots become folder lists, so the broad ones stay rejected:
  *  `openWorkspace` must never enumerate a home or temp directory. */
 export function validateWorkspaceRoot(path: string): string {
@@ -226,10 +254,35 @@ export class WorkspaceNavigationStore {
    *  reports no projects. Closing the workspace root closes the workspace. A
    *  workspace child is discovered from the filesystem on every snapshot and
    *  has no persisted entry to delete, so closing one clears the selection and
-   *  leaves the folder where it is. */
+   *  leaves the folder where it is.
+   *
+   *  The sidebar lists projects from chats as well as from the workspace, so it
+   *  can offer a project whose folder is already gone. That is exactly when the
+   *  stale entry needs removing, so a path that no longer resolves is matched
+   *  best-effort and never rejected; a request that identifies nothing (empty
+   *  or root path) is a successful no-op. */
   closeProject(path: string): WorkspaceNavigationSnapshot {
-    const target = canonicalDirectory(path, 'Project directory');
+    const target = closeTarget(path);
     const current = this.readRow();
+    if (!target) return this.snapshot();
+
+    const matches = (value: string | null): boolean => {
+      if (!value) return false;
+      if (value === target) return true;
+      try {
+        return resolve(value) === target;
+      } catch {
+        return false;
+      }
+    };
+
+    // A workspace root that has vanished from disk still identifies itself by
+    // its recorded path, so this check cannot depend on validateWorkspaceRoot.
+    if (matches(current.workspace_root)) {
+      this.write(null, null);
+      return this.snapshot();
+    }
+
     let workspaceRoot: string | null = null;
     if (current.workspace_root) {
       try {
@@ -240,14 +293,15 @@ export class WorkspaceNavigationStore {
       }
     }
 
-    if (workspaceRoot && target === workspaceRoot) {
-      this.write(null, null);
+    // A vanished selection was already rolled back into unavailable_project by
+    // the snapshot; closing it dismisses that recovery notice.
+    if (matches(current.selected_project) || matches(current.unavailable_project)) {
+      this.write(workspaceRoot, null, current.unavailable_workspace, null);
       return this.snapshot();
     }
 
-    const selected = current.selected_project;
-    if (selected && (selected === target || resolve(selected) === target)) {
-      this.write(workspaceRoot, null, current.unavailable_workspace, null);
+    if (matches(current.unavailable_workspace)) {
+      this.write(workspaceRoot, null, null, current.unavailable_project);
       return this.snapshot();
     }
 

@@ -3,6 +3,50 @@ import type { Tool, ToolCallInput, ToolCallOutput, ToolContext } from './registr
 
 const MAX_DETAIL_CHARS = 24_000;
 
+/** Whether a tool result still in these messages carries this skill text. A
+ *  pruned, summarized, or dropped result no longer matches, so it can be sent
+ *  again. */
+export function toolResultsContain(
+  messages: readonly { role: string; content: unknown }[],
+  detail: string,
+): boolean {
+  if (!detail) return false;
+  return messages.some((message) => {
+    if (message.role !== 'tool' || typeof message.content !== 'string') return false;
+    try {
+      const output = (JSON.parse(message.content) as { output?: unknown }).output;
+      return typeof output === 'string' && output.includes(detail);
+    } catch {
+      return false;
+    }
+  });
+}
+
+const loadsInFlight = new WeakMap<object, Map<string, unknown>>();
+
+/** The "is it already there?" pair for one agent's context. `owner` is any
+ *  object that lives as long as that context does. A load also counts until the
+ *  next assistant message, which covers a second call made before the first
+ *  result is appended, and a CLI whose messages the host never sees. */
+export function skillContextControls(input: {
+  owner: object;
+  messages?: () => readonly { role: string; content: unknown }[];
+  fullInPrompt?: (skill: string) => boolean;
+}): Required<Pick<ToolContext, 'isSkillInContext' | 'onSkillDetailLoaded'>> {
+  const mark = (): unknown =>
+    input.messages?.().findLast((message) => message.role === 'assistant') ?? input.owner;
+  return {
+    isSkillInContext: (skill, detail) =>
+      input.fullInPrompt?.(skill) === true ||
+      toolResultsContain(input.messages?.() ?? [], detail) ||
+      loadsInFlight.get(input.owner)?.get(detail) === mark(),
+    onSkillDetailLoaded: (_skill, detail) => {
+      const loads = loadsInFlight.get(input.owner) ?? new Map<string, unknown>();
+      loadsInFlight.set(input.owner, loads.set(detail, mark()));
+    },
+  };
+}
+
 /** Read-only progressive disclosure for a skill already installed locally. */
 export class LoadSkillDetailTool implements Tool {
   readonly name = 'load_skill_detail';
@@ -17,6 +61,10 @@ export class LoadSkillDetailTool implements Tool {
         type: 'string',
         enum: ['personal', 'project'],
         description: 'Required only when both personal and project copies exist.',
+      },
+      reload: {
+        type: 'boolean',
+        description: 'Set only if you were told it is already loaded but can no longer see it.',
       },
     },
     required: ['name'],
@@ -48,13 +96,20 @@ export class LoadSkillDetailTool implements Tool {
     // instructions; fall back to raw content if instructions are empty.
     const full = skill.instructions?.trim() || skill.content || '';
     const content = full.slice(0, MAX_DETAIL_CHARS);
+    if (call.input.reload !== true && ctx.isSkillInContext?.(skill.name, content)) {
+      return this.result(
+        call,
+        `${skill.name} is already in your context in full, so it is not repeated. If you can no longer see it, call again with reload set to true.`,
+        false,
+      );
+    }
     // The full text now lives in this agent's context as a tool result. The
     // host records it so the skill feeder feeds this skill as a minimal
     // pointer instead of re-stuffing the same guidance on later turns. The
     // tracking is cleared when compaction, pruning, or a context shrink
     // removes the result from the live context.
     try {
-      ctx.onSkillDetailLoaded?.(skill.name);
+      ctx.onSkillDetailLoaded?.(skill.name, content);
     } catch {
       // Tracking is an optimization, never a delivery failure.
     }

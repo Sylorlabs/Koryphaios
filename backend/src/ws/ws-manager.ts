@@ -149,6 +149,24 @@ interface WSClient {
   // Stream deltas (and events that follow them) held while the socket is over
   // the delta threshold. Drained in order by drainDeliveryQueue().
   deliveryQueue: Array<DeltaRun | QueuedEvent>;
+  // Sessions whose replay paused on a full socket. Resumed once it drains.
+  pendingReplays: Map<string, PendingReplay>;
+}
+
+/** Where a paused replay continues from. Live sequenced events for the session
+ *  are not sent meanwhile: they are already durable, so the replay reaches them. */
+interface PendingReplay {
+  epoch: number;
+  after: number;
+  /** Newest sequence at subscribe time. Later events are live, not replayed. */
+  subscribedAt: number;
+  filter?: (event: WSMessage) => boolean;
+}
+
+/** A numbered session event. Clients apply these strictly in order, so one that
+ *  is never sent leaves a hole that stalls the chat until a replay repairs it. */
+function isSequenced(message: WSMessage): boolean {
+  return !!message.sessionId && Number.isSafeInteger(message.sequence);
 }
 
 function bufferedBytes(client: WSClient): number {
@@ -297,6 +315,7 @@ export class WSManager {
       overloaded: false,
       pendingTerminalEvents: [],
       deliveryQueue: [],
+      pendingReplays: new Map(),
     });
     serverLog.debug({ clientId: id, totalClients: this.clients.size }, 'WebSocket client added');
   }
@@ -368,9 +387,8 @@ export class WSManager {
    *
    * Replay honors the same backpressure guard as the live path: every event
    * goes through deliverToClient (never raw ws.send), pages are capped at
-   * REPLAY_PAGE_SIZE, and the loop stops as soon as the client reports
-   * overloaded — terminal events are queued for retry while non-terminal
-   * history is skipped, so a slow client can never be replay-flooded.
+   * REPLAY_PAGE_SIZE, and the loop pauses as soon as the client reports
+   * overloaded, resuming from the same sequence once the socket drains.
    */
   subscribeClientToSession(
     clientId: string,
@@ -419,20 +437,45 @@ export class WSManager {
     // stream events whose turn is persisted as `parts` — replay then carries
     // only operational state plus the in-flight turn. Live events after this
     // point still deliver normally.
+    client.pendingReplays.delete(sessionId);
+    this.continueReplay(clientId, client, sessionId, {
+      epoch,
+      after,
+      subscribedAt: current.latestSequence,
+      filter: replayFilter,
+    });
+  }
+
+  /** Send replay pages until caught up or the socket fills. A paused replay is
+   *  parked on the client and resumed by resumeReplays(). */
+  private continueReplay(
+    clientId: string,
+    client: WSClient,
+    sessionId: string,
+    replay: PendingReplay,
+  ): void {
+    const log = getOrderedEventLog();
     const budget: ReplayPageBudget = {
       maxEvents: REPLAY_PAGE_SIZE,
       maxBytes: REPLAY_PAGE_MAX_BYTES,
     };
-    while (after < current.latestSequence) {
+    const { epoch, filter } = replay;
+    let after = replay.after;
+    for (;;) {
+      const current = log.getCursor(sessionId);
+      // A rewritten timeline discards this epoch; its control row is delivered live.
+      if (current.epoch !== epoch || after >= current.latestSequence) return;
       const events = log.getPage(sessionId, epoch, after, budget);
-      if (events.length === 0) break;
+      if (events.length === 0) return;
       for (const event of events) {
         if (client.ws.readyState !== 1) return;
         // Backlog-cap enforcement inside deliverToClient may have dropped the
         // client — stop replaying to a client that is no longer connected.
         if (this.clients.get(clientId) !== client) return;
-        const replayed: WSMessage =
-          !replayFilter || replayFilter(event)
+        const isHistory = (event.sequence ?? 0) <= replay.subscribedAt;
+        const replayed: WSMessage = !isHistory
+          ? event
+          : !filter || filter(event)
             ? { ...event, replayed: true }
             : {
                 type: 'session.replay_skipped',
@@ -446,11 +489,29 @@ export class WSManager {
         this.deliverToClient(client, replayed, JSON.stringify(replayed));
         after = event.sequence ?? after;
         // Same overload guard as the live path: stop flooding a slow client.
-        // Queued terminal events drain on the retry timer; the client resumes
-        // remaining history from its cursor on the next subscribe.
-        if (client.overloaded) return;
+        if (client.overloaded && after < log.getCursor(sessionId).latestSequence) {
+          client.pendingReplays.set(sessionId, { ...replay, after });
+          return;
+        }
       }
     }
+  }
+
+  private resumeReplays(clientId: string, client: WSClient): void {
+    for (const [sessionId, replay] of client.pendingReplays) {
+      if (this.clients.get(clientId) !== client || this.isClientOverloaded(client)) return;
+      client.pendingReplays.delete(sessionId);
+      this.continueReplay(clientId, client, sessionId, replay);
+    }
+  }
+
+  /** The socket's outbound buffer emptied: flush what was held without waiting for the retry tick. */
+  handleDrain(clientId: string): void {
+    const client = this.clients.get(clientId);
+    if (!client) return;
+    this.drainDeliveryQueue(client);
+    this.retryTerminalEvents(clientId, client);
+    this.resumeReplays(clientId, client);
   }
 
   /**
@@ -532,7 +593,11 @@ export class WSManager {
     this.dropBackloggedClient(client, terminalCount, deliveryDepth);
   }
 
-  private dropBackloggedClient(client: WSClient, terminalCount: number, deliveryDepth: number): void {
+  private dropBackloggedClient(
+    client: WSClient,
+    terminalCount: number,
+    deliveryDepth: number,
+  ): void {
     const id = client.ws?.data?.id;
     try {
       serverLog.warn(
@@ -552,6 +617,7 @@ export class WSManager {
       client.subscribedSessions.clear();
       client.pendingTerminalEvents.length = 0;
       client.deliveryQueue.length = 0;
+      client.pendingReplays.clear();
     } catch {
       /* malformed client state — removal below still applies */
     }
@@ -573,12 +639,19 @@ export class WSManager {
    * honoring backpressure. Returns true if the message was sent.
    *
    * - If the client is overloaded: terminal events are queued in
-   *   pendingTerminalEvents for retry; non-terminal events are skipped
-   *   (dropped for this client). Never block the event loop on a slow client.
+   *   pendingTerminalEvents for retry. Numbered events are never dropped: they
+   *   are sent, or held in order once the socket passes the delta threshold.
+   *   Only unnumbered non-terminal traffic is skipped. Never block on a slow client.
    * - If the client is not overloaded: send immediately.
    */
   private deliverToClient(client: WSClient, message: WSMessage, data: string): boolean {
     if (client.ws.readyState !== 1) return false;
+
+    // A paused replay will reach this event in order; sending it now would open a gap.
+    if (!message.replayed && isSequenced(message) && client.pendingReplays.has(message.sessionId!)) {
+      const replay = client.pendingReplays.get(message.sessionId!)!;
+      if (message.epoch === replay.epoch) return false;
+    }
 
     const buffered = bufferedBytes(client);
     client.overloaded = buffered > BACKPRESSURE_THRESHOLD;
@@ -616,9 +689,15 @@ export class WSManager {
       if (isTerminalEvent(message)) {
         client.pendingTerminalEvents.push(message);
         this.enforceQueueCaps(client);
+        return false;
       }
-      // Non-terminal events are intentionally dropped for overloaded clients.
-      return false;
+      // Unnumbered progress traffic may be dropped for overloaded clients.
+      if (!isSequenced(message)) return false;
+      if (buffered > DELTA_BACKPRESSURE_THRESHOLD) {
+        this.enqueueDelivery(client, message);
+        this.enforceQueueCaps(client);
+        return false;
+      }
     }
 
     try {
@@ -759,6 +838,7 @@ export class WSManager {
         (event) => event.sessionId !== sessionId,
       );
       client.deliveryQueue = client.deliveryQueue.filter((item) => item.sessionId !== sessionId);
+      client.pendingReplays.delete(sessionId);
     }
     this.deliverPersistedToSession(sessionId, ordered);
     return { epoch: ordered.epoch!, latestSequence: ordered.sequence! };
@@ -830,6 +910,7 @@ export class WSManager {
     this.erasedSessions.add(sessionId);
     for (const client of this.clients.values()) {
       client.subscribedSessions.delete(sessionId);
+      client.pendingReplays.delete(sessionId);
       client.pendingTerminalEvents = client.pendingTerminalEvents.filter(
         (event) => event.sessionId !== sessionId,
       );
@@ -880,6 +961,7 @@ export class WSManager {
       try {
         this.drainDeliveryQueue(client);
         this.retryTerminalEvents(id, client);
+        this.resumeReplays(id, client);
       } catch (err) {
         serverLog.error({ clientId: id, error: String(err) }, 'Terminal-event retry loop error');
       }

@@ -107,7 +107,10 @@ describe('context-shrink memory floor', () => {
 });
 
 describe('query-aware memory recall wiring', () => {
-  function seedProject(root: string, files: { session?: string; project?: string; rules?: string }) {
+  function seedProject(
+    root: string,
+    files: { session?: string; project?: string; rules?: string },
+  ) {
     mkdirSync(join(root, '.koryphaios', 'sessions', 's1'), { recursive: true });
     mkdirSync(join(root, '.koryphaios', 'memory'), { recursive: true });
     mkdirSync(join(root, '.koryphaios', 'rules'), { recursive: true });
@@ -121,7 +124,8 @@ describe('query-aware memory recall wiring', () => {
     );
     if (files.session)
       writeFileSync(join(root, '.koryphaios', 'sessions', 's1', 'memory.md'), files.session);
-    if (files.project) writeFileSync(join(root, '.koryphaios', 'memory', 'project.md'), files.project);
+    if (files.project)
+      writeFileSync(join(root, '.koryphaios', 'memory', 'project.md'), files.project);
     if (files.rules) writeFileSync(join(root, '.koryphaios', 'rules', 'rules.md'), files.rules);
   }
 

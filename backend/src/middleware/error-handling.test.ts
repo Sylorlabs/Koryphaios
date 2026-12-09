@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { ConflictError, InternalError } from '../errors/types';
+import { ConflictError, InternalError, NotFoundError } from '../errors/types';
 import { errorHandler } from './error-handling';
 
-function invoke(error: Error) {
+function invoke(error: Error, code = 'UNKNOWN') {
   const set: { status?: number; headers: Record<string, string> } = { headers: {} };
   const body = errorHandler({
-    code: 'UNKNOWN',
+    code,
     error,
     request: new Request('http://localhost/api/notes/example', { method: 'PUT' }),
     set,
@@ -32,6 +32,14 @@ describe('public error detail boundaries', () => {
     });
     expect(JSON.stringify(body)).not.toContain('/private/project');
     expect(JSON.stringify(body)).not.toContain('private draft');
+  });
+
+  test('keeps a handler NotFoundError specific instead of masking it as a missing route', () => {
+    const { body, set } = invoke(new NotFoundError('Note', 'abc123'), 'NOT_FOUND');
+    expect(set.status).toBe(404);
+    expect(body).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(body.error).toContain('Note not found');
+    expect(body.error).not.toContain('Route not found');
   });
 
   test('never exposes details for internal errors', () => {

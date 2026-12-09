@@ -22,7 +22,7 @@
     "@google/genai": "^1.52.0",
     "@koryphaios/shared": "workspace:*",
     "@modelcontextprotocol/server": "2.0.0",
-    "better-sqlite3": "^11.10.0",
+    "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.2",
     "elysia": "^1.4.29",
     "ioredis": "5.10.1",

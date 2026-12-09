@@ -102,11 +102,15 @@ export function validateConfig(config: Partial<KoryphaiosConfig>): void {
 
     for (const [name, providerConfig] of Object.entries(config.providers)) {
       if (isCustomProviderId(name)) continue;
-      // Keep an old disabled provider record inert rather than making the
-      // whole desktop app unbootable after a provider registry update. It is
-      // not exposed or executable until a real adapter is registered.
+      // A provider record this build does not know (written by another build, or
+      // left from a removed adapter) stays inert: not exposed or executable until
+      // an adapter is registered. Refusing to start over it restarted the backend
+      // in a loop, so it is reported and skipped instead.
       if (!validProviders.has(name) && providerConfig.disabled !== true) {
-        errors.push(`Invalid provider name: ${name}`);
+        serverLog.warn(
+          { provider: name },
+          'Ignoring configured provider with no adapter in this build',
+        );
       }
       if (providerConfig.disabled !== undefined && typeof providerConfig.disabled !== 'boolean') {
         errors.push(`providers.${name}.disabled must be a boolean`);

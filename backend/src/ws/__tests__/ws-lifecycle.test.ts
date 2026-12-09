@@ -138,31 +138,23 @@ describe('WSManager lifecycle and backpressure', () => {
     expect(client.pendingTerminalEvents.length).toBe(0);
   });
 
-  test('non-terminal events are dropped under backpressure (not queued)', () => {
-    const { sqlite, log } = createLog();
-    databases.push(sqlite);
-    setOrderedEventLogForTests(log);
+  test('unnumbered non-terminal events are dropped under backpressure (not queued)', () => {
     const manager = new WSManager();
     managers.push(manager);
 
     const mock = createMockSocket('drop-client', 128 * 1024);
     manager.add(mock.socket);
-    manager.subscribeClientToSession('drop-client', 'session-2');
-
+    manager.subscribeClientToSession('drop-client', 'session-2', undefined, undefined, false);
     const client = (manager as any).clients.get('drop-client');
 
-    // Broadcast a non-terminal event (agent.status: thinking)
-    manager.broadcastToSession('session-2', {
+    manager.broadcastEphemeralToSession('session-2', {
       type: 'agent.status',
-      payload: { status: 'thinking', sessionId: 'session-2' },
+      payload: { status: 'thinking' },
       timestamp: Date.now(),
     } as any);
 
-    // The non-terminal event should NOT be queued
     expect(client.pendingTerminalEvents.length).toBe(0);
-    // And it should NOT have been sent
-    const thinkingSent = mock.sent.some((msg) => msg.includes('thinking'));
-    expect(thinkingSent).toBe(false);
+    expect(mock.sent.some((msg) => msg.includes('thinking'))).toBe(false);
   });
 
   test('remove clears session subscriptions to prevent memory leaks', () => {

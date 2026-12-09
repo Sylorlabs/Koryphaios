@@ -20,7 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
-const BASE = `http://${process.env.KORYPHAIOS_HOST ?? '127.0.0.1'}:${process.env.KORYPHAIOS_PORT ?? 3001}`;
+let BASE = `http://${process.env.KORYPHAIOS_HOST ?? '127.0.0.1'}:${process.env.KORYPHAIOS_PORT ?? 3001}`;
 const DEFAULT_MODEL = process.env.KORY_MODEL ?? 'logfare/deepseek-v4.1-flash-1017';
 const DEFAULT_REASONING = process.env.KORY_REASONING ?? 'high';
 
@@ -35,9 +35,19 @@ type RunState = {
   runId?: string | null;
 };
 
-const HELP = `koryphaios — drive Koryphaios agents from the terminal
+/**
+ * The agent-driving half of the `koryphaios` binary. It is a developer/agent
+ * testing surface — it starts chats, drives linked machines, and collects
+ * returned work — so it is documented separately from the admin commands.
+ */
+export const AGENT_HELP = `koryphaios — developer/agent testing surface (drive agents from a terminal)
 
-Usage: koryphaios [--json] COMMAND [options]
+Usage: koryphaios [--port PORT | --url http://127.0.0.1:PORT] [--json] COMMAND [options]
+
+  This half of the CLI is for developers and agents testing Koryphaios: it runs
+  real turns and reaches linked machines without the desktop UI or computer use.
+  Administrative commands (devices, workspace, providers, config, serve) follow
+  below and never spend provider tokens.
 
   status                          Backend health, configured providers, active runs
   models [--provider NAME] [--grep TEXT]
@@ -85,7 +95,7 @@ Plan file for dispatch:
  * assign "status" to json and drop the command, so every invocation printed
  * help. Keep this list explicit rather than guessing from the next token.
  */
-const BOOLEAN_FLAGS = new Set(['json', 'quiet', 'help']);
+const BOOLEAN_FLAGS = new Set(['json', 'quiet', 'help', 'use-local-providers', 'force']);
 
 function parseArgs(argv: string[]): Usage {
   const flags: Flags = {};
@@ -271,6 +281,29 @@ type DevicePeer = {
   agentRouting?: boolean;
 };
 
+/**
+ * Resolve the backend from --port/--url so one binary can address several local
+ * instances. Only loopback is accepted: a remote backend is reached through an
+ * SSH tunnel, exactly like the admin CLI.
+ */
+function applyTargetFlags(flags: Flags): void {
+  const port = flags.port;
+  const url = flags.url;
+  if (typeof port === 'string' && typeof url === 'string')
+    throw new Error('Choose either --port or --url');
+  if (typeof port === 'string') {
+    if (!/^\d+$/.test(port) || +port < 1 || +port > 65535)
+      throw new Error('Port must be between 1 and 65535');
+    BASE = `http://127.0.0.1:${port}`;
+  }
+  if (typeof url === 'string') {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' || parsed.username || parsed.password)
+      throw new Error('Use a loopback HTTP origin; tunnel a remote backend instead');
+    BASE = parsed.origin;
+  }
+}
+
 async function readDeviceState(): Promise<any> {
   const payload = await api<any>('/api/devices');
   return payload.data ?? payload;
@@ -296,6 +329,13 @@ async function deviceRpc(
   operation: string,
   input: Record<string, unknown> = {},
 ): Promise<any> {
+  // The backend refuses user RPC across linked devices with a server error when
+  // this preference is off, which reads like a broken link. Say what to change.
+  const state = await readDeviceState();
+  if (state.accountWideDeviceAccess === false)
+    throw new Error(
+      'Access across linked devices is disabled on this desktop. Enable it with: koryphaios devices access on',
+    );
   const payload = await api<any>(`/api/devices/${encodeURIComponent(deviceId)}/rpc`, 'POST', {
     operation,
     input,
@@ -1195,13 +1235,14 @@ async function commandDispatch(usage: Usage): Promise<number> {
   return summary.failed === 0 ? 0 : 1;
 }
 
-async function main(): Promise<number> {
-  const usage = parseArgs(process.argv.slice(2));
+export async function runAgentCli(argv: string[]): Promise<number> {
+  const usage = parseArgs(argv);
+  applyTargetFlags(usage.flags);
   switch (usage.command) {
     case 'help':
     case '--help':
     case '-h':
-      process.stdout.write(HELP);
+      process.stdout.write(AGENT_HELP);
       return 0;
     case 'status':
       return commandStatus(usage);
@@ -1222,14 +1263,16 @@ async function main(): Promise<number> {
     case 'collect':
       return commandCollect(usage);
     default:
-      process.stderr.write(`unknown command: ${usage.command}\n\n${HELP}`);
+      process.stderr.write(`unknown command: ${usage.command}\n\n${AGENT_HELP}`);
       return 64;
   }
 }
 
-const exitCode = await main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`koryphaios: ${message}\n`);
-  return 1;
-});
-process.exit(exitCode);
+const exitCode = import.meta.main
+  ? await runAgentCli(process.argv.slice(2)).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`koryphaios: ${message}\n`);
+      return 1;
+    })
+  : 0;
+if (import.meta.main) process.exit(exitCode);

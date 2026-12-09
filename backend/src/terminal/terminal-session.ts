@@ -260,34 +260,35 @@ export class TerminalSession {
   private readonly onExit = laneWrap(
     'terminal.pty-exit',
     (code: number | null, signal: string | null): void => {
-    if (this.status === 'exited') return;
-    this.status = 'exited';
-    this.exitCode = code;
-    this.signal = signal;
-    this.exitedAt = this.now();
-    // Drain ahead of the exit event: bytes already read from the PTY must
-    // reach the client before the terminal frame, never after it — output
-    // that overtakes the exit is both visually wrong and unordered against
-    // the dense sequence the client resyncs on.
-    if (this.outputFlushTimer) {
-      clearTimeout(this.outputFlushTimer);
-      this.outputFlushTimer = null;
-    }
-    this.drainPendingOutput();
-    try {
-      this.terminal?.close();
-    } catch {
-      /* already closed */
-    }
-    this.terminal = null;
-    this.publish({
-      type: 'terminal.exit',
-      sessionId: this.sessionId,
-      timestamp: this.now(),
-      payload: { terminalId: this.id, exitCode: code, signal },
-    });
-    terminalLog.info({ terminalId: this.id, exitCode: code, signal }, 'Terminal exited');
-  });
+      if (this.status === 'exited') return;
+      this.status = 'exited';
+      this.exitCode = code;
+      this.signal = signal;
+      this.exitedAt = this.now();
+      // Drain ahead of the exit event: bytes already read from the PTY must
+      // reach the client before the terminal frame, never after it — output
+      // that overtakes the exit is both visually wrong and unordered against
+      // the dense sequence the client resyncs on.
+      if (this.outputFlushTimer) {
+        clearTimeout(this.outputFlushTimer);
+        this.outputFlushTimer = null;
+      }
+      this.drainPendingOutput();
+      try {
+        this.terminal?.close();
+      } catch {
+        /* already closed */
+      }
+      this.terminal = null;
+      this.publish({
+        type: 'terminal.exit',
+        sessionId: this.sessionId,
+        timestamp: this.now(),
+        payload: { terminalId: this.id, exitCode: code, signal },
+      });
+      terminalLog.info({ terminalId: this.id, exitCode: code, signal }, 'Terminal exited');
+    },
+  );
 
   /** Writes keystrokes to the PTY. Returns false once the shell has exited. */
   write(data: string): boolean {

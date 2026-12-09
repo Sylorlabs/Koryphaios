@@ -3,6 +3,7 @@
 import { parseArgs } from 'node:util';
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { SERVER } from '../backend/src/constants';
 
 export class KoryAgentClient {
   private bearer = '';
@@ -113,7 +114,7 @@ export async function main(argv = process.argv.slice(2)) {
     args: argv,
     allowPositionals: true,
     options: {
-      url: { type: 'string', default: 'http://127.0.0.1:3000' },
+      url: { type: 'string', default: `http://127.0.0.1:${SERVER.PACKAGED_PORT}` },
       workspace: { type: 'string' },
       title: { type: 'string' },
       'prompt-file': { type: 'string' },

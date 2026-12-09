@@ -4,13 +4,15 @@ import { ToolRegistry, deriveToolContext, type ToolContext } from '../registry';
 import { resolveToolPermissionPolicy } from '../permission-policy';
 import { canonicalizePath } from '../../runtime/platform';
 
-function registryWithBash(run = mock(async (_ctx: unknown, call: { id: string }) => ({
-  callId: call.id,
-  name: 'bash',
-  output: 'executed',
-  isError: false,
-  durationMs: 0,
-}))) {
+function registryWithBash(
+  run = mock(async (_ctx: unknown, call: { id: string }) => ({
+    callId: call.id,
+    name: 'bash',
+    output: 'executed',
+    isError: false,
+    durationMs: 0,
+  })),
+) {
   const registry = new ToolRegistry();
   registry.register({ name: 'bash', description: 'test', inputSchema: {}, run });
   return { registry, run };
@@ -76,9 +78,9 @@ test('Guarded sends explicitly risky Critic actions to approval while YOLO runs 
   const approve = mock(async () => true);
   const call = { id: 'risky', name: 'bash', input: { command: 'bun test' } };
 
-  expect(
-    (await registry.execute(criticCtx('guarded', approve, {}, ['bash']), call)).isError,
-  ).toBe(false);
+  expect((await registry.execute(criticCtx('guarded', approve, {}, ['bash']), call)).isError).toBe(
+    false,
+  );
   expect(approve).toHaveBeenCalledTimes(1);
   expect(run).toHaveBeenCalledTimes(1);
 
@@ -93,10 +95,11 @@ test('Guarded sends explicitly risky Critic actions to approval while YOLO runs 
 test('explicit blocks prevent a Critic request from reaching the approver', async () => {
   const { registry, run } = registryWithBash();
   const approve = mock(async () => true);
-  const result = await registry.execute(
-    criticCtx('yolo', approve, { toolBlocklist: ['bash'] }),
-    { id: 'blocked', name: 'bash', input: { command: 'bun test' } },
-  );
+  const result = await registry.execute(criticCtx('yolo', approve, { toolBlocklist: ['bash'] }), {
+    id: 'blocked',
+    name: 'bash',
+    input: { command: 'bun test' },
+  });
   expect(result.isError).toBe(true);
   expect(approve).not.toHaveBeenCalled();
   expect(run).not.toHaveBeenCalled();

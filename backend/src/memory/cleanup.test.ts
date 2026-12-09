@@ -30,9 +30,11 @@ function stats(percentage = 95): MemoryStats {
 
 /** Force one tracked session idle beyond the 30-minute abandonment timeout. */
 function ageSession(sessionId: string): void {
-  const sessions = (sessionTracker as unknown as {
-    activeSessions: Map<string, { lastActivity: number }>;
-  }).activeSessions;
+  const sessions = (
+    sessionTracker as unknown as {
+      activeSessions: Map<string, { lastActivity: number }>;
+    }
+  ).activeSessions;
   sessions.get(sessionId)!.lastActivity = Date.now() - 40 * 60 * 1000;
 }
 
@@ -171,9 +173,11 @@ describe('BackgroundCleanupService pressure wiring', () => {
 
     const monitor = getMemoryMonitor();
     expect(monitor).not.toBeNull();
-    const handler = (monitor as unknown as {
-      onMemoryPressure(level: 'warning' | 'critical', stats: MemoryStats): void;
-    }).onMemoryPressure;
+    const handler = (
+      monitor as unknown as {
+        onMemoryPressure(level: 'warning' | 'critical', stats: MemoryStats): void;
+      }
+    ).onMemoryPressure;
 
     // The handler itself is a monitoring callback — it must never throw, and
     // critical pressure must perform real relief, not just log.
@@ -207,9 +211,11 @@ describe('BackgroundCleanupService pressure wiring', () => {
     sessionTracker.register('stale');
     ageSession('stale');
 
-    const handler = (getMemoryMonitor() as unknown as {
-      onMemoryPressure(level: 'warning' | 'critical', stats: MemoryStats): void;
-    }).onMemoryPressure;
+    const handler = (
+      getMemoryMonitor() as unknown as {
+        onMemoryPressure(level: 'warning' | 'critical', stats: MemoryStats): void;
+      }
+    ).onMemoryPressure;
     expect(() => handler('critical', stats())).not.toThrow();
     // The tracker sweep ran before the throwing action — and nothing escaped.
     expect(sessionTracker.getSessionIds()).not.toContain('stale');

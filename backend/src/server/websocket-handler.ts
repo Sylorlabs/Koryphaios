@@ -467,5 +467,6 @@ export function createWebSocketHandlers(deps: WebSocketHandlerDependencies) {
     message: (ws: ServerWebSocket<WSClientData>, message: string | Buffer) =>
       handleWSMessage(ws, message, deps),
     close: (ws: ServerWebSocket<WSClientData>) => handleWSClose(ws, deps.wsManager),
+    drain: (ws: ServerWebSocket<WSClientData>) => deps.wsManager.handleDrain(ws.data.id),
   };
 }

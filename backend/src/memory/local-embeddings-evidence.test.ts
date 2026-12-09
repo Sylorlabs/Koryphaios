@@ -131,12 +131,7 @@ describe('local semantic recall evidence', () => {
       `${filler}\na memorable fact about zebra crossings\n${filler}`,
     );
     const context = assembleMemoryContext(root, 's1');
-    const recalled = await formatMemoryForContextWithRecall(
-      context,
-      root,
-      's1',
-      'zebra crossings',
-    );
+    const recalled = await formatMemoryForContextWithRecall(context, root, 's1', 'zebra crossings');
     // Lexical recall still fires — 'off' means no embeddings, not no recall.
     expect(recalled).toContain('zebra crossings');
     expect(recalled).toContain('lexical retrieval');

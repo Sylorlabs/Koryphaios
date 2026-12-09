@@ -224,6 +224,59 @@ describe('workspace navigation routes', () => {
     });
   });
 
+  test('closing a project whose folder is gone succeeds instead of 400ing', async () => {
+    const gone = join(workspaceRoot, 'delta');
+    mkdirSync(gone, { recursive: true });
+    await app.handle(
+      request('/api/workspace/open', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ root: workspaceRoot }),
+      }),
+    );
+    await app.handle(
+      request('/api/workspace/select', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: gone }),
+      }),
+    );
+    rmSync(gone, { recursive: true, force: true });
+
+    // The sidebar lists the project from its chats, so the snapshot has already
+    // recorded the missing folder as unavailable by the time it is closed.
+    const missing = await body(await app.handle(request('/api/workspace/state')));
+    expect(missing.data.unavailableProject).toBe(join(canonicalWorkspaceRoot, 'delta'));
+
+    const closed = await app.handle(
+      request('/api/workspace/projects/close', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: gone }),
+      }),
+    );
+    expect(closed.status).toBe(200);
+    const payload = await body(closed);
+    expect(payload.ok).toBe(true);
+    expect(payload.data.selectedProject).toBeNull();
+    expect(payload.data.unavailableProject).toBeNull();
+    expect(payload.data.workspaceRoot).toBe(canonicalWorkspaceRoot);
+  });
+
+  test('closing an empty or unknown project path is a no-op success', async () => {
+    for (const path of ['', '   ', 'relative/project', join(isolatedRoot, 'never-existed')]) {
+      const response = await app.handle(
+        request('/api/workspace/projects/close', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ path }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect((await body(response)).ok).toBe(true);
+    }
+  });
+
   test('browses and creates folders only inside shared host locations', async () => {
     await app.handle(
       request('/api/workspace/open', {

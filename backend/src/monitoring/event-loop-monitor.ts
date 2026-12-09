@@ -29,14 +29,20 @@ export async function traceBlockingOp<T>(
     const result = await fn();
     const elapsed = Date.now() - start;
     if (elapsed > 500) {
-      serverLog.warn({ op: label, elapsedMs: elapsed }, 'BLOCKING_OP_SLOW — operation took longer than expected');
+      serverLog.warn(
+        { op: label, elapsedMs: elapsed },
+        'BLOCKING_OP_SLOW — operation took longer than expected',
+      );
     } else {
       serverLog[level]({ op: label, elapsedMs: elapsed }, 'BLOCKING_OP_END');
     }
     return result;
   } catch (err: unknown) {
     const elapsed = Date.now() - start;
-    serverLog.error({ op: label, elapsedMs: elapsed, err: err instanceof Error ? err.message : String(err) }, 'BLOCKING_OP_ERROR');
+    serverLog.error(
+      { op: label, elapsedMs: elapsed, err: err instanceof Error ? err.message : String(err) },
+      'BLOCKING_OP_ERROR',
+    );
     throw err;
   }
 }

@@ -79,7 +79,7 @@ export function errorHandler({ code: frameworkCode, error, request, set }: any) 
       ? new ValidationError('Request does not match the required schema')
       : frameworkCode === 'PARSE' || error?.code === 'PARSE'
         ? new MalformedJsonError()
-        : frameworkCode === 'NOT_FOUND'
+        : frameworkCode === 'NOT_FOUND' && !(error instanceof NotFoundError)
           ? new NotFoundError('Route')
           : normalizeError(error);
   const statusCode = getErrorStatusCode(normalized);

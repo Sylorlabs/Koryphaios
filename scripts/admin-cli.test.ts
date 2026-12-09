@@ -7,12 +7,14 @@ let calls: Array<{ path: string; method: string; body: any; project: string | nu
 let output: string[];
 let incoming: boolean;
 let outgoing: boolean;
+let accountWideDeviceAccess: boolean;
 const env = {};
 beforeEach(() => {
   calls = [];
   output = [];
   incoming = false;
   outgoing = true;
+  accountWideDeviceAccess = true;
   const status = () => ({
     local: {
       id: 'local',
@@ -24,6 +26,7 @@ beforeEach(() => {
     relayUrl: 'https://relay.example.com',
     connected: true,
     error: null,
+    accountWideDeviceAccess,
     peers: [
       {
         id: ID,
@@ -97,6 +100,10 @@ beforeEach(() => {
           },
         });
       if (path === '/api/devices/relay') return Response.json({ ok: true, data: status() });
+      if (path === '/api/devices/access') {
+        accountWideDeviceAccess = body.enabled;
+        return Response.json({ ok: true, data: status() });
+      }
       if (path === '/api/workspace/open')
         return Response.json({ ok: true, data: { workspaceRoot: body.root } });
       if (path === '/api/providers/openai/refresh')
@@ -151,6 +158,19 @@ test('changes one directional grant while preserving the other', async () => {
   await run('devices', 'grants', ID, '--outgoing', 'off');
   expect(incoming).toBe(true);
   expect(outgoing).toBe(false);
+});
+test('cross-device access is switchable and visible from the terminal', async () => {
+  await run('devices', 'access', 'off');
+  expect(calls.find((c) => c.path === '/api/devices/access')).toMatchObject({
+    method: 'PATCH',
+    body: { enabled: false },
+  });
+  expect(JSON.parse(output[0]!).accountWideDeviceAccess).toBe(false);
+  await run('devices', 'access', 'on');
+  expect(JSON.parse(output[1]!).accountWideDeviceAccess).toBe(true);
+  await run('devices', 'list');
+  expect(JSON.parse(output[2]!).accountWideDeviceAccess).toBe(true);
+  await expect(run('devices', 'access', 'maybe')).rejects.toThrow('takes on or off');
 });
 test('setting changes are scoped, validated, and use the real API', async () => {
   await run('--project', '/srv/project', 'config', 'set', 'agent.permissionMode', 'ask');

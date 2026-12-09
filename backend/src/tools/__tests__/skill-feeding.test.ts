@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LoadSkillDetailTool, ManageSkillFeedingTool } from '../skills';
+import {
+  LoadSkillDetailTool,
+  ManageSkillFeedingTool,
+  skillContextControls,
+  toolResultsContain,
+} from '../skills';
 import type { ToolCallInput, ToolContext } from '../registry';
 
 let root = '';
@@ -32,6 +37,54 @@ const baseCtx = (): ToolContext => ({
 });
 
 describe('LoadSkillDetailTool feeder tracking', () => {
+  const load = (ctx: ReturnType<typeof baseCtx>, extra: Record<string, unknown> = {}) =>
+    new LoadSkillDetailTool().run(ctx, call({ name: 'plan-mode', ...extra }));
+
+  test('a second load before the first result is appended is not repeated', async () => {
+    const messages = [{ role: 'assistant', content: '' }];
+    const ctx = {
+      ...baseCtx(),
+      ...skillContextControls({ owner: {}, messages: () => messages }),
+    };
+    const [first, second] = await Promise.all([load(ctx), load(ctx)]);
+    expect(first.output).toContain('Revision:');
+    expect(second.output).toContain('already in your context');
+    // A new assistant turn with no result in the window may load it again.
+    messages.push({ role: 'assistant', content: '' });
+    expect((await load(ctx)).output).toBe(first.output);
+  });
+
+  test('a CLI turn gets it once, can force a reload, and a new turn starts clean', async () => {
+    const turn = () => ({ ...baseCtx(), ...skillContextControls({ owner: {} }) });
+    const ctx = turn();
+    const first = await load(ctx);
+    expect((await load(ctx)).output).toContain('already in your context');
+    expect((await load(ctx, { reload: true })).output).toBe(first.output);
+    expect((await load(turn())).output).toBe(first.output);
+  });
+
+  test('a skill already in full in the prompt is not sent', async () => {
+    const ctx = {
+      ...baseCtx(),
+      ...skillContextControls({ owner: {}, fullInPrompt: (name) => name === 'plan-mode' }),
+    };
+    expect((await load(ctx)).output).toContain('already in your context');
+  });
+
+  test('sends the text once while it is in context, and again once it is gone', async () => {
+    const messages: { role: string; content: string }[] = [];
+    const ctx = {
+      ...baseCtx(),
+      isSkillInContext: (_: string, detail: string) => toolResultsContain(messages, detail),
+    };
+    const load = () => new LoadSkillDetailTool().run(ctx, call({ name: 'plan-mode' }));
+    const first = await load();
+    messages.push({ role: 'tool', content: JSON.stringify(first) });
+    expect((await load()).output).toContain('already in your context');
+    messages.length = 0;
+    expect((await load()).output).toBe(first.output);
+  });
+
   test('reports a successfully loaded skill to the host', async () => {
     const loaded: string[] = [];
     const ctx = { ...baseCtx(), onSkillDetailLoaded: (skill: string) => loaded.push(skill) };

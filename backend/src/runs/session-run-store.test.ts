@@ -43,7 +43,7 @@ function createDatabase(): Database {
     INSERT INTO sessions (id, title, created_at, updated_at)
     VALUES ('${SESSION_ID}', 'Run test', 1, 1);
   `);
-  for (const version of ['0032', '0033', '0037', '0038', '0043']) {
+  for (const version of ['0032', '0033', '0037', '0038', '0043', '0064']) {
     const migration = MIGRATIONS.find((item) => item.version === version);
     if (!migration) throw new Error(`${version} migration missing`);
     sqlite.exec(migration.up);

@@ -62,6 +62,66 @@ const bundleSchema = z.object({
 });
 export type DeviceProviderBundle = z.infer<typeof bundleSchema>;
 
+/**
+ * A staged model row has to satisfy the schema the receiving side validates.
+ * Catalog discovery can leave a window or an output cap unknown, and a missing
+ * number is not zero: a target budgeting against 0 refuses every prompt. These
+ * are the same defaults the relay provider catalog applies, and `contextVerified`
+ * records that the default is a stand-in rather than a provider fact.
+ */
+function portableModelRow(model: ModelDef) {
+  const source = model as ModelDef & {
+    reasoningLevels?: string[];
+    reasoningVariants?: Record<string, string>;
+    aliases?: string[];
+  };
+  const positive = (value: unknown, max: number): number | undefined =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? Math.min(Math.trunc(value), max)
+      : undefined;
+  const words = (values: unknown, max: number): string[] | undefined => {
+    if (!Array.isArray(values)) return undefined;
+    const kept = values.filter(
+      (value): value is string =>
+        typeof value === 'string' && value.length > 0 && value.length <= 512,
+    );
+    return kept.length ? kept.slice(0, max) : undefined;
+  };
+  const contextWindow = positive(model.contextWindow, 10_000_000);
+  const variants =
+    source.reasoningVariants && typeof source.reasoningVariants === 'object'
+      ? Object.fromEntries(
+          Object.entries(source.reasoningVariants)
+            .filter(
+              ([key, value]) =>
+                key.length > 0 &&
+                key.length <= 64 &&
+                typeof value === 'string' &&
+                value.length > 0 &&
+                value.length <= 512,
+            )
+            .slice(0, 64),
+        )
+      : undefined;
+  return {
+    id: String(model.id ?? '').slice(0, 512),
+    name: String(model.name || model.id || '').slice(0, 512),
+    apiModelId: model.apiModelId ? String(model.apiModelId).slice(0, 512) : undefined,
+    contextWindow: contextWindow ?? 128_000,
+    maxOutputTokens: positive(model.maxOutputTokens, 1_000_000) ?? 8_192,
+    canReason: model.canReason,
+    vision: model.vision,
+    functionCall: model.functionCall,
+    supportsAttachments: model.supportsAttachments,
+    supportsStreaming: model.supportsStreaming,
+    contextVerified: contextWindow !== undefined,
+    reasoningLevels: words(source.reasoningLevels, 20),
+    reasoningVariants: variants && Object.keys(variants).length ? variants : undefined,
+    aliases: words(source.aliases, 100),
+    tier: model.tier,
+  };
+}
+
 export function parseDeviceProviderBundle(value: unknown): DeviceProviderBundle {
   if (JSON.stringify(value)?.length > 800_000)
     throw new Error('Device provider configuration is too large.');
@@ -113,7 +173,8 @@ export async function buildDeviceProviderBundle(
       const models = entry.allAvailableModels.filter((candidate) =>
         entry.models.includes(candidate.id),
       );
-      if (!models.length) return [];
+      const rows = models.map(portableModelRow).filter((row) => row.id.length > 0);
+      if (!rows.length) return [];
       const config = adapter.config;
       return [
         {
@@ -127,7 +188,7 @@ export async function buildDeviceProviderBundle(
             kind: config.kind,
             adapter: config.adapter,
           },
-          models,
+          models: rows,
         },
       ];
     });

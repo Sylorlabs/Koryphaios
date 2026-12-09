@@ -57,7 +57,7 @@ export {
   RequestCriticReviewTool,
   WaitForAgentsTool,
 } from './interaction';
-export { RenameSessionTool, ForkChatTool } from './session';
+export { RenameSessionTool, SetChatModeTool, ForkChatTool } from './session';
 export { ManageReviewAgentsTool } from './review-agents';
 export { ManageAgentsTool } from './manage-agents';
 export { SendAgentMessageTool, RequestManagerRelayTool, ListAgentMessagesTool } from './messaging';

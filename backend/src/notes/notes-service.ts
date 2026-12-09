@@ -81,6 +81,7 @@ import { createHash } from 'node:crypto';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { resolveProjectIdentity } from '../runtime/request-project';
 import { serverLog } from '../logger';
+import { beginActivity } from '../runtime/activity';
 import {
   ConflictError,
   NotFoundError,
@@ -108,6 +109,15 @@ import {
   storedNoteContent,
 } from './note-document';
 import { hardDeleteNoteRows } from './note-cascade';
+import {
+  cachedByRevision,
+  loadIndexedFileStates,
+  noteIdsChangedSince,
+  readNotesVersion,
+  revisionFromToken,
+  saveIndexedFileStates,
+  stringifyInSlices,
+} from './notes-cache';
 import { NOTES_FTS_JOIN, removeNoteSearchText, setNoteSearchText } from './note-search-index';
 import {
   gcRevisionBlobs,
@@ -155,6 +165,13 @@ function rowProjectRoot(row: { id: string; projectRoot?: string | null }): strin
     projectDocumentIdentity(row.id)?.projectRoot ??
     resolveProjectIdentity(row.projectRoot || PROJECT_ROOT)
   );
+}
+
+/** Wire value for a row's owning project without a per-row realpath: project
+ * document identities decode through the cached root identity, native rows
+ * carry the canonical root in their column. */
+function noteProjectRootValue(row: { id: string; projectRoot?: string | null }): string | undefined {
+  return projectDocumentIdentity(row.id)?.projectRoot ?? row.projectRoot ?? undefined;
 }
 
 function isVisibleInProject(
@@ -314,6 +331,10 @@ const SYNC_THROTTLE_MS = 60_000;
 // single-flight sync and surface `running` status for client-side polling.
 const INITIAL_SYNC_REQUEST_BUDGET_MS = 750;
 const lastSyncAt = new Map<string, number>();
+// A vault that takes seconds to walk must not be walked again as soon as the
+// window ends: background passes stay under about 5% of wall time.
+const SYNC_DUTY_FACTOR = 20;
+const lastSyncDurationMs = new Map<string, number>();
 const fileMtimeCache = new Map<string, number>(); // absolute path -> mtimeMs
 // Same-process source moves can be proven without a schema migration by the
 // filesystem object identity retained across a rename. Never infer identity
@@ -373,7 +394,8 @@ export async function ensureProjectSync(projectRoot: string): Promise<void> {
     }
     return;
   }
-  if (last === undefined || now - last >= SYNC_THROTTLE_MS) {
+  const window = Math.max(SYNC_THROTTLE_MS, (lastSyncDurationMs.get(key) ?? 0) * SYNC_DUTY_FACTOR);
+  if (last === undefined || now - last >= window) {
     lastSyncAt.set(key, now);
     void syncProjectDocuments(projectRoot).catch((err) => {
       serverLog.error({ err, key }, 'Background project sync failed');
@@ -524,6 +546,7 @@ function rowToNote(row: typeof notes.$inferSelect): Note {
     revision: row.revision ?? 1,
     ...(parseNoteIcon(row.icon) ? { icon: parseNoteIcon(row.icon) } : {}),
     sourcePath,
+    ...(noteProjectRootValue(row) ? { projectRoot: noteProjectRootValue(row) } : {}),
     // Project documents derive format from the file extension; DB notes carry
     // their own format column ('markdown' default, 'html' → sandboxed preview).
     format: sourcePath
@@ -647,6 +670,7 @@ function rowToNoteMeta(row: {
     revision: row.revision ?? 1,
     ...(parseNoteIcon(row.icon) ? { icon: parseNoteIcon(row.icon) } : {}),
     sourcePath,
+    ...(noteProjectRootValue(row) ? { projectRoot: noteProjectRootValue(row) } : {}),
     format: sourcePath
       ? extension === '.html' || extension === '.htm'
         ? 'html'
@@ -2095,6 +2119,61 @@ async function relocateProjectDocumentRow(
 /** Mirror every project Markdown/HTML document into the note graph. The real
  * project file remains authoritative; edits through Koryphaios are written
  * through to disk. Generated/vendor directories are intentionally excluded. */
+/** Bulk insert newly discovered documents, falling back to one row at a time. */
+async function insertDocumentBatch(batch: PendingDocumentInsert[]): Promise<void> {
+  try {
+    db.transaction((tx) => {
+      tx.insert(notes)
+        .values(batch.map((entry) => entry.insert))
+        .onConflictDoNothing()
+        .run();
+      for (const entry of batch) {
+        setNoteSearchText(entry.insert.id!, entry.insert.title!, entry.body, entry.insert.tags!);
+      }
+    });
+  } catch (err) {
+    serverLog.error({ err }, 'Bulk note insert failed during project sync; retrying row-by-row');
+    for (const entry of batch) {
+      try {
+        db.transaction((tx) => {
+          tx.insert(notes).values(entry.insert).onConflictDoNothing().run();
+          setNoteSearchText(entry.insert.id!, entry.insert.title!, entry.body, entry.insert.tags!);
+        });
+        await yieldToLoop();
+      } catch (rowErr) {
+        serverLog.error(
+          { err: rowErr, noteId: entry.insert.id },
+          'Failed to insert project document note',
+        );
+      }
+    }
+  }
+}
+
+type PendingDocumentInsert = { insert: typeof notes.$inferInsert; body: string };
+const INSERT_BATCH_SIZE = 100;
+const STAT_BATCH_SIZE = 64;
+const ROW_PAGE_SIZE = 1_000;
+const yieldToLoop = () => new Promise<void>((done) => setImmediate(done));
+
+/** Read a large id-ordered result one page at a time, yielding between pages. */
+async function readInPages<T extends { id: string }>(
+  page: (after: string | undefined, size: number) => PromiseLike<T[]>,
+  max = Number.POSITIVE_INFINITY,
+): Promise<T[]> {
+  const out: T[] = [];
+  let after: string | undefined;
+  while (out.length < max) {
+    const size = Math.min(ROW_PAGE_SIZE, max - out.length);
+    const rows = await page(after, size);
+    out.push(...rows);
+    if (rows.length < size) break;
+    after = rows[rows.length - 1].id;
+    await yieldToLoop();
+  }
+  return out;
+}
+
 export async function syncProjectDocuments(
   projectRoot = PROJECT_ROOT,
   options: { maxFiles?: number } = {},
@@ -2103,10 +2182,14 @@ export async function syncProjectDocuments(
   const active = projectSyncs.get(root);
   if (active) return active;
   projectSyncStatus.set(root, { state: 'running' });
+  const endActivity = beginActivity('notes.project-sync');
+  const startedAt = Date.now();
   const sync = performProjectDocumentSync(root, options.maxFiles)
+    .finally(endActivity)
     .then((result) => {
       initialSyncComplete.set(root, true);
       lastSyncAt.set(root, Date.now());
+      lastSyncDurationMs.set(root, Date.now() - startedAt);
       projectSyncStatus.set(root, {
         state: result.truncated ? 'partial' : 'complete',
         discovered: result.discovered,
@@ -2210,7 +2293,13 @@ async function performProjectDocumentSync(
 
   await walk(root);
   const foundIds = new Set<string>();
-  const changed: Array<{ id: string; content: string; sourcePath: string; existed: boolean }> = [];
+  const changed: Array<{
+    id: string;
+    /** Empty for a new document without wikilinks, which has nothing to relink. */
+    content: string;
+    pathLinks: string[];
+    existed: boolean;
+  }> = [];
   // Limit the scan of existing rows to prevent loading the entire notes table.
   // Project-document IDs are prefixed, so we filter on that prefix.
   const projectRowSelection = {
@@ -2236,29 +2325,51 @@ async function performProjectDocumentSync(
   // query let another 5k-note project consume the whole limit, making existing
   // documents in this project look new on every scan. Keep a bounded legacy
   // null-root pass for databases created before projectRoot was persisted.
-  const [scopedProjectRows, legacyProjectRows] = await Promise.all([
-    db
-      .select(projectRowSelection)
-      .from(notes)
-      .where(and(like(notes.id, PROJECT_DOCUMENT_PREFIX + '%'), eq(notes.projectRoot, root)))
-      .limit(MAX_ROWS),
-    db
-      .select(projectRowSelection)
-      .from(notes)
-      .where(and(like(notes.id, PROJECT_DOCUMENT_PREFIX + '%'), isNull(notes.projectRoot)))
-      .limit(MAX_ROWS),
-  ]);
+  const projectDocumentRows = (rootCondition: ReturnType<typeof eq>) =>
+    readInPages(
+      (after, size) =>
+        db
+          .select(projectRowSelection)
+          .from(notes)
+          .where(
+            and(
+              like(notes.id, PROJECT_DOCUMENT_PREFIX + '%'),
+              rootCondition,
+              after ? gt(notes.id, after) : undefined,
+            ),
+          )
+          .orderBy(asc(notes.id))
+          .limit(size),
+      MAX_ROWS < 0 ? Number.POSITIVE_INFINITY : MAX_ROWS,
+    );
+  const scopedProjectRows = await projectDocumentRows(eq(notes.projectRoot, root));
+  const legacyProjectRows = await projectDocumentRows(isNull(notes.projectRoot));
   const existingProjectRows = [
     ...scopedProjectRows,
     ...legacyProjectRows.filter((row) => projectDocumentIdentity(row.id)?.projectRoot === root),
   ] as ProjectDocumentSyncRow[];
   const existingById = new Map(existingProjectRows.map((row) => [row.id, row]));
-  const discoveredIds = new Set(
-    files.map((absolute) => {
-      const sourcePath = relative(root, absolute).split(sep).join('/');
-      return projectDocumentId(root, sourcePath);
-    }),
-  );
+  const fileIds: string[] = [];
+  for (let i = 0; i < files.length; i++) {
+    if (i > 0 && i % 1_000 === 0) await yieldToLoop();
+    fileIds.push(projectDocumentId(root, relative(root, files[i]).split(sep).join('/')));
+  }
+  const discoveredIds = new Set(fileIds);
+  // Stat off the loop, a bounded batch at a time.
+  const fileStats = new Map<string, Stats>();
+  for (let i = 0; i < files.length; i += STAT_BATCH_SIZE) {
+    await Promise.all(
+      files.slice(i, i + STAT_BATCH_SIZE).map(async (absolute) => {
+        try {
+          fileStats.set(absolute, await stat(absolute));
+        } catch {
+          // The main pass stats it again and reports the failure.
+        }
+      }),
+    );
+  }
+  const indexedStates = loadIndexedFileStates(PROJECT_DOCUMENT_PREFIX);
+  const syncedStates: Array<{ id: string; mtimeMs: number; size: number }> = [];
 
   // A path-derived ID necessarily changes when a source file is moved. Detect
   // only byte-identical, one-to-one moves whose same-process filesystem object
@@ -2277,13 +2388,13 @@ async function performProjectDocumentSync(
     else missingRowsByDigest.set(digest, [row]);
   }
 
-  type PreloadedNewDocument = { content: string; fileStat: Stats };
-  const preloadedNewDocuments = new Map<string, PreloadedNewDocument>();
+  const newDocumentStats = new Map<string, Stats>();
   const failedNewDocuments = new Set<string>();
   const newIdsByDigest = new Map<string, string[]>();
-  for (const absolute of files) {
-    const sourcePath = relative(root, absolute).split(sep).join('/');
-    const id = projectDocumentId(root, sourcePath);
+  // Hashing new documents only matters when some indexed one went missing.
+  for (let i = 0; missingRowsByDigest.size > 0 && i < files.length; i++) {
+    const absolute = files[i];
+    const id = fileIds[i];
     if (existingById.has(id)) continue;
     try {
       const [fileStat, content] = await Promise.all([stat(absolute), readFile(absolute, 'utf8')]);
@@ -2297,7 +2408,7 @@ async function performProjectDocumentSync(
         failedNewDocuments.add(id);
         continue;
       }
-      preloadedNewDocuments.set(id, { content, fileStat });
+      newDocumentStats.set(id, fileStat);
       const digest = createHash('sha256').update(content, 'utf8').digest('hex');
       const matches = newIdsByDigest.get(digest);
       if (matches) matches.push(id);
@@ -2325,9 +2436,9 @@ async function performProjectDocumentSync(
     }
     const oldRow = oldRows[0];
     const oldSource = resolveProjectDocument(oldRow.id);
-    const newSnapshot = preloadedNewDocuments.get(newIds[0]);
+    const newStat = newDocumentStats.get(newIds[0]);
     const oldObjectIdentity = oldSource ? fileIdentityCache.get(oldSource) : undefined;
-    const newObjectIdentity = newSnapshot ? fileObjectIdentity(newSnapshot.fileStat) : null;
+    const newObjectIdentity = newStat ? fileObjectIdentity(newStat) : null;
     if (!oldObjectIdentity || oldObjectIdentity !== newObjectIdentity) {
       ambiguousMoveCandidates++;
       serverLog.warn(
@@ -2358,7 +2469,7 @@ async function performProjectDocumentSync(
 
   // Imported documents are untracked until their first Koryphaios edit, so
   // inserts write no revision rows — only the contentless index entry.
-  const pendingInserts: Array<{ insert: typeof notes.$inferInsert; body: string }> = [];
+  const pendingInserts: PendingDocumentInsert[] = [];
   let created = 0;
   let updated = 0;
   let identityRelocations = 0;
@@ -2369,15 +2480,13 @@ async function performProjectDocumentSync(
     if (fileIdx > 0 && fileIdx % 25 === 0) await new Promise<void>((r) => setImmediate(r));
     const absolute = files[fileIdx];
     const sourcePath = relative(root, absolute).split(sep).join('/');
-    const id = projectDocumentId(root, sourcePath);
+    const id = fileIds[fileIdx];
     foundIds.add(id);
 
     if (failedNewDocuments.has(id)) continue;
 
-    let fileStat: Stats;
-    const preloaded = preloadedNewDocuments.get(id);
-    if (preloaded) fileStat = preloaded.fileStat;
-    else {
+    let fileStat = newDocumentStats.get(id) ?? fileStats.get(absolute);
+    if (!fileStat) {
       try {
         fileStat = await stat(absolute);
       } catch (err) {
@@ -2388,19 +2497,33 @@ async function performProjectDocumentSync(
       }
     }
     // Skip unchanged files entirely — no read, no DB write, no re-link.
-    if (existingById.has(id) && fileMtimeCache.get(absolute) === fileStat.mtimeMs) continue;
+    const known = existingById.get(id);
+    if (known && fileMtimeCache.get(absolute) === fileStat.mtimeMs) continue;
+    // The same proof, kept on disk, so a restart does not re-read the vault.
+    const indexed = known ? indexedStates.get(id) : undefined;
+    if (
+      known &&
+      indexed &&
+      indexed.mtimeMs === fileStat.mtimeMs &&
+      indexed.size === fileStat.size &&
+      indexed.noteRevision === known.revision &&
+      known.projectRoot === root &&
+      (!known.trashedAt || known.trashReason === 'user')
+    ) {
+      fileMtimeCache.set(absolute, fileStat.mtimeMs);
+      const identity = fileObjectIdentity(fileStat);
+      if (identity) fileIdentityCache.set(absolute, identity);
+      continue;
+    }
 
     let content: string;
-    if (preloaded) content = preloaded.content;
-    else {
-      try {
-        content = await readFile(absolute, 'utf8');
-      } catch (err) {
-        serverLog.error({ err, file: absolute }, 'Failed to read file during project sync');
-        scanComplete = false;
-        unreadablePaths++;
-        continue;
-      }
+    try {
+      content = await readFile(absolute, 'utf8');
+    } catch (err) {
+      serverLog.error({ err, file: absolute }, 'Failed to read file during project sync');
+      scanComplete = false;
+      unreadablePaths++;
+      continue;
     }
     if (byteLength(content) > NOTES_HARD_MAX_BYTES) {
       serverLog.warn(
@@ -2443,6 +2566,7 @@ async function performProjectDocumentSync(
         // An ordinary trash action only hides the catalog entry. The source
         // stays authoritative on disk and a refresh must not silently untrash it.
         fileMtimeCache.set(absolute, fileStat.mtimeMs);
+        syncedStates.push({ id, mtimeMs: fileStat.mtimeMs, size: fileStat.size });
         const identity = fileObjectIdentity(fileStat);
         if (identity) fileIdentityCache.set(absolute, identity);
         continue;
@@ -2465,8 +2589,8 @@ async function performProjectDocumentSync(
             // Re-read after acquiring the same mutation queue used by editor
             // saves. A user save may have replaced the source file while this
             // scan was waiting; applying the pre-lock bytes would lose it.
-            const latestStat = statSync(absolute);
-            const latestContent = readFileSync(absolute, 'utf8');
+            const latestStat = await stat(absolute);
+            const latestContent = await readFile(absolute, 'utf8');
             if (byteLength(latestContent) > NOTES_HARD_MAX_BYTES) {
               scanComplete = false;
               oversizedFiles++;
@@ -2632,58 +2756,30 @@ async function performProjectDocumentSync(
     }
     if (!synced) continue;
     fileMtimeCache.set(absolute, fileStat.mtimeMs);
+    syncedStates.push({ id, mtimeMs: fileStat.mtimeMs, size: fileStat.size });
     const identity = fileObjectIdentity(fileStat);
     if (identity) fileIdentityCache.set(absolute, identity);
-    if (needsRelink) changed.push({ id, content, sourcePath, existed: Boolean(existing) });
-  }
-
-  // A fresh project used to perform one SELECT and one INSERT per document.
-  // Bulk insertion removes that N+1 startup cost while preserving per-file
-  // write-through updates for documents already in the graph.
-  // Yield between batches so synchronous SQLite writes don't block the
-  // event loop for too long in a single chunk.
-  const yieldBetweenBatches = () => new Promise<void>((r) => setImmediate(r));
-  for (let i = 0; i < pendingInserts.length; i += 100) {
-    if (i > 0) await yieldBetweenBatches();
-    const batch = pendingInserts.slice(i, i + 100);
-    try {
-      db.transaction((tx) => {
-        tx.insert(notes)
-          .values(batch.map((entry) => entry.insert))
-          .onConflictDoNothing()
-          .run();
-        for (const entry of batch) {
-          setNoteSearchText(entry.insert.id!, entry.insert.title!, entry.body, entry.insert.tags!);
-        }
+    if (needsRelink) {
+      const existed = Boolean(existing);
+      changed.push({
+        id,
+        content: existed || content.includes('[[') ? content : '',
+        pathLinks: extractProjectDocumentLinks(sourcePath, content),
+        existed,
       });
-    } catch (err) {
-      serverLog.error({ err }, 'Bulk note insert failed during project sync; retrying row-by-row');
-      for (const entry of batch) {
-        try {
-          db.transaction((tx) => {
-            tx.insert(notes).values(entry.insert).onConflictDoNothing().run();
-            setNoteSearchText(
-              entry.insert.id!,
-              entry.insert.title!,
-              entry.body,
-              entry.insert.tags!,
-            );
-          });
-          await yieldBetweenBatches();
-        } catch (rowErr) {
-          serverLog.error(
-            { err: rowErr, noteId: entry.insert.id },
-            'Failed to insert project document note',
-          );
-        }
-      }
+    }
+    // Insert as the scan goes, so a large first import never holds every body.
+    if (pendingInserts.length >= INSERT_BATCH_SIZE) {
+      await insertDocumentBatch(pendingInserts.splice(0));
+      await yieldToLoop();
     }
   }
+  if (pendingInserts.length > 0) await insertDocumentBatch(pendingInserts.splice(0));
 
   let removed = 0;
   const untrackedOrphans: string[] = [];
   for (let idx = 0; scanComplete && idx < existingProjectRows.length; idx++) {
-    if (idx > 0 && idx % 50 === 0) await yieldBetweenBatches();
+    if (idx > 0 && idx % 50 === 0) await yieldToLoop();
     const row = existingProjectRows[idx];
     if (!foundIds.has(row.id) && !row.trashedAt) {
       // Untracked documents hold nothing the file did not already hold, so a
@@ -2715,7 +2811,7 @@ async function performProjectDocumentSync(
     } catch (err) {
       serverLog.error({ err, count: batch.length }, 'Failed to delete orphaned project notes');
     }
-    if (i + 200 < untrackedOrphans.length) await yieldBetweenBatches();
+    if (i + 200 < untrackedOrphans.length) await yieldToLoop();
   }
 
   // Re-resolve links only for files that changed this pass. Build the
@@ -2726,7 +2822,7 @@ async function performProjectDocumentSync(
     const index = needsWikilinkIndex ? await getResolveIndex(root) : undefined;
     for (let ci = 0; ci < changed.length; ci++) {
       if (ci > 0 && ci % 25 === 0) await new Promise<void>((r) => setImmediate(r));
-      const { id, content, sourcePath, existed } = changed[ci];
+      const { id, content, pathLinks, existed } = changed[ci];
       // Existing documents must clear stale links even if their new content
       // has none. Brand-new unlinked documents need no DELETE/INSERT work.
       if (existed || content.includes('[[')) {
@@ -2736,7 +2832,7 @@ async function performProjectDocumentSync(
           serverLog.error({ err, noteId: id }, 'Failed to sync wikilinks for note');
         }
       }
-      for (const targetPath of extractProjectDocumentLinks(sourcePath, content)) {
+      for (const targetPath of pathLinks) {
         const targetId = projectDocumentId(root, targetPath);
         if (targetId === id || !foundIds.has(targetId)) continue;
         try {
@@ -2757,6 +2853,9 @@ async function performProjectDocumentSync(
     invalidateNotesCache();
     await resolveForwardNoteReferences(root, new Set(changed.map((row) => row.id)));
   }
+
+  // Only after relinking: an interrupted pass must look unfinished next time.
+  await saveIndexedFileStates(syncedStates);
 
   const issueParts: string[] = [];
   if (scanLimitReached) {
@@ -2796,6 +2895,96 @@ async function performProjectDocumentSync(
   };
 }
 
+const NOTE_META_SELECTION = {
+  id: notes.id,
+  title: notes.title,
+  folderPath: notes.folderPath,
+  tags: notes.tags,
+  pinned: notes.pinned,
+  includeInContext: notes.includeInContext,
+  format: notes.format,
+  icon: notes.icon,
+  userId: notes.userId,
+  createdAt: notes.createdAt,
+  updatedAt: notes.updatedAt,
+  projectRoot: notes.projectRoot,
+  revision: notes.revision,
+};
+
+function byPinnedThenRecent(
+  a: { pinned: number; updatedAt: Date | number },
+  b: { pinned: number; updatedAt: Date | number },
+): number {
+  return b.pinned - a.pinned || Number(b.updatedAt) - Number(a.updatedAt);
+}
+
+/** Past this many changed notes a client is cheaper to resend in full. */
+const MAX_LIST_DELTA = 2_000;
+
+export interface NoteListPayload {
+  /** Send back as `since` to receive only later changes. */
+  version: string;
+  /** JSON array: the whole list, or only changed rows when `delta` is true. */
+  data: string;
+  delta: boolean;
+  removedIds: string[];
+}
+
+async function serializeFullList(projectRoot?: string): Promise<string> {
+  const scope = scopedNotesCondition(projectRoot);
+  const rows = await readInPages((after, size) =>
+    db
+      .select(NOTE_META_SELECTION)
+      .from(notes)
+      .where(and(scope, after ? gt(notes.id, after) : undefined))
+      .orderBy(asc(notes.id))
+      .limit(size),
+  );
+  rows.sort(byPinnedThenRecent);
+  const visible: typeof rows = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (i > 0 && i % ROW_PAGE_SIZE === 0) await yieldToLoop();
+    if (isVisibleInProject(rows[i], projectRoot)) visible.push(rows[i]);
+  }
+  return stringifyInSlices(visible, rowToNoteMeta);
+}
+
+/** The metadata list as wire JSON, rebuilt only when a note actually changed. */
+export async function listNotesPayload(
+  projectRoot?: string,
+  since?: string,
+): Promise<NoteListPayload> {
+  if (projectRoot) await ensureProjectSync(projectRoot);
+  const from = revisionFromToken(since);
+  if (from !== null) {
+    const version = readNotesVersion();
+    const ids = noteIdsChangedSince(from, MAX_LIST_DELTA);
+    if (ids) {
+      const rows = ids.length
+        ? await db
+            .select(NOTE_META_SELECTION)
+            .from(notes)
+            .where(and(inArray(notes.id, ids), scopedNotesCondition(projectRoot)))
+        : [];
+      const visible = rows.filter((row) => isVisibleInProject(row, projectRoot));
+      const present = new Set(visible.map((row) => row.id));
+      return {
+        version: version.token,
+        data: JSON.stringify(visible.map(rowToNoteMeta)),
+        delta: true,
+        removedIds: ids.filter((id) => !present.has(id)),
+      };
+    }
+  }
+  const root = projectRoot ? resolveProjectIdentity(projectRoot) : '';
+  return cachedByRevision(`list:${root}`, async (version) => ({
+    version: version.token,
+    data: await serializeFullList(projectRoot),
+    delta: false,
+    removedIds: [],
+  }));
+}
+
 export async function listNotes(
   filters?: {
     folderPath?: string;
@@ -2831,38 +3020,38 @@ export async function listNotes(
     return out.slice(start, filters.limit ? start + filters.limit : undefined).map(rowToNote);
   }
 
-  let q = db
-    .select({
-      id: notes.id,
-      title: notes.title,
-      folderPath: notes.folderPath,
-      tags: notes.tags,
-      pinned: notes.pinned,
-      includeInContext: notes.includeInContext,
-      format: notes.format,
-      icon: notes.icon,
-      userId: notes.userId,
-      createdAt: notes.createdAt,
-      updatedAt: notes.updatedAt,
-      projectRoot: notes.projectRoot,
-      revision: notes.revision,
-    })
-    .from(notes)
-    .$dynamic();
   const folderCondition =
     filters?.folderPath && filters.folderPath !== '/'
       ? like(notes.folderPath, filters.folderPath + '%')
       : undefined;
   const scopeCondition = scopedNotesCondition(projectRoot);
-  const whereCondition = folderCondition
-    ? scopeCondition
-      ? and(folderCondition, scopeCondition)
-      : folderCondition
-    : scopeCondition;
-  if (whereCondition) q = q.where(whereCondition);
-  q = q.orderBy(desc(notes.pinned), desc(notes.updatedAt));
-  if (filters?.limit) q = q.limit(filters.limit);
-  if (filters?.offset) q = q.offset(filters.offset);
+  const whereCondition = and(folderCondition, scopeCondition);
+  if (!filters?.limit && !filters?.offset) {
+    const rows = await readInPages((after, size) =>
+      db
+        .select(NOTE_META_SELECTION)
+        .from(notes)
+        .where(and(whereCondition, after ? gt(notes.id, after) : undefined))
+        .orderBy(asc(notes.id))
+        .limit(size),
+    );
+    rows.sort(byPinnedThenRecent);
+    const out: Note[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (i > 0 && i % ROW_PAGE_SIZE === 0) await yieldToLoop();
+      if (isProjectVisible(rows[i])) out.push(rowToNoteMeta(rows[i]));
+    }
+    return out;
+  }
+
+  let q = db
+    .select(NOTE_META_SELECTION)
+    .from(notes)
+    .where(whereCondition)
+    .orderBy(desc(notes.pinned), desc(notes.updatedAt))
+    .$dynamic();
+  if (filters.limit) q = q.limit(filters.limit);
+  if (filters.offset) q = q.offset(filters.offset);
 
   const rows = await q;
   return rows.filter(isProjectVisible).map(rowToNoteMeta);
@@ -3454,21 +3643,25 @@ export async function getNotesCatalog(projectRoot?: string): Promise<NoteCatalog
     // The catalog will be populated on the next message after sync completes.
     if (!isInitialSyncComplete(projectRoot)) return [];
   }
+  const root = projectRoot ? resolveProjectIdentity(projectRoot) : '';
+  return cachedByRevision(`catalog:${root}`, () => buildNotesCatalog(projectRoot));
+}
+
+async function buildNotesCatalog(projectRoot?: string): Promise<NoteCatalogEntry[]> {
   const scope = scopedNotesCondition(projectRoot);
   // This compact catalog is intentionally complete. It previously selected
   // full note bodies and silently stopped at 5,000 rows, causing agents to
   // believe later notes did not exist. Two indexed scalar counts keep link
   // totals exact without loading the graph's separately bounded payload.
-  const catalogQuery = db
-    .select({
-      id: notes.id,
-      title: notes.title,
-      folderPath: notes.folderPath,
-      tags: notes.tags,
-      includeInContext: notes.includeInContext,
-      updatedAt: notes.updatedAt,
-      projectRoot: notes.projectRoot,
-      linkCount: sql<number>`
+  const catalogSelection = {
+    id: notes.id,
+    title: notes.title,
+    folderPath: notes.folderPath,
+    tags: notes.tags,
+    includeInContext: notes.includeInContext,
+    updatedAt: notes.updatedAt,
+    projectRoot: notes.projectRoot,
+    linkCount: sql<number>`
         (SELECT COUNT(*) FROM note_links WHERE from_note_id = ${notes.id}) +
         (SELECT COUNT(*) FROM note_links WHERE to_note_id = ${notes.id}) +
         (SELECT COUNT(*) FROM note_relationships r WHERE r.from_note_id = ${notes.id} AND r.status = 'accepted'
@@ -3476,16 +3669,25 @@ export async function getNotesCatalog(projectRoot?: string): Promise<NoteCatalog
         (SELECT COUNT(*) FROM note_relationships r WHERE r.to_note_id = ${notes.id} AND r.status = 'accepted'
           AND NOT EXISTS (SELECT 1 FROM note_links l WHERE l.from_note_id = r.from_note_id AND l.to_note_id = r.to_note_id))
       `,
-    })
-    .from(notes)
-    .$dynamic();
-  const rows = await (scope ? catalogQuery.where(scope) : catalogQuery).orderBy(
-    desc(notes.updatedAt),
-    asc(notes.id),
+  };
+  const rows = await readInPages((after, size) =>
+    db
+      .select(catalogSelection)
+      .from(notes)
+      .where(and(scope, after ? gt(notes.id, after) : undefined))
+      .orderBy(asc(notes.id))
+      .limit(size),
   );
-  return rows
-    .filter((row) => isVisibleInProject(row, projectRoot))
-    .map((row) => ({
+  await yieldToLoop();
+  rows.sort(
+    (a, b) => Number(b.updatedAt) - Number(a.updatedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  const catalog: NoteCatalogEntry[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (i % ROW_PAGE_SIZE === 0) await yieldToLoop();
+    const row = rows[i];
+    if (!isVisibleInProject(row, projectRoot)) continue;
+    catalog.push({
       id: row.id,
       title: row.title,
       folderPath: row.folderPath,
@@ -3496,7 +3698,9 @@ export async function getNotesCatalog(projectRoot?: string): Promise<NoteCatalog
         row.updatedAt instanceof Date
           ? row.updatedAt
           : new Date((row.updatedAt as unknown as number) * 1000),
-    }));
+    });
+  }
+  return catalog;
 }
 
 /** Full bodies explicitly selected for automatic agent context, project-scoped. */
@@ -3984,42 +4188,46 @@ export async function getGraphData(projectRoot?: string): Promise<GraphData> {
   const visibleIds = new Set(allNotes.map((row) => row.id));
   // Safety cap: pathological link tables must not stall the graph build.
   const MAX_GRAPH_LINKS = 50_000;
+  // Scope to the selected project/node envelope *before* applying the safety
+  // limit. A large unrelated project must not consume the global first 50k rows
+  // and erase this project's edges. Look edges up by source in slices and check
+  // the target here: two 5,000-id IN lists in one query made SQLite probe every
+  // pair, blocking the loop for seconds.
   const visibleIdList = [...visibleIds];
-  // Scope to the selected project/node envelope in SQL *before* applying the
-  // safety limit. A large unrelated project must not consume the global first
-  // 50k rows and erase this project's edges.
-  const linkRows =
-    visibleIdList.length === 0
-      ? []
-      : await db
-          .select()
-          .from(noteLinks)
-          .where(
-            and(
-              inArray(noteLinks.fromNoteId, visibleIdList),
-              inArray(noteLinks.toNoteId, visibleIdList),
-            ),
-          )
-          .orderBy(asc(noteLinks.fromNoteId), asc(noteLinks.toNoteId))
-          .limit(MAX_GRAPH_LINKS + 1);
-  const relationshipRows =
-    visibleIdList.length === 0
-      ? []
-      : await db
-          .select({
-            fromNoteId: noteRelationships.fromNoteId,
-            toNoteId: noteRelationships.toNoteId,
-          })
-          .from(noteRelationships)
-          .where(
-            and(
-              eq(noteRelationships.status, 'accepted'),
-              inArray(noteRelationships.fromNoteId, visibleIdList),
-              inArray(noteRelationships.toNoteId, visibleIdList),
-            ),
-          )
-          .orderBy(asc(noteRelationships.fromNoteId), asc(noteRelationships.toNoteId))
-          .limit(MAX_GRAPH_LINKS + 1);
+  const edgesAmongVisible = async (
+    query: (sources: string[]) => PromiseLike<Array<{ fromNoteId: string; toNoteId: string }>>,
+  ) => {
+    const edges: Array<{ fromNoteId: string; toNoteId: string }> = [];
+    for (let i = 0; i < visibleIdList.length && edges.length <= MAX_GRAPH_LINKS; i += 500) {
+      if (i > 0) await yieldToLoop();
+      for (const edge of await query(visibleIdList.slice(i, i + 500))) {
+        if (visibleIds.has(edge.toNoteId)) edges.push(edge);
+      }
+    }
+    return edges.slice(0, MAX_GRAPH_LINKS + 1);
+  };
+  const linkRows = await edgesAmongVisible((sources) =>
+    db
+      .select()
+      .from(noteLinks)
+      .where(inArray(noteLinks.fromNoteId, sources))
+      .orderBy(asc(noteLinks.fromNoteId), asc(noteLinks.toNoteId)),
+  );
+  const relationshipRows = await edgesAmongVisible((sources) =>
+    db
+      .select({
+        fromNoteId: noteRelationships.fromNoteId,
+        toNoteId: noteRelationships.toNoteId,
+      })
+      .from(noteRelationships)
+      .where(
+        and(
+          eq(noteRelationships.status, 'accepted'),
+          inArray(noteRelationships.fromNoteId, sources),
+        ),
+      )
+      .orderBy(asc(noteRelationships.fromNoteId), asc(noteRelationships.toNoteId)),
+  );
   const uniqueLinks = [
     ...new Map(
       [...linkRows, ...relationshipRows].map((link) => [
@@ -4062,6 +4270,7 @@ export async function getGraphData(projectRoot?: string): Promise<GraphData> {
     linkCount: linkCountMap.get(n.id) ?? 0,
     includeInContext: Boolean(n.includeInContext),
     ...(parseNoteIcon(n.icon) ? { icon: parseNoteIcon(n.icon) } : {}),
+    ...(noteProjectRootValue(n) ? { projectRoot: noteProjectRootValue(n) } : {}),
   }));
 
   const edges: GraphEdge[] = allLinks.map((l) => ({ from: l.fromNoteId, to: l.toNoteId }));
@@ -4070,7 +4279,9 @@ export async function getGraphData(projectRoot?: string): Promise<GraphData> {
   // Resolve against title + aliases so an alias link isn't falsely "unresolved".
   const resolveMap = await getResolveIndex(projectRoot);
   const ghostNodes = new Map<string, GraphNode>(); // lowered title -> ghost node
+  let bodiesRead = 0;
   for (const n of allNotes) {
+    if (n.hasRefs && ++bodiesRead % 25 === 0) await yieldToLoop();
     for (const ref of n.hasRefs ? extractWikilinks(readNoteBody(n)) : []) {
       const key = normalizeNoteReference(ref);
       if (!key || resolveNoteRefFromIndex(ref, resolveMap)) continue;
@@ -4129,6 +4340,11 @@ export async function getGraphData(projectRoot?: string): Promise<GraphData> {
 // ============================================================================
 
 export async function getFolderTree(projectRoot?: string): Promise<FolderNode[]> {
+  const key = projectRoot ? resolveProjectIdentity(projectRoot) : '';
+  return cachedByRevision(`folders:${key}`, () => buildFolderTree(projectRoot));
+}
+
+async function buildFolderTree(projectRoot?: string): Promise<FolderNode[]> {
   const scope = scopedNotesCondition(projectRoot);
   // Aggregate in SQL — loading every note row just to count folders stalled
   // the event loop on large tables (BLOCKING_OP getFolderTree).
@@ -4358,7 +4574,7 @@ async function getResolveIndex(projectRoot?: string): Promise<NoteResolveIndex> 
     lastId = rows[rows.length - 1].id;
     if (rows.length < PAGE_SIZE) break;
     page++;
-    if (page % 10 === 0) await new Promise<void>((done) => setImmediate(done));
+    if (page % 2 === 0) await yieldToLoop();
   }
 
   resolveIndexCache.set(cacheKey, map);

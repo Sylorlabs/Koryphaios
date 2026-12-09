@@ -87,3 +87,30 @@ describe('summarizeActiveWork', () => {
     expect(summarizeActiveWork([snapshot('x', 'active', [])])).toEqual({ runs: 1, agents: 1 });
   });
 });
+
+describe('POST /api/runs/stop-active', () => {
+  const post = (app: typeof routes, headers: Record<string, string> = {}) =>
+    app.handle(
+      new Request('http://localhost/api/runs/stop-active', { method: 'POST', headers }),
+    );
+  const active = () => ({ listActive: () => runs.filter((r) => r.status === 'active') });
+
+  test('stops nothing for an unauthenticated caller', async () => {
+    const stopped: string[] = [];
+    const app = createRunRoutes(active, async (id) => void stopped.push(id));
+    expect((await post(app)).status).toBe(401);
+    expect(stopped).toEqual([]);
+  });
+
+  test('stops every active run and reports the ones that would not stop', async () => {
+    const stopped: string[] = [];
+    const app = createRunRoutes(active, async (id) => {
+      if (stopped.length > 0) throw new Error('stuck');
+      stopped.push(id);
+    });
+    const token = buildLocalBearerToken(localAuth.createSession(['*']));
+    const response = await post(app, { Authorization: token });
+    expect(await response.json()).toEqual({ ok: false, data: { stopped: 1, failed: 1 } });
+    expect(stopped).toHaveLength(1);
+  });
+});

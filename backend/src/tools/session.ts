@@ -44,6 +44,40 @@ export class RenameSessionTool implements Tool {
   }
 }
 
+export class SetChatModeTool implements Tool {
+  readonly name = 'set_chat_mode';
+  readonly role = 'manager' as const;
+  readonly description =
+    'Change how this chat works when the task calls for it: interactionMode "plan" to design before building, or "act" to leave a Plan you entered yourself; agentMode "multi" to split substantial work across workers, "single" to work alone, "auto" to decide per task. You cannot undo a mode the user chose, and you cannot change permissions. For workflows use list_workflows and start_workflow.';
+  readonly inputSchema = {
+    type: 'object',
+    properties: {
+      interactionMode: { type: 'string', enum: ['act', 'plan'] },
+      agentMode: { type: 'string', enum: ['auto', 'single', 'multi'] },
+    },
+    additionalProperties: false,
+  };
+
+  async run(ctx: ToolContext, call: ToolCallInput): Promise<ToolCallOutput> {
+    try {
+      if (ctx.callerRole !== 'manager' || !ctx.setChatMode) {
+        throw new Error('Changing chat modes is only available to this chat’s manager.');
+      }
+      ctx.signal?.throwIfAborted();
+      const output = await ctx.setChatMode(call.input);
+      return { callId: call.id, name: this.name, output, isError: false, durationMs: 0 };
+    } catch (error) {
+      return {
+        callId: call.id,
+        name: this.name,
+        output: `Error: ${error instanceof Error ? error.message : String(error)}`,
+        isError: true,
+        durationMs: 0,
+      };
+    }
+  }
+}
+
 export class ForkChatTool implements Tool {
   readonly name = 'fork_chat';
   readonly role = 'manager' as const;

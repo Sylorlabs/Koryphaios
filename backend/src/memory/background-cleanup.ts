@@ -105,20 +105,24 @@ export class BackgroundCleanupService {
     // Runs on a slower interval because it scans git refs, which is more expensive
     // than the in-memory session cleanup. laneInterval awaits the task serially,
     // so a slow prune can never overlap the next tick.
-    this.pruneTimer = laneInterval('memory.resource-prune', this.config.pruneIntervalMs, async () => {
-      try {
-        await this.kory.pruneResources(this.config.checkpointRetentionDays);
-      } catch (err) {
-        serverLog.warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Periodic prune failed',
-        );
-      }
-      // Ordered session event log retention (B7) runs on the same hourly tick.
-      // Awaited inside the lane: serial ticks never overlap, and a rejection is
-      // contained by the lane rather than floating.
-      await this.pruneEventLog();
-    });
+    this.pruneTimer = laneInterval(
+      'memory.resource-prune',
+      this.config.pruneIntervalMs,
+      async () => {
+        try {
+          await this.kory.pruneResources(this.config.checkpointRetentionDays);
+        } catch (err) {
+          serverLog.warn(
+            { err: err instanceof Error ? err.message : String(err) },
+            'Periodic prune failed',
+          );
+        }
+        // Ordered session event log retention (B7) runs on the same hourly tick.
+        // Awaited inside the lane: serial ticks never overlap, and a rejection is
+        // contained by the lane rather than floating.
+        await this.pruneEventLog();
+      },
+    );
 
     serverLog.info(
       {

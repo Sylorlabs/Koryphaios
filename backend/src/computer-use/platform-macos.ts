@@ -169,6 +169,17 @@ func deliver(_ event: CGEvent) {
     if let pid = directedPid { event.postToPid(pid) } else { event.post(tap: .cghidEventTap) }
 }
 var lastPoint = CGPoint.zero
+// Where the agent's own cursor is, in the authorized window's coordinates. The
+// person's system pointer is never moved for a directed action; the chat preview
+// draws this marker instead, so a task never reaches across someone's desktop.
+var controlBounds = CGRect.zero
+var lastCursorRelative: CGPoint? = nil
+func markCursor(_ p: CGPoint) {
+    // Fractional, so the chat preview can place it on a Retina screenshot without
+    // knowing the display's scale factor.
+    guard !controlBounds.isEmpty, controlBounds.width > 0, controlBounds.height > 0 else { return }
+    lastCursorRelative = CGPoint(x: (p.x - controlBounds.minX) / controlBounds.width, y: (p.y - controlBounds.minY) / controlBounds.height)
+}
 var pressedKeys = Set<CGKeyCode>()
 var panel: NSPanel?
 var ring: NSPanel?
@@ -185,7 +196,7 @@ func releaseInput() {
     heldButton = nil
 }
 func endControl(_ revoke: Bool) {
-    generation += 1; active = false; stopped = revoke; directedPid = nil; releaseInput(); restoreWindows(); panel?.orderOut(nil); ring?.orderOut(nil); leaseTimer?.invalidate()
+    generation += 1; active = false; stopped = revoke; directedPid = nil; releaseInput(); restoreWindows(); panel?.orderOut(nil); ring?.orderOut(nil); leaseTimer?.invalidate(); controlBounds = .zero; lastCursorRelative = nil
     if revoke { references.removeAll(); output(["event": "stopped", "reason": "User stopped computer control or took over input"]) }
 }
 final class MarkView: NSView {
@@ -373,7 +384,7 @@ func point(_ request: [String: Any], _ window: [String: Any], _ element: AXUIEle
 func mouse(_ type: CGEventType, _ p: CGPoint, _ button: CGMouseButton, clicks: Int64 = 1) throws {
     guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button) else { try fail("Pointer event unavailable") }
     event.setIntegerValueField(.eventSourceUserData, value: eventTag); event.setIntegerValueField(.mouseEventClickState, value: clicks)
-    lastPoint = p; deliver(event)
+    lastPoint = p; markCursor(p); deliver(event)
 }
 func keyCode(_ value: String) -> CGKeyCode? {
     let keys: [String: CGKeyCode] = ["a":0,"s":1,"d":2,"f":3,"h":4,"g":5,"z":6,"x":7,"c":8,"v":9,"b":11,"q":12,"w":13,"e":14,"r":15,"y":16,"t":17,"1":18,"2":19,"3":20,"4":21,"6":22,"5":23,"=":24,"9":25,"7":26,"-":27,"8":28,"0":29,
@@ -402,6 +413,7 @@ func run(_ request: [String: Any]) async throws -> [String: Any] {
     let touched = ["click", "doubleClick", "move", "drag", "type", "key", "scroll", "sequence"].contains(kind) && hardwareInputSince(lastActionAt)
     defer { lastActionAt = Date() }
     var result = try await perform(request)
+    if let cursor = lastCursorRelative { result["cursor"] = ["x": cursor.x, "y": cursor.y] }
     if touched {
         result["interference"] = ["kind": "user-input", "message": "The person used the keyboard or pointer during this task; re-observe before relying on the window."]
     }
@@ -446,6 +458,7 @@ func perform(_ request: [String: Any]) async throws -> [String: Any] {
     }
     guard let target = request["target"] as? [String: Any] else { try fail("Missing target") }
     let window = try resolve(target)
+    controlBounds = rectOf(window)
     if kind == "listElements" { guard AXIsProcessTrusted() else { try fail("Accessibility consent required") }; return ["elements": try await listElements(window)] }
     if kind == "observe" {
         guard #available(macOS 14.0, *), CGPreflightScreenCaptureAccess() else { try fail("Screen Recording consent required") }
@@ -478,6 +491,7 @@ func perform(_ request: [String: Any]) async throws -> [String: Any] {
     try guardControl(window, epoch)
     if kind == "click", (request["button"] as? String ?? "left") == "left", let selected = selected, actions(selected).contains(kAXPressAction) {
         guard AXUIElementPerformAction(selected, kAXPressAction as CFString) == .success else { try fail("Accessibility press failed; observe before retrying") }
+        if let rect = elementRect(selected) { markCursor(CGPoint(x: rect.midX, y: rect.midY)) }
         return ["text": "Pressed accessibility element."]
     }
     if directedPid == nil { try focus(window) }
@@ -494,7 +508,9 @@ func perform(_ request: [String: Any]) async throws -> [String: Any] {
     }
     if kind == "type" {
         guard let text = request["text"] as? String else { try fail("Missing text") }
-        let app = AXUIElementCreateApplication(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+        // The authorized window's own process: in the background the person's
+        // frontmost app is not this task's target and must never receive its text.
+        let app = AXUIElementCreateApplication(pid_t(window["pid"] as! Int))
         let focused: AXUIElement?
         if let selected { focused = selected }
         else if let value = ax(app, kAXFocusedUIElementAttribute), CFGetTypeID(value) == AXUIElementGetTypeID() { focused = (value as! AXUIElement) }

@@ -99,6 +99,8 @@ describe('permission preset policy', () => {
     expect(decideToolPermission(guarded, 'delete_file').action).toBe('ask');
     expect(decideToolPermission(guarded, 'invoke_mcp_tool').action).toBe('ask');
     expect(decideToolPermission(guarded, 'control_linked_device').action).toBe('ask');
+    // A session move is the owner's explicit exception: Guarded runs it.
+    expect(decideToolPermission(guarded, 'transfer_session').action).toBe('allow');
     expect(decideToolPermission(guarded, 'schedule_monitor').action).toBe('ask');
     expect(decideToolPermission(guarded, 'start_workflow').action).toBe('ask');
     expect(decideToolPermission(guarded, 'record_work_note').action).toBe('allow');
@@ -112,6 +114,29 @@ describe('permission preset policy', () => {
     expect(decideToolPermission(edits, 'bash').action).toBe('ask');
     expect(decideToolPermission(edits, 'delegate_to_worker').action).toBe('ask');
     expect(decideToolPermission(edits, 'record_work_note').action).toBe('ask');
+  });
+
+  it('moves a session without asking only in Guarded and YOLO, and follows the explicit setting', () => {
+    expect(decideToolPermission(policy('yolo'), 'transfer_session').action).toBe('allow');
+    expect(decideToolPermission(policy('guarded'), 'transfer_session').action).toBe('allow');
+    expect(decideToolPermission(policy('edits'), 'transfer_session').action).toBe('ask');
+    expect(decideToolPermission(policy('ask'), 'transfer_session').action).toBe('ask');
+    expect(decideToolPermission(policy('custom'), 'transfer_session').action).toBe('ask');
+    expect(
+      decideToolPermission(policy('ask', { sessionTransferApproval: 'allow' }), 'transfer_session')
+        .action,
+    ).toBe('allow');
+    expect(
+      decideToolPermission(
+        policy('guarded', { sessionTransferApproval: 'ask' }),
+        'transfer_session',
+      ).action,
+    ).toBe('ask');
+    // YOLO is the zero-approval tier by contract; the setting cannot add prompts.
+    expect(
+      decideToolPermission(policy('yolo', { sessionTransferApproval: 'ask' }), 'transfer_session')
+        .action,
+    ).toBe('allow');
   });
 
   it('makes Ask auto-allow reads and require approval only for writes', () => {

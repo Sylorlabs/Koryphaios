@@ -178,7 +178,7 @@ describe('WSManager terminal-event delivery and backpressure', () => {
     expect(client.pendingTerminalEvents[0].type).toBe('process.exited');
   });
 
-  test('non-terminal events are skipped when overloaded', () => {
+  test('numbered non-terminal events are never dropped when overloaded', () => {
     const { sqlite, log } = createLog();
     databases.push(sqlite);
     setOrderedEventLogForTests(log);
@@ -190,40 +190,6 @@ describe('WSManager terminal-event delivery and backpressure', () => {
     const socket = createOverloadedSocket(sent, bufferedAmount);
     manager.add(socket);
 
-    manager.broadcast({
-      type: 'agent.status',
-      timestamp: 1,
-      sessionId: 'session-1',
-      payload: { agentId: 'kory-manager', status: 'thinking' },
-    });
-
-    // Not sent immediately.
-    expect(sent).toEqual([]);
-
-    // Not queued — non-terminal events are dropped for overloaded clients.
-    const client = (manager as any).clients.get('client-1');
-    expect(client.pendingTerminalEvents).toHaveLength(0);
-    expect(client.overloaded).toBe(true);
-
-    // A retry tick should deliver nothing.
-    bufferedAmount.value = 0;
-    (manager as any).retryTerminalEvents('client-1', client);
-    expect(sent).toEqual([]);
-  });
-
-  test('terminal events are delivered even after non-terminal events are skipped', () => {
-    const { sqlite, log } = createLog();
-    databases.push(sqlite);
-    setOrderedEventLogForTests(log);
-    const manager = new WSManager();
-    managers.push(manager);
-
-    const sent: string[] = [];
-    const bufferedAmount = { value: BACKPRESSURE_THRESHOLD + 1 };
-    const socket = createOverloadedSocket(sent, bufferedAmount);
-    manager.add(socket);
-
-    // Non-terminal first, then terminal — both while overloaded.
     manager.broadcast({
       type: 'agent.status',
       timestamp: 1,
@@ -236,24 +202,78 @@ describe('WSManager terminal-event delivery and backpressure', () => {
       sessionId: 'session-1',
       payload: { agentId: 'kory-manager' },
     });
+    manager.broadcast({
+      type: 'agent.status',
+      timestamp: 3,
+      sessionId: 'session-1',
+      payload: { agentId: 'kory-manager', status: 'streaming' },
+    });
 
-    // Neither is sent immediately.
-    expect(sent).toEqual([]);
-
-    const client = (manager as any).clients.get('client-1');
-    // Only the terminal event is queued; the delta was dropped.
-    expect(client.pendingTerminalEvents).toHaveLength(1);
-    expect(client.pendingTerminalEvents[0].type).toBe('stream.complete');
-
-    // Clear backpressure and retry.
     bufferedAmount.value = 0;
-    (manager as any).retryTerminalEvents('client-1', client);
+    (manager as any).retryTerminalEvents('client-1', (manager as any).clients.get('client-1'));
 
+    // Every sequence arrives, in order: a hole would stall the ordered client.
+    expect(sent.map((value) => JSON.parse(value).sequence)).toEqual([1, 2, 3]);
+  });
+
+  test('numbered events past the delta threshold are held and delivered after drain', () => {
+    const { sqlite, log } = createLog();
+    databases.push(sqlite);
+    setOrderedEventLogForTests(log);
+    const manager = new WSManager();
+    managers.push(manager);
+
+    const sent: string[] = [];
+    const bufferedAmount = { value: 5 * 1024 * 1024 };
+    const socket = createOverloadedSocket(sent, bufferedAmount);
+    manager.add(socket);
+    manager.broadcast({
+      type: 'agent.status',
+      timestamp: 1,
+      sessionId: 'session-1',
+      payload: { agentId: 'kory-manager', status: 'thinking' },
+    });
+
+    expect(sent).toEqual([]);
+    bufferedAmount.value = 0;
+    manager.handleDrain('client-1');
+    expect(sent.map((value) => JSON.parse(value).sequence)).toEqual([1]);
+  });
+
+  test('a replay paused by backpressure resumes on drain without a gap', () => {
+    const { sqlite, log } = createLog();
+    databases.push(sqlite);
+    setOrderedEventLogForTests(log);
+    const manager = new WSManager();
+    managers.push(manager);
+    for (let i = 1; i <= 5; i++) {
+      log.append({
+        type: 'agent.status',
+        timestamp: i,
+        sessionId: 'session-1',
+        payload: { agentId: 'kory-manager', status: 'thinking' },
+      });
+    }
+
+    const sent: string[] = [];
+    const bufferedAmount = { value: BACKPRESSURE_THRESHOLD + 1 };
+    manager.add(createOverloadedSocket(sent, bufferedAmount));
+    manager.subscribeClientToSession('client-1', 'session-1');
+    // An event published while the replay is paused is picked up by the replay.
+    manager.broadcastToSession('session-1', {
+      type: 'agent.status',
+      timestamp: 6,
+      payload: { agentId: 'kory-manager', status: 'streaming' },
+    });
+    expect(sent).toHaveLength(1);
+
+    bufferedAmount.value = 0;
+    manager.handleDrain('client-1');
     const delivered = sent.map((value) => JSON.parse(value));
-    expect(delivered).toHaveLength(1);
-    expect(delivered[0].type).toBe('stream.complete');
-    // The skipped non-terminal status must not appear — it was skipped, not queued.
-    expect(delivered.find((m) => m.type === 'agent.status')).toBeUndefined();
+    expect(delivered.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(delivered.map((event) => event.replayed === true)).toEqual([
+      true, true, true, true, true, false,
+    ]);
   });
 
   test('multiple terminal events are all queued and retried', () => {
@@ -343,32 +363,6 @@ describe('WSManager terminal-event delivery and backpressure', () => {
     expect(delivered).toHaveLength(1);
     expect(delivered[0].type).toBe('agent.status');
     expect(delivered[0].payload.status).toBe('done');
-  });
-
-  test('agent.status with active status is NOT queued under backpressure', () => {
-    const { sqlite, log } = createLog();
-    databases.push(sqlite);
-    setOrderedEventLogForTests(log);
-    const manager = new WSManager();
-    managers.push(manager);
-
-    const sent: string[] = [];
-    const bufferedAmount = { value: BACKPRESSURE_THRESHOLD + 1 };
-    const socket = createOverloadedSocket(sent, bufferedAmount);
-    manager.add(socket);
-
-    // An active status is NOT terminal — it must be dropped, not queued,
-    // so the retry queue doesn't fill with stale intermediate statuses.
-    manager.broadcast({
-      type: 'agent.status',
-      timestamp: 1,
-      sessionId: 'session-1',
-      payload: { agentId: 'worker-1', status: 'thinking' },
-    });
-
-    expect(sent).toEqual([]);
-    const client = (manager as any).clients.get('client-1');
-    expect(client.pendingTerminalEvents).toHaveLength(0);
   });
 
   test('timeline rewrites replace queued old-epoch terminals and are retried as critical', () => {

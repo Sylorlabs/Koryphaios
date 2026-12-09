@@ -17036,6 +17036,34 @@
         "x-koryphaios-auth": "local-bearer"
       }
     },
+    "/api/runs/stop-active": {
+      "post": {
+        "operationId": "postApiRunsStopActive",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/runs/stop-active",
+        "tags": ["Run"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
     "/api/schedules": {
       "get": {
         "operationId": "getApiSchedules",

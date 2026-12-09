@@ -5,7 +5,11 @@ import {
   withProviderExecutionScope,
   withSessionProviderExecutionScope,
 } from '../providers/execution-scope';
-import { parseDeviceProviderBundle, stageDeviceProviders } from './provider-bundle';
+import {
+  buildDeviceProviderBundle,
+  parseDeviceProviderBundle,
+  stageDeviceProviders,
+} from './provider-bundle';
 import { makeDeviceIdentity } from '@koryphaios/shared/src/device-client';
 import { openDeviceMessage, sealDeviceMessage } from '@koryphaios/shared/src/devices';
 import { ensureManagedCliDirectory } from '../providers/managed-cli-storage';
@@ -171,6 +175,77 @@ test('independently arriving bridge callbacks inherit only the bound session and
   withSessionProviderExecutionScope('callback-chat', () =>
     expect(currentProviderExecutionScope()).toBeUndefined(),
   );
+});
+/**
+ * Discovery may report a model without a window or an output cap. The bundle is
+ * validated on the receiving side, so the producer has to emit a conforming row
+ * instead of passing the gap through and failing the whole remote turn.
+ */
+test('a staged catalog that omits a window or output cap still produces a bundle the target accepts', async () => {
+  const registry = {
+    getStatus: () => [
+      {
+        name: 'custom:discovered',
+        label: 'Discovered',
+        enabled: true,
+        adapterAvailable: true,
+        models: ['mystery-model', 'zero-window-model'],
+        allAvailableModels: [
+          { id: 'mystery-model', name: 'Mystery', provider: 'custom:discovered' },
+          {
+            id: 'zero-window-model',
+            name: 'Zero window',
+            provider: 'custom:discovered',
+            contextWindow: 0,
+            maxOutputTokens: Number.POSITIVE_INFINITY,
+          },
+        ],
+      },
+    ],
+    get: () => ({
+      config: {
+        name: 'custom:discovered',
+        baseUrl: 'https://example.invalid/v1',
+        apiKey: 'synthetic',
+      },
+    }),
+  } as unknown as ProviderRegistry;
+
+  const bundle = await buildDeviceProviderBundle(registry, 'custom:discovered:mystery-model');
+  const parsed = parseDeviceProviderBundle(bundle);
+  expect(parsed.providers[0]!.models).toMatchObject([
+    { id: 'mystery-model', contextWindow: 128_000, maxOutputTokens: 8_192, contextVerified: false },
+    { id: 'zero-window-model', contextWindow: 128_000, maxOutputTokens: 8_192 },
+  ]);
+  // A reported window is a provider fact and stays that way.
+  const known = await buildDeviceProviderBundle(
+    {
+      getStatus: () => [
+        {
+          name: 'custom:known',
+          enabled: true,
+          adapterAvailable: true,
+          models: ['known-model'],
+          allAvailableModels: [
+            {
+              id: 'known-model',
+              name: 'Known',
+              provider: 'custom:known',
+              contextWindow: 200_000,
+              maxOutputTokens: 32_000,
+            },
+          ],
+        },
+      ],
+      get: () => ({ config: { name: 'custom:known', baseUrl: 'https://example.invalid/v1' } }),
+    } as unknown as ProviderRegistry,
+    'custom:known:known-model',
+  );
+  expect(parseDeviceProviderBundle(known).providers[0]!.models[0]).toMatchObject({
+    contextWindow: 200_000,
+    maxOutputTokens: 32_000,
+    contextVerified: true,
+  });
 });
 test('managed CLI writes admit only the host-created credential home within its active run', () => {
   const home = stageAntigravityCredential(

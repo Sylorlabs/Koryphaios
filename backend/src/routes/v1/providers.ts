@@ -38,7 +38,7 @@ import { getCatalogRefreshScheduler } from '../../providers/catalog-refresh';
 import { discoverCliAccounts, getDiscoveredCliAccount } from '../../providers/cli-accounts';
 import { discoverFreebuffAccounts } from '../../providers/auth-utils';
 import { getFreebuffAccountSnapshot } from '../../providers/freebuff-account';
-import { freebuffActiveTurnForAccount } from '../../providers/freebuff-cli';
+import { FreebuffProvider, freebuffActiveTurnForAccount } from '../../providers/freebuff-cli';
 import {
   clearKimiCodeAuthState,
   createKimiCodeAuthMarker,
@@ -765,6 +765,7 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
       return { ok: false, error: 'Account balance API is only available for Freebuff' };
     }
     const forceRefresh = new URL(request.url).searchParams.get('refresh') === '1';
+    const { providers } = getContext();
     const accounts = discoverFreebuffAccounts();
     const data = await Promise.all(
       accounts.map(async (account) => ({
@@ -774,6 +775,33 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
         turn: freebuffActiveTurnForAccount(account.id),
       })),
     );
+    // A repricing must reach the model picker, not just this meter. Rebuild the
+    // labels only when the provider's price table actually changed; the account
+    // poll is frequent, while reading the CLI is not free.
+    const freebuff = providers.get('freebuff');
+    if (
+      freebuff instanceof FreebuffProvider &&
+      freebuff.noteAccountPrices(
+        data.map((row) => ({ accountId: row.accountId, prices: row.snapshot.hours?.prices })),
+      )
+    ) {
+      void freebuff
+        .refreshModels(true)
+        .then(() => {
+          try {
+            wsManager?.broadcastEphemeral({
+              type: 'provider.status',
+              payload: { providers: providers.getStatus() },
+              timestamp: Date.now(),
+            });
+          } catch {
+            // A push failure must not fail the account read.
+          }
+        })
+        .catch(() => {
+          // The next turn or manual refresh retries the catalog read.
+        });
+    }
     return { ok: true, data };
   })
   .post('/:name/auth/start', async ({ request, params: { name }, set }) => {

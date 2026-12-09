@@ -354,6 +354,24 @@ export const notesRoutes = new Elysia({ prefix: '/api/notes' })
 
   // ── List all notes (supports ?search=, ?folder=) ─────────────────────────
   .get('/', async ({ request, query }) => {
+    // The unfiltered catalog is large: serve it from the revision cache, or just
+    // the changes when the client names the version it already holds.
+    if (!query.folder && !query.search) {
+      const projectRoot = getRequestProjectRoot(request);
+      const payload = await notesService.listNotesPayload(
+        projectRoot,
+        query.since as string | undefined,
+      );
+      const meta = JSON.stringify({
+        projectSync: notesService.getProjectSyncStatus(projectRoot),
+        version: payload.version,
+        delta: payload.delta,
+        removedIds: payload.removedIds,
+      });
+      return new Response(`{"ok":true,"data":${payload.data},"meta":${meta}}`, {
+        headers: { 'content-type': 'application/json' },
+      });
+    }
     const notesList = await notesService.listNotes(
       {
         folderPath: query.folder as string | undefined,

@@ -151,9 +151,7 @@ export class EmbeddingClient {
             signal: controller.signal,
             headers: {
               'Content-Type': 'application/json',
-              ...(this.config.apiKey
-                ? { Authorization: `Bearer ${this.config.apiKey}` }
-                : {}),
+              ...(this.config.apiKey ? { Authorization: `Bearer ${this.config.apiKey}` } : {}),
             },
             body: JSON.stringify({
               model: this.config.model,
@@ -271,7 +269,14 @@ export async function detectLocalEmbeddings(
     let models: string[] = [];
     try {
       const tags = await fetch(`${base}/api/tags`, { signal: controller.signal });
-      if (!tags.ok) return finish({ available: false, endpoint, model: null, dimensions: 0, reason: 'no-server' });
+      if (!tags.ok)
+        return finish({
+          available: false,
+          endpoint,
+          model: null,
+          dimensions: 0,
+          reason: 'no-server',
+        });
       const body = (await tags.json()) as { models?: { name?: string }[] };
       models = (body.models ?? []).map((m) => String(m.name ?? ''));
     } finally {
@@ -282,7 +287,13 @@ export async function detectLocalEmbeddings(
       if (!present) continue;
       // Confirm the model actually embeds and learn its dimensions in one probe.
       try {
-        const client = new EmbeddingClient({ endpoint, model: wanted, apiKey: '', dimensions: 0, timeoutMs: 4000 });
+        const client = new EmbeddingClient({
+          endpoint,
+          model: wanted,
+          apiKey: '',
+          dimensions: 0,
+          timeoutMs: 4000,
+        });
         const [vector] = await client.embed(['koryphaios embedding probe']);
         if (vector?.length) {
           return finish({ available: true, endpoint, model: wanted, dimensions: vector.length });

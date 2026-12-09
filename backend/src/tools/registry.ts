@@ -117,7 +117,9 @@ export interface ToolContext {
   /** Report that the agent now holds a skill's full instructions in its live
    * context (a load_skill_detail result). The host tracks this so the skill
    * feeder stops re-stuffing the same text on later turns. */
-  onSkillDetailLoaded?: (skill: string) => void;
+  onSkillDetailLoaded?: (skill: string, detail: string) => void;
+  /** Whether the skill's full text is in this agent's context right now. */
+  isSkillInContext?: (skill: string, detail: string) => boolean;
   /** Agent control over the skill feeder for this chat: report, block, or
    * unblock skills. Host-owned so the block list lives in per-session state. */
   manageSkillFeeding?: (input: Record<string, unknown>) => Promise<string>;
@@ -145,6 +147,7 @@ export interface ToolContext {
   waitForAgents?: (input: { agentIds?: string[]; timeoutSec?: number }) => Promise<string>;
   /** Manager-only metadata callback scoped to this session by the host. */
   renameSession?: (title: string) => Promise<string>;
+  setChatMode?: (request: { interactionMode?: unknown; agentMode?: unknown }) => Promise<string>;
   /** Manager-only: fork a chat (default: this one) at a finished point, returning the new chat. */
   forkChat?: (input: {
     sessionId?: string;
@@ -153,7 +156,12 @@ export interface ToolContext {
   }) => Promise<{ sessionId: string; title: string; copiedMessageCount: number }>;
   /** Manager Auto-mode decision to hold its final answer for independent review.
    *  A compare group id asks the end-of-turn critic to rank that group's attempts. */
-  requestCriticReview?: (reason: string, compareGroupId?: string) => void;
+  /** Invoke the Critic for this turn's answer; returns why it cannot, if so. */
+  requestCriticReview?: (
+    reason: string,
+    compareGroupId?: string,
+    model?: string,
+  ) => string | void;
   /** Optional preflight hook called before a file-mutating tool runs. If the
    *  callback returns `{ allowed: false }`, the tool is blocked and its result
    *  is replaced with the reason. Used by autonomy limits to enforce approval

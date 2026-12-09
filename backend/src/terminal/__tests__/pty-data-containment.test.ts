@@ -74,9 +74,9 @@ describe('PTY onData fault containment', () => {
     await until(() => published.some((m) => m.type === 'terminal.output'));
     const output = published.find((m) => m.type === 'terminal.output');
     expect(output).toBeDefined();
-    expect(
-      Buffer.from((output!.payload as { data: string }).data, 'base64').toString('utf8'),
-    ).toBe('C');
+    expect(Buffer.from((output!.payload as { data: string }).data, 'base64').toString('utf8')).toBe(
+      'C',
+    );
   });
 
   test('chunks inside one flush window merge into a single dense-sequenced frame', async () => {
@@ -115,10 +115,9 @@ describe('PTY onData fault containment', () => {
     expect(outputIndex).toBeGreaterThanOrEqual(0);
     expect(exitIndex).toBeGreaterThan(outputIndex);
     expect(
-      Buffer.from(
-        (published[outputIndex]!.payload as { data: string }).data,
-        'base64',
-      ).toString('utf8'),
+      Buffer.from((published[outputIndex]!.payload as { data: string }).data, 'base64').toString(
+        'utf8',
+      ),
     ).toBe('D');
   });
 

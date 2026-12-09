@@ -10,9 +10,7 @@
  */
 import { discoverCliChats, importCliChats } from './cli-chat-porting';
 
-type CliChatWorkerJob =
-  | { kind: 'discover' }
-  | { kind: 'import'; chatIds: string[] };
+type CliChatWorkerJob = { kind: 'discover' } | { kind: 'import'; chatIds: string[] };
 
 function decodeJob(argv: string[]): CliChatWorkerJob {
   const prefix = '--kory-cli-chat-job=';

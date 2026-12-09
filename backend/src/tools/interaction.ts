@@ -19,7 +19,7 @@ export class RequestCriticReviewTool implements Tool {
   readonly name = 'request_critic_review';
   readonly role = 'manager' as const;
   readonly description =
-    'In Critic Auto mode, request an independent Critic review of your proposed answer when its claims, correctness, or risk would benefit from separate verification. Do not call for trivial checks, readiness tests, simple acknowledgements, or routine low-risk replies. Use only when you can state a concrete review concern; this records a concern for the decision prompt at the end of your turn and has no effect in Always or Off modes. You make the final yes or no decision then and choose an enabled Critic model if yes. To rank the attempts of a multi-model comparison, pass the compareGroupId you gave those delegate_to_worker calls as compare.groupId; the Critic then ranks them.';
+    'Invoke an independent Critic on the answer you are about to give. In Critic Auto mode this call is the only way a review happens: Koryphaios never starts one itself, so call it when your claims, correctness or risk would benefit from separate verification, and skip it for readiness checks, acknowledgements and routine low-risk replies. The review runs when your turn ends. Optionally pass model, one of the enabled Critic models named in your instructions. In Always mode a review runs anyway, and in Off mode none does. To rank the attempts of a multi-model comparison, pass the compareGroupId you gave those delegate_to_worker calls as compare.groupId.';
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -35,6 +35,12 @@ export class RequestCriticReviewTool implements Tool {
         maxLength: 64,
         description:
           'Optional compare group (compare.groupId of delegate_to_worker) whose attempts the Critic should rank.',
+      },
+      model: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 200,
+        description: 'Optional enabled Critic model (provider:model) to run the review.',
       },
     },
     required: ['reason'],
@@ -74,13 +80,17 @@ export class RequestCriticReviewTool implements Tool {
         durationMs: 0,
       };
     }
-    ctx.requestCriticReview(reason, compareGroupId);
+    const model = typeof call.input.model === 'string' ? call.input.model.trim() : '';
+    const refusal = ctx.requestCriticReview(reason, compareGroupId, model || undefined);
+    if (refusal) {
+      return { callId: call.id, name: this.name, output: refusal, isError: true, durationMs: 0 };
+    }
     return {
       callId: call.id,
       name: this.name,
       output: compareGroupId
-        ? `Review concern recorded with compare group ${compareGroupId}. The finishing agent will decide whether to invoke a Critic at the end of the turn, and a Critic that runs will rank that group's attempts.`
-        : 'Review concern recorded. The finishing agent will decide whether to invoke a Critic at the end of the turn.',
+        ? `Critic requested with compare group ${compareGroupId}. It reviews your answer and ranks that group's attempts when your turn ends.`
+        : 'Critic requested. It reviews your answer when your turn ends.',
       isError: false,
       durationMs: 0,
     };

@@ -489,6 +489,7 @@ describe('database migration repairs', () => {
       'created_at',
       'updated_at',
       'finished_at',
+      'preferred_model',
     ]);
 
     database.exec('DROP INDEX idx_session_turn_commands_session_status;');

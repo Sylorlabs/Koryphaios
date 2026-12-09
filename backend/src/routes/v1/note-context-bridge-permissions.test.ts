@@ -10,6 +10,7 @@ import { localAuth } from '../../auth/local-auth';
 import { setContext } from '../../context';
 import { saveNotesAgentPermissions, saveNotesSettings } from '../../notes/notes-settings';
 import { KORY_TOOLS } from '../../providers/kory-mcp-bridge';
+import { toolApprovalQueue } from '../../tools/approval-queue';
 import { ToolRegistry } from '../../tools/registry';
 import { mcpBridgeRoutes } from './mcp-bridge';
 
@@ -19,6 +20,7 @@ let root: string;
 let executed: number;
 let approvals: number;
 let decision: string;
+let approver: ReturnType<typeof setInterval>;
 let request: (endpoint: 'catalog' | 'execute') => Promise<Response>;
 
 beforeEach(() => {
@@ -26,6 +28,13 @@ beforeEach(() => {
   executed = 0;
   approvals = 0;
   decision = 'Allow once';
+  // Worker approvals park in the live approval queue; answer them as a human would.
+  approver = setInterval(() => {
+    for (const pending of toolApprovalQueue.list(sessionId)) {
+      approvals++;
+      toolApprovalQueue.respond(sessionId, pending.id, decision);
+    }
+  }, 5);
   saveAgentSettings(root, { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'guarded' });
   const tools = new ToolRegistry();
   const definition = KORY_TOOLS.find((tool) => tool.name === `kory__${NAME}`)!;
@@ -90,6 +99,8 @@ beforeEach(() => {
     );
 });
 afterEach(() => {
+  clearInterval(approver);
+  toolApprovalQueue.cancelSession(sessionId);
   rmSync(root, { recursive: true, force: true });
 });
 

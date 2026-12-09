@@ -1333,9 +1333,8 @@ export async function searchMemory(
 /** Build the client for 'local' mode from detection, or null when unavailable. */
 async function resolveLocalEmbeddingClient() {
   try {
-    const { detectLocalEmbeddings, embeddingClientFromConfig } = await import(
-      './semantic-embeddings'
-    );
+    const { detectLocalEmbeddings, embeddingClientFromConfig } =
+      await import('./semantic-embeddings');
     const status = await detectLocalEmbeddings();
     if (!status.available || !status.model) return null;
     return embeddingClientFromConfig({
@@ -1353,7 +1352,8 @@ async function resolveLocalEmbeddingClient() {
 /** Build the client for 'custom' mode; the key comes from the environment only. */
 function resolveCustomEmbeddingClient(settings: MemorySettings) {
   try {
-    const { embeddingClientFromConfig } = require('./semantic-embeddings') as typeof import('./semantic-embeddings');
+    const { embeddingClientFromConfig } =
+      require('./semantic-embeddings') as typeof import('./semantic-embeddings');
     return embeddingClientFromConfig({
       endpoint: settings.semanticMemoryEndpoint,
       model: settings.semanticMemoryModel,
@@ -1430,8 +1430,7 @@ export function formatMemoryForContextDetailed(
   const prefix = '# Memory Context\n\n';
   const separator = '\n\n---\n\n';
   const truncationMarker = '\n\n[Memory truncated by context budget]';
-  const budget =
-    maxChars - prefix.length - separator.length * Math.max(0, candidates.length - 1);
+  const budget = maxChars - prefix.length - separator.length * Math.max(0, candidates.length - 1);
   if (budget <= 0) return { text: '', truncated: true };
 
   // Pass 1: equal-share floor per tier.

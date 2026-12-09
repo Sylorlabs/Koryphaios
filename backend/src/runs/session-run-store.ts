@@ -47,6 +47,7 @@ interface SessionTurnCommandRow {
   created_at: number;
   updated_at: number;
   finished_at: number | null;
+  preferred_model?: string | null;
 }
 
 interface ContinuationRow {
@@ -155,6 +156,8 @@ export interface SessionTurnCommandRecord extends SessionTurnCommandIdentity {
   createdAt: number;
   updatedAt: number;
   finishedAt: number | null;
+  /** The model the producer asked for; null when it left routing to Kory. */
+  preferredModel: string | null;
 }
 
 /**
@@ -178,6 +181,7 @@ export function isSessionTurnInputNotPersistedFailure(command: SessionTurnComman
 export interface BeginSessionTurnCommandInput extends SessionTurnCommandSourceIdentity {
   /** SHA-256 of every input field that can affect execution. */
   inputHash: string;
+  preferredModel?: string;
   reason?: string;
   activeAgentIds?: string[];
   /**
@@ -616,6 +620,7 @@ function sessionTurnCommandFromRow(row: SessionTurnCommandRow): SessionTurnComma
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     finishedAt: row.finished_at,
+    preferredModel: row.preferred_model ?? null,
   };
 }
 
@@ -780,8 +785,8 @@ export class SessionRunStore {
               `INSERT INTO session_turn_commands (
                  command_key, session_id, source, source_command_id, input_hash,
                  user_message_id, response_message_id, run_id, status,
-                 terminal_reason, created_at, updated_at, finished_at
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?, ?, NULL)`,
+                 terminal_reason, created_at, updated_at, finished_at, preferred_model
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?, ?, NULL, ?)`,
             )
             .run(
               identity.commandKey,
@@ -794,6 +799,7 @@ export class SessionRunStore {
               runId,
               now,
               now,
+              input.preferredModel ?? null,
             );
         },
         false,

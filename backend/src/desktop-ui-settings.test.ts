@@ -42,12 +42,15 @@ describe('desktop UI shortcut defaults', () => {
     });
   });
 
-  it.each(['linux', 'win32'] as const)('keeps Control+Space as the portable default on %s', (platform) => {
-    useMissingSettingsFile();
-    asHost(platform, () => {
-      expect(voiceKeys()).toEqual(['Ctrl', ' ']);
-    });
-  });
+  it.each(['linux', 'win32'] as const)(
+    'keeps Control+Space as the portable default on %s',
+    (platform) => {
+      useMissingSettingsFile();
+      asHost(platform, () => {
+        expect(voiceKeys()).toEqual(['Ctrl', ' ']);
+      });
+    },
+  );
 
   it('resets macOS shortcuts to Fn', () => {
     useMissingSettingsFile();

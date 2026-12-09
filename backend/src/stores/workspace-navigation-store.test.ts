@@ -211,6 +211,37 @@ describe('WorkspaceNavigationStore', () => {
     database.close();
   });
 
+  test('closes a project whose folder was deleted after it was selected', () => {
+    const rawRoot = join(tmpdir(), `kory-workspace-${crypto.randomUUID()}`);
+    roots.push(rawRoot);
+    mkdirSync(join(rawRoot, 'alpha'), { recursive: true });
+    mkdirSync(join(rawRoot, 'beta'), { recursive: true });
+    const root = canonicalRoot(rawRoot);
+    const { database, store } = createStore();
+    store.openWorkspace(root);
+    store.selectProject(join(root, 'alpha'));
+    rmSync(join(root, 'alpha'), { recursive: true, force: true });
+
+    // Closing is the only way out of a project the sidebar can still list, so a
+    // vanished folder must not make it throw.
+    const closed = store.closeProject(join(root, 'alpha'));
+    expect(closed.selectedProject).toBeNull();
+    expect(closed.unavailableProject).toBeNull();
+    expect(closed.workspaceRoot).toBe(root);
+    database.close();
+  });
+
+  test('treats an empty or unknown project path as a successful no-op', () => {
+    const { database, store } = createStore();
+    const before = store.snapshot();
+
+    expect(store.closeProject('').revision).toBe(before.revision);
+    expect(store.closeProject(join(tmpdir(), 'never-existed-project')).revision).toBe(
+      before.revision,
+    );
+    database.close();
+  });
+
   test('still refuses a home or temp directory as a workspace root', () => {
     const { store } = createStore();
     expect(() => store.openWorkspace(homedir())).toThrow('Workspace root is too broad');

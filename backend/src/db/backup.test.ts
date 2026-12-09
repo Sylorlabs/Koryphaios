@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   backupsDirectory,
   createDatabaseBackup,
+  createDatabaseBackupAsync,
   findLatestValidBackup,
   listDatabaseBackups,
   quarantineCorruptDatabase,
@@ -47,9 +48,7 @@ function createDatabaseWithRow(dbPath: string): void {
 function readValue(dbPath: string): string | null {
   const db = new Database(dbPath);
   openDatabases.push(db);
-  const row = db
-    .query<{ value: string }, []>("SELECT value FROM items WHERE id = 'one'")
-    .get();
+  const row = db.query<{ value: string }, []>("SELECT value FROM items WHERE id = 'one'").get();
   return row?.value ?? null;
 }
 
@@ -202,6 +201,37 @@ describe('recoverCorruptDatabase', () => {
     const db = new Database(dbPath);
     openDatabases.push(db);
     db.exec('CREATE TABLE fresh_start (id TEXT)');
-    expect(db.query("SELECT name FROM sqlite_master WHERE name = 'fresh_start'").get()).not.toBeNull();
+    expect(
+      db.query("SELECT name FROM sqlite_master WHERE name = 'fresh_start'").get(),
+    ).not.toBeNull();
+  });
+});
+
+describe('asynchronous database backup', () => {
+  test('snapshots a live database without blocking and restores intact', async () => {
+    const root = tempRoot();
+    const dbPath = join(root, 'live.db');
+    const live = new Database(dbPath);
+    openDatabases.push(live);
+    live.exec('PRAGMA journal_mode = WAL;');
+    live.exec('CREATE TABLE items (id TEXT PRIMARY KEY, value TEXT);');
+    live.run("INSERT INTO items (id, value) VALUES ('one', 'alpha')");
+
+    let held = 0;
+    let released = 0;
+    const result = await createDatabaseBackupAsync(dbPath, 'test', () => {
+      held++;
+      // A write that lands while the copy is in flight must not corrupt it.
+      live.run("INSERT INTO items (id, value) VALUES ('two', 'beta')");
+      return () => {
+        released++;
+      };
+    });
+
+    expect(result.ok).toBe(true);
+    expect([held, released]).toEqual([1, 1]);
+    expect(verifyDatabaseIntegrity(result.path!).ok).toBe(true);
+    expect(readValue(result.path!)).toBe('alpha');
+    expect(listDatabaseBackups(dbPath)).toEqual([result.path!]);
   });
 });
