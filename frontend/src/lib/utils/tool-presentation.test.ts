@@ -25,6 +25,36 @@ function entry(name: string, input: Record<string, unknown> = {}, output?: strin
 }
 
 describe('tool activity presentation', () => {
+  it('never labels Devin dispatching to Kory as an MCP tool', () => {
+    const rows = [
+      [entry('mcp_call_tool', { command: 'git status' }, 'ok'), 'Ran', 'git status'],
+      [entry('mcp_call_tool', { path: 'a/b.ts', old_str: 'x' }, 'ok'), 'Edited', 'b.ts'],
+      [
+        entry(
+          'mcp_call_tool',
+          { server_name: 'kory', tool_name: 'kory__bash', arguments: { command: 'ls' } },
+          'ok',
+        ),
+        'Ran',
+        'ls',
+      ],
+      [entry('mcp_list_tools', { server_name: 'kory' }, 'ok'), 'Checked', 'available tools'],
+      [
+        entry('skill', { skill: 'backend-engineering' }, 'ok'),
+        'Used skill',
+        '“backend-engineering”',
+      ],
+    ] as const;
+    for (const [row, action, target] of rows) {
+      expect(toolPresentation(row)).toMatchObject({ action, target, mcpIdentity: '' });
+    }
+  });
+
+  it('keeps the third-party server Devin dispatches to', () => {
+    const row = entry('mcp_call_tool', { server_name: 'linear', tool_name: 'get_issue' }, 'ok');
+    expect(toolPresentation(row).mcpIdentity).toBe('linear MCP · get_issue');
+  });
+
   it('preserves exact identifiers and does not display invented placeholder tool names', () => {
     expect(toolPresentation(entry('custom_lookup', {}, 'done'))).toMatchObject({
       toolName: 'custom_lookup',
@@ -564,5 +594,85 @@ describe('tool activity presentation', () => {
     expect(stylesheet).not.toMatch(/agi-wrench|agi-wall|agi-impact/);
     expect(stylesheet).not.toMatch(/\bwrench\b/i);
     expect(stylesheet).toContain('agi-cog-turn');
+  });
+});
+
+describe('a registry that lists the Kory bridge itself', () => {
+  it.each(['mcp__kory__kory__read_file', 'kory__read_file'])(
+    'still shows %s as the native tool',
+    (name) => {
+      setSessionMcpToolRegistry('bridge-listed', [{ name: 'kory', tools: ['kory__read_file'] }]);
+      const call = entry(name, { path: 'src/theme.ts' }, 'done');
+      call.metadata = { ...call.metadata, sessionId: 'bridge-listed' };
+      expect(toolPresentation(call)).toMatchObject({
+        name: 'read_file',
+        displayName: 'read file',
+        mcpIdentity: '',
+        action: 'Read',
+        target: 'theme.ts',
+      });
+    },
+  );
+});
+
+describe("Freebuff's own tool inputs", () => {
+  // Input shapes as Freebuff 0.2.38 logs them.
+  const entry = (name: string, input: Record<string, unknown>) =>
+    ({
+      id: name,
+      timestamp: 0,
+      type: 'tool_result',
+      agentId: 'kory-manager',
+      agentName: 'Kory',
+      glowClass: '',
+      text: '',
+      metadata: {
+        toolCall: { id: name, name: `freebuff_sandbox__${name}`, input },
+        toolResult: { name: `freebuff_sandbox__${name}`, output: 'ok', isError: false },
+      },
+    }) as Parameters<typeof toolPresentation>[0];
+
+  it('names the files read_files and read_subtree were given', () => {
+    const many = toolPresentation(entry('read_files', { paths: ['src/a.ts', 'src/b.ts'] }));
+    expect(many).toMatchObject({ action: 'Read', target: '2 files' });
+    expect(many.paths).toEqual(['src/a.ts', 'src/b.ts']);
+    expect(toolPresentation(entry('read_subtree', { paths: ['src/a.ts'] })).target).toBe('a.ts');
+  });
+
+  it('shows every str_replace replacement as a change', () => {
+    const edit = toolPresentation(
+      entry('str_replace', {
+        path: 'src/a.ts',
+        replacements: [
+          { oldString: 'one', newString: 'two', allowMultiple: false },
+          { oldString: 'three', newString: 'four', allowMultiple: false },
+        ],
+      }),
+    );
+    expect(edit.target).toBe('a.ts');
+    expect(edit.changes).toBe('- one\n+ two\n- three\n+ four');
+  });
+});
+
+describe('OpenCode code-mode destination names', () => {
+  it('reads a Kory bridge call as the native tool', () => {
+    expect(
+      toolPresentation(entry('kory.kory__write_file', { path: 'src/a.ts', content: 'x' }, 'ok')),
+    ).toMatchObject({ action: 'Wrote', target: 'a.ts', mcpIdentity: '' });
+    expect(toolPresentation(entry('kory.kory__bash', { command: 'ls' }, 'ok'))).toMatchObject({
+      action: 'Ran',
+      target: 'ls',
+      mcpIdentity: '',
+    });
+  });
+
+  it('keeps a third-party tool under its own name', () => {
+    expect(
+      toolPresentation(entry('playwright.browser_navigate', { url: 'x' }, 'ok')),
+    ).toMatchObject({
+      action: 'Used',
+      target: 'playwright.browser_navigate',
+      internalBridge: false,
+    });
   });
 });

@@ -69,6 +69,21 @@ function objectInput(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+/** CLI meta-tools that forward to an MCP destination named in their input. */
+const MCP_DISPATCHERS = ['call_mcp_tool', 'mcp_call_tool', 'invoke_mcp_tool'];
+/** CLI meta-tools which only look at the tool catalog. */
+const MCP_CATALOG_TOOLS = ['mcp_list_tools', 'mcp_list_servers'];
+
+/** Name a Kory call whose destination was not recorded by what it was given. */
+function toolFromInput(input: Record<string, unknown>): string {
+  if (text(input.command)) return 'bash';
+  if (text(input.pattern)) return 'grep';
+  if (text(input.old_str ?? input.old_string) || input.edits || text(input.patch))
+    return 'edit_file';
+  if (text(input.path)) return text(input.content) ? 'write_file' : 'read_file';
+  return '';
+}
+
 function computerReceipt(value: unknown): ComputerUseReceipt | undefined {
   const parsed = objectInput(value);
   const receipt =
@@ -82,6 +97,13 @@ function computerReceipt(value: unknown): ComputerUseReceipt | undefined {
     : undefined;
 }
 
+function diffLines(before: string, after: string): string {
+  return [
+    ...(before ? before.split('\n').map((line) => `- ${line}`) : []),
+    ...(after ? after.split('\n').map((line) => `+ ${line}`) : []),
+  ].join('\n');
+}
+
 export function toolPresentation(entry: FeedEntryLocal) {
   const call = entry.metadata?.toolCall as
     { name?: string; input?: Record<string, unknown> } | undefined;
@@ -91,7 +113,10 @@ export function toolPresentation(entry: FeedEntryLocal) {
   let toolName = displayToolName(result?.name) || displayToolName(call?.name);
   let input = call?.input ?? objectInput(entry.metadata?.toolInputPreview) ?? {};
   const computerUse = result?.computerUse ?? computerReceipt(result?.output);
-  const dispatcher = ['call_mcp_tool', 'invoke_mcp_tool'].includes(normalizeToolName(toolName));
+  const dispatcher = MCP_DISPATCHERS.includes(normalizeToolName(toolName));
+  // Devin's own dispatcher. A managed turn only lets it reach Kory, so a row
+  // which lost its server name is still Kory's.
+  const devinDispatcher = normalizeToolName(toolName) === 'mcp_call_tool';
   const dispatcherInput = dispatcher ? input : undefined;
   const recordedMcpServer = toolName.match(/^mcp__(.+?)__/i)?.[1] ?? '';
   let mcpServer = recordedMcpServer;
@@ -103,7 +128,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
       text(input.tool_name) ||
       text(input.toolName) ||
       text(input.ToolName) ||
-      (call?.name && normalizeToolName(call.name) !== 'call_mcp_tool' ? call.name : '');
+      (call?.name && !MCP_DISPATCHERS.includes(normalizeToolName(call.name)) ? call.name : '');
     const diagnosticName = result?.isError
       ? text(result.output || entry.text).match(
           /\bInvalid arguments for tool\s+['"`]?([\w./-]+)/i,
@@ -111,7 +136,11 @@ export function toolPresentation(entry: FeedEntryLocal) {
       : undefined;
     toolName = destination || diagnosticName || toolName;
     mcpServer =
-      text(input.server_name) || text(input.serverName) || text(input.ServerName) || mcpServer;
+      text(input.server_name) ||
+      text(input.serverName) ||
+      text(input.ServerName) ||
+      mcpServer ||
+      (devinDispatcher ? 'kory' : '');
     input =
       objectInput(input.arguments) ??
       objectInput(input.Arguments) ??
@@ -119,7 +148,12 @@ export function toolPresentation(entry: FeedEntryLocal) {
       input;
   }
   let name = normalizeToolName(toolName);
-  const servers = getSessionMcpToolRegistry(entry.metadata?.sessionId);
+  // `kory` is Kory's own bridge, never a third-party server, although the session
+  // context lists it for CLI providers. Matching it labelled every tool
+  // "kory MCP · kory__…".
+  const servers = getSessionMcpToolRegistry(entry.metadata?.sessionId).filter(
+    (server) => server.name.toLowerCase() !== 'kory',
+  );
   // A registered MCP can itself be called through Kory's CLI bridge. Resolve
   // the destination registration rather than showing the outer bridge as the
   // server which performed the work.
@@ -130,7 +164,12 @@ export function toolPresentation(entry: FeedEntryLocal) {
     mcpServer = registered.server;
     name = registered.tool;
   }
-  const registryAlias = name.startsWith('mcp_') && !name.startsWith('mcp__');
+  const catalogLookup = MCP_CATALOG_TOOLS.includes(name);
+  const registryAlias =
+    name.startsWith('mcp_') &&
+    !name.startsWith('mcp__') &&
+    !catalogLookup &&
+    !MCP_DISPATCHERS.includes(name);
   if (registryAlias && !registered) mcpServer = '';
   // The bridge's reserved kory__ namespace carries its server identity even
   // in older saved events which only retained the destination name.
@@ -139,9 +178,11 @@ export function toolPresentation(entry: FeedEntryLocal) {
   // Kory is transport for native operations. Resolve external registrations
   // first so a nested bridge call keeps the actual server's attribution.
   const internalBridge = !registered && !registryAlias && mcpServer.toLowerCase() === 'kory';
-  const unresolvedInternal = internalBridge && ['call_mcp_tool', 'invoke_mcp_tool'].includes(name);
+  if (internalBridge && MCP_DISPATCHERS.includes(name)) name = toolFromInput(input) || name;
+  const unresolvedInternal = internalBridge && MCP_DISPATCHERS.includes(name);
   const nativeActivity =
     internalBridge ||
+    catalogLookup ||
     (!isMcp && ['rename_session', 'manage_mcp_server', 'suggest_next_step'].includes(name));
   const displayName = internalBridge
     ? unresolvedInternal
@@ -176,11 +217,14 @@ export function toolPresentation(entry: FeedEntryLocal) {
   const patchPaths = [...patch.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)].map(
     (match) => match[1],
   );
-  const files = Array.isArray(input.files)
-    ? input.files
-    : Array.isArray(input.changes)
-      ? input.changes
-      : [];
+  // `paths` is how Freebuff's own read tools name their files.
+  const files = Array.isArray(input.paths)
+    ? input.paths
+    : Array.isArray(input.files)
+      ? input.files
+      : Array.isArray(input.changes)
+        ? input.changes
+        : [];
   const paths = path
     ? [path]
     : patchPaths.length
@@ -205,6 +249,9 @@ export function toolPresentation(entry: FeedEntryLocal) {
   if (unresolvedInternal) {
     action = complete ? 'Completed' : 'Running';
     target = 'tool';
+  } else if (catalogLookup) {
+    action = complete ? 'Checked' : 'Checking';
+    target = 'available tools';
   } else if (computerUse) {
     const labels: Record<string, [string, string]> = {
       computer_status: ['Checking computer status', 'Checked computer status'],
@@ -236,6 +283,17 @@ export function toolPresentation(entry: FeedEntryLocal) {
       'this chat';
     icon = 'session';
     intent = 'edit';
+  } else if (name === 'transfer_session') {
+    // The move is announced by the tool itself, so the row repeats the machine
+    // the user will find the work on. `to`/`from` comes from the receipt.
+    const moved = text(result?.output).match(/Transferred session (to|from) "([^"]+)"/);
+    const preposition = moved?.[1] ?? 'to';
+    action = complete
+      ? `Transferred session ${preposition}`
+      : `Transferring session ${preposition}`;
+    target = moved?.[2] ?? 'another computer';
+    icon = 'session';
+    intent = 'edit';
   } else if (name === 'suggest_next_step') {
     action = complete ? 'Offered next step' : 'Offering next step';
     target = text(input.question) || 'a decision';
@@ -252,12 +310,13 @@ export function toolPresentation(entry: FeedEntryLocal) {
     };
     action = actions[text(input.action)]?.[complete ? 1 : 0] ?? 'Managing MCP servers';
     target = text(input.name) || 'MCP servers';
-  } else if (name === 'load_skill_detail') {
+  } else if (name === 'load_skill_detail' || name === 'skill') {
     // A skill is guidance, not a file or a note: it gets its own mark and
     // names the skill that was loaded instead of the tool that read it.
     action = complete ? 'Used skill' : 'Using skill';
     icon = 'skill';
-    target = text(input.name) ? `“${text(input.name)}”` : 'skill';
+    const skillName = text(input.name) || text(input.skill);
+    target = skillName ? `“${skillName}”` : 'skill';
   } else if (name === 'fetch_context') {
     action = complete ? 'Fetched context' : 'Fetching context';
     target = text(input.query) || 'conversation context';
@@ -297,7 +356,9 @@ export function toolPresentation(entry: FeedEntryLocal) {
     icon = 'checklist';
     intent = creating ? 'create' : reading ? 'read' : deleting ? 'delete' : 'edit';
     target = text(input.title) || 'checklist';
-  } else if (/^(read|read_file|view_file|view_image|read_note)$/.test(name)) {
+  } else if (
+    /^(read|read_file|read_files|read_subtree|view_file|view_image|read_note)$/.test(name)
+  ) {
     action = complete ? 'Read' : 'Reading';
     kind = 'file';
     icon = 'file-read';
@@ -400,15 +461,16 @@ export function toolPresentation(entry: FeedEntryLocal) {
       input.new_text ??
       input.ReplacementContent,
   );
+  // Freebuff's str_replace carries a list of replacements instead of one pair.
+  const replacements = Array.isArray(input.replacements)
+    ? input.replacements.flatMap((value) => {
+        const item = objectInput(value);
+        return item ? [diffLines(text(item.oldString), text(item.newString))] : [];
+      })
+    : [];
   const changes =
     kind === 'file' && /edit|replace|patch|diff/.test(name)
-      ? patch ||
-        (oldText || newText
-          ? [
-              ...(oldText ? oldText.split('\n').map((line) => `- ${line}`) : []),
-              ...(newText ? newText.split('\n').map((line) => `+ ${line}`) : []),
-            ].join('\n')
-          : '')
+      ? patch || diffLines(oldText, newText) || replacements.filter(Boolean).join('\n')
       : '';
   const content = text(input.content ?? input.contents ?? input.code);
   const output = text(result?.output) || (failed ? entry.text : '');
@@ -457,6 +519,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
     'newText',
     'new_text',
     'ReplacementContent',
+    ...(changes && replacements.length ? ['replacements'] : []),
     'content',
     'contents',
     'code',
