@@ -220,16 +220,10 @@ export class RestartHandoffService {
         if (requeued) this.scheduleRetry(claimed.id, claimed.attemptCount);
         return;
       }
-      admission = await this.host.reserveSessionTurn(
-        claimed.sessionId,
-        'user_input_after_restart',
-      );
+      admission = await this.host.reserveSessionTurn(claimed.sessionId, 'user_input_after_restart');
       if (signal.aborted) {
         if (admission) {
-          await this.host.cancelSessionTurn(
-            admission,
-            'restart_handoff_cancelled_before_dispatch',
-          );
+          await this.host.cancelSessionTurn(admission, 'restart_handoff_cancelled_before_dispatch');
           admission = null;
         }
         return;

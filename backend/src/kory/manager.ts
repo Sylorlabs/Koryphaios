@@ -1,4 +1,5 @@
 import { beginUserWait } from '../runtime/user-wait';
+import { skillContextControls } from '../tools/skills';
 import { NEXT_STEP_TOOL } from '@koryphaios/shared';
 import { validatedToolImages } from '../tools/tool-images';
 
@@ -6,7 +7,7 @@ import { validatedToolImages } from '../tools/tool-images';
 // The manager is the only agent the user talks to. Sub-agents (workers) run only when the manager
 // explicitly calls the delegate_to_worker tool; the code never auto-spawns workers.
 
- '../services/session-fork-coordinator';
+('../services/session-fork-coordinator');
 import type {
   AgentIdentity,
   AgentStatus,
@@ -40,18 +41,10 @@ import type {
   FusionSelection,
   ModelParameterValues,
 } from '@koryphaios/shared';
-import {
-  normalizeReasoningLevel,
-  determineAutoReasoningLevel,
-} from '@koryphaios/shared';
- '../providers/speed-tiers';
+import { normalizeReasoningLevel, determineAutoReasoningLevel } from '@koryphaios/shared';
+('../providers/speed-tiers');
 import { isModelEnabledInCatalog } from '../providers/model-availability';
-import {
-  AGENT,
-  DOMAIN,
-  SESSION,
-  WORKSPACE,
-} from '../constants';
+import { AGENT, DOMAIN, SESSION, WORKSPACE } from '../constants';
 import {
   ProviderRegistry,
   applyContextWindowOverride,
@@ -68,7 +61,7 @@ import {
   type SessionRuntime,
   type SessionRuntimeManagerControl,
 } from './services/SessionRuntime';
- './delegation-context';
+('./delegation-context');
 import { attachmentInputBlocks } from '../providers/media-input';
 import { type ImageInputMode } from '../providers/attachment-admission';
 import { promptCacheMaintenance } from '../providers/cache-maintenance';
@@ -85,10 +78,7 @@ import {
   type ToolCallOutput,
 } from '../tools';
 import { waitForToolApproval } from '../tools/approval-queue';
-import {
-  koryLog,
-  serverLog,
-} from '../logger';
+import { koryLog, serverLog } from '../logger';
 import {
   initContextArchive,
   getContextArchive,
@@ -97,31 +87,16 @@ import {
 import { nanoid } from 'nanoid';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { redactSecretsInText } from '../security';
-import {
-  buildNotesNetworkSystemHint,
-  hasAnyVisibleNoteTools,
-} from '../notes/notes-settings';
+import { buildNotesNetworkSystemHint, hasAnyVisibleNoteTools } from '../notes/notes-settings';
 import { NOTE_TOOL_DEFINITIONS } from '@koryphaios/shared';
-import {
-  mkdirSync,
-  readFileSync,
-} from 'node:fs';
-import {
-  join,
-  resolve,
-} from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { laneWrap } from '../runtime/lanes';
-import {
-  db,
-  sessions,
-} from '../db';
+import { db, sessions } from '../db';
 import { eq } from 'drizzle-orm';
 import type { ISessionStore } from '../stores/session-store';
 import { syncSessionAgentOverrides } from '../stores/session-agent-overrides';
-import type {
-  IMessageStore,
-  RegenerationBranchReservation,
-} from '../stores/message-store';
+import type { IMessageStore, RegenerationBranchReservation } from '../stores/message-store';
 import type { ITaskStore } from '../stores/task-store';
 import { SnapshotManager } from './snapshot-manager';
 import { processSupervisor } from '../process-supervisor/supervisor';
@@ -133,13 +108,9 @@ import {
   type SessionRunRestartHandoff,
 } from '../runs/session-run-store';
 import { GitManager } from './git-manager';
-import {
-  WorkspaceManager,
-  type ReconcileResult,
-  type WorktreeStatus,
-} from './workspace-manager';
+import { WorkspaceManager, type ReconcileResult, type WorktreeStatus } from './workspace-manager';
 import { sessionSettingsRoot } from './session-workspace';
- './sibling-chats';
+('./sibling-chats');
 import {
   EventEmitterService,
   ManagerRoutingService,
@@ -147,18 +118,12 @@ import {
   SessionStateService,
   WorkerPipelineService,
 } from './services';
-import type {
-  WorkflowHook,
-  WorkflowHookEvent,
-} from './services/EventEmitterService';
- './services/TurnTranscriptRecorder';
+import type { WorkflowHook, WorkflowHookEvent } from './services/EventEmitterService';
+('./services/TurnTranscriptRecorder');
 import { ProcessCompletionCoordinator } from './services/ProcessCompletionCoordinator';
 import { TimeTravelService } from '../services';
 import { computeCostUsd } from '../pricing';
-import type {
-  WorkerPipelineHost,
-  WorkerPipelineOutcome,
-} from './services/WorkerPipelineService';
+import type { WorkerPipelineHost, WorkerPipelineOutcome } from './services/WorkerPipelineService';
 import {
   RESTART_RESUME_SOURCE_PREFIX,
   type SessionRunCoordinator,
@@ -173,11 +138,8 @@ import {
   UsageLimitResumeService,
   type UsageLimitAdmitInput,
 } from './services/usage-limit-resume';
- '../providers/usage-limit-reset';
-import {
-  ManagerRunLifecycle,
-  type ManagerRunHandle,
-} from './services/ManagerRunLifecycle';
+('../providers/usage-limit-reset');
+import { ManagerRunLifecycle, type ManagerRunHandle } from './services/ManagerRunLifecycle';
 import { CompactionService } from './services/CompactionService';
 import { CriticService } from './services/CriticService';
 import type { CriticGateResult } from './services/CriticService';
@@ -190,17 +152,10 @@ import {
 } from './services/ManagerTurnService';
 import { SessionReviewService } from './services/SessionReviewService';
 import { RestartHandoffService } from './services/RestartHandoffService';
-import {
-  hostSteerBatchId,
-  type AgentThreadEntry,
-  type AgentThreadState,
-} from './agent-thread';
+import { hostSteerBatchId, type AgentThreadEntry, type AgentThreadState } from './agent-thread';
 import { TurnRuntime } from './services/TurnRuntime';
- './output-loop-detector';
-import {
-  type CompletedToolCall,
-  type InternalMessage,
-} from './services/TurnRuntime.types';
+('./output-loop-detector');
+import { type CompletedToolCall, type InternalMessage } from './services/TurnRuntime.types';
 import { ConflictError } from '../errors/types';
 import { agentSteeringStore } from '../stores/agent-steering-store';
 import {
@@ -226,9 +181,9 @@ import {
   textTokenUpperBound,
 } from './prompts';
 import { supportsKoryControlPlaneTools } from '../providers/provider-harness';
- '../tools/interaction';
+('../tools/interaction');
 import type { DelegateToWorkerOptions } from '../tools/registry';
- '../collaboration/manager';
+('../collaboration/manager');
 import {
   assembleAgentContext,
   loadAgentSettings,
@@ -246,23 +201,19 @@ import {
   type DurableSessionReview,
   type SessionReviewRollback,
 } from '../stores/session-review-store';
- './plan-mode';
+('./plan-mode');
 import { resolveLiveOccupancy } from './context-occupancy';
- './auto-compact';
- './auto-compact-pressure';
+('./auto-compact');
+('./auto-compact-pressure');
 import { automaticMemoryPrompt } from './settings-contract';
 import { resolveSkills } from './skills';
- '../providers/provider-diagnostics';
+('../providers/provider-diagnostics');
 import { registerFallbackChainExhaustedHandler } from './fallback-chain';
- './fallback-chain-input';
-import {
-  type FallbackChain,
-  type FallbackChainRole,
-  type FallbackStep,
-} from '@koryphaios/shared';
+('./fallback-chain-input');
+import { type FallbackChain, type FallbackChainRole, type FallbackStep } from '@koryphaios/shared';
 import { collectProviderEvents } from '../providers/provider-retry';
 import { type ToolContextMode } from '../tool-context-policy';
- './response-style-skill';
+('./response-style-skill');
 import {
   applyUsageOutput,
   estimateProviderMessagesChars,
@@ -289,18 +240,23 @@ import {
   fileRelayRequest,
   sendAgentMessage,
 } from './services/agent-mail-service';
- './skill-usage';
+('./skill-usage');
 import {
   normalizeSkillAssignment,
   persistSkillDeliveryEvidence,
   type SkillAssignment,
   type SkillReviewContext,
 } from './skill-assignment';
- './critic-policy';
- '@koryphaios/shared';
+('./critic-policy');
+('@koryphaios/shared');
 import { type CollaborationToolPolicy } from '../collaboration/tool-policy';
- '../security/spend-caps-enforced';
- '../providers/cli-session-state';
+import { planChatModeChange, type ChatModeRequest, type ChatModeState } from './chat-mode';
+import { setSessionAgentOverrides } from '../stores/session-agent-overrides';
+import { resolveCriticMode } from '@koryphaios/shared';
+import { matchCriticModel } from './critic-model-choice';
+import { withoutAccountIds } from './turn-limits';
+('../security/spend-caps-enforced');
+('../providers/cli-session-state');
 
 // ─── Internal Types ─────────────────────────────────────────────────────────
 
@@ -341,9 +297,8 @@ export type ManagerFallbackOutcome =
   | { kind: 'hop'; model: string; provider: Provider; reasoningLevel?: string }
   | { kind: 'exhausted'; summary: string };
 
-// Critic decision/route retry caps moved with the lane to
-// ./services/CriticService (CRITIC_DECISION_MAX_ATTEMPTS,
-// CRITIC_MAX_ROUTE_ATTEMPTS, CRITIC_ROUTE_FAILURE_TTL_MS).
+// Critic route retry caps moved with the lane to ./services/CriticService
+// (CRITIC_MAX_ROUTE_ATTEMPTS, CRITIC_ROUTE_FAILURE_TTL_MS).
 // Safety ceiling for the manager tool loop when autonomy limits are disabled.
 // Infinity here previously let a tool-calling model run until the process was
 // killed; this finite cap preserves "no 25-turn auto-stop" while preventing
@@ -638,7 +593,7 @@ export class KoryManager implements WorkerPipelineHost {
         if (seen.has(key)) continue;
         seen.add(key);
       }
-      this.emitWSMessage(sessionId, 'system.info', { message: w });
+      this.emitWSMessage(sessionId, 'system.info', { message: withoutAccountIds(w) });
     }
   }
 
@@ -2063,9 +2018,30 @@ export class KoryManager implements WorkerPipelineHost {
       source: 'internal',
       sourceCommandId: `${RESTART_RESUME_SOURCE_PREFIX}${sourceRunId}`,
       userMessage: renderRestartContinuationPrompt(partial?.parts),
-      preferredModel: partial?.model,
+      preferredModel: await this.continuationModel(sessionId, owner?.preferredModel, partial),
       hostContinuation: { kind: 'restart_resume', interruptedRunId: sourceRunId },
     });
+  }
+
+  /**
+   * The model an automatic continuation runs on. A resume must never move a
+   * chat to a model nobody chose, so routing is left to Kory only when the
+   * interrupted turn asked for that and nothing records what it ran on.
+   */
+  private async continuationModel(
+    sessionId: string,
+    chosen: string | null | undefined,
+    partial: { provider?: string; model?: string } | null | undefined,
+    stoppedRoute?: string,
+  ): Promise<string | undefined> {
+    if (chosen && chosen !== 'auto') return chosen;
+    const routeOf = (row: { provider?: string; model?: string } | null | undefined) =>
+      row?.model ? (row.provider ? `${row.provider}:${row.model}` : row.model) : undefined;
+    if (stoppedRoute) return stoppedRoute;
+    const ran = routeOf(partial);
+    if (ran || chosen === 'auto') return ran ?? chosen ?? undefined;
+    const history = (await this.messages?.getAll(sessionId)) ?? [];
+    return routeOf([...history].reverse().find((row) => row.model));
   }
 
   /** The chat's pending automatic usage-limit resume, if any. */
@@ -2104,7 +2080,14 @@ export class KoryManager implements WorkerPipelineHost {
       source: 'internal',
       sourceCommandId: `usage-resume-${input.pendingResumeId}-${input.attempt}`,
       userMessage: renderUsageLimitContinuationPrompt(partial?.parts),
-      preferredModel: input.preferredModel ?? partial?.model,
+      // The chat's own choice wins over the route that hit the limit, which may
+      // have been a fallback or an automatic pick.
+      preferredModel: await this.continuationModel(
+        input.sessionId,
+        owner?.preferredModel,
+        partial,
+        input.preferredModel,
+      ),
       hostContinuation: {
         kind: 'usage_limit_resume',
         pendingResumeId: input.pendingResumeId,
@@ -2200,6 +2183,7 @@ export class KoryManager implements WorkerPipelineHost {
     prompt?: string,
     preferCheap?: boolean,
     workingDirectory = this.workingDirectory,
+    sessionId?: string,
   ): { model: string; provider: ProviderName | undefined } {
     return this.managerRouting.resolveActiveRouting(
       preferredModel,
@@ -2208,6 +2192,7 @@ export class KoryManager implements WorkerPipelineHost {
       prompt,
       preferCheap,
       workingDirectory,
+      sessionId,
     );
   }
 
@@ -2255,7 +2240,6 @@ export class KoryManager implements WorkerPipelineHost {
     if (provider === 'numes') return 'Numes';
     if (provider === 'ccode') return 'CCode';
     if (provider === 'infron') return 'Infron';
-    if (provider === 'cantrustai') return 'CanTrustAI';
     if (provider === 'coarena') return 'Coarena';
     if (provider === 'crowllm') return 'CrowLLM';
     if (provider === 'radeon') return 'AMD Radeon Cloud';
@@ -2329,6 +2313,13 @@ export class KoryManager implements WorkerPipelineHost {
             modelId,
           )
         ) {
+          // A catalog that could not be read has not proven the model gone.
+          // Say what actually failed instead of telling the user their model no
+          // longer exists.
+          const discovery = selectedProvider?.error?.trim();
+          if (discovery) {
+            return `${this.formatProviderName(providerName)} could not report its model catalog: ${discovery}`;
+          }
           return `${modelId} is no longer available for ${this.formatProviderName(providerName)}. Select another model in the composer.`;
         }
       }
@@ -2533,6 +2524,79 @@ export class KoryManager implements WorkerPipelineHost {
    * below the depth limit. The child's depth comes from the caller's async
    * context, so it always runs exactly one level deeper than its caller.
    */
+  /**
+   * Agent tools for a CLI manager calling through the MCP bridge. These take the
+   * same delegation path as a native manager turn, so background workers,
+   * comparisons, waiting and managing behave the same for both.
+   */
+  /** Skill repeat guard for a CLI turn. The CLI keeps its own tool results, so
+   *  loads are remembered for the life of its turn grant. */
+  bridgeSkillContext(
+    sessionId: string,
+    role: string,
+    turn: object,
+    workspaceRoot?: string,
+  ): Pick<ToolContext, 'isSkillInContext' | 'onSkillDetailLoaded'> {
+    const workers = [...this.agentThreads.values()].filter(
+      (thread) =>
+        thread.sessionId === sessionId &&
+        thread.toolRole === 'worker' &&
+        thread.busy &&
+        thread.ctx.workingDirectory === workspaceRoot,
+    );
+    return skillContextControls({
+      owner: turn,
+      fullInPrompt: (name) =>
+        role === 'manager'
+          ? this.runtimes.peek(sessionId)?.skillsFullInPrompt.has(name) === true
+          : // Workers sharing a folder cannot be told apart, so skip the check.
+            workers.length === 1 &&
+            workers[0]!.skillDelivery?.skills.some(
+              (skill) => skill.name === name && skill.representation === 'full',
+            ) === true,
+    });
+  }
+
+  bridgeAgentTools(
+    sessionId: string,
+  ): Pick<ToolContext, 'delegateToWorker' | 'waitForAgents' | 'manageAgents'> {
+    // The turn's signal, not the bridge request's: a background worker must
+    // outlive the tool call that started it.
+    const turnSignal = () => this.runtimes.peek(sessionId)?.abort?.signal;
+    return {
+      delegateToWorker: (
+        task,
+        domainHint,
+        skills,
+        workerModel,
+        reasoningLevel,
+        worktree,
+        fallbacks,
+        options,
+      ) => {
+        const manager = this.runtimes.peek(sessionId)?.managerRouting;
+        return this.delegateWorkerForCaller(sessionId, {
+          task,
+          domainHint,
+          skills,
+          workerModel,
+          reasoningLevel: reasoningLevel ?? this.getWorkerReasoningLevel(),
+          worktree,
+          fallbacks,
+          preferredModel:
+            manager?.provider && manager.model ? `${manager.provider}:${manager.model}` : undefined,
+          wait: options?.wait !== false,
+          compareGroupId: options?.compareGroupId,
+          completionNotification: options?.completionNotification,
+          signal: turnSignal(),
+        });
+      },
+      waitForAgents: (input) =>
+        this.waitForAsyncChildren(sessionId, { ...input, signal: turnSignal() }),
+      manageAgents: (input) => this.manageAgentsForSession(sessionId, input),
+    };
+  }
+
   private async delegateWorkerForCaller(
     sessionId: string,
     request: DelegatedWorkerRequest,
@@ -2831,13 +2895,43 @@ export class KoryManager implements WorkerPipelineHost {
     });
   }
 
-  /** The compare group the manager asked the end-of-turn critic to rank, if any. */
-  private takePendingCompareReview(sessionId: string): string | undefined {
+  /** The manager invoking the Critic for its running turn. Returns why the
+   *  request cannot be honored, if so. */
+  requestCriticReview(
+    sessionId: string,
+    workingDirectory: string,
+    request: { reason: string; compareGroupId?: string; model?: string },
+  ): string | undefined {
+    if (resolveCriticMode(this.settingsForSession(sessionId)) === 'off') {
+      return 'The Critic is turned off for this chat, so no review can run. Tell the user to set Critic to Auto or Always.';
+    }
+    let model = request.model;
+    if (model) {
+      const choice = matchCriticModel(
+        model,
+        this.managerRouting.getCriticModelChoices(workingDirectory),
+      );
+      if (!choice.model) {
+        return `${model} is not an enabled Critic model, or matches more than one. ${choice.suggestions.length ? `Did you mean: ${choice.suggestions.join(', ')}?` : 'No enabled Critic model resembles it.'} Pass provider:model, or omit model.`;
+      }
+      model = choice.model;
+    }
+    this.runtimes.get(sessionId).criticRequest = { ...request, model };
+    return undefined;
+  }
+
+  private takeCriticRequest(
+    sessionId: string,
+  ): { reason: string; compareGroupId?: string; model?: string } | undefined {
     const runtime = this.runtimes.peek(sessionId);
-    if (!runtime) return undefined;
-    const group = runtime.pendingCompareReview;
-    runtime.pendingCompareReview = undefined;
-    return group && runtime.compareGroups.has(group) ? group : undefined;
+    const request = runtime?.criticRequest;
+    if (!runtime || !request) return undefined;
+    runtime.criticRequest = undefined;
+    const group = request.compareGroupId;
+    return {
+      ...request,
+      compareGroupId: group && runtime.compareGroups.has(group) ? group : undefined,
+    };
   }
 
   /** Awaited before the first response. Concurrent callers share the same
@@ -3039,6 +3133,48 @@ export class KoryManager implements WorkerPipelineHost {
     return updated.title;
   }
 
+  /** An agent switching its own chat's modes; limits live in chat-mode.ts. */
+  async setChatMode(sessionId: string, request: ChatModeRequest): Promise<string> {
+    if (!this.sessions || this.erasedSessions.has(sessionId)) {
+      throw new Error('Session is unavailable.');
+    }
+    const session = await this.getActiveSession(sessionId);
+    if (!session) throw new Error('Session is missing or archived.');
+    const settings = loadAgentSettingsForSession(this.sessionSettingsRoot(sessionId), sessionId);
+    const runtime = this.runtimes.get(sessionId);
+    const current: ChatModeState = {
+      interactionMode: session.interactionMode ?? 'act',
+      agentMode: settings.agentExecutionMode ?? 'auto',
+    };
+    const { change, choices } = planChatModeChange(current, request, runtime.agentModeChoices);
+    const state = { ...current, ...change };
+    const summary = `interaction ${state.interactionMode}, agents ${state.agentMode}`;
+    if (Object.keys(change).length === 0) return `Unchanged: ${summary}.`;
+    const agentOverrides = change.agentMode
+      ? { ...session.agentOverrides, agentExecutionMode: change.agentMode }
+      : undefined;
+    const updated = await this.sessions.update(
+      sessionId,
+      {
+        ...(change.interactionMode ? { interactionMode: change.interactionMode } : {}),
+        ...(agentOverrides ? { agentOverrides } : {}),
+      },
+      session.version,
+    );
+    if (!updated) throw new Error('Session changed while switching modes. Retry.');
+    if (agentOverrides) setSessionAgentOverrides(sessionId, updated.agentOverrides);
+    runtime.agentModeChoices = choices;
+    runtime.updatedDuringTurn = true;
+    this.events.emit(sessionId, 'session.updated', { session: updated });
+    return `Now ${summary}. Tool availability and mode instructions apply from the next turn.`;
+  }
+
+  /** The user chose a mode themselves; it is no longer the agent's to undo. */
+  forgetAgentModeChoices(sessionId: string): void {
+    const runtime = this.runtimes.peek(sessionId);
+    if (runtime) runtime.agentModeChoices = {};
+  }
+
   /** Deterministic, no-LLM fallback. Truncates to AUTO_TITLE_CHARS. */
   private fallbackTitle(content: string): string {
     if (!content) return SESSION.DEFAULT_TITLE;
@@ -3059,8 +3195,7 @@ export class KoryManager implements WorkerPipelineHost {
       tools: this.tools,
       managerAgentId: KORY_IDENTITY.id,
       host: {
-        emitWSMessage: (sessionId, type, payload) =>
-          this.emitWSMessage(sessionId, type, payload),
+        emitWSMessage: (sessionId, type, payload) => this.emitWSMessage(sessionId, type, payload),
         emitCompilationWarnings: (sessionId, warnings, provider, model) =>
           this.emitCompilationWarnings(sessionId, warnings, provider, model),
         sessionStore: () => this.sessions,
@@ -3068,18 +3203,10 @@ export class KoryManager implements WorkerPipelineHost {
         sessionSettingsRoot: (sessionId) => this.sessionSettingsRoot(sessionId),
         hydrateSessionAgentOverrides: (sessionId, overrides) =>
           this.hydrateSessionAgentOverrides(sessionId, overrides),
-        bridgeToolLedgerPromptSuffix: (sessionId) =>
-          this.bridgeToolLedgerPromptSuffix(sessionId),
+        bridgeToolLedgerPromptSuffix: (sessionId) => this.bridgeToolLedgerPromptSuffix(sessionId),
         recordWorkerUsage: (sessionId, usage) => this.recordWorkerUsage(sessionId, usage),
         resolveActiveRouting: (preferredModel, domain, avoidLegacy, prompt, preferCheap, wd) =>
-          this.resolveActiveRouting(
-            preferredModel,
-            domain,
-            avoidLegacy,
-            prompt,
-            preferCheap,
-            wd,
-          ),
+          this.resolveActiveRouting(preferredModel, domain, avoidLegacy, prompt, preferCheap, wd),
         resolveIndependentRouting: (
           avoidModel,
           avoidProvider,
@@ -3133,14 +3260,12 @@ export class KoryManager implements WorkerPipelineHost {
     return (this.workspacesLazy ??= new WorkspaceBindingService({
       runtimes: this.runtimes,
       host: {
-        emitWSMessage: (sessionId, type, payload) =>
-          this.emitWSMessage(sessionId, type, payload),
+        emitWSMessage: (sessionId, type, payload) => this.emitWSMessage(sessionId, type, payload),
         sessionStore: () => this.sessions,
         workingDirectory: () => this.workingDirectory,
         getWorktreeMode: (sessionId) => this.getWorktreeMode(sessionId),
         workspaceManager: () => this.workspaceManager,
-        workspaceForSession: (sessionId) =>
-          this.workerPipeline.workspaceForSession(sessionId),
+        workspaceForSession: (sessionId) => this.workerPipeline.workspaceForSession(sessionId),
         hasSessionWorkers: (sessionId) => this.workers.hasSessionWorkers(sessionId),
       },
     }));
@@ -3161,8 +3286,7 @@ export class KoryManager implements WorkerPipelineHost {
       managerAgentId: KORY_IDENTITY.id,
       managerIdentity: () => KORY_IDENTITY,
       host: {
-        emitWSMessage: (sessionId, type, payload) =>
-          this.emitWSMessage(sessionId, type, payload),
+        emitWSMessage: (sessionId, type, payload) => this.emitWSMessage(sessionId, type, payload),
         emitCompilationWarnings: (sessionId, warnings, provider, model) =>
           this.emitCompilationWarnings(sessionId, warnings, provider, model),
         sessionStore: () => this.sessions,
@@ -3171,28 +3295,17 @@ export class KoryManager implements WorkerPipelineHost {
         settingsForSession: (sessionId) => this.settingsForSession(sessionId),
         sessionSettingsRoot: (sessionId) => this.sessionSettingsRoot(sessionId),
         getWorktreeMode: (sessionId) => this.getWorktreeMode(sessionId),
-        ensureSessionAgentOverrides: (sessionId) =>
-          this.ensureSessionAgentOverrides(sessionId),
+        ensureSessionAgentOverrides: (sessionId) => this.ensureSessionAgentOverrides(sessionId),
         resolveActiveRouting: (preferredModel, domain, avoidLegacy, prompt, preferCheap, wd) =>
-          this.resolveActiveRouting(
-            preferredModel,
-            domain,
-            avoidLegacy,
-            prompt,
-            preferCheap,
-            wd,
-          ),
+          this.resolveActiveRouting(preferredModel, domain, avoidLegacy, prompt, preferCheap, wd),
         resolveSessionWorkingDirectory: (sessionId) =>
           this.resolveSessionWorkingDirectory(sessionId),
         hasActiveSessionExecution: (sessionId) => this.hasActiveSessionExecution(sessionId),
         startSessionTurn: (input, allowRecoveryRetry) =>
           this.startSessionTurn(input, allowRecoveryRetry),
-        reserveSessionTurn: (sessionId, reason) =>
-          this.reserveSessionTurn(sessionId, reason),
-        cancelSessionTurn: (admission, reason) =>
-          this.cancelSessionTurn(admission, reason),
-        rejectSessionTurn: (admission, reason) =>
-          this.rejectSessionTurn(admission, reason),
+        reserveSessionTurn: (sessionId, reason) => this.reserveSessionTurn(sessionId, reason),
+        cancelSessionTurn: (admission, reason) => this.cancelSessionTurn(admission, reason),
+        rejectSessionTurn: (admission, reason) => this.rejectSessionTurn(admission, reason),
         admissionController: (admission) => this.turnAdmissions.get(admission)?.controller,
         dispatchAdmittedWork: (admission, work, completeReason) =>
           this.dispatchAdmittedWork(admission, work, completeReason),
@@ -3229,10 +3342,8 @@ export class KoryManager implements WorkerPipelineHost {
         contextSizeLabel: (chars) => this.contextSizeLabel(chars),
         updateUsageFromEvent: (sessionId, workerId, modelId, provider, event) =>
           this.updateUsageFromEvent(sessionId, workerId, modelId, provider, event),
-        scheduleAsyncChildDelivery: (sessionId) =>
-          this.scheduleAsyncChildDelivery(sessionId),
-        hostBatchTurnInput: (sessionId, batchId) =>
-          this.hostBatchTurnInput(sessionId, batchId),
+        scheduleAsyncChildDelivery: (sessionId) => this.scheduleAsyncChildDelivery(sessionId),
+        hostBatchTurnInput: (sessionId, batchId) => this.hostBatchTurnInput(sessionId, batchId),
         contextPaths: () => this.config.contextPaths,
 
         // Lane methods re-dispatched through the manager so own-property test
@@ -3280,9 +3391,16 @@ export class KoryManager implements WorkerPipelineHost {
           this.enforceCompletedAgentThreadLimit(sessionId),
         fallbackChainFor: (sessionId, role) => this.fallbackChainFor(sessionId, role),
         resolveFallbackStep: (step) => this.resolveFallbackStep(step),
-        processAgentThreadTurn: (thread, provider) =>
-          this.processAgentThreadTurn(thread, provider),
-        processProviderTurn: (sessionId, workerId, modelId, provider, messages, ctx, reasoningLevel) =>
+        processAgentThreadTurn: (thread, provider) => this.processAgentThreadTurn(thread, provider),
+        processProviderTurn: (
+          sessionId,
+          workerId,
+          modelId,
+          provider,
+          messages,
+          ctx,
+          reasoningLevel,
+        ) =>
           this.processProviderTurn(
             sessionId,
             workerId,
@@ -3372,19 +3490,23 @@ export class KoryManager implements WorkerPipelineHost {
         scheduleAutoCompaction: (...args) => this.scheduleAutoCompaction(...args),
         hasYieldingSteer: (...args) => this.hasYieldingSteer(...args),
         isSessionRunning: (...args) => this.isSessionRunning(...args),
-        takePendingCompareReview: (...args) => this.takePendingCompareReview(...args),
+        takeCriticRequest: (...args) => this.takeCriticRequest(...args),
+        supersedeUsageLimitResume: (sessionId) => this.usageLimitResumes?.supersede(sessionId),
+        criticModelChoices: (workingDirectory) =>
+          this.managerRouting.getCriticModelChoices(workingDirectory),
+        requestCriticReview: (sessionId, workingDirectory, request) =>
+          this.requestCriticReview(sessionId, workingDirectory, request),
         waitForUserInputInternal: (...args) => this.waitForUserInputInternal(...args),
         delegateWorkerForCaller: (...args) => this.delegateWorkerForCaller(...args),
         waitForAsyncChildren: (...args) => this.waitForAsyncChildren(...args),
         manageAgentsForSession: (...args) => this.manageAgentsForSession(...args),
         markWorkspaceMutatedThisTurn: (...args) => this.markWorkspaceMutatedThisTurn(...args),
         renameSession: (...args) => this.renameSession(...args),
+        setChatMode: (...args) => this.setChatMode(...args),
         truncateToolPreview: (...args) => this.truncateToolPreview(...args),
         buildViewImageMessage: (...args) => this.buildViewImageMessage(...args),
         toProviderMessages: (...args) => this.toProviderMessages(...args),
         runCriticGate: (...args) => this.runCriticGate(...args),
-        resolveCriticDecider: (...args) => this.resolveCriticDecider(...args),
-        askForCriticDecision: (...args) => this.askForCriticDecision(...args),
 
         // Lane methods re-dispatched through the manager so own-property test
         // patches stay authoritative inside the extracted service.
@@ -3479,42 +3601,6 @@ export class KoryManager implements WorkerPipelineHost {
     );
   }
 
-  /** Who answers the Critic Auto decision: the finishing producer when it can
-   *  be asked, otherwise the session manager when it can be asked, otherwise
-   *  nobody. */
-  private resolveCriticDecider(
-    sessionId: string,
-    producer?: { provider: ProviderName | undefined; model: string | undefined },
-  ): { provider: ProviderName; model: string } | undefined {
-    return this.critic.resolveCriticDecider(sessionId, producer);
-  }
-
-  /** Record a Critic route failure and purge entries that aged out. */
-  private recordCriticRouteFailure(sessionId: string, route: string, error: string): void {
-    this.critic.recordCriticRouteFailure(sessionId, route, error);
-  }
-
-  /** Ask the finishing producer whether to review its completed work, without tools. */
-  private async askForCriticDecision(
-    sessionId: string,
-    messages: InternalMessage[],
-    task: string,
-    workingDirectory: string,
-    producer: { provider: ProviderName; model: string },
-    signal?: AbortSignal,
-    retry?: { excludedRoutes: string[]; failedCritics: Array<{ route: string; error: string }> },
-  ): Promise<{ review: boolean; reason: string; model?: string }> {
-    return this.critic.askForCriticDecision(
-      sessionId,
-      messages,
-      task,
-      workingDirectory,
-      producer,
-      signal,
-      retry,
-    );
-  }
-
   /** Goal Mode completion claims pass through the same global Critic switch and quality gate. */
   async verifyGoalItem(
     sessionId: string,
@@ -3560,13 +3646,7 @@ export class KoryManager implements WorkerPipelineHost {
     agentId?: string,
     required = true,
   ): Promise<{ passed: boolean; output: string }> {
-    return this.critic.runHardChecks(
-      sessionId,
-      workingDirectory,
-      reviewContext,
-      agentId,
-      required,
-    );
+    return this.critic.runHardChecks(sessionId, workingDirectory, reviewContext, agentId, required);
   }
 
   /** Signed CLI calls can only borrow the exact active review context that the
@@ -3592,14 +3672,7 @@ export class KoryManager implements WorkerPipelineHost {
     reason: string,
     signal: AbortSignal,
   ): Promise<boolean> {
-    return this.critic.approveAgentAction(
-      sessionId,
-      agentId,
-      objective,
-      call,
-      reason,
-      signal,
-    );
+    return this.critic.approveAgentAction(sessionId, agentId, objective, call, reason, signal);
   }
 
   private cleanupCriticSpecialists(criticId: string): void {
@@ -3737,13 +3810,7 @@ export class KoryManager implements WorkerPipelineHost {
     turnCount: number,
     outputOverride?: string,
   ): InternalMessage {
-    return this.turn.buildManagerToolMessage(
-      tc,
-      toolResult,
-      archiveId,
-      turnCount,
-      outputOverride,
-    );
+    return this.turn.buildManagerToolMessage(tc, toolResult, archiveId, turnCount, outputOverride);
   }
 
   private async buildContextualToolMessage(input: {
@@ -5386,7 +5453,13 @@ export class KoryManager implements WorkerPipelineHost {
     options?: { model?: string; reasoningLevel?: string },
     commandId?: string,
   ): Promise<{ runId: string }> {
-    return this.agentLane.dispatchAgentSteeringCommand(sessionId, agentId, content, options, commandId);
+    return this.agentLane.dispatchAgentSteeringCommand(
+      sessionId,
+      agentId,
+      content,
+      options,
+      commandId,
+    );
   }
 
   private appendAgentThreadEntry(
@@ -5547,7 +5620,15 @@ export class KoryManager implements WorkerPipelineHost {
     ctx: ToolContext,
     reasoningLevel?: string,
   ): Promise<boolean> {
-    return this.agentLane.processProviderTurn(sessionId, workerId, modelId, provider, messages, ctx, reasoningLevel);
+    return this.agentLane.processProviderTurn(
+      sessionId,
+      workerId,
+      modelId,
+      provider,
+      messages,
+      ctx,
+      reasoningLevel,
+    );
   }
 
   /** Build provider messages with tool_call_id for role "tool" and tool_calls for assistant so APIs accept tool results. */

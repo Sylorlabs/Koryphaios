@@ -1,9 +1,5 @@
 import type { AgentStatus, ProviderName, RunRevisionRef, WSMessage } from '@koryphaios/shared';
-import type {
-  ProviderContentBlock,
-  ProviderEvent,
-  StreamRequest,
-} from '../../providers/types';
+import type { ProviderContentBlock, ProviderEvent, StreamRequest } from '../../providers/types';
 import type { OutputLoopDetection, OutputLoopStop } from '../output-loop-detector';
 import type { ManagerRunHandle, ManagerRunLifecycle } from './ManagerRunLifecycle';
 

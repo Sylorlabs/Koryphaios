@@ -96,6 +96,23 @@ describe('TurnRuntime provider stream', () => {
     });
   });
 
+  test('forwards a provider reasoning stop before the tool call is reported', async () => {
+    const f = await fixture([
+      { type: 'thinking_delta', thinking: 'plan' },
+      { type: 'thinking_stop' },
+      { type: 'tool_executed', toolName: 'read_file', toolInput: '{"path":"a.ts"}', toolOutput: 'x' },
+    ]);
+    await f.runtime.stream(f.input);
+    const types = f.emit.mock.calls.map(([type]) => type);
+    expect(types).toContain('stream.thinking_stop');
+    expect(types.indexOf('stream.thinking_stop')).toBeLessThan(
+      types.indexOf('stream.tool_call'),
+    );
+    expect(f.input.effects.emit).toHaveBeenCalledWith('stream.thinking_stop', {
+      agentId: 'kory-manager',
+    });
+  });
+
   test("drops a CLI provider's echo of a next step the bridge host recorded", async () => {
     const f = await fixture([
       {

@@ -199,6 +199,12 @@ export class UsageLimitResumeService {
     return true;
   }
 
+  /** A new user message replaces whatever was waiting, even a retry that is
+   *  being admitted right now: its outcome no longer reschedules anything. */
+  supersede(sessionId: string): void {
+    if (this.get(sessionId)) this.clear(sessionId, 'cancelled');
+  }
+
   /** The user's "Resume now". Fires immediately; the same durable path as a timer. */
   async resumeNow(sessionId: string): Promise<'started' | 'not_found' | 'already_running'> {
     const record = this.get(sessionId);
@@ -288,6 +294,8 @@ export class UsageLimitResumeService {
       return;
     }
 
+    if (this.get(sessionId)?.id !== claimed.id) return;
+
     if (submission.result.reason === 'session_busy') {
       // Not an attempt: the chat is working, so try again soon.
       const retry: PendingResumeRecord = {
@@ -314,6 +322,7 @@ export class UsageLimitResumeService {
     claimed: PendingResumeRecord,
     result: SessionTurnResult,
   ): void {
+    if (this.get(sessionId)?.id !== claimed.id) return;
     if (result.status === 'completed' || result.status === 'waiting') {
       this.clear(sessionId, 'resumed');
       return;
@@ -330,6 +339,7 @@ export class UsageLimitResumeService {
 
   /** One automatic attempt did not get past the limit. Reschedule or give up. */
   private failAttempt(sessionId: string, claimed: PendingResumeRecord, message: string): void {
+    if (this.get(sessionId)?.id !== claimed.id) return;
     const attempts = claimed.attempt + 1;
     if (attempts >= USAGE_LIMIT_MAX_ATTEMPTS) {
       this.clear(sessionId, 'exhausted');

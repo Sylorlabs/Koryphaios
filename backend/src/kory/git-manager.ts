@@ -76,7 +76,8 @@ export function findGitWorktreeToplevel(start: string): string | null {
       let valid = false;
       try {
         valid =
-          statSync(join(marker, 'HEAD')).isFile() && statSync(join(marker, 'objects')).isDirectory();
+          statSync(join(marker, 'HEAD')).isFile() &&
+          statSync(join(marker, 'objects')).isDirectory();
       } catch {
         valid = false;
       }

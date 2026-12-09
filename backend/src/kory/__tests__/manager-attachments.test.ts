@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ModelDef } from '@koryphaios/shared';
 import {
   imageAttachmentAdmissionError,
+  loadImageInputCapability,
   omitImageInputs,
 } from '../../providers/attachment-admission';
 
@@ -81,6 +82,20 @@ describe('provider image attachment admission', () => {
     expect(
       imageAttachmentAdmissionError(providerWith({}), 'model-id', screenshot, 'reject'),
     ).not.toBeNull();
+  });
+
+  test('waits for a still-loading catalog instead of rejecting an image-capable model', async () => {
+    const loaded = providerWith({ supportsAttachments: true });
+    let ready = false;
+    const provider = {
+      ...loaded,
+      listModels: () => (ready ? loaded.listModels() : []),
+      refreshModels: async () => {
+        ready = true;
+      },
+    };
+    await loadImageInputCapability(provider, 'model-id', screenshot);
+    expect(imageAttachmentAdmissionError(provider, 'model-id', screenshot)).toBeNull();
   });
 
   test('does not reject ordinary text turns when model capability is unknown', () => {

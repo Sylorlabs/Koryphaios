@@ -410,6 +410,16 @@ export class TurnRuntime {
               ...(agenticArchiveId ? { archiveId: agenticArchiveId } : {}),
             },
           });
+        } else if (event.type === 'thinking_stop') {
+          // Reasoning ended at the provider; the next visible action may be a
+          // tool call that the CLI only reports after running it. Close the
+          // reasoning part now so its duration is not the tool's duration.
+          assertActive();
+          effects.emit('stream.thinking_stop', {
+            agentId,
+            ...(event.timeUnknown === true ? { timeUnknown: true } : {}),
+            ...(event.stepMs !== undefined ? { stepMs: event.stepMs } : {}),
+          });
         } else if (event.type === 'usage_update') {
           // Cached prompt tokens still occupy the context window, and a CLI
           // turn is many internal requests: the fold keeps the latest

@@ -232,7 +232,11 @@ describe('monitor fatal-failure fail-fast', () => {
       } as never,
       sessions: { getActive: async () => ({ id: 'session-1' }) } as never,
     };
-    await configureMonitors({ kory: throwing.kory, sessions: throwing.sessions, storagePath: path });
+    await configureMonitors({
+      kory: throwing.kory,
+      sessions: throwing.sessions,
+      storagePath: path,
+    });
     const monitor = await createMonitor({
       sessionId: 'session-1',
       workingDirectory: '/tmp/project',

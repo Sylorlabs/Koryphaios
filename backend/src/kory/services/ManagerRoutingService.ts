@@ -75,6 +75,7 @@ export class ManagerRoutingService {
     prompt?: string,
     preferCheap?: boolean,
     workingDirectory = this.deps.workingDirectory,
+    sessionId?: string,
   ): RoutingDecision {
     const routed = this.routing.resolveActiveRouting(
       preferredModel,
@@ -82,6 +83,7 @@ export class ManagerRoutingService {
       avoidLegacy,
       prompt,
       preferCheap,
+      sessionId,
     );
 
     // User-configured per-category allowlist: when set for this domain, the

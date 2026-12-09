@@ -53,6 +53,7 @@ import { delimiter, dirname, join, resolve, relative } from 'node:path';
 import { GitExecutor } from './git-executor';
 import { koryLog } from '../logger';
 import { canonicalizePath, isUnix, isWindows } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 /** Refs that belong to the checkpoint system and should live in the shadow repo. */
 const SHADOW_REF_PREFIXES = [
@@ -757,7 +758,7 @@ export class ShadowRepo {
       if (!existsSync(destinationPack)) renameSync(sourcePack, destinationPack);
       if (!existsSync(destinationIndex)) renameSync(sourceIndex, destinationIndex);
     } finally {
-      rmSync(temporary, { recursive: true, force: true });
+      discardTree(temporary);
     }
   }
 
@@ -836,7 +837,7 @@ export class ShadowRepo {
         );
       }
     } finally {
-      rmSync(temporary, { recursive: true, force: true });
+      discardTree(temporary);
     }
   }
 
@@ -1086,7 +1087,7 @@ export class ShadowRepo {
       return false;
     }
 
-    rmSync(quarantine, { recursive: true, force: true });
+    discardTree(quarantine);
     return true;
   }
 

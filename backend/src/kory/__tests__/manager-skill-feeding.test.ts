@@ -7,6 +7,7 @@ import type { ProviderRegistry, ToolRegistry } from '../../providers';
 import type { IMessageStore } from '../../stores/message-store';
 import { SessionRuntime } from '../services/SessionRuntime';
 import { KoryManager } from '../manager';
+import type { ToolContext } from '../../tools/registry';
 
 const testDirectories: string[] = [];
 
@@ -97,7 +98,7 @@ describe('KoryManager skill feeding control', () => {
       ).rejects.toThrow('No active skill named definitely-missing-skill');
 
       const runtime = internal.runtimes.get('session-feed');
-      runtime.skillDetailInContext.add('plan-mode');
+      runtime.skillDetailInContext.set('plan-mode', 'text');
       const blocked = await internal.manageSessionSkillFeeding('session-feed', {
         action: 'block',
         skills: ['plan-mode'],
@@ -182,9 +183,35 @@ describe('KoryManager skill feeding control', () => {
     }
   });
 
+  test('workers and CLI turns skip a skill that is already full in their prompt', () => {
+    const { manager } = createManager();
+    try {
+      const internal = manager as unknown as {
+        installAgentContextControls: (thread: object) => void;
+        bridgeSkillContext: KoryManager['bridgeSkillContext'];
+        runtimes: { get: (id: string) => SessionRuntime };
+      };
+      const thread = {
+        ctx: { sessionId: 's', workingDirectory: '/tmp' },
+        messages: [],
+        skillDelivery: { skills: [{ name: 'plan-mode', representation: 'full' }] },
+      } as unknown as { ctx: ToolContext };
+      internal.installAgentContextControls(thread);
+      expect(thread.ctx.isSkillInContext?.('plan-mode', 'text')).toBe(true);
+      expect(thread.ctx.isSkillInContext?.('verification', 'text')).toBe(false);
+
+      internal.runtimes.get('s').skillsFullInPrompt.add('plan-mode');
+      const cli = internal.bridgeSkillContext('s', 'manager', {});
+      expect(cli.isSkillInContext?.('plan-mode', 'text')).toBe(true);
+      expect(cli.isSkillInContext?.('verification', 'text')).toBe(false);
+    } finally {
+      manager.shutdown();
+    }
+  });
+
   test('session disposal clears the feeder state with the rest of the runtime', () => {
     const runtime = new SessionRuntime();
-    runtime.skillDetailInContext.add('plan-mode');
+    runtime.skillDetailInContext.set('plan-mode', 'text');
     runtime.skillFeedBlocked.add('verification');
     runtime.emittedSkillSetKey = 'plan-mode@personal:full';
     runtime.lastFedSkills = ['plan-mode'];

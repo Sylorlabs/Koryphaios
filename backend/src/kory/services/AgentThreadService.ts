@@ -15,8 +15,8 @@
 // installAgentContextControls, executeToolCall, …) still intercepts the lane
 // exactly as it did when this code lived on KoryManager itself.
 
+import { skillContextControls } from '../../tools/skills';
 import type { AsyncLocalStorage } from 'node:async_hooks';
-import { rmSync } from 'node:fs';
 
 import { nanoid } from 'nanoid';
 
@@ -93,10 +93,7 @@ import {
   resolveFallbackChain,
   type FallbackHopRecord,
 } from '../fallback-chain';
-import {
-  normalizeFallbackStepsInput,
-  toAgentFallbackSteps,
-} from '../fallback-chain-input';
+import { normalizeFallbackStepsInput, toAgentFallbackSteps } from '../fallback-chain-input';
 import {
   TOOL_CONTEXT_SUMMARY_MAX_CHARS,
   fallbackToolOutputPreview,
@@ -124,6 +121,7 @@ import type { SessionRuntimeManagerControl, SessionRuntimeRegistry } from './Ses
 import type { CompletedToolCall, InternalMessage } from './TurnRuntime.types';
 import { TurnUsageFold } from './turn-usage-fold';
 import type { WorkerLifecycleService } from './WorkerLifecycleService';
+import { discardTree } from '../../runtime/discard-tree';
 
 /** Encourages every manager to close a turn with buttons when a decision waits. */
 const MAX_COMPLETED_AGENT_THREADS_PER_SESSION = 24;
@@ -261,10 +259,7 @@ export interface AgentThreadHost {
     event: ProviderEvent,
   ): void;
   scheduleAsyncChildDelivery(sessionId: string): Promise<void>;
-  hostBatchTurnInput(
-    sessionId: string,
-    batchId: string,
-  ): SessionTurnCommandInput | undefined;
+  hostBatchTurnInput(sessionId: string, batchId: string): SessionTurnCommandInput | undefined;
   /** Prompt-compiler instruction roots (config.contextPaths), read at call
    *  time so a config swap is honored. */
   contextPaths(): string[] | undefined;
@@ -318,10 +313,7 @@ export interface AgentThreadHost {
   publishAgentSteeringQueue(sessionId: string, agentId: string): Promise<void>;
   drainSessionSteeringQueues(sessionId: string): void;
   drainManagerSteeringQueue(sessionId: string): Promise<{ runId: string } | null>;
-  drainAgentSteeringQueue(
-    sessionId: string,
-    agentId: string,
-  ): Promise<{ runId: string } | null>;
+  drainAgentSteeringQueue(sessionId: string, agentId: string): Promise<{ runId: string } | null>;
   dispatchAgentSteeringCommand(
     sessionId: string,
     agentId: string,
@@ -447,7 +439,11 @@ export class AgentThreadService {
   agentControlSnapshots(sessionId: string): AgentControlsSnapshot[] {
     const settings = this.host.settingsForSession(sessionId);
     const worktreeMode = this.host.getWorktreeMode(sessionId);
-    const managerRouting = this.host.resolveActiveRouting(undefined, 'general', true);
+    // The chat's live route wins over the global default, so the settings row
+    // never contradicts the model the chat is actually running on.
+    const managerRouting =
+      this.deps.runtimes.peek(sessionId)?.managerRouting ??
+      this.host.resolveActiveRouting(undefined, 'general', true);
     const managerIdentity = this.deps.managerIdentity();
     const managerControl = this.deps.runtimes
       .peek(sessionId)
@@ -467,8 +463,9 @@ export class AgentThreadService {
       worktreeMode,
       updatedAt: Date.now(),
     };
-    const workers: AgentControlsSnapshot[] = this.host.getAgentThreadsForSession(sessionId).map(
-      (thread) => ({
+    const workers: AgentControlsSnapshot[] = this.host
+      .getAgentThreadsForSession(sessionId)
+      .map((thread) => ({
         agentId: thread.agent.id,
         name: thread.agent.name ?? thread.agent.id,
         role: thread.kind === 'critic' ? 'critic' : 'worker',
@@ -487,8 +484,7 @@ export class AgentThreadService {
               : settings.permissionMode,
         worktreeMode,
         updatedAt: thread.updatedAt,
-      }),
-    );
+      }));
     return [manager, ...workers];
   }
 
@@ -961,7 +957,7 @@ export class AgentThreadService {
           } finally {
             if (thread.ctx.reviewWorkspaceRoot) {
               this.host.cleanupCriticSpecialists(agentId);
-              rmSync(thread.ctx.reviewWorkspaceRoot, { recursive: true, force: true });
+              discardTree(thread.ctx.reviewWorkspaceRoot);
             }
           }
         },
@@ -1073,10 +1069,7 @@ export class AgentThreadService {
    * "thinking" worker alive forever. Calls outside an admitted manager run
    * deliberately do nothing: they have no durable generation to mutate.
    */
-  async recordAgentThreadRunMembership(
-    thread: AgentThreadState,
-    active: boolean,
-  ): Promise<void> {
+  async recordAgentThreadRunMembership(thread: AgentThreadState, active: boolean): Promise<void> {
     const runs = this.host.runCoordinator();
     if (!runs) return;
     const handle = this.deps.runContext.getStore();
@@ -1418,6 +1411,14 @@ export class AgentThreadService {
 
   installAgentContextControls(thread: AgentThreadState): void {
     thread.ctx = deriveToolContext(thread.ctx, {
+      ...skillContextControls({
+        owner: thread,
+        messages: () => thread.messages,
+        fullInPrompt: (name) =>
+          thread.skillDelivery?.skills.some(
+            (skill) => skill.name === name && skill.representation === 'full',
+          ) === true,
+      }),
       pruneOwnContext: async (keepRecent) => {
         const removed = this.host.pruneAgentThreadContext(thread, keepRecent ?? 16);
         return removed > 0
@@ -1545,7 +1546,10 @@ export class AgentThreadService {
         const content = entry?.content ?? '';
         let summary = agentSummaries.get(id);
         if (!summary && modelCalls < 3 && isSummaryWorthwhile(content.length)) {
-          provider ??= await this.deps.providers.resolveProvider(thread.modelId, thread.providerName);
+          provider ??= await this.deps.providers.resolveProvider(
+            thread.modelId,
+            thread.providerName,
+          );
           if (provider) {
             modelCalls++;
             summary =
@@ -1707,9 +1711,7 @@ export class AgentThreadService {
   }
 
   /** A step's live route, or undefined when its provider cannot serve it now. */
-  resolveFallbackStep(
-    step: FallbackStep,
-  ): { model: string; provider: Provider } | undefined {
+  resolveFallbackStep(step: FallbackStep): { model: string; provider: Provider } | undefined {
     const provider = step.provider
       ? this.deps.providers.resolveProvider(step.model, step.provider as ProviderName)
       : this.deps.providers.resolveProvider(step.model);
@@ -1820,10 +1822,7 @@ export class AgentThreadService {
     };
   }
 
-  async processAgentThreadTurn(
-    thread: AgentThreadState,
-    provider: Provider,
-  ): Promise<boolean> {
+  async processAgentThreadTurn(thread: AgentThreadState, provider: Provider): Promise<boolean> {
     // Auto means Koryphaios decides the effort from the task, so resolve it here
     // too — a thread turn must not hand a literal "auto" to the provider.
     const normalizedReasoning = normalizeReasoningLevel(
@@ -1925,6 +1924,12 @@ export class AgentThreadService {
               thinking: event.thinking,
             } satisfies StreamThinkingPayload);
           }
+        } else if (event.type === 'thinking_stop') {
+          this.host.emitWSMessage(thread.sessionId, 'stream.thinking_stop', {
+            agentId: thread.identity.id,
+            ...(event.timeUnknown === true ? { timeUnknown: true } : {}),
+            ...(event.stepMs !== undefined ? { stepMs: event.stepMs } : {}),
+          });
         } else if (event.type === 'usage_update') {
           this.host.updateUsageFromEvent(
             thread.sessionId,
@@ -2022,7 +2027,12 @@ export class AgentThreadService {
     }
 
     if (assistantContent.trim()) {
-      this.host.appendAgentThreadEntry(thread, 'assistant', assistantContent, assistantThreadEntryId);
+      this.host.appendAgentThreadEntry(
+        thread,
+        'assistant',
+        assistantContent,
+        assistantThreadEntryId,
+      );
     }
 
     thread.messages.push({

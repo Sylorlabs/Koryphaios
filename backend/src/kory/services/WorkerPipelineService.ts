@@ -158,6 +158,7 @@ export interface WorkerPipelineHost {
     prompt?: string,
     preferCheap?: boolean,
     workingDirectory?: string,
+    sessionId?: string,
   ): { model: string; provider: ProviderName | undefined };
   executeWithProvider(
     sessionId: string,
@@ -589,7 +590,15 @@ export class WorkerPipelineService {
         : undefined;
 
     const taskId = nanoid(12);
-    const routing = this.host.resolveActiveRouting(preferredModel, domainOverride || 'general');
+    const routing = this.host.resolveActiveRouting(
+      preferredModel,
+      domainOverride || 'general',
+      false,
+      undefined,
+      undefined,
+      undefined,
+      sessionId,
+    );
     if (this.tasks) {
       await this.tasks.create({
         id: taskId,
@@ -992,6 +1001,7 @@ export class WorkerPipelineService {
         userMessage,
         undefined,
         workingDirectory,
+        sessionId,
       );
       const provider = this.providers.getAvailable().find((p) => p.name === routing.provider);
       if (!provider) {

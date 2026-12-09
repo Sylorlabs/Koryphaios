@@ -393,6 +393,7 @@ Rules:
 - Before starting remote work, state the machine, workspace, placement, and execution owner in one sentence so the user can stop you. For return: "I'll run this on <machine> (<workspace>) and bring the changed files back here, without committing or pushing anything." For stay: "I'll run this on <machine> (<workspace>) and keep the work there; its manager and workers run on that machine."
 - Never commit, push, or open a pull request on a linked computer. Never push returned work. Returned changes are written under .koryphaios/incoming/<transferId>/ and the user applies them.
 - Use delegate to start one remote chat, snapshot to inspect it, and collect_work to bring a return-policy chat's changes back. A stay-policy chat cannot be collected.
+- Use transfer_session to move this session onto another computer (to_device) so the work continues there, or to bring a chat running there back here (to_this_machine). The receiving chat gets this conversation's transcript, not its files, so it must re-inspect the workspace. After a successful move, stop working in this chat: it no longer owns the work.
 - Workers cannot contact another machine, so remote fan-out belongs to the target chat's manager. Provider credentials and logins are never transferred by an agent. Only the user can stage a login on a target.
 `;
 

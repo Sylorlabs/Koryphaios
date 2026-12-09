@@ -74,6 +74,9 @@ export class SessionRuntime {
   /** True once a full session.updated was broadcast during this turn. */
   updatedDuringTurn = false;
 
+  /** Chat modes the agent set itself, so it may change those back. */
+  agentModeChoices: import('../chat-mode').AgentModeChoices = {};
+
   /** Repeated stop clicks share one cancellation transaction. Owned by the cancel
    *  call that installs it; dispose() does not clear it. */
   cancellation?: Promise<void>;
@@ -135,8 +138,9 @@ export class SessionRuntime {
   /** Set by Stop: finished async results are held and not auto-delivered until
    *  the user sends again or wait_for_agents claims them. */
   asyncDeliveryHeld = false;
-  /** Compare group the manager asked the end-of-turn critic to rank. */
-  pendingCompareReview?: string;
+  /** The manager's own request_critic_review call for the running turn. In
+   *  Critic Auto this is the only thing that starts a review. */
+  criticRequest?: { reason: string; model?: string; compareGroupId?: string };
 
   /** Pending usage-retry timers. */
   usageRetryTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -152,7 +156,10 @@ export class SessionRuntime {
   /** Skills whose full instructions this chat's agent already holds in its
    *  live context (load_skill_detail results not yet compacted, pruned, or
    *  shrunk away). The feeder feeds these as minimal pointers only. */
-  skillDetailInContext = new Set<string>();
+  skillDetailInContext = new Map<string, string>();
+
+  /** Skills rendered in full in the current system prompt. */
+  skillsFullInPrompt = new Set<string>();
 
   /** Skills this chat's agent blocked via manage_skill_feeding. The feeder
    *  stops injecting them until unblocked or the chat is disposed. Mirrored
@@ -253,9 +260,10 @@ export class SessionRuntime {
    *  Scoped to the chat by construction; dispose() kills them. */
   terminals = new Map<string, TerminalSession>();
 
-  /** Clears timers and drops per-session state. Aborts nothing: aborts belong
-   *  to the operation that owns the controller (the manager clears the title
-   *  run before calling dispose). */
+  /** Clears timers and drops per-session state. Aborts nothing that another
+   *  operation owns (the manager clears the title run before calling dispose);
+   *  the one exception is this chat's own background workers, whose abort
+   *  controllers live on their ledger records and would otherwise be lost. */
   dispose(): void {
     if (this.heartbeat !== undefined) clearInterval(this.heartbeat);
     this.heartbeat = undefined;
@@ -268,10 +276,19 @@ export class SessionRuntime {
     this.questionQueue = Promise.resolve();
     this.bridgeToolLedger = null;
     this.pendingSteerInputs.clear();
+    // The ledger owns its children's abort controllers, so dropping the records
+    // without firing them left a background worker running with nothing left to
+    // observe it: its result settles into a runtime that no longer exists and
+    // its provider stream keeps spending until the model finishes on its own.
+    // Abort first; the cancellation settles on a microtask, after this runtime
+    // is gone from the registry, so it lands nowhere instead of reawakening the
+    // session. This is the one abort dispose() performs, because the ledger is
+    // the only field whose abandoned work keeps running outside this object.
+    this.asyncChildren.abortRunning();
     this.asyncChildren.dispose();
     this.compareGroups.dispose();
     this.asyncDeliveryHeld = false;
-    this.pendingCompareReview = undefined;
+    this.criticRequest = undefined;
     this.abort = undefined;
     this.runClaimed = false;
     this.runClaimedAt = undefined;
@@ -284,6 +301,7 @@ export class SessionRuntime {
     this.promptManifestHash = undefined;
     this.skillCollisionChoices = undefined;
     this.skillDetailInContext.clear();
+    this.skillsFullInPrompt.clear();
     this.skillFeedBlocked.clear();
     this.emittedSkillSetKey = undefined;
     this.lastFedSkills = undefined;

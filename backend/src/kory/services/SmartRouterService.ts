@@ -207,8 +207,12 @@ export class SmartRouterService {
     prompt?: string;
     domain?: WorkerDomain;
     preferCheap?: boolean;
+    /** Chat this decision is for. Without it a `routing_decision` log line
+     *  cannot be attributed to a session, which is why a silent substitution
+     *  was invisible in the feed and in the logs. */
+    sessionId?: string;
   }): SmartRoutingDecision | null {
-    const { prompt, preferCheap } = opts;
+    const { prompt, preferCheap, sessionId } = opts;
 
     const taskType = prompt ? this.inferTaskType(prompt) : 'implementation';
     const tierPreference = preferCheap
@@ -238,6 +242,7 @@ export class SmartRouterService {
       {
         event: 'routing_decision',
         auto: true,
+        sessionId,
         model: winner.modelId,
         provider: winner.provider,
         taskType,

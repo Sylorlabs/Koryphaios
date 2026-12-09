@@ -368,4 +368,3 @@ describe('erasing a chat cancels the schedules it created', () => {
     expect(await cancelMonitorsForSession('origin')).toBe(0);
   });
 });
-

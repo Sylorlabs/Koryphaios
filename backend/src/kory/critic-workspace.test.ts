@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createCriticWorkspace } from './critic-workspace';
+import { createCriticWorkspace, PARTIAL_COPY_NOTE, pathsNamedIn } from './critic-workspace';
 import { ToolRegistry, type ToolContext } from '../tools/registry';
 import { BashTool } from '../tools/bash';
 import { DEFAULT_AGENT_SETTINGS } from '../agent-settings';
@@ -113,4 +113,27 @@ test('non-repository source reports a failed capture instead of throwing', async
   expect(changeSet.ok).toBe(false);
   if (changeSet.ok) return;
   expect(changeSet.reason.length).toBeGreaterThan(0);
+});
+
+test('a project too large to copy yields a marked partial copy with the named files first', async () => {
+  const source = mkdtempSync(join(tmpdir(), 'critic-large-'));
+  roots.push(source);
+  for (let index = 0; index < 20; index++) writeFileSync(join(source, `filler-${index}`), 'x');
+  mkdirSync(join(source, 'deep', 'er'), { recursive: true });
+  writeFileSync(join(source, 'deep', 'er', 'named.md'), 'reviewed');
+  symlinkSync('..', join(source, 'deep', 'loop'));
+  const priority = pathsNamedIn(source, 'Check deep/er/named.md and ../../etc/passwd.');
+  expect(priority).toEqual([join(source, 'deep', 'er', 'named.md')]);
+  const copy = await createCriticWorkspace(source, { priority, maxFiles: 5 });
+  roots.push(copy);
+  expect(readFileSync(join(copy, 'deep', 'er', 'named.md'), 'utf8')).toBe('reviewed');
+  expect(readdirSync(copy).filter((name) => name.startsWith('filler-')).length).toBeLessThan(20);
+  expect(existsSync(join(copy, PARTIAL_COPY_NOTE))).toBe(true);
+});
+
+test('Stop ends the copy instead of letting it run on', async () => {
+  const source = mkdtempSync(join(tmpdir(), 'critic-abort-'));
+  roots.push(source);
+  writeFileSync(join(source, 'file'), 'x');
+  await expect(createCriticWorkspace(source, { signal: AbortSignal.abort() })).rejects.toThrow();
 });

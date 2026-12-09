@@ -211,6 +211,27 @@ describe('UsageLimitResumeService', () => {
     });
   });
 
+  test('a new user message drops the waiting retry, even one already being admitted', async () => {
+    const h = harness(store);
+    const stop = { message: LIMIT_TEXT, provider: 'claude', model: null, sourceRunId: null };
+    h.service.schedule(SESSION, stop);
+    h.service.supersede(SESSION);
+    expect(store.getPendingResume(SESSION)).toBeNull();
+    expect(h.timers.size).toBe(0);
+
+    h.service.schedule(SESSION, stop);
+    let finish!: (result: SessionTurnResult) => void;
+    h.setAdmit(async () =>
+      accepted(SESSION, new Promise<SessionTurnResult>((resolve) => (finish = resolve))),
+    );
+    await h.service.resumeNow(SESSION);
+    h.service.supersede(SESSION);
+    finish(limited(SESSION));
+    await flush();
+    expect(store.getPendingResume(SESSION)).toBeNull();
+    expect(h.timers.size).toBe(0);
+  });
+
   test('the attempts are bounded: after the last backoff the chat is exhausted and the row is cleared', async () => {
     const h = harness(store);
     h.service.schedule(SESSION, {

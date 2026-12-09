@@ -62,10 +62,7 @@ export function shouldContinueAfterOutputLimit(args: {
  * thread must not read as raw JSON. Render the same contract as prose for the
  * manager's instruction to the sub-agent.
  */
-export function formatWorkerInstruction(
-  message: string,
-  contract?: TaskContract,
-): string {
+export function formatWorkerInstruction(message: string, contract?: TaskContract): string {
   if (!contract || !message.startsWith('IMMUTABLE TASK CONTRACT:')) return message;
   // A retry appends its review findings after the contract. They are already
   // prose and are the actionable part, so keep whatever follows the JSON.

@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, expect, mock, test } from 'bun:test';
 import {
   existsSync,
   mkdtempSync,
@@ -70,7 +70,8 @@ async function fixture(mode: 'yolo' | 'guarded' | 'ask' = 'yolo') {
     getAvailable: () => [provider],
     getStatus: () => [],
     getConfigs: () => ({}),
-    get: () => undefined,
+    // A pinned model must name a registered provider; the double registers every name.
+    get: (name: string) => ({ name }),
     isQuotaError: () => false,
     executeWithRetry: mock(async function* (): AsyncGenerator<ProviderEvent> {
       yield { type: 'content_delta', content: 'A cache reuses previous results.' };
@@ -186,32 +187,16 @@ test('Critic Off releases the answer without review', async () => {
   expect(f.events.some((event) => event.type === 'stream.delta')).toBe(true);
 });
 
-test('Auto asks the agent even for a readiness message and honors its decline', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  const review = mock(async () => ({ passed: true }));
-  f.internal.runCriticGate = review;
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield { type: 'content_delta', content: '{"review":false,"reason":"Nothing to verify."}' };
-  });
-  await reply(f, 'act', 'test');
-  expect(decisions).toHaveLength(1);
-  expect(review).not.toHaveBeenCalled();
-  expect(
-    f.events.some(
-      (event) =>
-        event.type === 'system.info' &&
-        event.payload.message.includes('Critic Auto · review required'),
-    ),
-  ).toBe(false);
-  expect(
-    f.events.filter((event) => event.type === 'stream.delta').map((event) => event.payload.content),
-  ).toEqual(['A cache reuses previous results.']);
+const PASS_REPORT = JSON.stringify({
+  verdict: 'PASS',
+  findings: [],
+  checksReviewed: ['inspection'],
+  unmetCriteria: [],
+  skillReviews: [],
+  verifierAssessment: { status: 'supported', evidence: 'Looks right' },
 });
 
-test('Auto retries an invalid decision with a correction and honors the follow-up choice', async () => {
+async function autoFixture(critic: string[] = ['openai:critic-a', 'openai:critic-b']) {
   const f = await fixture();
   await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
   writeFileSync(
@@ -221,117 +206,79 @@ test('Auto retries an invalid decision with a correction and honors the follow-u
         criticMode: 'auto',
         designDiscovery: false,
         intentInterview: 'off',
-        managerModelAccess: { critic: ['openai:critic-a', 'openai:critic-b'] },
+        managerModelAccess: { critic },
       },
     }),
   );
-  const review = mock(async (..._args: unknown[]) => ({ passed: true }));
-  f.internal.runCriticGate = review;
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield {
-      type: 'content_delta',
-      content:
-        decisions.length === 1
-          ? 'not json at all'
-          : JSON.stringify({
-              review: true,
-              reason: 'Needs a second look.',
-              model: 'openai:critic-b',
-            }),
-    };
-  });
-  await reply(f);
-  expect(decisions).toHaveLength(2);
-  const retryMessages = decisions[1]!.messages;
-  expect(retryMessages.at(-1)).toMatchObject({ role: 'user' });
-  expect(String(retryMessages.at(-1)?.content)).toContain('Your previous reply was invalid');
-  expect(retryMessages.at(-2)).toMatchObject({ role: 'assistant', content: 'not json at all' });
-  expect(review).toHaveBeenCalledTimes(1);
-  expect(review.mock.calls[0]?.[7]).toMatchObject({ criticModel: 'openai:critic-b' });
-});
+  return f;
+}
 
-test('Auto gives up deciding after three invalid replies and runs no review', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
+/** The manager invoking the Critic while its turn is streaming. */
+function managerRequests(
+  f: Awaited<ReturnType<typeof fixture>>,
+  request: { reason: string; model?: string },
+) {
+  const refusals: Array<string | undefined> = [];
+  (f.providers as any).executeWithRetry = mock(async function* () {
+    refusals.push(f.manager.requestCriticReview(f.session.id, f.root, request));
+    yield { type: 'content_delta', content: 'A cache reuses previous results.' };
+    yield { type: 'complete' };
+  });
+  return refusals;
+}
+
+const delivered = (f: Awaited<ReturnType<typeof fixture>>) =>
+  f.events.filter((event) => event.type === 'stream.delta').map((event) => event.payload.content);
+
+test('Auto starts no review and asks nothing unless the manager invokes it', async () => {
+  const f = await autoFixture();
   const review = mock(async () => ({ passed: true }));
   f.internal.runCriticGate = review;
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield { type: 'content_delta', content: 'this is not the decision schema' };
-  });
+  const asked = mock(async function* () {});
+  (f.provider as Provider).streamResponse = asked;
   await reply(f);
-  expect(decisions).toHaveLength(3);
+  expect(asked).not.toHaveBeenCalled();
   expect(review).not.toHaveBeenCalled();
+  expect(delivered(f)).toEqual(['A cache reuses previous results.']);
+});
+
+test('Auto reviews when the manager invokes it, on the model it named', async () => {
+  const f = await autoFixture();
+  const review = mock(async (..._args: unknown[]) => ({ passed: true }));
+  f.internal.runCriticGate = review;
+  managerRequests(f, { reason: 'Check the factual claim.', model: 'openai:critic-b' });
+  await reply(f);
+  expect(review).toHaveBeenCalledTimes(1);
+  expect(review.mock.calls[0]?.[7]).toMatchObject({
+    autoDecisionMade: true,
+    criticModel: 'openai:critic-b',
+  });
   expect(
     f.events.some(
       (event) =>
         event.type === 'system.info' &&
-        event.payload.message.includes('decision unavailable after 3 attempts'),
+        event.payload.message.includes('Critic Auto · review required'),
     ),
   ).toBe(true);
-  expect(
-    f.events.filter((event) => event.type === 'stream.delta').map((event) => event.payload.content),
-  ).toEqual(['A cache reuses previous results.']);
 });
 
-test('Auto asks the session manager when the producer provider cannot be asked', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  f.internal.runtimes.get(f.session.id).managerRouting = {
-    provider: 'anthropic',
-    model: 'manager-model',
-  };
-  // The producer's provider is missing from the available list; only the
-  // manager's provider can answer a decision request.
-  f.providers.getAvailable = () => [{ name: 'anthropic' } as Provider];
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield { type: 'content_delta', content: '{"review":false,"reason":"Manager declines."}' };
-  });
-  const gate = await f.manager.runCriticGate(
-    f.session.id,
-    [{ role: 'assistant', content: 'Implemented caching.' }],
-    'openai:producer',
-    'Implement caching',
-    f.root,
-    { provider: 'openai', model: 'producer' },
-  );
-  expect(gate).toMatchObject({ passed: true, skipped: true });
-  expect(decisions).toHaveLength(1);
-  expect(decisions[0]?.model).toBe('manager-model');
+test('a model outside the enabled Critic pool is refused and starts nothing', async () => {
+  const f = await autoFixture();
+  const review = mock(async () => ({ passed: true }));
+  f.internal.runCriticGate = review;
+  const refusals = managerRequests(f, { reason: 'Check it.', model: 'outside-pool' });
+  await reply(f);
+  expect(refusals[0]).toContain('not an enabled Critic model');
+  expect(review).not.toHaveBeenCalled();
 });
 
-test('Auto runs no review when neither producer nor manager can be asked', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  f.providers.getAvailable = () => [];
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield { type: 'content_delta', content: '{"review":false,"reason":"x"}' };
-  });
-  const gate = await f.manager.runCriticGate(
-    f.session.id,
-    [{ role: 'assistant', content: 'Implemented caching.' }],
-    'openai:producer',
-    'Implement caching',
-    f.root,
-    { provider: 'openai', model: 'producer' },
-  );
-  expect(gate).toMatchObject({ passed: true, skipped: true });
-  expect(decisions).toHaveLength(0);
-  expect(f.events.some((event) => event.type === 'agent.spawned')).toBe(false);
-  expect(
-    f.events.some(
-      (event) =>
-        event.type === 'system.info' &&
-        event.payload.message.includes('no agent is available to decide'),
-    ),
-  ).toBe(true);
+test('a request left over from an interrupted turn does not review the next one', async () => {
+  const f = await autoFixture();
+  const review = mock(async () => ({ passed: true }));
+  f.internal.runCriticGate = review;
+  f.manager.requestCriticReview(f.session.id, f.root, { reason: 'Stale.' });
+  await reply(f);
+  expect(review).not.toHaveBeenCalled();
 });
 
 test('Always retries a crashed Critic on another route and passes', async () => {
@@ -436,51 +383,16 @@ test('a malformed Critic report is retried on another route', async () => {
   ).toBe(true);
 });
 
-test('Auto re-asks the deciding agent with the failed route excluded and reports it', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  writeFileSync(
-    join(f.root, 'koryphaios.json'),
-    JSON.stringify({
-      agentSettings: {
-        criticMode: 'auto',
-        designDiscovery: false,
-        intentInterview: 'off',
-        managerModelAccess: { critic: ['openai:critic-a', 'openai:critic-b'] },
-      },
-    }),
-  );
+test('a requested Auto review moves to another enabled Critic when the named one fails', async () => {
+  const f = await autoFixture();
   const attempted: string[] = [];
   (f.providers as any).executeWithRetry = mock(async function* (request: StreamRequest) {
+    attempted.push(request.model);
     if (request.model === 'critic-a') {
-      attempted.push(request.model);
       yield { type: 'error', error: 'critic-a exploded' };
       return;
     }
-    attempted.push(request.model);
-    yield {
-      type: 'content_delta',
-      content: JSON.stringify({
-        verdict: 'PASS',
-        findings: [],
-        checksReviewed: ['inspection'],
-        unmetCriteria: [],
-        skillReviews: [],
-        verifierAssessment: { status: 'supported', evidence: 'Looks right' },
-      }),
-    };
-  });
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield {
-      type: 'content_delta',
-      content: JSON.stringify(
-        decisions.length === 1
-          ? { review: true, reason: 'Verify it.', model: 'openai:critic-a' }
-          : { review: true, reason: 'Try another route.', model: 'openai:critic-b' },
-      ),
-    };
+    yield { type: 'content_delta', content: PASS_REPORT };
   });
   const gate = await f.manager.runCriticGate(
     f.session.id,
@@ -489,102 +401,15 @@ test('Auto re-asks the deciding agent with the failed route excluded and reports
     'Explain caching',
     f.root,
     { provider: 'openai', model: 'producer' },
+    undefined,
+    { autoDecisionMade: true, criticModel: 'openai:critic-a' },
   );
   expect(gate.passed).toBe(true);
-  expect(decisions).toHaveLength(2);
-  const retryPayload = JSON.parse(String(decisions[1]?.messages[0]?.content));
-  expect(retryPayload.criticModels).toEqual(['openai:critic-b']);
-  expect(retryPayload.failedCritics).toEqual([
-    expect.objectContaining({ route: 'openai:critic-a' }),
-  ]);
   expect(attempted).toEqual(['critic-a', 'critic-b']);
 });
 
-test('Auto re-runs an explicitly re-picked route when every enabled Critic already failed', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  writeFileSync(
-    join(f.root, 'koryphaios.json'),
-    JSON.stringify({
-      agentSettings: {
-        criticMode: 'auto',
-        designDiscovery: false,
-        intentInterview: 'off',
-        managerModelAccess: { critic: ['openai:critic-a'] },
-      },
-    }),
-  );
-  const attempted: string[] = [];
-  (f.providers as any).executeWithRetry = mock(async function* (request: StreamRequest) {
-    attempted.push(request.model);
-    if (attempted.length === 1) {
-      yield { type: 'error', error: 'critic-a exploded' };
-      return;
-    }
-    yield {
-      type: 'content_delta',
-      content: JSON.stringify({
-        verdict: 'PASS',
-        findings: [],
-        checksReviewed: ['inspection'],
-        unmetCriteria: [],
-        skillReviews: [],
-        verifierAssessment: { status: 'supported', evidence: 'Looks right' },
-      }),
-    };
-  });
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield {
-      type: 'content_delta',
-      content: JSON.stringify({
-        review: true,
-        reason: 'Retry the same route.',
-        model: 'openai:critic-a',
-      }),
-    };
-  });
-  const gate = await f.manager.runCriticGate(
-    f.session.id,
-    [{ role: 'assistant', content: 'Explained caching.' }],
-    'openai:producer',
-    'Explain caching',
-    f.root,
-    { provider: 'openai', model: 'producer' },
-  );
-  expect(gate.passed).toBe(true);
-  expect(decisions).toHaveLength(2);
-  const retryPayload = JSON.parse(String(decisions[1]?.messages[0]?.content));
-  // The failed route stays offered — re-picking it is an explicit retry, and
-  // the decider is told it can retry or decline.
-  expect(retryPayload.criticModels).toEqual(['openai:critic-a']);
-  expect(retryPayload.failedCritics).toEqual([
-    expect.objectContaining({ route: 'openai:critic-a' }),
-  ]);
-  expect(String(decisions[1]?.systemPrompt)).toContain('Every enabled Critic has already failed');
-  // The re-picked route really ran again, not a recorded failure shortcut.
-  expect(attempted).toEqual(['critic-a', 'critic-a']);
-  expect(f.internal.runtimes.peek(f.session.id)?.failedCriticRoutes.has('openai:critic-a')).toBe(
-    false,
-  );
-});
-
-test('a session-remembered failed route still runs when the agent explicitly picks it', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  writeFileSync(
-    join(f.root, 'koryphaios.json'),
-    JSON.stringify({
-      agentSettings: {
-        criticMode: 'auto',
-        designDiscovery: false,
-        intentInterview: 'off',
-        managerModelAccess: { critic: ['openai:critic-a'] },
-      },
-    }),
-  );
-  // A previous turn within the TTL crashed on this route.
+test('a session-remembered failed route still runs when the manager names it', async () => {
+  const f = await autoFixture(['openai:critic-a']);
   f.internal.runtimes.get(f.session.id).failedCriticRoutes.set('openai:critic-a', {
     failedAt: Date.now(),
     error: 'previous crash',
@@ -592,29 +417,7 @@ test('a session-remembered failed route still runs when the agent explicitly pic
   const attempted: string[] = [];
   (f.providers as any).executeWithRetry = mock(async function* (request: StreamRequest) {
     attempted.push(request.model);
-    yield {
-      type: 'content_delta',
-      content: JSON.stringify({
-        verdict: 'PASS',
-        findings: [],
-        checksReviewed: ['inspection'],
-        unmetCriteria: [],
-        skillReviews: [],
-        verifierAssessment: { status: 'supported', evidence: 'Looks right' },
-      }),
-    };
-  });
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield {
-      type: 'content_delta',
-      content: JSON.stringify({
-        review: true,
-        reason: 'Give it another shot.',
-        model: 'openai:critic-a',
-      }),
-    };
+    yield { type: 'content_delta', content: PASS_REPORT };
   });
   const gate = await f.manager.runCriticGate(
     f.session.id,
@@ -623,11 +426,10 @@ test('a session-remembered failed route still runs when the agent explicitly pic
     'Explain caching',
     f.root,
     { provider: 'openai', model: 'producer' },
+    undefined,
+    { autoDecisionMade: true, criticModel: 'openai:critic-a' },
   );
   expect(gate.passed).toBe(true);
-  expect(decisions).toHaveLength(1);
-  // The explicit pick was honored: the Critic stream really ran instead of the
-  // pin being short-circuited by session failure memory.
   expect(attempted).toEqual(['critic-a']);
   expect(f.internal.runtimes.peek(f.session.id)?.failedCriticRoutes.has('openai:critic-a')).toBe(
     false,
@@ -704,93 +506,12 @@ test('every Critic route failing returns criticUnavailable, skipped and not pass
   expect(String(gate.feedback)).toContain('Critic could not run');
 });
 
-test('the decision pool excludes a recently failed Critic route and restores it after the TTL', async () => {
-  const f = await fixture();
-  writeFileSync(
-    join(f.root, 'koryphaios.json'),
-    JSON.stringify({
-      agentSettings: {
-        criticMode: 'auto',
-        designDiscovery: false,
-        intentInterview: 'off',
-        managerModelAccess: { critic: ['openai:critic-a', 'openai:critic-b'] },
-      },
-    }),
-  );
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield { type: 'content_delta', content: '{"review":false,"reason":"Not needed."}' };
-  });
-  const ask = () =>
-    f.internal.askForCriticDecision(f.session.id, [], 'Check work', f.root, {
-      provider: 'openai',
-      model: 'producer',
-    });
-  const poolOf = (request: StreamRequest) =>
-    JSON.parse(String(request.messages[0]?.content)).criticModels;
-  f.internal.recordCriticRouteFailure(f.session.id, 'openai:critic-a', 'provider exploded');
-  await ask();
-  expect(poolOf(decisions[0]!)).toEqual(['openai:critic-b']);
-  const nowSpy = spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60 * 1000);
-  try {
-    await ask();
-    expect(poolOf(decisions[1]!)).toEqual(['openai:critic-a', 'openai:critic-b']);
-  } finally {
-    nowSpy.mockRestore();
-  }
-});
-
-test('Auto asks the finishing manager and honors its chosen critic model', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  writeFileSync(
-    join(f.root, 'koryphaios.json'),
-    JSON.stringify({
-      agentSettings: {
-        criticMode: 'auto',
-        designDiscovery: false,
-        intentInterview: 'off',
-        managerModelAccess: { critic: ['openai:critic-a', 'openai:critic-b'] },
-      },
-    }),
-  );
-  const review = mock(async (..._args: unknown[]) => ({ passed: true }));
-  f.internal.runCriticGate = review;
-  const decisions: StreamRequest[] = [];
-  (f.provider as Provider).streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield {
-      type: 'content_delta',
-      content: JSON.stringify({
-        review: true,
-        reason: 'Check the factual claim.',
-        model: 'openai:critic-b',
-      }),
-    };
-  });
-  await reply(f);
-  expect(decisions).toHaveLength(1);
-  expect(decisions[0]?.model).toBe('producer');
-  expect(decisions[0]?.tools).toEqual([]);
-  expect(JSON.stringify(decisions[0]?.messages)).toContain('A cache reuses previous results.');
-  expect(review).toHaveBeenCalledTimes(1);
-  expect(review.mock.calls[0]?.[7]).toMatchObject({
-    autoDecisionMade: true,
-    criticModel: 'openai:critic-b',
-  });
-});
-
-test('Auto asks a completed worker and declining skips review even with file evidence', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  const decisions: StreamRequest[] = [];
-  f.provider.streamResponse = mock(async function* (request: StreamRequest) {
-    decisions.push(request);
-    yield { type: 'content_delta', content: '{"review":false,"reason":"Checks are sufficient."}' };
-  });
+test('Auto never reviews finished worker work on its own', async () => {
+  const f = await autoFixture();
+  const asked = mock(async function* () {});
+  (f.provider as Provider).streamResponse = asked;
   f.internal.resolveIndependentRouting = mock(() => {
-    throw new Error('Declined review must not route a critic');
+    throw new Error('No critic may be routed');
   });
   const gate = await f.manager.runCriticGate(
     f.session.id,
@@ -801,27 +522,8 @@ test('Auto asks a completed worker and declining skips review even with file evi
     { provider: 'openai', model: 'builder' },
   );
   expect(gate).toMatchObject({ passed: true, skipped: true });
-  expect(decisions).toHaveLength(1);
-  expect(decisions[0]?.model).toBe('builder');
+  expect(asked).not.toHaveBeenCalled();
   expect(f.events.some((event) => event.type === 'agent.spawned')).toBe(false);
-});
-
-test('invalid Auto decision cannot silently launch a critic', async () => {
-  const f = await fixture();
-  await f.sessions.update(f.session.id, { agentOverrides: { criticMode: 'auto' } });
-  f.provider.streamResponse = mock(async function* () {
-    yield { type: 'content_delta', content: '{"review":"yes","model":"outside-pool"}' };
-  });
-  const review = mock(async () => ({ passed: true }));
-  f.internal.runCriticGate = review;
-  await reply(f);
-  expect(review).not.toHaveBeenCalled();
-  expect(
-    f.events.some(
-      (event) =>
-        event.type === 'system.info' && event.payload.message.includes('decision unavailable'),
-    ),
-  ).toBe(true);
 });
 
 test('Always still reviews while Auto is manager-selected', async () => {
@@ -1114,4 +816,25 @@ test('stopping a held manager response does not publish or persist an unreviewed
   expect(
     (await f.messages.getAll(f.session.id)).filter((message) => message.role === 'assistant'),
   ).toHaveLength(0);
+});
+
+test('a Critic named on the manager model runs instead of withholding the answer', async () => {
+  const f = await autoFixture(['openai:producer']);
+  const attempted: string[] = [];
+  (f.providers as any).executeWithRetry = mock(async function* (request: StreamRequest) {
+    attempted.push(request.model);
+    yield { type: 'content_delta', content: PASS_REPORT };
+  });
+  const gate = await f.manager.runCriticGate(
+    f.session.id,
+    [{ role: 'assistant', content: 'Explained caching.' }],
+    'openai:producer',
+    'Explain caching',
+    f.root,
+    { provider: 'openai', model: 'producer' },
+    undefined,
+    { autoDecisionMade: true, criticModel: 'openai:producer' },
+  );
+  expect(gate.passed).toBe(true);
+  expect(attempted).toEqual(['producer']);
 });

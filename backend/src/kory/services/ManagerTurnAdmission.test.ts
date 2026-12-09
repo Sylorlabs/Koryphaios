@@ -58,7 +58,7 @@ function createRunCoordinator(
     'INSERT INTO sessions (id, title, created_at, updated_at) VALUES (?, ?, 1, 1)',
   );
   for (const sessionId of ids) insertSession.run(sessionId, 'Admission test');
-  for (const version of ['0032', '0033', '0037', '0038', '0043', '0056']) {
+  for (const version of ['0032', '0033', '0037', '0038', '0043', '0056', '0064']) {
     const migration = MIGRATIONS.find((candidate) => candidate.version === version);
     if (!migration) throw new Error(`Migration ${version} is missing`);
     sqlite.exec(migration.up);

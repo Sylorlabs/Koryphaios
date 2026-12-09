@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { koryLog } from '../logger';
+import { discardTree } from '../runtime/discard-tree';
 
 interface SnapshotManifest {
   version: 1;
@@ -84,11 +85,11 @@ export class SnapshotManager {
           throw new Error('Existing snapshot target is not an owned directory');
         }
         this.assertWithin(this.baseDir, realpathSync(snapshotDir), 'existing snapshot');
-        rmSync(snapshotDir, { recursive: true, force: true });
+        discardTree(snapshotDir);
       }
       renameSync(temporary, snapshotDir);
     } catch (error) {
-      rmSync(temporary, { recursive: true, force: true });
+      discardTree(temporary);
       throw error;
     }
 
@@ -163,7 +164,7 @@ export class SnapshotManager {
       throw new Error('Snapshot session path is not an owned directory');
     }
     this.assertWithin(this.baseDir, realpathSync(sessionDir), 'snapshot session directory');
-    rmSync(sessionDir, { recursive: true, force: true });
+    discardTree(sessionDir);
   }
 
   private async restoreManifestFiles(

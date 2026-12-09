@@ -72,7 +72,8 @@ const mockProviderRegistry = {
   getAvailable: mock(() => []),
   getStatus: mock(() => []),
   isQuotaError: mock(() => false),
-  get: mock(),
+  // A pinned model must name a registered provider; the double registers every name.
+  get: mock((name: string) => ({ name })),
 } as unknown as ProviderRegistry;
 
 const mockToolRegistry = {
@@ -497,6 +498,7 @@ describe('KoryManager Orchestration', () => {
     expect(result).toEqual({
       passed: false,
       skipped: true,
+      criticUnavailable: true,
       feedback:
         'No distinct critic model is available. The producer cannot verify its own work, so the result remains unverified.',
     });
@@ -525,6 +527,7 @@ describe('KoryManager Orchestration', () => {
     expect(result).toEqual({
       passed: false,
       skipped: true,
+      criticUnavailable: true,
       feedback:
         'The configured critic resolves to the producer provider and model. Self-verification is not independent, so the result remains unverified.',
     });

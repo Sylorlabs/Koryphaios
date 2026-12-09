@@ -59,6 +59,7 @@ import {
 } from '../../providers/media-input';
 import {
   imageAttachmentAdmissionError,
+  loadImageInputCapability,
   omitImageInputs,
   type ImageInputMode,
 } from '../../providers/attachment-admission';
@@ -163,6 +164,7 @@ import {
   shouldRequestFinalAnswer,
 } from '../turn-policy';
 import { isPersonalSkillPinnable, listSkills } from '../skills';
+import { skillContextControls, toolResultsContain } from '../../tools/skills';
 import { RESPONSE_STYLE_SKILL_NAME } from '../response-style-skill';
 import { requestedSkillContextBudget } from '../skill-context-budget';
 import { recordSkillUsage } from '../skill-usage';
@@ -222,6 +224,8 @@ import type {
   SessionTurnSubmission,
   ThreadToolContextState,
 } from '../manager';
+import type { ChatModeRequest } from '../chat-mode';
+import { isTurnTimeLimit } from '../turn-limits';
 
 /** A provider that explicitly cannot discard its native transcript must never
  * answer a regeneration from the old branch. The caller turns this into the
@@ -383,6 +387,7 @@ export interface ManagerTurnHost {
     prompt?: string,
     preferCheap?: boolean,
     workingDirectory?: string,
+    sessionId?: string,
   ): { model: string; provider: ProviderName | undefined };
   reprobeAdmissionCandidates(routing: {
     model: string;
@@ -476,7 +481,16 @@ export interface ManagerTurnHost {
   ): void;
   hasYieldingSteer(sessionId: string): boolean;
   isSessionRunning(sessionId: string): boolean;
-  takePendingCompareReview(sessionId: string): string | undefined;
+  criticModelChoices(workingDirectory: string): string[];
+  supersedeUsageLimitResume(sessionId: string): void;
+  takeCriticRequest(
+    sessionId: string,
+  ): { reason: string; compareGroupId?: string; model?: string } | undefined;
+  requestCriticReview(
+    sessionId: string,
+    workingDirectory: string,
+    request: { reason: string; compareGroupId?: string; model?: string },
+  ): string | undefined;
   waitForUserInputInternal(
     sessionId: string,
     question: string,
@@ -497,6 +511,7 @@ export interface ManagerTurnHost {
   ): Promise<string>;
   markWorkspaceMutatedThisTurn(sessionId: string): void;
   renameSession(sessionId: string, title: string): Promise<string>;
+  setChatMode(sessionId: string, request: ChatModeRequest): Promise<string>;
   truncateToolPreview(value: string | undefined, maxLen?: number): string | undefined;
   buildViewImageMessage(toolResult: {
     name: string;
@@ -524,22 +539,6 @@ export interface ManagerTurnHost {
       compareGroupId?: string;
     },
   ): Promise<CriticGateResult>;
-  resolveCriticDecider(
-    sessionId: string,
-    producer?: { provider: ProviderName | undefined; model: string | undefined },
-  ): { provider: ProviderName; model: string } | undefined;
-  askForCriticDecision(
-    sessionId: string,
-    messages: InternalMessage[],
-    task: string,
-    workingDirectory: string,
-    producer: { provider: ProviderName; model: string },
-    signal?: AbortSignal,
-    retry?: {
-      excludedRoutes: string[];
-      failedCritics: Array<{ route: string; error: string }>;
-    },
-  ): Promise<{ review: boolean; reason: string; model?: string }>;
 
   /* Turn-lane methods re-dispatched through the manager so own-property test
    * patches stay authoritative inside the extracted service. */
@@ -935,6 +934,9 @@ export class ManagerTurnService {
       isSessionTurnInputNotPersistedFailure(existingCommand) &&
       !(await this.deps.messageStore()!.getById(input.sessionId, existingCommand.userMessageId));
     if (existingCommand && !reclaimInputNotPersisted) return replaySubmission(existingCommand);
+    // The user moved on: a retry still waiting on an old usage limit must not
+    // start later on the old route.
+    if (input.source === 'user') this.host.supersedeUsageLimitResume(input.sessionId);
 
     // A send parked behind a live run owns an eager message row but no
     // command-ledger receipt yet, so the ledger replay and legacy guards
@@ -1059,6 +1061,7 @@ export class ManagerTurnService {
         source: input.source,
         sourceCommandId: sourceId,
         inputHash,
+        preferredModel: input.preferredModel,
         reason,
         activeAgentIds: ['kory-manager'],
         reclaimInputNotPersisted,
@@ -1389,6 +1392,7 @@ export class ManagerTurnService {
       userMessage,
       undefined,
       sessionRoot,
+      sessionId,
     );
     let provider = await this.deps.providers.resolveProvider(routing.model, routing.provider);
     if (!provider) {
@@ -1461,9 +1465,9 @@ export class ManagerTurnService {
       koryLog.debug({ sessionId }, 'Calling handleDirectly');
       this.host.emitThought(sessionId, 'analyzing', `Preparing provider request...`);
 
-      // Global timeout: abort the task if it runs too long (prevents indefinite hangs)
+      // Off unless a limit is configured (see AGENT.PROCESS_TASK_TIMEOUT_MS).
       const TIMEOUT_MIN = AGENT.PROCESS_TASK_TIMEOUT_MS / 60_000;
-      const processTimeout = setTimeout(() => {
+      const expireTurn = () => {
         // Abort any active LLM stream
         if (!intentAbort.signal.aborted) {
           intentAbort.abort(
@@ -1472,7 +1476,11 @@ export class ManagerTurnService {
         }
         // Resolve any pending user input so the task doesn't hang forever
         this.deps.state.resolveUserInput(sessionId, '__timeout__');
-      }, AGENT.PROCESS_TASK_TIMEOUT_MS);
+      };
+      const processTimeout =
+        AGENT.PROCESS_TASK_TIMEOUT_MS > 0
+          ? setTimeout(expireTurn, AGENT.PROCESS_TASK_TIMEOUT_MS)
+          : undefined;
 
       try {
         await this.host.handleDirectly(
@@ -1514,8 +1522,16 @@ export class ManagerTurnService {
         koryLog.debug({ sessionId, errDetail }, 'Manager run stopped by user');
         this.host.stopHeartbeat(sessionId);
         await this.host.updateWorkflowState(sessionId, 'idle');
-        await this.deps.runLifecycle.finish(handle, 'cancel', 'cancelled_by_user');
-        this.host.emitWSMessage(sessionId, 'system.info', { message: 'Stopped by user.' });
+        const limit = this.deps.runtimes.peek(sessionId)?.abort?.signal;
+        const timedOut = !!limit && isTurnTimeLimit(limit);
+        await this.deps.runLifecycle.finish(
+          handle,
+          'cancel',
+          timedOut ? 'turn_time_limit' : 'cancelled_by_user',
+        );
+        this.host.emitWSMessage(sessionId, 'system.info', {
+          message: timedOut ? 'Stopped: this turn reached its time limit.' : 'Stopped by user.',
+        });
       } else {
         koryLog.error({ sessionId, err, errDetail }, 'Error in processTask');
         // Stop the heartbeat before emitting the error — the run is over.
@@ -1609,6 +1625,7 @@ export class ManagerTurnService {
         userMessage,
         undefined,
         directWorkingDirectory,
+        sessionId,
       );
     let provider =
       preflight?.provider ??
@@ -1794,6 +1811,13 @@ export class ManagerTurnService {
       const directGit = new GitManager(directWorkingDirectory);
       const directNaturalSandboxed = regenerationBranch !== undefined;
       const hostReadOnly = regenerationBranch !== undefined;
+      // `messages` is declared below; these closures only run during tool calls.
+      const managerSkills = skillContextControls({
+        owner: {},
+        messages: () => messages,
+        fullInPrompt: (skill) =>
+          this.deps.runtimes.peek(sessionId)?.skillsFullInPrompt.has(skill) === true,
+      });
       const managerCtx: ToolContext = {
         sessionId,
         agentId: this.deps.managerIdentity().id,
@@ -1869,14 +1893,17 @@ export class ManagerTurnService {
             reasoningLevel,
             signal: abort.signal,
           }),
-        onSkillDetailLoaded: (skill) => {
+        isSkillInContext: managerSkills.isSkillInContext,
+        onSkillDetailLoaded: (skill, detail) => {
+          managerSkills.onSkillDetailLoaded(skill, detail);
           // The full text now lives in this chat's context as a tool result;
           // the feeder downgrades later turns to a minimal pointer until
           // compaction, pruning, or a shrink removes it again.
-          this.deps.runtimes.get(sessionId).skillDetailInContext.add(skill);
+          this.deps.runtimes.get(sessionId).skillDetailInContext.set(skill, detail);
         },
         manageSkillFeeding: (request) => this.host.manageSessionSkillFeeding(sessionId, request),
         renameSession: (title: string) => this.host.renameSession(sessionId, title),
+        setChatMode: (request) => this.host.setChatMode(sessionId, request),
         forkChat: async (input) => {
           const outcome = await forkChatCoordinated({
             sourceSessionId: input.sessionId ?? sessionId,
@@ -1890,14 +1917,15 @@ export class ManagerTurnService {
           };
         },
         noteWorkspaceMutation: () => this.host.markWorkspaceMutatedThisTurn(sessionId),
-        requestCriticReview: (reason: string, compareGroupId?: string) => {
-          messages.push({
-            role: 'system',
-            content: `Review concern to consider at the end of your turn: ${reason}${compareGroupId ? ` (compare group ${compareGroupId} attached for ranking)` : ''}`,
-          });
-          if (compareGroupId) this.deps.runtimes.get(sessionId).pendingCompareReview = compareGroupId;
-        },
+        requestCriticReview: (reason: string, compareGroupId?: string, model?: string) =>
+          this.host.requestCriticReview(sessionId, managerCtx.workingDirectory, {
+            reason,
+            compareGroupId,
+            model,
+          }),
       } as ToolContext;
+      // A request left by an interrupted turn must not start a review in this one.
+      this.deps.runtimes.get(sessionId).criticRequest = undefined;
       this.host.installManagerSessionGetters(
         managerCtx,
         sessionId,
@@ -1924,6 +1952,7 @@ export class ManagerTurnService {
         ? history
         : [...history, { role: 'user', content: finalContent }];
       if (imageInputMode === 'omit') messages = omitImageInputs(messages);
+      await loadImageInputCapability(provider, routing.model, messages);
       const attachmentError = imageAttachmentAdmissionError(
         provider,
         routing.model,
@@ -2479,40 +2508,9 @@ export class ManagerTurnService {
       // text at the stream sink prevents an optimistic draft reaching the user
       // before either review or repair. Tool activity remains live.
       const settingsForGate = this.host.settingsForSession(sessionId);
-      // In Auto the decision belongs to an agent on every completed turn —
-      // the producer when it can be asked, otherwise the session manager. When
-      // no agent can be asked there is no review; the host never decides.
-      const autoCriticDecider =
-        resolveCriticMode(settingsForGate) === 'auto' &&
-        !observeCancellation() &&
-        !turnFailure &&
-        content
-          ? this.host.resolveCriticDecider(sessionId, {
-              provider: providerName,
-              model: routing.model,
-            })
-          : undefined;
-      if (
-        resolveCriticMode(settingsForGate) === 'auto' &&
-        !observeCancellation() &&
-        !turnFailure &&
-        content &&
-        !autoCriticDecider
-      ) {
-        this.host.emitWSMessage(sessionId, 'system.info', {
-          message: 'Critic Auto · no agent is available to decide; no review ran.',
-        });
-      }
-      const autoCriticDecision = autoCriticDecider
-        ? await this.host.askForCriticDecision(
-            sessionId,
-            messages,
-            userMessage,
-            managerCtx.workingDirectory,
-            autoCriticDecider,
-            abort.signal,
-          )
-        : undefined;
+      // In Auto only the manager starts a review, by calling
+      // request_critic_review during the turn. The host never asks or decides.
+      const criticRequest = this.host.takeCriticRequest(sessionId);
       const criticDecision = decideCriticReview(resolveCriticMode(settingsForGate), {
         task: userMessage,
         response: content,
@@ -2521,8 +2519,8 @@ export class ManagerTurnService {
         failedTool: failedCriticEvidenceTool,
         nativeToolActivity: observedNativeTool,
         consequentialToolActivity: consequentialCriticTool,
-        managerRequestedReview: autoCriticDecision?.review,
-        managerReviewReason: autoCriticDecision?.reason,
+        managerRequestedReview: !!criticRequest,
+        managerReviewReason: criticRequest?.reason,
         purpose: this.deps.runtimes.peek(sessionId)?.goalContext !== undefined ? 'goal' : 'response',
       });
       // Critic Auto stays silent when it skips: no message when no review runs.
@@ -2538,7 +2536,6 @@ export class ManagerTurnService {
           message: `Critic Auto · review required: ${criticDecision.reason}`,
         });
       }
-      const compareReviewGroup = this.host.takePendingCompareReview(sessionId);
       if (!observeCancellation() && !turnFailure && content && criticDecision.review) {
         const maxReviews = Math.max(1, Math.min(10, settingsForGate.maxCriticIterations));
         for (let review = 0; review < maxReviews; review++) {
@@ -2567,8 +2564,8 @@ export class ManagerTurnService {
               responseOnly: interactionMode === 'plan',
               decisionAnnounced: true,
               autoDecisionMade: true,
-              criticModel: autoCriticDecision?.model,
-              compareGroupId: compareReviewGroup,
+              criticModel: criticRequest?.model,
+              compareGroupId: criticRequest?.compareGroupId,
             },
           );
           if (observeCancellation() || gate.passed) break;
@@ -2682,8 +2679,15 @@ export class ManagerTurnService {
       // it renders as plain text — not as something Kory said. There is no
       // placeholder completion: an unanswered run persists the unfinished-run
       // notice or nothing at all, never a fabricated "[Task completed]".
+      // Kory's own time limit is not the user stopping: a finished answer that
+      // was only waiting on review is delivered, marked unverified.
+      const hitTimeLimit = isTurnTimeLimit(abort.signal);
+      if (hitTimeLimit && content) {
+        content = `${content}\n\nUNVERIFIED: this turn reached its time limit before review finished.`;
+      }
       if (
         managerCtx.deferResponse &&
+        !hitTimeLimit &&
         (stoppedByUser || turnFailure) &&
         content &&
         !content.startsWith('QUALITY GATE FAILED:')
@@ -2779,7 +2783,7 @@ export class ManagerTurnService {
         }
       }
       observeCancellation();
-      if (managerCtx.deferResponse && toPersist && !turnFailure && !stoppedByUser) {
+      if (managerCtx.deferResponse && toPersist && !turnFailure && (!stoppedByUser || hitTimeLimit)) {
         this.host.emitWSMessage(sessionId, 'stream.delta', {
           agentId: this.deps.managerIdentity().id,
           content: toPersist,
@@ -2861,7 +2865,11 @@ export class ManagerTurnService {
             id: nanoid(12),
             sessionId,
             role: 'system',
-            content: stoppedDueToLoop ? 'Stopped due to looping.' : 'Stopped by user.',
+            content: stoppedDueToLoop
+              ? 'Stopped due to looping.'
+              : hitTimeLimit
+                ? 'Stopped: this turn reached its time limit.'
+                : 'Stopped by user.',
             model: routing.model,
             provider: providerName,
             createdAt: Date.now(),
@@ -2933,7 +2941,9 @@ export class ManagerTurnService {
             ? 'steered_by_user'
             : stoppedDueToLoop
               ? 'output_loop_detected'
-              : 'cancelled_by_user',
+              : hitTimeLimit
+                ? 'turn_time_limit'
+                : 'cancelled_by_user',
         );
       } else if (terminalStatus === 'waiting') {
         await this.deps.runLifecycle.waitForProcesses(handle, activeProcessIds);
@@ -3325,7 +3335,11 @@ export class ManagerTurnService {
           ? {
               detailAlreadyInContext: [
                 ...(this.deps.runtimes.peek(sessionId)?.skillDetailInContext ?? []),
-              ],
+              ]
+                // History drops tool results between turns; only count a
+                // loaded skill while its text is still in these messages.
+                .filter(([, detail]) => toolResultsContain(messages, detail))
+                .map(([name]) => name),
             }
           : {}),
         // No skill budget is forced by default. An absent value lets the compiler
@@ -3345,6 +3359,11 @@ export class ManagerTurnService {
         runtime.skillDetailInContext.clear();
       }
     }
+    this.deps.runtimes.get(sessionId).skillsFullInPrompt = new Set(
+      managerCompilation.manifest.skills
+        .filter((skill) => skill.representation === 'full')
+        .map((skill) => skill.name),
+    );
     this.host.emitCompilationWarnings(sessionId, managerCompilation.warnings, provider.name, modelId);
     try {
       recordSkillUsage(
@@ -3392,8 +3411,12 @@ export class ManagerTurnService {
       /* The reminder is guidance, never a turn blocker. */
     }
     if (settings.criticGateEnabled && resolveCriticMode(settings) === 'auto') {
+      const criticModels = this.host.criticModelChoices(promptRoot);
       systemPrompt +=
-        '\n\n## Critic Auto selection\nYou alone decide whether an independent Critic reviews this turn. When your turn ends, the host asks you directly and your answer is final: declining means no Critic runs — including for file changes, delegated work, goal completion and generated images — and accepting means you choose an enabled Critic model, preferring one different from the manager and builders. During the turn, call request_critic_review only to note a concrete concern you want to weigh in that final decision, such as material factual uncertainty, high-impact advice, or a claim whose correctness is not clear from the available evidence. A bare readiness check (“test”, “are you there”) or a brief acknowledgement is not by itself a reason to review. If a Critic you chose fails to run, you will be asked to choose another or decline.';
+        '\n\n## Critic Auto\nA Critic runs only if you invoke it with request_critic_review; Koryphaios never starts one or asks you afterwards. Recommended: invoke it when there is material factual uncertainty, high-impact advice, risky or unverified changes, or a claim whose correctness is not clear from your evidence. Skip it for readiness checks, acknowledgements and routine low-risk replies. The review runs when your turn ends. When the user names a Critic, pass that provider:model. Otherwise prefer a model different from your own and your builders. ' +
+        (criticModels.length
+          ? `Enabled Critic models (${criticModels.length}): ${criticModels.slice(0, 40).join(', ')}${criticModels.length > 40 ? ', and more; any enabled provider:model is accepted' : ''}.`
+          : 'No Critic model is listed; omit model.');
     }
     if (this.deps.runtimes.peek(sessionId)?.promptManifestHash !== managerCompilation.manifest.hash) {
       this.deps.runtimes.get(sessionId).promptManifestHash = managerCompilation.manifest.hash;
@@ -3438,6 +3461,7 @@ export class ManagerTurnService {
         'list_mcp_tools',
         'git_inspect',
         'rename_session',
+        'set_chat_mode',
         'read_file',
         'grep',
         'glob',
@@ -3528,6 +3552,7 @@ export class ManagerTurnService {
           'ask_user',
           'suggest_next_step',
           'rename_session',
+          'set_chat_mode',
           'read_file',
           'grep',
           'glob',
@@ -4532,7 +4557,7 @@ export class ManagerTurnService {
 
     if (action === 'report') {
       const blocked = [...this.host.blockedSkillsFor(sessionId, runtime)].sort();
-      const inContext = [...runtime.skillDetailInContext].sort();
+      const inContext = [...runtime.skillDetailInContext.keys()].sort();
       const fed = runtime.lastFedSkills ?? [];
       return (
         `Skill feeder state for this chat.\n` +

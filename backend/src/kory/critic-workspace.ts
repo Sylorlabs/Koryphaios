@@ -1,8 +1,8 @@
-import { constants } from 'node:fs';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
-import { canonicalizePath } from '../runtime/platform';
+import { dirname, join, relative, resolve } from 'node:path';
+import { canonicalizePath, isContainedBy } from '../runtime/platform';
 import { GitExecutor } from './git-executor';
 import { redactSecretsInText } from '../security';
 
@@ -42,23 +42,133 @@ export async function captureReviewChangeSet(directory: string): Promise<ReviewC
   }
 }
 
-/** Independent writable verification copy, including installed dependencies.
- * Dereference links so a test cannot write through a link into the producer's
- * checkout. Never bring linked Git metadata or Kory control state into a copy. */
-export async function createCriticWorkspace(source: string): Promise<string> {
+/** Written into a copy that had to stop early, so the reviewer knows. */
+export const PARTIAL_COPY_NOTE = '.kory-review-partial-copy.md';
+
+export interface CriticWorkspaceOptions {
+  /** Stops the copy (user Stop, turn limit). */
+  signal?: AbortSignal;
+  /** Absolute paths inside the source to copy before anything else. */
+  priority?: string[];
+  maxFiles?: number;
+  maxBytes?: number;
+  maxMs?: number;
+}
+
+const SKIPPED = new Set(['.git', '.trees', '.koryphaios', '.svelte-kit']);
+/** Installed or generated trees: copied last, with whatever budget remains. */
+const HEAVY = new Set(['node_modules', 'target', '.venv', 'venv', 'dist', 'build']);
+const COPY_BATCH = 64;
+
+/** Paths the review text names that really exist inside the source. */
+export function pathsNamedIn(source: string, text: string): string[] {
+  const found = new Set<string>();
+  for (const token of text.match(/[\w.@~-]*(?:\/[\w.@-]+)+/g) ?? []) {
+    const candidate = resolve(source, token.replace(/\.+$/, ''));
+    const inside = relative(source, candidate);
+    if (!inside || !isContainedBy(source, candidate)) continue;
+    if (inside.split(/[\\/]/).some((part) => SKIPPED.has(part))) continue;
+    if (existsSync(candidate)) found.add(candidate);
+    if (found.size >= 100) break;
+  }
+  return [...found];
+}
+
+/** Independent writable verification copy, including installed dependencies
+ * when they fit. Links are dereferenced so a test cannot write through one into
+ * the producer's checkout. Never brings Git metadata or Kory control state.
+ *
+ * The copy is bounded: a project can be hundreds of gigabytes, and an unbounded
+ * copy held the finished answer for as long as it ran, ignored Stop and filled
+ * the disk. */
+export async function createCriticWorkspace(
+  source: string,
+  options: CriticWorkspaceOptions = {},
+): Promise<string> {
+  const {
+    signal,
+    priority = [],
+    maxFiles = 100_000,
+    maxBytes = 2 * 1024 ** 3,
+    maxMs = 60_000,
+  } = options;
   const directory = canonicalizePath(await mkdtemp(join(tmpdir(), 'kory-critic-')));
+  const deadline = Date.now() + maxMs;
+  let files = 0;
+  let bytes = 0;
+  let partial = false;
+  let batch: Array<Promise<void>> = [];
+  const copied = new Set<string>();
+  const later: string[] = [];
+
+  const exhausted = () => files >= maxFiles || bytes >= maxBytes || Date.now() > deadline;
+  const copy = async (path: string, size: number) => {
+    const target = join(directory, relative(source, path));
+    if (copied.has(target)) return;
+    if (bytes + size > maxBytes) {
+      partial = true;
+      return;
+    }
+    copied.add(target);
+    files += 1;
+    bytes += size;
+    batch.push(
+      mkdir(dirname(target), { recursive: true }).then(() =>
+        copyFile(path, target, constants.COPYFILE_FICLONE),
+      ),
+    );
+    if (batch.length >= COPY_BATCH) await Promise.all(batch.splice(0));
+  };
+  // Breadth first, so a truncated copy still holds the top of every folder.
+  const walk = async (roots: string[], deferHeavy: boolean) => {
+    const queue = [...roots];
+    for (let index = 0; index < queue.length; index++) {
+      signal?.throwIfAborted();
+      if (exhausted()) {
+        partial = true;
+        return;
+      }
+      const path = queue[index]!;
+      let info;
+      try {
+        info = await stat(path);
+      } catch {
+        continue; // Broken link or a file that vanished.
+      }
+      if (info.isFile()) {
+        await copy(path, info.size);
+        continue;
+      }
+      if (!info.isDirectory()) continue;
+      // A link back to one of its own parents would recurse forever.
+      if (path !== source && (await lstat(path)).isSymbolicLink()) {
+        const real = canonicalizePath(path);
+        const parent = canonicalizePath(dirname(path));
+        if (isContainedBy(real, parent)) continue;
+      }
+      await mkdir(join(directory, relative(source, path)), { recursive: true });
+      for (const name of await readdir(path)) {
+        if (SKIPPED.has(name)) continue;
+        if (deferHeavy && HEAVY.has(name)) later.push(join(path, name));
+        else queue.push(join(path, name));
+      }
+    }
+  };
+
   try {
-    await cp(source, directory, {
-      recursive: true,
-      dereference: true,
-      mode: constants.COPYFILE_FICLONE,
-      filter: (path) =>
-        !relative(source, path)
-          .split(/[\\/]/)
-          .some((part) => ['.git', '.trees', '.koryphaios', '.svelte-kit'].includes(part)),
-    });
+    await walk(priority, false);
+    await walk([source], true);
+    await walk(later, false);
+    await Promise.all(batch.splice(0));
+    if (partial) {
+      await writeFile(
+        join(directory, PARTIAL_COPY_NOTE),
+        `This verification copy is PARTIAL: the project is too large to copy whole (${files} files copied). A file missing here is not evidence that it is missing from the project, and a check that fails on a missing file proves nothing.\n`,
+      );
+    }
     return directory;
   } catch (error) {
+    await Promise.allSettled(batch);
     await rm(directory, { recursive: true, force: true });
     throw error;
   }

@@ -42,16 +42,12 @@ case "$1" in
     printf 'queue-released\n'
     ;;
   flood)
-    i=0
-    while [ "$i" -lt "$FAKE_GIT_FLOOD_BYTES" ]; do
-      printf 'o'
-      i=$((i + 1))
-    done
-    i=0
-    while [ "$i" -lt "$FAKE_GIT_FLOOD_BYTES" ]; do
-      printf 'e' >&2
-      i=$((i + 1))
-    done
+    # Both streams flood at once, and each writer stops at its first failed
+    # write: the executor closes an over-limit pipe, and a shell that inherits
+    # an ignored SIGPIPE would otherwise report every later failure on stderr.
+    ( i=0; while [ "$i" -lt "$FAKE_GIT_FLOOD_BYTES" ]; do printf 'o' 2>/dev/null || break; i=$((i + 1)); done ) &
+    ( i=0; while [ "$i" -lt "$FAKE_GIT_FLOOD_BYTES" ]; do printf 'e' >&2 || break; i=$((i + 1)); done ) &
+    wait
     ;;
   *)
     printf 'unexpected fake git command\n' >&2

@@ -39,6 +39,7 @@ import {
 import { dirname, join, relative, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { redactSecretsInText } from '../security';
+import { discardTree } from '../runtime/discard-tree';
 
 /** Operational logs never receive raw Git output or error objects. This
  *  preserves a bounded, redacted diagnostic without copying checkpoint data,
@@ -331,7 +332,7 @@ export class CheckpointStore {
         const dirPath = join(this.tempDir, entry.name);
         try {
           statSync(dirPath);
-          rmSync(dirPath, { recursive: true, force: true });
+          discardTree(dirPath);
         } catch {
           // best-effort — an entry may disappear during external cleanup
         }
@@ -514,7 +515,7 @@ export class CheckpointStore {
       );
       return null;
     } finally {
-      rmSync(privateIndexDirectory, { recursive: true, force: true });
+      discardTree(privateIndexDirectory);
     }
 
     const identity = await this.resolveCommitIdentity();
@@ -2195,7 +2196,7 @@ export class CheckpointStore {
         ? { success: true, message: 'Workspace restored' }
         : { success: false, message: restored.output };
     } finally {
-      rmSync(directory, { recursive: true, force: true });
+      discardTree(directory);
     }
   }
 
@@ -2449,7 +2450,9 @@ export class CheckpointStore {
               const [ref, oid] = line.split('|');
               return { ref, oid: this.sanitizeObjectId(oid) };
             })
-            .filter((entry): entry is { ref: string; oid: string } => Boolean(entry.ref && entry.oid));
+            .filter((entry): entry is { ref: string; oid: string } =>
+              Boolean(entry.ref && entry.oid),
+            );
 
           const checkpointHashes = new Set<string>();
           for (const entry of refs) {

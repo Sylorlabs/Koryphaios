@@ -15,12 +15,8 @@ import { SessionRunStore } from '../../runs/session-run-store';
 import { ToolRegistry } from '../../tools';
 import { KoryManager } from '../manager';
 
-// Reproduction of the long-session bug: AGENT.PROCESS_TASK_TIMEOUT_MS arms a
-// wall-clock setTimeout in processTaskWithClaim that aborts the turn's
-// AbortController with a TimeoutError DOMException. The abort reason is never
-// inspected — observeCancellation() treats any non-loop abort as a user stop —
-// so a turn that is still actively streaming is killed mid-flight and reported
-// as 'Stopped by user.' / 'cancelled_by_user'.
+// AGENT.PROCESS_TASK_TIMEOUT_MS is a wall-clock cap on a whole turn. Reaching it
+// must be reported as a time limit, never as the user pressing Stop.
 
 beforeAll(async () => {
   await initDb();
@@ -129,13 +125,9 @@ function terminalRunState(events: WSMessage[]) {
 }
 
 describe('PROCESS_TASK_TIMEOUT_MS wall-clock kill', () => {
-  // CHARACTERIZES CURRENT BUGGY BEHAVIOR. The turn below is actively streaming
-  // (a delta every 25 ms, so the idle stream timeout never fires), yet the
-  // 30-minute wall-clock PROCESS_TASK_TIMEOUT_MS timer aborts it and the abort
-  // is reported as a user stop. When the timeout is fixed — e.g. made an idle
-  // timeout or reported as a timeout — invert this test: expect the turn to run
-  // to its natural completion with outcome 'completed'.
-  test('an actively-progressing turn is killed by the wall-clock timeout and reported as a user stop', async () => {
+  // The turn is actively streaming, so only the whole-turn limit can end it, and
+  // it must say so instead of claiming the user pressed Stop.
+  test('a turn that reaches the wall-clock limit is stopped and reported as a time limit', async () => {
     let providerSawAbortAt: number | undefined;
     const start = Date.now();
     const f = await fixture(async function* (request) {
@@ -161,27 +153,22 @@ describe('PROCESS_TASK_TIMEOUT_MS wall-clock kill', () => {
     expect(abortElapsed).toBeGreaterThanOrEqual(300);
     expect(abortElapsed).toBeLessThan(3_000);
 
-    // (b) The abort is surfaced as a user stop, not a timeout: the run's
-    // terminal reason is 'cancelled_by_user' and settlement reports 'cancelled'.
-    // (Note: this path does not broadcast a 'Stopped by user.' system.info —
-    // the kill lands between provider turns, so only the persisted marker and
-    // the run records show it.)
+    // (b) The run records the time limit as its terminal reason.
     const terminal = terminalRunState(events);
     expect(terminal).toBeDefined();
     expect(
       (terminal!.payload as { snapshot: { terminalReason: string | null } }).snapshot
         .terminalReason,
-    ).toBe('cancelled_by_user');
+    ).toBe('turn_time_limit');
 
     const settled = events.filter((m) => m.type === 'run.settled');
     expect(settled).toHaveLength(1);
     expect(settled[0].payload).toMatchObject({ outcome: 'cancelled' });
 
-    // The persisted transcript also records the stop as a user action.
     const persisted = await f.messages.getContextMessages(f.session.id);
-    expect(persisted.some((m) => m.role === 'system' && m.content === 'Stopped by user.')).toBe(
-      true,
-    );
+    const markers = persisted.filter((m) => m.role === 'system').map((m) => m.content);
+    expect(markers).toContain('Stopped: this turn reached its time limit.');
+    expect(markers).not.toContain('Stopped by user.');
   });
 
   test('control: a turn that finishes under the limit completes normally', async () => {
