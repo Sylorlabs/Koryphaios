@@ -12,7 +12,7 @@
 // generator: Koryphaios remains the single owner of tool execution and permissions.
 
 import { BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
-import { turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import {
@@ -26,7 +26,7 @@ import {
   rmSync,
 } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { whichBinary } from './cli-detection';
 import { getCliBridge } from './cli-bridges';
@@ -71,7 +71,8 @@ import {
 import { appendBoundedProviderFrames } from './bounded-provider-stream';
 import { buildProviderCliEnv } from './cli-environment';
 import { terminateChildProcess } from './terminate-child';
-import { isUnix } from '../runtime/platform';
+import { isMac, isUnix } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 const CLAUDE_STREAM_TIMEOUT_MS = 300_000;
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
@@ -350,85 +351,89 @@ export function __resetClaudeCodeModelCacheForTesting(): void {
   refreshPromise = null;
 }
 
+/** One row of the CLI's own `/model` picker. */
+interface CliModelOption {
+  value: string;
+  resolvedModel?: string;
+  supportedEffortLevels?: string[];
+  /** Older models the CLI tucks behind "more". */
+  overflow?: boolean;
+}
+
 /**
- * Probe a single claude alias (e.g. 'opus') by spawning a headless run and
- * reading the `init` system event's `model` field — the CLI resolves the alias
- * to the real model ID before any inference starts, so killing the child on
- * init costs ZERO tokens (the assistant-message path remains as a fallback for
- * older CLIs whose init event lacked `model`).
+ * Ask the installed CLI which models this account can pick: the stream-json
+ * `initialize` control request answers from the CLI itself. No prompt is sent,
+ * so it costs no tokens. Null when the CLI does not answer.
  */
-async function probeAlias(alias: string): Promise<string | null> {
+function probeCliModels(spawnChild: typeof spawn = spawn): Promise<CliModelOption[] | null> {
   return new Promise((resolve) => {
-    const child = spawn(
+    const userLogin = usesUserClaudeLogin();
+    const child = spawnChild(
       'claude',
-      ['-p', '.', '--output-format', 'stream-json', '--verbose', '--model', alias],
+      [
+        '-p',
+        '--input-format',
+        'stream-json',
+        '--output-format',
+        'stream-json',
+        '--verbose',
+        '--strict-mcp-config',
+        ...(userLogin ? CLAUDE_USER_LOGIN_ARGS : []),
+      ],
       {
-        stdio: ['ignore', 'pipe', 'ignore'],
-        // This probe is a real (if trivial) inference run — it can spawn
-        // grandchildren, so give it a POSIX process group for tree kill.
+        // Outside any project, so no workspace settings take part.
+        cwd: tmpdir(),
+        stdio: ['pipe', 'pipe', 'ignore'],
         detached: isUnix(),
-        env: buildProviderCliEnv('claude', {
-          CLAUDE_CONFIG_DIR: getKoryphaiosClaudeConfigDir(),
-          HOME: getKoryphaiosClaudeConfigDir(),
-          USERPROFILE: getKoryphaiosClaudeConfigDir(),
-        }),
+        env: buildClaudeCliEnv(getKoryphaiosClaudeConfigDir(), userLogin),
       },
     );
 
     let buf = '';
     let settled = false;
-
-    const done = (id: string | null) => {
+    const done = (models: CliModelOption[] | null) => {
       if (settled) return;
       settled = true;
-      // SIGTERM → grace → SIGKILL; fire-and-forget so resolution never waits
-      // on a probe child that resists termination.
+      clearTimeout(timer);
       void terminateChildProcess(child, { label: 'claude' });
-      resolve(id);
+      resolve(models);
     };
+    const timer = setTimeout(() => done(null), 15_000);
 
-    child.stdout.on('data', (chunk: Buffer) => {
+    child.stdout?.on('data', (chunk: Buffer) => {
       let bounded: { frames: string[]; remainder: string };
       try {
         bounded = appendBoundedProviderFrames(buf, chunk.toString());
       } catch {
-        // A newline-free flood or a single oversized line must not grow the
-        // retained buffer for the whole probe window — give up on the probe;
-        // the model stays unprobed rather than holding unbounded memory.
         done(null);
         return;
       }
       buf = bounded.remainder;
       for (const line of bounded.frames) {
         try {
-          const d = JSON.parse(line.trim()) as Record<string, unknown>;
-          if (d.type === 'system' && d.subtype === 'init' && typeof d.model === 'string') {
-            done(d.model);
-            return;
-          }
-          if (
-            d.type === 'assistant' &&
-            d.message &&
-            typeof d.message === 'object' &&
-            typeof (d.message as Record<string, unknown>).model === 'string'
-          ) {
-            done((d.message as Record<string, unknown>).model as string);
-            return;
-          }
-        } catch (err: unknown) {
-          /* skip non-JSON */
-          providerLog.debug(
-            { err: err instanceof Error ? err.message : String(err) },
-            'claude-code: model probe skipping non-JSON line',
+          const d = JSON.parse(line.trim()) as {
+            type?: string;
+            response?: { response?: { models?: unknown } };
+          };
+          if (d.type !== 'control_response') continue;
+          const models = d.response?.response?.models;
+          done(
+            Array.isArray(models)
+              ? models.filter((m): m is CliModelOption => typeof m?.value === 'string')
+              : null,
           );
+          return;
+        } catch {
+          /* skip non-JSON */
         }
       }
     });
-
     child.once('exit', () => done(null));
     child.once('error', () => done(null));
-    // Hard timeout so a hung probe never stalls the refresh.
-    setTimeout(() => done(null), 12_000);
+    child.stdin?.on('error', () => done(null));
+    child.stdin?.write(
+      `${JSON.stringify({ type: 'control_request', request_id: 'models', request: { subtype: 'initialize' } })}\n`,
+    );
   });
 }
 
@@ -457,6 +462,26 @@ function realIdToName(id: string): string {
   return id;
 }
 
+/** `value` is exactly what the CLI takes for `--model`, `[1m]` suffix included. */
+function cliModelDef(value: string, name: string): ModelDef {
+  const oneM = /\[1m\]$/i.test(value);
+  return {
+    id: `claude-code-${value.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '')}`,
+    name,
+    provider: 'claude' as const,
+    apiModelId: value,
+    realModelId: value.replace(/\[1m\]$/i, ''),
+    contextWindow: oneM ? 1_000_000 : 0,
+    contextVerified: oneM,
+    maxOutputTokens: 0,
+    costPerMInputTokens: 0,
+    costPerMOutputTokens: 0,
+    supportsAttachments: true,
+    supportsStreaming: true,
+    tier: 'flagship' as const,
+  };
+}
+
 /** Server-driven extra models from the CLI's own on-disk cache (~/.claude.json
  *  `additionalModelOptionsCache`) — this is where the CLI stores models pushed
  *  to it beyond the built-in aliases, e.g. `claude-fable-5[1m]` (1M context).
@@ -475,27 +500,12 @@ function readCliExtraModels(): ModelDef[] {
         (o): o is { value: string; label?: unknown } =>
           typeof o?.value === 'string' && o.value.startsWith('claude-'),
       )
-      .map((o) => {
-        const value = o.value;
-        const oneM = /\[1m\]$/i.test(value);
-        return {
-          id: `claude-code-${value.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '')}`,
-          name: typeof o.label === 'string' && o.label.trim() ? o.label.trim() : value,
-          provider: 'claude' as const,
-          // The raw cache value (including any [1m] suffix) is exactly what the
-          // CLI's own model picker passes to --model.
-          apiModelId: value,
-          realModelId: value.replace(/\[1m\]$/i, ''),
-          contextWindow: oneM ? 1_000_000 : 0,
-          contextVerified: oneM,
-          maxOutputTokens: 0,
-          costPerMInputTokens: 0,
-          costPerMOutputTokens: 0,
-          supportsAttachments: true,
-          supportsStreaming: true,
-          tier: 'flagship' as const,
-        };
-      });
+      .map((o) =>
+        cliModelDef(
+          o.value,
+          typeof o.label === 'string' && o.label.trim() ? o.label.trim() : o.value,
+        ),
+      );
   } catch (err: unknown) {
     providerLog.debug(
       { err: err instanceof Error ? err.message : String(err) },
@@ -509,23 +519,37 @@ function refreshModelsInBackground(spawnChild: typeof spawn = spawn): Promise<vo
   if (refreshInProgress) return refreshPromise ?? Promise.resolve();
   refreshInProgress = true;
 
-  refreshPromise = Promise.all([detectEffortLevels(spawnChild)])
-    .then(async ([effortLevels]) => {
-      const base = readCliExtraModels();
-      // Server-driven extras from the CLI's own cache (skip any that duplicate a
-      // model an alias already resolved to).
+  refreshPromise = Promise.all([detectEffortLevels(spawnChild), probeCliModels(spawnChild)])
+    .then(async ([effortLevels, options]) => {
+      const bare = (id: string) => id.replace(/\[1m\]$/i, '');
+      // `default` repeats one of the named rows.
+      const listed: ModelDef[] = (options ?? [])
+        .filter((o) => o.value !== 'default' && !o.overflow)
+        .map((o) => {
+          const realId = o.resolvedModel ?? o.value;
+          return {
+            ...cliModelDef(realId, realIdToName(realId)),
+            ...(o.supportedEffortLevels ? { reasoningLevels: o.supportedEffortLevels } : {}),
+          };
+        });
+      // Server-driven extras from the CLI's own cache, minus any already listed.
       const extras = readCliExtraModels().filter(
-        (x) => !base.some((b) => b.realModelId === x.apiModelId),
+        (x) => !listed.some((m) => bare(m.apiModelId ?? '') === x.realModelId),
       );
+      // A silent CLI must not replace a good list with a partial one.
+      if (!options && cachedModels?.length) {
+        cachedModelsAt = Date.now();
+        return;
+      }
       // Per-model reasoning tiers from the catalog embedded in the CLI binary —
       // the CLI silently ACCEPTS --effort for models that don't support it
       // (e.g. Haiku 4.5), so the catalog's capability flags are the only
       // accurate source. [] = the picker shows no effort control.
       const catalog = await getCliModelCatalog();
-      const models: ModelDef[] = [...base, ...extras].map((m) => {
+      const models: ModelDef[] = [...listed, ...extras].map((m) => {
         const entry = catalogEntryFor(m.realModelId ?? m.apiModelId, catalog);
         if (entry) {
-          const levels = capabilitiesToLevels(entry.capabilities).filter(
+          const levels = (m.reasoningLevels ?? capabilitiesToLevels(entry.capabilities)).filter(
             (l) => !effortLevels || effortLevels.includes(l),
           );
           // Context window from the CLI's own catalog is live-verified truth.
@@ -599,10 +623,10 @@ let cachedClaudeConfigDir: string | null = null;
  *
  * Claude Code reads hooks from the `hooks` key of a settings file, and
  * `--settings <json>` layers one over the config hierarchy for a single run.
- * It is the only lever that works here: this provider's `settings.json` is a
- * symlink to the user's real file so auth is shared, so writing the key into it
- * would mutate the user's configuration. A sibling `hooks.json` is not read by
- * Claude Code at all.
+ * It is the only lever that works here: the managed home's `settings.json` is
+ * Koryphaios-owned (see `getKoryphaiosClaudeConfigDir`), so writing hooks into
+ * it would apply them to every managed turn instead of this one. A sibling
+ * `hooks.json` is not read by Claude Code at all.
  *
  * Returns null when there is nothing to inject, so the flag is omitted entirely
  * rather than passed as an empty object.
@@ -615,16 +639,123 @@ export function buildClaudePerTurnSettings(
   return JSON.stringify({ hooks: JSON.parse(serialize(hooks)) });
 }
 
-export function getKoryphaiosClaudeConfigDir(): string {
-  if (cachedClaudeConfigDir) return cachedClaudeConfigDir;
-  const dir = join(homedir(), '.koryphaios', 'claude-home');
+/** The only user files shared into the managed home: sign-in material. */
+const MANAGED_CLAUDE_CREDENTIAL_FILES = ['.credentials.json'] as const;
+
+/**
+ * Transport/auth keys carried over from the user's `~/.claude/settings.json`.
+ *
+ * A managed turn must authenticate the way the user's own `claude` does — that
+ * is the whole reason `.credentials.json` is linked in — and that includes a
+ * gateway base URL or a Bedrock/Vertex switch configured through settings
+ * `env`. Nothing else is carried: the user's `hooks`, `statusLine`, `agent`,
+ * `model`, `permissions` and plugin/skill settings belong to their interactive
+ * sessions and must never run inside a Koryphaios turn.
+ */
+const MANAGED_CLAUDE_SETTINGS_ENV_KEYS = [
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'ANTHROPIC_BASE_URL',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+] as const;
+
+/** Non-secret login helpers a subscription/Bedrock user may have configured. */
+const MANAGED_CLAUDE_SETTINGS_AUTH_KEYS = [
+  'apiKeyHelper',
+  'awsAuthRefresh',
+  'awsCredentialExport',
+  'forceLoginMethod',
+  'forceLoginOrgUUID',
+] as const;
+
+/**
+ * Reduce the user's Claude Code settings to the auth/transport subset a
+ * managed turn may inherit. Exported because this is the contract that keeps a
+ * user hook from running inside (and stalling) every Koryphaios turn.
+ */
+export function buildManagedClaudeSettings(userSettings: unknown): Record<string, unknown> {
+  const managed: Record<string, unknown> = {};
+  if (!userSettings || typeof userSettings !== 'object' || Array.isArray(userSettings)) {
+    return managed;
+  }
+  const source = userSettings as Record<string, unknown>;
+  const env = source.env;
+  if (env && typeof env === 'object' && !Array.isArray(env)) {
+    const carried: Record<string, string> = {};
+    for (const key of MANAGED_CLAUDE_SETTINGS_ENV_KEYS) {
+      const value = (env as Record<string, unknown>)[key];
+      if (typeof value === 'string' && value.trim()) carried[key] = value;
+    }
+    if (Object.keys(carried).length > 0) managed.env = carried;
+  }
+  for (const key of MANAGED_CLAUDE_SETTINGS_AUTH_KEYS) {
+    const value = source[key];
+    if (typeof value === 'string' && value.trim()) managed[key] = value;
+  }
+  return managed;
+}
+
+function readUserClaudeSettings(realHome: string): unknown {
   try {
-    const { symlinkSync, rmSync, lstatSync } = require('node:fs') as typeof import('node:fs');
-    ensureManagedCliDirectory(dir);
-    // Share auth (and settings) with the user's real ~/.claude via symlinks —
-    // isolation is about SESSIONS, not credentials.
-    const realHome = join(homedir(), '.claude');
-    for (const file of ['.credentials.json', 'settings.json']) {
+    const raw = readFileSync(join(realHome, 'settings.json'), 'utf-8');
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the user's personalization out of a turn that uses their config dir. */
+const CLAUDE_USER_LOGIN_ARGS = ['--setting-sources', 'project,local', '--no-session-persistence'];
+
+/**
+ * Whether a managed `claude` must run against the user's own config directory.
+ *
+ * macOS keeps the subscription login in a Keychain item tied to the config
+ * directory, so a private `CLAUDE_CONFIG_DIR` is signed out and there is no
+ * credential file to link. The turn is then isolated by CLI flags instead. A
+ * login that does travel (credential file, env token, settings auth) keeps the
+ * private home.
+ */
+export function usesUserClaudeLogin(
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!isMac()) return false;
+  const envAuth = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'];
+  if (envAuth.some((key) => env[key]?.trim())) return false;
+  const realHome = join(homeDir, '.claude');
+  if (existsSync(join(realHome, '.credentials.json'))) return false;
+  return Object.keys(buildManagedClaudeSettings(readUserClaudeSettings(realHome))).length === 0;
+}
+
+export function buildClaudeCliEnv(configDir: string, userLogin: boolean): NodeJS.ProcessEnv {
+  if (!userLogin) {
+    return buildProviderCliEnv('claude', {
+      CLAUDE_CONFIG_DIR: configDir,
+      HOME: configDir,
+      USERPROFILE: configDir,
+    });
+  }
+  const env = buildProviderCliEnv('claude', { HOME: homedir(), USERPROFILE: homedir() });
+  // The Keychain item is filed under the account name: without USER the CLI
+  // reports "Not logged in". Set after the allowlisted build, which refuses it.
+  env.USER = process.env.USER || process.env.LOGNAME || userInfo().username;
+  return env;
+}
+
+export function getKoryphaiosClaudeConfigDir(homeDir: string = homedir()): string {
+  const dir = join(homeDir, '.koryphaios', 'claude-home');
+  if (cachedClaudeConfigDir === dir) return dir;
+  const storage = { root: join(homeDir, '.koryphaios') };
+  try {
+    const { symlinkSync, lstatSync } = require('node:fs') as typeof import('node:fs');
+    ensureManagedCliDirectory(dir, storage);
+    // Share sign-in material with the user's real ~/.claude — isolation is
+    // about SESSIONS and personalization, not credentials.
+    const realHome = join(homeDir, '.claude');
+    for (const file of MANAGED_CLAUDE_CREDENTIAL_FILES) {
       const src = join(realHome, file);
       const dst = join(dir, file);
       if (!existsSync(src)) continue;
@@ -641,6 +772,33 @@ export function getKoryphaiosClaudeConfigDir(): string {
         /* symlink unsupported/exists — best effort */
         providerLog.debug({ file }, 'claude-code: symlink unsupported or exists — best effort');
       }
+    }
+    // `settings.json` is KORYPHAIOS-OWNED, never a link to the user's file. A
+    // symlink made every managed turn run the user's own Claude Code hooks,
+    // status line, agent and model defaults: one personal `UserPromptSubmit`
+    // hook measured 32 s of pure latency added to each turn, before the model
+    // was asked anything. Carry only the auth/transport subset forward.
+    const settingsPath = join(dir, 'settings.json');
+    if (lstatSync(settingsPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      rmSync(settingsPath, { force: true });
+      providerLog.info(
+        { provider: 'claude' },
+        'Claude Code: replaced the inherited ~/.claude/settings.json link with a managed file',
+      );
+    }
+    const managedSettings = JSON.stringify(
+      buildManagedClaudeSettings(readUserClaudeSettings(realHome)),
+      null,
+      2,
+    );
+    let existingSettings: string | null = null;
+    try {
+      existingSettings = readFileSync(settingsPath, 'utf-8');
+    } catch {
+      existingSettings = null;
+    }
+    if (existingSettings !== managedSettings) {
+      writeManagedCliFile(settingsPath, managedSettings, {}, storage);
     }
   } catch {
     providerLog.warn({}, 'claude-code: failed to build private isolated config directory');
@@ -675,6 +833,7 @@ interface ClaudeStreamEnvelope {
   // stream_event payloads carry the raw Anthropic SSE event
   event?: {
     type: string;
+    index?: number;
     delta?: { type?: string; text?: string; thinking?: string };
     content_block?: { type?: string; thinking?: string };
     message?: { usage?: ClaudeUsage };
@@ -847,7 +1006,7 @@ export class ClaudeCodeProvider implements Provider {
       };
       return;
     }
-    const attachmentScope = createCliAttachmentScope();
+    const attachmentScope = createCliAttachmentScope(request.sessionId);
     const prompt = buildPrompt(request.messages, attachmentScope);
 
     if (!prompt.trim()) {
@@ -940,11 +1099,13 @@ export class ClaudeCodeProvider implements Provider {
     const claudeConfigDir = researchOnly
       ? join(getKoryphaiosClaudeConfigDir(), 'research-only')
       : getKoryphaiosClaudeConfigDir();
-    const env: NodeJS.ProcessEnv = buildProviderCliEnv('claude', {
-      CLAUDE_CONFIG_DIR: claudeConfigDir,
-      HOME: claudeConfigDir,
-      USERPROFILE: claudeConfigDir,
-    });
+    // A remote guest turn never touches the host user's config directory.
+    const userLogin = !sandbox && usesUserClaudeLogin();
+    if (userLogin) {
+      args.push(...CLAUDE_USER_LOGIN_ARGS);
+      if (!researchOnly) args.push('--strict-mcp-config');
+    }
+    const env = buildClaudeCliEnv(claudeConfigDir, userLogin);
     // A Kory tool call may be waiting on the user's answer or approval. Set after
     // the allowlisted build, which refuses keys copied from the host.
     env.MCP_TOOL_TIMEOUT = String(BRIDGE_EXECUTE_TIMEOUT_MS);
@@ -1004,7 +1165,23 @@ export class ClaudeCodeProvider implements Provider {
       yield { type: 'error', error: koryBridgeUnavailableError('claude') };
       return;
     }
-    if (mcpConfigs && mcpConfigs.length > 0) {
+    let mcpConfigArtifact: ReturnType<typeof createPrivateCliTextArtifact> | null = null;
+    if (mcpConfigs && mcpConfigs.length > 0 && userLogin) {
+      // Never write into the user's own `.claude.json`.
+      mcpConfigArtifact = createPrivateCliTextArtifact(
+        'claude-mcp-config',
+        JSON.stringify({
+          mcpServers: Object.fromEntries(
+            mcpConfigs.map((srv) => [
+              srv.name,
+              { command: srv.command, args: srv.args, env: srv.env },
+            ]),
+          ),
+        }),
+        'json',
+      );
+      args.push('--mcp-config', mcpConfigArtifact.path);
+    } else if (mcpConfigs && mcpConfigs.length > 0) {
       try {
         const mcpConfigPath = join(env.CLAUDE_CONFIG_DIR!, '.claude.json');
         if (existsSync(mcpConfigPath)) healManagedCliFile(mcpConfigPath);
@@ -1031,16 +1208,17 @@ export class ClaudeCodeProvider implements Provider {
     // Claude Code reads hooks from the `hooks` key of settings.json (or plugin
     // hooks.json, or skill/subagent frontmatter) — there is no sibling
     // `hooks.json`, so the file written here previously was never read and the
-    // native-tool gate never ran. settings.json in this isolated home is a
-    // symlink to the user's real file (auth is shared), so it must not be
-    // rewritten. Claude's documented per-run override `--settings <json>` is the
-    // correct lever: it layers on top for this turn only.
+    // native-tool gate never ran. The managed home's settings.json is
+    // Koryphaios-owned and deliberately holds no hooks (see
+    // `getKoryphaiosClaudeConfigDir`), so Claude's documented per-run override
+    // `--settings <json>` is the correct lever: it layers on top for this turn
+    // only and never persists a gate into the managed home.
     const hookConfigs = researchOnly ? null : claudeBridge?.buildHooks(bridgeCtx);
     const settingsJson = claudeBridge
       ? buildClaudePerTurnSettings(hookConfigs, (h) => claudeBridge!.serializeHooks(h))
       : null;
     // Claude layers `--settings` over the config hierarchy rather than
-    // replacing it, so the symlinked user settings (and its auth) still apply.
+    // replacing it, so the managed auth/transport settings still apply.
     if (settingsJson) args.push('--settings', settingsJson);
 
     // Remote sandbox, two stacked layers:
@@ -1101,7 +1279,11 @@ export class ClaudeCodeProvider implements Provider {
           // too. No detached mode on Windows.
           detached: isUnix(),
         }),
-      [systemPromptArtifact, ...attachmentScope.artifacts],
+      [
+        systemPromptArtifact,
+        ...(mcpConfigArtifact ? [mcpConfigArtifact] : []),
+        ...attachmentScope.artifacts,
+      ],
       () => bridgeGrantLease?.cleanup(),
     );
     bridgeGrantLease?.bindToChild(child);
@@ -1138,10 +1320,21 @@ export class ClaudeCodeProvider implements Provider {
       sandbox && sandbox.maxRuntimeSeconds > 0
         ? sandbox.maxRuntimeSeconds * 1000
         : CLAUDE_STREAM_TIMEOUT_MS;
-    const timeout = turnTimeout(request.sessionId, runtimeMs, () => {
-      providerLog.warn({ provider: 'claude' }, 'Claude Code harness timed out — killing CLI');
-      onAbort();
-    });
+    // A sandbox runtime cap is policy and stays a fixed wall clock; otherwise the turn
+    // ends after sustained silence, not after a fixed five minutes of healthy work.
+    const timeout = idleTurnTimeout(
+      request.sessionId,
+      runtimeMs,
+      () => {
+        providerLog.warn({ provider: 'claude' }, 'Claude Code harness timed out — killing CLI');
+        onAbort();
+      },
+      {
+        fixed: !!(sandbox && sandbox.maxRuntimeSeconds > 0),
+        // A tool call still running (a long build) is silent without being hung.
+        deferWhile: () => pendingTools.size > 0,
+      },
+    );
 
     let stderr = '';
     child.stderr.on('data', (chunk: Buffer) => {
@@ -1164,9 +1357,14 @@ export class ClaudeCodeProvider implements Provider {
     let emittedComplete = false;
     // Correlate tool_use (assistant msg) → tool_result (user msg) for non-file tools.
     const pendingTools = new Map<string, { name: string; input: Record<string, unknown> }>();
+    // Indices of thinking blocks currently open in the raw stream. A
+    // `content_block_stop` for one of them is the reasoning's real end; the
+    // CLI's tool_use is reported only after it has run.
+    const thinkingBlocks = new Set<number>();
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
+        timeout.reset();
         const bounded = appendBoundedProviderFrames(
           buffer,
           decoder.decode(chunk, { stream: true }),
@@ -1186,7 +1384,7 @@ export class ClaudeCodeProvider implements Provider {
             );
             continue;
           }
-          for (const event of this.mapEnvelope(envelope, pendingTools)) {
+          for (const event of this.mapEnvelope(envelope, pendingTools, thinkingBlocks)) {
             if (
               event.type === 'content_delta' ||
               event.type === 'thinking_delta' ||
@@ -1210,7 +1408,7 @@ export class ClaudeCodeProvider implements Provider {
       timeout.clear();
       request.signal?.removeEventListener('abort', onAbort);
       softCleanup?.();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
       return;
     }
 
@@ -1227,7 +1425,7 @@ export class ClaudeCodeProvider implements Provider {
     timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     softCleanup?.();
-    if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+    if (researchRoot) discardTree(researchRoot);
 
     if (request.signal?.aborted) return;
 
@@ -1251,12 +1449,25 @@ export class ClaudeCodeProvider implements Provider {
   private *mapEnvelope(
     envelope: ClaudeStreamEnvelope,
     pendingTools: Map<string, { name: string; input: Record<string, unknown> }>,
+    thinkingBlocks: Set<number>,
   ): Generator<ProviderEvent> {
     switch (envelope.type) {
       case 'stream_event': {
         const event = envelope.event;
         if (!event) return;
-        if (event.type === 'content_block_delta') {
+        if (event.type === 'content_block_start') {
+          const blockType = event.content_block?.type;
+          if (blockType === 'thinking' || blockType === 'redacted_thinking') {
+            if (typeof event.index === 'number') thinkingBlocks.add(event.index);
+          } else {
+            // Text or a tool call starting: whatever reasoning preceded it ended.
+            yield { type: 'thinking_stop' };
+          }
+        } else if (event.type === 'content_block_stop') {
+          if (typeof event.index === 'number' && thinkingBlocks.delete(event.index)) {
+            yield { type: 'thinking_stop' };
+          }
+        } else if (event.type === 'content_block_delta') {
           const delta = event.delta;
           if (delta?.type === 'text_delta' && delta.text) {
             yield { type: 'content_delta', content: delta.text };
