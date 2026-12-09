@@ -144,7 +144,7 @@
       "versionScope": "scikit-learn 1.9.0 stable documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Cross-validation, held-out final testing, structure-aware splitters, time-series considerations and comparable fold evidence.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://scikit-learn.org/stable/common_pitfalls.html",
@@ -152,7 +152,7 @@
       "versionScope": "scikit-learn 1.9.0 stable common-pitfalls documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Data leakage, preprocessing fit boundaries and randomness/comparability pitfalls in model selection and cross-validation.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://scikit-learn.org/stable/modules/model_evaluation.html",
@@ -160,7 +160,7 @@
       "versionScope": "scikit-learn 1.9.0 stable model-evaluation documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Classification, ranking, regression and multiple-metric evaluation semantics including imbalance-sensitive metrics.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://scikit-learn.org/stable/modules/calibration.html",
@@ -168,7 +168,7 @@
       "versionScope": "scikit-learn 1.9.0 stable probability-calibration documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Reliability diagrams, proper scoring-rule interpretation and held-out calibration approaches.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.itl.nist.gov/div898/handbook/",

@@ -15,19 +15,19 @@
 - **GOV.UK Service Manual**: https://www.gov.uk/service-manual
   - Scope: GOV.UK Service Manual guidance as available 2026-09-05.
   - Use: User-centered service/product discovery, iteration, multidisciplinary evidence, and operating decisions.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **GOV.UK Service Standard**: https://www.gov.uk/service-manual/service-standard
   - Scope: GOV.UK Service Standard as available 2026-09-05.
   - Use: Outcome-oriented quality boundary covering user needs, joined-up journeys, accessibility, privacy/security, measurement, iteration, reliability, and responsible operation.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **GOV.UK: Measuring the success of your service**: https://www.gov.uk/service-manual/measuring-success/measuring-the-success-of-your-service
   - Scope: GOV.UK service-success measurement guidance as available 2026-09-05.
   - Use: Define success measures, baselines, targets, and evidence before treating delivery as success.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **GOV.UK: Using performance data to improve your service**: https://www.gov.uk/service-manual/measuring-success/using-data-to-improve-your-service-an-introduction
   - Scope: GOV.UK performance-data guidance as available 2026-09-05.
   - Use: Continuous learning loops, segmentation, triangulation, and product/service improvement from observed performance.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **U.S. Digital Services Playbook**: https://playbook.usds.gov/
   - Scope: U.S. Digital Services Playbook as available 2026-09-05.
   - Use: User needs, iterative delivery, analytics, security/privacy, automated testing/deployment, and operating-service guidance.

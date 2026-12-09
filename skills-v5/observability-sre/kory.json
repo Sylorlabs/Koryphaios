@@ -124,7 +124,7 @@
       "versionScope": "Prometheus alerting best practices available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Alert on user-impacting symptoms, keep pages actionable, allow transient slack, and metamonitor the monitoring path.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://opentelemetry.io/docs/specs/semconv/",
@@ -140,7 +140,7 @@
       "versionScope": "OpenTelemetry sampling guidance last modified 2025-10-16 and available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Head versus tail sampling tradeoffs, error/latency-aware selection, state/capacity requirements, and sampling-pipeline monitoring.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

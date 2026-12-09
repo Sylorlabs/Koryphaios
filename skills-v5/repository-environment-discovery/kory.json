@@ -124,10 +124,10 @@
       "notes": "Repository/worktree identity and top-level path resolution semantics."
     },
     {
-      "url": "https://developers.openai.com/codex/agent-configuration/agents-md",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
       "sourceType": "official-docs",
       "versionScope": "OpenAI Codex AGENTS.md guidance retrieved on 2026-11-01; redirects to ChatGPT Learn",
-      "verifiedAt": "2026-11-01",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "notes": "Instruction discovery and precedence for global and repository-scoped AGENTS.md guidance."
     },
@@ -135,7 +135,7 @@
       "url": "https://agents.md/",
       "sourceType": "spec",
       "versionScope": "AGENTS.md public specification/guidance available on 2026-09-01",
-      "verifiedAt": "2026-09-01",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Cross-agent project instruction-file convention and repository guidance pattern."
     }

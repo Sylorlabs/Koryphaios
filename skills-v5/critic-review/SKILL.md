@@ -38,7 +38,7 @@ A review that only audits the claims present will miss the commoner failure: the
 
 - acceptance criteria that were never mentioned,
 - changed behaviour the delivery describes as unchanged,
-- a limitation, migration step, or follow-up the reader must know before accepting,
+- a limitation, migration step, or next step the reader must know before accepting,
 - the case the delivery says was not run, presented without the consequence of not running it,
 - delegated or external work whose result is asserted rather than observed.
 

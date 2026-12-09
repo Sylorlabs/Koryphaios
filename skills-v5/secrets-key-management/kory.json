@@ -127,12 +127,12 @@
       "verifiedAt": "2026-09-05"
     },
     {
-      "url": "https://cloud.google.com/kms/docs/key-management-service",
+      "url": "https://docs.cloud.google.com/kms/docs/key-management-service",
       "sourceType": "official-docs",
       "versionScope": "Google Cloud KMS documentation available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Key/key-version hierarchy, primary versions, rotation, IAM, HSM-backed keys, import/destruction, and managed-key operational model.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html",

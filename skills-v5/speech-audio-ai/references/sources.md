@@ -15,27 +15,27 @@
 - **OpenAI GPT-Transcribe model**: https://developers.openai.com/api/docs/models/gpt-transcribe
   - Scope: OpenAI GPT-Transcribe documentation as available 2026-10-16.
   - Use: current transcription model surfaces, context/keyword/language hints and supported file/realtime behavior.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **OpenAI model catalog**: https://developers.openai.com/api/docs/models
   - Scope: OpenAI model catalog reviewed 2026-10-23 via its Markdown documentation variant for realtime, transcription and speech-generation families. This catalog review does not establish live account eligibility.
   - Use: the catalog lists GPT-Realtime-2.1, GPT-Live-Transcribe and GPT-Transcribe alongside older models; inclusion does not establish account access, retirement dates or continued availability. Verify aliases and snapshots against the separate deprecations schedule before migrating.
-  - Verified: 2026-11-08; refresh after 7 days. The catalog does not establish live account eligibility or successful inference.
+  - Verified: 2026-12-06; refresh after 7 days. The catalog does not establish live account eligibility or successful inference.
 - **OpenAI deprecations**: https://developers.openai.com/api/docs/deprecations
   - Scope: dated speech synthesis and transcription retirement notices reviewed 2026-10-27 via the Markdown documentation variant.
   - Use: `tts-1`, `tts-1-hd` and listed `gpt-4o-mini-tts` snapshots shut down 2027-01-06. `whisper-1` and listed GPT-4o transcription variants shut down 2027-02-26; the v1 audio translation endpoint also closes then. Verify the exact snapshot rows and migration endpoint before relying on a model alias.
-  - Verified: 2026-10-27; refresh after 3 days. This dated schedule does not verify any account's access or a live inference run.
+  - Verified: 2026-12-06; refresh after 3 days. This dated schedule does not verify any account's access or a live inference run.
 - **Google Cloud streaming Speech-to-Text**: https://docs.cloud.google.com/speech-to-text/docs/streaming-recognize
   - Scope: Google Cloud Speech-to-Text streaming guide as available 2026-10-04.
   - Use: current bidirectional streaming recognition workflow and transport/streaming constraints.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Google Cloud `StreamingRecognitionResult`**: https://docs.cloud.google.com/speech-to-text/docs/reference/rest/v2/StreamingRecognitionResult
   - Scope: Google Cloud Speech-to-Text v2 result reference as available 2026-10-04.
   - Use: interim versus final results, stability, result-end offsets, channel tags and language codes; model these explicitly in streaming assembly.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Google Cloud Text-to-Speech `AudioConfig`**: https://docs.cloud.google.com/text-to-speech/docs/reference/rest/v1/AudioConfig
   - Scope: Google Cloud Text-to-Speech v1 audio configuration as available 2026-10-04.
   - Use: output encoding, speaking rate, pitch, gain, sample rate and device-profile configuration; verify selected provider semantics rather than assuming portability.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **NIST AI Risk Management Framework**: https://www.nist.gov/itl/ai-risk-management-framework
   - Scope: NIST AI RMF materials as available 2026-09-05.
   - Use: representative lifecycle evaluation, transparency and governance for speech systems with material user impact.

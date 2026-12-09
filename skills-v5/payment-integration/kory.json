@@ -142,7 +142,7 @@
       "versionScope": "Stripe payments landing page inspected 2026-10-03",
       "staleAfterDays": 30,
       "notes": "Stripe payment integration discovery across Checkout, advanced payment forms, subscriptions, payment methods, and build/test resources. Lifecycle, idempotency, and webhook semantics are sourced by the more specific maintained entries.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

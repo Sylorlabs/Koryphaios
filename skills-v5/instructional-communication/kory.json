@@ -141,7 +141,7 @@
       "versionScope": "Google developer documentation guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Direct reader address, unambiguous procedures, conditions before actions, and consistent terminology.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://developers.google.com/style/placeholders",
@@ -149,7 +149,7 @@
       "versionScope": "Google placeholder-format guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Define command and code placeholders when first introduced.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://diataxis.fr/",

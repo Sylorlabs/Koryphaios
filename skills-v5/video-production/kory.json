@@ -108,7 +108,7 @@
       "url": "https://ffmpeg.org/ffprobe.html",
       "sourceType": "official-docs",
       "versionScope": "ffprobe stream/container inspection documentation inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Adopt final-file metadata inspection distinct from complete audiovisual review. No required codec, editor or command sequence."
     },
@@ -118,7 +118,7 @@
       "versionScope": "FFmpeg documentation as available 2026-09-04",
       "staleAfterDays": 90,
       "notes": "Video/audio codecs, containers, filter graphs, timing, and media-processing reference.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

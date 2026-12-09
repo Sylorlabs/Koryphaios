@@ -116,20 +116,20 @@
   },
   "sources": [
     {
-      "url": "https://owasp.org/www-project-application-security-verification-standard/",
+      "url": "https://asvs.owasp.org/",
       "sourceType": "official-docs",
       "versionScope": "OWASP ASVS 5.0.0 stable, released 2025-05-30",
       "staleAfterDays": 90,
       "notes": "Current stable application-security verification requirements; use as review coverage and control taxonomy, not as finding proof.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://owasp.org/www-project-web-security-testing-guide/v42/",
+      "url": "https://wstg.owasp.org/v4.2/",
       "sourceType": "official-docs",
       "versionScope": "OWASP WSTG 4.2 current stable; WSTG 5.0 remains in development as of 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Stable testing framework and attack-path coverage for entry points, authentication, authorization, input validation, error handling, and client-side behavior.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://csrc.nist.gov/pubs/sp/800/218/final",
@@ -161,7 +161,7 @@
       "versionScope": "OWASP Secure Code Review Cheat Sheet maintained snapshot verified 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Practitioner review patterns for baseline/diff review, source-to-sink data-flow tracing, threat-based review, business logic, and human false-positive filtering.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

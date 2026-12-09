@@ -117,7 +117,7 @@
       "url": "https://clang.llvm.org/docs/AddressSanitizer.html",
       "sourceType": "official-docs",
       "versionScope": "Clang AddressSanitizer usage and limitations inspected 2026-09-06; runtime identity recorded separately",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Instrument compilation and final linking for bounds/lifetime evidence; separate executed-path coverage from universal memory-safety or heap-leak claims."
     },
@@ -125,7 +125,7 @@
       "url": "https://clang.llvm.org/docs/ThreadSanitizer.html",
       "sourceType": "official-docs",
       "versionScope": "Clang ThreadSanitizer usage and supported-platform guidance inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Use a distinct instrumented build for observed data races; verify compiler and runtime availability and retain limitations."
     },
@@ -143,7 +143,7 @@
       "versionScope": "C++ Core Guidelines living document as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted for RAII, ownership, lifetime, and CP.22/CP.32 callback/thread boundaries; non-normative and conditional on repository compatibility.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html",
@@ -151,7 +151,7 @@
       "versionScope": "Clang UBSan documentation as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted for targeted executed-path undefined-behavior checks; a clean run is not proof of absence.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://cmake.org/cmake/help/latest/manual/cmake-buildsystem.7.html",
@@ -159,7 +159,7 @@
       "versionScope": "Current CMake buildsystem manual as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted conditionally for target usage requirements in existing target-based CMake builds.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

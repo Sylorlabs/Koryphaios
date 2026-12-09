@@ -136,7 +136,7 @@
       "versionScope": "Published OpenAPI Specification versions through v3.2.0 as listed 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Versioned API-definition semantics; specification text prevails over schema artifacts when they disagree.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://json-schema.org/specification",
@@ -152,7 +152,7 @@
       "versionScope": "Google developer documentation guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Precise and consistent technical terminology for reader-oriented lookup documentation.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://diataxis.fr/",

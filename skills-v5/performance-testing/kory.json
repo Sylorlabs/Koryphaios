@@ -139,7 +139,7 @@
       "versionScope": "Google Benchmark user guide on main available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Warmup, minimum runtime, repetitions, interleaving, and machine/result output controls for component microbenchmarks.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://sre.google/sre-book/monitoring-distributed-systems/",

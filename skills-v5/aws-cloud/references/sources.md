@@ -15,27 +15,27 @@
 - **AWS Well-Architected Framework**: https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html
   - Scope: fetched `latest` welcome page identifies publication date 2024-11-06; the page listing document revisions confirms that date. Neither fetched page identifies a numeric v13 revision, so the maintained revision uses the publication date.
   - Use: provider architecture and operational baseline across the six pillars.
-  - Verified: 2026-10-17; refresh after 60 days.
+  - Verified: 2026-11-25; refresh after 60 days.
 - **Organizing Your AWS Environment Using Multiple Accounts**: https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/organizing-your-aws-environment.html
   - Scope: AWS whitepaper, publication date 2025-04-30.
   - Use: account/OU isolation, workload separation, foundational structure across multiple accounts.
-  - Verified: 2026-10-17; refresh after 90 days.
+  - Verified: 2026-11-25; refresh after 90 days.
 - **IAM security best practices**: https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html
   - Scope: rolling IAM documentation rechecked 2026-10-17.
   - Use: workforce federation/temporary credentials, workload roles and least privilege.
-  - Verified: 2026-10-17; refresh after 30 days.
+  - Verified: 2026-11-25; refresh after 30 days.
 - **CloudTrail concepts**: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html
   - Scope: rolling documentation rechecked 2026-10-17.
   - Use: distinguish Event History, trails and retained audit evidence. Event History alone is not durable audit storage across the organization. Trails do not log data events by default; explicitly select required object/resource operations.
-  - Verified: 2026-10-17; refresh after 14 days.
+  - Verified: 2026-11-25; refresh after 14 days.
 - **CloudFormation change sets**: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html
   - Scope: rolling guidance rechecked 2026-11-07.
   - Use: review replacements/changes before execution; do not treat the change set as a guarantee of successful apply.
-  - Verified: 2026-11-07; refresh after 21 days.
+  - Verified: 2026-11-25; refresh after 21 days.
 - **AWS Security Reference Architecture document history**: https://docs.aws.amazon.com/prescriptive-guidance/latest/security-reference-architecture/doc-history.html
   - Scope: living Prescriptive Guidance rechecked 2026-11-07; major update 2026-06-30.
   - Use: freshness guard for AWS recommendations adjacent to security work. The June 2026 update removed stale CloudTrail Lake recommendations.
-  - Verified: 2026-11-07; refresh after 21 days.
+  - Verified: 2026-11-25; refresh after 21 days.
 
 ## Claim coverage for specific services
 

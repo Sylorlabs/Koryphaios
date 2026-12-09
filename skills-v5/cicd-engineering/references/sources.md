@@ -16,16 +16,16 @@
   - Scope: rolling GitHub Actions documentation rechecked 2026-10-23.
   - Use: required reviewers, wait/custom protection rules, branch/tag restrictions and environment-secret gating.
   - Limit: on Free/Pro/Team, required reviewers, wait timers and custom protection rules are available only for public repositories; custom rules remain public preview. Environment secrets have separate plan/visibility availability. Confirm the repository's actual feature entitlement before treating a proposed gate as enforceable.
-  - Verified: 2026-10-23; refresh after 21 days.
+  - Verified: 2026-12-06; refresh after 21 days.
 - **GitHub Actions: OIDC in cloud providers**: https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-cloud-providers
   - Scope: rolling GitHub Actions OIDC guidance rechecked 2026-11-07.
   - Use: short-lived federated deployment credentials and claim scoping instead of static cloud secrets.
-  - Verified: 2026-11-07; refresh after 21 days.
+  - Verified: 2026-12-06; refresh after 21 days.
 - **GitLab protected environments**: https://docs.gitlab.com/ci/environments/protected_environments/
   - Scope: rolling GitLab CI/CD documentation rechecked 2026-10-23.
   - Use: production/deployment environment authorization and Allowed to deploy boundary.
   - Limit: protected environments require Premium/Ultimate. They gate deployment jobs rather than blocking every pipeline run; administrators retain access. If group and project protection both apply, both must authorize deployment.
-  - Verified: 2026-10-23; refresh after 21 days.
+  - Verified: 2026-12-06; refresh after 21 days.
 - **Google SRE: Release Engineering**: https://sre.google/sre-book/release-engineering/
   - Scope: chapter as available 2026-09-05.
   - Use: reproducible/automated builds, tests, release consistency, canarying and rollback-oriented delivery principles.

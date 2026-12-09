@@ -28,7 +28,7 @@ Verify schema validity, prior contract compatibility, representative success and
   - Existing navigation source retained from 2026-09-04.
 - OpenAPI Specification 3.2.0: https://spec.openapis.org/oas/v3.2.0.html
   - Adopted for exact operation, response, parameter, schema, security, callback, and link semantics.
-  - Verified 2026-09-06.
+  - Verified 2026-12-06.
 - RFC 9457, Problem Details for HTTP APIs: https://www.rfc-editor.org/rfc/rfc9457.html
   - Conditional error representation for HTTP APIs.
   - Verified 2026-09-06.

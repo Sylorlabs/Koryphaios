@@ -15,7 +15,7 @@
 - **Testcontainers documentation**: https://testcontainers.com/getting-started/
   - Scope: documentation available 2026-09-05.
   - Use: disposable real dependencies, dynamic mapped ports, readiness/wait strategies, network composition, and cleanup of containers/networks/volumes.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Shopify Toxiproxy v2.12.0**: https://github.com/Shopify/toxiproxy/releases/tag/v2.12.0
   - Scope: v2.12.0 server/reference implementation.
   - Use: controlled TCP latency, timeout/reset and related network-fault experiments. Record the server/client version used by a fixture instead of assuming all 2.x clients are equivalent.

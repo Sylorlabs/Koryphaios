@@ -106,10 +106,10 @@
       "notes": "Use-case planning patterns for user goals, required context, expected results, safety boundaries, and explicit build decisions."
     },
     {
-      "url": "https://developers.openai.com/codex/guides/agents-md/",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
       "sourceType": "official-docs",
       "versionScope": "OpenAI Codex AGENTS.md guidance inspected 2026-10-03",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "notes": "Repository instruction discovery and precedence: global guidance first, then project guidance from repository root toward the current directory, with closer applicable guidance taking precedence."
     },

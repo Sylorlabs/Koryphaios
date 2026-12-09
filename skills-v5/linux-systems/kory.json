@@ -164,7 +164,7 @@
       "versionScope": "Current systemd 259.1 systemd.service manual as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Unit service types, execution lifecycle, restart and supervision semantics; resolve installed systemd version before applying current-only directives.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html",
@@ -172,7 +172,7 @@
       "versionScope": "Current systemd 259.1 systemd.exec manual as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Execution identity, environment, filesystem sandboxing, credentials, resource and security directives.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://man7.org/linux/man-pages/man7/namespaces.7.html",

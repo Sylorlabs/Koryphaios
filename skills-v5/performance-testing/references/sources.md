@@ -27,11 +27,11 @@
 - **Google Benchmark: User Guide**: https://github.com/google/benchmark/blob/main/docs/user_guide.md
   - Scope: user guide available 2026-11-07.
   - Use: minimum measured time, discarded warmup, repetitions, random interleaving, machine metadata, and structured benchmark output for component benchmarks.
-  - Verified: 2026-11-07; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Google SRE: Monitoring Distributed Systems**: https://sre.google/sre-book/monitoring-distributed-systems/
   - Scope: SRE book guidance available 2026-11-07.
   - Use: latency distributions, traffic, errors, saturation, and the importance of tail latency rather than arithmetic mean alone for skewed service response times.
-  - Verified: 2026-11-07; refresh after 365 days.
+  - Verified: 2026-09-05; refresh after 365 days.
 
 ## Interpretation rules
 

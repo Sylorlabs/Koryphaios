@@ -144,7 +144,7 @@
       "versionScope": "pgvector repository and README as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Exact search baseline; HNSW/IVFFlat tradeoffs; distance-specific indexes; filters, iterative scans, tenant partitioning, quantization, vacuuming/scaling and recall monitoring.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/current/indexes-partial.html",
@@ -152,7 +152,7 @@
       "versionScope": "Current PostgreSQL partial-index documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Predicate-specific index semantics used when selective metadata partitions/filters justify partial indexing.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/current/ddl-partitioning.html",
@@ -160,7 +160,7 @@
       "versionScope": "Current PostgreSQL partitioning documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Partitioning behavior relevant to tenant/filter-specific vector search layouts in Postgres-backed systems.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/current/sql-explain.html",
@@ -168,7 +168,7 @@
       "versionScope": "Current PostgreSQL EXPLAIN documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Query-plan and runtime evidence for exact/ANN/filter execution in pgvector workloads.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

@@ -109,7 +109,7 @@
       "url": "https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/physics_interpolation_introduction.html",
       "sourceType": "official-docs",
       "versionScope": "Stable physics interpolation introduction inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Adopt explicit simulation versus render clocks and interpolation latency tradeoffs. No mandatory tick rate, engine or multiplayer interpolation architecture."
     },

@@ -117,7 +117,7 @@
       "versionScope": "Current OpenAPI Specification as available 2026-09-04",
       "staleAfterDays": 90,
       "notes": "HTTP API contract structure, schema, operation, response, and compatibility reference.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://spec.openapis.org/oas/v3.2.0.html",
@@ -125,7 +125,7 @@
       "versionScope": "OpenAPI Specification 3.2.0",
       "staleAfterDays": 90,
       "notes": "Exact operation, response, parameter, schema, security, callback, and link semantics.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.rfc-editor.org/rfc/rfc9457.html",

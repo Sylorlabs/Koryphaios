@@ -19,43 +19,43 @@ The package-local checks validate metadata, source-map freshness, routing, task-
 - **OpenAI fine-tuning best practices**: https://developers.openai.com/api/docs/guides/fine-tuning-best-practices
   - Scope: rolling OpenAI fine-tuning guidance reviewed 2026-11-07.
   - Use: current platform wind-down notice, data quality/quantity, train/test separation, prompt inclusion, hyperparameter iteration and training-example token limits/truncation.
-  - Verified: 2026-11-08; refresh after 7 days.
+  - Verified: 2026-12-06; refresh after 7 days.
 - **OpenAI supervised fine-tuning**: https://developers.openai.com/api/docs/guides/supervised-fine-tuning
   - Scope: rolling OpenAI SFT documentation reviewed 2026-11-07.
   - Use: eval-first workflow, representative datasets, base-model comparison, checkpoint use, overfitting and provider safety-check behavior.
-  - Verified: 2026-11-08; refresh after 7 days.
-- **OpenAI Direct Preference Optimization**: https://developers.openai.com/api/docs/guides/direct-preference-optimization
+  - Verified: 2026-12-06; refresh after 7 days.
+- **OpenAI Direct Preference Optimization**: https://developers.openai.com/api/docs/guides/model-optimization#fine-tuning-methods
   - Scope: rolling OpenAI DPO documentation reviewed 2026-11-07.
   - Use: current chosen/rejected preference format and constraints, DPO beta, SFT-before-DPO guidance and provider safety checks.
-  - Verified: 2026-11-08; refresh after 7 days.
+  - Verified: 2026-12-06; refresh after 7 days.
 - **OpenAI Fine Tuning API reference**: https://developers.openai.com/api/reference/resources/fine_tuning
   - Scope: OpenAI Fine Tuning API reference inspected 2026-11-08; the former RFT use-case guide now redirects here, so RFT suitability guidance is treated as retired rather than re-verified.
   - Use: current fine-tuning job, grader and reinforcement-method API surfaces. The reference does not establish RFT task suitability; that judgment must come from the task's own measurable reward.
-  - Verified: 2026-11-08; refresh after 7 days.
+  - Verified: 2026-12-06; refresh after 7 days.
 - **OpenAI model optimization**: https://developers.openai.com/api/docs/guides/model-optimization
   - Scope: rolling OpenAI model-optimization documentation reviewed 2026-11-07.
   - Use: baseline/eval/prompt/fine-tuning decision loop, method boundaries, current fine-tuning transition status and the need to measure representative inputs.
-  - Verified: 2026-11-07; refresh after 14 days.
+  - Verified: 2026-11-25; refresh after 14 days.
 - **OpenAI evals**: https://developers.openai.com/api/docs/guides/evals
   - Scope: rolling OpenAI Evals documentation reviewed 2026-11-07.
   - Use: explicit test-data schemas, reference-label separation, grader-backed runs and the current read-only/shutdown transition for the hosted Evals surface.
-  - Verified: 2026-11-07; refresh after 14 days.
+  - Verified: 2026-11-25; refresh after 14 days.
 - **OpenAI graders**: https://developers.openai.com/api/docs/guides/graders
   - Scope: rolling OpenAI grader documentation reviewed 2026-11-07.
   - Use: item/sample namespaces, deterministic versus model graders, score ranges, grader calibration and reward-hacking controls; the documented transition status is not treated as runtime availability.
-  - Verified: 2026-11-07; refresh after 14 days.
+  - Verified: 2026-11-25; refresh after 14 days.
 - **OpenAI deprecations**: https://developers.openai.com/api/docs/deprecations
   - Scope: OpenAI deprecation page reviewed 2026-11-07; the current 2026-10-14 GPT-4-series notice, 2026-10-01 model notices, 2026-08-26 transcription notice, 2027-01-14 GPT-4-series shutdown and underlying-base-model inference lifetime were checked.
   - Use: authoritative self-serve fine-tuning wind-down and model shutdown schedule. The retrieved page states new training became unavailable to never-before-fine-tuning organizations on 2026-05-07, further eligibility narrowed on 2026-07-02, active existing customers lose new-job creation on 2027-01-06, and fine-tuned GPT-4-series models follow their base-model shutdown; recheck before every plan.
-  - Verified: 2026-11-07; refresh after 3 days. This review does not verify any account's eligibility or a live training run. Other entries retain their own verification dates; this is not a blanket source refresh.
+  - Verified: 2026-12-06; refresh after 3 days. This review does not verify any account's eligibility or a live training run. Other entries retain their own verification dates; this is not a blanket source refresh.
 - **Hugging Face Transformers PEFT integration**: https://huggingface.co/docs/transformers/en/peft
   - Scope: rolling Transformers PEFT documentation reviewed 2026-11-07.
   - Use: adapter-only training/checkpoint behavior, resume/distributed mechanics, base-model resolution and current adapter serving/hotswap semantics.
-  - Verified: 2026-11-07; refresh after 30 days.
+  - Verified: 2026-11-25; refresh after 30 days.
 - **Hugging Face PEFT checkpoint format**: https://huggingface.co/docs/peft/en/developer_guides/checkpoint
   - Scope: rolling PEFT checkpoint documentation reviewed 2026-11-07.
   - Use: adapter weights/config, base-model identity, safetensors and portable reload requirements.
-  - Verified: 2026-11-07; refresh after 30 days.
+  - Verified: 2026-11-25; refresh after 30 days.
 
 ## Interpretation rules
 

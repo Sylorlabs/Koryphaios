@@ -64,7 +64,7 @@ const sourceMap = readFileSync(join(packageRoot, 'references/sources.md'), 'utf8
 test('package schema and maintained source provenance validate without warnings', () => {
   expect(validation.errors).toEqual([]);
   expect(validation.warnings).toEqual([]);
-  expect(sidecar.version).toBe('5.1.5');
+  expect(sidecar.version).toBe('5.2.0');
   expect(new Set(sidecar.sources.map((source) => source.url)).size).toBe(sidecar.sources.length);
   for (const source of sidecar.sources) {
     expect(sourceMap).toContain(source.url);

@@ -109,7 +109,7 @@
       "versionScope": "AWS Reliability Pillar REL05-BP03 inspected 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopt bounded retry ownership and inspect existing SDK policy; adapt jitter and deadlines without requiring AWS or assuming retry safety for side effects.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.computer.org/education/bodies-of-knowledge/software-engineering",

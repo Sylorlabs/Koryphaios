@@ -123,7 +123,7 @@
       "versionScope": "W3C APG guidance available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Web widget semantics and keyboard interaction guidance; non-normative implementation practice.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/",
@@ -131,7 +131,7 @@
       "versionScope": "W3C APG accessible-name guidance available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Accessible names, descriptions, and semantic intent for web controls.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/",

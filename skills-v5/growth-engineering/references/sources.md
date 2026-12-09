@@ -18,7 +18,7 @@ The [Microsoft Experimentation Platform SRM article](https://www.microsoft.com/e
 - **Google Analytics developer documentation**: https://developers.google.com/analytics
   - Scope: Google Analytics developer documentation as available 2026-10-19
   - Use: Event, measurement, reporting, and analytics implementation reference.
-  - Verified: 2026-10-19; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **NIST/SEMATECH e-Handbook**: https://www.itl.nist.gov/div898/handbook/
   - Scope: NIST/SEMATECH statistical methods handbook as available 2026-09-04
   - Use: Statistical analysis, experimental design, exploratory analysis, and measurement reference.

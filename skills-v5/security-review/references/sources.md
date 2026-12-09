@@ -4,10 +4,10 @@
 
 ## Authoritative standards and practitioner guidance
 
-- **OWASP ASVS 5.0.0**: https://owasp.org/www-project-application-security-verification-standard/
+- **OWASP ASVS 5.0.0**: https://asvs.owasp.org/
   - Version: 5.0.0, released 2025-05-30; latest stable verified 2026-09-05.
   - Use: control taxonomy and coverage for application-security review. A requirement match is not proof that the implementation is vulnerable.
-- **OWASP WSTG 4.2**: https://owasp.org/www-project-web-security-testing-guide/v42/
+- **OWASP WSTG 4.2**: https://wstg.owasp.org/v4.2/
   - Version: 4.2 is the current stable guide verified 2026-09-05; the OWASP project states 5.0 is still in development.
   - Use: entry-point and execution-path mapping plus stable test categories for authentication, authorization, input validation, error handling, business logic, and client-side risks.
 - **NIST SP 800-218 SSDF 1.1**: https://csrc.nist.gov/pubs/sp/800/218/final
@@ -20,7 +20,7 @@
   - Version: CVSS 4.0; specification document revision 1.2 dated 2024-06-18.
   - Use: standardized technical severity when requested or useful. Publish the vector with the score; distinguish Base, Threat, and Environmental context and do not substitute CVSS for business risk.
 - **OWASP Secure Code Review Cheat Sheet**: https://cheatsheetseries.owasp.org/cheatsheets/Secure_Code_Review_Cheat_Sheet.html
-  - Version scope: maintained OWASP Cheat Sheet Series snapshot verified 2026-09-05.
+  - Version scope: maintained OWASP Cheat Sheet Series snapshot verified 2026-12-06.
   - Use: current practitioner workflow for baseline vs diff review, architecture/entry-point analysis, data-flow tracing from sources through processing to sinks, threat-based review, business-logic analysis, and human filtering of automated false positives.
 
 ## Review interpretation rules

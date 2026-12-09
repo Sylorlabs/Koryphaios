@@ -118,7 +118,7 @@
       "url": "https://html.spec.whatwg.org/multipage/interaction.html",
       "sourceType": "spec",
       "versionScope": "WHATWG HTML Living Standard user-interaction sections, last updated 2026-10-03 when verified",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "notes": "Authoritative browser semantics for interaction, focus, activation, inertness, and related HTML behavior."
     },
@@ -126,7 +126,7 @@
       "url": "https://www.w3.org/TR/mediaqueries-5/",
       "sourceType": "spec",
       "versionScope": "W3C Media Queries Level 5 as published and accessible 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Web-specific source for media features including input capabilities and user preferences such as reduced motion and color scheme."
     },
@@ -142,7 +142,7 @@
       "url": "https://web.dev/learn/design/",
       "sourceType": "official-docs",
       "versionScope": "Google web.dev Learn Responsive Design course as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Current browser-focused responsive-design guidance covering viewport, media queries, layouts, images, typography, accessibility, and interaction."
     },
@@ -150,7 +150,7 @@
       "url": "https://github.com/secondsky/claude-skills/blob/main/plugins/frontend-design/skills/frontend-design/SKILL.md",
       "sourceType": "community-pattern",
       "versionScope": "secondsky/claude-skills main at 88378361314f558fb719aec0af9fd898ab36f0b2, inspected 2026-10-03",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "license": "MIT",
       "notes": "Pattern source for explicit aesthetic direction and anti-generic review. Kory rejects its rigid font bans, fixed breakpoint checklist, and context-free aesthetic prescriptions as universal rules."

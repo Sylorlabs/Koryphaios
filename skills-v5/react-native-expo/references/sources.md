@@ -21,7 +21,7 @@ Source curation for `react-native-expo`. Routing fixtures and eval IDs remain in
   - Conditional: the project's chosen runtime-version policy controls how compatibility is encoded.
   - Limit: matching runtime versions cannot prove application-level correctness after an update.
 - **Expo documentation index**: https://docs.expo.dev/
-  - Verified: 2026-11-03.
+  - Verified: 2026-12-06.
   - Preserved use: universal Expo application, EAS workflow, Expo Router, SDK module, example, build, and deployment discovery.
 
 Report Expo Go, development-build, simulator or emulator, physical-device, and production-build evidence separately because they prove different boundaries.

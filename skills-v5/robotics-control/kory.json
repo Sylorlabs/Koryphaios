@@ -126,7 +126,7 @@
       "versionScope": "ROS 2 Rolling documentation source as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "Robotics nodes, messages, QoS, coordinate frames, lifecycle, and tooling reference.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

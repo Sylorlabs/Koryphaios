@@ -100,7 +100,7 @@
       "url": "https://docs.stripe.com/products-prices/pricing-models",
       "sourceType": "official-docs",
       "versionScope": "Recurring pricing model overview inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Distinguish fixed, seat, volume, graduated and metered billing. These are implementation choices, not evidence of willingness to pay or a required billing provider."
     },

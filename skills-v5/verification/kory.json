@@ -150,7 +150,7 @@
       "staleAfterDays": 90,
       "license": "MIT",
       "notes": "High-signal community workflow for fresh claim-specific evidence before completion, including red/green evidence for new regression tests. Used as an operational pattern, not authority.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://github.com/scos-lab/semantic-tension-language/blob/main/spec/eval-verdict-vocabulary.md",
@@ -160,7 +160,7 @@
       "staleAfterDays": 90,
       "license": "CC BY 4.0 (specification file)",
       "notes": "Recent community incident-derived patterns for distinguishing reported from independently verified state, validating instruments before trusting absence, checking independent surfaces, and keeping evidence reproducible. Public draft; not treated as normative authority.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

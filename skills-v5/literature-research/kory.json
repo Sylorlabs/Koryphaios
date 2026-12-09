@@ -158,7 +158,7 @@
       "versionScope": "NLM PubMed search behavior, MeSH, Search Details, filters, and publication types as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Inspect search translation and distinguish publication types rather than treating all indexed records alike.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.crossref.org/services/crossmark/",
@@ -185,12 +185,12 @@
       "verifiedAt": "2026-11-03"
     },
     {
-      "url": "https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills",
+      "url": "https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills",
       "sourceType": "official-docs",
       "versionScope": "Anthropic Agent Skills architecture guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Metadata-first discovery and on-demand detailed references.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://docs.cursor.com/context/rules",

@@ -116,7 +116,7 @@
       "versionScope": "GNU GDB current manual available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Hardware versus software watchpoints, watchpoint limits, and observation/perturbation semantics.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://registry.khronos.org/vulkan/specs/latest-ratified/pdf/vkspec.pdf",
@@ -124,7 +124,7 @@
       "versionScope": "Vulkan 1.4.351 latest ratified specification available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "VK_ERROR_DEVICE_LOST semantics and logical-versus-physical device-loss recovery boundary.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://github.khronos.org/Vulkan-Site/guide/latest/validation_overview.html",
@@ -132,15 +132,15 @@
       "versionScope": "Khronos Vulkan validation guidance available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Valid-usage diagnostics, Khronos validation layer, synchronization/GPU-assisted validation, and development-only overhead caveats.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://docs.nvidia.com/deploy/xid-errors/introduction.html",
+      "url": "https://docs.nvidia.com/deploy/xid-errors/latest/introduction.html",
       "sourceType": "official-docs",
       "versionScope": "NVIDIA Xid Errors documentation available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Xid messages are diagnostic starting points that can reflect application, driver/software, or hardware causes rather than definitive root-cause labels.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://interrupt.memfault.com/blog/cortex-m-hardfault-debug",

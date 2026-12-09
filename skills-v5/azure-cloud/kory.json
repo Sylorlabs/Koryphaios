@@ -127,7 +127,7 @@
       "versionScope": "Azure Well-Architected Framework rolling change log through August 2026 as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Current Azure Well-Architected guidance and recent reliability/operations design updates.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://learn.microsoft.com/en-us/azure/governance/management-groups/overview",
@@ -135,7 +135,7 @@
       "versionScope": "Azure management-group hierarchy guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Management-group/subscription hierarchy, inherited Policy/RBAC and governance scope.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/managed-identity-best-practice-recommendations",
@@ -143,7 +143,7 @@
       "versionScope": "Managed identity best-practice page last updated 2025-03-14, checked 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Managed identity lifecycle, least privilege and identity-assignment blast-radius guidance.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://learn.microsoft.com/en-us/azure/reliability/availability-zones-overview",
@@ -151,15 +151,15 @@
       "versionScope": "Azure availability-zone guidance current as available 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Zonal versus zone-redundant resilience and requirement to verify exact service/SKU zone support.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings",
+      "url": "https://learn.microsoft.com/en-us/azure/azure-monitor/data-collection/diagnostic-settings",
       "sourceType": "official-docs",
       "versionScope": "Azure Monitor diagnostic-settings guidance current as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Resource logs require diagnostic settings for collection/routing; Activity Log and metrics can be exported to deliberate destinations.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

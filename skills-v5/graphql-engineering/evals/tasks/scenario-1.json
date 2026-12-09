@@ -85,7 +85,7 @@
     {
       "id": "evidence-and-uncertainty",
       "assertion": "Every material completion claim must map to observable evidence, with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty. Mutation, N+1, pagination, authorization, and query-cost boundaries must be marked exercised, not applicable with a fixture reason, or unavailable with the missing boundary. Production client parsing and traffic remain unavailable unless exercised.",
-      "source": "https://graphql.github.io/graphql-over-http/draft/"
+      "source": "https://http-spec.graphql.org/draft/"
     }
   ]
 }

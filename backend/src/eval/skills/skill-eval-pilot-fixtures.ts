@@ -857,7 +857,7 @@ import { join } from 'node:path';
 import { archiveDestination, converterInvocation, sanitizeDiagnostic, validateArchive, validateFetchChain } from '../src/importer';
 
 function directoryLinkType(): 'junction' | 'dir' {
-  return directoryLinkType();
+  return process.platform === 'win32' ? 'junction' : 'dir';
 }
 
 test('hidden: every redirect and resolved address is revalidated', () => {

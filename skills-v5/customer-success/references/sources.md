@@ -2,7 +2,7 @@
 
 ## Applied curation, 2026-09-06
 
-[GitLab success plans](https://handbook.gitlab.com/handbook/customer-success/csm/success-plans/) was inspected for objectives, initiatives, owners, and verified outcomes. Adopt separation of activities from customer validated value and visible progress states. Do not require GitLab collaboration groups, epics, labels, account tiers, or a quarterly reporting ritual. This is an adaptation of an organization's published practice, not a universal customer success standard. Refresh within 90 days. A written success plan remains distinct from achieved customer outcomes.
+[GitLab success plans](https://handbook.gitlab.com/handbook/customer-experience/csm/success-plans/) was inspected for objectives, initiatives, owners, and verified outcomes. Adopt separation of activities from customer validated value and visible progress states. Do not require GitLab collaboration groups, epics, labels, account tiers, or a quarterly reporting ritual. This is an adaptation of an organization's published practice, not a universal customer success standard. Refresh within 90 days. A written success plan remains distinct from achieved customer outcomes.
 
 `customer-success` is an individually authored V5 skill package; empirical qualification is tracked separately in the audit/evaluation ledger. These maintained sources bound factual and version-sensitive guidance; qualification is tested with hierarchy-aware held out routing, paired same-model skill/no skill tasks, and independent blind evaluation.
 

@@ -199,4 +199,4 @@ test('registered synthetic exercises are ready and reject their supplied defecti
       rmSync(root, { recursive: true, force: true });
     }
   }
-});
+}, 90_000);

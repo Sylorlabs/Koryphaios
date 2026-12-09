@@ -135,7 +135,7 @@
       "url": "https://genai.owasp.org/resource/genai-red-teaming-guide/",
       "sourceType": "official-docs",
       "versionScope": "OWASP GenAI Red Teaming Guide as available 2026-09-04",
-      "verifiedAt": "2026-09-05",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "license": "See OWASP project licensing and attribution terms",
       "notes": "Risk-based red-team methodology spanning model evaluation, implementation testing, infrastructure, and runtime behavior."
@@ -161,7 +161,7 @@
       "url": "https://github.com/UKGovernmentBEIS/inspect_ai",
       "sourceType": "reference-implementation",
       "versionScope": "UK AI Security Institute Inspect AI main as available 2026-10-04",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "license": "MIT",
       "notes": "Evaluation harness pattern for composable datasets, agents/tools, multi-turn trajectories, sandboxed execution, and deterministic or model-graded scorers."

@@ -129,7 +129,7 @@
       "revision": "1.37.1 current patch release on the latest maintained minor branch",
       "staleAfterDays": 30,
       "notes": "Use to resolve supported branches and current patch status before applying version-sensitive operational guidance.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://kubernetes.io/releases/version-skew-policy/",

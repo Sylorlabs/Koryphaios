@@ -18,7 +18,7 @@
 - **FFmpeg documentation**: https://ffmpeg.org/documentation.html
   - Scope: FFmpeg documentation as available 2026-09-04
   - Use: Video/audio codecs, containers, filter graphs, timing, and media-processing reference.
-  - Verified: 2026-09-04; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 ## Interpretation rules
 

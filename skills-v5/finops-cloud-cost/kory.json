@@ -183,7 +183,7 @@
       "versionScope": "FinOps Framework as available 2026-10-04, including 2026 framework updates",
       "staleAfterDays": 30,
       "notes": "Current operating model, scopes, principles and capability structure; FinOps now spans technology value beyond only public-cloud bill reduction.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.finops.org/framework/capabilities/allocation/",
@@ -191,7 +191,7 @@
       "versionScope": "FinOps Allocation capability as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Direct/shared allocation, metadata taxonomy, shared-cost apportionment and allocation-compliance expectations.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.finops.org/framework/capabilities/unit-economics/",
@@ -199,7 +199,7 @@
       "versionScope": "FinOps Unit Economics capability as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Resource/business unit metrics, business-value linkage, data-source and calculation governance.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://focus.finops.org/docs/specification/v1-4/",

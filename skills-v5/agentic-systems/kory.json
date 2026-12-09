@@ -127,7 +127,7 @@
       "versionScope": "Rolling OpenAI Agents SDK documentation as available 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Current agents, tools, guardrails, handoffs/agents-as-tools, sessions, human-in-the-loop and tracing primitives.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://openai.github.io/openai-agents-python/multi_agent/",
@@ -135,7 +135,7 @@
       "versionScope": "Rolling OpenAI Agents SDK orchestration guidance as available 2026-11-01",
       "staleAfterDays": 14,
       "notes": "LLM-directed versus code-directed orchestration plus current manager-as-tool and handoff patterns.",
-      "verifiedAt": "2026-11-01"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.anthropic.com/research/trustworthy-agents",
@@ -143,7 +143,7 @@
       "versionScope": "Anthropic Trustworthy agents in practice, published 2026-04-09",
       "staleAfterDays": 90,
       "notes": "Current plan/act/observe framing, human control, approval/tool-scope decisions and layered prompt-injection defenses for agents.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",

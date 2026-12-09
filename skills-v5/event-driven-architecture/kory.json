@@ -115,12 +115,12 @@
   },
   "sources": [
     {
-      "url": "https://www.asyncapi.com/docs/reference/specification/latest",
+      "url": "https://www.asyncapi.com/docs/reference/specification/v3.1.0",
       "sourceType": "spec",
       "versionScope": "Current AsyncAPI specification as available 2026-09-04",
       "staleAfterDays": 90,
       "notes": "Event/message channel contracts and asynchronous API description reference.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://kafka.apache.org/documentation/",
@@ -136,7 +136,7 @@
       "versionScope": "AsyncAPI Specification 3.1.0",
       "staleAfterDays": 90,
       "notes": "Message, channel, operation, schema, and correlation semantics.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md",

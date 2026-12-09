@@ -26,7 +26,7 @@
 - **Matt Pocock skills:** https://github.com/mattpocock/skills
   - Scope: `main` commit `3cca18b368ae95cdbdebbff572ccafa662551015`, authored 2026-09-04T08:43:27Z; repository `package.json` reports `mattpocock-skills` 1.2.3.
   - Use: Community packaging reference for keeping specialist rules small and routing explicit. Never authority over Next.js behavior.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Research notes
 

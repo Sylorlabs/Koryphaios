@@ -16,14 +16,14 @@
   - Scope: GAO-20-195G official overview and HTML highlights rechecked 2026-09-06; this recheck did not reread the full PDF report.
   - Use: Assumption, uncertainty, sensitivity, risk, traceability, and estimate-quality guidance.
   - Verified: 2026-09-06; refresh after 365 days.
-- **HM Treasury: The Green Book (2026)**: https://www.gov.uk/government/publications/the-green-book-appraisal-and-evaluation-in-central-government/the-green-book-2026
+- **HM Treasury: The Green Book (2026)**: https://www.gov.uk/government/publications/the-green-book--2/the-green-book-2026
   - Scope: 2026 Green Book, updated 2026-02-05.
   - Use: Objectives, option generation, shortlist appraisal, costs/benefits/risks, uncertainty, presentation, monitoring, and evaluation.
-  - Verified: 2026-09-06; refresh after 90 days.
-- **HM Treasury: Green Book and accompanying guidance**: https://www.gov.uk/government/collections/the-green-book-and-accompanying-guidance-and-documents
+  - Verified: 2026-12-06; refresh after 90 days.
+- **HM Treasury: Green Book and accompanying guidance**: https://www.gov.uk/government/collections/the-green-book-and-accompanying-guidance
   - Scope: Green Book/business-case guidance collection as updated through 2026-06-30.
   - Use: Current business-case framework, templates, appraisal guidance, approvals context, and supplementary material.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Agent Skills specification**: https://agentskills.io/specification
   - Scope: Agent Skills specification as available 2026-09-05.
   - Use: Portable discovery metadata and progressive disclosure for this package.

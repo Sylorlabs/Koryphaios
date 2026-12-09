@@ -15,23 +15,23 @@
 - **Terraform backend configuration**: https://developer.hashicorp.com/terraform/language/backend
   - Scope: Terraform latest backend documentation rechecked 2026-11-07.
   - Use: backend/state-location baseline and current CLI/language version context.
-  - Verified: 2026-11-07; refresh after 21 days.
+  - Verified: 2026-12-06; refresh after 21 days.
 - **Terraform state storage and locking**: https://developer.hashicorp.com/terraform/language/state/backends
   - Scope: Terraform v1.16.x state/backend guidance checked 2026-10-20.
   - Use: remote state behavior, backend locking, and state recovery risk boundaries.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Terraform module refactoring**: https://developer.hashicorp.com/terraform/language/modules/develop/refactoring
   - Scope: current Terraform language guidance.
   - Use: `moved` blocks preserve resource identity and historical module upgrade paths; removing moves can be breaking.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Terraform import**: https://developer.hashicorp.com/terraform/language/import
   - Scope: current declarative import workflow checked 2026-10-20.
   - Use: import blocks plus matching resource configuration and plan verification before adoption.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Terraform plan**: https://developer.hashicorp.com/terraform/cli/commands/plan
   - Scope: Terraform v1.16.x plan guidance.
   - Use: speculative versus saved plans and the need to re-check changed state/input/provider context before apply.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Interpretation rules
 

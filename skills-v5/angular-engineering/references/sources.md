@@ -16,29 +16,29 @@ The live documentation identified itself as Angular v22.2.3 when inspected on 20
 
 - **Angular documentation**: https://angular.dev/overview
   - Use: documentation navigation; use the precise contracts below for lifetime and form decisions.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Hierarchical injectors**: https://angular.dev/guide/di/hierarchical-dependency-injection
   - Use: injector scope, resolution, and component-local service instances.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Reactive forms**: https://angular.dev/guide/forms/reactive-forms
   - Use: explicit form models, ngSubmit, validation feedback, observable state, and change detection notification for zoneless applications using reactive forms.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **takeUntilDestroyed**: https://angular.dev/api/core/rxjs-interop/takeUntilDestroyed
   - Use: Observable completion at context destruction; pass a DestroyRef when calling outside an injection context. Stable since v19.0; destruction is not a route-id change on a reused component.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **createComponent**: https://angular.dev/api/core/createComponent
   - Use: distinct `elementInjector` and `environmentInjector` options and explicit application-view attachment for independently created components.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Read route state**: https://angular.dev/guide/routing/read-route-state
   - Use: changing ActivatedRoute parameter streams versus static snapshots in reused components.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Making HTTP requests**: https://angular.dev/guide/http/making-requests
   - Use: cold request observables, duplicate requests per subscription, error handling, and client-side request abortion on unsubscribe. Cancellation does not establish server-side rollback.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Required validator implementation**: https://github.com/angular/angular/blob/29bfe100d5870cb29efe822d713345b2a8a9a671/packages/forms/src/validators.ts
   - Scope: immutable Angular main snapshot `29bfe100d5870cb29efe822d713345b2a8a9a671`, not a released-version claim.
   - Use: `requiredValidator` delegates to null/empty length checks without trimming; whitespace-only strings require a domain validator or explicit submit guard.
-  - Verified: 2026-10-17; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 
 ## Interpretation rules
 

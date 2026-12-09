@@ -15,19 +15,19 @@
 - **pgvector reference implementation**: https://github.com/pgvector/pgvector
   - Scope: pgvector repository/README as available 2026-10-04.
   - Use: exact nearest-neighbor default, HNSW/IVFFlat recall-speed/build tradeoffs, distance-specific operator classes, filter behavior, iterative scans, partial indexes/partitioning, tenant considerations, quantization, maintenance/scaling and exact-vs-ANN recall monitoring.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **PostgreSQL partial indexes**: https://www.postgresql.org/docs/current/indexes-partial.html
   - Scope: current PostgreSQL documentation as available 2026-09-05.
   - Use: predicate-specific indexes for workloads where selective metadata/tenant subsets justify separate indexing.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **PostgreSQL table partitioning**: https://www.postgresql.org/docs/current/ddl-partitioning.html
   - Scope: current PostgreSQL documentation as available 2026-09-05.
   - Use: partition layout, pruning and operational semantics when vector workloads are partitioned by tenant/category/time or another bounded key.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **PostgreSQL EXPLAIN**: https://www.postgresql.org/docs/current/sql-explain.html
   - Scope: current PostgreSQL query-plan reference as available 2026-09-05.
   - Use: observable plan/runtime evidence for exact/ANN/filter query execution rather than assumptions about which index path the planner used.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 ## Interpretation rules
 

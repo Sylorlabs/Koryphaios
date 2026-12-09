@@ -108,17 +108,17 @@
       "url": "https://developers.openai.com/api/docs/guides/image-generation",
       "sourceType": "official-docs",
       "versionScope": "OpenAI image generation guide as inspected 2026-11-07",
-      "verifiedAt": "2026-11-07",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "notes": "Adopt actual-output review and distinction between a supported control and guaranteed fidelity. Do not hardcode a provider model or resolution into reusable guidance."
     },
     {
-      "url": "https://platform.openai.com/docs/guides/image-generation",
+      "url": "https://developers.openai.com/api/docs/guides/image-generation",
       "sourceType": "official-docs",
       "versionScope": "Legacy platform URL redirected to the canonical OpenAI image generation guide and was inspected 2026-10-03",
       "staleAfterDays": 30,
       "notes": "Canonical guide covers generation and editing through the Image API and Responses API plus output controls. Current model IDs are volatile and are not pinned by the reusable skill.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

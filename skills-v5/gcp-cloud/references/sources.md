@@ -15,19 +15,19 @@
 - **Google Cloud Well-Architected Framework**: https://docs.cloud.google.com/docs/get-started/well-architected-framework
   - Scope: continuously updated framework; page last updated 2026-09-30.
   - Use: current architecture baseline across operational excellence, security, reliability, cost, performance, and sustainability.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Resource Manager documentation**: https://docs.cloud.google.com/resource-manager/docs
   - Scope: organization/folder/project guidance; page last updated 2026-08-26, checked 2026-10-20.
   - Use: resource hierarchy and ownership boundaries.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Service account security best practices**: https://docs.cloud.google.com/iam/docs/best-practices-service-accounts
   - Scope: rolling IAM guidance rechecked 2026-11-07.
   - Use: short-lived identity, service-account key avoidance, impersonation/attachment and privilege boundaries.
-  - Verified: 2026-11-07; refresh after 21 days.
+  - Verified: 2026-12-06; refresh after 21 days.
 - **Aggregate and store organization logs**: https://docs.cloud.google.com/logging/docs/central-log-storage
   - Scope: rolling Cloud Logging aggregation guidance as available 2026-10-04.
   - Use: organization aggregated sinks and protected central audit/log storage.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Interpretation rules
 

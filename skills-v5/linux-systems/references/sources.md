@@ -27,15 +27,15 @@
 - **systemd.service**: https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html
   - Scope: current upstream systemd 259.1 manual as available 2026-10-04.
   - Use: service types, lifecycle, restart/supervision semantics. Verify installed systemd version because current directives can be newer than the host.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **systemd.exec**: https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html
   - Scope: current upstream systemd 259.1 manual as available 2026-10-04.
   - Use: execution identity, environment, working directories, permissions, sandboxing and resource directives.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Linux namespaces(7)**: https://man7.org/linux/man-pages/man7/namespaces.7.html
   - Scope: Linux man-pages 6.18, dated 2026-02-08.
   - Use: namespace types and `/proc`/API boundaries; man-pages is a user-space interface reference, not proof of host kernel configuration.
-  - Verified: 2026-11-07; refresh after 120 days.
+  - Verified: 2026-09-05; refresh after 120 days.
 
 ## Interpretation rules
 

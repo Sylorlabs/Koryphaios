@@ -139,7 +139,7 @@
       "versionScope": "GOV.UK Service Manual guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "User-centered service/product discovery, iteration, multidisciplinary evidence, and operating decisions.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.gov.uk/service-manual/service-standard",
@@ -147,7 +147,7 @@
       "versionScope": "GOV.UK Service Standard as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Outcome-oriented quality boundary covering user needs, journeys, accessibility, privacy/security, measurement, iteration, reliability, and responsible operation.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.gov.uk/service-manual/measuring-success/measuring-the-success-of-your-service",
@@ -155,7 +155,7 @@
       "versionScope": "GOV.UK service-success measurement guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Success measures, baselines, targets, and evidence before treating delivery as success.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.gov.uk/service-manual/measuring-success/using-data-to-improve-your-service-an-introduction",
@@ -163,7 +163,7 @@
       "versionScope": "GOV.UK performance-data guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Continuous learning loops, segmentation, triangulation, and product/service improvement from observed performance.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://playbook.usds.gov/",

@@ -109,7 +109,7 @@
       "url": "https://llvm.org/docs/TestingGuide.html",
       "sourceType": "official-docs",
       "versionScope": "LLVM test categories and small-regression guidance inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Distinguish transformation regressions from whole-program execution evidence. No mandatory LLVM IR, FileCheck or lit for another language."
     },
@@ -119,7 +119,7 @@
       "versionScope": "LLVM project documentation as available 2026-09-04",
       "staleAfterDays": 90,
       "notes": "Compiler, IR, runtime, optimization, toolchain, and testing reference.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

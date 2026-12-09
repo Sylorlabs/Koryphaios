@@ -134,7 +134,7 @@
       "versionScope": "MongoDB manual as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "MongoDB schema, consistency, indexing, transactions, sharding, and operations reference.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

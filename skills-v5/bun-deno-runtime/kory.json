@@ -109,15 +109,15 @@
       "versionScope": "Bun documentation as available and inspected 2026-10-03",
       "staleAfterDays": 30,
       "notes": "Bun runtime, package, test, server, and compatibility behavior.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://docs.deno.com/",
+      "url": "https://docs.deno.com/runtime/",
       "sourceType": "official-docs",
       "versionScope": "Deno runtime getting-started documentation last modified 2026-07-29 and inspected 2026-10-03",
       "staleAfterDays": 30,
       "notes": "Deno runtime, secure-default permissions, package and built-in toolchain, server, and Node compatibility behavior.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

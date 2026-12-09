@@ -22,19 +22,19 @@
   - Type: `official-docs`
   - Scope: Apple Accessibility trust API documentation available 2026-10-03.
   - Use: host permission and operating system Accessibility consent are separate decisions, and neither is implied by the other.
-  - Verified: 2026-10-03; refresh after 60 days.
+  - Verified: 2026-12-06; refresh after 60 days.
 
 - **ScreenCaptureKit screen capture guidance**: https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos
   - Type: `official-docs`
   - Scope: Apple screen capture documentation available 2026-10-03.
   - Use: capture capability and target scoped observation must be explicit rather than assumed from desktop presence.
-  - Verified: 2026-10-03; refresh after 60 days.
+  - Verified: 2026-12-06; refresh after 60 days.
 
 - **Microsoft UI Automation InvokePattern**: https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.invokepattern.invoke?view=windowsdesktop-9.0
   - Type: `official-docs`
   - Scope: Microsoft UI Automation InvokePattern documentation available 2026-10-03.
   - Use: semantic control invocation is distinct from unrestricted global pointer or keyboard injection.
-  - Verified: 2026-10-03; refresh after 60 days.
+  - Verified: 2026-12-06; refresh after 60 days.
 
 - **X.Org Security Extension specification**: https://www.x.org/releases/current/doc/xextproto/security.html
   - Type: `spec`
@@ -46,7 +46,7 @@
   - Type: `official-docs`
   - Scope: OWASP guidance available 2026-10-03.
   - Use: visual and textual application content is untrusted data. It cannot approve an action, change permission, or redefine the task.
-  - Verified: 2026-10-03; refresh after 60 days.
+  - Verified: 2026-12-06; refresh after 60 days.
 
 ## Interpretation rules
 

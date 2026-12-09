@@ -44,6 +44,7 @@
 - Scope: OAS 3.2.0, published 2025-09-19 and verified as the current published version on 2026-09-05.
 - Applied pattern: API contract tests must use the repository's actual OAS feature version and declared schemas, operations, responses, and serialization rules. Version-pinned examples are stronger than assuming `latest` semantics.
 - Boundary: if a repository declares OAS 3.1.x or another version, that declared contract wins for the task. A local schema/description test does not prove a deployed provider or transport behaves correctly.
+- Verified: 2026-12-06.
 - Refresh: 90 days or on an OAS release.
 
 ### Oracle: Java SE 25 `java.time.Clock`
@@ -62,6 +63,7 @@
 - Scope: Python 3.14.7 documentation as available 2026-09-05.
 - Applied pattern: a compatible pseudorandom generator can reproduce a sequence from the same seed, while OS-backed `SystemRandom` is not reproducible; exact-sequence assertions must preserve the relevant runtime/algorithm contract rather than assuming every random source is seed-stable forever.
 - Boundary: seeded PRNGs are a determinism mechanism, not proof of statistical correctness. Broad generated exploration belongs to `property-fuzz-differential-testing`.
+- Verified: 2026-12-06.
 - Refresh: 90 days or when the target Python release changes.
 
 ### NISTIR 8397: Guidelines on Minimum Standards for Developer Verification of Software
@@ -82,6 +84,7 @@
 - Scope: documentation as available 2026-09-05.
 - Applied pattern: deliberately change production behavior and check whether the test suite detects the change. For a focused regression, a killed relevant mutant is concrete evidence that the oracle distinguishes the targeted defect class.
 - Boundary: mutation scores are not a universal quality target. Surviving mutants need interpretation, and equivalent/irrelevant mutants do not automatically imply a missing product contract.
+- Verified: 2026-12-06.
 - Refresh: 90 days.
 
 ### Martin Fowler: Mocks Aren't Stubs

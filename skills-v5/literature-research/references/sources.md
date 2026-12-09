@@ -35,7 +35,7 @@
 - **NLM PubMed Help**: https://pubmed.ncbi.nlm.nih.gov/help/
   - Type: `official-docs`
   - Scope: current PubMed search behavior, Search Details, MeSH, filters, and publication-type metadata as available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
   - Provenance: U.S. National Library of Medicine; paraphrased.
   - Relevance: supports inspectable search translation, controlled-vocabulary expansion, and distinguishing publication types instead of treating every indexed record as the same kind of evidence.
 
@@ -60,10 +60,10 @@
   - Verified: 2026-11-03; refresh after 60 days.
   - Relevance: supports focused triggers, progressive disclosure, narrow corrections from observed failures, and behavioral validation rather than prose-only checks.
 
-- **Anthropic: Agent Skills architecture**: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
+- **Anthropic: Agent Skills architecture**: https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills
   - Type: `official-docs`
   - Scope: Anthropic Agent Skills architecture guidance as available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
   - Relevance: corroborates metadata-first discovery and loading detailed references only when the task needs them.
 
 - **Cursor: Rules**: https://docs.cursor.com/context/rules

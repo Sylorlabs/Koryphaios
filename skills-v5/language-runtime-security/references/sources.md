@@ -15,7 +15,7 @@
 - **WebAssembly Core Specification release 3.0**: https://www.w3.org/TR/wasm-core/
   - Scope: W3C Candidate Recommendation Draft dated 2026-08-12. The Working Group maintains it as a living Candidate Recommendation; do not call it a final W3C Recommendation.
   - Use: core validation, execution, typing, memories/tables, traps, and security considerations. Host imports and embedding authority are outside the core guarantee and must be modeled separately.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **WebAssembly System Interface (WASI)**: https://wasi.dev/
   - Scope: official WASI project documentation and specification entry point; individual proposals, preview versions, engines, and host embeddings can differ and must be identified before making a claim.
   - Use: capability-oriented system interfaces and the boundary between a guest module's requested operation and the host embedding's granted authority. WASI presence alone does not prove filesystem, network, process, or operating-system isolation.

@@ -221,7 +221,7 @@ describe('V5 skill audit ledger', () => {
     expect(frontendEngineering).toMatchObject({
       v5Status: 'candidate',
       freshness: 'fresh',
-      packageVersion: '5.0.1',
+      packageVersion: '5.0.2',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
     expect(frontendEngineering.steward).toBe('ChatGPT web — frontend-engineering');

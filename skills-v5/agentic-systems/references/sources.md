@@ -19,15 +19,15 @@ The two OpenAI Agents SDK entries below were rechecked on **2026-10-16**. They r
 - **OpenAI Agents SDK**: https://openai.github.io/openai-agents-python/
   - Scope: rolling OpenAI Agents SDK documentation as available 2026-10-16.
   - Use: current runtime primitives for agents, function tools, guardrails, handoffs/agents-as-tools, sessions, human-in-the-loop and tracing.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **OpenAI Agents SDK: Agent orchestration**: https://openai.github.io/openai-agents-python/multi_agent/
   - Scope: rolling orchestration guidance as available 2026-10-16.
   - Use: distinction between LLM-directed and code-directed orchestration and current manager-as-tool versus handoff patterns.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **Anthropic: Trustworthy agents in practice**: https://www.anthropic.com/research/trustworthy-agents
   - Scope: Anthropic research article published 2026-04-09.
   - Use: current operational framing for autonomous plan/act/observe loops, human control, approval boundaries and layered prompt-injection/tool-scope defenses.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **NIST AI RMF Generative AI Profile (NIST AI 600-1)**: https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence
   - Scope: NIST AI 600-1, published 2024-07-26; NIST page updated 2026-04-08.
   - Use: lifecycle risk mapping/measurement/management and evidence discipline for generative-AI systems.

@@ -132,7 +132,7 @@
       "versionScope": "GitHub repository/code/issues/commits search documentation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Repository/code/issues/commits search behavior and query boundaries.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://docs.github.com/en/repositories/working-with-files/using-files/navigating-code-on-github",
@@ -140,7 +140,7 @@
       "versionScope": "GitHub code definition/reference and symbol navigation as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Definition/reference navigation is a discovery aid; dynamic registration and runtime selection still require repository evidence.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://git-scm.com/docs/git-log",

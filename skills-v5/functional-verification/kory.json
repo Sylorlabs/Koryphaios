@@ -115,7 +115,7 @@
       "versionScope": "NASA SWE-034 guidance available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Objective acceptance criteria, expected-versus-observed results, and documented acceptance evidence.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://swehb.nasa.gov/spaces/SWEHBVB/pages/32604539/SWE-067+-+Verify+Implementation",
@@ -123,7 +123,7 @@
       "versionScope": "NASA SWE-067 guidance available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Operationally representative conditions, actual interfaces, and fault/recovery requirements where applicable.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://swehb.nasa.gov/spaces/SWEHBVC/pages/50888971/SWE-141+-+Software+Independent+Verification+and+Validation",
@@ -131,7 +131,7 @@
       "versionScope": "NASA SWE-141 guidance available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Objective criteria, nominal/off-nominal paths, environment fidelity, and requirements-to-evidence traceability.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.computer.org/education/bodies-of-knowledge/software-engineering",

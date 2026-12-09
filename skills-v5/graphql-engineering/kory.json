@@ -122,7 +122,7 @@
       "versionScope": "Current GraphQL specification as available 2026-09-04",
       "staleAfterDays": 90,
       "notes": "GraphQL type system, validation, execution, introspection, and response semantics.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://spec.graphql.org/September2025/",
@@ -130,15 +130,15 @@
       "versionScope": "GraphQL Specification September 2025",
       "staleAfterDays": 90,
       "notes": "Null propagation, field errors, input/output nullability and required-input defaults, enum input, deprecation, validation, execution, and compatibility semantics.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://graphql.github.io/graphql-over-http/draft/",
+      "url": "https://http-spec.graphql.org/draft/",
       "sourceType": "spec",
       "versionScope": "GraphQL over HTTP current working draft inspected 2026-10-17",
       "staleAfterDays": 30,
       "notes": "HTTP request and response media types, validation and execution separation, partial responses, status guidance, and transport security boundaries.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html",

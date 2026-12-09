@@ -36,15 +36,15 @@ For a performance claim, retain the workload shape, item count, distinct keys, b
 - **GraphQL specification root:** https://spec.graphql.org/
   - Scope: current specification navigation as available 2026-09-04.
   - Use: primary entry point for language, type system, validation, execution, introspection, and response semantics.
-  - Verified: 2026-09-04; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **GraphQL Specification, September 2025:** https://spec.graphql.org/September2025/
   - Scope: September 2025 edition.
   - Use: input and output types, non null and required arguments, enum input, deprecation, validation, execution, null propagation, and response errors.
-  - Verified: 2026-09-06; refresh after 90 days.
-- **GraphQL over HTTP:** https://graphql.github.io/graphql-over-http/draft/
+  - Verified: 2026-12-06; refresh after 90 days.
+- **GraphQL over HTTP:** https://http-spec.graphql.org/draft/
   - Scope: current working draft inspected 2026-10-17.
   - Use: HTTP request shape, media types, validation and execution boundaries, partial responses, status guidance, and transport security considerations.
-  - Verified: 2026-10-17; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **OWASP GraphQL Cheat Sheet:** https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html
   - Scope: current cheat sheet inspected 2026-10-17.
   - Use: input validation, query resource limits, access control at edges and nodes, batching attack controls, introspection decisions, and error exposure.

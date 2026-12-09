@@ -102,7 +102,7 @@
       "versionScope": "NVIDIA CUDA Programming Guide as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "GPU execution, memory, synchronization, precision, occupancy, and performance reference.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html",
@@ -110,7 +110,7 @@
       "versionScope": "CUDA kernel programming guidance as verified 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Adopted for CUDA memory-access and coalescing decisions; performance still requires profiler evidence.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/understanding-memory.html",
@@ -118,7 +118,7 @@
       "versionScope": "CUDA memory guidance as verified 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Adopted for host-device and memory-hierarchy reasoning on CUDA targets only.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

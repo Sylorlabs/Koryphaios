@@ -109,7 +109,7 @@
       "url": "https://angular.dev/guide/di/hierarchical-dependency-injection",
       "sourceType": "official-docs",
       "versionScope": "Angular v22.2.3 documentation inspected 2026-10-17; check installed release",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "Injector resolution and service-instance lifetime follow the actual owner scope."
     },
@@ -117,7 +117,7 @@
       "url": "https://angular.dev/guide/forms/reactive-forms",
       "sourceType": "official-docs",
       "versionScope": "Angular v22.2.3 documentation inspected 2026-10-17; check installed release",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "Explicit reactive form state, ngSubmit, validation feedback, and zoneless notification requirements; does not mandate converting other valid form architectures."
     },
@@ -125,7 +125,7 @@
       "url": "https://angular.dev/api/core/rxjs-interop/takeUntilDestroyed",
       "sourceType": "official-docs",
       "versionScope": "Angular v22.2.3 API inspected 2026-10-17; stable since v19.0, check installed release",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "Observable teardown at owner destruction, with explicit DestroyRef outside an injection context."
     },
@@ -135,13 +135,13 @@
       "versionScope": "Angular v22.2.3 documentation inspected 2026-10-17; check installed release",
       "staleAfterDays": 45,
       "notes": "Angular components, dependency injection, signals, routing, and rendering reference.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://angular.dev/api/core/createComponent",
       "sourceType": "official-docs",
       "versionScope": "Angular v22.2.3 API inspected 2026-10-17; check installed release",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "Separate elementInjector and environmentInjector options; standalone createComponent views need explicit attachment for application change detection."
     },
@@ -149,7 +149,7 @@
       "url": "https://angular.dev/guide/routing/read-route-state",
       "sourceType": "official-docs",
       "versionScope": "Angular v22.2.3 documentation inspected 2026-10-17; check installed release",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "ActivatedRoute streams expose changing route parameters; a captured snapshot is static."
     },
@@ -157,7 +157,7 @@
       "url": "https://angular.dev/guide/http/making-requests",
       "sourceType": "official-docs",
       "versionScope": "Angular v22.2.3 documentation inspected 2026-10-17; check installed release",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "HttpClient observables are cold, each subscription dispatches a request, and unsubscription aborts in-flight client requests; no server rollback guarantee."
     },
@@ -166,7 +166,7 @@
       "sourceType": "reference-implementation",
       "versionScope": "Angular main snapshot inspected 2026-10-17, not an installed-release guarantee",
       "revision": "29bfe100d5870cb29efe822d713345b2a8a9a671",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "requiredValidator checks null or empty length/size and does not trim strings, so meaningful-text validation must reject whitespace explicitly."
     }

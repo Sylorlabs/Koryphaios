@@ -18,7 +18,7 @@
 - **NIST/SEMATECH e-Handbook**: https://www.itl.nist.gov/div898/handbook/
   - Scope: NIST/SEMATECH statistical methods handbook as available 2026-09-04
   - Use: Statistical analysis, experimental design, exploratory analysis, and measurement reference.
-  - Verified: 2026-09-04; refresh after 365 days.
+  - Verified: 2026-11-25; refresh after 365 days.
 
 ## Interpretation rules
 

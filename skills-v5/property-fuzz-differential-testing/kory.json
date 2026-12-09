@@ -149,7 +149,7 @@
       "sourceType": "official-docs",
       "versionScope": "OSS-Fuzz ideal-integration guidance snapshot 2026-09-05",
       "revision": "docs snapshot 2026-09-05",
-      "verifiedAt": "2026-09-05",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Maintaining fast fuzz targets, version-controlled seed corpora, dictionaries, coverage visibility, sanitizer-backed regression runs, and retaining bug-triggering inputs."
     },

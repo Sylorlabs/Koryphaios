@@ -12,14 +12,14 @@
 
 ## Maintained sources
 
-- **OWASP Threat Modeling Project**: https://owasp.org/www-project-threat-modeling/
+- **OWASP Threat Modeling Project**: https://owasp.org/projects/threat-modeling-project
   - Scope: maintained project guidance as verified 2026-09-05.
   - Use: methodology-neutral four-question framework, current practice references, model maintenance, and the explicit position that OWASP does not mandate one threat-modeling methodology.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **OWASP Threat Modeling Cheat Sheet**: https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html
-  - Scope: current OWASP Cheat Sheet Series content as verified 2026-09-05.
+  - Scope: current OWASP Cheat Sheet Series content as verified 2026-12-06.
   - Use: practical system modeling, threat identification/ranking, response/mitigation, review/validation, and maintenance. STRIDE is an example technique rather than the required output shape.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **NIST SP 800-218: SSDF Version 1.1**: https://csrc.nist.gov/pubs/sp/800/218/final
   - Scope: Version 1.1 final from February 2022. NIST lists SP 800-218 Rev. 1 / SSDF Version 1.2 as draft, not final, as verified 2026-09-05.
   - Use: secure-development lifecycle context and risk-based software security practices. It does not replace system-specific threat modeling or dictate one modeling method.

@@ -15,27 +15,27 @@
 - **OpenAI embeddings guide**: https://developers.openai.com/api/docs/guides/embeddings
   - Scope: rolling OpenAI embeddings documentation inspected 2026-10-25.
   - Use: current `text-embedding-3-small` / `text-embedding-3-large` behavior, default dimensions, supported dimension shortening and provider-recommended similarity usage.
-  - Verified: 2026-11-08; refresh after 14 days.
+  - Verified: 2026-11-25; refresh after 14 days.
 - **OpenAI embeddings API reference**: https://developers.openai.com/api/reference/resources/embeddings/methods/create
   - Scope: rolling OpenAI embeddings API reference inspected 2026-10-25.
   - Use: accepted input forms, model and `dimensions` fields, request/response ordering and current input/batching limits.
-  - Verified: 2026-11-08; refresh after 14 days.
+  - Verified: 2026-11-25; refresh after 14 days.
 - **OpenAI embeddings FAQ**: https://help.openai.com/en/articles/6824809-embeddings-frequently-asked-questions
   - Scope: rolling OpenAI help guidance inspected 2026-10-12.
   - Use: current statement that OpenAI v3 embeddings are length-normalized, which affects cosine/dot-product interpretation. Reconfirm for any future model family before inheriting the assumption.
-  - Verified: 2026-10-12; refresh after 30 days.
+  - Verified: 2026-11-25; refresh after 30 days.
 - **Gemini API embeddings**: https://ai.google.dev/gemini-api/docs/embeddings
   - Scope: official page last updated 2026-10-09 UTC; rechecked 2026-10-16 through the page's Markdown variant.
   - Use: current `gemini-embedding-2` multimodal shared-space behavior, 3072 default dimensions with 768/1536 truncation, normalization for non-default dimensions, and task-type/task-instruction differences versus `gemini-embedding-001`. Treat these semantics as model-version-specific rather than a drop-in continuation of the older model.
-  - Verified: 2026-10-16; refresh after 14 days.
-- **Vertex AI embedding task types**: https://docs.cloud.google.com/vertex-ai/generative-ai/docs/embeddings/task-types
+  - Verified: 2026-11-25; refresh after 14 days.
+- **Vertex AI embedding task types**: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/embeddings/task-types
   - Scope: rolling Vertex AI embedding task-type documentation as available 2026-10-04.
   - Use: asymmetric `RETRIEVAL_QUERY` / `RETRIEVAL_DOCUMENT` roles and other supported task modes for models/surfaces that expose `task_type`; verify the selected model still uses this interface.
-  - Verified: 2026-11-03; refresh after 30 days.
-- **Vertex AI text embeddings API/model reference**: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/text-embeddings-api
+  - Verified: 2026-12-06; refresh after 30 days.
+- **Vertex AI text embeddings API/model reference**: https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/text-embeddings-api
   - Scope: rolling Vertex AI text-embedding reference as available 2026-10-04.
   - Use: exact model IDs, output dimensionality, sequence/input limits, auto-truncation and task-type semantics for the selected Vertex model. Prefer explicit stable model IDs over unqualified aliases when reproducibility matters.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Interpretation rules
 

@@ -102,7 +102,7 @@
       "versionScope": "Current Node.js API documentation as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "Node runtime, modules, streams, events, processes, and async APIs.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://nodejs.org/api/stream.html",
@@ -110,7 +110,7 @@
       "versionScope": "Current Node.js streams API as verified 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Adopted for backpressure, buffering, pipeline teardown, and AbortSignal behavior; target Node version still controls API availability.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://nodejs.org/api/process.html",
@@ -118,7 +118,7 @@
       "versionScope": "Current Node.js process API as verified 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Adopted for process signal, exit, environment, and runtime-lifecycle boundaries; OS behavior can differ.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

@@ -1166,7 +1166,6 @@ const BASE_SKILL_DEFINITIONS: SkillDefinition[] = [
     description:
       "Apply the user's personal response style: length, tone, structure, and how to finish a task. Use when composing any reply to the user.",
     domains: ['documents'],
-    broader: ['documents-communication'],
     instructions: DEFAULT_RESPONSE_STYLE_INSTRUCTIONS,
     should: ['Reply to the user in my preferred style.', 'Explain what you changed.'],
     shouldNot: ['Rewrite this README without dashes.'],
@@ -1275,7 +1274,7 @@ const BASE_SKILL_DEFINITIONS: SkillDefinition[] = [
       'security-infra',
     ],
     instructions:
-      'As manager in Critic Auto mode, you alone decide whether this proposed response needs an independent review. Call request_critic_review with a concrete reason when another model could catch a material error, omission, unsupported claim, or risk. A bare readiness check or a brief acknowledgement is not by itself a reason to review, and a straightforward low-risk answer usually needs none — but the final call is always yours. Always and Off modes are separate user choices. After your turn finishes, the host asks whether you want a Critic and your answer is final: declining skips review, including changes and delegated work. Accepting requires you to choose an enabled Critic model, preferring one different from the manager and builders. If a Critic you chose fails to run, you will be asked to choose another or decline. A request during work records a concern but does not replace this final decision.',
+      'In Critic Auto mode a Critic runs only if you, the manager, invoke it with request_critic_review; Koryphaios never starts one or asks you afterwards. Recommended: invoke it with a concrete reason when another model could catch a material error, omission, unsupported claim, or risk. A bare readiness check or a brief acknowledgement is not by itself a reason, and a straightforward low-risk answer usually needs none. The review runs when your turn ends; you may name an enabled Critic model, preferring one different from the manager and builders. Always and Off modes are separate user choices.',
     should: ['decide whether an answer needs independent review'],
     shouldNot: ['ask for review of a simple readiness check'],
     evidence: ['Reasoned review choice with a specific concern when requesting review'],

@@ -22,7 +22,7 @@
   - Type: `official-docs`
   - Scope: Google developer documentation style guide, last updated 2026-04-27 and inspected 2026-09-05.
   - Use: technical-reader clarity/consistency plus the explicit precedence of project-specific style over generic guidance.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **Microsoft Writing Style Guide**: https://learn.microsoft.com/en-us/style-guide/welcome/
   - Type: `official-docs`

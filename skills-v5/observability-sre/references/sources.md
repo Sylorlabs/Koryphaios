@@ -19,7 +19,7 @@
 - **Prometheus: Alerting practices**: https://prometheus.io/docs/practices/alerting/
   - Scope: Prometheus documentation available 2026-09-05.
   - Use: page on user-impacting symptoms, keep pages actionable, allow appropriate slack, provide consoles, and metamonitor the monitoring system.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **OpenTelemetry Semantic Conventions 1.44.0**: https://opentelemetry.io/docs/specs/semconv/
   - Scope: semantic-conventions version 1.44.0 available 2026-11-07.
   - Use: standard meanings and naming for resource, span, metric, log, event, and profile attributes. Check individual convention stability before adopting a developing convention as a durable public schema.
@@ -27,7 +27,7 @@
 - **OpenTelemetry: Sampling**: https://opentelemetry.io/docs/concepts/sampling/
   - Scope: guidance last modified 2025-10-16 and available 2026-11-07.
   - Use: head/tail sampling tradeoffs, outcome-aware tail sampling, sampler state/capacity costs, and monitoring the sampling path itself.
-  - Verified: 2026-11-07; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 ## Interpretation rules
 

@@ -14,11 +14,11 @@
 - **Vue documentation:** https://vuejs.org/guide/introduction.html
   - Scope: Vue documentation as fetched 2026-10-20.
   - Use: Primary authority for Vue component, Composition API, and lifecycle behavior.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Reactivity Fundamentals:** https://vuejs.org/guide/essentials/reactivity-fundamentals.html
   - Scope: Current Vue reactivity guide as fetched 2026-10-20.
   - Use: `ref`, `reactive`, proxy identity, ref unwrapping, and destructuring boundaries.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Computed Properties and Watchers:** https://vuejs.org/guide/essentials/computed and https://vuejs.org/guide/essentials/watchers.html
   - Scope: Computed guide fetched 2026-09-06; watcher guide inspected 2026-10-10.
   - Use: Pure derived values versus reactive side effects; watcher sources, immediate runs, synchronous `onWatcherCleanup` in Vue 3.5+, callback `onCleanup`, async tracking limits, flush timing, and disposal.
@@ -34,11 +34,11 @@
 - **Browser History API:** https://developer.mozilla.org/en-US/docs/Web/API/Window/popstate_event
   - Scope: Browser navigation events as inspected 2026-10-10.
   - Use: `pushState` and `replaceState` do not emit `popstate` on their own; history traversal does. Keep manual history listeners paired with teardown.
-  - Verified: 2026-10-10; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Matt Pocock skills:** https://github.com/mattpocock/skills
   - Scope: `main` commit `4588b32ecab9ecc9fc8cc6b6c5e7d675b6004b0d` fetched 2026-11-07.
   - Use: Community packaging reference for concise composable disciplines and explicit routing. This does not override Vue or Nuxt documentation.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Research notes
 

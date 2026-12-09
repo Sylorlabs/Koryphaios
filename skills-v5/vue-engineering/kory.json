@@ -102,7 +102,7 @@
       "versionScope": "Vue documentation as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Vue Composition API, reactivity, components, and lifecycle guidance.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://vuejs.org/guide/essentials/reactivity-fundamentals.html",
@@ -110,7 +110,7 @@
       "versionScope": "Vue reactivity guide as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Refs, reactive proxies, unwrapping, and destructuring boundaries.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://vuejs.org/guide/essentials/watchers.html",
@@ -118,7 +118,7 @@
       "versionScope": "Vue watcher guide as inspected 2026-10-10",
       "staleAfterDays": 45,
       "notes": "Explicit watcher sources, immediate execution, 3.5+ synchronous cleanup, async dependency tracking, flush timing and scope disposal.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/popstate_event",
@@ -126,7 +126,7 @@
       "versionScope": "Browser History API navigation behavior as inspected 2026-10-10",
       "staleAfterDays": 45,
       "notes": "pushState does not itself dispatch popstate; back and forward navigation activates history entries.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://nuxt.com/docs/4.x/getting-started/data-fetching",
@@ -142,7 +142,7 @@
       "versionScope": "main commit 4588b32ecab9ecc9fc8cc6b6c5e7d675b6004b0d fetched 2026-10-05",
       "staleAfterDays": 30,
       "notes": "Community packaging reference for concise composable disciplines and explicit routing; never Vue or Nuxt authority.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

@@ -18,7 +18,7 @@
 - **ROS 2 documentation source**: https://raw.githubusercontent.com/ros2/ros2_documentation/rolling/source/index.rst
   - Scope: ROS 2 Rolling documentation source as available 2026-10-19
   - Use: Robotics nodes, messages, QoS, coordinate frames, lifecycle, and tooling reference.
-  - Verified: 2026-10-19; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 
 ## Interpretation rules
 

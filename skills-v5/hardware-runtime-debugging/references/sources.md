@@ -15,19 +15,19 @@
 - **GNU GDB: Set Watchpoints**: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Set-Watchpoints.html
   - Scope: current GDB manual available 2026-09-05.
   - Use: hardware/software watchpoint behavior, observation precision, performance perturbation, and target limits.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Vulkan 1.4.351 ratified specification**: https://registry.khronos.org/vulkan/specs/latest-ratified/pdf/vkspec.pdf
   - Scope: Vulkan 1.4.351 available 2026-09-05.
   - Use: `VK_ERROR_DEVICE_LOST`, logical versus physical device loss, and recovery boundaries.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Khronos Vulkan Validation Overview**: https://github.khronos.org/Vulkan-Site/guide/latest/validation_overview.html
   - Scope: Vulkan documentation available 2026-09-05.
   - Use: valid-usage diagnostics, `VK_LAYER_KHRONOS_validation`, synchronization/GPU-assisted validation, and development-only overhead.
-  - Verified: 2026-09-05; refresh after 90 days.
-- **NVIDIA Xid Errors: Introduction**: https://docs.nvidia.com/deploy/xid-errors/introduction.html
+  - Verified: 2026-12-06; refresh after 90 days.
+- **NVIDIA Xid Errors: Introduction**: https://docs.nvidia.com/deploy/xid-errors/latest/introduction.html
   - Scope: NVIDIA documentation available 2026-09-05.
   - Use: vendor GPU diagnostics and the explicit warning that Xids can originate from application, software/driver, or hardware problems and are investigation starting points.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Memfault Interrupt: Cortex-M HardFault debugging**: https://interrupt.memfault.com/blog/cortex-m-hardfault-debug
   - Scope: practitioner guide available 2026-09-05.
   - Type: community pattern, not normative architecture specification.

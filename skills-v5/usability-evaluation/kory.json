@@ -113,7 +113,7 @@
       "url": "https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing",
       "sourceType": "official-docs",
       "versionScope": "GOV.UK Service Manual moderated-usability guidance available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Official guidance for research questions, actual/likely participants, realistic goal-framed tasks, neutral instructions, observation, think-aloud, recovery after getting stuck, access needs, and secure handling of research data."
     },
@@ -121,7 +121,7 @@
       "url": "https://www.gov.uk/service-manual/user-research/analyse-a-research-session",
       "sourceType": "official-docs",
       "versionScope": "GOV.UK Service Manual research-analysis guidance available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Official guidance to preserve raw observations before interpretation, reduce individual researcher bias, group evidence into findings, and use findings for subsequent decisions or research."
     },
@@ -137,7 +137,7 @@
       "url": "https://github.com/rampstackco/claude-skills/blob/main/skills/usability-testing/SKILL.md",
       "sourceType": "community-pattern",
       "versionScope": "rampstackco/claude-skills main usability-testing skill at e5bc67519991 as inspected 2026-10-03",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "license": "MIT",
       "notes": "Useful workflow patterns for goal-framed tasks, moderation discipline, observation, synthesis, and retesting. Fixed participant counts, fixed session lengths, issue-discovery percentages, and universal severity/frequency thresholds are not imported."

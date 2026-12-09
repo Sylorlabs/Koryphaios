@@ -4,7 +4,7 @@
 
 - **Dependency injection guidelines**: https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/guidelines
   - Scope: .NET dependency injection disposal and lifetime guidance as available 2026-09-06.
-  - Verified: 2026-09-06; refresh after 90 days. The .NET container owns disposal for instances it creates, while externally supplied instances retain a different ownership contract.
+  - Verified: 2026-12-06; refresh after 90 days. The .NET container owns disposal for instances it creates, while externally supplied instances retain a different ownership contract.
   - Adopt explicit creation, borrowing, lifetime, and disposal ownership. Adapt this distinction to the actual host's module lifecycle, including partially initialized and long lived owners.
   - Reject imposing .NET, a dependency injection container, singleton services, or a factory pattern on every backend. These mechanisms are conditional examples, not portable requirements.
 

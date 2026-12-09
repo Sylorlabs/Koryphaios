@@ -213,20 +213,20 @@
       "verifiedAt": "2026-11-25"
     },
     {
-      "url": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/embeddings/task-types",
+      "url": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/embeddings/task-types",
       "sourceType": "official-docs",
       "versionScope": "Rolling Vertex AI embedding task-type documentation as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Documented provider/model task facts: asymmetric retrieval query/document roles and task-specific embedding modes for supported Vertex models.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/text-embeddings-api",
+      "url": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/text-embeddings-api",
       "sourceType": "official-docs",
       "versionScope": "Rolling Vertex AI text-embeddings API documentation as available 2026-10-04",
       "staleAfterDays": 30,
       "notes": "Documented provider/model facts: model/version, dimensionality, sequence limits, task type and auto-truncation semantics.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

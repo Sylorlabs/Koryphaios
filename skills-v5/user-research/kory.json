@@ -115,7 +115,7 @@
       "url": "https://www.gov.uk/service-manual/user-research/plan-user-research-for-your-service",
       "sourceType": "official-docs",
       "versionScope": "GOV.UK Service Manual research-planning guidance available on 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Decision-linked questions, method selection, participant variety, iterative rounds, and integration of findings into team decisions."
     },
@@ -123,7 +123,7 @@
       "url": "https://www.gov.uk/service-manual/user-research/plan-round-of-user-research",
       "sourceType": "official-docs",
       "versionScope": "GOV.UK Service Manual round-planning guidance available on 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Actionable objectives, recruitment, access needs, informed consent, recording, pilot sessions, and analysis planning."
     },
@@ -131,7 +131,7 @@
       "url": "https://www.gov.uk/service-manual/user-research/how-user-research-improves-service-design",
       "sourceType": "official-docs",
       "versionScope": "GOV.UK user-research introduction available on 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Inclusive continuous research across user groups, including disabled people and people needing support."
     },
@@ -147,7 +147,7 @@
       "url": "https://github.com/rampstackco/claude-skills/blob/main/skills/ux-research/SKILL.md",
       "sourceType": "community-pattern",
       "versionScope": "rampstackco/claude-skills main at 3d4510a94a76ead80122c691b5c480f92f3fbe40, inspected 2026-10-03",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "license": "MIT",
       "notes": "Pattern source for decision-first framing, method-following-question routing, synthesis traceability, and explicit boundaries with usability testing and quantitative measurement."

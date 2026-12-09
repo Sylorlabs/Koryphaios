@@ -34,36 +34,36 @@ The package's full-task fixtures are synthetic by contract. They are useful for 
 - **PostgreSQL documentation root**: https://www.postgresql.org/docs/current/
   - Scope: Current PostgreSQL documentation navigation for SQL, transactions, locking, indexes, planning, replication, and operations, rechecked 2026-10-19.
   - Use: Navigation only; apply details from the actual engine/version.
-  - Verified: 2026-10-19; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Using EXPLAIN**: https://www.postgresql.org/docs/current/using-explain.html
   - Scope: PostgreSQL 18 current documentation as available 2026-10-20.
   - Use: Plan structure and estimated versus actual execution evidence. `EXPLAIN ANALYZE` executes the statement and can have side effects.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Statistics Used by the Planner**: https://www.postgresql.org/docs/current/planner-stats.html
   - Scope: PostgreSQL 18 current documentation as available 2026-10-20.
   - Use: Selectivity, sampled statistics, and correlated-column considerations.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Indexes**: https://www.postgresql.org/docs/current/indexes.html
   - Scope: PostgreSQL 18 current documentation as available 2026-10-20.
   - Use: Access paths and system-wide read, write, storage, and maintenance tradeoffs.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 
 ## PostgreSQL 17 operational decisions (verified 2026-10-10)
 
 These sources pinned to a specific version supplement, rather than replace, the earlier PostgreSQL 18 planning references. Use the engine's **actual** version; a service that is compatible with PostgreSQL may implement different behavior.
 
 - [PREPARE](https://www.postgresql.org/docs/17/sql-prepare.html): a generic plan does not depend on bind values; `EXPLAIN EXECUTE` distinguishes it from a custom plan. Confirm this before claiming statistics for a specific tenant fixed parameter skew.
-  - Verified: 2026-10-10; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - [Planner statistics](https://www.postgresql.org/docs/17/planner-stats.html): extended `mcv` / dependency statistics are populated by `ANALYZE`; sample quality and predicate type bound their usefulness.
-  - Verified: 2026-10-10; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - [EXPLAIN](https://www.postgresql.org/docs/17/sql-explain.html): `EXPLAIN ANALYZE` runs the statement and can incur side effects; an estimated or generic plan alone cannot demonstrate runtime improvement.
   - Verified: 2026-10-10; refresh after 45 days.
 - [ALTER TABLE](https://www.postgresql.org/docs/17/sql-altertable.html): most DDL acquires `ACCESS EXCLUSIVE` unless stated otherwise. A validated proving `CHECK` skips the `SET NOT NULL` scan, and separate `VALIDATE CONSTRAINT` takes `SHARE UPDATE EXCLUSIVE`.
-  - Verified: 2026-10-10; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - [CREATE INDEX](https://www.postgresql.org/docs/17/sql-createindex.html): concurrent builds permit writes but can wait on old snapshots, cannot run in a transaction block, and may leave invalid indexes requiring recovery.
-  - Verified: 2026-10-10; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - [CREATE TABLE / DEFAULT](https://www.postgresql.org/docs/17/sql-createtable.html): default expressions cannot reference another column of the row; SQL presented as a `DEFAULT` that derives a value must be checked before executable use.
-  - Verified: 2026-10-10; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 
 **Source versus fixture:** Synthetic plan changes, lock times and estimates at production scale are scenario observations only. A generic plan cannot become specific to a parameter merely because extended statistics were added. If a supplied experiment suggests that result, distinguish the measured candidate outcome from the unproven mechanism, and verify whether planning switched to custom. Likewise, a schematic migration statement may describe intent without being legal PostgreSQL SQL. Preserve the observed symptom while correcting the executable strategy.
 

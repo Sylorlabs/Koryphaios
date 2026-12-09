@@ -15,15 +15,15 @@
 - **FinOps Framework**: [https://www.finops.org/framework/](https://www.finops.org/framework/)
   - Scope: current framework as available 2026-10-04, including the 2026 expansion across technology categories and strategy/value scopes.
   - Use: operating model, scopes, principles and separation of allocation, unit economics, usage optimization, rate optimization, governance and related capabilities.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **FinOps Allocation capability**: [https://www.finops.org/framework/capabilities/allocation/](https://www.finops.org/framework/capabilities/allocation/)
   - Scope: current capability as available 2026-10-04.
   - Use: complete direct/shared allocation, tagging/hierarchy strategy, shared-cost methods and allocation-compliance evidence.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **FinOps Unit Economics capability**: [https://www.finops.org/framework/capabilities/unit-economics/](https://www.finops.org/framework/capabilities/unit-economics/)
   - Scope: current capability as available 2026-10-04.
   - Use: business/resource unit metrics, data sources and value linkage; rising total spend can coexist with improved unit economics when delivered value grows faster.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **FinOps Usage Optimization**: [https://www.finops.org/framework/capabilities/usage-optimization/](https://www.finops.org/framework/capabilities/usage-optimization/)
   - Scope: current capability as available 2026-09-05.
   - Use: rightsizing/idle/architecture optimization with performance, availability and business-value requirements preserved.

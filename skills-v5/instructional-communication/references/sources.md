@@ -22,13 +22,13 @@
   - Type: `official-docs`
   - Scope: Google developer documentation guidance as available 2026-09-05.
   - Use: direct reader address, unambiguous procedural language, conditions before actions, consistent terminology, and project-specific style precedence.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **Google style: placeholders**: https://developers.google.com/style/placeholders
   - Type: `official-docs`
   - Scope: Google placeholder-format guidance as available 2026-09-05.
   - Use: define command/code placeholders when first introduced so executable instructions do not depend on implicit expert knowledge.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **Diátaxis**: https://diataxis.fr/
   - Type: `community-pattern`

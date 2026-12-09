@@ -108,7 +108,7 @@
       "url": "https://doc.qt.io/qt-6/accessible-qwidget.html",
       "sourceType": "official-docs",
       "versionScope": "Qt 6 QWidget native accessibility roles/state/actions/event bridge guidance inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Use as a concrete native bridge example without requiring Qt or applying web-only conformance to all platforms."
     },

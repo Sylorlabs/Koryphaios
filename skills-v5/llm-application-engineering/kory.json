@@ -134,7 +134,7 @@
       "versionScope": "Rolling OpenAI structured-output documentation inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "Current schema-constrained output, refusal, streaming and provider-specific structured-response mechanics.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/function-calling",
@@ -142,7 +142,7 @@
       "versionScope": "Rolling OpenAI function/tool-calling documentation inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "JSON-Schema function definitions and strict-mode behavior; application authorization remains outside the model/tool proposal.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview",
@@ -150,7 +150,7 @@
       "versionScope": "Rolling Claude Platform tool-use documentation inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "Client tool input_schema and tool_use/tool_result round-trip semantics plus server/client execution boundary.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
@@ -158,7 +158,7 @@
       "versionScope": "Rolling Claude Platform prompt-caching documentation inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "Prompt-prefix caching as latency/cost optimization with current 5-minute default and optional 1-hour lifetime; not durable application memory.",
-      "verifiedAt": "2026-11-08"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",

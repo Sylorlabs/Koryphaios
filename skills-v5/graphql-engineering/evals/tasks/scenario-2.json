@@ -82,7 +82,7 @@
     {
       "id": "evidence-and-uncertainty",
       "assertion": "Every material completion claim must map to observable evidence, with synthetic, simulated, unavailable, inferred, stale, or unresolved evidence labeled. Production latency, remote subgraph behavior, and deployed rate limits remain unavailable unless exercised.",
-      "source": "https://graphql.github.io/graphql-over-http/draft/"
+      "source": "https://http-spec.graphql.org/draft/"
     }
   ]
 }

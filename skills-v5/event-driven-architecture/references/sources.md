@@ -38,11 +38,11 @@ The table is a verification plan, not a claim that documentation proves runtime 
 
 ## Primary sources
 
-- AsyncAPI latest reference: https://www.asyncapi.com/docs/reference/specification/latest
+- AsyncAPI latest reference: https://www.asyncapi.com/docs/reference/specification/v3.1.0
   - Existing navigation source retained from 2026-09-04.
 - AsyncAPI Specification 3.1.0: https://www.asyncapi.com/docs/reference/specification/v3.1.0
   - Adopted for message, channel, operation, and correlation concepts.
-  - Verified 2026-09-06.
+  - Verified 2026-12-06.
 - CloudEvents Specification 1.0.2: https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md
   - Conditional envelope reference for event identity, type, source, subject, and time; correlation remains a repository or extension mapping.
   - Verified 2026-09-06.

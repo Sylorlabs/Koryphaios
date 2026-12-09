@@ -113,7 +113,7 @@
       "url": "https://developer.apple.com/design/human-interface-guidelines/",
       "sourceType": "official-docs",
       "versionScope": "Apple Human Interface Guidelines as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Platform guidance for hierarchy, consistency, components, inputs, accessibility, multitasking, windows, and other Apple-native conventions."
     },
@@ -121,7 +121,7 @@
       "url": "https://developer.android.com/develop/adaptive-apps",
       "sourceType": "official-docs",
       "versionScope": "Android Adaptive Apps guidance as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Current Android guidance for adaptive native apps across changing window sizes, multi-window modes, foldables, desktops, and other form factors."
     },
@@ -129,7 +129,7 @@
       "url": "https://developer.android.com/develop/ui/compose/touch-input/pointer-input",
       "sourceType": "official-docs",
       "versionScope": "Android Compose pointer and touch input guidance as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Android-specific input guidance used only for native/mobile input concerns, not generalized into browser or terminal behavior."
     }

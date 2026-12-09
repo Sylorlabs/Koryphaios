@@ -110,7 +110,7 @@
       "versionScope": "Current PostgreSQL documentation as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "SQL, transactions, locking, indexes, planning, replication, and operations reference.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

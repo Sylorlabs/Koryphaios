@@ -143,7 +143,7 @@
       "url": "https://developer.apple.com/design/human-interface-guidelines/accessibility",
       "sourceType": "official-docs",
       "versionScope": "Apple Human Interface Guidelines Accessibility guidance available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Apple-platform evidence for perceivable, adaptable interfaces, system accessibility features, larger text, and multimodal access."
     },
@@ -167,7 +167,7 @@
       "url": "https://github.com/rampstackco/claude-skills/blob/main/skills/accessibility-audit/SKILL.md",
       "sourceType": "community-pattern",
       "versionScope": "rampstackco/claude-skills main accessibility-audit skill at e5bc67519991 as inspected 2026-10-03",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "license": "MIT",
       "notes": "Community workflow evidence for combining automation, keyboard/alternative-input checks, assistive technology, visual checks, cognitive checks, explicit gaps, and remediation. Its WCAG 2.1/web-specific assumptions are not copied as the current or universal standard."

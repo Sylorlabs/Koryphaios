@@ -110,7 +110,7 @@
       "versionScope": "Apache Lucene current core documentation as available 2026-09-04",
       "staleAfterDays": 90,
       "notes": "Reference implementation for indexing, analysis, scoring, and search internals.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

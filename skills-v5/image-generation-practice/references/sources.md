@@ -15,10 +15,10 @@ The output options and limitations sections of [OpenAI image generation](https:/
 
 ## Maintained sources
 
-- **OpenAI image generation guide**: https://platform.openai.com/docs/guides/image-generation
+- **OpenAI image generation guide**: https://developers.openai.com/api/docs/guides/image-generation
   - Scope: the legacy platform URL redirected to the canonical OpenAI image generation guide and was inspected 2026-11-03.
   - Use: generation and editing through the Image API and Responses API, image inputs, and output controls. Current model IDs remain version-sensitive reference detail rather than reusable skill rules.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Interpretation rules
 

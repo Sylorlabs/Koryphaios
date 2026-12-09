@@ -178,7 +178,7 @@
       "revision": "3.0 CRD 2026-08-12",
       "staleAfterDays": 90,
       "notes": "Core validation, execution, memory/type safety, traps, and security considerations. Host APIs and embedding capabilities are separate from core Wasm guarantees.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://wasi.dev/",

@@ -155,16 +155,16 @@ describe('opencode logfare agentic executor', () => {
 
   test('an exported provider key is used when the CLI config has no block for it', () => {
     const path = operatorConfig();
-    process.env.VYCEAI_API_KEY = 'vyce_from_env';
+    process.env.CEREBRAS_API_KEY = 'cerebras_from_env';
     try {
-      const read = readProviderFromOperatorConfig(path, 'glm-5.3-flash', 'vyceai');
-      expect(read?.apiKey).toBe('vyce_from_env');
-      expect(read?.baseUrl).toBe('https://vyceai.com/v1');
-      expect(read?.providerId).toBe('vyceai');
+      const read = readProviderFromOperatorConfig(path, 'glm-5.3-flash', 'cerebras');
+      expect(read?.apiKey).toBe('cerebras_from_env');
+      expect(read?.baseUrl).toBe('https://api.cerebras.ai/v1');
+      expect(read?.providerId).toBe('cerebras');
     } finally {
-      delete process.env.VYCEAI_API_KEY;
+      delete process.env.CEREBRAS_API_KEY;
     }
-    expect(readProviderFromOperatorConfig(path, 'glm-5.3-flash', 'vyceai')).toBeNull();
+    expect(readProviderFromOperatorConfig(path, 'glm-5.3-flash', 'cerebras')).toBeNull();
   });
 
   test('a provider that is not configured is refused instead of borrowing another key', () => {

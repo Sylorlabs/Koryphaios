@@ -48,7 +48,7 @@ import {
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../backend/src/eval/skills/skill-eval-fixtures';
 import { skillEvaluationV5ContractHash } from '../backend/src/eval/skills/skill-eval-contract-hash';
-import type { SkillEvalScenarioV3 } from '../backend/src/kory/skill-eval-harness';
+import type { SkillEvalScenarioV3 } from '../backend/src/eval/skills/skill-eval-harness';
 
 const projectRoot = resolve(import.meta.dir, '..');
 

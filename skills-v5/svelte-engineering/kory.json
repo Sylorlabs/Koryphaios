@@ -102,7 +102,7 @@
       "versionScope": "Svelte documentation as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Svelte reactivity, components, runes, lifecycle, and rendering guidance.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://svelte.dev/docs/svelte/$state",
@@ -110,7 +110,7 @@
       "versionScope": "Current rune reference as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Reactive state, deep proxies, snapshots, and destructuring behavior.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://svelte.dev/docs/svelte/$derived",
@@ -118,7 +118,7 @@
       "versionScope": "Current rune reference as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Derived reactive state and dependency propagation.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://svelte.dev/docs/svelte/$effect",
@@ -126,7 +126,7 @@
       "versionScope": "Current rune reference as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Browser-only effects, dependency tracking, teardown, and effect escape-hatch guidance.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://svelte.dev/docs/svelte/legacy-reactive-assignments",
@@ -134,7 +134,7 @@
       "versionScope": "Current legacy API reference as fetched 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Legacy reactive statement dependency and ordering behavior.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://github.com/mattpocock/skills",
@@ -142,7 +142,7 @@
       "versionScope": "main commit 4588b32ecab9ecc9fc8cc6b6c5e7d675b6004b0d fetched 2026-10-05",
       "staleAfterDays": 30,
       "notes": "Community packaging reference for focused composable skill responsibilities and separate routing; never Svelte authority.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

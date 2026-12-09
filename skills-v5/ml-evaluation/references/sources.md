@@ -15,19 +15,19 @@
 - **scikit-learn cross-validation**: https://scikit-learn.org/stable/modules/cross_validation.html
   - Scope: scikit-learn 1.9.0 stable documentation as available 2026-09-05.
   - Use: held out final testing, cross-validation, stratified/group/time-aware splitting concerns, retained split indices and caveats around time ordering and generalization estimates.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **scikit-learn common pitfalls**: https://scikit-learn.org/stable/common_pitfalls.html
   - Scope: scikit-learn 1.9.0 stable documentation as available 2026-09-05.
   - Use: train/test leakage, preprocessing fit boundaries, pipelines, estimator/splitter randomness and comparable model-selection procedures.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **scikit-learn metrics and scoring**: https://scikit-learn.org/stable/modules/model_evaluation.html
   - Scope: scikit-learn 1.9.0 stable documentation as available 2026-09-05.
   - Use: classification, probability, ranking, regression and multi-metric evaluation semantics. Choose from these metrics only after defining deployment costs and target behavior.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **scikit-learn probability calibration**: https://scikit-learn.org/stable/modules/calibration.html
   - Scope: scikit-learn 1.9.0 stable documentation as available 2026-09-05.
   - Use: reliability diagrams, proper scoring-rule interpretation and calibration fitting on data separate from base-estimator fitting.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **NIST/SEMATECH e-Handbook of Statistical Methods**: https://www.itl.nist.gov/div898/handbook/
   - Scope: NIST statistical handbook as available 2026-09-05.
   - Use: measurement, uncertainty, experimental design, diagnostics and statistical reasoning when a model-comparison claim needs more than point estimates.

@@ -10,7 +10,7 @@ Use these references when changing the Plan-mode operating contract, readiness b
 
 ## OpenAI Codex repository instructions
 
-- Source: https://developers.openai.com/codex/guides/agents-md/
+- Source: https://learn.chatgpt.com/docs/agent-configuration/agents-md
 - Verified: 2026-11-03
 - Relevant pattern: Codex loads global guidance first, then walks from the project root toward the current directory. It uses one applicable instruction file per directory, with closer guidance appearing later and taking precedence. A plan should reflect the guidance that actually governs the target files rather than generic repository assumptions.
 

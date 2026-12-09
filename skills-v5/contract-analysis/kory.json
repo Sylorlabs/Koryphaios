@@ -108,7 +108,7 @@
       "url": "https://www.law.cornell.edu/ucc/2/2-102",
       "sourceType": "spec",
       "versionScope": "Uniform Commercial Code model section 2-102 scope text inspected 2026-09-06; not a jurisdiction-specific enactment",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Adopt transaction-type and legal-source boundaries. A goods provision is not authority over every service/software agreement; preserve need for applicable law and qualified review."
     },

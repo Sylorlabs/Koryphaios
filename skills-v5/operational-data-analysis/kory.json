@@ -112,7 +112,7 @@
       "versionScope": "Prometheus Histograms and summaries guidance inspected 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adapt histogram versus precomputed-quantile aggregation semantics across telemetry stacks; reject averaging instance percentiles into a fleet percentile.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.itl.nist.gov/div898/handbook/",

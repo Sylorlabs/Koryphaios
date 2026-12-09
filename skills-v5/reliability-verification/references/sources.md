@@ -25,15 +25,15 @@
   - Version scope: Google SRE book chapter available 2026-09-05.
   - Verified: 2026-09-05; refresh after 180 days.
 
-- **AWS Well-Architected Framework: Reliability Pillar**: https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html
+- **AWS Well-Architected Framework: Reliability Pillar**: https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html
   - Use: recovery planning, controlled failure simulation, failure-domain thinking, and AWS workload resilience.
   - Version scope: AWS Reliability Pillar material available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **Azure Well-Architected Framework: Reliability targets**: https://learn.microsoft.com/en-us/azure/well-architected/reliability/metrics
   - Use: explicit RTO/RPO/MTTR-style targets tied to failure-mode analysis and tested recovery plans.
   - Version scope: Azure guidance available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 ## Interpretation rules
 

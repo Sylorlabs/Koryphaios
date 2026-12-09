@@ -105,10 +105,10 @@
   },
   "sources": [
     {
-      "url": "https://handbook.gitlab.com/handbook/customer-success/csm/success-plans/",
+      "url": "https://handbook.gitlab.com/handbook/customer-experience/csm/success-plans/",
       "sourceType": "reference-implementation",
       "versionScope": "Success plan objectives and verified outcomes HTML sections inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Adopt customer-owned outcomes, baselines, owners and evidence states. Do not require GitLab epics, account tiers or its specific reporting cadence."
     },

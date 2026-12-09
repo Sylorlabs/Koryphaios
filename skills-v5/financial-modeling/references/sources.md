@@ -24,10 +24,10 @@
   - Scope: GAO-20-195G as available 2026-09-05.
   - Use: Ground rules/assumptions, data collection, estimating methods, sensitivity, risk/uncertainty, documentation, traceability, and updating estimates with actuals.
   - Verified: 2026-09-05; refresh after 365 days.
-- **HM Treasury: The Green Book (2026)**: https://www.gov.uk/government/publications/the-green-book-appraisal-and-evaluation-in-central-government/the-green-book-2026
+- **HM Treasury: The Green Book (2026)**: https://www.gov.uk/government/publications/the-green-book--2/the-green-book-2026
   - Scope: HM Treasury 2026 Green Book, updated 2026-02-05.
   - Use: Consistent appraisal horizon, option cash/economic timing, uncertainty and sensitivity principles when the model supports an investment appraisal.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Agent Skills specification**: https://agentskills.io/specification
   - Scope: Agent Skills specification as available 2026-09-05.
   - Use: Portable discovery metadata and progressive disclosure for this package.

@@ -140,7 +140,7 @@
       "versionScope": "Current PostgreSQL documentation as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "SQL, transactions, locking, indexes, planning, replication, and operations reference.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/current/using-explain.html",
@@ -148,7 +148,7 @@
       "versionScope": "PostgreSQL 18 current documentation as available 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Estimated versus actual row evidence; EXPLAIN ANALYZE executes the query and its side effects, so profiling requires an authorized safe target.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/current/planner-stats.html",
@@ -156,7 +156,7 @@
       "versionScope": "PostgreSQL 18 current documentation as available 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Planner statistics, selectivity, and correlated-column statistics.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/current/indexes.html",
@@ -164,7 +164,7 @@
       "versionScope": "PostgreSQL 18 current documentation as available 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Index access paths and index overhead tradeoffs.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/17/sql-prepare.html",
@@ -172,7 +172,7 @@
       "versionScope": "PostgreSQL 17 prepared-statement plan selection",
       "staleAfterDays": 45,
       "notes": "Generic versus custom plan choice depends on parameters; EXPLAIN EXECUTE reveals plan mode.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/17/planner-stats.html",
@@ -180,7 +180,7 @@
       "versionScope": "PostgreSQL 17 planner statistics",
       "staleAfterDays": 45,
       "notes": "Extended statistics are collected during ANALYZE, with predicate limitations.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/17/sql-altertable.html",
@@ -188,7 +188,7 @@
       "versionScope": "PostgreSQL 17 DDL locks and constraints",
       "staleAfterDays": 45,
       "notes": "ADD and SET NOT NULL, NOT VALID then VALIDATE, and scan-skipping with a valid CHECK.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/17/sql-createindex.html",
@@ -196,7 +196,7 @@
       "versionScope": "PostgreSQL 17 concurrent index builds",
       "staleAfterDays": 45,
       "notes": "Concurrent build transaction restriction, writer impact, and invalid index recovery.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.postgresql.org/docs/17/sql-createtable.html",
@@ -204,7 +204,7 @@
       "versionScope": "PostgreSQL 17 default expressions",
       "staleAfterDays": 45,
       "notes": "Column DEFAULT cannot reference another current-row column; generated columns differ.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

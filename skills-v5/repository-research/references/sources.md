@@ -16,13 +16,13 @@
   - Type: `official-docs`
   - Scope: GitHub repository/code/issues/commits search documentation as available 2026-09-05.
   - Use: Repository/code/issues/commits search behavior and query boundaries.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **GitHub code navigation**: https://docs.github.com/en/repositories/working-with-files/using-files/navigating-code-on-github
   - Type: `official-docs`
   - Scope: GitHub definition/reference and symbol navigation behavior as available 2026-09-05.
   - Use: definition/reference tracing as a repository-navigation aid; unsupported/dynamic paths still require text/config/runtime tracing.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **Git `log` documentation**: https://git-scm.com/docs/git-log
   - Type: `official-docs`

@@ -102,7 +102,7 @@
       "versionScope": "Ruby documentation as available 2026-09-04",
       "staleAfterDays": 90,
       "notes": "Ruby language/runtime and standard-library reference.",
-      "verifiedAt": "2026-09-04"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://ruby-doc.org/3.4.1/syntax/exceptions_rdoc.html",
@@ -110,7 +110,7 @@
       "versionScope": "Ruby 3.4.1 exception documentation as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted for StandardError rescue scope, ensure cleanup, and bounded retry semantics; verify against the project Ruby version.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://ruby-doc.org/3.4.1/Thread/Queue.html",
@@ -118,7 +118,7 @@
       "versionScope": "Ruby 3.4.1 Thread::Queue documentation as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted for synchronized producer-consumer exchange when Ruby threads are the actual concurrency primitive.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://ruby-doc.org/3.4.1/Thread.html",
@@ -126,7 +126,7 @@
       "versionScope": "Ruby 3.4.1 Thread documentation as verified 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adopted for explicit thread lifecycle and completion ownership; framework process managers can add constraints.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

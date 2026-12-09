@@ -113,7 +113,7 @@
       "versionScope": "Testcontainers documentation available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Disposable real dependencies, mapped networking, readiness strategies, and automatic resource cleanup.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://github.com/Shopify/toxiproxy/releases/tag/v2.12.0",

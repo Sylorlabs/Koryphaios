@@ -147,7 +147,7 @@
       "versionScope": "Sigstore cosign in-toto attestation verification docs as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Attestation signature verification plus CUE/Rego predicate-policy validation and fail-closed guidance when required attestations are absent or invalid.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://csrc.nist.gov/pubs/sp/800/218/final",
@@ -180,7 +180,7 @@
       "staleAfterDays": 90,
       "license": "Apache-2.0",
       "notes": "Practitioner patterns for pinned build/release dependencies, least-privilege workflow tokens, dangerous workflows, binary artifacts, packaging, dependency updates, and signed releases; heuristic rather than normative certification.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

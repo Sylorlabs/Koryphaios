@@ -14,27 +14,27 @@
 - **Svelte documentation:** https://svelte.dev/docs/svelte/overview
   - Scope: Svelte documentation as fetched 2026-10-20.
   - Use: Primary authority for Svelte components, runes, lifecycle, stores, and legacy APIs.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **`$state`:** https://svelte.dev/docs/svelte/$state
   - Scope: Current Svelte rune reference as fetched 2026-10-20.
   - Use: Reactive state, deep proxies, snapshots, and destructuring behavior.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **`$derived`:** https://svelte.dev/docs/svelte/$derived
   - Scope: Current Svelte rune reference as fetched 2026-10-20.
   - Use: Derived reactive state and dependency propagation.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **`$effect`:** https://svelte.dev/docs/svelte/$effect
   - Scope: Current Svelte rune reference as fetched 2026-10-20.
   - Use: Browser-only effects, dependency tracking, teardown, and guidance against using effects to synchronize application state.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Legacy reactive statements:** https://svelte.dev/docs/svelte/legacy-reactive-assignments
   - Scope: Current legacy API reference as fetched 2026-10-20.
   - Use: Compiler-visible dependencies and ordering constraints in legacy `$:` code.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Matt Pocock skills:** https://github.com/mattpocock/skills
   - Scope: `main` commit `3cca18b368ae95cdbdebbff572ccafa662551015`, authored 2026-09-04T08:43:27Z; repository `package.json` reports `mattpocock-skills` 1.2.3.
   - Use: Community packaging reference for focused composable skill responsibilities and separate routing. Never authority over Svelte behavior.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Research notes
 

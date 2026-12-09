@@ -13,7 +13,7 @@ import { createTaskContract } from '../../../backend/src/kory/prompts';
 import { lintProse } from '../../dash-free-writing/scripts/check-prose.mjs';
 
 const root = resolve(import.meta.dir, '..');
-const validation = validateV5SkillPackage(root, { now: new Date('2026-10-17T12:00:00.000Z') });
+const validation = validateV5SkillPackage(root, { now: new Date('2026-12-06T12:00:00.000Z') });
 if (!validation.valid || !validation.package) {
   throw new Error(JSON.stringify({ errors: validation.errors, warnings: validation.warnings }));
 }
@@ -66,7 +66,7 @@ test('package schema, source freshness, and maintained prose are clean', () => {
   expect(sidecar.version).toBe('5.2.0');
   expect(
     sidecar.sources.every(
-      (source) => sourceFreshness(source, new Date('2026-10-17T12:00:00.000Z')) === 'fresh',
+      (source) => sourceFreshness(source, new Date('2026-12-06T12:00:00.000Z')) === 'fresh',
     ),
   ).toBe(true);
 

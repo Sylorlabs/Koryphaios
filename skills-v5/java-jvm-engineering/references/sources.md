@@ -8,7 +8,7 @@ Source curation for `java-jvm-engineering`. Routing fixtures and eval IDs remain
   - Adopted: executor ownership includes orderly shutdown, and `shutdownNow` is a best-effort interruption request rather than proof that arbitrary tasks have stopped.
   - Conditional: Java SE 25 API details apply directly only to compatible target JDKs. For older supported JDKs, consult that release's API.
   - Limit: executor APIs cannot make code that ignores interruption terminate safely.
-  - Verified: 2026-09-06; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **Java Language Specification, Chapter 17 Threads and Locks**: https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html
   - Adopted: use happens-before, synchronization, volatile, and inter-thread ordering rules to state the visibility invariant instead of relying on timing or collection thread-safety.
@@ -31,10 +31,10 @@ Source curation for `java-jvm-engineering`. Routing fixtures and eval IDs remain
   - Adopted: treat class evolution as a compatibility problem when the application actually persists or exchanges Java object-serialization streams.
   - Conditional: apply only to Java object serialization, not JSON, protobuf, database schemas, or unrelated wire formats.
   - Limit: a structurally compatible change still needs representative prior-data or consumer evidence for the application contract.
-  - Verified: 2026-09-06; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **Java SE documentation index**: https://docs.oracle.com/en/java/javase/
   - Preserved use: locate the exact API and specification for the supported JDK release.
   - Limit: the index alone is not evidence for a version specific runtime rule, compatibility claim, or performance result.
-  - Verified: 2026-09-04; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 Target JDK, build artifact, framework lifecycle, and workload evidence control concrete behavior. Golden records, old consumers, thread dumps, JFR recordings, and benchmark measurements are application evidence and must be retained or labeled unavailable; they are not replaced by documentation citations. Do not generalize Java SE 25 details onto older supported runtimes without checking their API contracts.

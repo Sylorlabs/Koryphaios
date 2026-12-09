@@ -7,7 +7,7 @@
 - **OpenAI web search guide**: https://developers.openai.com/api/docs/guides/tools-web-search
   - Type: `official-docs`
   - Scope: OpenAI web search documentation inspected 2026-11-03. The previous `latest-model` URL was also rechecked and now serves guidance for the GPT 6 model rather than the research method role recorded here.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
   - Provenance: original OpenAI documentation; paraphrased, not copied.
   - Relevance: supports retrieval of up to date web information and sourced URL citations. Source authority, effective date comparison, and contradiction handling remain methodology rules supported by the source of record workflow and the other primary research references in this package.
 
@@ -48,10 +48,10 @@
   - Provenance: OpenAI public repository; pattern comparison only.
   - Relevance: puts all trigger conditions in the description, keeps the body focused on execution, and validates skill structure after edits.
 
-- **Anthropic: Equipping agents for the real world with Agent Skills**: https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills
+- **Anthropic: Equipping agents for the real world with Agent Skills**: https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills
   - Type: `official-docs`
   - Scope: Anthropic Agent Skills architecture and progressive disclosure guidance as available 2026-09-04.
-  - Verified: 2026-09-04; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
   - Provenance: original Anthropic engineering article; paraphrased.
   - Relevance: corroborates the metadata, then `SKILL.md`, then the referenced resource disclosure model used here.
 
@@ -65,7 +65,7 @@
 - **PracticalSwan research Agent Skill**: https://github.com/PracticalSwan/agent-skills/blob/main/research/SKILL.md
   - Type: `community-pattern`
   - Scope: community research skill version 2.0 with `last_updated: 2026-09-08`, inspected 2026-11-03.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
   - License: MIT.
   - Provenance: consulted only for operational comparison; no text copied.
   - Relevance: useful community corroboration for primary source preference, claim level citation, and explicit evidence when preferred integrations are unavailable. Its background agent and repository file output workflow is not treated as universal guidance, and it is not authority for factual claims.

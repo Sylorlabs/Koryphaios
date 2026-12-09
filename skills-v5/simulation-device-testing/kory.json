@@ -121,7 +121,7 @@
       "sourceType": "official-docs",
       "versionScope": "Zephyr release index verified 2026-10-04; 4.4.0 is the current stable release line used by the individual firmware fixture",
       "revision": "v4.4.0",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "notes": "Pins the stable Zephyr line rather than treating latest-development documentation as a fixed runtime version."
     },
@@ -130,7 +130,7 @@
       "sourceType": "official-docs",
       "versionScope": "Zephyr Twister documentation verified 2026-10-04, applied to the 4.4.x stable-line fixture with version-specific behavior checked against that checkout",
       "revision": "v4.4.0 fixture baseline",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "notes": "Authoritative test-runner behavior for emulation, device testing, hardware maps, platform/revision selection, and machine-readable Twister reports."
     },
@@ -148,7 +148,7 @@
       "sourceType": "official-docs",
       "versionScope": "Renode 1.16.1 testing documentation verified 2026-10-20",
       "revision": "v1.16.1",
-      "verifiedAt": "2026-10-20",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "Primary emulator test guidance for deterministic suites, Robot Framework integration, snapshots, and CI execution."
     },
@@ -157,7 +157,7 @@
       "sourceType": "official-docs",
       "versionScope": "Renode 1.16.1 supported-board documentation verified 2026-10-20",
       "revision": "v1.16.1",
-      "verifiedAt": "2026-10-20",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "Confirms the STM32F4 Discovery emulation target used by the concrete emulator/device comparison fixture."
     },
@@ -166,7 +166,7 @@
       "sourceType": "official-docs",
       "versionScope": "PX4 v1.16 simulation documentation verified 2026-10-20",
       "revision": "v1.16",
-      "verifiedAt": "2026-10-20",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 45,
       "notes": "Pins SITL/HITL concepts and simulator interfaces for the v1.16 full-task fixture."
     },
@@ -175,7 +175,7 @@
       "sourceType": "official-docs",
       "versionScope": "PX4 main HITL documentation snapshot verified 2026-10-04; exact compatibility must be checked against the fixture's v1.16 board/simulator combination",
       "revision": "main snapshot 2026-10-04",
-      "verifiedAt": "2026-11-03",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "notes": "Important qualification boundary: HITL is community-supported and can bypass normal sensor/commander paths, so it is not automatically stronger evidence than SITL for every claim."
     },

@@ -35,7 +35,7 @@
 - **W3C WCAG 2.2**: https://www.w3.org/TR/WCAG22/
   - Use: normative web criteria that are directly visually observable, such as reflow and contrast, while full accessibility conformance remains the responsibility of `accessibility-verification`.
   - Version scope: W3C Recommendation WCAG 2.2.
-  - Verified: 2026-11-07; refresh after 365 days.
+  - Verified: 2026-09-05; refresh after 365 days.
 
 ## Interpretation rules
 

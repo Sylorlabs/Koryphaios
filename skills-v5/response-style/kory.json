@@ -10,7 +10,7 @@
   "targetMedia": ["any"],
   "pathScopes": [],
   "contextBudget": 2600,
-  "broader": ["documents-communication"],
+  "broader": [],
   "facets": [],
   "requires": [],
   "conflicts": [],

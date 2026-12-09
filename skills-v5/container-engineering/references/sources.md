@@ -15,27 +15,27 @@
 - **OCI Image Specification 1.1.1**: https://specs.opencontainers.org/image-spec/?v=v1.1.1
   - Scope: version 1.1.1 released 2025-04-02.
   - Use: manifests, indexes, image config, layers, descriptors and artifact structure for multiple platforms.
-  - Verified: 2026-09-05; refresh after 180 days.
+  - Verified: 2026-11-25; refresh after 180 days.
 - **OCI Runtime Specification 1.3.0**: https://specs.opencontainers.org/runtime-spec/?v=v1.3.0
   - Scope: version 1.3.0 released 2025-11-04.
   - Use: runtime config, process/user/capabilities/mounts/namespaces and lifecycle semantics.
-  - Verified: 2026-09-05; refresh after 180 days.
+  - Verified: 2026-11-25; refresh after 180 days.
 - **Docker Build best practices**: https://docs.docker.com/build/building/best-practices/
   - Scope: rolling Docker documentation as available 2026-11-07.
   - Use: build context, base images, builds with multiple stages, caching, package installation and practical Dockerfile structure.
-  - Verified: 2026-11-07; refresh after 60 days.
+  - Verified: 2026-11-25; refresh after 60 days.
 - **Docker Build secrets**: https://docs.docker.com/build/building/secrets/
   - Scope: rolling documentation retrieved 2026-10-17.
   - Use: temporary secret/SSH delivery to a build step instead of persistent ARG/ENV values. Adopt the delivery mechanism; still inspect how the consumer handles its contents.
-  - Verified: 2026-10-17; refresh after 60 days.
+  - Verified: 2026-11-25; refresh after 60 days.
 - **Docker builds for multiple platforms**: https://docs.docker.com/build/building/multi-platform/
   - Scope: rolling documentation retrieved 2026-10-17.
   - Use: index and child manifests, native nodes, emulation, cross compilation, and builder image store/export support. Adopt explicit build versus target platform selection; do not treat an emulated smoke test as native production proof.
-  - Verified: 2026-10-17; refresh after 60 days.
+  - Verified: 2026-11-25; refresh after 60 days.
 - **Dockerfile reference**: https://docs.docker.com/reference/dockerfile/
   - Scope: rolling documentation retrieved 2026-10-17; feature support depends on frontend, builder, engine, and target OS.
   - Use: `ENTRYPOINT`/`CMD`, argument preservation, `USER`, `STOPSIGNAL`, `HEALTHCHECK`, `EXPOSE`, and build mounts. Adopt the defined semantics; confirm behavior in the actual produced image and runtime.
-  - Verified: 2026-10-17; refresh after 60 days.
+  - Verified: 2026-11-25; refresh after 60 days.
 
 ## Interpretation rules
 

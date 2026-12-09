@@ -102,7 +102,7 @@
       "versionScope": "Redis documentation as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "Redis data types, persistence, replication, clustering, and command behavior.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/",
@@ -110,7 +110,7 @@
       "versionScope": "Redis lock guidance checked 2026-10-10; DELEX IFEQ introduced in 8.4",
       "staleAfterDays": 45,
       "notes": "Unique ownership tokens, atomic compare-and-delete, bounded lease extension and fencing limitations.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://redis.io/docs/latest/commands/xautoclaim/",
@@ -118,7 +118,7 @@
       "versionScope": "Redis Streams command available in 6.2+; documentation checked 2026-10-10",
       "staleAfterDays": 45,
       "notes": "Idle pending recovery, ownership reset, JUSTID attempt-count behavior and version-dependent replies.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://redis.io/docs/latest/commands/xpending/",
@@ -126,7 +126,7 @@
       "versionScope": "Redis XPENDING IDLE filter available in 6.2+; documentation checked 2026-10-10",
       "staleAfterDays": 45,
       "notes": "Inspection of pending delivery age, consumer ownership, and recovery evidence.",
-      "verifiedAt": "2026-10-10"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

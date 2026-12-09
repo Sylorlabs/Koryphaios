@@ -19,27 +19,27 @@
 - **Cloudflare default cache behavior**: https://developers.cloudflare.com/cache/concepts/default-cache-behavior/
   - Scope: documentation updated 2026-09-14.
   - Use: current Cloudflare method/Cache-Control/Set-Cookie and default cacheability behavior. Provider rules/plan options can override defaults.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **Cloudflare cache keys**: https://developers.cloudflare.com/cache/how-to/cache-keys/
   - Scope: documentation updated 2026-09-29.
   - Use: default/custom cache-key composition and cache fragmentation implications; do not assume another CDN keys the same request dimensions.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **Cloudflare purge cache**: https://developers.cloudflare.com/cache/how-to/purge-cache/
   - Scope: documentation updated 2026-09-29.
   - Use: current targeted purge modes and provider guidance favoring granular invalidation; custom-key purges must account for key dimensions as documented.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **Cloudflare revalidation**: https://developers.cloudflare.com/cache/concepts/revalidation/
   - Scope: documentation updated 2026-09-29.
   - Use: current fully asynchronous stale-while-revalidate behavior introduced in 2026 plus validator/cache-status semantics.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **Cloudflare Tiered Cache**: https://developers.cloudflare.com/cache/how-to/tiered-cache/
   - Scope: documentation updated 2026-09-29.
   - Use: lower/upper-tier topology and origin shielding; distinguish edge MISS from actual origin request.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **Cloudflare cache responses**: https://developers.cloudflare.com/cache/concepts/cache-responses/
   - Scope: documentation updated 2026-09-04.
   - Use: current cache-status and Age interpretation, including tiered-cache behavior.
-  - Verified: 2026-10-16; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 
 ## Interpretation rules
 

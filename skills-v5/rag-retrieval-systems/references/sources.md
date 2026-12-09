@@ -15,27 +15,27 @@
 - **OpenAI Retrieval API**: https://developers.openai.com/api/docs/guides/retrieval
   - Scope: rolling OpenAI Retrieval API guidance inspected 2026-10-25.
   - Use: vector-store ingestion, chunking, attributes/filters, semantic search, ranking options, hybrid semantic/text weighting and documented eventual consistency after file removal.
-  - Verified: 2026-11-08; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **OpenAI file search**: https://developers.openai.com/api/docs/guides/tools-file-search
   - Scope: rolling OpenAI Responses API file-search guidance inspected 2026-10-25.
   - Use: hosted retrieval execution, result inclusion/inspection, metadata filtering and the quality/latency tradeoff from maximum result counts.
-  - Verified: 2026-11-08; refresh after 14 days.
+  - Verified: 2026-12-06; refresh after 14 days.
 - **Elastic hybrid search**: https://www.elastic.co/docs/solutions/search/hybrid-search
   - Scope: rolling Elastic hybrid-search documentation as available 2026-10-04.
   - Use: current lexical-plus-vector retrieval and reciprocal-rank-fusion guidance; treat implementation details as Elastic-specific.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Elasticsearch ranking evaluation**: https://www.elastic.co/docs/reference/elasticsearch/rest-apis/search-rank-eval
   - Scope: rolling Elasticsearch rank-evaluation API documentation as available 2026-10-04.
   - Use: relevance-judgment query sets and standard information-retrieval metrics including Precision@k, Recall@k, MRR and DCG/NDCG.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Elastic connector document-level security**: https://www.elastic.co/docs/reference/search-connectors/es-dls-overview
   - Scope: rolling Elastic connector DLS documentation as available 2026-10-04.
   - Use: a concrete production model for synchronizing per-document access-control data and filtering results by current identities. Do not generalize its field names or defaults to other backends.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Google Cloud search-quality evaluation**: https://docs.cloud.google.com/gemini/enterprise/docs/evaluate-search-quality
   - Scope: Gemini Enterprise search-quality documentation as available 2026-10-04; page reported last update 2026-07-30.
   - Use: sample-query target sets and document/page Recall, Precision and NDCG for comparing retrieval configurations.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 
 ## Interpretation rules
 

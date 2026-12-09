@@ -15,11 +15,11 @@
 - **Kubernetes Releases**: https://kubernetes.io/releases/
   - Scope: as of 2026-10-04, maintained branches are 1.37, 1.36, and 1.35; latest patches are 1.37.1, 1.36.5, and 1.35.9, released 2026-09-15.
   - Use: resolve current supported minor/patch status before version-sensitive operational guidance.
-  - Verified: 2026-11-03; refresh after 30 days.
+  - Verified: 2026-12-06; refresh after 30 days.
 - **Kubernetes Version Skew Policy**: https://kubernetes.io/releases/version-skew-policy/
   - Scope: current supported-version skew policy as available 2026-11-07.
   - Use: control-plane, kubelet, kube-proxy, and kubectl compatibility during upgrades.
-  - Verified: 2026-11-03; refresh after 60 days.
+  - Verified: 2026-11-07; refresh after 60 days.
 - **Deployments**: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
   - Scope: Kubernetes 1.37 documentation as available 2026-11-07.
   - Use: rollout strategy, availability, progress, revision history, pause/resume, and rollback semantics.

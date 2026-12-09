@@ -15,17 +15,17 @@ These sources ground `functional-verification` in requirement-linked, objective,
 - **NASA Software Engineering Handbook: SWE-034 Acceptance Criteria**: https://swehb.nasa.gov/spaces/7150/pages/16450634/SWE-034+-+Acceptance+Criteria
   - Use: acceptance criteria precede the verdict; obtained results are compared with expected results and documented; acceptance testing establishes fitness for use.
   - Version scope: NASA handbook page available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **NASA Software Engineering Handbook: SWE-067 Verify Implementation**: https://swehb.nasa.gov/spaces/SWEHBVB/pages/32604539/SWE-067+-+Verify+Implementation
   - Use: verify requirements under operationally representative conditions, exercise actual interfaces when possible, and include fault/recovery and resource-related requirements when they are part of the contract.
   - Version scope: NASA handbook guidance available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **NASA Software Engineering Handbook: SWE-141 Independent Verification and Validation**: https://swehb.nasa.gov/spaces/SWEHBVC/pages/50888971/SWE-141+-+Software+Independent+Verification+and+Validation
   - Use: objective acceptance criteria, nominal/off-nominal conditions, test-environment fidelity, and traceability from behavior to evidence.
   - Version scope: NASA handbook guidance available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **IEEE Computer Society: SWEBOK Guide v4**: https://www.computer.org/education/bodies-of-knowledge/software-engineering
   - Use: software testing and V&V terminology, test levels, requirements relationships, and professional lifecycle context.

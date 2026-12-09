@@ -47,7 +47,7 @@
 - **CISA Secure by Design / Secure by Default**: https://www.cisa.gov/sites/default/files/2023-06/principles_approaches_for_security-by-design-default_508c.pdf
   - Scope: CISA principles available 2026-11-07.
   - Use: secure defaults as the product/runtime baseline rather than optional operator hardening.
-  - Verified: 2026-11-07; refresh after 365 days.
+  - Verified: 2026-09-05; refresh after 365 days.
 
 ## Interpretation rules
 

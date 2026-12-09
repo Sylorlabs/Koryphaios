@@ -22,7 +22,7 @@
   - Type: `spec`
   - Scope: published OpenAPI Specification versions through v3.2.0 as listed 2026-09-05.
   - Use: versioned API-definition semantics and source precedence; the official site states specification text prevails if schemas and specification text disagree.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **JSON Schema specification**: https://json-schema.org/specification
   - Type: `spec`
@@ -34,7 +34,7 @@
   - Type: `official-docs`
   - Scope: Google developer-documentation guidance as available 2026-09-05.
   - Use: precise, consistent technical terminology and reader-oriented lookup wording, subordinate to project-specific style.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **Diátaxis**: https://diataxis.fr/
   - Type: `community-pattern`

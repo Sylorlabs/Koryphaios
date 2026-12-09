@@ -33,7 +33,7 @@ Request a review when at least one of these is true, and say which one:
 
 ## Signals that do not
 
-Do not request a review when the answer is a short confirmation, a restatement of what the user already said, a trivial readiness check, or a straightforward lookup the user can verify in one glance. The same applies when the answer delivers nothing to inspect: a request for the user's input, a note that work is still pending, or a confirmation that the user's own plan is still the plan, each contain no claim of the answer's own, so there is nothing to review even when the turn feels unfinished. "The user mentioned testing" is not a signal: a request to test something is work to do, not a reason to review a finished answer. Length alone is not a signal either. A long answer about a low-risk, easily verified topic does not need a second model.
+Do not request a review when the answer is a short confirmation, a restatement of what the user already said, a trivial readiness check, or a straightforward lookup the user can verify in one glance. The same applies when the answer delivers nothing to inspect: a request for the user's input, a note that work is still pending, or a confirmation that the user's own plan is still the plan, each contain no claim of the answer's own, so there is nothing to review even when the turn feels unfinished. "The user mentioned testing" is not a signal: a request to test something is work to do, not a reason to review a finished answer. Length alone is not a signal either. A long answer about a low risk, easily verified topic does not need a second model.
 
 ## Making the request concrete
 

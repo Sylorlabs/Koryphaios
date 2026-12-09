@@ -124,7 +124,7 @@
       "versionScope": ".NET dependency injection disposal and lifetime guidelines inspected 2026-09-06",
       "staleAfterDays": 90,
       "notes": "Adapted creation versus borrowing and disposal ownership to host modules; no .NET, DI container, or singleton architecture is required.",
-      "verifiedAt": "2026-09-06"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://www.computer.org/education/bodies-of-knowledge/software-engineering",

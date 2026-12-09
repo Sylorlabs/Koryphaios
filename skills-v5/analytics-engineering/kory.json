@@ -111,7 +111,7 @@
       "versionScope": "dbt documentation as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "Analytics transformation, lineage, testing, modeling, and deployment reference.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://docs.getdbt.com/docs/build/incremental-models",

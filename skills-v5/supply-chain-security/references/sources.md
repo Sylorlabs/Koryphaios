@@ -28,7 +28,7 @@ These sources bound the version-sensitive claims used by `supply-chain-security`
 - **Sigstore/cosign in-toto attestation verification**: https://docs.sigstore.dev/cosign/verifying/attestation/
   - Scope: current Sigstore attestation and policy-validation documentation as available 2026-09-05.
   - Use: verifying attestations and validating predicate content with policy; signatures establish integrity/authentication but policy must still decide whether the attested facts are acceptable.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **NIST SSDF 1.1 / SP 800-218**: https://csrc.nist.gov/pubs/sp/800/218/final
   - Scope: NIST SP 800-218, Secure Software Development Framework Version 1.1, final February 2022.
   - Use: high-level secure software development, supplier/acquisition, integrity, provenance, and vulnerability-response practice framing.
@@ -44,7 +44,7 @@ These sources bound the version-sensitive claims used by `supply-chain-security`
 - **OpenSSF Scorecard checks**: https://github.com/ossf/scorecard/blob/main/docs/checks.md
   - Scope: OpenSSF Scorecard practitioner checks on `main` as inspected 2026-09-05.
   - Use: pragmatic checks for pinned build/release dependencies, least-privilege workflow tokens, dangerous workflow patterns, binary artifacts, packaging, and signed releases.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
   - Treat Scorecard output as heuristic/practitioner evidence, not a normative security certification; account for repository/provider limitations and false positives.
 
 ## Interpretation rules

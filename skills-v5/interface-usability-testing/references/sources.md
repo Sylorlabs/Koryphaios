@@ -15,20 +15,20 @@
 - **GOV.UK Service Manual: Using moderated usability testing**: https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing
   - Scope: guidance available 2026-09-05.
   - Use: actual/likely participants, believable goal-oriented tasks, neutral instructions, observation discipline, recovery, recording, dummy-data caveats, and assistive-technology setups.
-  - Verified: 2026-09-05; refresh after 180 days.
+  - Verified: 2026-11-25; refresh after 180 days.
 - **GOV.UK Service Manual: Usability benchmarking a website or whole service**: https://www.gov.uk/service-manual/measuring-success/usability-benchmarking-a-website-or-whole-service
   - Scope: guidance available 2026-09-05.
   - Use: stable representative tasks, clear correct/success outcomes, repeated measurement, and comparability over time.
-  - Verified: 2026-09-05; refresh after 180 days.
+  - Verified: 2026-11-25; refresh after 180 days.
 - **W3C WAI: Selecting Web Accessibility Evaluation Tools**: https://www.w3.org/WAI/test-evaluate/tools/selecting/
   - Scope: WAI guidance available 2026-09-05.
   - Use: boundary rule that automated tools can identify potential accessibility issues but cannot determine accessibility by themselves; knowledgeable human judgment is required.
-  - Verified: 2026-09-05; refresh after 180 days.
+  - Verified: 2026-11-25; refresh after 180 days.
 - **Nielsen Norman Group: Usability Testing 101**: https://www.nngroup.com/articles/usability-testing-101/
   - Scope: practitioner article last reviewed 2026-07-15.
   - Type: community pattern, not normative authority.
   - Use: realistic participants and tasks, facilitator observation, neutral follow-up, think-aloud, and avoiding accidental influence.
-  - Verified: 2026-09-05; refresh after 180 days.
+  - Verified: 2026-11-25; refresh after 180 days.
 
 ## Interpretation rules
 

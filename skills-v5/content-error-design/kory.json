@@ -141,7 +141,7 @@
       "sourceType": "community-pattern",
       "versionScope": "rampstackco/claude-skills content-and-copy skill at ac2b078f5025336c475d72a6fafa256d28aa6173",
       "revision": "ac2b078f5025336c475d72a6fafa256d28aa6173",
-      "verifiedAt": "2026-10-17",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 30,
       "license": "MIT",
       "notes": "Community pattern source for explicit reader/goal/voice, editing by priority, clarity, and cutting generic filler. Its editorial/marketing framework is outside this interface-language skill and is not imported as a default."

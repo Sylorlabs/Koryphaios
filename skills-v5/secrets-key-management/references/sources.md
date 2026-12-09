@@ -20,10 +20,10 @@
   - Scope: AWS documentation available 2026-09-05.
   - Use: key policy/grant least privilege, operational access, deletion/rotation, and managed-key administration practices.
   - Verified: 2026-09-05; refresh after 90 days.
-- **Google Cloud Key Management Service**: https://cloud.google.com/kms/docs/key-management-service
+- **Google Cloud Key Management Service**: https://docs.cloud.google.com/kms/docs/key-management-service
   - Scope: Google Cloud KMS documentation available 2026-09-05.
   - Use: key rings/keys/versions, primary-version rotation, IAM, HSM-backed keys, import/destruction, and key-version lifecycle.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 - **OWASP Secrets Management Cheat Sheet**: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
   - Scope: current OWASP guidance available 2026-11-07.
   - Use: secret inventory, centralized storage, least privilege, dynamic credentials, rotation, revocation, audit, and delivery/logging pitfalls.

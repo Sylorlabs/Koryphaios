@@ -108,7 +108,7 @@
       "url": "https://handbook.gitlab.com/handbook/solutions-architects/playbooks/pov/",
       "sourceType": "reference-implementation",
       "versionScope": "Proof of Value scope, acceptance and production boundaries inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-06",
       "staleAfterDays": 90,
       "notes": "Adopt customer-agreed success criteria and bounded evaluation. Reject mandatory Salesforce workflow, deal-size thresholds and fixed duration as universal practices."
     },

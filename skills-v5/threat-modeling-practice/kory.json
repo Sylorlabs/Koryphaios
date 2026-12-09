@@ -129,12 +129,12 @@
       "verifiedAt": "2026-11-07"
     },
     {
-      "url": "https://owasp.org/www-project-threat-modeling/",
+      "url": "https://owasp.org/projects/threat-modeling-project",
       "sourceType": "official-docs",
       "versionScope": "OWASP Threat Modeling Project maintained guidance as verified 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Methodology-neutral maintained entry point using the four-question framework and explicitly recognizing multiple valid threat-modeling methods.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html",
@@ -142,7 +142,7 @@
       "versionScope": "OWASP Threat Modeling Cheat Sheet current site as verified 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Practical system modeling, threat identification/ranking, mitigation, review/validation, and maintenance guidance; STRIDE is an example technique rather than a mandatory method.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

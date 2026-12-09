@@ -18,12 +18,12 @@
 - **W3C ARIA Authoring Practices Guide**: https://www.w3.org/WAI/ARIA/apg/
   - Use: web widget semantics and keyboard interaction patterns; APG is implementation guidance, not a substitute for the normative WAI-ARIA/WCAG requirements.
   - Version scope: APG material available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **W3C APG: Accessible Names and Descriptions**: https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/
   - Use: web accessible-name quality, role/name relationships, and name/description distinctions when evaluating screen reader output.
   - Version scope: APG guidance available 2026-09-05.
-  - Verified: 2026-09-05; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 - **W3C APG: Modal Dialog Pattern**: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
   - Use: modal keyboard behavior, forward/reverse focus containment, Escape, initial focus and return to the invoking context. APG is implementation guidance, not a native-platform specification or independent speech capture.

@@ -102,7 +102,7 @@
       "versionScope": "Apple SwiftUI documentation as available 2026-10-19",
       "staleAfterDays": 45,
       "notes": "SwiftUI scene, state, layout, navigation, lifecycle, and accessibility reference.",
-      "verifiedAt": "2026-10-19"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://developer.apple.com/documentation/swiftui/managing-user-interface-state?changes=__1",
@@ -110,7 +110,7 @@
       "versionScope": "SwiftUI state-management guidance as verified 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Adopted for source-of-truth ownership and view-lifetime state; not a mandate to globalize state.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://developer.apple.com/documentation/swiftui/scenephase?changes=_4",
@@ -118,7 +118,7 @@
       "versionScope": "SwiftUI ScenePhase documentation as verified 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Adopted for active, inactive, and background lifecycle verification when feature behavior depends on scene transitions.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     },
     {
       "url": "https://developer.apple.com/documentation/SwiftUI/View-Accessibility",
@@ -126,7 +126,7 @@
       "versionScope": "SwiftUI accessibility documentation as verified 2026-10-20",
       "staleAfterDays": 45,
       "notes": "Adopted for preserving and verifying accessibility semantics when interactions change.",
-      "verifiedAt": "2026-10-20"
+      "verifiedAt": "2026-12-06"
     }
   ],
   "authoringMaturity": "individual"

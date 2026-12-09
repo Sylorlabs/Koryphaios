@@ -18,7 +18,7 @@ The test organization and regression sections of [LLVM Testing Infrastructure](h
 - **LLVM documentation**: https://llvm.org/docs/
   - Scope: LLVM project documentation as available 2026-09-04
   - Use: Compiler, IR, runtime, optimization, toolchain, and testing reference.
-  - Verified: 2026-09-04; refresh after 90 days.
+  - Verified: 2026-12-06; refresh after 90 days.
 
 ## Interpretation rules
 

@@ -15,16 +15,16 @@ Use the installed Compose and Android versions. These API sources support the An
 - **Jetpack Compose documentation**: https://developer.android.com/compose
   - Scope: Android Jetpack Compose documentation as available 2026-10-19
   - Use: navigation to platform-specific guidance; the precise lifecycle sources below support the adopted rules.
-  - Verified: 2026-10-19; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Save UI state in Compose**: https://developer.android.com/develop/ui/compose/state-saving
   - Use: configuration recreation, system-initiated process death, small saved state, and rebuilding screen data from its owner.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Side-effects in Compose**: https://developer.android.com/develop/ui/compose/side-effects
   - Use: composition-owned effects, restart keys, cancellation, and cleanup.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 - **Lazy lists and lazy grids**: https://developer.android.com/develop/ui/compose/lists
   - Use: stable item identity and supported key types for remembered/restored item state.
-  - Verified: 2026-10-20; refresh after 45 days.
+  - Verified: 2026-12-06; refresh after 45 days.
 
 ## Interpretation rules
 
