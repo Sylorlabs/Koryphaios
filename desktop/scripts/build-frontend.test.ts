@@ -54,7 +54,6 @@ describe('packaged frontend contract', () => {
     expect(() => assertPackagedFrontendArtifact(frontendDist)).not.toThrow();
   });
 
-
   test('writes the machine-readable compatibility manifest into the packaged artifact', () => {
     const frontendDist = makeTemporaryDirectory();
     const projectRoot = makeTemporaryDirectory();
@@ -95,8 +94,6 @@ describe('packaged frontend contract', () => {
       PACKAGED_FRONTEND_DIST,
     );
     expect(backendFrontendResource).toBeDefined();
-    expect(resolve(tauriConfigDirectory, backendFrontendResource!)).toBe(
-      PACKAGED_FRONTEND_DIST,
-    );
+    expect(resolve(tauriConfigDirectory, backendFrontendResource!)).toBe(PACKAGED_FRONTEND_DIST);
   });
 });

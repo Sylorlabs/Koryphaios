@@ -36,7 +36,6 @@ export function createPackagedFrontendEnvironment(
   };
 }
 
-
 export interface PackagedFrontendBundleManifest {
   schemaVersion: 1;
   kind: 'koryphaios-frontend-bundle';

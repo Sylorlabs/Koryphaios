@@ -5,7 +5,8 @@ import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
 import { waitForAppShell } from './helpers/app-shell';
 
 /**
- * The sub-agent rail is a horizontal strip of one-row tiles. It only has a real
+ * The sub-agent rail is one segmented strip: Main chat plus a tab per agent that
+ * still needs attention. Finished agents move into the Activity panel. It only has a real
  * layout in a browser, so every geometry assertion here is measured against
  * getBoundingClientRect, never against the class list.
  *
@@ -87,7 +88,7 @@ async function openRail(
     mod.sessionStore.activeSessionId = sid;
   }, id);
 
-  await expect(page.locator('.agent-card').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('active-agent-tabs')).toBeVisible({ timeout: 20_000 });
 
   // Opening a session triggers competing store writes: activateSessionFeed()
   // prunes agents while loadAgentThreads() repopulates them. Settle first so the
@@ -98,11 +99,32 @@ async function openRail(
   return id;
 }
 
+/** The strip tab for one agent. */
+function tab(page: import('@playwright/test').Page, name: string) {
+  return page.getByTestId('agent-seg').filter({ hasText: name });
+}
+
+/** Clicks the close control on an agent's tab, which is inert until hovered. */
+async function closeTab(page: import('@playwright/test').Page, name: string): Promise<void> {
+  await tab(page, name).hover();
+  await tab(page, name).getByRole('button').click();
+}
+
+/** Pins the Activity panel open, where finished agents live. */
+async function openActivity(page: import('@playwright/test').Page) {
+  const activity = page.getByRole('group', { name: 'Agent activity' });
+  const trigger = activity.getByRole('button', { name: /^Activity/ });
+  // The seeded layout prefs can start with the panel pinned; clicking would close it.
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  return activity;
+}
+
 /** Waits until the rendered tile set stops changing across two consecutive polls. */
 async function waitForStableRail(page: import('@playwright/test').Page): Promise<void> {
   const signature = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('.agent-card')]
+      [...document.querySelectorAll('[data-testid="active-agent-tabs"] [role="tab"]')]
         .map((c) => `${c.getAttribute('aria-label')}`)
         .join('|'),
     );
@@ -119,7 +141,7 @@ async function waitForStableRail(page: import('@playwright/test').Page): Promise
 /** Measured geometry for every tile in the rail. */
 async function measureTiles(page: import('@playwright/test').Page) {
   return page.evaluate(() => {
-    const cards = [...document.querySelectorAll('.agent-card')];
+    const cards = [...document.querySelectorAll('[data-testid="agent-seg"]')];
     return {
       count: cards.length,
       boxes: cards.map((c) => {
@@ -163,10 +185,10 @@ test.describe('sub-agent rail tile layout', () => {
     const m = await measureTiles(page);
     expect(m.count).toBe(3);
 
-    // One fixed row — the regression this locks in is tiles growing back into
+    // One fixed row — the regression this locks in is tabs growing back into
     // multi-line cards that push agents off-screen.
     for (const box of m.boxes) {
-      expect(box.height, `${box.name} should be one 24px row`).toBe(24);
+      expect(box.height, `${box.name} should fit the 28px strip`).toBeLessThanOrEqual(28);
       expect(box.width, `${box.name} should stay a glanceable chip`).toBeLessThanOrEqual(220);
       expect(box.overflowing, `${box.name} content must not overflow its tile`).toBe(false);
     }
@@ -175,12 +197,10 @@ test.describe('sub-agent rail tile layout', () => {
     // Only the agent name — no provider, model, task, context or tool text.
     // Surrounding whitespace is inter-element spacing, not visible content.
     for (const name of ['Backend', 'Frontend', 'Tester']) {
-      await expect(page.locator('.agent-card').filter({ hasText: name })).toHaveText(
-        new RegExp(`^\\s*${name}\\s*$`),
-      );
+      await expect(tab(page, name)).toHaveText(new RegExp(`^\\s*${name}\\s*$`));
     }
 
-    await expect(page.locator('.agent-card').first().getByRole('button')).toHaveCount(1);
+    await expect(page.getByTestId('agent-seg').first().getByRole('button')).toHaveCount(1);
   });
 
   test('main chat is a single label with no sub-lines', async ({ page }) => {
@@ -205,12 +225,12 @@ test.describe('sub-agent rail tile layout', () => {
     );
 
     const box = (await measureTiles(page)).boxes[0];
-    expect(box.height).toBe(24);
+    expect(box.height).toBeLessThanOrEqual(28);
     expect(box.width).toBeLessThanOrEqual(220);
     expect(box.overflowing).toBe(false);
   });
 
-  test('many agents stay one row tall and wrap rather than growing downward', async ({ page }) => {
+  test('many agents stay on one scrolling row rather than growing downward', async ({ page }) => {
     test.setTimeout(90_000);
 
     const names = Array.from(
@@ -227,12 +247,8 @@ test.describe('sub-agent rail tile layout', () => {
 
     const m = await measureTiles(page);
     expect(m.count).toBe(12);
-    for (const box of m.boxes) expect(box.height).toBe(24);
-
-    const rows = [...new Set(m.boxes.map((b) => b.top))].sort((a, b) => a - b);
-    for (let i = 1; i < rows.length; i += 1) {
-      expect(rows[i] - rows[i - 1]).toBeGreaterThanOrEqual(24);
-    }
+    for (const box of m.boxes) expect(box.height).toBeLessThanOrEqual(28);
+    expect(new Set(m.boxes.map((b) => b.top)).size).toBe(1);
   });
 });
 
@@ -249,16 +265,18 @@ test.describe('sub-agent rail status reactivity', () => {
   test('a finished worker switches its control from Stop-and-close to Close', async ({ page }) => {
     test.setTimeout(90_000);
 
-    await openRail(page, threadsFor([['e1', 'Worker', 'backend']], ['thinking']));
+    const sessionId = await openRail(page, threadsFor([['e1', 'Worker', 'backend']], ['thinking']));
 
+    // Selecting keeps the tab in the strip after the worker finishes.
+    await tab(page, 'Worker').click();
     await expect(
       page.getByRole('button', { name: 'Stop and close Worker', exact: true }),
     ).toBeVisible();
 
-    await page.evaluate(async () => {
+    await page.evaluate(async (sid) => {
       const ws = await import('/src/lib/stores/websocket.svelte.ts');
-      ws.agentStore.updateAgentStatus('e1', 'done');
-    });
+      ws.agentStore.updateAgentStatus(sid, 'e1', 'done');
+    }, sessionId);
 
     await expect(page.getByRole('button', { name: 'Close Worker', exact: true })).toBeVisible({
       timeout: 10_000,
@@ -290,15 +308,12 @@ test.describe('sub-agent rail status reactivity', () => {
     );
 
     // The switch is what used to erase it, so this asserts post-switch state.
-    await expect(page.locator('.agent-card').filter({ hasText: 'Completed' })).toHaveCount(1, {
-      timeout: 10_000,
-    });
-    await expect(page.getByRole('button', { name: 'Close Completed', exact: true })).toBeVisible();
+    const activity = await openActivity(page);
+    const close = activity.getByRole('button', { name: 'Close Completed', exact: true });
+    await expect(close).toBeVisible({ timeout: 10_000 });
 
-    await page.locator('.agent-card').filter({ hasText: 'Completed' }).getByRole('button').click();
-    await expect(page.locator('.agent-card').filter({ hasText: 'Completed' })).toHaveCount(0, {
-      timeout: 10_000,
-    });
+    await close.click();
+    await expect(close).toHaveCount(0, { timeout: 10_000 });
   });
 });
 
@@ -325,11 +340,9 @@ test.describe('sub-agent rail close', () => {
       });
     });
 
-    await page.locator('.agent-card').filter({ hasText: 'Backend' }).getByRole('button').click();
+    await closeTab(page, 'Backend');
 
-    await expect(page.locator('.agent-card').filter({ hasText: 'Backend' })).toHaveCount(0, {
-      timeout: 10_000,
-    });
+    await expect(tab(page, 'Backend')).toHaveCount(0, { timeout: 10_000 });
 
     expect(cancels, 'the X must issue exactly one cancel request').toHaveLength(1);
     expect(cancels[0]).toMatch(/^POST /);
@@ -354,11 +367,11 @@ test.describe('sub-agent rail close', () => {
 
     await openRail(page, threadsFor([['g1', 'Finished', 'backend']], ['done']));
 
-    await page.locator('.agent-card').filter({ hasText: 'Finished' }).getByRole('button').click();
+    const activity = await openActivity(page);
+    const close = activity.getByRole('button', { name: 'Close Finished', exact: true });
+    await close.click();
 
-    await expect(page.locator('.agent-card').filter({ hasText: 'Finished' })).toHaveCount(0, {
-      timeout: 10_000,
-    });
+    await expect(close).toHaveCount(0, { timeout: 10_000 });
     expect(cancels, 'a terminal agent needs no cancel request').toHaveLength(0);
   });
 
@@ -375,11 +388,11 @@ test.describe('sub-agent rail close', () => {
       });
     });
 
-    await page.locator('.agent-card').filter({ hasText: 'Backend' }).getByRole('button').click();
+    const refused = page.waitForResponse('**/api/agent/h1/cancel');
+    await closeTab(page, 'Backend');
+    await refused;
 
-    // Dropping a tile whose worker is still live would hide running work.
-    await expect(page.locator('.agent-card').filter({ hasText: 'Backend' })).toBeVisible({
-      timeout: 10_000,
-    });
+    // Dropping a tab whose worker is still live would hide running work.
+    await expect(tab(page, 'Backend')).toBeVisible({ timeout: 10_000 });
   });
 });

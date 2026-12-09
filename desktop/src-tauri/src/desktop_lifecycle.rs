@@ -94,6 +94,8 @@ const RUNNING_WORK_TIMEOUT: Duration = Duration::from_millis(1_500);
 /// How long the webview gets to acknowledge an in-app close before the same
 /// choices are shown natively.
 const WEBVIEW_ACK_TIMEOUT: Duration = Duration::from_millis(2_500);
+/// Upper bound on stopping running chats before the service is unloaded.
+const STOP_WORK_TIMEOUT: Duration = Duration::from_secs(8);
 const QUIT_ANYWAY: &str = "Quit anyway";
 const RUN_IN_BACKGROUND: &str = "Run in background";
 const CANCEL: &str = "Cancel";
@@ -218,6 +220,8 @@ pub(crate) fn request(app: &AppHandle, reason: Reason) -> Request {
         }
     };
     if let Some(window) = app.get_webview_window("main") {
+        // FOCUS-AUDIT (temporary): names the caller that raised the window.
+        eprintln!("[Koryphaios][focus-audit] exit-request show/focus");
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -285,6 +289,7 @@ pub(crate) async fn quit_now(app: &AppHandle) -> Result<(), String> {
     if QUITTING.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    stop_running_work(&crate::config::AppConfig::get().backend_url()).await;
     let stopped = if crate::config::uses_background_service() {
         tauri::async_runtime::spawn_blocking(crate::background_service::stop)
             .await
@@ -340,13 +345,13 @@ async fn fetch_running_work(base_url: &str) -> RunningWork {
     }
 }
 
-async fn query_running_work(base_url: &str) -> Result<RunningWork, String> {
+/// The shell has no token of its own. A local peer mints a short-lived
+/// session, the same way the desktop UI does on startup.
+async fn local_session(base_url: &str) -> Result<(reqwest::Client, String), String> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .build()
         .map_err(|error| error.to_string())?;
-    // The shell has no token of its own. A local peer mints a short-lived
-    // session, the same way the desktop UI does on startup.
     let session: serde_json::Value = client
         .post(format!("{base_url}/api/auth/session"))
         .send()
@@ -361,6 +366,33 @@ async fn query_running_work(base_url: &str) -> Result<RunningWork, String> {
         .and_then(|value| value.as_str())
         .ok_or("session response has no bearer token")?
         .to_string();
+    Ok((client, token))
+}
+
+/// Quitting means stopped: end running chats the way their Stop button does, so
+/// the next launch does not resume them as if the backend had crashed. A backend
+/// that cannot answer never blocks Quit.
+async fn stop_running_work(base_url: &str) {
+    let stop = async {
+        let (client, token) = local_session(base_url).await?;
+        client
+            .post(format!("{base_url}/api/runs/stop-active"))
+            .header(reqwest::header::AUTHORIZATION, token)
+            .send()
+            .await
+            .and_then(|response| response.error_for_status())
+            .map_err(|error| error.to_string())?;
+        Ok::<(), String>(())
+    };
+    match tokio::time::timeout(STOP_WORK_TIMEOUT, stop).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => eprintln!("[Koryphaios] Could not stop running chats: {error}"),
+        Err(_) => eprintln!("[Koryphaios] Stopping running chats timed out"),
+    }
+}
+
+async fn query_running_work(base_url: &str) -> Result<RunningWork, String> {
+    let (client, token) = local_session(base_url).await?;
     let body: serde_json::Value = client
         .get(format!("{base_url}/api/runs/active-count"))
         .header(reqwest::header::AUTHORIZATION, token.as_str())
@@ -437,6 +469,8 @@ fn act(app: &AppHandle, action: QuitAction, work: RunningWork) {
 
 fn focus_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        // FOCUS-AUDIT (temporary): names the caller that raised the window.
+        eprintln!("[Koryphaios][focus-audit] quit-flow focus_main_window");
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();

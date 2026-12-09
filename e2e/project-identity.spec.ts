@@ -82,20 +82,14 @@ test('project identity persists, uploads a cropped image, resets, and syncs to a
     ).toBeVisible();
 
     await dialog.getByRole('textbox', { name: 'Display name' }).fill('Demo Project');
-    const mode = dialog.getByRole('combobox', { name: 'Icon mode' });
-    await mode.click();
-    const modeListbox = page.getByRole('listbox', { name: 'Icon mode' });
-    await expect(modeListbox).toBeVisible();
-    await page
-      .getByRole('listbox', { name: 'Icon mode' })
-      .getByRole('option', { name: /^Color/ })
-      .click();
+    const content = (label: string) => dialog.getByRole('button', { name: label, exact: true });
+    await content('Color only').click();
     await dialog.getByRole('combobox', { name: 'Color' }).click();
     await page
       .getByRole('listbox', { name: 'Color' })
       .getByRole('option', { name: /^Teal/ })
       .click();
-    await dialog.getByRole('button', { name: 'Save identity' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog.getByRole('status')).toHaveText('Project identity saved.');
 
     const saved = await api.getJson<{ data: { name: string; icon: { mode: string } } }>(
@@ -105,44 +99,35 @@ test('project identity persists, uploads a cropped image, resets, and syncs to a
     expect(saved.data).toMatchObject({ name: 'Demo Project', icon: { mode: 'color' } });
 
     // Letters and emoji share one field so the icon renders both together.
-    await mode.click();
-    await page
-      .getByRole('listbox', { name: 'Icon mode' })
-      .getByRole('option', { name: /^Monogram & emoji/ })
-      .click();
-    const iconText = dialog.getByRole('textbox', { name: 'Monogram & emoji' });
+    await content('Custom').click();
+    const iconText = dialog.getByRole('textbox', { name: /Letters & emoji/ });
     await iconText.fill('🚀');
     await dialog.getByRole('combobox', { name: 'Color' }).click();
     await page
       .getByRole('listbox', { name: 'Color' })
       .getByRole('option', { name: /^Purple/ })
       .click();
-    await dialog.getByRole('button', { name: 'Save identity' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog.getByRole('status')).toHaveText('Project identity saved.');
 
     // One emoji plus one letter is exactly two graphemes, so both fit.
     await iconText.fill('🚀D');
-    await dialog.getByRole('button', { name: 'Save identity' }).click();
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog.getByRole('status')).toHaveText('Project identity saved.');
     const mixed = await api.getJson<{
       data: { icon: { mode: string; value?: string } };
     }>('/api/workspace/project-identity', { 'X-Koryphaios-Project': project });
     expect(mixed.data.icon).toMatchObject({ mode: 'monogram', value: '🚀D' });
 
-    await mode.click();
-    await page
-      .getByRole('listbox', { name: 'Icon mode' })
-      .getByRole('option', { name: /^Uploaded image/ })
-      .click();
-    await dialog
-      .getByRole('region', { name: 'Custom icon' })
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: 'project.png',
-        mimeType: 'image/png',
-        buffer: solidPng(),
-      });
-    await expect(dialog.getByText('Project image saved.', { exact: true })).toBeVisible({
+    await content('Image').click();
+    await dialog.locator('.project-image-editor input[type="file"]').setInputFiles({
+      name: 'project.png',
+      mimeType: 'image/png',
+      buffer: solidPng(),
+    });
+    // The upload happens on save.
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog.getByText('Project identity saved.', { exact: true })).toBeVisible({
       timeout: 15_000,
     });
     const uploaded = await api.getJson<{
@@ -151,7 +136,7 @@ test('project identity persists, uploads a cropped image, resets, and syncs to a
     expect(uploaded.data.icon.mode).toBe('image');
     expect(uploaded.data.assetUrl).toContain('/api/workspace/project-icon/');
 
-    await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Reset to default', exact: true }).click();
     await expect(dialog.getByText('Project identity reset.', { exact: true })).toBeVisible();
     const reset = await api.getJson<{ data: { id: string; icon: { mode: string } } }>(
       '/api/workspace/project-identity',

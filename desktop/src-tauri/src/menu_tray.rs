@@ -183,6 +183,8 @@ pub(crate) fn setup_system_tray(app: &tauri::AppHandle) -> AppResult<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => {
                 if let Some(window) = app.get_webview_window("main") {
+                    // FOCUS-AUDIT (temporary): names the caller that raised the window.
+                    eprintln!("[Koryphaios][focus-audit] tray menu show");
                     let _ = window.show();
                     let _ = window.set_focus();
                     let _ = window.unminimize();
@@ -202,6 +204,8 @@ pub(crate) fn setup_system_tray(app: &tauri::AppHandle) -> AppResult<()> {
             {
                 let app = tray.app_handle();
                 if let Some(window) = app.get_webview_window("main") {
+                    // FOCUS-AUDIT (temporary): names the caller that raised the window.
+                    eprintln!("[Koryphaios][focus-audit] tray icon click show");
                     let _ = window.show();
                     let _ = window.set_focus();
                 }

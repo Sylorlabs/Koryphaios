@@ -1,3 +1,6 @@
+import { mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { type Locator, type Page } from '@playwright/test';
 import { test, expect } from './helpers/fixture';
 import { waitForAppShell } from './helpers/app-shell';
@@ -22,9 +25,21 @@ function openSessionName(title: string): RegExp {
   return new RegExp(`^Open session ${escaped(title)}(?:, currently open)?$`);
 }
 
+/** Opens a chat row's actions menu, where rename, archive and delete live. */
+async function openRowMenu(page: Page, row: Locator): Promise<Locator> {
+  const menu = page.getByRole('menu', { name: /^Actions for / });
+  // The menu closes on any scroll, including a new chat's layout settling.
+  await expect(async () => {
+    await row.hover();
+    await row.getByRole('button', { name: /^Chat actions for / }).click();
+    await expect(menu).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  return menu;
+}
+
 /** Archiving now warns that the session's agent tree is stopped, so click through it. */
 async function archiveSessionRow(page: Page, row: Locator): Promise<void> {
-  await row.getByRole('button', { name: 'Archive chat' }).click();
+  await (await openRowMenu(page, row)).getByRole('menuitem', { name: /^Archive/ }).click();
 
   const warning = page.getByRole('alertdialog');
   await expect(warning).toContainText(
@@ -43,6 +58,10 @@ test('archives a chat and manages its complete lifecycle from Settings', async (
   const originalTitle = `Archive lifecycle ${testInfo.workerIndex}-${Date.now()}`;
   const renamedTitle = `${originalTitle} renamed`;
 
+  // The launcher offers folders from the open workspace, so open a disposable one.
+  const workspace = realpathSync(mkdtempSync(join(tmpdir(), 'kory-archive-lifecycle-')));
+  expect((await api.post('/api/workspace/open', { root: workspace })).ok()).toBe(true);
+
   await page.goto('/');
   await waitForAppShell(page, 30_000);
 
@@ -52,13 +71,18 @@ test('archives a chat and manages its complete lifecycle from Settings', async (
   // Create through the same UI control users rely on. This avoids coupling the
   // browser half of the test to a side-channel store refresh after an API write.
   await sidebar.getByRole('button', { name: 'Create or open' }).click();
-  await sidebar.getByRole('menuitem', { name: 'New Chat' }).click();
+  // The launcher asks which folder the chat should work in.
+  const creator = page.getByRole('dialog', { name: 'Where would you like to work?' });
+  await creator
+    .getByRole('button', { name: /^New chat/ })
+    .first()
+    .click();
+  await expect(creator).toHaveCount(0);
   // Keep the row locator stable when Rename swaps the open-session button for
   // an inline textbox.
   const draftRow = sidebar.locator('.session-item.active-session');
   await expect(draftRow).toHaveCount(1);
-  await draftRow.hover();
-  await draftRow.getByRole('button', { name: 'Rename session' }).click();
+  await (await openRowMenu(page, draftRow)).getByRole('menuitem', { name: /^Rename/ }).click();
   const draftTitle = draftRow.getByRole('textbox');
   await draftTitle.fill(originalTitle);
   await draftTitle.press('Enter');
@@ -75,27 +99,23 @@ test('archives a chat and manages its complete lifecycle from Settings', async (
       return sessionId;
     })
     .not.toBe('');
-  const sessionRow = sessionButton.locator('..');
-  await sessionRow.hover();
+  const sessionRow = sidebar
+    .locator('.session-item')
+    .filter({ has: page.getByRole('button', { name: openSessionName(originalTitle) }) });
 
-  const lifecycleActions = await sessionRow
-    .locator('button[aria-label]')
-    .evaluateAll((buttons) =>
-      buttons
-        .map((button) => button.getAttribute('aria-label'))
-        .filter((label) =>
-          ['Rename session', 'Archive chat', 'Delete session'].includes(label ?? ''),
-        ),
-    );
-  expect(lifecycleActions).toEqual(['Rename session', 'Archive chat', 'Delete session']);
+  const lifecycle = await openRowMenu(page, sessionRow);
+  for (const action of [/^Rename/, /^Archive/, /^Delete chat/]) {
+    await expect(lifecycle.getByRole('menuitem', { name: action })).toBeVisible();
+  }
 
   // Deleting carries the equivalent warning, verb-swapped, and can be backed out.
-  await sessionRow.getByRole('button', { name: 'Delete session' }).click();
+  await lifecycle.getByRole('menuitem', { name: /^Delete chat/ }).click();
   const deleteWarning = page.getByRole('alertdialog');
   await expect(deleteWarning).toContainText(
     'Deleting this session will stop the current agent and all of its sub-agents',
   );
-  await expect(deleteWarning.getByRole('button', { name: "Don't show again" })).toBeVisible();
+  // Deleting has no recovery path, so unlike archiving it can never be suppressed.
+  await expect(deleteWarning.getByRole('button', { name: "Don't show again" })).toHaveCount(0);
   await deleteWarning.getByRole('button', { name: 'Cancel' }).click();
   await expect(deleteWarning).toHaveCount(0);
   await expect(sessionButton).toHaveCount(1);
@@ -202,4 +222,8 @@ test('archives a chat and manages its complete lifecycle from Settings', async (
     .toEqual([]);
   const deleted = await api.get(`/api/sessions/${sessionId}`);
   expect(deleted.status()).toBe(404);
+});
+
+test.afterEach(async ({ api }) => {
+  await api.delete('/api/workspace/state');
 });

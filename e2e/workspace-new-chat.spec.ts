@@ -35,7 +35,6 @@ test('workspace new chat opens the animated folder picker and creates chats in t
     await expect(cards).toHaveCount(2);
     const emptyFolder = picker.getByRole('button', { name: /Start a new chat in empty-folder/ });
     await emptyFolder.hover();
-    await expect(emptyFolder.locator('.folder-toggle-icon')).toHaveAttribute('data-open', 'true');
     expect(
       await emptyFolder.locator('..').evaluate((node) => getComputedStyle(node).animationName),
     ).not.toBe('none');
@@ -82,8 +81,8 @@ test('workspace new chat opens the animated folder picker and creates chats in t
     expect(rootChat.data.workingDirectory).toBe(root);
     expect(rootChat.data.id).not.toBe(created.data.id);
     await expect(picker).not.toBeVisible();
-    await workspacePlus.click();
-    await expect(picker).toBeVisible();
+    // The fresh root chat is still unnamed, so a second one in that folder waits.
+    await expect(workspacePlus).toBeDisabled();
     expect(errors).toEqual([]);
   } finally {
     await api.delete('/api/workspace/state');

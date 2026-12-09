@@ -100,7 +100,10 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             host: "127.0.0.1".to_string(),
-            port: 3000,
+            // The installed service stays up after the app quits, so this
+            // must not be a port other development servers reach for.
+            // Mirrors SERVER.PACKAGED_PORT in backend/src/constants.ts.
+            port: 27631,
             ws_path: "/ws".to_string(),
         }
     }

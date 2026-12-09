@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './helpers/fixture';
 import { waitForAppShell } from './helpers/app-shell';
+import { chordLabel } from './helpers/shortcut-labels';
 
 interface NotesSidebarRegressionState {
   loadingSeen: boolean;
@@ -73,9 +74,7 @@ test('Notes quick-create, stable save, history, Trash, and restore work through 
     }
 
     const titleInput = page.getByPlaceholder('Note title...');
-    const contentInput = page.getByPlaceholder(
-      'Start writing... Use [[Note Title]] to link notes.',
-    );
+    const contentInput = page.getByRole('combobox', { name: 'Note content' });
     await expect(titleInput).toHaveValue(noteTitle);
     await expect(notesSidebar.getByText(noteTitle, { exact: true })).toBeVisible();
 
@@ -108,7 +107,7 @@ test('Notes quick-create, stable save, history, Trash, and restore work through 
     }, noteTitle);
 
     await contentInput.fill(noteContent);
-    const saveButton = page.getByTitle('Save (Ctrl+S)');
+    const saveButton = page.getByTitle(`Save (${chordLabel('Mod', 'S')})`);
     await expect(saveButton).toHaveText('Save');
     const saveResponsePromise = page.waitForResponse((response) =>
       isNotesMutationResponse(response, 'PUT', noteId),
@@ -148,14 +147,11 @@ test('Notes quick-create, stable save, history, Trash, and restore work through 
     const deleteResponsePromise = page.waitForResponse((response) =>
       isNotesMutationResponse(response, 'DELETE', noteId),
     );
-    const confirmationPromise = page.waitForEvent('dialog');
-    const deleteClick = page.getByRole('button', { name: 'Move note to Trash' }).click();
-    const confirmation = await confirmationPromise;
-    expect(confirmation.type()).toBe('confirm');
-    expect(confirmation.message()).toContain(`Move "${noteTitle}" to Trash?`);
-    expect(confirmation.message()).toContain('You can restore it later.');
-    await confirmation.accept();
-    await deleteClick;
+    await page.getByRole('button', { name: 'Move note to Trash' }).click();
+    const confirmation = page.getByRole('alertdialog');
+    await expect(confirmation).toContainText(`Move "${noteTitle}" to Trash?`);
+    await expect(confirmation).toContainText('You can restore it later.');
+    await confirmation.getByRole('button', { name: 'Move to Trash', exact: true }).click();
     const deleteResponse = await deleteResponsePromise;
     expect(deleteResponse.ok(), `Moving the note to Trash failed: ${deleteResponse.status()}`).toBe(
       true,

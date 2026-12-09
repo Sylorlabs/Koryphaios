@@ -1527,4 +1527,61 @@ mod tests {
             }
         );
     }
+
+    /// A real compiled backend is asked for a port another program holds, and
+    /// the shell's own readiness wait and URL lookup have to follow it.
+    ///
+    /// `KORY_TEST_BACKEND=/path/to/backend cargo test --lib
+    /// live_shell_finds_a_backend -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs a compiled backend in KORY_TEST_BACKEND; run on its own"]
+    fn live_shell_finds_a_backend_that_moved_off_a_taken_port() {
+        let backend = PathBuf::from(
+            std::env::var_os("KORY_TEST_BACKEND")
+                .expect("Set KORY_TEST_BACKEND to a compiled backend"),
+        );
+        let directory =
+            std::env::temp_dir().join(format!("kory-port-live-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        crate::config::set_backend_data_dir(directory.clone());
+
+        // Some other program, holding the requested port for the whole test.
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let requested = other.local_addr().unwrap().port();
+
+        let log = std::fs::File::create(directory.join("backend.log")).unwrap();
+        let mut child = std::process::Command::new(backend)
+            .current_dir(&directory)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &directory)
+            .env("KORYPHAIOS_DATA_DIR", &directory)
+            .env("KORYPHAIOS_HOST", "127.0.0.1")
+            .env("KORYPHAIOS_PORT", requested.to_string())
+            .env("KORY_DISABLE_CLI_AUTODETECT", "1")
+            .env("NODE_ENV", "production")
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .unwrap();
+
+        let ready = tauri::async_runtime::block_on(super::wait_for_backend_ready(
+            "127.0.0.1",
+            requested,
+            60_000,
+            None,
+            None,
+            None,
+            None,
+        ));
+        let url = crate::config::AppConfig::get().backend_url();
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&directory);
+
+        let actual = ready.expect("the shell should find the backend");
+        println!("requested {requested}, found on {actual}, UI is told {url}");
+        assert_ne!(actual, requested);
+        assert_eq!(url, format!("http://127.0.0.1:{actual}"));
+    }
 }

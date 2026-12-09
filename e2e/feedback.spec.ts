@@ -32,7 +32,7 @@ test('submits feedback by opening a prefilled GitHub issue without a reply email
   await waitForAppShell(page, 30_000);
 
   // Open the feedback dialog
-  await page.getByRole('button', { name: /Feedback/ }).click();
+  await page.getByRole('button', { name: 'Open feedback', exact: true }).click();
   await expect(page.getByTestId('feedback-dialog')).toBeVisible({ timeout: 10_000 });
 
   // Select "Idea" type
@@ -53,7 +53,9 @@ test('submits feedback by opening a prefilled GitHub issue without a reply email
   expect(`${issueUrl.origin}${issueUrl.pathname}`).toBe(
     'https://github.com/Sylorlabs/Koryphaios/issues/new',
   );
-  expect(issueUrl.searchParams.get('body')).toBe('Add a compact team activity digest.');
+  // The body is a prefilled template: the reporter's words plus an environment table.
+  expect(issueUrl.searchParams.get('body')).toContain('Add a compact team activity digest.');
+  expect(issueUrl.searchParams.get('body')).toContain('## Environment');
   expect(issueUrl.searchParams.get('title')).toContain('Add a compact team activity digest.');
   // The URL should not contain a reply email field
   expect([...issueUrl.searchParams.keys()]).not.toContain('email');
@@ -78,7 +80,7 @@ test('presents an in-app error when the issue page cannot be opened', async ({ p
   await page.goto('/');
   await waitForAppShell(page, 30_000);
 
-  await page.getByRole('button', { name: /Feedback/ }).click();
+  await page.getByRole('button', { name: 'Open feedback', exact: true }).click();
   await expect(page.getByTestId('feedback-dialog')).toBeVisible({ timeout: 10_000 });
 
   const send = page.getByRole('button', { name: 'Create issue' });

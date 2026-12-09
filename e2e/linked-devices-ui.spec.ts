@@ -207,7 +207,8 @@ test('linked chats use the shared feed and composer and route send and stop to t
           data = { cancelled: true };
           break;
         case 'workbench': {
-          const path = command.input.path;
+          // History is paged, so match the route without its query string.
+          const path = String(command.input.path).split('?')[0];
           const projected =
             path === `/api/messages/${chat.id}`
               ? messages
@@ -251,7 +252,7 @@ test('linked chats use the shared feed and composer and route send and stop to t
   const composer = page.getByTestId('composer-input');
   await expect(composer).toBeEnabled();
   await page.getByRole('button', { name: 'Select model', exact: true }).click();
-  await page.getByRole('button', { name: 'Portable', exact: true }).click();
+  await page.getByRole('button', { name: /^Portable\b/ }).click();
   await composer.fill('Run this on the chosen target.');
   await composer.press('Enter');
   await expect

@@ -253,6 +253,29 @@ function buildAppImageFromValidatedAppDir(): boolean {
   }
 }
 
+/** A self-signed certificate in the builder's keychain, if they made one. */
+const LOCAL_SIGNING_IDENTITY = 'Koryphaios Local Signing';
+
+/**
+ * macOS ties permissions (microphone and so on) to the app's signature. An ad-hoc
+ * signature changes with every build, so each local update silently lost them.
+ * A certificate keeps the signature's requirement the same across builds.
+ */
+function localSigningEnv(): Record<string, string> {
+  if (process.platform !== 'darwin' || process.env.APPLE_SIGNING_IDENTITY) return {};
+  const found = spawnSync('security', ['find-identity', '-p', 'codesigning'], {
+    encoding: 'utf8',
+  });
+  if (!found.stdout?.includes(`"${LOCAL_SIGNING_IDENTITY}"`)) {
+    console.warn(
+      "[build-desktop] Signing ad hoc: macOS will forget this app's permissions on the next update.",
+    );
+    return {};
+  }
+  console.log(`[build-desktop] Signing with "${LOCAL_SIGNING_IDENTITY}"`);
+  return { APPLE_SIGNING_IDENTITY: LOCAL_SIGNING_IDENTITY };
+}
+
 function main() {
   const hasSigningKey = !!process.env.TAURI_SIGNING_PRIVATE_KEY;
 
@@ -321,7 +344,7 @@ function main() {
       run('bun', tauriArgs, {
         cwd: DESKTOP_DIR,
         timeoutMs,
-        env: { KORY_EMBEDDED_BACKEND: 'prebuilt' },
+        env: { KORY_EMBEDDED_BACKEND: 'prebuilt', ...localSigningEnv() },
       });
     } catch (error) {
       const requestedAppImage = buildRequestsAppImage(tauriArgs);

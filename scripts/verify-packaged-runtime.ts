@@ -2,7 +2,7 @@
 /**
  * Packaged-runtime smoke verification for a RUNNING Koryphaios service.
  *
- * Targets the real desktop service (default http://127.0.0.1:3000) and checks
+ * Targets the real desktop service (default http://127.0.0.1:27631) and checks
  * the payload that is actually serving — not a dev backend started from this
  * repo. It is evidence collection only: no provider calls, no writes, no
  * restarts. The single mutating call is minting (and revoking) one local auth
@@ -23,7 +23,7 @@
  *   summary          totals; process exit is nonzero when any check fails
  *
  * Env overrides:
- *   KORY_VERIFY_BASE_URL               default http://127.0.0.1:3000
+ *   KORY_VERIFY_BASE_URL               default http://127.0.0.1:27631
  *   KORY_VERIFY_WS_URL                 default <base>/ws with ws(s) scheme
  *   KORY_VERIFY_TIMEOUT_MS             per-request timeout, default 10000
  *   KORY_VERIFY_HEALTH_MAX_MS          max allowed health latency during
@@ -46,6 +46,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { SERVER } from '../backend/src/constants';
 
 const execFileAsync = promisify(execFile);
 
@@ -128,7 +129,7 @@ export function configFromEnv(argv: string[] = process.argv.slice(2)): VerifyCon
   const baseUrl = (
     arg('base-url') ??
     strEnv('KORY_VERIFY_BASE_URL') ??
-    'http://127.0.0.1:3000'
+    `http://127.0.0.1:${SERVER.PACKAGED_PORT}`
   ).replace(/\/+$/, '');
   const wsDefault = `${baseUrl.replace(/^http/, 'ws')}/ws`;
   return {

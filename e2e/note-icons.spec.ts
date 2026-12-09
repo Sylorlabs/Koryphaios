@@ -43,7 +43,7 @@ test('note icons can be customized from editor and graph and survive reload', as
       position: { x: bounds!.width / 2, y: bounds!.height / 2 },
     });
     await expect(page.getByRole('menu', { name: 'Note icon' })).toBeVisible();
-    await expect(page.getByRole('menuitemradio', { name: 'Idea' })).toHaveAttribute(
+    await expect(page.getByRole('menuitemradio', { name: 'Idea', exact: true })).toHaveAttribute(
       'aria-checked',
       'true',
     );

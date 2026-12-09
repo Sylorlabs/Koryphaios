@@ -24,7 +24,7 @@ test.describe('Settings drawer loading', () => {
     });
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'Open settings' }).click();
+    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
 
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings).toBeVisible({ timeout: 10_000 });
@@ -52,7 +52,7 @@ test.describe('Settings drawer loading', () => {
     });
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'Open settings' }).click();
+    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
 
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings).toBeVisible({ timeout: 10_000 });

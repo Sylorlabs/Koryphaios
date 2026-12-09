@@ -664,6 +664,8 @@ pub(crate) fn watch_display_changes(app: AppHandle) {
 }
 #[tauri::command]
 pub(crate) fn show_main_window(window: WebviewWindow) {
+    // FOCUS-AUDIT (temporary): names the caller that raised the window.
+    eprintln!("[Koryphaios][focus-audit] command show_main_window");
     let _ = window.show();
     let _ = window.set_focus();
     let _ = window.unminimize();

@@ -6,5 +6,7 @@ import { expect, type Page } from '@playwright/test';
  * chat/notes layouts and cannot render before the shell has bootstrapped.
  */
 export async function waitForAppShell(page: Page, timeout = 30_000) {
-  await expect(page.getByRole('button', { name: 'Open settings' })).toBeVisible({ timeout });
+  await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toBeVisible({
+    timeout,
+  });
 }

@@ -4,6 +4,7 @@ import {
   E2E_FRONTEND_ORIGIN as FRONTEND_ORIGIN,
 } from './helpers/urls';
 import { waitForAppShell } from './helpers/app-shell';
+import { dismissOnboarding } from './helpers/auth';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
@@ -11,11 +12,11 @@ const corsHeaders = {
 };
 
 /**
- * Verifies the frontend error boundary shows the backend-unavailable overlay
- * when the backend health endpoint returns 503.
+ * Verifies the startup gate keeps the application closed, and says why, while
+ * the backend health endpoint returns 503.
  *
  * This test intentionally mocks the health endpoint to simulate a backend
- * outage — it tests the FRONTEND error boundary behavior, not the backend.
+ * outage — it tests the FRONTEND startup gate, not the backend.
  */
 test('does not render the application when its backend is unavailable', async ({ page }) => {
   test.setTimeout(20_000);
@@ -30,25 +31,46 @@ test('does not render the application when its backend is unavailable', async ({
       body: JSON.stringify({ ok: false, error: 'backend unavailable' }),
     }),
   );
-  await page.route('**/api/providers**', (route) => route.abort());
-  await page.route('**/api/auth/**', (route) => route.abort());
+  let gatedRequests = 0;
+  for (const pattern of ['**/api/providers**', '**/api/auth/**']) {
+    await page.route(pattern, (route) => {
+      gatedRequests++;
+      return route.abort();
+    });
+  }
+  await page.goto('/');
+
+  // A backend that is down at launch is reported, not waited on in silence.
+  const notice = page.getByRole('alertdialog', { name: 'Koryphaios backend is unavailable' });
+  await expect(notice).toBeVisible({ timeout: 10_000 });
+  await expect(notice).toContainText('health endpoint returned an error');
+  await expect(notice.getByRole('button', { name: 'Retry now' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toHaveCount(0);
+  expect(gatedRequests).toBe(0);
+});
+
+/** A backend that accepts the connection but never answers must also be named. */
+test('says so when the backend never answers at launch', async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.route('**/api/health', () => new Promise<void>(() => {}));
 
   await page.goto('/');
 
+  await expect(page.getByText('The Koryphaios backend is not responding yet.')).toBeVisible({
+    timeout: 8_000,
+  });
   await expect(
     page.getByRole('alertdialog', { name: 'Koryphaios backend is unavailable' }),
-  ).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(page.getByRole('button', { name: 'Open settings' })).toHaveCount(0);
+  ).toBeVisible({ timeout: 15_000 });
 });
 
 /**
- * Verifies the Retry button recovers the UI when the backend comes back.
+ * Verifies the startup gate opens by itself once the backend comes back.
  * Uses a toggleable mock that flips from 503 to 200.
  */
-test('Retry now recovers the UI after the backend returns', async ({ page }) => {
+test('the application starts once the backend returns', async ({ page }) => {
   test.setTimeout(25_000);
+  await dismissOnboarding(page);
   let healthy = false;
 
   await page.route('**/api/**', async (route) => {
@@ -118,23 +140,12 @@ test('Retry now recovers the UI after the backend returns', async ({ page }) => 
   });
 
   await page.goto('/');
-  await expect(
-    page.getByRole('alertdialog', { name: 'Koryphaios backend is unavailable' }),
-  ).toBeVisible({
-    timeout: 15_000,
-  });
+  const notice = page.getByRole('alertdialog', { name: 'Koryphaios backend is unavailable' });
+  await expect(notice).toBeVisible({ timeout: 10_000 });
 
   healthy = true;
-  // The sentinel may observe the recovered backend in the same moment the
-  // user presses Retry, removing the overlay before Playwright dispatches the
-  // click. Both paths are a successful recovery; assert the visible result.
-  await page
-    .getByTestId('backend-down-overlay')
-    .getByRole('button', { name: 'Retry now' })
-    .click({ timeout: 5_000 })
-    .catch(() => undefined);
-  // Verify the app recovered — the interactive shell should appear.
-  await waitForAppShell(page, 10_000);
+  await waitForAppShell(page, 15_000);
+  await expect(notice).toHaveCount(0);
 });
 
 /**

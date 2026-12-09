@@ -48,7 +48,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `KORYPHAIOS_PORT=${backendPort} bun run --cwd frontend dev --host 127.0.0.1 --port ${frontendPort}`,
+      command: `KORYPHAIOS_E2E_DEV=1 KORYPHAIOS_PORT=${backendPort} bun run --cwd frontend dev --host 127.0.0.1 --port ${frontendPort}`,
       url: E2E_FRONTEND_ORIGIN,
       reuseExistingServer: false,
       timeout: 120_000,

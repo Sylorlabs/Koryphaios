@@ -135,6 +135,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if !args.iter().any(|arg| arg == "--background") {
                 if let Some(window) = app.get_webview_window("main") {
+                    // FOCUS-AUDIT (temporary): names the caller that raised the window.
+                    eprintln!("[Koryphaios][focus-audit] single-instance show/focus args={args:?}");
                     let _ = window.show();
                     let _ = window.unminimize();
                     let _ = window.set_focus();
@@ -286,6 +288,8 @@ pub fn run() {
                     // small centered window, and display selection cannot depend
                     // on a half-shown window.
                     windowing::fit_main_window_at_launch(&window);
+                    // FOCUS-AUDIT (temporary): names the caller that raised the window.
+                    eprintln!("[Koryphaios][focus-audit] launch show/focus");
                     let _ = window.show();
                     let _ = window.set_focus();
                     let _ = window.unminimize();
@@ -373,6 +377,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // FOCUS-AUDIT (temporary): every OS focus transition of the main
+            // window, so a stolen focus can be attributed to a caller above.
+            if let WindowEvent::Focused(focused) = event {
+                eprintln!(
+                    "[Koryphaios][focus-audit] window Focused({focused}) active={:?}",
+                    window.is_focused()
+                );
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if !desktop_lifecycle::exit_approved() {
                     api.prevent_close();
