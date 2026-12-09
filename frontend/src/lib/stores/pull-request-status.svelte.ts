@@ -55,7 +55,10 @@ export function createPullRequestStore(deps: PullRequestStoreDeps) {
     }
   }
 
-  async function load(sessionId: string, options: { refresh?: boolean } = {}): Promise<PullRequestStatusView | null> {
+  async function load(
+    sessionId: string,
+    options: { refresh?: boolean } = {},
+  ): Promise<PullRequestStatusView | null> {
     if (!sessionId) return null;
     const generation = (generations.get(sessionId) ?? 0) + 1;
     generations.set(sessionId, generation);

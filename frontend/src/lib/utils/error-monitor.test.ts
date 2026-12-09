@@ -128,9 +128,10 @@ describe('safe actionable metadata', () => {
 
   test('error summaries carry name, code, message class and frame locations', () => {
     const sentinel = 'SYNTHETIC_PRIVATE_MESSAGE_9af1';
-    const summary = summarizeMonitorValue(
-      new TypeError('each_key_duplicate'),
-    ) as Record<string, unknown>;
+    const summary = summarizeMonitorValue(new TypeError('each_key_duplicate')) as Record<
+      string,
+      unknown
+    >;
     expect(summary.type).toBe('error');
     expect(summary.name).toBe('TypeError');
     expect(summary.messageClass).toBe('code');

@@ -12,8 +12,22 @@ const group: CompareGroupView = {
   anchorId: 'row-1',
   finished: true,
   attempts: [
-    { callId: 'a', attempt: 1, routedModel: 'openai:gpt-5', status: 'completed', durationMs: 64_000, summary: 'Added login route.' },
-    { callId: 'b', attempt: 2, requestedModel: 'anthropic:claude-x', status: 'failed', durationMs: null, summary: 'rate limited' },
+    {
+      callId: 'a',
+      attempt: 1,
+      routedModel: 'openai:gpt-5',
+      status: 'completed',
+      durationMs: 64_000,
+      summary: 'Added login route.',
+    },
+    {
+      callId: 'b',
+      attempt: 2,
+      requestedModel: 'anthropic:claude-x',
+      status: 'failed',
+      durationMs: null,
+      summary: 'rate limited',
+    },
   ],
   critic: { status: 'completed', outcome: 'passed', ranking: '1. Attempt 1 2. Attempt 2' },
 };
@@ -31,7 +45,9 @@ describe('compare results card', () => {
     expect(attempts[0].textContent).toContain('Added login route.');
     expect(attempts[1].textContent).toContain('anthropic:claude-x');
     expect(attempts[1].textContent).toContain('Failed');
-    expect(within(card).getByTestId('compare-critic').textContent).toContain('1. Attempt 1 2. Attempt 2');
+    expect(within(card).getByTestId('compare-critic').textContent).toContain(
+      '1. Attempt 1 2. Attempt 2',
+    );
   });
 
   it('says plainly when no critic ranked the group', () => {

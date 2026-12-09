@@ -130,8 +130,8 @@ describe('VoiceWaveform resize handling', () => {
   it('freezes the last waveform frame when recording ends', async () => {
     const analyser = {
       fftSize: 4,
-      getByteTimeDomainData(target: Uint8Array) {
-        target.fill(220);
+      getFloatTimeDomainData(target: Float32Array) {
+        target.fill(0.7);
       },
     } as unknown as AnalyserNode;
     const view = await setup({ analyser, active: true, bars: 4 });
@@ -155,5 +155,32 @@ describe('VoiceWaveform resize handling', () => {
     const frozenHeights = rectangles.mock.calls.map(([, , , height]) => height);
     expect(Math.max(...frozenHeights)).toBeGreaterThan(2);
     expect(frozenHeights).toEqual(liveHeights);
+  });
+
+  it('follows the shape of the audio for a quiet speaker and keeps room noise flat', async () => {
+    let amplitude = 0;
+    const analyser = {
+      fftSize: 4,
+      getFloatTimeDomainData(target: Float32Array) {
+        target.set([amplitude, -amplitude / 2, 0, 0]);
+      },
+    } as unknown as AnalyserNode;
+    const { canvas, size } = await setup({ analyser, bars: 4 });
+    size(140, 40);
+    await flushFrame();
+    const rectangles = vi.mocked(canvas.getContext('2d')!.roundRect);
+
+    // Room noise, a quiet syllable, a softer one, then a pause.
+    for (amplitude of [0.003, 0.05, 0.02]) await flushFrame();
+    amplitude = 0;
+    rectangles.mockClear();
+    await flushFrame();
+
+    const [noise, loud, soft, pause] = rectangles.mock.calls.map(([, , , height]) => height);
+    expect(noise).toBeLessThan(4);
+    expect(loud).toBeGreaterThan(18);
+    expect(soft).toBeGreaterThan(6);
+    expect(soft).toBeLessThan(loud / 2);
+    expect(pause).toBe(2);
   });
 });

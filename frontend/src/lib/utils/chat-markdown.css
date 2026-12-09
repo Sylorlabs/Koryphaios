@@ -324,9 +324,10 @@
 .markdown-content .kory-code-copy {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  width: 22px;
   height: 22px;
-  padding: 0 7px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm, 4px);
   background: transparent;
@@ -339,9 +340,23 @@
     background var(--duration-fast, 100ms) ease,
     color var(--duration-fast, 100ms) ease;
 }
+/* Icon-only copy button: one glyph per state, so the chrome never shows a word. */
+.markdown-content .kory-code-copy-glyph {
+  display: none;
+}
+.markdown-content .kory-code-copy-glyph[data-state='copy'],
+.markdown-content .kory-code-copy[data-copied] .kory-code-copy-glyph[data-state='copied'],
+.markdown-content .kory-code-copy[data-copy-failed] .kory-code-copy-glyph[data-state='failed'] {
+  display: block;
+}
+.markdown-content .kory-code-copy[data-copied] .kory-code-copy-glyph[data-state='copy'],
+.markdown-content .kory-code-copy[data-copy-failed] .kory-code-copy-glyph[data-state='copy'] {
+  display: none;
+}
 .markdown-content .kory-code-block:hover .kory-code-copy,
 .markdown-content .kory-code-copy:focus-visible,
-.markdown-content .kory-code-copy[data-copied] {
+.markdown-content .kory-code-copy[data-copied],
+.markdown-content .kory-code-copy[data-copy-failed] {
   opacity: 1;
 }
 .markdown-content .kory-code-copy:hover {
@@ -355,6 +370,9 @@
 }
 .markdown-content .kory-code-copy[data-copied] {
   color: var(--color-success);
+}
+.markdown-content .kory-code-copy[data-copy-failed] {
+  color: var(--color-error);
 }
 @media (pointer: coarse) {
   .markdown-content .kory-code-copy {

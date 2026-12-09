@@ -190,6 +190,7 @@
                       finalized={row.thinkingFinalized ?? false}
                       thinkingTokens={row.metadata?.thinkingTokens as number | undefined}
                       timeUnknown={row.durationUnknown === true}
+                      stepMs={row.metadata?.stepMs as number | undefined}
                     />
                   {:else if row.type === 'content'}
                     <div class="markdown-content nested-content">{@html renderChatMarkdown(row.text)}</div>

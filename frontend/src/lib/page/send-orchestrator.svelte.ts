@@ -7,10 +7,7 @@ import { runStateStore } from '$lib/stores/run-state.svelte';
 import { isDemoMode, isFullDemo } from '$lib/demo.svelte';
 import type { FusionSelection } from '@koryphaios/shared';
 import type { ImageInputMode } from '$lib/utils/image-input-fallback';
-import {
-  getModelConfigurationWarning,
-  parseProviderModelSelection,
-} from '$lib/utils/model-config';
+import { getModelConfigurationWarning, parseProviderModelSelection } from '$lib/utils/model-config';
 import type { SettingsTab } from '$lib/utils/settings-catalog';
 
 /** A send held back until a gate is answered (project folder, host consent). */

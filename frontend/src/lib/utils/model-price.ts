@@ -13,8 +13,7 @@ export interface ModelPriceFields {
 }
 
 export type ModelPriceLabel =
-  | { known: true; label: string; title: string }
-  | { known: false; label: string; title: string };
+  { known: true; label: string; title: string } | { known: false; label: string; title: string };
 
 export const PRICE_UNKNOWN_LABEL = 'price unknown';
 

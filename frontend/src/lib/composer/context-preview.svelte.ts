@@ -39,9 +39,7 @@ export function createContextPreview(deps: ContextPreviewDeps) {
     if (!sid || !value) return;
     if (imagePreview?.sessionId !== sid) imagePreview = null;
     const thisGeneration = ++generation;
-    const target = deps
-      .availableModels()
-      .find((m) => m.value === value);
+    const target = deps.availableModels().find((m) => m.value === value);
     const { provider, model } = parseProviderModelSelection(value, deps.providerNames());
     if (!provider || !model) {
       wsStore.clearManagerContextPreview(sid);
@@ -142,8 +140,7 @@ export function createContextPreview(deps: ContextPreviewDeps) {
     }
     // Track catalog changes so a late provider discovery can replace an
     // initially unknown window with verified metadata.
-    const targetWindow =
-      deps.availableModels().find((m) => m.value === model)?.contextWindow ?? 0;
+    const targetWindow = deps.availableModels().find((m) => m.value === model)?.contextWindow ?? 0;
     const key = `${sid}:${model}:${targetWindow}`;
     if (key === lastKey) return;
     lastKey = key;

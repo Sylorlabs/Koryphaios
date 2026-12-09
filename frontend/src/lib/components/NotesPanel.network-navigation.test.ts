@@ -38,7 +38,7 @@ it('routes chat note targets through the draft guarded editor after mounting Not
     page.indexOf("    window.addEventListener('open-note'"),
   );
   expect(route.indexOf('showNotes = true')).toBeLessThan(route.indexOf('await tick()'));
-  expect(route.indexOf('await tick()')).toBeLessThan(
-    route.indexOf("new CustomEvent('kory-notes-open-target'"),
-  );
+  // The panel is loaded on demand, so the target is handed over, never broadcast.
+  expect(route.indexOf('await tick()')).toBeLessThan(route.indexOf('sendNoteTarget(target)'));
+  expect(panel).toContain('receiveNoteTargets(');
 });

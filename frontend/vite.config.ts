@@ -96,6 +96,14 @@ function readFrontendVersion(): string {
 }
 
 function readFrontendBundleHash(): string {
+  // Browser tests run a source backend, which is never pinned. A compat-hash.json
+  // left over from a local build must not pin their dev server. Builds ignore this.
+  if (process.env.KORYPHAIOS_E2E_DEV === '1' && !process.argv.includes('build')) return 'dev';
+  // A dev server (anything that is not `vite build`) always runs against a
+  // source backend, which is never pinned. Reading a leftover compat-hash.json
+  // from an earlier desktop build made `tauri dev` report a bundle-hash
+  // mismatch on every launch.
+  if (!process.argv.includes('build')) return 'dev';
   // Walk up from cwd (Vite runs in frontend/) to find the project-root
   // compat-hash.json. Absent in dev — fall back to 'dev' so the comparator
   // skips the strong check.

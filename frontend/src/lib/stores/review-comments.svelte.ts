@@ -82,12 +82,19 @@ export function createReviewCommentStore(deps: ReviewCommentStoreDeps) {
     }
   }
 
-  async function add(sessionId: string, request: ReviewCommentCreateRequest): Promise<ReviewComment | null> {
+  async function add(
+    sessionId: string,
+    request: ReviewCommentCreateRequest,
+  ): Promise<ReviewComment | null> {
     try {
-      const body = await deps.request<{ data: { comment: ReviewComment } }>(sessionId, base(sessionId), {
-        method: 'POST',
-        body: JSON.stringify(request),
-      });
+      const body = await deps.request<{ data: { comment: ReviewComment } }>(
+        sessionId,
+        base(sessionId),
+        {
+          method: 'POST',
+          body: JSON.stringify(request),
+        },
+      );
       bump(sessionId); // an older in-flight list must not drop the new comment
       upsert(sessionId, body.data.comment);
       setError(sessionId, null);
@@ -120,7 +127,10 @@ export function createReviewCommentStore(deps: ReviewCommentStoreDeps) {
         method: 'DELETE',
       });
       bump(sessionId);
-      setComments(sessionId, (comments[sessionId] ?? []).filter((c) => c.id !== commentId));
+      setComments(
+        sessionId,
+        (comments[sessionId] ?? []).filter((c) => c.id !== commentId),
+      );
       return true;
     } catch (error) {
       setError(sessionId, message(error, 'Could not delete the comment'));
@@ -133,14 +143,20 @@ export function createReviewCommentStore(deps: ReviewCommentStoreDeps) {
     if (sending[sessionId]) return null;
     sending = { ...sending, [sessionId]: true };
     try {
-      const body = await deps.request<{ data: ReviewCommentSendResult }>(sessionId, `${base(sessionId)}/send`, {
-        method: 'POST',
-      });
+      const body = await deps.request<{ data: ReviewCommentSendResult }>(
+        sessionId,
+        `${base(sessionId)}/send`,
+        {
+          method: 'POST',
+        },
+      );
       const result = body.data;
       const sent = new Set(result.commentIds);
       setComments(
         sessionId,
-        (comments[sessionId] ?? []).map((c) => (sent.has(c.id) ? { ...c, sentBatchId: result.batchId } : c)),
+        (comments[sessionId] ?? []).map((c) =>
+          sent.has(c.id) ? { ...c, sentBatchId: result.batchId } : c,
+        ),
       );
       setError(sessionId, null);
       return result;
@@ -171,7 +187,9 @@ export function createReviewCommentStore(deps: ReviewCommentStoreDeps) {
       return (comments[sessionId] ?? []).filter((c) => c.status === 'open');
     },
     forFile(sessionId: string, filePath: string, staged: boolean): ReviewComment[] {
-      return (comments[sessionId] ?? []).filter((c) => c.filePath === filePath && c.staged === staged);
+      return (comments[sessionId] ?? []).filter(
+        (c) => c.filePath === filePath && c.staged === staged,
+      );
     },
     isLoading(sessionId: string): boolean {
       return loading[sessionId] === true;

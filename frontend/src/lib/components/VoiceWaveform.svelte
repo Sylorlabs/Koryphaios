@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
-   * Live microphone waveform, drawn the way a dictation field draws it: a row of
-   * mirrored bars around a centre line, newest sample at the right, older
-   * samples fading out to the left.
+   * Live microphone waveform: one bar per frame spanning the highest and lowest
+   * sample heard around a centre line, newest at the right, older ones fading
+   * out to the left. The scale follows the speaker's recent loudest peak, so a
+   * quiet microphone fills the strip as well as a loud one while syllables and
+   * pauses keep their relative size.
    *
    * It renders only what the tap measured. With no analyser it draws the quiet
    * idle row rather than inventing motion, so a provider that owns the
@@ -29,6 +31,11 @@
   const BAR_WIDTH = 2;
   const BAR_GAP = 2;
   const MIN_HALF_HEIGHT = 1;
+  // The scale never zooms in past this amplitude, so room noise stays a faint
+  // ripple instead of being amplified into speech.
+  const MIN_REFERENCE = 0.03;
+  // Per-frame decay of the loudest recent peak (about a 2 s half-life).
+  const REFERENCE_DECAY = 0.994;
 
   // Keep the drawing loop alive while props change from recording to
   // transcribing. Re-running the canvas effect on that transition would create
@@ -95,29 +102,35 @@
     const accent = token('--color-accent', '#d5b261');
     const muted = token('--color-text-muted', 'rgba(255,255,255,0.35)');
 
-    const history = new Float32Array(HISTORY);
+    // Height above and below the centre line, each 0..1.
+    const crests = new Float32Array(HISTORY);
+    const troughs = new Float32Array(HISTORY);
     let filled = 0;
-    let smoothed = 0;
-    let buffer: Uint8Array<ArrayBuffer> | null = null;
+    let reference = MIN_REFERENCE;
+    let buffer: Float32Array<ArrayBuffer> | null = null;
     let cancelled = false;
 
     const reducedMotion =
       globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-    function measureLevel(): number {
-      if (!liveAnalyser) return 0;
-      if (!buffer || buffer.length !== liveAnalyser.fftSize) {
-        buffer = new Uint8Array(new ArrayBuffer(liveAnalyser.fftSize));
+    function capture() {
+      let high = 0;
+      let low = 0;
+      if (liveAnalyser) {
+        if (!buffer || buffer.length !== liveAnalyser.fftSize) {
+          buffer = new Float32Array(liveAnalyser.fftSize);
+        }
+        // Float samples: the 8-bit form rounds a quiet voice to a few steps.
+        liveAnalyser.getFloatTimeDomainData(buffer);
+        for (let index = 0; index < buffer.length; index += 1) {
+          high = Math.max(high, buffer[index]);
+          low = Math.max(low, -buffer[index]);
+        }
       }
-      liveAnalyser.getByteTimeDomainData(buffer);
-      let sum = 0;
-      for (let index = 0; index < buffer.length; index += 1) {
-        const sample = (buffer[index] - 128) / 128;
-        sum += sample * sample;
-      }
-      // Speech sits well below full scale, so the RMS is expanded and clamped
-      // rather than leaving every bar pinned at the minimum.
-       return Math.min(1, Math.sqrt(sum / buffer.length) * 6);
+      reference = Math.max(high, low, reference * REFERENCE_DECAY, MIN_REFERENCE);
+      crests[filled % HISTORY] = Math.min(1, high / reference);
+      troughs[filled % HISTORY] = Math.min(1, low / reference);
+      filled += 1;
     }
 
     function draw() {
@@ -131,14 +144,18 @@
       for (let index = 0; index < count; index += 1) {
         // Oldest sample sits at the left edge, newest at the right.
         const sampleIndex = filled - count + index;
-        const level = sampleIndex >= 0 ? history[sampleIndex % HISTORY] : 0;
+        const crest = sampleIndex >= 0 ? crests[sampleIndex % HISTORY] : 0;
+        const trough = sampleIndex >= 0 ? troughs[sampleIndex % HISTORY] : 0;
         const age = count <= 1 ? 1 : index / (count - 1);
-        const barHeight = Math.max(MIN_HALF_HEIGHT * 2, level * maxHalf);
+        const above = Math.max(MIN_HALF_HEIGHT, crest * maxHalf);
+        const below = Math.max(MIN_HALF_HEIGHT, trough * maxHalf);
         const x = index * slot + (width - count * slot + BAR_GAP) / 2;
         ctx.globalAlpha = (active ? 0.28 : 0.14) + age * (active ? 0.72 : 0.32);
-        ctx.fillStyle = level > 0.02 ? accent : muted;
+        // Below this the bar is room tone rather than the speaker, so it stays
+        // in the muted colour instead of lighting up the whole row.
+        ctx.fillStyle = Math.max(crest, trough) > 0.15 ? accent : muted;
         ctx.beginPath();
-        ctx.roundRect(x, centerY - barHeight, BAR_WIDTH, barHeight * 2, BAR_WIDTH / 2);
+        ctx.roundRect(x, centerY - above, BAR_WIDTH, above + below, BAR_WIDTH / 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -152,16 +169,11 @@
       // Once speech ends, keep the last measured waveform on screen while the
       // recording is being transcribed. Do not append empty samples or schedule
       // another frame, otherwise the finished clip appears to keep moving.
-       if (!liveActive) {
+      if (!liveActive) {
         draw();
         return;
       }
-      const level = measureLevel();
-      // Fast attack, slow release, so a syllable reads as a spike and the gap
-      // between words decays instead of snapping to the idle row.
-      smoothed = level > smoothed ? level : smoothed * 0.82 + level * 0.18;
-      history[filled % HISTORY] = smoothed;
-      filled += 1;
+      capture();
       draw();
       // Reduced motion still reports the live level, just without a scrolling
       // history re-drawn every frame.

@@ -179,7 +179,9 @@ async function cancel(sessionId: string): Promise<boolean> {
     );
     return false;
   } catch (error) {
-    toastStore.error(error instanceof Error ? error.message : 'Could not cancel the automatic resume');
+    toastStore.error(
+      error instanceof Error ? error.message : 'Could not cancel the automatic resume',
+    );
     return false;
   } finally {
     busy = { ...busy, [sessionId]: undefined };

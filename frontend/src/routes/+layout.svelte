@@ -3,7 +3,7 @@
   import '$lib/utils/chat-markdown.css';
   import { loadFont, loadMonoFont } from '$lib/fonts';
   import { theme } from '$lib/stores/theme.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { loadProvidersFromApi } from '$lib/stores/providers.svelte';
   import { authStore } from '$lib/stores/auth.svelte';
   import { isDemoMode } from '$lib/demo.svelte';
@@ -12,6 +12,7 @@
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import {
+    backendHealth,
     startBackendHealthSentinel,
     waitForBackendHealthy,
   } from '$lib/stores/backend-health.svelte';
@@ -30,6 +31,24 @@
   let loadError = $state<string | null>(null);
   let appReady = $state(false);
   let retrying = $state(false);
+  /** A normal boot finishes well inside this; past it, say what is wrong. */
+  const STARTUP_NOTICE_DELAY_MS = 5_000;
+  let startupSlow = $state(false);
+  let backendWasAway = false;
+
+  // The startup wait eventually gives up. If the backend answers after that,
+  // carry on without making the user press anything.
+  $effect(() => {
+    if (backendHealth.status !== 'healthy') {
+      backendWasAway = true;
+      return;
+    }
+    if (!backendWasAway) return;
+    backendWasAway = false;
+    untrack(() => {
+      if (loadError && !appReady && !retrying) void retryStartup();
+    });
+  });
   const reportedBoundaryErrors = new WeakSet<object>();
 
   // The root boundary is the last resort, not a black hole. Keep the full
@@ -106,6 +125,8 @@
         });
       return;
     }
+
+    const startupNotice = setTimeout(() => (startupSlow = true), STARTUP_NOTICE_DELAY_MS);
 
     // Resolve backend URLs first (in Tauri this discovers the runtime
     // backend), then start the health sentinel so its very first poll hits
@@ -236,6 +257,7 @@
     document.addEventListener('copy', handleCopy);
 
     return () => {
+      clearTimeout(startupNotice);
       window.removeEventListener('click', handleExternalLinks);
       window.removeEventListener('click', handleCodeCopy, true);
       document.removeEventListener('copy', handleCopy);
@@ -276,15 +298,24 @@
         </button>
       </div>
     {:else}
-      <span data-tauri-drag-region>Starting backend services…</span>
+      <span data-tauri-drag-region>
+        {startupSlow
+          ? 'The Koryphaios backend is not responding yet.'
+          : 'Starting backend services…'}
+      </span>
     {/if}
   </div>
+{/if}
+
+<!-- Also shown before the app is ready, so a backend that is down at launch
+     is reported with its reason instead of an endless startup screen. -->
+{#if appReady || startupSlow}
+  <BackendDownOverlay />
 {/if}
 
 {#if appReady}
   <WindowResizeHandles />
   <GlobalTooltip />
-  <BackendDownOverlay />
   <UpdateDialog />
   <DesktopExitDialog />
   <svelte:boundary>

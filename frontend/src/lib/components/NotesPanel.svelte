@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { receiveNoteTargets } from '$lib/utils/note-target-handoff';
   import type { NoteLinkTarget } from '$lib/utils/kory-link-favicon';
   import { onMount, onDestroy, tick, type Component } from 'svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -110,7 +111,7 @@
     editorIconMenu = { x: event.clientX, y: event.clientY };
   }
   let availableTags = $derived(
-    [...new Set(notesStore.notes.flatMap((note) => note.tags ?? []))]
+    notesStore.allTags
       .filter((tag) => !tags.includes(tag))
       .slice(0, 8),
   );
@@ -178,6 +179,7 @@
   let settingsCloseEl = $state<HTMLButtonElement | undefined>(undefined);
   let attachmentObjectUrls = $state<Record<string, string>>({});
   let loadedProjectPath = $state<string | null | undefined>(undefined);
+  let loadedScopeKey = $state<string | undefined>(undefined);
   const draftRegistry = createDraftRegistry<StrandedNoteDraft>('notes-editor');
   let strandedDrafts = $state<StrandedNoteDraft[]>(draftRegistry.list());
   let strandedDraft = $derived(strandedDrafts[0] ?? null);
@@ -331,12 +333,19 @@
     notesStore.isPanelOpen = true;
     window.addEventListener('keydown', handleGlobalKeydown);
     window.addEventListener('open-notes-graph', handleOpenGraphEvent);
-    window.addEventListener('kory-notes-open-target', handleOpenNoteTarget);
     window.addEventListener('kory-notes-review-draft', handleReviewDraftEvent);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     updateNarrow();
     window.addEventListener('resize', updateNarrow);
+    // After the first flush: the initial project transition resets the editor,
+    // and a link that was waiting for this panel must open after that.
+    void tick().then(() => {
+      if (panelDestroyed) return;
+      stopReceivingNoteTargets = receiveNoteTargets((target) => void handleOpenNoteTarget(target));
+    });
   });
+  let stopReceivingNoteTargets: (() => void) | undefined;
+  let panelDestroyed = false;
 
   function handleVisibilityChange() {
     if (document.visibilityState === 'hidden' && isDirty) {
@@ -353,13 +362,40 @@
     void notesStore.fetchGraph();
   }
 
-  /** Resolve chat links, then use the same draft protection as sidebar navigation. */
-  async function handleOpenNoteTarget(event: Event): Promise<void> {
-    const target = (event as CustomEvent<NoteLinkTarget>).detail;
-    if (!target) return;
-    const project = projectStore.currentPath;
-    const id = await notesStore.resolveNoteTarget(target);
-    if (id && project === projectStore.currentPath) await openNote(id);
+  /** Resolve chat links, then use the same draft protection as sidebar navigation.
+   * A link into another project switches scope to that project first, so the
+   * note opens instead of being silently dropped by the scoped catalog. */
+  async function handleOpenNoteTarget(target: NoteLinkTarget): Promise<void> {
+    let id = await notesStore.resolveNoteTarget(target);
+    let ownerProject = id ? notesStore.projectRootForNoteId(id) : undefined;
+    if (!ownerProject) {
+      const found = await notesStore.findNoteInAnyProject(target).catch(() => null);
+      if (found) {
+        id = found.id;
+        ownerProject = found.projectRoot;
+      }
+    }
+    if (!id) {
+      toastStore.error('The linked note was not found in any project.');
+      return;
+    }
+    if (ownerProject && projectStore.scope === 'project' && ownerProject !== projectStore.currentPath) {
+      try {
+        const res = await selectProjectNavigation(ownerProject);
+        if (!res.ok) {
+          toastStore.error(res.error);
+          return;
+        }
+      } catch (error) {
+        toastStore.error(error instanceof Error ? error.message : 'Could not switch project');
+        return;
+      }
+      // Let the project transition effect reload the catalog for the new
+      // project before the note fetch is issued under its header.
+      await tick();
+      await tick();
+    }
+    await openNote(id);
   }
 
   function handleReviewDraftEvent(event: Event) {
@@ -372,7 +408,8 @@
     notesStore.isPanelOpen = false;
     window.removeEventListener('keydown', handleGlobalKeydown);
     window.removeEventListener('open-notes-graph', handleOpenGraphEvent);
-    window.removeEventListener('kory-notes-open-target', handleOpenNoteTarget);
+    stopReceivingNoteTargets?.();
+    panelDestroyed = true;
     window.removeEventListener('kory-notes-review-draft', handleReviewDraftEvent);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     window.removeEventListener('resize', updateNarrow);
@@ -409,7 +446,8 @@
 
   $effect(() => {
     const projectPath = projectStore.currentPath;
-    if (projectPath === loadedProjectPath) return;
+    const scopeKey = projectStore.scope;
+    if (projectPath === loadedProjectPath && scopeKey === loadedScopeKey) return;
 
     const previousProjectPath = loadedProjectPath;
     if (
@@ -424,6 +462,7 @@
     }
 
     loadedProjectPath = projectPath;
+    loadedScopeKey = scopeKey;
     showVaultRestoreDialog = false;
     cancelAutosave();
     durableDraftBackup.abandonLocalIdentity();
@@ -448,12 +487,14 @@
     attachmentUrlRegistry.clear();
     attachmentObjectUrls = {};
 
-    if (projectPath) {
+    if (projectPath || scopeKey === 'all') {
       // The store owns the single refresh path. Before mount this is a no-op;
       // setting isPanelOpen=true then starts it. Project changes while mounted
       // come through here and reuse the same catalog/folder/graph sequence.
+      // A scope-only change (same project, all-projects now selected) reloads
+      // the merged catalog through the same transition.
       void notesStore.refreshOpenPanel();
-      void refreshDurableDrafts(projectPath);
+      if (projectPath) void refreshDurableDrafts(projectPath);
     }
   });
 

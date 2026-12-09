@@ -23,9 +23,11 @@
     /** The source never recorded how long this took (imported / legacy rows).
      *  Render "time unknown" — never a stopwatch, never 0.0s. */
     timeUnknown?: boolean;
+    /** With `timeUnknown`: the whole step's duration, tools included. */
+    stepMs?: number;
   }
 
-  let { text, durationMs, thinkingStartedAt, agentName: _agentName, finalized = false, defaultExpanded = false, thinkingTokens, timeUnknown = false }: Props = $props();
+  let { text, durationMs, thinkingStartedAt, agentName: _agentName, finalized = false, defaultExpanded = false, thinkingTokens, timeUnknown = false, stepMs }: Props = $props();
 
   // Providers often terminate thoughts with several newlines. With pre-wrap,
   // those become empty line boxes even after the thought has finished.
@@ -160,7 +162,15 @@
     <span class="label done">Thought for</span>
   {/if}
   {#if timeUnknown}
-    <span class="stopwatch time-unknown">· time unknown</span>
+    {#if stepMs}
+      <span
+        class="stopwatch tabular-nums"
+        title="Thinking time was not recorded. This is the whole step, including tools."
+        >· step {formatDuration(stepMs)}</span
+      >
+    {:else}
+      <span class="stopwatch time-unknown">· time unknown</span>
+    {/if}
   {:else}
     <span class="stopwatch tabular-nums" class:live={isLive}>{formatDuration(displayMs)}</span>
   {/if}

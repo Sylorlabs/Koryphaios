@@ -14,6 +14,7 @@
     modelSelectorTarget,
   } from './provider-pane-utils';
   import { shouldRemaskSecrets } from '$lib/utils/secret-visibility';
+  import { visibleInterval } from '$lib/utils/visible-interval';
   import SettingsPage from '../SettingsPage.svelte';
   import AgentRegistrySettings from '../AgentRegistrySettings.svelte';
   import DetectedCliSummary from './DetectedCliSummary.svelte';
@@ -64,17 +65,15 @@
     }
   });
 
-  // The hour rows are fetched lazily on card expansion rather than inside
+  // The balance rows are fetched lazily on card expansion rather than inside
   // loadProviderSection: a throw in an upstream loader there must never starve
-  // this fetch, and expanding is exactly when the balance is visible.
+  // this fetch, and expanding is exactly when the balance is visible. Keep
+  // polling while the card is open — a one-shot read made the provider card
+  // disagree with the live account after the daily pool or wallet changed.
   $effect(() => {
-    if (
-      open &&
-      providersPane.expandedProvider === 'freebuff' &&
-      providersPane.freebuffAccountRows.length === 0
-    ) {
-      void providersPane.loadFreebuffAccountRows();
-    }
+    if (!open || providersPane.expandedProvider !== 'freebuff') return;
+    void providersPane.loadFreebuffAccountRows();
+    return visibleInterval(() => void providersPane.loadFreebuffAccountRows(), 15_000);
   });
 
   $effect(() => {

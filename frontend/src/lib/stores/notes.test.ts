@@ -69,6 +69,96 @@ describe('Notes request identity guards', () => {
     expect(JSON.parse(request.body)).toEqual({ icon: { kind: 'builtin', value: '💡' } });
   });
 
+  it('addresses icon saves to the project that owns the note', async () => {
+    const foreign = { ...note('beta', 'Beta'), projectRoot: '/notes-project-b' };
+    mocks.apiFetch.mockResolvedValueOnce(jsonResponse({ ok: true, data: foreign }));
+    await notesStore.fetchNote('beta');
+    mocks.apiFetch.mockResolvedValueOnce(
+      jsonResponse({ ok: true, data: { kind: 'emoji', value: '🌍' } }),
+    );
+    expect(await notesStore.setNoteIcon('beta', { kind: 'emoji', value: '🌍' })).toBe(true);
+    const [, request] = mocks.apiFetch.mock.calls.at(-1)!;
+    expect(request.headers['X-Koryphaios-Project']).toBe('/notes-project-b');
+  });
+
+  it('decodes the owning project from a project-document id for icon saves', async () => {
+    const encoded = btoa(JSON.stringify(['/notes-project-c', 'Doc.md']))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '');
+    const id = 'project-document:' + encoded;
+    mocks.apiFetch.mockResolvedValueOnce(
+      jsonResponse({ ok: true, data: { kind: 'builtin', value: '💡' } }),
+    );
+    expect(await notesStore.setNoteIcon(id, { kind: 'builtin', value: '💡' })).toBe(true);
+    const [, request] = mocks.apiFetch.mock.calls.at(-1)!;
+    expect(request.headers['X-Koryphaios-Project']).toBe('/notes-project-c');
+  });
+
+  it('merges catalogs from every project in all-projects scope', async () => {
+    projectStore.reconcile({
+      workspaceRoot: '/ws',
+      selectedProject: '/proj-a',
+      projects: [
+        { path: '/proj-a', name: 'A', modifiedAt: 0 },
+        { path: '/proj-b', name: 'B', modifiedAt: 0 },
+      ],
+      revision: 'r1',
+      unavailableWorkspace: null,
+      unavailableProject: null,
+      seq: 4242,
+    });
+    notesStore.beginProjectTransition();
+    projectStore.setScope('all');
+    try {
+      mocks.apiFetch.mockImplementation((_path: string, init?: { headers?: Record<string, string> }) => {
+        const owner = init?.headers?.['X-Koryphaios-Project'];
+        const isB = owner === '/proj-b';
+        return Promise.resolve(
+          jsonResponse({ ok: true, data: [note(isB ? 'b-note' : 'a-note', isB ? 'B note' : 'A note')] }),
+        );
+      });
+      expect(await notesStore.fetchNotes()).toBe(true);
+      expect(notesStore.notes.map(({ id }) => id).sort()).toEqual(['a-note', 'b-note']);
+      expect(notesStore.notes.find(({ id }) => id === 'b-note')?.projectRoot).toBe('/proj-b');
+      expect(notesStore.notes.find(({ id }) => id === 'a-note')?.projectRoot).toBe('/proj-a');
+    } finally {
+      projectStore.setScope('project');
+      projectStore.clearWorkspace();
+      mocks.apiFetch.mockReset();
+    }
+  });
+
+  it('finds a linked note that lives in another project', async () => {
+    projectStore.reconcile({
+      workspaceRoot: '/ws',
+      selectedProject: '/proj-a',
+      projects: [
+        { path: '/proj-a', name: 'A', modifiedAt: 0 },
+        { path: '/proj-b', name: 'B', modifiedAt: 0 },
+      ],
+      revision: 'r2',
+      unavailableWorkspace: null,
+      unavailableProject: null,
+      seq: 4243,
+    });
+    notesStore.beginProjectTransition();
+    try {
+      mocks.apiFetch.mockImplementation((_path: string, init?: { headers?: Record<string, string> }) => {
+        const owner = init?.headers?.['X-Koryphaios-Project'];
+        const isB = owner === '/proj-b';
+        return Promise.resolve(
+          jsonResponse({ ok: true, data: [note(isB ? 'b-note' : 'a-note', isB ? 'B note' : 'A note')] }),
+        );
+      });
+      const found = await notesStore.findNoteInAnyProject({ title: 'B note' });
+      expect(found?.id).toBe('b-note');
+      expect(found?.projectRoot).toBe('/proj-b');
+    } finally {
+      projectStore.clearWorkspace();
+      mocks.apiFetch.mockReset();
+    }
+  });
   it('ignores a late icon save after changing project', async () => {
     let finish!: (response: Response) => void;
     mocks.apiFetch.mockImplementationOnce(

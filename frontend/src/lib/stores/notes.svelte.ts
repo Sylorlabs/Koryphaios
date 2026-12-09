@@ -269,6 +269,24 @@ function mergeCatalogNotes(items: Note[], metadataOnly = false): void {
   _notes = sortNotesForPanel([...byId.values()]);
 }
 
+/** The server revision `_notes` reflects; sent back to fetch only later changes. */
+let _catalogVersion: string | null = null;
+
+function applyCatalogDelta(items: Note[], removedIds: string[]): void {
+  // Reassigning the list re-derives every view of it, so an unchanged vault must not.
+  if (items.length === 0 && removedIds.length === 0) return;
+  const byId = new Map(_notes.map((note) => [note.id, note]));
+  for (const id of removedIds) byId.delete(id);
+  for (const item of items) {
+    const existing = byId.get(item.id);
+    byId.set(item.id, {
+      ...item,
+      content: existing && existing.revision === item.revision ? existing.content : item.content,
+    });
+  }
+  _notes = sortNotesForPanel([...byId.values()]);
+}
+
 function replaceCatalogMetadata(items: Note[]): void {
   const prior = new Map(_notes.map((note) => [note.id, note]));
   _notes = sortNotesForPanel(
@@ -380,6 +398,76 @@ function applyProjectSyncMeta(sync?: ProjectSyncMeta): void {
 
 function requestScopeIsCurrent(projectPath: string | null, generation: number): boolean {
   return generation === _projectGeneration && projectPath === projectStore.currentPath;
+}
+
+// ── Project scope helpers ───────────────────────────────────────────────────
+// The backend addresses every notes request to exactly one project (the
+// X-Koryphaios-Project header). All-projects scope therefore fetches each
+// known project and merges client-side, tagging every row with its owning
+// project so later single-note requests can be addressed correctly.
+
+function notesScopeIsAll(): boolean {
+  return projectStore.scope === 'all';
+}
+
+function knownNotesProjectPaths(): string[] {
+  const paths = [
+    projectStore.currentPath,
+    ...projectStore.openProjects,
+    ...projectStore.workspaceProjects.map((project) => project.path),
+  ].filter((path): path is string => Boolean(path));
+  return [...new Set(paths)];
+}
+
+function projectHeadersFor(path: string | null | undefined): Record<string, string> {
+  return path ? { 'X-Koryphaios-Project': path } : {};
+}
+
+/** Decode the owning root embedded in a `project-document:` id, if any. */
+function decodeProjectDocumentRoot(id: string): string | null {
+  const prefix = 'project-document:';
+  if (!id.startsWith(prefix)) return null;
+  try {
+    const base64 = id.slice(prefix.length).replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const bytes = Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as [string, string];
+    return typeof parsed[0] === 'string' && parsed[0] ? parsed[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The project that owns a note, from catalog/graph metadata or its id. */
+function projectRootForNoteId(id: string): string | undefined {
+  const catalog = _notes.find((note) => note.id === id);
+  if (catalog?.projectRoot) return catalog.projectRoot;
+  if (_currentNote?.id === id && _currentNote.projectRoot) return _currentNote.projectRoot;
+  const graphNode = _graphData.nodes.find((node) => node.id === id);
+  if (graphNode?.projectRoot) return graphNode.projectRoot;
+  return decodeProjectDocumentRoot(id) ?? undefined;
+}
+
+/** Header project for a single-note request: the note's owner when known. */
+function headerProjectForNote(id: string): string | undefined {
+  return projectRootForNoteId(id) ?? projectStore.currentPath ?? undefined;
+}
+
+/** Merge per-project folder trees for all-projects scope, summing counts. */
+function mergeFolderTrees(trees: FolderNode[][]): FolderNode[] {
+  const byPath = new Map<string, FolderNode>();
+  for (const tree of trees) {
+    for (const root of tree) {
+      const existing = byPath.get(root.path);
+      if (!existing) {
+        byPath.set(root.path, { ...root, children: mergeFolderTrees([root.children]) });
+      } else {
+        existing.noteCount += root.noteCount;
+        existing.children = mergeFolderTrees([existing.children, root.children]);
+      }
+    }
+  }
+  return [...byPath.values()];
 }
 
 function sortNotesForPanel(items: Note[]): Note[] {
@@ -601,8 +689,50 @@ async function fetchNotes(
   const requestId = ++_notesRequestId;
   const showBlockingLoading = !options.background && _notes.length === 0;
   if (showBlockingLoading) _isLoading = true;
+  if (notesScopeIsAll()) {
+    const projects = knownNotesProjectPaths();
+    if (projects.length > 1) {
+      try {
+        const byId = new Map<string, Note>();
+        let failures = 0;
+        for (const projectPath of projects) {
+          if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _notesRequestId) return false;
+          try {
+            const res = await apiFetch(apiUrl('/api/notes'), { headers: projectHeadersFor(projectPath) });
+            if (!res.ok) { failures++; continue; }
+            const data = await res.json();
+            if (!data.ok || !Array.isArray(data.data)) { failures++; continue; }
+            for (const raw of data.data as Note[]) {
+              byId.set(raw.id, raw.projectRoot ? raw : { ...raw, projectRoot: projectPath });
+            }
+          } catch {
+            failures++;
+          }
+        }
+        if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _notesRequestId) return false;
+        if (byId.size === 0 && failures > 0) {
+          setError('Failed to load notes from any project.', false, { kind: 'load-notes' });
+          return false;
+        }
+        replaceCatalogMetadata([...byId.values()]);
+        _catalogVersion = null;
+        if (failures > 0) {
+          toastStore.error(`Notes from ${failures} project${failures === 1 ? '' : 's'} could not be loaded.`);
+        }
+        clearOperationError('load-notes');
+        return true;
+      } finally {
+        if (showBlockingLoading && requestScopeIsCurrent(requestProject, requestGeneration) && requestId === _notesRequestId) {
+          _isLoading = false;
+        }
+      }
+    }
+  }
   try {
-    const res = await apiFetch(apiUrl('/api/notes'));
+    const since = _notes.length > 0 ? _catalogVersion : null;
+    const res = await apiFetch(
+      apiUrl(since ? `/api/notes?since=${encodeURIComponent(since)}` : '/api/notes'),
+    );
     if (res.ok) {
       const data = await res.json();
       if (
@@ -611,7 +741,12 @@ async function fetchNotes(
         requestScopeIsCurrent(requestProject, requestGeneration) &&
         requestId === _notesRequestId
       ) {
-        replaceCatalogMetadata(data.data as Note[]);
+        if (data.meta?.delta) {
+          applyCatalogDelta(data.data as Note[], (data.meta.removedIds ?? []) as string[]);
+        } else {
+          replaceCatalogMetadata(data.data as Note[]);
+        }
+        _catalogVersion = typeof data.meta?.version === 'string' ? data.meta.version : null;
         applyProjectSyncMeta(data.meta?.projectSync as ProjectSyncMeta | undefined);
         clearOperationError('load-notes');
         return true;
@@ -646,7 +781,7 @@ async function fetchNotes(
  * module's top level made the static, read-only demo crash before it mounted.
  */
 function refreshOpenPanel(): Promise<void> {
-  if (!_isPanelOpen || !projectStore.currentPath) return Promise.resolve();
+  if (!_isPanelOpen || (!projectStore.currentPath && !notesScopeIsAll())) return Promise.resolve();
   const generation = _projectGeneration;
   if (_panelRefreshFlight?.generation === generation) return _panelRefreshFlight.promise;
 
@@ -673,7 +808,9 @@ async function fetchCatalogNoteDetail(id: string): Promise<NoteWithLinks | null>
   const requestProject = projectStore.currentPath;
   const requestGeneration = _projectGeneration;
   try {
-    const response = await apiFetch(apiUrl(`/api/notes/${id}`));
+    const response = await apiFetch(apiUrl(`/api/notes/${encodeURIComponent(id)}`), {
+      headers: projectHeadersFor(headerProjectForNote(id)),
+    });
     if (!response.ok) return null;
     const body = (await response.json()) as { ok?: boolean; data?: NoteWithLinks };
     if (!body.ok || !body.data || !requestScopeIsCurrent(requestProject, requestGeneration)) {
@@ -723,7 +860,9 @@ async function fetchNote(id: string): Promise<boolean> {
   const requestGeneration = _projectGeneration;
   const requestId = ++_noteRequestId;
   try {
-    const res = await apiFetch(apiUrl(`/api/notes/${id}`));
+    const res = await apiFetch(apiUrl(`/api/notes/${encodeURIComponent(id)}`), {
+      headers: projectHeadersFor(headerProjectForNote(id)),
+    });
     if (res.ok) {
       const data = await res.json();
       if (
@@ -773,7 +912,9 @@ async function readNote(id: string): Promise<NoteWithLinks | null> {
   const requestProject = projectStore.currentPath;
   const requestGeneration = _projectGeneration;
   try {
-    const response = await apiFetch(apiUrl(`/api/notes/${id}`));
+    const response = await apiFetch(apiUrl(`/api/notes/${encodeURIComponent(id)}`), {
+      headers: projectHeadersFor(headerProjectForNote(id)),
+    });
     if (!response.ok) {
       if (requestScopeIsCurrent(requestProject, requestGeneration)) {
         setError(await responseMessage(response, 'Failed to load note'));
@@ -795,22 +936,24 @@ async function readNote(id: string): Promise<NoteWithLinks | null> {
   }
 }
 
+/** Match exact catalog IDs, folder paths, or project source paths. */
+function matchingNotes(notes: Note[], target: NoteLinkTarget): Note[] {
+  if ('id' in target) return notes.filter((note) => note.id === target.id);
+  if ('title' in target)
+    return notes.filter((note) => note.title.toLowerCase() === target.title.toLowerCase());
+  const path = target.path.replace(/^\//, '');
+  return notes.filter((note) => {
+    const folderPath = `${note.folderPath.replace(/\/$/, '')}/${note.title}`.replace(/^\//, '');
+    return folderPath === path || note.sourcePath === path;
+  });
+}
+
 /** Resolve a unique vault destination without changing the active editor or creating notes. */
 async function resolveNoteTarget(target: NoteLinkTarget): Promise<string | null> {
   const requestProject = projectStore.currentPath;
   const requestGeneration = _projectGeneration;
-  if (!requestProject) return null;
-  /** Match exact catalog IDs, folder paths, or project source paths. */
-  const matches = (): Note[] => {
-    if ('id' in target) return _notes.filter((note) => note.id === target.id);
-    if ('title' in target)
-      return _notes.filter((note) => note.title.toLowerCase() === target.title.toLowerCase());
-    const path = target.path.replace(/^\//, '');
-    return _notes.filter((note) => {
-      const folderPath = `${note.folderPath.replace(/\/$/, '')}/${note.title}`.replace(/^\//, '');
-      return folderPath === path || note.sourcePath === path;
-    });
-  };
+  if (!requestProject && !notesScopeIsAll()) return null;
+  const matches = (): Note[] => matchingNotes(_notes, target);
   // An exact ID can be fetched directly under the active project. Title/path
   // resolution needs the complete catalog, not a filtered sidebar or search page.
   if ('id' in target) return target.id;
@@ -818,14 +961,43 @@ async function resolveNoteTarget(target: NoteLinkTarget): Promise<string | null>
   if (!requestScopeIsCurrent(requestProject, requestGeneration)) return null;
   const found = matches();
   if (found.length !== 1) {
-    toastStore.error(
-      found.length > 1
-        ? 'Several notes match this link. Use a note ID or a complete note path.'
-        : 'The linked note was not found in this project.',
-    );
+    // Zero local matches is not an error here: the caller checks the other
+    // projects before reporting the link as dead.
+    if (found.length > 1) {
+      toastStore.error('Several notes match this link. Use a note ID or a complete note path.');
+    }
     return null;
   }
   return found[0].id;
+}
+
+/** Find a note in any known project without disturbing the active catalog.
+ * Used when a hyperlink points outside the scoped project. Returns the note
+ * tagged with its owning project, or null when absent or ambiguous. */
+async function findNoteInAnyProject(target: NoteLinkTarget): Promise<Note | null> {
+  if (isDemoMode) return matchingNotes(_notes, target)[0] ?? null;
+  if ('id' in target) {
+    const owner = decodeProjectDocumentRoot(target.id);
+    if (owner) {
+      return { id: target.id, projectRoot: owner } as Note;
+    }
+  }
+  const found: Note[] = [];
+  for (const projectPath of knownNotesProjectPaths()) {
+    try {
+      const res = await apiFetch(apiUrl('/api/notes'), { headers: projectHeadersFor(projectPath) });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.data)) continue;
+      const notes = (data.data as Note[]).map((note) =>
+        note.projectRoot ? note : { ...note, projectRoot: projectPath },
+      );
+      found.push(...matchingNotes(notes, target));
+    } catch {
+      // A project that cannot be read simply does not match.
+    }
+  }
+  return found.length === 1 ? found[0] : null;
 }
 
 /** Open a note by title (searches notes list, then fetches by ID) */
@@ -1004,7 +1176,7 @@ async function setNoteIcon(
         headers: {
           'Content-Type': 'application/json',
           ...mutation.headers,
-          ...(requestProject ? { 'X-Koryphaios-Project': requestProject } : {}),
+          ...projectHeadersFor(headerProjectForNote(id)),
         },
         body: JSON.stringify({ icon }),
       });
@@ -1068,9 +1240,13 @@ async function updateNote(id: string, input: UpdateNoteInput): Promise<Note | nu
       ...input,
       expectedRevision: input.expectedRevision ?? currentRevision,
     };
-    const res = await apiFetch(apiUrl(`/api/notes/${id}`), {
+    const res = await apiFetch(apiUrl(`/api/notes/${encodeURIComponent(id)}`), {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...mutation.headers },
+      headers: {
+        'Content-Type': 'application/json',
+        ...mutation.headers,
+        ...projectHeadersFor(headerProjectForNote(id)),
+      },
       body: JSON.stringify(payload),
     });
     if (res.status === 409) {
@@ -1083,7 +1259,9 @@ async function updateNote(id: string, input: UpdateNoteInput): Promise<Note | nu
       } catch {
         // The follow-up GET still supplies the authoritative remote revision.
       }
-      const remoteResponse = await apiFetch(apiUrl(`/api/notes/${id}`));
+      const remoteResponse = await apiFetch(apiUrl(`/api/notes/${encodeURIComponent(id)}`), {
+        headers: projectHeadersFor(headerProjectForNote(id)),
+      });
       if (remoteResponse.ok && requestScopeIsCurrent(requestProject, requestGeneration)) {
         const remoteBody = (await remoteResponse.json()) as { ok?: boolean; data?: NoteWithLinks };
         if (remoteBody.ok && remoteBody.data) {
@@ -1215,6 +1393,49 @@ async function fetchGraph(): Promise<boolean> {
   const requestProject = projectStore.currentPath;
   const requestGeneration = _projectGeneration;
   const requestId = ++_graphRequestId;
+  if (notesScopeIsAll()) {
+    const projects = knownNotesProjectPaths();
+    if (projects.length > 1) {
+      const nodesById = new Map<string, GraphNode>();
+      const edgesByKey = new Map<string, GraphEdge>();
+      let failures = 0;
+      let shown = 0;
+      let truncated = false;
+      for (const projectPath of projects) {
+        if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _graphRequestId) return false;
+        try {
+          const res = await apiFetch(apiUrl('/api/notes/graph'), { headers: projectHeadersFor(projectPath) });
+          if (!res.ok) { failures++; continue; }
+          const data = await res.json();
+          if (!data.ok || !data.data) { failures++; continue; }
+          const graph = data.data as GraphData;
+          shown += graph.shown ?? graph.nodes.filter((node) => !node.unresolved).length;
+          truncated = truncated || graph.truncated === true;
+          for (const node of graph.nodes) {
+            nodesById.set(node.id, node.projectRoot ? node : { ...node, projectRoot: projectPath });
+          }
+          for (const edge of graph.edges) {
+            edgesByKey.set(`${edge.from}\u0000${edge.to}\u0000${edge.unresolved ? '1' : '0'}`, edge);
+          }
+        } catch {
+          failures++;
+        }
+      }
+      if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _graphRequestId) return false;
+      if (nodesById.size === 0 && failures > 0) {
+        setError('Failed to load the note graph from any project.', false, { kind: 'load-graph' });
+        return false;
+      }
+      _graphData = {
+        nodes: [...nodesById.values()],
+        edges: [...edgesByKey.values()],
+        shown,
+        ...(truncated ? { truncated: true, total: shown } : {}),
+      };
+      clearOperationError('load-graph');
+      return true;
+    }
+  }
   try {
     const res = await apiFetch(apiUrl('/api/notes/graph'));
     if (res.ok) {
@@ -1261,6 +1482,33 @@ async function fetchFolderTree(): Promise<boolean> {
   const requestProject = projectStore.currentPath;
   const requestGeneration = _projectGeneration;
   const requestId = ++_folderRequestId;
+  if (notesScopeIsAll()) {
+    const projects = knownNotesProjectPaths();
+    if (projects.length > 1) {
+      const trees: FolderNode[][] = [];
+      let failures = 0;
+      for (const projectPath of projects) {
+        if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _folderRequestId) return false;
+        try {
+          const res = await apiFetch(apiUrl('/api/notes/folders'), { headers: projectHeadersFor(projectPath) });
+          if (!res.ok) { failures++; continue; }
+          const data = await res.json();
+          if (!data.ok || !Array.isArray(data.data)) { failures++; continue; }
+          trees.push(data.data as FolderNode[]);
+        } catch {
+          failures++;
+        }
+      }
+      if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _folderRequestId) return false;
+      if (trees.length === 0 && failures > 0) {
+        setError('Failed to load note folders from any project.', false, { kind: 'load-folders' });
+        return false;
+      }
+      _folderTree = mergeFolderTrees(trees);
+      clearOperationError('load-folders');
+      return true;
+    }
+  }
   try {
     const res = await apiFetch(apiUrl('/api/notes/folders'));
     if (res.ok) {
@@ -2284,6 +2532,7 @@ function beginProjectTransition(): void {
   _agentPermissionsSaving = false;
   if (isDemoMode) _demoSeeded = false;
   _notes = [];
+  _catalogVersion = null;
   _currentNote = null;
   _graphData = { nodes: [], edges: [] };
   _folderTree = [];
@@ -2441,6 +2690,8 @@ export const notesStore = {
   readNote,
   openNoteByTitle,
   resolveNoteTarget,
+  findNoteInAnyProject,
+  projectRootForNoteId,
   createNote,
   loadNoteAppearances,
   createChatFinding,

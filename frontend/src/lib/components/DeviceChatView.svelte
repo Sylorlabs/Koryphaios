@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { visibleInterval } from '$lib/utils/visible-interval';
   import { onMount } from 'svelte';
   import { deviceStore, type DeviceChatSelection } from '$lib/stores/devices.svelte';
   import { wsStore } from '$lib/stores/websocket.svelte';
@@ -50,8 +51,7 @@
       destroy() { node.removeEventListener('input', input); node.removeEventListener('keydown', keydown); } };
   }
   onMount(() => {
-    const timer = setInterval(() => void deviceStore.refreshChat(), 5000);
-    return () => clearInterval(timer);
+    return visibleInterval(() => deviceStore.refreshChat(), 5000);
   });
 </script>
 

@@ -406,4 +406,3 @@
             </div>
           </SettingsPage>
         </div>
-

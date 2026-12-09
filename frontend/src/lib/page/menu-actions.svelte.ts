@@ -74,8 +74,7 @@ export function createMenuActions(deps: MenuActionsDeps) {
         body: JSON.stringify({ model }),
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok || data?.ok === false)
-        throw new Error(data?.error ?? 'Compaction failed');
+      if (!response.ok || data?.ok === false) throw new Error(data?.error ?? 'Compaction failed');
     } catch (error) {
       toastStore.error(error instanceof Error ? error.message : 'Compaction failed');
     }

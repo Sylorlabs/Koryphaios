@@ -94,7 +94,8 @@
   };
   function loadExpandedGroups(): Record<AdvancedGroup, boolean> {
     try {
-      const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_STORAGE_KEY);
+      const raw =
+        typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_STORAGE_KEY);
       const parsed = raw ? (JSON.parse(raw) as Partial<Record<AdvancedGroup, unknown>>) : {};
       const next = { ...COLLAPSED_GROUPS };
       for (const key of Object.keys(next) as AdvancedGroup[]) next[key] = parsed[key] === true;
@@ -152,31 +153,36 @@
     {
       id: 'safety',
       title: 'Permissions & safety',
-      description: 'Change limits, sandbox checks, shell command lists, per-tool access and computer use.',
+      description:
+        'Change limits, sandbox checks, shell command lists, per-tool access and computer use.',
       icon: LockKeyhole,
     },
     {
       id: 'agents',
       title: 'Agents & coordination',
-      description: 'Messaging between chats, which models each kind of sub-agent may use, fallback chains, and notes for the manager.',
+      description:
+        'Messaging between chats, which models each kind of sub-agent may use, fallback chains, and notes for the manager.',
       icon: Users,
     },
     {
       id: 'workflow',
       title: 'Workflow & planning',
-      description: 'Clarifying questions, single or multi-agent execution, goal planning and skill learning.',
+      description:
+        'Clarifying questions, single or multi-agent execution, goal planning and skill learning.',
       icon: GitBranch,
     },
     {
       id: 'quality',
       title: 'Quality & Critic',
-      description: 'What happens when the Critic finds a problem and how many repair rounds it gets.',
+      description:
+        'What happens when the Critic finds a problem and how many repair rounds it gets.',
       icon: Gavel,
     },
     {
       id: 'context',
       title: 'Context & memory',
-      description: 'Prompt cache, tool output, compaction, skills in context, file access and memory.',
+      description:
+        'Prompt cache, tool output, compaction, skills in context, file access and memory.',
       icon: Brain,
     },
     {
@@ -188,26 +194,102 @@
   ];
 
   const APPROVAL_PRESET_OPTIONS = [
-    { value: 'guarded', label: 'Guarded', description: 'File edits run automatically; Kory asks only before risky actions.' },
-    { value: 'edits', label: 'Accept edits', description: 'File edits run automatically; every other action that changes something asks first.' },
-    { value: 'ask', label: 'Ask', description: 'Reads run automatically; file edits and anything that changes state ask for approval.' },
+    {
+      value: 'guarded',
+      label: 'Guarded',
+      description: 'File edits run automatically; Kory asks only before risky actions.',
+    },
+    {
+      value: 'edits',
+      label: 'Accept edits',
+      description:
+        'File edits run automatically; every other action that changes something asks first.',
+    },
+    {
+      value: 'ask',
+      label: 'Ask',
+      description:
+        'Reads run automatically; file edits and anything that changes state ask for approval.',
+    },
     { value: 'custom', label: 'Custom', description: 'Use your own rules, set right below.' },
-    { value: 'yolo', label: 'YOLO', description: 'No Kory approval prompts. Explicit blocks, hard safety floors and native failures still apply.' },
+    {
+      value: 'yolo',
+      label: 'YOLO',
+      description:
+        'No Kory approval prompts. Explicit blocks, hard safety floors and native failures still apply.',
+    },
   ];
   const SANDBOX_OPTIONS = [
-    { value: 'auto', label: 'Auto', description: 'Sandbox planning, Critic and sub-agent commands; the manager runs unconfined.' },
-    { value: 'always', label: 'Always', description: 'Sandbox every agent shell command, including the manager’s.' },
-    { value: 'off', label: 'Off', description: 'No sandbox. Mode-based approvals and catastrophic-command checks still apply.' },
+    {
+      value: 'auto',
+      label: 'Auto',
+      description: 'Sandbox planning, Critic and sub-agent commands; the manager runs unconfined.',
+    },
+    {
+      value: 'always',
+      label: 'Always',
+      description: 'Sandbox every agent shell command, including the manager’s.',
+    },
+    {
+      value: 'off',
+      label: 'Off',
+      description: 'No sandbox. Mode-based approvals and catastrophic-command checks still apply.',
+    },
   ];
   const SUB_AGENT_APPROVAL_OPTIONS = [
-    { value: 'manager', label: 'Manager decides', description: 'Sub-agents inherit this chat’s permission preset exactly.' },
-    { value: 'user', label: 'I decide', description: 'Sub-agents read and search freely; every edit, shell command and risky action asks you.' },
-    { value: 'auto', label: 'Auto-approve', description: 'Sub-agents never prompt. Sandbox settings and hard safety floors still apply.' },
+    {
+      value: 'manager',
+      label: 'Manager decides',
+      description: 'Sub-agents inherit this chat’s permission preset exactly.',
+    },
+    {
+      value: 'user',
+      label: 'I decide',
+      description:
+        'Sub-agents read and search freely; every edit, shell command and risky action asks you.',
+    },
+    {
+      value: 'auto',
+      label: 'Auto-approve',
+      description: 'Sub-agents never prompt. Sandbox settings and hard safety floors still apply.',
+    },
+  ];
+  const SESSION_TRANSFER_OPTIONS = [
+    {
+      value: 'preset',
+      label: 'Follow preset',
+      description:
+        'Guarded and YOLO move a session without asking; Accept edits, Ask and Custom ask first.',
+    },
+    {
+      value: 'allow',
+      label: 'Never ask',
+      description: 'Kory may move a session to another computer without asking, in any preset.',
+    },
+    {
+      value: 'ask',
+      label: 'Always ask',
+      description:
+        'Ask before every session move. YOLO never prompts, so this applies to Guarded and stricter presets.',
+    },
   ];
   const WORKTREE_OPTIONS = [
-    { value: 'auto', label: 'Auto', description: 'The manager decides per task, and checks other chats working in the same folder before editing.' },
-    { value: 'always', label: 'On', description: 'Every sub-agent works in its own git worktree, merged back when it finishes.' },
-    { value: 'never', label: 'Off', description: 'Sub-agents edit the chat’s folder directly; parallel sub-agents can collide.' },
+    {
+      value: 'auto',
+      label: 'Auto',
+      description:
+        'The manager decides per task, and checks other chats working in the same folder before editing.',
+    },
+    {
+      value: 'always',
+      label: 'On',
+      description: 'Every sub-agent works in its own git worktree, merged back when it finishes.',
+    },
+    {
+      value: 'never',
+      label: 'Off',
+      description: 'Sub-agents edit the chat’s folder directly; parallel sub-agents can collide.',
+    },
   ];
 
   $effect(() => {
@@ -439,6 +521,13 @@
     await agentSettingsStore.saveSettings({ subAgentApproval: mode }, { quietSuccess: true });
   }
 
+  async function setSessionTransferApproval(mode: 'preset' | 'ask' | 'allow') {
+    await agentSettingsStore.saveSettings(
+      { sessionTransferApproval: mode },
+      { quietSuccess: true },
+    );
+  }
+
   const MESSAGING_ROLES = ['manager', 'subAgents'] as const;
 
   const MESSAGING_TIER_LABELS: Record<MessagingTierKey, string> = {
@@ -552,6 +641,13 @@
       tools: [
         { name: 'delete_file', label: 'Delete file' },
         { name: 'commit_and_create_pr', label: 'Commit & create PR' },
+      ],
+    },
+    {
+      category: 'Linked computers',
+      tools: [
+        { name: 'control_linked_device', label: 'Use a linked computer' },
+        { name: 'transfer_session', label: 'Move a session between computers' },
       ],
     },
     {
@@ -683,7 +779,9 @@
     return PERMISSION_TIER_BASE;
   });
 
-  function sectionSummary(id: 'permissions' | 'workflow' | 'context' | 'quality' | 'routing' | 'research'): string {
+  function sectionSummary(
+    id: 'permissions' | 'workflow' | 'context' | 'quality' | 'routing' | 'research',
+  ): string {
     const settings = agentSettingsStore.settings;
     switch (id) {
       case 'permissions': {
@@ -790,10 +888,7 @@
     const next = { ...(agentSettingsStore.settings.toolContextPolicies ?? {}) };
     if (mode === 'full') delete next[toolContextTarget];
     else next[toolContextTarget] = mode;
-    await agentSettingsStore.saveSettings(
-      { toolContextPolicies: next },
-      { quietSuccess: true },
-    );
+    await agentSettingsStore.saveSettings({ toolContextPolicies: next }, { quietSuccess: true });
   }
 
   const READ_ONLY = new Set([
@@ -941,7 +1036,12 @@
 </script>
 
 {#snippet projectScope()}
-  <SettingsScopeBar compact contextLabel="Scope:" projectLabel="Project" projectSelector="current" />
+  <SettingsScopeBar
+    compact
+    contextLabel="Scope:"
+    projectLabel="Project"
+    projectSelector="current"
+  />
 {/snippet}
 
 <div class="agent-settings-shell flex h-full min-h-0 min-w-0 flex-col">
@@ -952,23 +1052,23 @@
     aria-label="Agent behavior sections"
   >
     <div class="agent-column flex h-11 items-end gap-6">
-    {#each AGENT_TABS as tab (tab.id)}
-      <button
-        type="button"
-        aria-current={agentSettingsStore.activeTab === tab.id ? 'page' : undefined}
-        onclick={() => agentSettingsStore.setActiveTab(tab.id)}
-        class="relative flex h-full items-center gap-2 border-b-2 px-0.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)]/60 {agentSettingsStore.activeTab ===
-        tab.id
-          ? 'border-[var(--color-accent)] text-[var(--color-text-primary)]'
-          : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'}"
-      >
-        <tab.icon
-          size={14}
-          class={agentSettingsStore.activeTab === tab.id ? 'text-[var(--color-accent)]' : ''}
-        />
-        {tab.label}
-      </button>
-    {/each}
+      {#each AGENT_TABS as tab (tab.id)}
+        <button
+          type="button"
+          aria-current={agentSettingsStore.activeTab === tab.id ? 'page' : undefined}
+          onclick={() => agentSettingsStore.setActiveTab(tab.id)}
+          class="relative flex h-full items-center gap-2 border-b-2 px-0.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)]/60 {agentSettingsStore.activeTab ===
+          tab.id
+            ? 'border-[var(--color-accent)] text-[var(--color-text-primary)]'
+            : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'}"
+        >
+          <tab.icon
+            size={14}
+            class={agentSettingsStore.activeTab === tab.id ? 'text-[var(--color-accent)]' : ''}
+          />
+          {tab.label}
+        </button>
+      {/each}
     </div>
   </nav>
 
@@ -1007,26 +1107,26 @@
       <div class="flex h-full min-h-0 flex-col overflow-hidden">
         {#if agentSettingsStore.settingsError}
           <div class="agent-gutter shrink-0">
-          <div class="agent-column mt-3">
-          <div
-            class="flex items-start justify-between gap-3 rounded-xl border border-[var(--color-error)]/35 bg-[var(--color-error)]/10 px-4 py-3"
-            role="alert"
-          >
-            <div>
-              <div class="text-xs font-semibold text-[var(--color-error)]">
-                Setting was not saved
-              </div>
-              <div class="mt-1 text-[11px] text-[var(--color-text-secondary)]">
-                {agentSettingsStore.settingsError} The last server-confirmed value was restored.
+            <div class="agent-column mt-3">
+              <div
+                class="flex items-start justify-between gap-3 rounded-xl border border-[var(--color-error)]/35 bg-[var(--color-error)]/10 px-4 py-3"
+                role="alert"
+              >
+                <div>
+                  <div class="text-xs font-semibold text-[var(--color-error)]">
+                    Setting was not saved
+                  </div>
+                  <div class="mt-1 text-[11px] text-[var(--color-text-secondary)]">
+                    {agentSettingsStore.settingsError} The last server-confirmed value was restored.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="shrink-0 rounded-lg border border-[var(--color-border)] px-2.5 py-1.5 text-[11px] text-[var(--color-text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
+                  onclick={() => void agentSettingsStore.loadSettings()}>Reload</button
+                >
               </div>
             </div>
-            <button
-              type="button"
-              class="shrink-0 rounded-lg border border-[var(--color-border)] px-2.5 py-1.5 text-[11px] text-[var(--color-text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
-              onclick={() => void agentSettingsStore.loadSettings()}>Reload</button
-            >
-          </div>
-          </div>
           </div>
         {/if}
         <div class="agent-settings-content h-full min-h-0 overflow-y-auto">
@@ -1036,39 +1136,57 @@
             width="wide"
           >
             {#snippet meta()}
-                <div class="agent-page-summary" aria-label="Current agent posture">
-                  <button type="button" title="Approval preset" onclick={() => void openGroup('essentials')}
-                    >{permissionTierOptions.find((option) => option.value === permissionModeValue)?.label ??
-                      permissionModeValue}</button
-                  >
-                  <button type="button" title="Critic quality gate" onclick={() => void openGroup('quality')}
-                    >Critic {resolveCriticMode(agentSettingsStore.settings)}</button
-                  >
-                  <button type="button" title="Execution sandbox" onclick={() => void openGroup('safety')}
-                    >Sandbox: {agentSettingsStore.settings.sandbox?.mode ?? 'auto'}</button
-                  >
-                  <button
-                    type="button"
-                    title="Computer use"
-                    onclick={() => void openGroup('safety', 'agent-computer-use')}
-                    >Computer: {agentSettingsStore.settings.computerUse?.enabled ? 'On' : 'Off'}</button
-                  >
-                </div>
-                {@render projectScope()}
-            {/snippet}
-            {#snippet actions()}
+              <div class="agent-page-summary" aria-label="Current agent posture">
                 <button
                   type="button"
-                  class="agent-reset-action"
-                  onclick={() => (showResetConfirmation = true)}
+                  title="Approval preset"
+                  onclick={() => void openGroup('essentials')}
+                  >{permissionTierOptions.find((option) => option.value === permissionModeValue)
+                    ?.label ?? permissionModeValue}</button
                 >
-                  <RotateCcw size={14} /> Reset agent settings
-                </button>
+                <button
+                  type="button"
+                  title="Critic quality gate"
+                  onclick={() => void openGroup('quality')}
+                  >Critic {resolveCriticMode(agentSettingsStore.settings)}</button
+                >
+                <button
+                  type="button"
+                  title="Execution sandbox"
+                  onclick={() => void openGroup('safety')}
+                  >Sandbox: {agentSettingsStore.settings.sandbox?.mode ?? 'auto'}</button
+                >
+                <button
+                  type="button"
+                  title="Computer use"
+                  onclick={() => void openGroup('safety', 'agent-computer-use')}
+                  >Computer: {agentSettingsStore.settings.computerUse?.enabled
+                    ? 'On'
+                    : 'Off'}</button
+                >
+              </div>
+              {@render projectScope()}
             {/snippet}
-            <section class="agent-essentials" id="agent-group-essentials" aria-labelledby="agent-essentials-title">
+            {#snippet actions()}
+              <button
+                type="button"
+                class="agent-reset-action"
+                onclick={() => (showResetConfirmation = true)}
+              >
+                <RotateCcw size={14} /> Reset agent settings
+              </button>
+            {/snippet}
+            <section
+              class="agent-essentials"
+              id="agent-group-essentials"
+              aria-labelledby="agent-essentials-title"
+            >
               <div class="agent-block-heading">
                 <h3 id="agent-essentials-title">Essentials</h3>
-                <p>The defaults every new chat starts from. Approval, Critic and Worktree can still be changed per chat from the composer.</p>
+                <p>
+                  The defaults every new chat starts from. Approval, Critic and Worktree can still
+                  be changed per chat from the composer.
+                </p>
               </div>
               <div class="agent-card">
                 <SettingRow
@@ -1082,38 +1200,38 @@
                     onchange={(value) => handlePermissionTierChange(value)}
                   />
                   {#snippet below()}
-{#if agentSettingsStore.settings.permissionMode === 'custom'}
-                        <div class="space-y-3 rounded-xl bg-[var(--color-surface-2)] p-3">
-                          <div>
-                            <h5 class="text-xs font-semibold text-[var(--color-text-primary)]">
-                              Custom approval rules
-                            </h5>
-                            <p class="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                              Fine-tune when Kory continues and when it pauses for you.
-                            </p>
-                          </div>
-                          <div class="grid gap-3 sm:grid-cols-2">
-                            <SettingsSwitch
-                              checked={agentSettingsStore.settings.autoRunTools}
-                              label="Allow routine tools"
-                              description="When off, ask once before each routine tool action."
-                              onchange={() => toggleSetting('autoRunTools')}
-                            />
-                            <SettingsSwitch
-                              checked={agentSettingsStore.settings.autoApplySafeFixes}
-                              label="Apply safe file edits"
-                              description="Apply low-risk file changes without a separate confirmation."
-                              onchange={() => toggleSetting('autoApplySafeFixes')}
-                            />
-                            <SettingsSwitch
-                              checked={agentSettingsStore.settings.confirmRuleViolations}
-                              label="Ask before risky overrides"
-                              description="Require confirmation before an action may break workspace rules."
-                              onchange={() => toggleSetting('confirmRuleViolations')}
-                            />
-                          </div>
+                    {#if agentSettingsStore.settings.permissionMode === 'custom'}
+                      <div class="space-y-3 rounded-xl bg-[var(--color-surface-2)] p-3">
+                        <div>
+                          <h5 class="text-xs font-semibold text-[var(--color-text-primary)]">
+                            Custom approval rules
+                          </h5>
+                          <p class="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                            Fine-tune when Kory continues and when it pauses for you.
+                          </p>
                         </div>
-                      {/if}
+                        <div class="grid gap-3 sm:grid-cols-2">
+                          <SettingsSwitch
+                            checked={agentSettingsStore.settings.autoRunTools}
+                            label="Allow routine tools"
+                            description="When off, ask once before each routine tool action."
+                            onchange={() => toggleSetting('autoRunTools')}
+                          />
+                          <SettingsSwitch
+                            checked={agentSettingsStore.settings.autoApplySafeFixes}
+                            label="Apply safe file edits"
+                            description="Apply low-risk file changes without a separate confirmation."
+                            onchange={() => toggleSetting('autoApplySafeFixes')}
+                          />
+                          <SettingsSwitch
+                            checked={agentSettingsStore.settings.confirmRuleViolations}
+                            label="Ask before risky overrides"
+                            description="Require confirmation before an action may break workspace rules."
+                            onchange={() => toggleSetting('confirmRuleViolations')}
+                          />
+                        </div>
+                      </div>
+                    {/if}
                   {/snippet}
                 </SettingRow>
                 <SettingRow
@@ -1138,32 +1256,44 @@
                     onchange={(value) => setSubAgentApproval(value as 'manager' | 'user' | 'auto')}
                   />
                   {#snippet below()}
-                      {#if (agentSettingsStore.settings.subAgentApproval ?? 'manager') === 'auto'}
-                        <div
-                          class="flex gap-2 rounded-xl border border-[var(--color-warning)] bg-[var(--color-warning-bg)] p-3 text-[11px] text-[var(--color-warning)]"
+                    {#if (agentSettingsStore.settings.subAgentApproval ?? 'manager') === 'auto'}
+                      <div
+                        class="flex gap-2 rounded-xl border border-[var(--color-warning)] bg-[var(--color-warning-bg)] p-3 text-[11px] text-[var(--color-warning)]"
+                      >
+                        <AlertTriangle size={16} class="shrink-0" />
+                        <span
+                          >Automatic approval removes worker approval prompts. Workspace sandbox
+                          settings still apply. Only enable this for trusted, isolated work.
+                          Catastrophic commands (rm -rf /, mkfs, etc.) are still blocked by the hard
+                          floor.</span
                         >
-                          <AlertTriangle size={16} class="shrink-0" />
-                          <span
-                            >Automatic approval removes worker approval prompts. Workspace sandbox
-                            settings still apply. Only enable this for trusted, isolated work.
-                            Catastrophic commands (rm -rf /, mkfs, etc.) are still blocked by the
-                            hard floor.</span
-                          >
-                        </div>
-                      {/if}
-                      {#if (agentSettingsStore.settings.subAgentApproval ?? 'manager') === 'user'}
-                        <div
-                          class="flex gap-2 rounded-xl border border-[var(--color-info)] bg-[var(--color-info-bg)] p-3 text-[11px] text-[var(--color-info)]"
+                      </div>
+                    {/if}
+                    {#if (agentSettingsStore.settings.subAgentApproval ?? 'manager') === 'user'}
+                      <div
+                        class="flex gap-2 rounded-xl border border-[var(--color-info)] bg-[var(--color-info-bg)] p-3 text-[11px] text-[var(--color-info)]"
+                      >
+                        <Eye size={16} class="shrink-0" />
+                        <span
+                          >Workers can read files and search without prompting. Every file edit,
+                          bash command, and risky action will pause for your approval. This gives
+                          you control over mutations without slowing down exploration.</span
                         >
-                          <Eye size={16} class="shrink-0" />
-                          <span
-                            >Workers can read files and search without prompting. Every file edit,
-                            bash command, and risky action will pause for your approval. This gives
-                            you control over mutations without slowing down exploration.</span
-                          >
-                        </div>
-                      {/if}
+                      </div>
+                    {/if}
                   {/snippet}
+                </SettingRow>
+                <SettingRow
+                  label="Moving a session between computers"
+                  description="When Kory may move this chat's session to a linked computer, or bring a chat from one back here, without asking first."
+                >
+                  <SegmentedChoice
+                    label="Session transfer approval"
+                    value={agentSettingsStore.settings.sessionTransferApproval ?? 'preset'}
+                    options={SESSION_TRANSFER_OPTIONS}
+                    onchange={(value) =>
+                      setSessionTransferApproval(value as 'preset' | 'ask' | 'allow')}
+                  />
                 </SettingRow>
                 <SettingRow
                   label="Worktree for new chats"
@@ -1201,13 +1331,16 @@
                   description="Let agents see and control apps on this computer, within the per-app rules you set."
                 >
                   <div class="flex items-center gap-3">
-                    <span class="agent-status-pill" data-on={agentSettingsStore.settings.computerUse?.enabled ? 'true' : 'false'}
+                    <span
+                      class="agent-status-pill"
+                      data-on={agentSettingsStore.settings.computerUse?.enabled ? 'true' : 'false'}
                       >{agentSettingsStore.settings.computerUse?.enabled ? 'On' : 'Off'}</span
                     >
                     <button
                       type="button"
                       class="agent-text-button"
-                      onclick={() => void openGroup('safety', 'agent-computer-use')}>Configure</button
+                      onclick={() => void openGroup('safety', 'agent-computer-use')}
+                      >Configure</button
                     >
                   </div>
                 </SettingRow>
@@ -1217,7 +1350,10 @@
             <section class="agent-advanced" aria-labelledby="agent-advanced-title">
               <div class="agent-block-heading">
                 <h3 id="agent-advanced-title">Advanced</h3>
-                <p>Every other control, grouped by what it affects. Collapsed groups show their current state.</p>
+                <p>
+                  Every other control, grouped by what it affects. Collapsed groups show their
+                  current state.
+                </p>
               </div>
               <div class="space-y-2">
                 {#each ADVANCED_GROUPS as group (group.id)}
@@ -1231,114 +1367,148 @@
                     ontoggle={() => toggleGroup(group.id)}
                   >
                     {#if group.id === 'safety'}
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Change limits</div>
-                      <SettingRow
-                        label="Autonomy limits"
-                        description={agentSettingsStore.settings.autonomyLimitsEnabled
-                          ? agentSettingsStore.settings.permissionMode === 'guarded'
-                            ? 'On: risky non-edit actions past these limits ask first. Guarded still applies file edits automatically.'
-                            : `On: Kory asks before an edit that touches more than ${agentSettingsStore.settings.approvalThresholdFiles} files or ${agentSettingsStore.settings.approvalThresholdLines} lines.`
-                          : 'Off: the limits below are saved but not enforced. Turn this on to make Kory ask before large changes.'}
-                      >
-                        <SettingsToggle
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Change limits</div>
+                        <SettingRow
                           label="Autonomy limits"
-                          checked={agentSettingsStore.settings.autonomyLimitsEnabled}
-                          onchange={() => toggleSetting('autonomyLimitsEnabled')}
-                        />
-                      </SettingRow>
-                      <SettingRow label="Most files per change" description="Edits touching more files than this ask first.">
-                        <div class="w-40">
-                          <NumberStepper
-                            compact
-                            value={agentSettingsStore.settings.approvalThresholdFiles}
-                            min={1}
-                            max={50}
-                            label="Maximum files changed"
-                            onchange={(value) =>
-                              agentSettingsStore.saveSettings(
-                                { approvalThresholdFiles: value },
-                                { quietSuccess: true },
-                              )}
+                          description={agentSettingsStore.settings.autonomyLimitsEnabled
+                            ? agentSettingsStore.settings.permissionMode === 'guarded'
+                              ? 'On: risky non-edit actions past these limits ask first. Guarded still applies file edits automatically.'
+                              : `On: Kory asks before an edit that touches more than ${agentSettingsStore.settings.approvalThresholdFiles} files or ${agentSettingsStore.settings.approvalThresholdLines} lines.`
+                            : 'Off: the limits below are saved but not enforced. Turn this on to make Kory ask before large changes.'}
+                        >
+                          <SettingsToggle
+                            label="Autonomy limits"
+                            checked={agentSettingsStore.settings.autonomyLimitsEnabled}
+                            onchange={() => toggleSetting('autonomyLimitsEnabled')}
                           />
-                        </div>
-                      </SettingRow>
-                      <SettingRow label="Most lines per change" description="Edits changing more lines than this ask first.">
-                        <div class="w-40">
-                          <NumberStepper
-                            compact
-                            value={agentSettingsStore.settings.approvalThresholdLines}
-                            min={10}
-                            max={1000}
-                            step={10}
-                            label="Maximum lines changed"
-                            onchange={(value) =>
-                              agentSettingsStore.saveSettings(
-                                { approvalThresholdLines: value },
-                                { quietSuccess: true },
-                              )}
-                          />
-                        </div>
-                      </SettingRow>
-                    </div>
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Sandbox checks</div>
-                      <p class="agent-subnote">
-                        {(agentSettingsStore.settings.sandbox?.mode ?? 'auto') === 'off'
-                          ? 'The execution sandbox is Off (see Essentials), so these checks are saved but not applied.'
-                          : 'What the sandbox enforces while it is active. Turn one off to relax just that rule.'}
-                      </p>
-                      <SettingRow label="Only known development commands" description="Allow only common development tools (git, npm, bun, cargo and similar).">
-                        <SettingsToggle
+                        </SettingRow>
+                        <SettingRow
+                          label="Most files per change"
+                          description="Edits touching more files than this ask first."
+                        >
+                          <div class="w-40">
+                            <NumberStepper
+                              compact
+                              value={agentSettingsStore.settings.approvalThresholdFiles}
+                              min={1}
+                              max={50}
+                              label="Maximum files changed"
+                              onchange={(value) =>
+                                agentSettingsStore.saveSettings(
+                                  { approvalThresholdFiles: value },
+                                  { quietSuccess: true },
+                                )}
+                            />
+                          </div>
+                        </SettingRow>
+                        <SettingRow
+                          label="Most lines per change"
+                          description="Edits changing more lines than this ask first."
+                        >
+                          <div class="w-40">
+                            <NumberStepper
+                              compact
+                              value={agentSettingsStore.settings.approvalThresholdLines}
+                              min={10}
+                              max={1000}
+                              step={10}
+                              label="Maximum lines changed"
+                              onchange={(value) =>
+                                agentSettingsStore.saveSettings(
+                                  { approvalThresholdLines: value },
+                                  { quietSuccess: true },
+                                )}
+                            />
+                          </div>
+                        </SettingRow>
+                      </div>
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Sandbox checks</div>
+                        <p class="agent-subnote">
+                          {(agentSettingsStore.settings.sandbox?.mode ?? 'auto') === 'off'
+                            ? 'The execution sandbox is Off (see Essentials), so these checks are saved but not applied.'
+                            : 'What the sandbox enforces while it is active. Turn one off to relax just that rule.'}
+                        </p>
+                        <SettingRow
                           label="Only known development commands"
-                          disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') === 'off'}
-                          checked={agentSettingsStore.settings.sandbox?.commandWhitelist ?? true}
-                          onchange={() => toggleSandboxFlag('commandWhitelist')}
-                        />
-                      </SettingRow>
-                      <SettingRow label="Block shell chaining" description="Block pipes, command substitution and chaining. Turn off to allow commands like git add && git commit.">
-                        <SettingsToggle
+                          description="Allow only common development tools (git, npm, bun, cargo and similar)."
+                        >
+                          <SettingsToggle
+                            label="Only known development commands"
+                            disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') ===
+                              'off'}
+                            checked={agentSettingsStore.settings.sandbox?.commandWhitelist ?? true}
+                            onchange={() => toggleSandboxFlag('commandWhitelist')}
+                          />
+                        </SettingRow>
+                        <SettingRow
                           label="Block shell chaining"
-                          disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') === 'off'}
-                          checked={agentSettingsStore.settings.sandbox?.metacharacters ?? true}
-                          onchange={() => toggleSandboxFlag('metacharacters')}
-                        />
-                      </SettingRow>
-                      <SettingRow label="Stay inside the project" description="Block commands whose working directory is outside the project folder.">
-                        <SettingsToggle
+                          description="Block pipes, command substitution and chaining. Turn off to allow commands like git add && git commit."
+                        >
+                          <SettingsToggle
+                            label="Block shell chaining"
+                            disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') ===
+                              'off'}
+                            checked={agentSettingsStore.settings.sandbox?.metacharacters ?? true}
+                            onchange={() => toggleSandboxFlag('metacharacters')}
+                          />
+                        </SettingRow>
+                        <SettingRow
                           label="Stay inside the project"
-                          disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') === 'off'}
-                          checked={agentSettingsStore.settings.sandbox?.pathConfinement ?? true}
-                          onchange={() => toggleSandboxFlag('pathConfinement')}
-                        />
-                      </SettingRow>
-                      <SettingRow label="Block network tools" description="Block curl, wget and other network commands.">
-                        <SettingsToggle
+                          description="Block commands whose working directory is outside the project folder."
+                        >
+                          <SettingsToggle
+                            label="Stay inside the project"
+                            disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') ===
+                              'off'}
+                            checked={agentSettingsStore.settings.sandbox?.pathConfinement ?? true}
+                            onchange={() => toggleSandboxFlag('pathConfinement')}
+                          />
+                        </SettingRow>
+                        <SettingRow
                           label="Block network tools"
-                          disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') === 'off'}
-                          checked={agentSettingsStore.settings.sandbox?.network ?? true}
-                          onchange={() => toggleSandboxFlag('network')}
-                        />
-                      </SettingRow>
-                      <SettingRow label="Block container tools" description="Block docker, podman and similar tools.">
-                        <SettingsToggle
+                          description="Block curl, wget and other network commands."
+                        >
+                          <SettingsToggle
+                            label="Block network tools"
+                            disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') ===
+                              'off'}
+                            checked={agentSettingsStore.settings.sandbox?.network ?? true}
+                            onchange={() => toggleSandboxFlag('network')}
+                          />
+                        </SettingRow>
+                        <SettingRow
                           label="Block container tools"
-                          disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') === 'off'}
-                          checked={agentSettingsStore.settings.sandbox?.containerTools ?? true}
-                          onchange={() => toggleSandboxFlag('containerTools')}
-                        />
-                      </SettingRow>
-                    </div>
+                          description="Block docker, podman and similar tools."
+                        >
+                          <SettingsToggle
+                            label="Block container tools"
+                            disabled={(agentSettingsStore.settings.sandbox?.mode ?? 'auto') ===
+                              'off'}
+                            checked={agentSettingsStore.settings.sandbox?.containerTools ?? true}
+                            onchange={() => toggleSandboxFlag('containerTools')}
+                          />
+                        </SettingRow>
+                      </div>
                       <section class="space-y-4 p-5">
                         <div class="space-y-1">
-                          <h4 class="text-sm font-semibold text-[var(--color-text-primary)]">Shell command lists</h4>
+                          <h4 class="text-sm font-semibold text-[var(--color-text-primary)]">
+                            Shell command lists
+                          </h4>
                           <p class="text-xs text-[var(--color-text-muted)]">
-                            Glob patterns matched against a command's base name (for example <code>git*</code>). Allowed commands skip the shell safety prompt; blocked commands are refused without asking. The safety prompt's "add to list" choices land here too.
+                            Glob patterns matched against a command's base name (for example <code
+                              >git*</code
+                            >). Allowed commands skip the shell safety prompt; blocked commands are
+                            refused without asking. The safety prompt's "add to list" choices land
+                            here too.
                           </p>
                         </div>
                         <div class="grid gap-4 md:grid-cols-2">
                           <div class="space-y-2">
-                            <div class="text-xs font-semibold text-[var(--color-text-secondary)]">Always allow</div>
+                            <div class="text-xs font-semibold text-[var(--color-text-secondary)]">
+                              Always allow
+                            </div>
                             <PatternListEditor
                               label="Always-allowed shell commands"
                               tone="allow"
@@ -1352,7 +1522,9 @@
                             />
                           </div>
                           <div class="space-y-2">
-                            <div class="text-xs font-semibold text-[var(--color-text-secondary)]">Always block</div>
+                            <div class="text-xs font-semibold text-[var(--color-text-secondary)]">
+                              Always block
+                            </div>
                             <PatternListEditor
                               label="Always-blocked shell commands"
                               tone="block"
@@ -1368,343 +1540,104 @@
                           </div>
                         </div>
                       </section>
-                    <section
-                      class="space-y-4 p-5"
-                    >
-                      <div class="space-y-1">
-                        <h4
-                          class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]"
-                        >
-                          <Shield size={16} class="text-[var(--color-accent)]" />
-                          Tool access
-                        </h4>
-                        <p class="text-xs text-[var(--color-text-muted)]">
-                          Override the permission preset for individual tools. <strong>Allow</strong
+                      <section class="space-y-4 p-5">
+                        <div class="space-y-1">
+                          <h4
+                            class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]"
                           >
-                          always runs without prompting.
-                          <strong>Block</strong> denies the tool entirely.
-                          <strong>Ask</strong> prompts for approval outside YOLO.
-                        </p>
-                      </div>
-
-                      <KorySelect
-                        value={toolAccessTier}
-                        options={toolAccessTierOptions}
-                        label="Permission tier to customize"
-                        description="Select which tier these tool overrides apply to. Allow, Ask, or Block below is saved for that tier"
-                        onchange={(value) => (toolAccessTier = value)}
-                      />
-
-                      <div class="space-y-3">
-                        {#each TOOL_CATALOG as group (group.category)}
-                          {@const counts = toolCategoryCounts(group.tools, toolAccessTier)}
-                          {@const open = openToolCategories.has(group.category)}
-                          <div
-                            class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)]"
-                          >
-                            <button
-                              type="button"
-                              class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-[var(--color-surface-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)]/60"
-                              aria-expanded={open}
-                              onclick={() => toggleToolCategory(group.category)}
+                            <Shield size={16} class="text-[var(--color-accent)]" />
+                            Tool access
+                          </h4>
+                          <p class="text-xs text-[var(--color-text-muted)]">
+                            Override the permission preset for individual tools. <strong
+                              >Allow</strong
                             >
-                              <span
-                                class="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
-                                >{group.category}</span
-                              >
-                              <span class="flex items-center gap-2 text-[11px] text-[var(--color-text-muted)]">
-                                <span
-                                  >{group.tools.length} tools · {counts.allow} allow · {counts.ask} ask{counts.block
-                                    ? ` · ${counts.block} blocked`
-                                    : ''}</span
-                                >
-                                <ChevronRight size={13} class="transition-transform {open ? 'rotate-90' : ''}" />
-                              </span>
-                            </button>
-                            {#if open}
-                            <div class="grid gap-1.5 px-3 pb-3 sm:grid-cols-2">
-                              {#each group.tools as tool (tool.name)}
-                                {@const state = getToolAccessStateForTier(
-                                  tool.name,
-                                  toolAccessTier,
-                                )}
-                                <div
-                                  class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5"
-                                >
-                                  <span class="text-xs text-[var(--color-text-primary)]"
-                                    >{tool.label}</span
-                                  >
-                                  <div
-                                    class="flex shrink-0 gap-0.5 rounded-lg bg-[var(--color-surface-3)] p-0.5"
-                                  >
-                                    {#each ['allow', 'default', 'block'] as opt (opt)}
-                                      {@const isActive = state === opt}
-                                      <button
-                                        type="button"
-                                        onclick={() =>
-                                          setToolAccessStateForTier(
-                                            tool.name,
-                                            toolAccessTier,
-                                            opt as ToolAccessState,
-                                          )}
-                                        class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 {isActive
-                                          ? opt === 'allow'
-                                            ? 'bg-[var(--color-success-bg)] text-[var(--color-success)]'
-                                            : opt === 'block'
-                                              ? 'bg-[var(--color-error-bg)] text-[var(--color-error)]'
-                                              : 'bg-[var(--color-surface-1)] text-[var(--color-text-primary)]'
-                                          : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)]/60 hover:text-[var(--color-text-secondary)]'}"
-                                      >
-                                        {opt === 'allow'
-                                          ? 'Allow'
-                                          : opt === 'block'
-                                            ? 'Block'
-                                            : 'Ask'}
-                                      </button>
-                                    {/each}
-                                  </div>
-                                </div>
-                              {/each}
-                            </div>
-                            {/if}
-                          </div>
-                        {/each}
-                      </div>
-
-                      {#if ((agentSettingsStore.settings as any).toolPermissionsByTier?.[toolAccessTier]?.allow.length ?? 0) > 0 || ((agentSettingsStore.settings as any).toolPermissionsByTier?.[toolAccessTier]?.block.length ?? 0) > 0 || ((agentSettingsStore.settings as any).toolPermissionsByTier?.[toolAccessTier]?.ask?.length ?? 0) > 0}
-                        <div
-                          class="flex items-center justify-between border-t border-[var(--color-border)] pt-3"
-                        >
-                          <span class="text-[11px] text-[var(--color-text-muted)]">
-                            {(agentSettingsStore.settings as any).toolPermissionsByTier?.[
-                              toolAccessTier
-                            ]?.allow.length ?? 0} allowed · {(agentSettingsStore.settings as any)
-                              .toolPermissionsByTier?.[toolAccessTier]?.ask?.length ?? 0} ask · {(
-                              agentSettingsStore.settings as any
-                            ).toolPermissionsByTier?.[toolAccessTier]?.block.length ?? 0} blocked in {toolAccessTier}
-                          </span>
-                          <button
-                            type="button"
-                            class="text-[11px] text-[var(--color-text-muted)] underline hover:text-[var(--color-text-secondary)]"
-                            onclick={async () => {
-                              const next = {
-                                ...((agentSettingsStore.settings as any).toolPermissionsByTier ??
-                                  {}),
-                              };
-                              delete next[toolAccessTier];
-                              const patch: Record<string, unknown> = {
-                                toolPermissionsByTier: next,
-                              };
-                              if (toolAccessTier === 'custom') {
-                                (patch as any).toolAllowlist = [];
-                                (patch as any).toolBlocklist = [];
-                              }
-                              await agentSettingsStore.saveSettings(patch as any, {
-                                quietSuccess: true,
-                              });
-                            }}
-                          >
-                            Reset {toolAccessTier} to ask
-                          </button>
+                            always runs without prompting.
+                            <strong>Block</strong> denies the tool entirely.
+                            <strong>Ask</strong> prompts for approval outside YOLO.
+                          </p>
                         </div>
-                      {/if}
-                    </section>
-                      <div id="agent-computer-use" class="p-5">
-                  {#key editorDraftScope}
-                    <ComputerUseSettings
-                      settings={agentSettingsStore.settings.computerUse ??
-                        defaultComputerUseSettings()}
-                      saving={agentSettingsStore.settingsSaving}
-                      onstopped={() => agentSettingsStore.loadSettings()}
-                      onchange={(computerUse) =>
-                        agentSettingsStore.saveSettings({ computerUse }, { quietSuccess: true })}
-                    />
-                  {/key}
-                      </div>
-                    {:else if group.id === 'agents'}
-                    <section class="space-y-5 border-t border-[var(--color-border)] p-5">
-                      <div class="space-y-1">
-                        <h4
-                          class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]"
-                        >
-                          <Shield size={16} class="text-[var(--color-accent)]" />
-                          Inter-agent messaging
-                        </h4>
-                        <p class="text-xs text-[var(--color-text-muted)]">
-                          Who may message other chats, per permission mode. Every agent can always
-                          read other chats and message agents in its own chat. Ask holds the
-                          message for your approval in the messages panel.
-                        </p>
-                      </div>
 
-                      <div class="space-y-2">
-                        <div
-                          class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3 gap-y-2"
-                        >
-                          <span></span>
-                          <span
-                            class="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
-                            >Managers</span
-                          >
-                          <span
-                            class="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
-                            >Sub-agents</span
-                          >
-                          <span></span>
-                          {#each MESSAGING_TIERS as tier (tier)}
-                            <span class="text-xs text-[var(--color-text-primary)]"
-                              >{MESSAGING_TIER_LABELS[tier]}</span
-                            >
-                            {#each MESSAGING_ROLES as msgRole (msgRole)}
-                              {@const state = messagingCell(tier, msgRole)}
-                              {@const overridden =
-                                agentSettingsStore.settings.messagingPermissionsByTier?.[tier]?.[
-                                  msgRole
-                                ] !== undefined}
-                              <div
-                                class="flex shrink-0 gap-0.5 rounded-lg bg-[var(--color-surface-3)] p-0.5 {overridden
-                                  ? 'ring-1 ring-[var(--color-accent)]/50'
-                                  : ''}"
-                              >
-                                {#each ['allow', 'ask', 'block'] as opt (opt)}
-                                  {@const isActive = state === opt}
-                                  <button
-                                    type="button"
-                                    onclick={() =>
-                                      setMessagingCell(
-                                        tier,
-                                        msgRole,
-                                        opt as MessagingPermissionLevel,
-                                      )}
-                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 {isActive
-                                      ? opt === 'allow'
-                                        ? 'bg-[var(--color-success-bg)] text-[var(--color-success)]'
-                                        : opt === 'block'
-                                          ? 'bg-[var(--color-error-bg)] text-[var(--color-error)]'
-                                          : 'bg-[var(--color-surface-1)] text-[var(--color-text-primary)]'
-                                      : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)]/60 hover:text-[var(--color-text-secondary)]'}"
-                                  >
-                                    {opt === 'allow' ? 'Allow' : opt === 'block' ? 'Block' : 'Ask'}
-                                  </button>
-                                {/each}
-                              </div>
-                            {/each}
-                            <span class="w-14 text-right">
-                              {#if messagingTierHasOverride(tier)}
-                                <button
-                                  type="button"
-                                  onclick={() => resetMessagingTier(tier)}
-                                  class="text-[11px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
-                                  >Reset</button
-                                >
-                              {/if}
-                            </span>
-                          {/each}
-                        </div>
-                        <p class="text-[11px] text-[var(--color-text-muted)]">
-                          Outlined cells override the preset default; Reset restores both columns
-                          for that mode.
-                        </p>
-                      </div>
-                    </section>
-                    <section class="p-5">
-                      <div class="routing-explainer">
-                        <div class="routing-explainer-title">How Kory chooses a sub-agent</div>
-                        <ol>
-                          <li>The manager classifies the task into a work category.</li>
-                          <li>
-                            It considers only the provider:model identities enabled for that
-                            category below.
-                          </li>
-                          <li>
-                            It prefers a qualified model on a different provider from the manager,
-                            then ranks the remaining candidates for the task.
-                          </li>
-                        </ol>
-                        <p>
-                          If no independent candidate is available, Kory reuses the manager model
-                          and tells you which provider and model it used. An explicit model selected
-                          in the composer still controls the manager itself.
-                        </p>
-                      </div>
-                      <div class="mt-4">
-                        <SettingRow
-                          id="restrict-delegation-to-pools"
-                          label="Keep delegation inside these pools"
-                          description={agentSettingsStore.settings.restrictDelegationToPools
-                            ? 'On: a sub-agent only runs on a model enabled for its category below, even when the manager names a specific model. A named model outside the pool is refused.'
-                            : 'Off (default): the manager may name any connected model for a sub-agent, for example to compare several models on one task. Without a named model it still picks from the pool below.'}
-                        >
-                          <SettingsToggle
-                            label="Keep delegation inside these pools"
-                            checked={agentSettingsStore.settings.restrictDelegationToPools === true}
-                            onchange={() => toggleSetting('restrictDelegationToPools')}
-                          />
-                        </SettingRow>
-                      </div>
-                      <button
-                        type="button"
-                        class="flex w-full items-start justify-between gap-4 text-left"
-                        aria-expanded={showModelAccess}
-                        onclick={() => (showModelAccess = !showModelAccess)}
-                      >
-                        <span>
-                          <span class="block text-sm font-semibold text-[var(--color-text-primary)]"
-                            >Routing access</span
-                          >
-                          <span class="mt-1 block text-xs text-[var(--color-text-muted)]"
-                            >Choose the provider:model identities available to Kory for each
-                            category. Your explicit composer choice still controls the manager.</span
-                          >
-                        </span>
-                        <ChevronRight
-                          size={16}
-                          class="shrink-0 text-[var(--color-text-muted)] transition-transform {showModelAccess
-                            ? 'rotate-90'
-                            : ''}"
+                        <KorySelect
+                          value={toolAccessTier}
+                          options={toolAccessTierOptions}
+                          label="Permission tier to customize"
+                          description="Select which tier these tool overrides apply to. Allow, Ask, or Block below is saved for that tier"
+                          onchange={(value) => (toolAccessTier = value)}
                         />
-                      </button>
-                      {#if showModelAccess}
-                        <div class="mt-4 space-y-5">
-                          {#each MODEL_ACCESS_CATEGORIES as cat (cat.id)}
+
+                        <div class="space-y-3">
+                          {#each TOOL_CATALOG as group (group.category)}
+                            {@const counts = toolCategoryCounts(group.tools, toolAccessTier)}
+                            {@const open = openToolCategories.has(group.category)}
                             <div
-                              class="agent-subpanel rounded-xl p-4"
-                              style="background: var(--color-surface-0); border: 1px solid var(--color-border);"
+                              class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)]"
                             >
-                              <span
-                                class="mb-3 block text-xs font-medium text-[var(--color-text-secondary)]"
-                                >{cat.label}</span
+                              <button
+                                type="button"
+                                class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-[var(--color-surface-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)]/60"
+                                aria-expanded={open}
+                                onclick={() => toggleToolCategory(group.category)}
                               >
-                              {#if availableModels.length === 0}
-                                <span class="text-[11px] text-[var(--color-text-muted)] italic"
-                                  >No enabled models available</span
+                                <span
+                                  class="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
+                                  >{group.category}</span
                                 >
-                              {:else}
-                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                  {#each availableModels as m (m.id)}
-                                    {@const checked = modelsFor(cat.id).includes(m.id)}
+                                <span
+                                  class="flex items-center gap-2 text-[11px] text-[var(--color-text-muted)]"
+                                >
+                                  <span
+                                    >{group.tools.length} tools · {counts.allow} allow · {counts.ask}
+                                    ask{counts.block ? ` · ${counts.block} blocked` : ''}</span
+                                  >
+                                  <ChevronRight
+                                    size={13}
+                                    class="transition-transform {open ? 'rotate-90' : ''}"
+                                  />
+                                </span>
+                              </button>
+                              {#if open}
+                                <div class="grid gap-1.5 px-3 pb-3 sm:grid-cols-2">
+                                  {#each group.tools as tool (tool.name)}
+                                    {@const state = getToolAccessStateForTier(
+                                      tool.name,
+                                      toolAccessTier,
+                                    )}
                                     <div
-                                      class="flex min-w-0 items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs transition-colors"
-                                      style="background: {checked
-                                        ? 'color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-2))'
-                                        : 'var(--color-surface-2)'}; border: 1px solid {checked
-                                        ? 'color-mix(in srgb, var(--color-accent) 38%, var(--color-border))'
-                                        : 'var(--color-border)'};"
+                                      class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5"
                                     >
-                                      <span
-                                        class="min-w-0 truncate text-[var(--color-text-primary)]"
+                                      <span class="text-xs text-[var(--color-text-primary)]"
+                                        >{tool.label}</span
                                       >
-                                        <span class="block truncate font-mono">{m.model}</span>
-                                        <span
-                                          class="mt-0.5 block truncate text-[11px] text-[var(--color-text-muted)]"
-                                          >{m.provider}</span
-                                        >
-                                      </span>
-                                      <SettingsToggle
-                                        {checked}
-                                        label={`Allow ${m.provider}:${m.model} for ${cat.label}`}
-                                        onchange={() => void toggleCategoryModel(cat.id, m.id)}
-                                      />
+                                      <div
+                                        class="flex shrink-0 gap-0.5 rounded-lg bg-[var(--color-surface-3)] p-0.5"
+                                      >
+                                        {#each ['allow', 'default', 'block'] as opt (opt)}
+                                          {@const isActive = state === opt}
+                                          <button
+                                            type="button"
+                                            onclick={() =>
+                                              setToolAccessStateForTier(
+                                                tool.name,
+                                                toolAccessTier,
+                                                opt as ToolAccessState,
+                                              )}
+                                            class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 {isActive
+                                              ? opt === 'allow'
+                                                ? 'bg-[var(--color-success-bg)] text-[var(--color-success)]'
+                                                : opt === 'block'
+                                                  ? 'bg-[var(--color-error-bg)] text-[var(--color-error)]'
+                                                  : 'bg-[var(--color-surface-1)] text-[var(--color-text-primary)]'
+                                              : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)]/60 hover:text-[var(--color-text-secondary)]'}"
+                                          >
+                                            {opt === 'allow'
+                                              ? 'Allow'
+                                              : opt === 'block'
+                                                ? 'Block'
+                                                : 'Ask'}
+                                          </button>
+                                        {/each}
+                                      </div>
                                     </div>
                                   {/each}
                                 </div>
@@ -1712,339 +1645,670 @@
                             </div>
                           {/each}
                         </div>
-                      {/if}
-                      <div class="mt-6 border-t border-[var(--color-border)] pt-6">
-                        <div class="flex items-center gap-2">
-                          <StickyNote size={16} style="color: var(--color-accent);" />
-                          <h4 class="text-sm font-semibold text-[var(--color-text-primary)]">
-                            Notes for the Manager
-                          </h4>
-                        </div>
-                        <p class="mt-1 text-xs text-[var(--color-text-muted)]">
-                          Per-group standing guidance injected into every conversation. Expand a
-                          group to edit its notes.
-                        </p>
-                        <div class="mt-4 space-y-2">
-                          {#each MODEL_ACCESS_CATEGORIES as cat (cat.id)}
-                            {@const collapsed = collapsedNotesGroups[cat.id] ?? true}
-                            {@const draft = notesDrafts[cat.id] ?? { text: '', dirty: false }}
-                            <div
-                              class="agent-subpanel rounded-xl overflow-hidden"
-                              style="background: var(--color-surface-0); border: 1px solid var(--color-border);"
+
+                        {#if ((agentSettingsStore.settings as any).toolPermissionsByTier?.[toolAccessTier]?.allow.length ?? 0) > 0 || ((agentSettingsStore.settings as any).toolPermissionsByTier?.[toolAccessTier]?.block.length ?? 0) > 0 || ((agentSettingsStore.settings as any).toolPermissionsByTier?.[toolAccessTier]?.ask?.length ?? 0) > 0}
+                          <div
+                            class="flex items-center justify-between border-t border-[var(--color-border)] pt-3"
+                          >
+                            <span class="text-[11px] text-[var(--color-text-muted)]">
+                              {(agentSettingsStore.settings as any).toolPermissionsByTier?.[
+                                toolAccessTier
+                              ]?.allow.length ?? 0} allowed · {(agentSettingsStore.settings as any)
+                                .toolPermissionsByTier?.[toolAccessTier]?.ask?.length ?? 0} ask · {(
+                                agentSettingsStore.settings as any
+                              ).toolPermissionsByTier?.[toolAccessTier]?.block.length ?? 0} blocked in
+                              {toolAccessTier}
+                            </span>
+                            <button
+                              type="button"
+                              class="text-[11px] text-[var(--color-text-muted)] underline hover:text-[var(--color-text-secondary)]"
+                              onclick={async () => {
+                                const next = {
+                                  ...((agentSettingsStore.settings as any).toolPermissionsByTier ??
+                                    {}),
+                                };
+                                delete next[toolAccessTier];
+                                const patch: Record<string, unknown> = {
+                                  toolPermissionsByTier: next,
+                                };
+                                if (toolAccessTier === 'custom') {
+                                  (patch as any).toolAllowlist = [];
+                                  (patch as any).toolBlocklist = [];
+                                }
+                                await agentSettingsStore.saveSettings(patch as any, {
+                                  quietSuccess: true,
+                                });
+                              }}
                             >
-                              <button
-                                type="button"
-                                class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--color-surface-1)]"
-                                onclick={() => toggleNotesGroup(cat.id)}
-                              >
-                                <span class="text-xs font-medium text-[var(--color-text-primary)]"
-                                  >{cat.label}</span
-                                >
-                                <div class="flex items-center gap-2">
-                                  {#if draft.dirty}
-                                    <span
-                                      class="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                                      style="background: var(--color-accent); color: var(--color-on-accent);"
-                                      >unsaved</span
-                                    >
-                                  {/if}
-                                  {#if hasGroupNotes(cat.id)}
-                                    <span
-                                      class="rounded-full px-2 py-0.5 text-[11px]"
-                                      style="background: var(--color-success); color: var(--color-on-success);"
-                                      >has notes</span
-                                    >
-                                  {/if}
-                                  <ChevronRight
-                                    size={14}
-                                    class="text-[var(--color-text-muted)] transition-transform {collapsed
-                                      ? ''
-                                      : 'rotate-90'}"
-                                  />
-                                </div>
-                              </button>
-                              {#if !collapsed}
-                                <div class="border-t border-[var(--color-border)] px-4 py-3">
-                                  <textarea
-                                    class="w-full min-h-[100px] rounded-lg p-3 text-xs font-mono resize-y focus:outline-none"
-                                    style="background: var(--color-surface-2); color: var(--color-text-primary); border: 1px solid var(--color-border);"
-                                    placeholder={cat.notesPlaceholder}
-                                    value={draft.text}
-                                    oninput={(e) => {
-                                      notesDrafts[cat.id] = {
-                                        text: e.currentTarget.value,
-                                        dirty: true,
-                                      };
-                                    }}
-                                  ></textarea>
-                                  <div class="mt-2 flex justify-end">
-                                    <button
-                                      type="button"
-                                      class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
-                                      style="background: {draft.dirty
-                                        ? 'var(--color-accent)'
-                                        : 'var(--color-surface-3)'}; color: {draft.dirty
-                                        ? 'var(--color-surface-0)'
-                                        : 'var(--color-text-muted)'};"
-                                      onclick={() => void saveGroupNotes(cat.id)}
-                                    >
-                                      {draft.dirty ? 'Save' : 'Saved'}
-                                    </button>
-                                  </div>
-                                </div>
-                              {/if}
-                            </div>
-                          {/each}
-                        </div>
-                      </div>
-                    </section>
-                    <FallbackChainSettings />
-                    {:else if group.id === 'workflow'}
-                    <div class="agent-subgroup">
-                      <SettingRow
-                        label="Clarifying questions"
-                        description="How much Kory asks before it starts working on a request."
-                      >
-                        <SegmentedChoice
-                          label="Clarifying questions"
-                          value={agentSettingsStore.settings.intentInterview ?? 'adaptive'}
-                          options={[
-                            { value: 'off', label: 'Off', description: 'Start right away, no follow-up questions.' },
-                            { value: 'adaptive', label: 'Adaptive', description: 'Ask a few targeted questions when the task is vague or complex.' },
-                            { value: 'deep', label: 'Deep', description: 'Talk the request through fully before acting.' },
-                          ]}
-                          onchange={(value) =>
-                            agentSettingsStore.saveSettings(
-                              { intentInterview: value as 'off' | 'adaptive' | 'deep' },
-                              { quietSuccess: true },
-                            )}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Single or multi-agent"
-                        description="Whether Kory works alone or splits work across sub-agents. Each chat can override this from the composer's Agent Mode pill."
-                      >
-                        <SegmentedChoice
-                          label="Execution strategy"
-                          value={agentSettingsStore.settings.agentExecutionMode ?? 'auto'}
-                          options={[
-                            { value: 'auto', label: 'Auto', description: 'Kory decides per task whether sub-agents help.' },
-                            { value: 'single', label: 'Single agent', description: 'One agent does the whole task; no sub-agents.' },
-                            { value: 'multi', label: 'Multi-agent', description: 'Use parallel sub-agents whenever the task allows it.' },
-                          ]}
-                          onchange={(value) =>
-                            agentSettingsStore.saveSettings(
-                              { agentExecutionMode: value as 'auto' | 'single' | 'multi' },
-                              { quietSuccess: true },
-                            )}
-                        />
-                      </SettingRow>
-                    </div>
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Goals</div>
-                      <SettingRow
-                        label="Goal planning"
-                        description="How much Kory breaks a task into a tracked checklist before acting."
-                      >
-                        <SegmentedChoice
-                          label="Goal planning"
-                          value={agentSettingsStore.settings.goalPlanningDepth ?? 'adaptive'}
-                          options={[
-                            { value: 'minimal', label: 'Minimal', description: 'Plan only large or complex tasks.' },
-                            { value: 'adaptive', label: 'Adaptive', description: 'Plan as much as the task size and uncertainty need.' },
-                            { value: 'structured', label: 'Structured', description: 'Always write a step-by-step plan before starting.' },
-                          ]}
-                          onchange={(value) =>
-                            agentSettingsStore.saveSettings(
-                              { goalPlanningDepth: value as 'minimal' | 'adaptive' | 'structured' },
-                              { quietSuccess: true },
-                            )}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Start goals automatically"
-                        description="Begin a new goal right away with the composer's model and keep going until it is done, paused, stopped or blocked. Off: goals wait until you press Start."
-                      >
-                        <SettingsToggle
-                          label="Start goals automatically"
-                          checked={agentSettingsStore.settings.automaticGoalDriving ?? true}
-                          onchange={() => toggleSetting('automaticGoalDriving')}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Show Goal Mode in the composer"
-                        description="Keep goal quick controls and goal details in the bubble above the chat."
-                      >
-                        <SettingsToggle
-                          label="Show Goal Mode in the composer"
-                          checked={goalDisplayStore.composer}
-                          onchange={() => goalDisplayStore.update({ composer: !goalDisplayStore.composer })}
-                        />
-                      </SettingRow>
-                    </div>
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Skills</div>
-                      <SettingRow
-                        label="Skill learning"
-                        description="Whether Kory may turn what it learns in your sessions into reusable skills."
-                      >
-                        <SegmentedChoice
-                          label="Skill learning"
-                          value={agentSettingsStore.settings.skillLearningMode ?? 'propose-then-verify'}
-                          options={[
-                            { value: 'human-only', label: 'Only me', description: 'Never create or install a skill without your explicit approval.' },
-                            { value: 'propose-then-verify', label: 'Propose', description: 'Suggest new skills and wait for your approval before installing.' },
-                            { value: 'automatic', label: 'Automatic', description: 'Create skills automatically; you can undo or remove them later.' },
-                          ]}
-                          onchange={(value) =>
-                            agentSettingsStore.saveSettings(
-                              { skillLearningMode: value as 'human-only' | 'propose-then-verify' | 'automatic' },
-                              { quietSuccess: true },
-                            )}
-                        />
-                      </SettingRow>
-                    </div>
-                    {:else if group.id === 'quality'}
-                    <div class="agent-subgroup">
-                      {#if !agentSettingsStore.settings.criticGateEnabled}
-                        <p class="agent-subnote pt-3">
-                          The Critic is Off (see Essentials), so these settings are saved but not used.
-                        </p>
-                      {/if}
-                      <SettingRow
-                        label="When the Critic finds a problem"
-                        description="What Kory does with a result the Critic could not verify."
-                      >
-                        <SegmentedChoice
-                          label="When Critic finds an issue"
-                          disabled={!agentSettingsStore.settings.criticGateEnabled}
-                          value={agentSettingsStore.settings.gateStrictness ?? 'strict'}
-                          options={[
-                            { value: 'strict', label: 'Hold & fix', description: 'Hold delivery and repair the work until the Critic passes it.' },
-                            { value: 'advisory', label: 'Deliver with notes', description: 'Deliver anyway, with the Critic’s findings attached.' },
-                            { value: 'off', label: 'Mark unverified', description: 'Deliver without holding; the work is marked unverified.' },
-                          ]}
-                          onchange={(value) =>
-                            agentSettingsStore.saveSettings(
-                              { gateStrictness: value as 'strict' | 'advisory' | 'off' },
-                              { quietSuccess: true },
-                            )}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Maximum repair rounds"
-                        description="How many times Kory may try to fix work the Critic rejects. Running out never counts as a pass."
-                      >
-                        <div class="w-40">
-                          <NumberStepper
-                            compact
-                            value={agentSettingsStore.settings.maxCriticIterations ?? 3}
-                            min={1}
-                            max={10}
-                            label="Maximum Critic passes"
-                            disabled={!agentSettingsStore.settings.criticGateEnabled}
-                            onchange={(value) =>
+                              Reset {toolAccessTier} to ask
+                            </button>
+                          </div>
+                        {/if}
+                      </section>
+                      <div id="agent-computer-use" class="p-5">
+                        {#key editorDraftScope}
+                          <ComputerUseSettings
+                            settings={agentSettingsStore.settings.computerUse ??
+                              defaultComputerUseSettings()}
+                            saving={agentSettingsStore.settingsSaving}
+                            onstopped={() => agentSettingsStore.loadSettings()}
+                            onchange={(computerUse) =>
                               agentSettingsStore.saveSettings(
-                                { maxCriticIterations: value },
+                                { computerUse },
                                 { quietSuccess: true },
                               )}
                           />
+                        {/key}
+                      </div>
+                    {:else if group.id === 'agents'}
+                      <section class="space-y-5 border-t border-[var(--color-border)] p-5">
+                        <div class="space-y-1">
+                          <h4
+                            class="flex items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]"
+                          >
+                            <Shield size={16} class="text-[var(--color-accent)]" />
+                            Inter-agent messaging
+                          </h4>
+                          <p class="text-xs text-[var(--color-text-muted)]">
+                            Who may message other chats, per permission mode. Every agent can always
+                            read other chats and message agents in its own chat. Ask holds the
+                            message for your approval in the messages panel.
+                          </p>
                         </div>
-                      </SettingRow>
-                    </div>
-                    {:else if group.id === 'context'}
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Prompt cache</div>
-                      <SettingRow
-                        label="Cache keepalive"
-                        description="Keeps the provider's prompt cache warm between turns so long chats stay cheap. Economic refreshes only when the expected savings beat the refresh cost; Always keeps every eligible cache warm; Off never refreshes on its own."
-                      >
-                        <div class="w-64">
-                          <KorySelect
-                            label="Cache keepalive"
-                            value={agentSettingsStore.settings.promptCacheKeepaliveMode ?? 'economic'}
+
+                        <div class="space-y-2">
+                          <div
+                            class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3 gap-y-2"
+                          >
+                            <span></span>
+                            <span
+                              class="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
+                              >Managers</span
+                            >
+                            <span
+                              class="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
+                              >Sub-agents</span
+                            >
+                            <span></span>
+                            {#each MESSAGING_TIERS as tier (tier)}
+                              <span class="text-xs text-[var(--color-text-primary)]"
+                                >{MESSAGING_TIER_LABELS[tier]}</span
+                              >
+                              {#each MESSAGING_ROLES as msgRole (msgRole)}
+                                {@const state = messagingCell(tier, msgRole)}
+                                {@const overridden =
+                                  agentSettingsStore.settings.messagingPermissionsByTier?.[tier]?.[
+                                    msgRole
+                                  ] !== undefined}
+                                <div
+                                  class="flex shrink-0 gap-0.5 rounded-lg bg-[var(--color-surface-3)] p-0.5 {overridden
+                                    ? 'ring-1 ring-[var(--color-accent)]/50'
+                                    : ''}"
+                                >
+                                  {#each ['allow', 'ask', 'block'] as opt (opt)}
+                                    {@const isActive = state === opt}
+                                    <button
+                                      type="button"
+                                      onclick={() =>
+                                        setMessagingCell(
+                                          tier,
+                                          msgRole,
+                                          opt as MessagingPermissionLevel,
+                                        )}
+                                      class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 {isActive
+                                        ? opt === 'allow'
+                                          ? 'bg-[var(--color-success-bg)] text-[var(--color-success)]'
+                                          : opt === 'block'
+                                            ? 'bg-[var(--color-error-bg)] text-[var(--color-error)]'
+                                            : 'bg-[var(--color-surface-1)] text-[var(--color-text-primary)]'
+                                        : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-1)]/60 hover:text-[var(--color-text-secondary)]'}"
+                                    >
+                                      {opt === 'allow'
+                                        ? 'Allow'
+                                        : opt === 'block'
+                                          ? 'Block'
+                                          : 'Ask'}
+                                    </button>
+                                  {/each}
+                                </div>
+                              {/each}
+                              <span class="w-14 text-right">
+                                {#if messagingTierHasOverride(tier)}
+                                  <button
+                                    type="button"
+                                    onclick={() => resetMessagingTier(tier)}
+                                    class="text-[11px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+                                    >Reset</button
+                                  >
+                                {/if}
+                              </span>
+                            {/each}
+                          </div>
+                          <p class="text-[11px] text-[var(--color-text-muted)]">
+                            Outlined cells override the preset default; Reset restores both columns
+                            for that mode.
+                          </p>
+                        </div>
+                      </section>
+                      <section class="p-5">
+                        <div class="routing-explainer">
+                          <div class="routing-explainer-title">How Kory chooses a sub-agent</div>
+                          <ol>
+                            <li>The manager classifies the task into a work category.</li>
+                            <li>
+                              It considers only the provider:model identities enabled for that
+                              category below.
+                            </li>
+                            <li>
+                              It prefers a qualified model on a different provider from the manager,
+                              then ranks the remaining candidates for the task.
+                            </li>
+                          </ol>
+                          <p>
+                            If no independent candidate is available, Kory reuses the manager model
+                            and tells you which provider and model it used. An explicit model
+                            selected in the composer still controls the manager itself.
+                          </p>
+                        </div>
+                        <div class="mt-4">
+                          <SettingRow
+                            id="restrict-delegation-to-pools"
+                            label="Keep delegation inside these pools"
+                            description={agentSettingsStore.settings.restrictDelegationToPools
+                              ? 'On: a sub-agent only runs on a model enabled for its category below, even when the manager names a specific model. A named model outside the pool is refused.'
+                              : 'Off (default): the manager may name any connected model for a sub-agent, for example to compare several models on one task. Without a named model it still picks from the pool below.'}
+                          >
+                            <SettingsToggle
+                              label="Keep delegation inside these pools"
+                              checked={agentSettingsStore.settings.restrictDelegationToPools ===
+                                true}
+                              onchange={() => toggleSetting('restrictDelegationToPools')}
+                            />
+                          </SettingRow>
+                        </div>
+                        <button
+                          type="button"
+                          class="flex w-full items-start justify-between gap-4 text-left"
+                          aria-expanded={showModelAccess}
+                          onclick={() => (showModelAccess = !showModelAccess)}
+                        >
+                          <span>
+                            <span
+                              class="block text-sm font-semibold text-[var(--color-text-primary)]"
+                              >Routing access</span
+                            >
+                            <span class="mt-1 block text-xs text-[var(--color-text-muted)]"
+                              >Choose the provider:model identities available to Kory for each
+                              category. Your explicit composer choice still controls the manager.</span
+                            >
+                          </span>
+                          <ChevronRight
+                            size={16}
+                            class="shrink-0 text-[var(--color-text-muted)] transition-transform {showModelAccess
+                              ? 'rotate-90'
+                              : ''}"
+                          />
+                        </button>
+                        {#if showModelAccess}
+                          <div class="mt-4 space-y-5">
+                            {#each MODEL_ACCESS_CATEGORIES as cat (cat.id)}
+                              <div
+                                class="agent-subpanel rounded-xl p-4"
+                                style="background: var(--color-surface-0); border: 1px solid var(--color-border);"
+                              >
+                                <span
+                                  class="mb-3 block text-xs font-medium text-[var(--color-text-secondary)]"
+                                  >{cat.label}</span
+                                >
+                                {#if availableModels.length === 0}
+                                  <span class="text-[11px] text-[var(--color-text-muted)] italic"
+                                    >No enabled models available</span
+                                  >
+                                {:else}
+                                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                    {#each availableModels as m (m.id)}
+                                      {@const checked = modelsFor(cat.id).includes(m.id)}
+                                      <div
+                                        class="flex min-w-0 items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs transition-colors"
+                                        style="background: {checked
+                                          ? 'color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-2))'
+                                          : 'var(--color-surface-2)'}; border: 1px solid {checked
+                                          ? 'color-mix(in srgb, var(--color-accent) 38%, var(--color-border))'
+                                          : 'var(--color-border)'};"
+                                      >
+                                        <span
+                                          class="min-w-0 truncate text-[var(--color-text-primary)]"
+                                        >
+                                          <span class="block truncate font-mono">{m.model}</span>
+                                          <span
+                                            class="mt-0.5 block truncate text-[11px] text-[var(--color-text-muted)]"
+                                            >{m.provider}</span
+                                          >
+                                        </span>
+                                        <SettingsToggle
+                                          {checked}
+                                          label={`Allow ${m.provider}:${m.model} for ${cat.label}`}
+                                          onchange={() => void toggleCategoryModel(cat.id, m.id)}
+                                        />
+                                      </div>
+                                    {/each}
+                                  </div>
+                                {/if}
+                              </div>
+                            {/each}
+                          </div>
+                        {/if}
+                        <div class="mt-6 border-t border-[var(--color-border)] pt-6">
+                          <div class="flex items-center gap-2">
+                            <StickyNote size={16} style="color: var(--color-accent);" />
+                            <h4 class="text-sm font-semibold text-[var(--color-text-primary)]">
+                              Notes for the Manager
+                            </h4>
+                          </div>
+                          <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+                            Per-group standing guidance injected into every conversation. Expand a
+                            group to edit its notes.
+                          </p>
+                          <div class="mt-4 space-y-2">
+                            {#each MODEL_ACCESS_CATEGORIES as cat (cat.id)}
+                              {@const collapsed = collapsedNotesGroups[cat.id] ?? true}
+                              {@const draft = notesDrafts[cat.id] ?? { text: '', dirty: false }}
+                              <div
+                                class="agent-subpanel rounded-xl overflow-hidden"
+                                style="background: var(--color-surface-0); border: 1px solid var(--color-border);"
+                              >
+                                <button
+                                  type="button"
+                                  class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--color-surface-1)]"
+                                  onclick={() => toggleNotesGroup(cat.id)}
+                                >
+                                  <span class="text-xs font-medium text-[var(--color-text-primary)]"
+                                    >{cat.label}</span
+                                  >
+                                  <div class="flex items-center gap-2">
+                                    {#if draft.dirty}
+                                      <span
+                                        class="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                        style="background: var(--color-accent); color: var(--color-on-accent);"
+                                        >unsaved</span
+                                      >
+                                    {/if}
+                                    {#if hasGroupNotes(cat.id)}
+                                      <span
+                                        class="rounded-full px-2 py-0.5 text-[11px]"
+                                        style="background: var(--color-success); color: var(--color-on-success);"
+                                        >has notes</span
+                                      >
+                                    {/if}
+                                    <ChevronRight
+                                      size={14}
+                                      class="text-[var(--color-text-muted)] transition-transform {collapsed
+                                        ? ''
+                                        : 'rotate-90'}"
+                                    />
+                                  </div>
+                                </button>
+                                {#if !collapsed}
+                                  <div class="border-t border-[var(--color-border)] px-4 py-3">
+                                    <textarea
+                                      class="w-full min-h-[100px] rounded-lg p-3 text-xs font-mono resize-y focus:outline-none"
+                                      style="background: var(--color-surface-2); color: var(--color-text-primary); border: 1px solid var(--color-border);"
+                                      placeholder={cat.notesPlaceholder}
+                                      value={draft.text}
+                                      oninput={(e) => {
+                                        notesDrafts[cat.id] = {
+                                          text: e.currentTarget.value,
+                                          dirty: true,
+                                        };
+                                      }}
+                                    ></textarea>
+                                    <div class="mt-2 flex justify-end">
+                                      <button
+                                        type="button"
+                                        class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+                                        style="background: {draft.dirty
+                                          ? 'var(--color-accent)'
+                                          : 'var(--color-surface-3)'}; color: {draft.dirty
+                                          ? 'var(--color-surface-0)'
+                                          : 'var(--color-text-muted)'};"
+                                        onclick={() => void saveGroupNotes(cat.id)}
+                                      >
+                                        {draft.dirty ? 'Save' : 'Saved'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                {/if}
+                              </div>
+                            {/each}
+                          </div>
+                        </div>
+                      </section>
+                      <FallbackChainSettings />
+                    {:else if group.id === 'workflow'}
+                      <div class="agent-subgroup">
+                        <SettingRow
+                          label="Clarifying questions"
+                          description="How much Kory asks before it starts working on a request."
+                        >
+                          <SegmentedChoice
+                            label="Clarifying questions"
+                            value={agentSettingsStore.settings.intentInterview ?? 'adaptive'}
                             options={[
-                              { value: 'economic', label: 'Economic' },
-                              { value: 'always', label: 'Always' },
-                              { value: 'off', label: 'Off' },
+                              {
+                                value: 'off',
+                                label: 'Off',
+                                description: 'Start right away, no follow-up questions.',
+                              },
+                              {
+                                value: 'adaptive',
+                                label: 'Adaptive',
+                                description:
+                                  'Ask a few targeted questions when the task is vague or complex.',
+                              },
+                              {
+                                value: 'deep',
+                                label: 'Deep',
+                                description: 'Talk the request through fully before acting.',
+                              },
                             ]}
                             onchange={(value) =>
                               agentSettingsStore.saveSettings(
-                                { promptCacheKeepaliveMode: value as 'economic' | 'always' | 'off' },
+                                { intentInterview: value as 'off' | 'adaptive' | 'deep' },
                                 { quietSuccess: true },
                               )}
                           />
-                        </div>
-                      </SettingRow>
-                      <SettingRow
-                        label="Warm the cache while you type"
-                        description="Before the first turn, prepare the provider's prompt cache while you are still typing. Faster first replies; may add one extra billable cache write."
-                      >
-                        <SettingsToggle
+                        </SettingRow>
+                        <SettingRow
+                          label="Single or multi-agent"
+                          description="Whether Kory works alone or splits work across sub-agents. Each chat can override this from the composer's Agent Mode pill."
+                        >
+                          <SegmentedChoice
+                            label="Execution strategy"
+                            value={agentSettingsStore.settings.agentExecutionMode ?? 'auto'}
+                            options={[
+                              {
+                                value: 'auto',
+                                label: 'Auto',
+                                description: 'Kory decides per task whether sub-agents help.',
+                              },
+                              {
+                                value: 'single',
+                                label: 'Single agent',
+                                description: 'One agent does the whole task; no sub-agents.',
+                              },
+                              {
+                                value: 'multi',
+                                label: 'Multi-agent',
+                                description: 'Use parallel sub-agents whenever the task allows it.',
+                              },
+                            ]}
+                            onchange={(value) =>
+                              agentSettingsStore.saveSettings(
+                                { agentExecutionMode: value as 'auto' | 'single' | 'multi' },
+                                { quietSuccess: true },
+                              )}
+                          />
+                        </SettingRow>
+                      </div>
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Goals</div>
+                        <SettingRow
+                          label="Goal planning"
+                          description="How much Kory breaks a task into a tracked checklist before acting."
+                        >
+                          <SegmentedChoice
+                            label="Goal planning"
+                            value={agentSettingsStore.settings.goalPlanningDepth ?? 'adaptive'}
+                            options={[
+                              {
+                                value: 'minimal',
+                                label: 'Minimal',
+                                description: 'Plan only large or complex tasks.',
+                              },
+                              {
+                                value: 'adaptive',
+                                label: 'Adaptive',
+                                description: 'Plan as much as the task size and uncertainty need.',
+                              },
+                              {
+                                value: 'structured',
+                                label: 'Structured',
+                                description: 'Always write a step-by-step plan before starting.',
+                              },
+                            ]}
+                            onchange={(value) =>
+                              agentSettingsStore.saveSettings(
+                                {
+                                  goalPlanningDepth: value as 'minimal' | 'adaptive' | 'structured',
+                                },
+                                { quietSuccess: true },
+                              )}
+                          />
+                        </SettingRow>
+                        <SettingRow
+                          label="Start goals automatically"
+                          description="Begin a new goal right away with the composer's model and keep going until it is done, paused, stopped or blocked. Off: goals wait until you press Start."
+                        >
+                          <SettingsToggle
+                            label="Start goals automatically"
+                            checked={agentSettingsStore.settings.automaticGoalDriving ?? true}
+                            onchange={() => toggleSetting('automaticGoalDriving')}
+                          />
+                        </SettingRow>
+                        <SettingRow
+                          label="Show Goal Mode in the composer"
+                          description="Keep goal quick controls and goal details in the bubble above the chat."
+                        >
+                          <SettingsToggle
+                            label="Show Goal Mode in the composer"
+                            checked={goalDisplayStore.composer}
+                            onchange={() =>
+                              goalDisplayStore.update({ composer: !goalDisplayStore.composer })}
+                          />
+                        </SettingRow>
+                      </div>
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Skills</div>
+                        <SettingRow
+                          label="Skill learning"
+                          description="Whether Kory may turn what it learns in your sessions into reusable skills."
+                        >
+                          <SegmentedChoice
+                            label="Skill learning"
+                            value={agentSettingsStore.settings.skillLearningMode ??
+                              'propose-then-verify'}
+                            options={[
+                              {
+                                value: 'human-only',
+                                label: 'Only me',
+                                description:
+                                  'Never create or install a skill without your explicit approval.',
+                              },
+                              {
+                                value: 'propose-then-verify',
+                                label: 'Propose',
+                                description:
+                                  'Suggest new skills and wait for your approval before installing.',
+                              },
+                              {
+                                value: 'automatic',
+                                label: 'Automatic',
+                                description:
+                                  'Create skills automatically; you can undo or remove them later.',
+                              },
+                            ]}
+                            onchange={(value) =>
+                              agentSettingsStore.saveSettings(
+                                {
+                                  skillLearningMode: value as
+                                    'human-only' | 'propose-then-verify' | 'automatic',
+                                },
+                                { quietSuccess: true },
+                              )}
+                          />
+                        </SettingRow>
+                      </div>
+                    {:else if group.id === 'quality'}
+                      <div class="agent-subgroup">
+                        {#if !agentSettingsStore.settings.criticGateEnabled}
+                          <p class="agent-subnote pt-3">
+                            The Critic is Off (see Essentials), so these settings are saved but not
+                            used.
+                          </p>
+                        {/if}
+                        <SettingRow
+                          label="When the Critic finds a problem"
+                          description="What Kory does with a result the Critic could not verify."
+                        >
+                          <SegmentedChoice
+                            label="When Critic finds an issue"
+                            disabled={!agentSettingsStore.settings.criticGateEnabled}
+                            value={agentSettingsStore.settings.gateStrictness ?? 'strict'}
+                            options={[
+                              {
+                                value: 'strict',
+                                label: 'Hold & fix',
+                                description:
+                                  'Hold delivery and repair the work until the Critic passes it.',
+                              },
+                              {
+                                value: 'advisory',
+                                label: 'Deliver with notes',
+                                description: 'Deliver anyway, with the Critic’s findings attached.',
+                              },
+                              {
+                                value: 'off',
+                                label: 'Mark unverified',
+                                description:
+                                  'Deliver without holding; the work is marked unverified.',
+                              },
+                            ]}
+                            onchange={(value) =>
+                              agentSettingsStore.saveSettings(
+                                { gateStrictness: value as 'strict' | 'advisory' | 'off' },
+                                { quietSuccess: true },
+                              )}
+                          />
+                        </SettingRow>
+                        <SettingRow
+                          label="Maximum repair rounds"
+                          description="How many times Kory may try to fix work the Critic rejects. Running out never counts as a pass."
+                        >
+                          <div class="w-40">
+                            <NumberStepper
+                              compact
+                              value={agentSettingsStore.settings.maxCriticIterations ?? 3}
+                              min={1}
+                              max={10}
+                              label="Maximum Critic passes"
+                              disabled={!agentSettingsStore.settings.criticGateEnabled}
+                              onchange={(value) =>
+                                agentSettingsStore.saveSettings(
+                                  { maxCriticIterations: value },
+                                  { quietSuccess: true },
+                                )}
+                            />
+                          </div>
+                        </SettingRow>
+                      </div>
+                    {:else if group.id === 'context'}
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Prompt cache</div>
+                        <SettingRow
+                          label="Cache keepalive"
+                          description="Keeps the provider's prompt cache warm between turns so long chats stay cheap. Economic refreshes only when the expected savings beat the refresh cost; Always keeps every eligible cache warm; Off never refreshes on its own."
+                        >
+                          <div class="w-64">
+                            <KorySelect
+                              label="Cache keepalive"
+                              value={agentSettingsStore.settings.promptCacheKeepaliveMode ??
+                                'economic'}
+                              options={[
+                                { value: 'economic', label: 'Economic' },
+                                { value: 'always', label: 'Always' },
+                                { value: 'off', label: 'Off' },
+                              ]}
+                              onchange={(value) =>
+                                agentSettingsStore.saveSettings(
+                                  {
+                                    promptCacheKeepaliveMode: value as
+                                      'economic' | 'always' | 'off',
+                                  },
+                                  { quietSuccess: true },
+                                )}
+                            />
+                          </div>
+                        </SettingRow>
+                        <SettingRow
                           label="Warm the cache while you type"
-                          checked={agentSettingsStore.settings.promptCacheColdPrewarmEnabled ?? false}
-                          onchange={() => toggleSetting('promptCacheColdPrewarmEnabled')}
-                        />
-                      </SettingRow>
-                    </div>
+                          description="Before the first turn, prepare the provider's prompt cache while you are still typing. Faster first replies; may add one extra billable cache write."
+                        >
+                          <SettingsToggle
+                            label="Warm the cache while you type"
+                            checked={agentSettingsStore.settings.promptCacheColdPrewarmEnabled ??
+                              false}
+                            onchange={() => toggleSetting('promptCacheColdPrewarmEnabled')}
+                          />
+                        </SettingRow>
+                      </div>
 
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Tool output</div>
-                      <SettingRow
-                        label="Collapse old tool output"
-                        description="Replace stale file reads, terminal output and search results in the agent's context with short stubs. The full output stays in the transcript and the agent can fetch it back."
-                      >
-                        <SettingsToggle
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Tool output</div>
+                        <SettingRow
                           label="Collapse old tool output"
-                          checked={agentSettingsStore.settings.contextPruningEnabled ?? true}
-                          onchange={() => toggleSetting('contextPruningEnabled')}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Recent turns kept in full"
-                        description="Tool output from this many of the latest turns is never collapsed."
-                      >
-                        <div class="w-40">
-                          <NumberStepper
-                            compact
-                            value={agentSettingsStore.settings.contextKeepRecentTurns ?? 8}
-                            min={1}
-                            max={10}
-                            label="Recent turns kept full"
-                            onchange={(value) =>
-                              agentSettingsStore.saveSettings(
-                                { contextKeepRecentTurns: value },
-                                { quietSuccess: true },
-                              )}
+                          description="Replace stale file reads, terminal output and search results in the agent's context with short stubs. The full output stays in the transcript and the agent can fetch it back."
+                        >
+                          <SettingsToggle
+                            label="Collapse old tool output"
+                            checked={agentSettingsStore.settings.contextPruningEnabled ?? true}
+                            onchange={() => toggleSetting('contextPruningEnabled')}
                           />
-                        </div>
-                      </SettingRow>
-                      <SettingRow
-                        label="Smallest output worth collapsing"
-                        description="Outputs shorter than this many characters always stay in context."
-                      >
-                        <div class="w-40">
-                          <NumberStepper
-                            compact
-                            value={agentSettingsStore.settings.contextPruneMinChars ?? 2000}
-                            min={100}
-                            max={10000}
-                            step={100}
-                            label="Minimum output size to collapse"
-                            onchange={(value) =>
-                              agentSettingsStore.saveSettings(
-                                { contextPruneMinChars: value },
-                                { quietSuccess: true },
-                              )}
-                          />
-                        </div>
-                      </SettingRow>
-                      <SettingRow
-                        label="What the agent sees from each tool"
-                        description="Per tool: the full result, a model-written summary, or only the tool name, time and size. The transcript always keeps the full output, and an agent can change this for its own chat."
-                        stacked
-                      >
-                        <div class="grid gap-3 sm:grid-cols-2">
+                        </SettingRow>
+                        <SettingRow
+                          label="Recent turns kept in full"
+                          description="Tool output from this many of the latest turns is never collapsed."
+                        >
+                          <div class="w-40">
+                            <NumberStepper
+                              compact
+                              value={agentSettingsStore.settings.contextKeepRecentTurns ?? 8}
+                              min={1}
+                              max={10}
+                              label="Recent turns kept full"
+                              onchange={(value) =>
+                                agentSettingsStore.saveSettings(
+                                  { contextKeepRecentTurns: value },
+                                  { quietSuccess: true },
+                                )}
+                            />
+                          </div>
+                        </SettingRow>
+                        <SettingRow
+                          label="Smallest output worth collapsing"
+                          description="Outputs shorter than this many characters always stay in context."
+                        >
+                          <div class="w-40">
+                            <NumberStepper
+                              compact
+                              value={agentSettingsStore.settings.contextPruneMinChars ?? 2000}
+                              min={100}
+                              max={10000}
+                              step={100}
+                              label="Minimum output size to collapse"
+                              onchange={(value) =>
+                                agentSettingsStore.saveSettings(
+                                  { contextPruneMinChars: value },
+                                  { quietSuccess: true },
+                                )}
+                            />
+                          </div>
+                        </SettingRow>
+                        <SettingRow
+                          label="What the agent sees from each tool"
+                          description="Per tool: the full result, a model-written summary, or only the tool name, time and size. The transcript always keeps the full output, and an agent can change this for its own chat."
+                          stacked
+                        >
+                          <div class="grid gap-3 sm:grid-cols-2">
                             <KorySelect
                               label="Tool"
                               value={toolContextTarget}
@@ -2078,166 +2342,183 @@
                                 setToolContextMode(value as 'full' | 'summary' | 'hidden')}
                             />
                           </div>
-                      </SettingRow>
-                    </div>
+                        </SettingRow>
+                      </div>
 
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Compaction</div>
-                      <SettingRow
-                        label="Automatic compaction"
-                        description="When a finished turn leaves the context window fuller than the trigger below, summarise older history so the chat can keep going. Nothing is deleted; it stays recoverable."
-                      >
-                        <SettingsToggle
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Compaction</div>
+                        <SettingRow
                           label="Automatic compaction"
-                          checked={agentSettingsStore.settings.autoCompactEnabled ?? true}
-                          onchange={() => toggleSetting('autoCompactEnabled')}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Compaction trigger"
-                        description="How full the context window may get before compaction runs. Cached standing instructions can push this back by at most 10 points; it can also run earlier to leave room for the next reply."
-                      >
-                        <div class="w-40">
-                          <NumberStepper
-                            compact
-                            value={agentSettingsStore.settings.autoCompactThreshold ?? 80}
-                            min={10}
-                            max={99}
-                            unit="%"
-                            label="Context window percentage that triggers compaction"
-                            disabled={!(agentSettingsStore.settings.autoCompactEnabled ?? true)}
-                            onchange={(value) =>
-                              agentSettingsStore.saveSettings(
-                                { autoCompactThreshold: value },
-                                { quietSuccess: true },
-                              )}
+                          description="When a finished turn leaves the context window fuller than the trigger below, summarise older history so the chat can keep going. Nothing is deleted; it stays recoverable."
+                        >
+                          <SettingsToggle
+                            label="Automatic compaction"
+                            checked={agentSettingsStore.settings.autoCompactEnabled ?? true}
+                            onchange={() => toggleSetting('autoCompactEnabled')}
                           />
-                        </div>
-                      </SettingRow>
-                    </div>
-
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Skills in context</div>
-                      <SettingRow
-                        label="Limit skill context"
-                        description="Cap how many characters of skill instructions are added to each turn. Off for most people; useful for cost-sensitive setups. Guidance is shortened, never blocked."
-                      >
-                        <div class="flex items-center gap-3">
-                          <div class="w-44">
+                        </SettingRow>
+                        <SettingRow
+                          label="Compaction trigger"
+                          description="How full the context window may get before compaction runs. Cached standing instructions can push this back by at most 10 points; it can also run earlier to leave room for the next reply."
+                        >
+                          <div class="w-40">
                             <NumberStepper
                               compact
-                              value={agentSettingsStore.settings.skillContextBudget ?? 30000}
-                              min={4000}
-                              max={400000}
-                              step={1000}
-                              unit="chars"
-                              label="Maximum injected skill characters per turn"
-                              disabled={(agentSettingsStore.settings.skillContextBudget ?? null) === null}
+                              value={agentSettingsStore.settings.autoCompactThreshold ?? 80}
+                              min={10}
+                              max={99}
+                              unit="%"
+                              label="Context window percentage that triggers compaction"
+                              disabled={!(agentSettingsStore.settings.autoCompactEnabled ?? true)}
                               onchange={(value) =>
                                 agentSettingsStore.saveSettings(
-                                  { skillContextBudget: value },
+                                  { autoCompactThreshold: value },
                                   { quietSuccess: true },
                                 )}
                             />
                           </div>
-                          <SettingsToggle
-                            label="Limit skill context"
-                            checked={(agentSettingsStore.settings.skillContextBudget ?? null) !== null}
-                            onchange={() => {
-                              void agentSettingsStore.saveSettings(
-                                {
-                                  skillContextBudget:
-                                    (agentSettingsStore.settings.skillContextBudget ?? null) !== null
-                                      ? null
-                                      : 30000,
-                                },
-                                { quietSuccess: true },
-                              );
-                            }}
-                          />
-                        </div>
-                      </SettingRow>
-                    </div>
+                        </SettingRow>
+                      </div>
 
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Visibility & files</div>
-                      <SettingRow
-                        label="Context awareness"
-                        description="Give the agent a live report of how full its context window is, so it can tidy up or compact deliberately."
-                      >
-                        <SettingsToggle
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Skills in context</div>
+                        <SettingRow
+                          label="Limit skill context"
+                          description="Cap how many characters of skill instructions are added to each turn. Off for most people; useful for cost-sensitive setups. Guidance is shortened, never blocked."
+                        >
+                          <div class="flex items-center gap-3">
+                            <div class="w-44">
+                              <NumberStepper
+                                compact
+                                value={agentSettingsStore.settings.skillContextBudget ?? 30000}
+                                min={4000}
+                                max={400000}
+                                step={1000}
+                                unit="chars"
+                                label="Maximum injected skill characters per turn"
+                                disabled={(agentSettingsStore.settings.skillContextBudget ??
+                                  null) === null}
+                                onchange={(value) =>
+                                  agentSettingsStore.saveSettings(
+                                    { skillContextBudget: value },
+                                    { quietSuccess: true },
+                                  )}
+                              />
+                            </div>
+                            <SettingsToggle
+                              label="Limit skill context"
+                              checked={(agentSettingsStore.settings.skillContextBudget ?? null) !==
+                                null}
+                              onchange={() => {
+                                void agentSettingsStore.saveSettings(
+                                  {
+                                    skillContextBudget:
+                                      (agentSettingsStore.settings.skillContextBudget ?? null) !==
+                                      null
+                                        ? null
+                                        : 30000,
+                                  },
+                                  { quietSuccess: true },
+                                );
+                              }}
+                            />
+                          </div>
+                        </SettingRow>
+                      </div>
+
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Visibility & files</div>
+                        <SettingRow
                           label="Context awareness"
-                          checked={agentSettingsStore.settings.contextSelfAwareness ?? true}
-                          onchange={() => toggleSetting('contextSelfAwareness')}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Expand reasoning by default"
-                        description="Show the agent's reasoning open in the chat. Each block can still be collapsed."
-                      >
-                        <SettingsToggle
+                          description="Give the agent a live report of how full its context window is, so it can tidy up or compact deliberately."
+                        >
+                          <SettingsToggle
+                            label="Context awareness"
+                            checked={agentSettingsStore.settings.contextSelfAwareness ?? true}
+                            onchange={() => toggleSetting('contextSelfAwareness')}
+                          />
+                        </SettingRow>
+                        <SettingRow
                           label="Expand reasoning by default"
-                          checked={agentSettingsStore.settings.reasoningExpandedByDefault ?? false}
-                          onchange={() => toggleSetting('reasoningExpandedByDefault')}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Files outside your home folder"
-                        description="Let chat image previews and file viewers open files on external drives and mounts."
-                      >
-                        <SettingsToggle
+                          description="Show the agent's reasoning open in the chat. Each block can still be collapsed."
+                        >
+                          <SettingsToggle
+                            label="Expand reasoning by default"
+                            checked={agentSettingsStore.settings.reasoningExpandedByDefault ??
+                              false}
+                            onchange={() => toggleSetting('reasoningExpandedByDefault')}
+                          />
+                        </SettingRow>
+                        <SettingRow
                           label="Files outside your home folder"
-                          checked={agentSettingsStore.settings.allowExternalPaths ?? false}
-                          onchange={() => toggleSetting('allowExternalPaths')}
-                        />
-                      </SettingRow>
-                    </div>
+                          description="Let chat image previews and file viewers open files on external drives and mounts."
+                        >
+                          <SettingsToggle
+                            label="Files outside your home folder"
+                            checked={agentSettingsStore.settings.allowExternalPaths ?? false}
+                            onchange={() => toggleSetting('allowExternalPaths')}
+                          />
+                        </SettingRow>
+                      </div>
 
-                    <div class="agent-subgroup">
-                      <div class="agent-subheading">Memory</div>
-                      <SettingRow
-                        label="Remember explicit requests"
-                        description="Save a request to project preferences only when you say remember or always. Ordinary conversation never writes preferences. Agent memory files are managed under Memory."
-                      >
-                        <SettingsToggle
+                      <div class="agent-subgroup">
+                        <div class="agent-subheading">Memory</div>
+                        <SettingRow
                           label="Remember explicit requests"
-                          checked={agentSettingsStore.settings.agentCanUpdatePreferences}
-                          onchange={() => toggleSetting('agentCanUpdatePreferences')}
-                        />
-                      </SettingRow>
-                    </div>
+                          description="Save a request to project preferences only when you say remember or always. Ordinary conversation never writes preferences. Agent memory files are managed under Memory."
+                        >
+                          <SettingsToggle
+                            label="Remember explicit requests"
+                            checked={agentSettingsStore.settings.agentCanUpdatePreferences}
+                            onchange={() => toggleSetting('agentCanUpdatePreferences')}
+                          />
+                        </SettingRow>
+                      </div>
                     {:else if group.id === 'research'}
-                    <div class="agent-subgroup">
-                      <SettingRow
-                        label="Local web search"
-                        description="Experimental. Today only Off has an effect: it turns off web search for providers that honour this setting (currently Grok Build). Fallback and On currently behave the same."
-                      >
-                        <SegmentedChoice
-                          label="Local web search mode"
-                          value={agentSettingsStore.settings.localWebSearch ?? 'fallback'}
-                          options={[
-                            { value: 'off', label: 'Off', description: 'Turn off web search where the provider honours this setting.' },
-                            { value: 'fallback', label: 'Fallback', description: 'Default. Web search stays available.' },
-                            { value: 'on', label: 'On', description: 'Web search stays available.' },
-                          ]}
-                          onchange={(value) =>
-                            agentSettingsStore.saveSettings(
-                              { localWebSearch: value as 'off' | 'on' | 'fallback' },
-                              { quietSuccess: true },
-                            )}
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        label="Multi-source research"
-                        description="For research tasks, check at least 3 to 5 different sources and note where they agree or disagree."
-                      >
-                        <SettingsToggle
+                      <div class="agent-subgroup">
+                        <SettingRow
+                          label="Local web search"
+                          description="Experimental. Today only Off has an effect: it turns off web search for providers that honour this setting (currently Grok Build). Fallback and On currently behave the same."
+                        >
+                          <SegmentedChoice
+                            label="Local web search mode"
+                            value={agentSettingsStore.settings.localWebSearch ?? 'fallback'}
+                            options={[
+                              {
+                                value: 'off',
+                                label: 'Off',
+                                description:
+                                  'Turn off web search where the provider honours this setting.',
+                              },
+                              {
+                                value: 'fallback',
+                                label: 'Fallback',
+                                description: 'Default. Web search stays available.',
+                              },
+                              {
+                                value: 'on',
+                                label: 'On',
+                                description: 'Web search stays available.',
+                              },
+                            ]}
+                            onchange={(value) =>
+                              agentSettingsStore.saveSettings(
+                                { localWebSearch: value as 'off' | 'on' | 'fallback' },
+                                { quietSuccess: true },
+                              )}
+                          />
+                        </SettingRow>
+                        <SettingRow
                           label="Multi-source research"
-                          checked={agentSettingsStore.settings.multiSourceResearch}
-                          onchange={() => toggleSetting('multiSourceResearch')}
-                        />
-                      </SettingRow>
-                    </div>
+                          description="For research tasks, check at least 3 to 5 different sources and note where they agree or disagree."
+                        >
+                          <SettingsToggle
+                            label="Multi-source research"
+                            checked={agentSettingsStore.settings.multiSourceResearch}
+                            onchange={() => toggleSetting('multiSourceResearch')}
+                          />
+                        </SettingRow>
+                      </div>
                     {/if}
                   </SettingGroup>
                 {/each}
@@ -2328,7 +2609,8 @@
 
             <footer class="preferences-page-footer">
               <span>Stored locally in this project. Changes apply to future agent work.</span>
-              {#if prefs?.exists}<span class="preferences-path" title={prefs.path}>{prefs.path}</span
+              {#if prefs?.exists}<span class="preferences-path" title={prefs.path}
+                  >{prefs.path}</span
                 >{/if}
             </footer>
           </section>

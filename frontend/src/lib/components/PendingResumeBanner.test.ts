@@ -108,7 +108,9 @@ describe('PendingResumeBanner', () => {
     pendingResumeStore.applyEvent('a', record());
     mocks.apiFetch.mockResolvedValueOnce(json({ ok: true }));
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel the automatic resume' }));
+    await fireEvent.click(
+      await screen.findByRole('button', { name: 'Cancel the automatic resume' }),
+    );
     expect(mocks.apiFetch).toHaveBeenCalledWith('/api/sessions/a/pending-resume', {
       method: 'DELETE',
     });

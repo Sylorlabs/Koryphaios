@@ -51,7 +51,10 @@ describe('fallback chain store: project role chains', () => {
         ok: true,
         data: {
           chains: {
-            default: { ...chainOf('gpt-5', 'gpt-4.1'), stepStatuses: ['ready', 'provider_disconnected'] },
+            default: {
+              ...chainOf('gpt-5', 'gpt-4.1'),
+              stepStatuses: ['ready', 'provider_disconnected'],
+            },
             bogus: chainOf('x'),
           },
         },
@@ -74,10 +77,16 @@ describe('fallback chain store: project role chains', () => {
     expect(fallbackChainStore.roleChain('worker')?.stepStatuses).toEqual(['pending']);
     const [, init] = api.apiFetch.mock.calls[0];
     expect(init.method).toBe('PUT');
-    expect(JSON.parse(init.body)).toMatchObject({ role: 'worker', chain: { steps: [{ provider: 'openai', model: 'gpt-5' }] } });
+    expect(JSON.parse(init.body)).toMatchObject({
+      role: 'worker',
+      chain: { steps: [{ provider: 'openai', model: 'gpt-5' }] },
+    });
 
     pending.resolve(
-      json({ ok: true, data: { chains: { worker: { ...chainOf('gpt-5'), stepStatuses: ['ready'] } } } }),
+      json({
+        ok: true,
+        data: { chains: { worker: { ...chainOf('gpt-5'), stepStatuses: ['ready'] } } },
+      }),
     );
     await expect(save).resolves.toEqual({ ok: true });
     expect(fallbackChainStore.roleChain('worker')?.stepStatuses).toEqual(['ready']);
@@ -85,11 +94,17 @@ describe('fallback chain store: project role chains', () => {
 
   it('reverts a blocked (422) save and reports the rejected step', async () => {
     api.apiFetch.mockResolvedValueOnce(
-      json({ ok: true, data: { chains: { default: { ...chainOf('gpt-5'), stepStatuses: ['ready'] } } } }),
+      json({
+        ok: true,
+        data: { chains: { default: { ...chainOf('gpt-5'), stepStatuses: ['ready'] } } },
+      }),
     );
     await fallbackChainStore.loadRoleChains();
     api.apiFetch.mockResolvedValueOnce(
-      json({ ok: false, error: 'Step 2: nope is not a chat model offered by openai.', stepIndex: 1 }, 422),
+      json(
+        { ok: false, error: 'Step 2: nope is not a chat model offered by openai.', stepIndex: 1 },
+        422,
+      ),
     );
     const result = await fallbackChainStore.saveRoleChain('default', chainOf('gpt-5', 'nope'));
     expect(result).toEqual({
@@ -144,7 +159,10 @@ describe('fallback chain store: per-chat chains', () => {
 
   it('reverts a rejected chat save and reads the step from the backend message', async () => {
     api.apiFetch.mockResolvedValueOnce(
-      json({ ok: false, error: 'Step 3: anthropic-x is not a chat model offered by anthropic.' }, 400),
+      json(
+        { ok: false, error: 'Step 3: anthropic-x is not a chat model offered by anthropic.' },
+        400,
+      ),
     );
     const result = await fallbackChainStore.saveSessionChain('chat-a', chainOf('a', 'b', 'c'));
     expect(result).toMatchObject({ ok: false, stepIndex: 2, status: 400 });
@@ -156,7 +174,10 @@ describe('fallback chain store: per-chat chains', () => {
     await fallbackChainStore.loadSessionChain('chat-a');
     api.apiFetch.mockResolvedValueOnce(json({ ok: true, data: { chain: null } }));
     await fallbackChainStore.clearSessionChain('chat-a');
-    expect(api.apiFetch.mock.calls[1]).toEqual(['/api/sessions/chat-a/fallback-chain', { method: 'DELETE' }]);
+    expect(api.apiFetch.mock.calls[1]).toEqual([
+      '/api/sessions/chat-a/fallback-chain',
+      { method: 'DELETE' },
+    ]);
     expect(fallbackChainStore.sessionChain('chat-a')).toBeNull();
   });
 
@@ -180,7 +201,10 @@ describe('fallback chain store: hops', () => {
   it('records a manager hop only for its own chat and expires it', () => {
     vi.useFakeTimers();
     fallbackChainStore.noteHop('chat-a', { ...hop, sessionId: 'chat-a' });
-    expect(fallbackChainStore.activeHop('chat-a')).toMatchObject({ toModel: 'gpt-5', stepIndex: 1 });
+    expect(fallbackChainStore.activeHop('chat-a')).toMatchObject({
+      toModel: 'gpt-5',
+      stepIndex: 1,
+    });
     expect(fallbackChainStore.activeHop('chat-b')).toBeUndefined();
     vi.advanceTimersByTime(FALLBACK_HOP_HIGHLIGHT_MS + 1);
     expect(fallbackChainStore.activeHop('chat-a')).toBeUndefined();
@@ -195,7 +219,11 @@ describe('fallback chain store: hops', () => {
   });
 
   it('does not highlight the composer for a worker hop', () => {
-    const record = fallbackChainStore.noteHop('chat-a', { ...hop, messageId: '', agentId: 'worker-1' });
+    const record = fallbackChainStore.noteHop('chat-a', {
+      ...hop,
+      messageId: '',
+      agentId: 'worker-1',
+    });
     expect(record?.agentId).toBe('worker-1');
     expect(fallbackChainStore.activeHop('chat-a')).toBeUndefined();
   });
@@ -212,7 +240,10 @@ describe('fallback chain store: hops', () => {
 
 describe('parseDescribedChain', () => {
   it('reads unknown statuses as unverified and normalizes the chain', () => {
-    const parsed = parseDescribedChain({ steps: [{ model: 'openai:gpt-5' }], stepStatuses: ['nonsense'] });
+    const parsed = parseDescribedChain({
+      steps: [{ model: 'openai:gpt-5' }],
+      stepStatuses: ['nonsense'],
+    });
     expect(parsed?.steps).toEqual([{ provider: 'openai', model: 'gpt-5' }]);
     expect(parsed?.stepStatuses).toEqual(['model_unverified']);
     expect(parseDescribedChain(null)).toBeNull();

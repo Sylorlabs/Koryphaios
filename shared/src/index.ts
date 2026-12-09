@@ -100,11 +100,7 @@ export type {
 export { isAgentBackgroundProcess } from './types/ProcessTypes';
 
 // ============== Provider & Model Definitions ==============
-export {
-  ProviderName,
-  isValidProvider,
-  getAllProviderNames,
-} from './providers/ProviderNames';
+export { ProviderName, isValidProvider, getAllProviderNames } from './providers/ProviderNames';
 export {
   PROVIDER_MANIFEST,
   RESERVED_PROVIDER_NAMES,
@@ -257,6 +253,7 @@ export type {
   AgentSteeringQueuePayload,
   ThinkingPayload,
   StreamThinkingPayload,
+  StreamThinkingStopPayload,
   StreamDeltaPayload,
   MessagePendingPayload,
   MessageDeltaPayload,
@@ -417,4 +414,8 @@ export {
   CLI_HARNESS_ESTIMATE_CEILING_TOKENS,
   type BoundedOpaqueOccupancy,
 } from './context-accounting';
-export type { FreebuffBalance, FreebuffAccountSnapshot } from './freebuff-billing';
+export type {
+  FreebuffBalance,
+  FreebuffModelLimit,
+  FreebuffAccountSnapshot,
+} from './freebuff-billing';

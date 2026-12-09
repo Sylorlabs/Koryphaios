@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import { legacyTurnParts } from '@koryphaios/shared';
+import {
+  legacyTurnParts,
+  reduceTurnEvents,
+  turnEventFromWSMessage,
+  type TurnEvent,
+} from '@koryphaios/shared';
 import ThinkingBlock from './ThinkingBlock.svelte';
 import { partsToFeedEntries } from '$lib/stores/transcript-turns';
 
@@ -63,5 +68,32 @@ describe('ThinkingBlock with an unknown duration', () => {
     });
     expect(container.textContent).toContain('time unknown');
     expect(container.textContent).not.toContain('0.0s');
+  });
+
+  it('shows a recorded step duration as step time, never as thinking time', () => {
+    const stop = turnEventFromWSMessage({
+      type: 'stream.thinking_stop',
+      payload: { agentId: 'kory-manager', timeUnknown: true, stepMs: 11_227 },
+      timestamp: 5_001,
+    }) as TurnEvent;
+    const [row] = partsToFeedEntries({
+      sessionId: 's',
+      messageId: 'm',
+      parts: reduceTurnEvents([{ type: 'reasoning', text: 'Look.', timestamp: 5_000 }, stop]),
+      agentName: 'Kory',
+      glowClass: '',
+    });
+    const { container } = render(ThinkingBlock, {
+      props: {
+        text: row.text,
+        agentName: 'Kory',
+        finalized: row.thinkingFinalized,
+        timeUnknown: row.durationUnknown === true,
+        stepMs: row.metadata?.stepMs as number | undefined,
+      },
+    });
+    expect(container.textContent).toContain('step 11.2s');
+    expect(container.textContent).not.toContain('Thought for');
+    expect(container.textContent).not.toContain('time unknown');
   });
 });

@@ -8,7 +8,11 @@ afterEach(() => cleanup());
 
 describe('FallbackHopNotice', () => {
   it('reads the fallback detail only from a hop row', () => {
-    expect(fallbackHopDetail({ fallback: { fromModel: 'a', toModel: 'b', reason: 'timeout', stepIndex: 2 } })).toEqual({
+    expect(
+      fallbackHopDetail({
+        fallback: { fromModel: 'a', toModel: 'b', reason: 'timeout', stepIndex: 2 },
+      }),
+    ).toEqual({
       fromModel: 'a',
       toModel: 'b',
       reason: 'timeout',
@@ -35,7 +39,13 @@ describe('FallbackHopNotice', () => {
 describe('ModelPickerMenu', () => {
   const options: ModelPickerOption[] = [
     { provider: 'openai', model: 'gpt-5', name: 'GPT-5', value: 'openai:gpt-5', label: '' },
-    { provider: 'anthropic', model: 'sonnet', name: 'Sonnet', value: 'anthropic:sonnet', label: '' },
+    {
+      provider: 'anthropic',
+      model: 'sonnet',
+      name: 'Sonnet',
+      value: 'anthropic:sonnet',
+      label: '',
+    },
   ];
 
   it('opens on the given provider and expands every group while searching', async () => {

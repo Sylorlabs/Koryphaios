@@ -15,7 +15,13 @@ import { apiUrl } from '$lib/utils/api-url';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { keyMatchesEvent, shortcutStore } from '$lib/stores/shortcuts.svelte';
 import { formatChord, isMac } from '$lib/utils/platform';
-import { mergeTranscript, sliceAudioChunks, transcriptWords } from '$lib/utils/voice-transcript';
+import {
+  analyzeSegmentActivity,
+  isDigitalSilence,
+  mergeTranscript,
+  sliceAudioChunks,
+  transcriptWords,
+} from '$lib/utils/voice-transcript';
 import { createVoiceTap, type VoiceTap } from '$lib/utils/voice-tap';
 import { voiceRecorder } from '$lib/stores/voice-recorder.svelte';
 import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
@@ -93,8 +99,14 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
   // capture. Both cursors are in source-rate frames.
   let localPartialTimer: ReturnType<typeof setInterval> | null = null;
   let localPartialInFlight = false;
+  // Phrases already finished at a pause. They are transcribed once, with their
+  // whole audio, and never change afterwards, so what the preview shows as
+  // finished is what is delivered.
   let localPartialCommitted = '';
-  let localPartialConsumedFrames = 0;
+  // Where the phrase still being spoken starts, and what it currently reads as.
+  let localSegmentStartFrame = 0;
+  let localLastPassFrames = 0;
+  let localTentative = '';
   // True while the push-to-talk binding is physically held down.
   let voiceHeld = false;
   // Which binding is held: dictation (voice_mode) or the conductor.
@@ -127,11 +139,13 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
     isTranscribing = true;
     try {
       const text = samples.length
-        ? ((await invoke<{ text: string }>('transcribe_local_voice', {
-            pcmBase64: await pcm16Base64(samples),
-            language,
-            prompt: localTranscriptionPrompt(committed),
-          })).text ?? '')
+        ? ((
+            await invoke<{ text: string }>('transcribe_local_voice', {
+              pcmBase64: await pcm16Base64(samples),
+              language,
+              prompt: localTranscriptionPrompt(committed),
+            })
+          ).text ?? '')
         : '';
       const transcript = mergeTranscript(committed, text);
       if (!transcript.trim()) throw new Error('No speech was detected');
@@ -148,8 +162,10 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
   const LOCAL_PARTIAL_INTERVAL_MS = 900;
   const LOCAL_PARTIAL_MIN_NEW_SECONDS = 0.35;
   const LOCAL_PARTIAL_OVERLAP_SECONDS = 0.4;
-  /** A capture this short is transcribed in one pass, which is the most accurate. */
-  const LOCAL_ONE_SHOT_MAX_MS = 30_000;
+  /** A pause this long finishes the phrase before it. */
+  const LOCAL_PHRASE_PAUSE_MS = 700;
+  /** A phrase with no pause is finished here so a pass never grows unbounded. */
+  const LOCAL_PHRASE_MAX_SECONDS = 15;
   const VOICE_VOCABULARY_KEY = 'koryphaios.voice-vocabulary';
 
   function stopLocalPartialLoop() {
@@ -186,42 +202,56 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
 
   function resetLiveTranscript() {
     localPartialCommitted = '';
-    localPartialConsumedFrames = 0;
-    voiceRecorder.setPartialText('');
+    localSegmentStartFrame = 0;
+    localLastPassFrames = 0;
+    localTentative = '';
+    voiceRecorder.setLiveTranscript('', '');
   }
 
   /**
-   * Transcribe the audio since the last pass and publish the running transcript.
+   * Show the dictation as it will be delivered.
    *
-   * Only the new audio plus a short overlap is sent, so the work per pass stays
-   * constant for the whole dictation instead of growing with it — the old pass
-   * re-sent every word already spoken, so each caption took longer than the one
-   * before. The overlap keeps a word that straddles two passes intact, and
-   * `mergeTranscript` removes the words both passes heard.
+   * Speech is finished one phrase at a time. While a phrase is being spoken,
+   * the whole phrase so far is transcribed again on every pass, with full
+   * context, and shown as provisional. When the speaker pauses, that reading is
+   * committed and never changes, so a word does not flip between "Mac" and
+   * "max" after it was shown as final. Releasing the key transcribes only the
+   * phrase still in progress.
    */
   async function publishLiveLocalTranscript(recorder: LocalPcmRecorder) {
     if (localPartialInFlight || activeLocalRecorder !== recorder) return;
     const captured = recorder.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
     const requiredNew = Math.floor(recorder.sampleRate * LOCAL_PARTIAL_MIN_NEW_SECONDS);
-    if (captured - localPartialConsumedFrames < requiredNew) return;
+    if (captured - localLastPassFrames < requiredNew) return;
+    const phrase = sliceAudioChunks(recorder.chunks, localSegmentStartFrame);
+    const activity = analyzeSegmentActivity(phrase, recorder.sampleRate);
     const overlapFrames = Math.floor(recorder.sampleRate * LOCAL_PARTIAL_OVERLAP_SECONDS);
-    const from = Math.max(0, localPartialConsumedFrames - overlapFrames);
+    if (!activity.hasSpeech) {
+      // Only silence so far: do not hand it to the model, which would invent words.
+      localSegmentStartFrame = Math.max(localSegmentStartFrame, captured - overlapFrames);
+      localLastPassFrames = captured;
+      return;
+    }
     localPartialInFlight = true;
     try {
-      const samples = resampleTo16Khz(
-        sliceAudioChunks(recorder.chunks, from),
-        recorder.sampleRate,
-      );
       const result = await invoke<{ text: string }>('transcribe_local_voice', {
-        pcmBase64: await pcm16Base64(samples),
+        pcmBase64: await pcm16Base64(resampleTo16Khz(phrase, recorder.sampleRate)),
         language: recorder.language,
         prompt: localTranscriptionPrompt(localPartialCommitted),
       });
-      if (activeLocalRecorder === recorder && isRecording) {
-        localPartialCommitted = mergeTranscript(localPartialCommitted, result.text ?? '');
-        localPartialConsumedFrames = captured;
-        voiceRecorder.setPartialText(localPartialCommitted);
+      if (activeLocalRecorder !== recorder || !isRecording) return;
+      localTentative = (result.text ?? '').trim();
+      localLastPassFrames = captured;
+      const paused = activity.trailingSilenceMs >= LOCAL_PHRASE_PAUSE_MS;
+      const tooLong = phrase.length / recorder.sampleRate >= LOCAL_PHRASE_MAX_SECONDS;
+      if (localTentative && (paused || tooLong)) {
+        localPartialCommitted = mergeTranscript(localPartialCommitted, localTentative);
+        localTentative = '';
+        // A forced split lands mid-speech, so keep a little audio on both sides
+        // and let the merge drop the words both passes heard.
+        localSegmentStartFrame = paused ? captured : Math.max(0, captured - overlapFrames);
       }
+      voiceRecorder.setLiveTranscript(localPartialCommitted, localTentative);
     } catch {
       // Best effort; the release pass still covers everything uncommitted.
     } finally {
@@ -300,30 +330,36 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
     const waveformAnalyser = recorder.tap?.analyser ?? null;
     releaseLocalRecorder(recorder);
     const samples = resampleTo16Khz(combineAudioChunks(recorder.chunks), recorder.sampleRate);
-    // A short capture is worth one careful pass. A long one has already been
-    // transcribed as it was spoken, so only its uncommitted tail is left to do;
-    // re-sending ten minutes of audio would make the final caption the slowest
-    // one of all.
+    // Finished phrases are already final. Only the phrase still being spoken is
+    // left, and it is transcribed once, with all of its audio.
     const committed = localPartialCommitted.trim();
-    const oneShot = !committed || elapsedMs <= LOCAL_ONE_SHOT_MAX_MS;
-    const consumed16k = Math.round(
-      (localPartialConsumedFrames * 16_000) / Math.max(1, recorder.sampleRate),
-    );
-    const from = oneShot
-      ? 0
-      : Math.max(0, consumed16k - Math.floor(16_000 * LOCAL_PARTIAL_OVERLAP_SECONDS));
-    if (transcribe && samples.length) {
+    const from = Math.round((localSegmentStartFrame * 16_000) / Math.max(1, recorder.sampleRate));
+    // Half a second of nothing at all is not a quiet room: say what is wrong.
+    if (transcribe && samples.length >= 8_000 && isDigitalSilence(samples)) {
+      toastStore.error(silentMicrophoneMessage());
+      endRecordingUi();
+    } else if (transcribe && samples.length) {
       beginTranscriptionUi(waveformAnalyser, elapsedMs);
-      void transcribeLocalRecording(
-        samples.slice(from),
-        recorder.language,
-        oneShot ? '' : committed,
-        recorder.router,
-      );
+      // Everything not already delivered is read in one pass. The activity test
+      // that gates the live loop gates this too, so a quiet microphone is not
+      // discarded here: the audio decides, not whether a phrase happened to
+      // finish while the key was held. A steady room still goes to the model as
+      // nothing, because it has no speech in it to read.
+      const unread = committed ? samples.slice(from) : samples;
+      const heard = analyzeSegmentActivity(unread, 16_000).hasSpeech
+        ? unread
+        : new Float32Array(0);
+      void transcribeLocalRecording(heard, recorder.language, committed, recorder.router);
     } else {
       endRecordingUi();
     }
     resetLiveTranscript();
+  }
+
+  function silentMicrophoneMessage(): string {
+    return isMac()
+      ? 'The microphone sent only silence. macOS is blocking it: in System Settings › Privacy & Security › Microphone, turn Koryphaios off and on again, then restart the app.'
+      : 'The microphone sent only silence. Check that the right input device is selected and that Koryphaios may use it.';
   }
 
   const VOICE_CAPTURE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
@@ -866,7 +902,8 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
       const keys = bindingKeys.map((key) => key.toLowerCase());
       if (bindingKeys.some((key) => keyMatchesEvent(key, e))) return true;
       const released = e.key.toLowerCase();
-      if (released === 'control') return keys.includes('ctrl') || (!isMac() && keys.includes('mod'));
+      if (released === 'control')
+        return keys.includes('ctrl') || (!isMac() && keys.includes('mod'));
       if (released === 'meta') return keys.includes('meta') || (isMac() && keys.includes('mod'));
       return false;
     };

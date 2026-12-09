@@ -41,7 +41,9 @@ async function request(query: URLSearchParams): Promise<ScheduleRow[]> {
   const response = await apiFetch(apiUrl(`/api/schedules${suffix ? `?${suffix}` : ''}`));
   const body = await parseJsonResponse<Record<string, unknown>>(response);
   if (!response.ok || body.ok !== true || !Array.isArray(body.data)) {
-    throw new Error(errorDetail(body) || friendlyHttpError(response.status, 'load scheduled tasks'));
+    throw new Error(
+      errorDetail(body) || friendlyHttpError(response.status, 'load scheduled tasks'),
+    );
   }
   return (body.data as unknown[])
     .map(parseScheduleRow)
@@ -126,14 +128,18 @@ async function cancel(sessionId: string, scheduleId: string): Promise<boolean> {
     const apply = (list: ScheduleRow[]) =>
       updated
         ? replaceRow(list, updated)
-        : list.map((row) => (row.id === scheduleId ? { ...row, status: 'cancelled' as const } : row));
+        : list.map((row) =>
+            row.id === scheduleId ? { ...row, status: 'cancelled' as const } : row,
+          );
     const owned = bySession[sessionId];
     if (owned) bySession = { ...bySession, [sessionId]: { ...owned, rows: apply(owned.rows) } };
     all = { ...all, rows: apply(all.rows) };
     toastStore.success('Scheduled task cancelled');
     return true;
   } catch (error) {
-    toastStore.error(error instanceof Error ? error.message : 'Could not cancel the scheduled task');
+    toastStore.error(
+      error instanceof Error ? error.message : 'Could not cancel the scheduled task',
+    );
     return false;
   } finally {
     const { [scheduleId]: _done, ...rest } = cancelling;

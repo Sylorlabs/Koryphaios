@@ -208,7 +208,6 @@ const PROVIDER_LABEL_FALLBACK: Record<string, string> = {
   numes: 'Numes',
   ccode: 'CCode',
   infron: 'Infron',
-  cantrustai: 'CanTrustAI',
   coarena: 'Coarena',
   crowllm: 'CrowLLM',
   radeon: 'AMD Radeon Cloud',
@@ -260,7 +259,6 @@ const TOKEN_PLACEHOLDERS: Record<string, string> = {
   numes: 'Numes API key (numes.ai)',
   ccode: 'CCode API key (app.ccode.si/keys)',
   infron: 'Infron API key (infron.ai → Dashboard → API Keys)',
-  cantrustai: 'CanTrustAI API key (cantrustai.xyz → Dashboard → Keys)',
   radeon: 'Radeon Cloud key (developer.amd.com.cn → Token Factory)',
   runcrate: 'Runcrate key (runcrate.ai → Dashboard → Keys)',
   tokenharbor: 'Token Harbor key (tokenharbor.ai/dashboard/api-keys)',
@@ -556,20 +554,24 @@ function createProvidersStore() {
     const previous = new Map(statusList.map((entry) => [entry.name, entry]));
     statusList = list.map((entry) => {
       const old = previous.get(entry.name);
+      if (!old?.enabled || !entry.enabled) return entry;
+      let next = entry;
+      // Not verified and not failed means the check has not finished.
       if (
-        old?.enabled &&
-        entry.enabled &&
+        old.authenticated &&
+        !entry.verificationError &&
+        (entry.connectionState === 'detected' || entry.connectionState === 'unknown')
+      ) {
+        next = { ...next, authenticated: true, connectionState: old.connectionState };
+      }
+      if (
         entry.modelCatalogAuthoritative !== true &&
         old.allAvailableModels.length > 0 &&
         entry.allAvailableModels.length === 0
       ) {
-        return {
-          ...entry,
-          models: old.models,
-          allAvailableModels: old.allAvailableModels,
-        };
+        next = { ...next, models: old.models, allAvailableModels: old.allAvailableModels };
       }
-      return entry;
+      return next;
     });
     void syncCustomProviderIcons(statusList);
   }

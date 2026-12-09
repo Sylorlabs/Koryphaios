@@ -90,7 +90,20 @@ beforeEach(() => {
       });
     }
     if (url === '/api/schedules/sch-1') {
-      return json({ ok: true, data: { id: 'sch-1', sessionId: 'source', target: 'new_chat', schedule: { kind: 'daily', time: '09:00', weekdays: [1, 2, 3, 4, 5] }, prompt: 'Summarize overnight CI', status: 'cancelled', nextRunAt: 0, runCount: 2, createdAt: 1 } });
+      return json({
+        ok: true,
+        data: {
+          id: 'sch-1',
+          sessionId: 'source',
+          target: 'new_chat',
+          schedule: { kind: 'daily', time: '09:00', weekdays: [1, 2, 3, 4, 5] },
+          prompt: 'Summarize overnight CI',
+          status: 'cancelled',
+          nextRunAt: 0,
+          runCount: 2,
+          createdAt: 1,
+        },
+      });
     }
     return json({ ok: false }, 404);
   });

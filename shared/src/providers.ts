@@ -23,9 +23,7 @@ const implementedEntries = PROVIDER_MANIFEST.filter(
  * capability adapter. Derived from the manifest minus `RESERVED_PROVIDER_NAMES`
  * (known ids held for catalog/config parity with no runtime path yet).
  */
-export const IMPLEMENTED_PROVIDERS: ProviderName[] = implementedEntries.map(
-  (entry) => entry.name,
-);
+export const IMPLEMENTED_PROVIDERS: ProviderName[] = implementedEntries.map((entry) => entry.name);
 
 /**
  * Built-in providers that have shut down and been removed. A persisted entry
@@ -104,7 +102,5 @@ export const PROVIDER_ENV_VARS: Record<
         authToken: entry.envAuthTokenKey,
       },
     ])
-    .filter(([, vars]) =>
-      Object.values(vars as Record<string, string | undefined>).some(Boolean),
-    ),
+    .filter(([, vars]) => Object.values(vars as Record<string, string | undefined>).some(Boolean)),
 );

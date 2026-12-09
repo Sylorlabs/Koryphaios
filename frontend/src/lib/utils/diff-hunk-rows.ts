@@ -13,7 +13,9 @@ export interface DiffRow {
   text: string;
 }
 
-export function diffRowsForHunk(hunk: Pick<GitDiffHunk, 'oldStart' | 'newStart' | 'lines'>): DiffRow[] {
+export function diffRowsForHunk(
+  hunk: Pick<GitDiffHunk, 'oldStart' | 'newStart' | 'lines'>,
+): DiffRow[] {
   let oldLine = hunk.oldStart;
   let newLine = hunk.newStart;
   const rows: DiffRow[] = [];

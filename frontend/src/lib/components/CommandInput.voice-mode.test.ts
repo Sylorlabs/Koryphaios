@@ -119,15 +119,38 @@ class FakeAudioContext {
     return { connect: vi.fn(), disconnect: vi.fn(), gain: { value: 1 } };
   }
   /** Push a block of audio, the way a real capture callback would. */
-  static emitAudio(frames = 4096) {
+  static emitAudio(frames = 4096, sample = LIVE_SAMPLE) {
     for (const processor of FakeAudioContext.processors) {
       const handler = processor.onaudioprocess as
         ((event: { inputBuffer: { getChannelData: (i: number) => Float32Array } }) => void) | null;
       handler?.({
         inputBuffer: {
-          getChannelData: () => new Float32Array(frames).fill(LIVE_SAMPLE),
+          getChannelData: () => new Float32Array(frames).fill(sample),
         },
       });
+    }
+  }
+  /**
+   * Push speech-shaped audio: syllables above the room, not one flat level.
+   * A voice swings by several times between vowels and consonants at any input
+   * gain, and that shape is what separates it from noise of the same volume.
+   */
+  static emitSpeech(frames = 48_000, level = 0.004, roomNoise = level / 10, sampleRate = 48_000) {
+    for (const processor of FakeAudioContext.processors) {
+      const handler = processor.onaudioprocess as
+        ((event: { inputBuffer: { getChannelData: (i: number) => Float32Array } }) => void) | null;
+      if (!handler) continue;
+      const samples = new Float32Array(frames);
+      // 240 ms syllables over 160 ms gaps at 48 kHz. The period is a whole
+      // number of the 100 ms activity windows, so some windows are genuinely
+      // quiet; a pattern that straddles every window looks like flat noise.
+      const period = Math.round(0.4 * sampleRate);
+      const burst = Math.round(period * 0.6);
+      for (let index = 0; index < frames; index += 1) {
+        const amplitude = index % period < burst ? level : roomNoise;
+        samples[index] = amplitude * Math.sin(index / 8);
+      }
+      handler({ inputBuffer: { getChannelData: () => samples } });
     }
   }
 }
@@ -341,8 +364,7 @@ describe('voice mode toggling and microphone control', () => {
     getUserMedia.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          openMicrophone = () =>
-            resolve({ getTracks: () => [{ stop: stopTrack }] });
+          openMicrophone = () => resolve({ getTracks: () => [{ stop: stopTrack }] });
         }),
     );
     const beginSpy = vi.spyOn(voiceRecorder, 'begin');
@@ -357,11 +379,7 @@ describe('voice mode toggling and microphone control', () => {
       openMicrophone();
 
       await waitFor(() => expect(stopTrack).toHaveBeenCalled());
-      expect(beginSpy).not.toHaveBeenCalledWith(
-        'recording',
-        expect.anything(),
-        expect.anything(),
-      );
+      expect(beginSpy).not.toHaveBeenCalledWith('recording', expect.anything(), expect.anything());
       expect(recorderPanel()).toHaveAttribute('data-state', 'idle');
       expect(voiceRecorder.state.phase).toBe('idle');
       expect(invoke).not.toHaveBeenCalledWith('transcribe_local_voice', expect.anything());
@@ -723,12 +741,150 @@ describe('voice mode toggling and microphone control', () => {
     // More than the live pass threshold, so the cadence has audio to send.
     FakeAudioContext.emitAudio(48_000);
 
+    // The phrase is still being spoken, so it is shown as provisional.
+    await waitFor(() => expect(voiceRecorder.state.tentativeText).toBe('live words'), {
+      timeout: 4_000,
+    });
+    expect(voiceRecorder.state.partialText).toBe('');
+    // The caption is a preview: the composer only receives the final text.
+    expect(screen.getByRole('textbox')).toHaveValue('');
+
+    // A pause finishes the phrase: it moves to the settled text and stays put.
+    FakeAudioContext.emitAudio(48_000 * 2, 0);
     await waitFor(() => expect(voiceRecorder.state.partialText).toBe('live words'), {
       timeout: 4_000,
     });
-    // The caption is a preview: the composer only receives the final text.
-    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(voiceRecorder.state.tentativeText).toBe('');
     releaseVoiceToggle();
+    unmount();
+  });
+
+  it('transcribes a quiet microphone instead of reporting no speech', async () => {
+    installMicrophone();
+    const { unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    pressVoiceToggle();
+    await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+
+    // Audible speech at a low input gain. Its level is under every loud line,
+    // so only the syllable shape reveals it. The release pass must read this
+    // audio rather than hand the model an empty buffer.
+    FakeAudioContext.emitSpeech(48_000, 0.004);
+    releaseVoiceToggle();
+
+    await waitFor(() => expect(transcribeCalls()).toBeGreaterThan(0));
+    const call = invoke.mock.calls.find(([command]) => command === 'transcribe_local_voice');
+    const pcmBase64 = (call?.[1] as { pcmBase64?: string } | undefined)?.pcmBase64 ?? '';
+    // One second of 48 kHz audio is one second of 16 kHz PCM, not silence.
+    expect(pcmBase64.length).toBeGreaterThan(1_000);
+    unmount();
+  });
+
+  it('does not send a steady room to the model when nothing was said', async () => {
+    installMicrophone();
+    const { unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    pressVoiceToggle();
+    await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+
+    // A held key in a room that is not digitally silent. Room noise is exactly
+    // what a speech model turns into words nobody said, so it must not be sent.
+    FakeAudioContext.emitAudio(48_000, 0.002);
+    releaseVoiceToggle();
+
+    await waitFor(() => expect(voiceRecorder.state.phase).toBe('idle'));
+    expect(transcribeCalls()).toBe(0);
+    unmount();
+  });
+
+  it('captions a quiet microphone while the key is still held', async () => {
+    installMicrophone();
+    invoke.mockImplementation(async (command: string) => {
+      if (command === 'local_voice_model_status') {
+        return {
+          installed: true,
+          modelId: 'kory-local-voice',
+          name: 'ggml-tiny.bin',
+          format: 'Ggml',
+        };
+      }
+      if (command === 'transcribe_local_voice') return { text: 'live words' };
+      return undefined;
+    });
+    const { unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    pressVoiceToggle();
+    await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+    // Quiet speech, still shaped like speech, so the live pass can read it too.
+    FakeAudioContext.emitSpeech(48_000, 0.004);
+
+    await waitFor(() => expect(voiceRecorder.state.tentativeText).toBe('live words'), {
+      timeout: 4_000,
+    });
+    releaseVoiceToggle();
+    unmount();
+  });
+
+  it('still reads quiet speech after a phrase was already delivered', async () => {
+    installMicrophone();
+    invoke.mockImplementation(async (command: string) => {
+      if (command === 'local_voice_model_status') {
+        return {
+          installed: true,
+          modelId: 'kory-local-voice',
+          name: 'ggml-tiny.bin',
+          format: 'Ggml',
+        };
+      }
+      if (command === 'transcribe_local_voice') return { text: 'live words' };
+      return undefined;
+    });
+    const { unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    pressVoiceToggle();
+    await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+
+    // A loud phrase, then a pause, so it is committed and never read again.
+    FakeAudioContext.emitAudio(48_000);
+    await waitFor(() => expect(voiceRecorder.state.tentativeText).toBe('live words'), {
+      timeout: 4_000,
+    });
+    FakeAudioContext.emitAudio(48_000 * 2, 0);
+    await waitFor(() => expect(voiceRecorder.state.partialText).toBe('live words'), {
+      timeout: 4_000,
+    });
+
+    // Quiet speech follows that committed phrase. Treating "a phrase was
+    // delivered" as "the rest is a pause" is what threw this audio away before.
+    FakeAudioContext.emitSpeech(48_000, 0.004);
+    releaseVoiceToggle();
+
+    await waitFor(() => expect(transcribeCalls()).toBeGreaterThan(1));
+    const calls = invoke.mock.calls.filter(([command]) => command === 'transcribe_local_voice');
+    const tail = (calls.at(-1)?.[1] as { pcmBase64?: string } | undefined)?.pcmBase64 ?? '';
+    expect(tail.length).toBeGreaterThan(1_000);
+    unmount();
+  });
+
+  it('reports a dead microphone without asking the model to read nothing', async () => {
+    installMicrophone();
+    const { unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    pressVoiceToggle();
+    await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+
+    // An OS-level block hands the app exact zeros. That is a microphone problem
+    // to report, not audio to transcribe.
+    FakeAudioContext.emitAudio(48_000, 0);
+    releaseVoiceToggle();
+
+    await waitFor(() => expect(voiceRecorder.state.phase).toBe('idle'));
+    expect(transcribeCalls()).toBe(0);
     unmount();
   });
 });

@@ -108,7 +108,9 @@ function providerRow(raw: unknown, models: SpendModelRow[] = []): SpendProviderR
   const r = rec(raw);
   const name = r && str(r.name);
   if (!r || !name) return null;
-  const own = arr(r.models).map(modelRow).filter((m): m is SpendModelRow => m !== null);
+  const own = arr(r.models)
+    .map(modelRow)
+    .filter((m): m is SpendModelRow => m !== null);
   return {
     name,
     spendUsd: num(r.spendUsd),
@@ -120,8 +122,13 @@ function providerRow(raw: unknown, models: SpendModelRow[] = []): SpendProviderR
   };
 }
 
-function bySpend<T extends { spendUsd: number | null; tokensIn: number; tokensOut: number }>(a: T, b: T): number {
-  return (b.spendUsd ?? -1) - (a.spendUsd ?? -1) || b.tokensIn + b.tokensOut - (a.tokensIn + a.tokensOut);
+function bySpend<T extends { spendUsd: number | null; tokensIn: number; tokensOut: number }>(
+  a: T,
+  b: T,
+): number {
+  return (
+    (b.spendUsd ?? -1) - (a.spendUsd ?? -1) || b.tokensIn + b.tokensOut - (a.tokensIn + a.tokensOut)
+  );
 }
 
 /** `summary` of GET /api/billing/session/:id (a SessionCostSummary) or null. */
@@ -157,13 +164,17 @@ export function analyticsSpendBlock(window: unknown): SpendBlock | null {
       const name = str(rec(p)?.name);
       return providerRow(
         p,
-        models.filter((m) => m.provider === name).map((m) => m.row).sort(bySpend),
+        models
+          .filter((m) => m.provider === name)
+          .map((m) => m.row)
+          .sort(bySpend),
       );
     })
     .filter((p): p is SpendProviderRow => p !== null)
     .sort(bySpend);
   const totals = rec(w.totals);
-  const tokens = num(totals?.tokens) ?? providers.reduce((sum, p) => sum + p.tokensIn + p.tokensOut, 0);
+  const tokens =
+    num(totals?.tokens) ?? providers.reduce((sum, p) => sum + p.tokensIn + p.tokensOut, 0);
   return {
     totalUsd: w.hasKnownSpend === false && tokens > 0 ? null : num(w.totalSpendUsd),
     pricingIncomplete: w.pricingIncomplete === true,

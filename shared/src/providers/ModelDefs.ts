@@ -116,8 +116,12 @@ export interface ModelDef {
   quota?: ModelQuota;
   /** Provider-reported Freebuff model rate shown in the model picker. */
   freebuckCost?: number;
+  /** Provider-reported limit fields for this model, kept in the provider's own
+   *  labels (for example `limit 40 · remaining 12`). Never synthesized. */
+  providerLimitLabel?: string;
   /** Provider-reported price label from a CLI's own product catalog. The
-   *  vendor's per-request credit multiplier ("x0.03 credits") is shown as
+   *  vendor's own price label — a per-request credit multiplier ("x0.03
+   *  credits") or Freebuff's absolute per-session-hour rate ("7 FB/h") — is shown as
    *  "0.03x", a zero multiplier as "free"; any other vendor text is kept
    *  verbatim. Never converted into a currency amount we cannot substantiate. */
   creditsLabel?: string;

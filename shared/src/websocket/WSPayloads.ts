@@ -145,6 +145,18 @@ export interface ThinkingPayload {
 }
 export type StreamThinkingPayload = ThinkingPayload;
 
+/** Payload for `stream.thinking_stop`: the provider's reasoning block ended. */
+export interface StreamThinkingStopPayload {
+  agentId: string;
+  /** Id of the assistant message this event belongs to; see ThinkingPayload. */
+  messageId?: string;
+  /** The provider only reported reasoning at its end (e.g. a buffered summary),
+   *  so the elapsed time is not measurable and must not be shown. */
+  timeUnknown?: true;
+  /** Duration of the whole provider step; see `TranscriptPart.stepMs`. */
+  stepMs?: number;
+}
+
 export interface StreamDeltaPayload {
   agentId: string;
   content: string;

@@ -1206,6 +1206,7 @@ import {
             finalized={entry.thinkingFinalized ?? false}
             thinkingTokens={entry.metadata?.thinkingTokens as number | undefined}
             timeUnknown={entry.durationUnknown === true}
+            stepMs={entry.metadata?.stepMs as number | undefined}
           />
         {:else if entry.type === 'tool_group'}
           <ToolActivity {entry} bind:open={toolDetailsOpen} showIcon={false} />

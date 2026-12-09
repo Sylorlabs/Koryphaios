@@ -146,11 +146,15 @@ export function createTerminalStore(deps: TerminalStoreDeps) {
       }
       return lists[sessionId] ?? [];
     } finally {
-      if (loadGeneration.get(sessionId) === generation) loading = { ...loading, [sessionId]: false };
+      if (loadGeneration.get(sessionId) === generation)
+        loading = { ...loading, [sessionId]: false };
     }
   }
 
-  async function create(sessionId: string, options: CreateTerminalOptions = {}): Promise<TerminalInfo | null> {
+  async function create(
+    sessionId: string,
+    options: CreateTerminalOptions = {},
+  ): Promise<TerminalInfo | null> {
     if (!sessionId) return null;
     if ((lists[sessionId]?.length ?? 0) >= TERMINAL_MAX_PER_CHAT) {
       setError(sessionId, `A chat can have at most ${TERMINAL_MAX_PER_CHAT} terminals.`);
@@ -166,8 +170,12 @@ export function createTerminalStore(deps: TerminalStoreDeps) {
         body: JSON.stringify({
           sessionId,
           scope: options.scope ?? 'chat',
-          ...(options.cols ? { cols: clamp(options.cols, TERMINAL_MIN_COLS, TERMINAL_MAX_COLS) } : {}),
-          ...(options.rows ? { rows: clamp(options.rows, TERMINAL_MIN_ROWS, TERMINAL_MAX_ROWS) } : {}),
+          ...(options.cols
+            ? { cols: clamp(options.cols, TERMINAL_MIN_COLS, TERMINAL_MAX_COLS) }
+            : {}),
+          ...(options.rows
+            ? { rows: clamp(options.rows, TERMINAL_MIN_ROWS, TERMINAL_MAX_ROWS) }
+            : {}),
           ...(options.name ? { name: options.name.slice(0, 60) } : {}),
         }),
       });
@@ -208,12 +216,18 @@ export function createTerminalStore(deps: TerminalStoreDeps) {
       const status = (error as { status?: number }).status;
       // Already gone on the server: drop the tab anyway.
       if (status !== 404) {
-        setError(sessionId, error instanceof Error ? error.message : 'Could not close the terminal');
+        setError(
+          sessionId,
+          error instanceof Error ? error.message : 'Could not close the terminal',
+        );
         return false;
       }
     }
     forget(sessionId, terminalId);
-    setList(sessionId, (lists[sessionId] ?? []).filter((t) => t.id !== terminalId));
+    setList(
+      sessionId,
+      (lists[sessionId] ?? []).filter((t) => t.id !== terminalId),
+    );
     return true;
   }
 
@@ -344,7 +358,8 @@ export function createTerminalStore(deps: TerminalStoreDeps) {
       return active[sessionId] ?? null;
     },
     setActive(sessionId: string, terminalId: string): void {
-      if (lists[sessionId]?.some((t) => t.id === terminalId)) active = { ...active, [sessionId]: terminalId };
+      if (lists[sessionId]?.some((t) => t.id === terminalId))
+        active = { ...active, [sessionId]: terminalId };
     },
     isLoading(sessionId: string): boolean {
       return loading[sessionId] === true;

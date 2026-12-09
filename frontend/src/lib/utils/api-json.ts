@@ -23,7 +23,8 @@ export async function requestSessionJson<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  if (sessionId && !headers.has('X-Koryphaios-Session')) headers.set('X-Koryphaios-Session', sessionId);
+  if (sessionId && !headers.has('X-Koryphaios-Session'))
+    headers.set('X-Koryphaios-Session', sessionId);
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
@@ -34,7 +35,11 @@ export async function requestSessionJson<T>(
       typeof body?.error === 'string' && body.error
         ? body.error
         : `Request failed (${response.status})`;
-    throw new ApiRequestError(message, response.status, typeof body?.code === 'string' ? body.code : undefined);
+    throw new ApiRequestError(
+      message,
+      response.status,
+      typeof body?.code === 'string' ? body.code : undefined,
+    );
   }
   return body as T;
 }

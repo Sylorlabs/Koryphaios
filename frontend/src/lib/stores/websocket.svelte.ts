@@ -488,6 +488,35 @@ function addBackendErrorToSessionFeed(
   });
 }
 
+const historyRefreshes = new Map<string, { again: boolean }>();
+
+/** Reload a chat's persisted rows. A turn reports completion several times over,
+ *  so requests made while one is in flight collapse into a single follow-up. */
+function refreshSessionHistory(sessionId: string): void {
+  const running = historyRefreshes.get(sessionId);
+  if (running) {
+    running.again = true;
+    return;
+  }
+  const state = { again: false };
+  historyRefreshes.set(sessionId, state);
+  void sessionStore
+    .fetchMessages(sessionId)
+    .then((messages) => loadSessionMessages(sessionId, messages))
+    .catch((error: unknown) =>
+      console.debug(
+        'History refresh failed:',
+        error instanceof Error ? error.message : String(error),
+      ),
+    )
+    .finally(() => {
+      historyRefreshes.delete(sessionId);
+      if (state.again && sessionId === sessionStore.activeSessionId) {
+        refreshSessionHistory(sessionId);
+      }
+    });
+}
+
 /** Apply durable session sequencing before any UI reducer sees an event. */
 function ingestRealtimeMessage(msg: WSMessage): void {
   if (msg.type === 'session.history_pruned') {
@@ -761,9 +790,7 @@ function handleMessage(msg: WSMessage) {
           completedSessionId &&
           completedSessionId === sessionStore.activeSessionId
         ) {
-          void sessionStore
-            .fetchMessages(completedSessionId)
-            .then((messages) => loadSessionMessages(completedSessionId, messages));
+          refreshSessionHistory(completedSessionId);
           // Refresh the session list so the sidebar's message count and cost
           // reflect the turn that just completed.
           void sessionStore.fetchSessions();
@@ -914,6 +941,17 @@ function handleMessage(msg: WSMessage) {
       } else if (isForActiveSession) {
         feedStore.removeContentEntriesForAgent(sm.sessionId, p.agentId);
       }
+      break;
+    }
+
+    case 'stream.thinking_stop': {
+      const sm = msg as SessionWSMessage;
+      const p = msg.payload as { agentId: string };
+      // Fold first: the reducer closes the reasoning part with this event's
+      // timeUnknown flag. Sealing before the fold would close it without that
+      // detail, and a buffered summary would then render as 0.0s.
+      if (isManagerTurnEvent(msg)) feedStore.applyManagerTurnEvent(sm.sessionId, msg);
+      finalizeSessionThinking(sm.sessionId, p.agentId, msg.timestamp);
       break;
     }
 

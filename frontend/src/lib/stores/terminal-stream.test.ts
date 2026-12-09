@@ -102,9 +102,12 @@ describe('TerminalStream', () => {
   it('reports a failed restore and drops everything after detach', async () => {
     const onError = vi.fn();
     const view = screen();
-    const stream = new TerminalStream(async () => {
-      throw new Error('gone');
-    }, { onError });
+    const stream = new TerminalStream(
+      async () => {
+        throw new Error('gone');
+      },
+      { onError },
+    );
     await stream.attach(view.sink);
     expect(onError).toHaveBeenCalled();
     stream.detach();

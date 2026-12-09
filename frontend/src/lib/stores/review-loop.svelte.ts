@@ -57,7 +57,9 @@ export async function actOnHunk(
   } catch (error) {
     if ((error as { status?: number })?.status === 409) {
       throw new HunkConflictError(
-        error instanceof Error && error.message ? error.message : 'The file changed since this diff was shown.',
+        error instanceof Error && error.message
+          ? error.message
+          : 'The file changed since this diff was shown.',
       );
     }
     throw error;

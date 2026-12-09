@@ -115,6 +115,25 @@ export function buildDelegationAnnouncement(input: {
   return `I'll run this on ${where} and keep the work there. Nothing will be copied back unless you ask.`;
 }
 
+/**
+ * The receipt a session move leaves in the transcript. `direction` is the side
+ * the user is looking at: `to` means the session went to that machine, `from`
+ * means it came back here from it.
+ */
+export function buildSessionTransferAnnouncement(input: {
+  direction: 'to' | 'from';
+  deviceName: string;
+  workspaceName?: string;
+}): string {
+  if (input.direction === 'from') {
+    return `Transferred session from "${input.deviceName}" back to this machine.`;
+  }
+  const where = input.workspaceName
+    ? `${input.deviceName} (${input.workspaceName})`
+    : input.deviceName;
+  return `Transferred session to "${where}".`;
+}
+
 /** The user-visible contract for a returned bundle, used in TRANSFER.md. */
 export function describeReturnedWork(bundle: DelegatedWorkBundle): string {
   const lines = [

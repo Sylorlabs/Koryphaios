@@ -15,7 +15,13 @@ import { fallbackChainStore } from '$lib/stores/fallback-chain.svelte';
 import type { ModelPickerOption } from '$lib/utils/model-picker-options';
 
 const OPTIONS: ModelPickerOption[] = [
-  { provider: 'openai', model: 'gpt-5', name: 'GPT-5', value: 'openai:gpt-5', label: '(OpenAI) GPT-5' },
+  {
+    provider: 'openai',
+    model: 'gpt-5',
+    name: 'GPT-5',
+    value: 'openai:gpt-5',
+    label: '(OpenAI) GPT-5',
+  },
 ];
 
 function json(body: unknown) {
@@ -102,7 +108,9 @@ describe('FallbackChainButton', () => {
     renderButton();
     await vi.waitFor(() => expect(screen.getByTestId('fallback-count')).toBeTruthy());
     await fireEvent.click(screen.getByTestId('fallback-chain-trigger'));
-    expect(screen.getByRole('radio', { name: 'This chat' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'This chat' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByTestId('fallback-primary').textContent).toContain('Opus');
     expect(screen.getAllByTestId('fallback-step')).toHaveLength(2);
@@ -111,11 +119,17 @@ describe('FallbackChainButton', () => {
   });
 
   it('opens on this chat when it has its own chain, and cannot pick it before a chat exists', async () => {
-    serve({ ...createEmptyFallbackChain(), steps: [{ provider: 'openai', model: 'gpt-5' }], stepStatuses: ['ready'] });
+    serve({
+      ...createEmptyFallbackChain(),
+      steps: [{ provider: 'openai', model: 'gpt-5' }],
+      stepStatuses: ['ready'],
+    });
     renderButton();
     await vi.waitFor(() => expect(screen.getByTestId('fallback-count').textContent).toBe('+1'));
     await fireEvent.click(screen.getByTestId('fallback-chain-trigger'));
-    expect(screen.getByRole('radio', { name: 'This chat' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'This chat' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
     expect(screen.getByRole('button', { name: 'Use default chain' })).toBeTruthy();
     cleanup();
 

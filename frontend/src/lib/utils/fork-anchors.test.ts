@@ -21,7 +21,11 @@ describe('fork anchors', () => {
   it('finds a row by its own message id or a response variant id', () => {
     const rows = [
       { id: 'r1', type: 'content', metadata: { messageId: 'm1' } },
-      { id: 'r2', type: 'content', metadata: { messageId: 'm2', responseVariants: [{ id: 'v-a' }, { id: 'v-b' }] } },
+      {
+        id: 'r2',
+        type: 'content',
+        metadata: { messageId: 'm2', responseVariants: [{ id: 'v-a' }, { id: 'v-b' }] },
+      },
     ];
     expect(rowIdForMessage(rows, 'm1')).toBe('r1');
     expect(rowIdForMessage(rows, 'v-b')).toBe('r2');

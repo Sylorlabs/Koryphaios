@@ -45,12 +45,10 @@ export interface DescribedFallbackChain extends FallbackChain {
 }
 
 export type FallbackChainScope =
-  | { kind: 'session'; sessionId: string }
-  | { kind: 'role'; role: FallbackChainRole };
+  { kind: 'session'; sessionId: string } | { kind: 'role'; role: FallbackChainRole };
 
 export type FallbackSaveResult =
-  | { ok: true }
-  | { ok: false; error: string; stepIndex?: number; status: number };
+  { ok: true } | { ok: false; error: string; stepIndex?: number; status: number };
 
 /** Statuses the backend refuses to save. */
 export const BLOCKING_FALLBACK_STATUSES: ReadonlySet<FallbackStepDisplayStatus> = new Set([
@@ -67,12 +65,21 @@ export interface FallbackStatusMeta {
 
 export const FALLBACK_STATUS_META: Record<FallbackStepDisplayStatus, FallbackStatusMeta> = {
   ready: { label: 'Ready', tone: 'ok', explanation: 'Connected and offering this model.' },
-  pending: { label: 'Checking', tone: 'muted', explanation: 'Saving; the server has not checked this step yet.' },
-  unsaved: { label: 'Unsaved', tone: 'muted', explanation: 'Not saved yet; saving checks this step against its provider.' },
+  pending: {
+    label: 'Checking',
+    tone: 'muted',
+    explanation: 'Saving; the server has not checked this step yet.',
+  },
+  unsaved: {
+    label: 'Unsaved',
+    tone: 'muted',
+    explanation: 'Not saved yet; saving checks this step against its provider.',
+  },
   provider_disconnected: {
     label: 'Disconnected',
     tone: 'warning',
-    explanation: 'The provider is not connected. The step is saved and skipped until you connect it.',
+    explanation:
+      'The provider is not connected. The step is saved and skipped until you connect it.',
   },
   model_unverified: {
     label: 'Unverified',
@@ -210,7 +217,11 @@ async function readFailure(res: Response, fallback: string): Promise<FallbackSav
 }
 
 function networkFailure(err: unknown, fallback: string): FallbackSaveResult {
-  return { ok: false, error: err instanceof Error && err.message ? err.message : fallback, status: 0 };
+  return {
+    ok: false,
+    error: err instanceof Error && err.message ? err.message : fallback,
+    status: 0,
+  };
 }
 
 function createFallbackChainStore() {
@@ -280,7 +291,11 @@ function createFallbackChainStore() {
       const body = (await parseJsonResponse(res)) as Record<string, unknown>;
       if (body.ok === false) {
         if (request === roleRequest) roleChains = previous;
-        return { ok: false, error: String(body.error ?? 'Could not save the fallback chain.'), status: res.status };
+        return {
+          ok: false,
+          error: String(body.error ?? 'Could not save the fallback chain.'),
+          status: res.status,
+        };
       }
       if (request === roleRequest) {
         applyRoleView(isRecord(body.data) ? body.data.chains : undefined);
@@ -304,21 +319,31 @@ function createFallbackChainStore() {
     if (!sessionId) return;
     const request = nextSessionRequest(sessionId);
     try {
-      const res = await apiFetch(apiUrl(`/api/sessions/${encodeURIComponent(sessionId)}/fallback-chain`));
+      const res = await apiFetch(
+        apiUrl(`/api/sessions/${encodeURIComponent(sessionId)}/fallback-chain`),
+      );
       const body = (await parseJsonResponse(res)) as Record<string, unknown>;
       if (sessionRequest.get(sessionId) !== request) return;
       if (!res.ok || body.ok === false) {
         sessionErrors.set(
           sessionId,
-          typeof body.error === 'string' ? body.error : 'Could not load this chat’s fallback chain.',
+          typeof body.error === 'string'
+            ? body.error
+            : 'Could not load this chat’s fallback chain.',
         );
         return;
       }
-      sessionChains.set(sessionId, parseDescribedChain(isRecord(body.data) ? body.data.chain : null));
+      sessionChains.set(
+        sessionId,
+        parseDescribedChain(isRecord(body.data) ? body.data.chain : null),
+      );
       sessionErrors.delete(sessionId);
     } catch (err) {
       if (sessionRequest.get(sessionId) === request) {
-        sessionErrors.set(sessionId, err instanceof Error ? err.message : 'Could not load this chat’s fallback chain.');
+        sessionErrors.set(
+          sessionId,
+          err instanceof Error ? err.message : 'Could not load this chat’s fallback chain.',
+        );
       }
     }
   }
@@ -357,10 +382,17 @@ function createFallbackChainStore() {
       const body = (await parseJsonResponse(res)) as Record<string, unknown>;
       if (body.ok === false) {
         restore();
-        return { ok: false, error: String(body.error ?? 'Could not save this chat’s fallback chain.'), status: res.status };
+        return {
+          ok: false,
+          error: String(body.error ?? 'Could not save this chat’s fallback chain.'),
+          status: res.status,
+        };
       }
       if (sessionRequest.get(sessionId) === request) {
-        sessionChains.set(sessionId, parseDescribedChain(isRecord(body.data) ? body.data.chain : null));
+        sessionChains.set(
+          sessionId,
+          parseDescribedChain(isRecord(body.data) ? body.data.chain : null),
+        );
         sessionErrors.delete(sessionId);
       }
       return { ok: true };
@@ -381,9 +413,17 @@ function createFallbackChainStore() {
    * the authority; a payload naming a different chat is ignored. Only manager
    * hops (no `agentId`) drive the composer highlight.
    */
-  function noteHop(sessionId: string, payload: unknown, now = Date.now()): FallbackHopRecord | null {
+  function noteHop(
+    sessionId: string,
+    payload: unknown,
+    now = Date.now(),
+  ): FallbackHopRecord | null {
     if (!sessionId || !isRecord(payload)) return null;
-    if (typeof payload.sessionId === 'string' && payload.sessionId && payload.sessionId !== sessionId) {
+    if (
+      typeof payload.sessionId === 'string' &&
+      payload.sessionId &&
+      payload.sessionId !== sessionId
+    ) {
       return null;
     }
     if (typeof payload.fromModel !== 'string' || typeof payload.toModel !== 'string') return null;
@@ -397,7 +437,9 @@ function createFallbackChainStore() {
       reason: payload.reason as FallbackHopReason,
       stepIndex,
       receivedAt: now,
-      ...(typeof payload.agentId === 'string' && payload.agentId ? { agentId: payload.agentId } : {}),
+      ...(typeof payload.agentId === 'string' && payload.agentId
+        ? { agentId: payload.agentId }
+        : {}),
       ...(typeof payload.fromProvider === 'string' ? { fromProvider: payload.fromProvider } : {}),
       ...(typeof payload.toProvider === 'string' ? { toProvider: payload.toProvider } : {}),
     };
@@ -480,7 +522,8 @@ function createFallbackChainStore() {
     loadRoleChains,
     saveRoleChain,
     loadSessionChain,
-    saveSessionChain: (sessionId: string, chain: FallbackChain) => writeSessionChain(sessionId, chain),
+    saveSessionChain: (sessionId: string, chain: FallbackChain) =>
+      writeSessionChain(sessionId, chain),
     clearSessionChain: (sessionId: string) => writeSessionChain(sessionId, null),
     noteHop,
     clearHop,

@@ -48,21 +48,33 @@ const billingSummary = {
         hasKnownSpend: true,
         pricingIncomplete: false,
         totals: { tokens: 300 },
-        byProvider: [{ name: 'openai', spendUsd: 1.5, tokensIn: 200, tokensOut: 100, subscription: false }],
-        byModel: [{ model: 'gpt-5', provider: 'openai', spendUsd: 1.5, tokensIn: 200, tokensOut: 100 }],
+        byProvider: [
+          { name: 'openai', spendUsd: 1.5, tokensIn: 200, tokensOut: 100, subscription: false },
+        ],
+        byModel: [
+          { model: 'gpt-5', provider: 'openai', spendUsd: 1.5, tokensIn: 200, tokensOut: 100 },
+        ],
       },
       '30d': {
         totalSpendUsd: 0,
         hasKnownSpend: false,
         pricingIncomplete: true,
         totals: { tokens: 900 },
-        byProvider: [{ name: 'claude', spendUsd: null, tokensIn: 600, tokensOut: 300, subscription: true }],
+        byProvider: [
+          { name: 'claude', spendUsd: null, tokensIn: 600, tokensOut: 300, subscription: true },
+        ],
         byModel: [],
       },
     },
   },
   subscriptions: [
-    { provider: 'claude', status: 'allowed_warning', rateLimitType: 'five_hour', resetsAtMs: 5, updatedAt: 1_000 },
+    {
+      provider: 'claude',
+      status: 'allowed_warning',
+      rateLimitType: 'five_hour',
+      resetsAtMs: 5,
+      updatedAt: 1_000,
+    },
   ],
 };
 
@@ -85,12 +97,21 @@ const live = {
 const capsStatus = {
   ok: true,
   caps: { enabled: true, globalHourlyCents: 0, globalDailyCents: 1000, perRequestCents: 50 },
-  globalStats: { hour: { totalCostCents: 10 }, day: { totalCostCents: 850 }, month: { totalCostCents: 9000 } },
+  globalStats: {
+    hour: { totalCostCents: 10 },
+    day: { totalCostCents: 850 },
+    month: { totalCostCents: 9000 },
+  },
 };
 
 describe('cost overview', () => {
   it('builds this chat, 24 h and 30 d spend with provider and model rows', () => {
-    const view = buildCostOverview({ sessionSummary, billingSummary, billingLive: live, capsStatus });
+    const view = buildCostOverview({
+      sessionSummary,
+      billingSummary,
+      billingLive: live,
+      capsStatus,
+    });
     expect(view.session?.providers.map((p) => p.name)).toEqual(['anthropic', 'openai']);
     expect(formatSpend(view.session!)).toBe('$0.42+');
     expect(view.last24h?.providers[0].models.map((m) => m.model)).toEqual(['gpt-5']);
@@ -111,7 +132,14 @@ describe('cost overview', () => {
     const caps = capProgress(capsStatus);
     expect(caps.enabled).toBe(true);
     expect(caps.rows).toEqual([
-      { key: 'global_daily', label: 'Daily cap (all chats)', spentCents: 850, limitCents: 1000, percent: 85, tone: 'warning' },
+      {
+        key: 'global_daily',
+        label: 'Daily cap (all chats)',
+        spentCents: 850,
+        limitCents: 1000,
+        percent: 85,
+        tone: 'warning',
+      },
     ]);
     expect(caps.perRequestCents).toBe(50);
     expect(capProgress(undefined)).toEqual({ enabled: false, rows: [], perRequestCents: null });

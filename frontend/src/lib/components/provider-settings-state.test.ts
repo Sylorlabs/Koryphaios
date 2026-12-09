@@ -18,10 +18,7 @@ describe('provider settings state semantics', () => {
 
   it('never renders a Cline CLI sign-in path', () => {
     const source = readFileSync(
-      join(
-        process.cwd(),
-        'src/lib/components/settings/providers/provider-pane-utils.ts',
-      ),
+      join(process.cwd(), 'src/lib/components/settings/providers/provider-pane-utils.ts'),
       'utf8',
     );
 
@@ -44,10 +41,7 @@ describe('provider settings state semantics', () => {
 
   it('keeps API-key connection actions concise', () => {
     const source = readFileSync(
-      join(
-        process.cwd(),
-        'src/lib/components/settings/providers/ProviderCredentialSection.svelte',
-      ),
+      join(process.cwd(), 'src/lib/components/settings/providers/ProviderCredentialSection.svelte'),
       'utf8',
     );
 
@@ -82,10 +76,7 @@ describe('provider settings state semantics', () => {
 
   it('keeps GitHub Copilot in browser auth, not CLI login, flows', () => {
     const drawerSource = readFileSync(
-      join(
-        process.cwd(),
-        'src/lib/components/settings/providers/provider-pane-utils.ts',
-      ),
+      join(process.cwd(), 'src/lib/components/settings/providers/provider-pane-utils.ts'),
       'utf8',
     );
     const providersSource = readFileSync(

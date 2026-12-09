@@ -117,7 +117,9 @@ function setSessions(list: Row[]) {
 }
 
 function rowFor(title: string): HTMLElement {
-  return screen.getByRole('button', { name: `Open session ${title}` }).closest('.session-row') as HTMLElement;
+  return screen
+    .getByRole('button', { name: `Open session ${title}` })
+    .closest('.session-row') as HTMLElement;
 }
 
 describe('SessionSidebar lineage', () => {
@@ -138,45 +140,64 @@ describe('SessionSidebar lineage', () => {
     setSessions([
       chat('fork-1', 'Try the other approach', { forkedFromSessionId: 'root' }),
       chat('root', 'Plan the release'),
-      chat('agent-1', 'Research subtask', { createdByAgent: { sessionId: 'root', agentId: 'kory-manager' } }),
+      chat('agent-1', 'Research subtask', {
+        createdByAgent: { sessionId: 'root', agentId: 'kory-manager' },
+      }),
     ]);
     render(SessionSidebar);
 
     expect(rowFor('Plan the release').dataset.lineageDepth).toBe('0');
     expect(rowFor('Try the other approach').dataset.lineageDepth).toBe('1');
     expect(rowFor('Research subtask').dataset.lineageDepth).toBe('1');
-    expect(rowFor('Try the other approach').querySelector('[data-testid="lineage-glyph-fork"]')).not.toBeNull();
-    expect(rowFor('Research subtask').querySelector('[data-testid="lineage-glyph-agent"]')).not.toBeNull();
+    expect(
+      rowFor('Try the other approach').querySelector('[data-testid="lineage-glyph-fork"]'),
+    ).not.toBeNull();
+    expect(
+      rowFor('Research subtask').querySelector('[data-testid="lineage-glyph-agent"]'),
+    ).not.toBeNull();
 
     // The source is listed before its children, children in their own order.
-    const titles = [...document.querySelectorAll('.session-row')].map(
-      (row) => row.querySelector('.session-copy .truncate')?.textContent?.trim(),
+    const titles = [...document.querySelectorAll('.session-row')].map((row) =>
+      row.querySelector('.session-copy .truncate')?.textContent?.trim(),
     );
     expect(titles).toEqual(['Plan the release', 'Try the other approach', 'Research subtask']);
 
-    const toggle = screen.getByRole('button', { name: 'Hide 2 chats branched from Plan the release' });
+    const toggle = screen.getByRole('button', {
+      name: 'Hide 2 chats branched from Plan the release',
+    });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     await fireEvent.click(toggle);
-    expect(screen.queryByRole('button', { name: 'Open session Try the other approach' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Open session Try the other approach' }),
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open session Research subtask' })).toBeNull();
     // Collapsing never opens the chat.
     expect(mocks.sessionStore.activeSessionId).toBe('another-chat');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Show 2 chats branched from Plan the release' }));
-    expect(screen.getByRole('button', { name: 'Open session Try the other approach' })).toBeVisible();
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Show 2 chats branched from Plan the release' }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Open session Try the other approach' }),
+    ).toBeVisible();
   });
 
   it('never nests a fork under a source in another project', () => {
     mocks.projectStore.currentPath = '/tmp/project';
     setSessions([
       chat('root', 'Plan the release'),
-      chat('fork-x', 'Elsewhere fork', { forkedFromSessionId: 'root', workingDirectory: '/tmp/other' }),
+      chat('fork-x', 'Elsewhere fork', {
+        forkedFromSessionId: 'root',
+        workingDirectory: '/tmp/other',
+      }),
     ]);
     render(SessionSidebar);
 
     expect(rowFor('Elsewhere fork').dataset.lineageDepth).toBe('0');
     expect(screen.queryByRole('button', { name: /branched from Plan the release/ })).toBeNull();
     // It is still marked as a fork.
-    expect(rowFor('Elsewhere fork').querySelector('[data-testid="lineage-glyph-fork"]')).not.toBeNull();
+    expect(
+      rowFor('Elsewhere fork').querySelector('[data-testid="lineage-glyph-fork"]'),
+    ).not.toBeNull();
   });
 });

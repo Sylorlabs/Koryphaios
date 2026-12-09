@@ -34,13 +34,7 @@ export function capabilityKinds(providerKey: string): ProviderCapabilityKind[] {
 export const PROVIDER_SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => index);
 
 export type ProviderCategory =
-  | 'all'
-  | 'ready'
-  | 'auth'
-  | 'subscriptions'
-  | 'api'
-  | 'local'
-  | 'custom';
+  'all' | 'ready' | 'auth' | 'subscriptions' | 'api' | 'local' | 'custom';
 
 export const PROVIDER_CATEGORIES: Array<{ id: ProviderCategory; label: string }> = [
   { id: 'all', label: 'All' },
@@ -71,8 +65,7 @@ const CLI_SUBSCRIPTION_PROVIDER_KEYS = new Set([
 ]);
 const LOCAL_ENDPOINT_PROVIDER_KEYS = new Set(['local', 'ollama', 'lmstudio', 'llamacpp']);
 export const isCliExecutionProvider = (providerKey: string): boolean =>
-  CLI_SUBSCRIPTION_PROVIDER_KEYS.has(providerKey) &&
-  !LOCAL_ENDPOINT_PROVIDER_KEYS.has(providerKey);
+  CLI_SUBSCRIPTION_PROVIDER_KEYS.has(providerKey) && !LOCAL_ENDPOINT_PROVIDER_KEYS.has(providerKey);
 export const providerCategoryFor = (provider: {
   key: string;
 }): Exclude<ProviderCategory, 'all' | 'ready'> => {
@@ -92,8 +85,7 @@ export function deploymentLabel(
   if (AUTH_PROVIDER_KEYS.has(providerKey)) return 'OpenAI Codex';
   if (deployment === 'cloud') return 'Cloud agent';
   if (deployment === 'hybrid') return 'Cloud + local';
-  if (deployment === 'local')
-    return isCliExecutionProvider(providerKey) ? 'CLI' : 'Local endpoint';
+  if (deployment === 'local') return isCliExecutionProvider(providerKey) ? 'CLI' : 'Local endpoint';
   return null;
 }
 
@@ -151,10 +143,7 @@ export function providerCredentialPlaceholder(
 // The backend scans for credential *sources* on the machine (env vars,
 // ~/.aws/credentials, ~/.aws/config) and reports only where they live.
 // Users can Connect (use the machine's AWS login) or Ignore (dismiss).
-export function awsBannerDismissed(
-  name: string,
-  ignoredScans: Record<string, string>,
-): boolean {
+export function awsBannerDismissed(name: string, ignoredScans: Record<string, string>): boolean {
   const scan = providersStore.awsCredentialScans[name];
   if (!scan?.detected) return true;
   return ignoredScans[name] === scan.description;

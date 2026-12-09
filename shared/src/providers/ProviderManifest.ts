@@ -133,16 +133,6 @@ export const PROVIDER_MANIFEST: readonly ProviderManifestEntry[] = [
     authMode: 'api_key',
     envKeys: ['INFRON_API_KEY'],
   },
-  // CanTrustAI — OpenAI-compatible chat on one key, billed in compute credits.
-  // The public catalogs at /api/v1/models and /api/models carry limits,
-  // reasoning ladders, supported parameters and prices; /v1/balance proves a key.
-  // https://cantrustai.xyz/llms.txt
-  {
-    name: 'cantrustai',
-    baseUrl: 'https://api.cantrustai.xyz/v1',
-    authMode: 'api_key',
-    envKeys: ['CANTRUSTAI_API_KEY', 'CANTRUST_KEY'],
-  },
   // CCode — one key for its curated multi-model gateway. The authenticated
   // /v1/models catalog owns entitlement, prices, context/output limits and
   // capability metadata. External inference requires a Starter or Pro plan.

@@ -43,7 +43,6 @@
     radeon: ['radeon'],
     runcrate: ['runcrate'],
     infron: ['infron'],
-    cantrustai: ['cantrustai'],
     respan: ['respan'],
     experientiallabs: ['experientiallabs'],
     tokenharbor: ['tokenharbor'],

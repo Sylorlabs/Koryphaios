@@ -2,7 +2,11 @@
 // what this adapter actually sends. The chip renders only when the model
 // declares at least one, and only overridden keys ever reach the request.
 
-import type { ModelParameterDef, ModelParameterKey, ModelParameterValues } from '@koryphaios/shared';
+import type {
+  ModelParameterDef,
+  ModelParameterKey,
+  ModelParameterValues,
+} from '@koryphaios/shared';
 import { sanitizeModelParameterValues } from '@koryphaios/shared';
 import { saveComposerPreference } from '$lib/stores/composer-preferences';
 

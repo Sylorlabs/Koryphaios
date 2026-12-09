@@ -19,6 +19,7 @@
   import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import { notesStore } from '$lib/stores/notes.svelte';
+  import { projectStore } from '$lib/stores/project.svelte';
   import { formatShortcut } from '$lib/utils/platform';
   import { notePreviewText } from '$lib/utils/note-preview';
   import NoteIcon from '../NoteIcon.svelte';
@@ -104,7 +105,7 @@
     <div class="flex flex-wrap items-center gap-1">
       <button
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
         onclick={onOpenTrash}
         title="Recover notes from Trash"
@@ -114,7 +115,7 @@
       </button>
       <button
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
         onclick={() => void notesStore.exportVault()}
         title="Export lossless project vault"
@@ -124,7 +125,7 @@
       </button>
       <button
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
         disabled={vaultRestoreComponentLoading}
         onclick={onOpenVaultRestore}
@@ -138,7 +139,7 @@
       </button>
       <button
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
         onclick={onOpenQuickSwitcher}
         title="Quick switcher ({formatShortcut('Mod+O')})"
@@ -155,7 +156,7 @@
       />
       <button
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
         onclick={() => importInputEl?.click()}
         title="Import Markdown or HTML"
@@ -165,7 +166,7 @@
       </button>
       <button
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
         onclick={() => void notesStore.syncProjectDocuments()}
         title="Re-index project Markdown and HTML"
@@ -176,7 +177,7 @@
       <button
         bind:this={settingsTriggerEl}
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: {showEditorSettings ? 'var(--color-accent)' : 'var(--color-text-muted)'};"
         onclick={onToggleSettings}
         title="Notes editor settings"
@@ -187,7 +188,7 @@
       </button>
       <button
         type="button"
-        class="p-1.5 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
+        class="flex flex-1 items-center justify-center p-1.5 h-7 rounded-lg transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
         onclick={onOpenGraph}
         title="Graph view"
@@ -240,7 +241,7 @@
         class="text-[11px] font-medium px-2 mb-1"
         style="color: var(--color-text-muted);"
       >
-        Folders in this project
+        {projectStore.scope === 'all' ? 'Folders in all projects' : 'Folders in this project'}
       </div>
       {#snippet folderGlyph(path: string, open: boolean)}
         {#if notesStore.folderAppearance(path)?.emoji}
@@ -318,8 +319,8 @@
   {/if}
 
   <!-- Tag filters -->
-  {#if notesStore.notes.some((n) => n.tags.length > 0)}
-    {@const allTags = [...new Set(notesStore.notes.flatMap((n) => n.tags))].slice(0, 15)}
+  {#if notesStore.allTags.length > 0}
+    {@const allTags = notesStore.allTags.slice(0, 15)}
     <div class="shrink-0 px-3 pb-2">
       <div class="notes-section-label mb-1.5">Tags</div>
       <div class="flex flex-wrap gap-1">

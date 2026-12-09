@@ -41,11 +41,7 @@ interface ErrorLog {
   repeatCount?: number;
   type: 'error' | 'warn' | 'unhandledrejection';
   message:
-    | 'console.error'
-    | 'console.warn'
-    | 'window.error'
-    | 'unhandledrejection'
-    | 'renderer-stall';
+    'console.error' | 'console.warn' | 'window.error' | 'unhandledrejection' | 'renderer-stall';
   signature: string;
   source: MonitorSource;
   details: unknown;
@@ -154,9 +150,10 @@ function ownStringProp(value: object, property: string): string | undefined {
 /** Classify an error message without retaining it. `code` is kept verbatim —
  *  it is a runtime identifier by construction — while 'text' reports a byte
  *  count only, so user-influenced prose can never leave the machine. */
-export function classifyErrorMessage(
-  message: string | undefined,
-): { class: 'empty' | 'code' | 'text'; code?: string } {
+export function classifyErrorMessage(message: string | undefined): {
+  class: 'empty' | 'code' | 'text';
+  code?: string;
+} {
   if (!message) return { class: 'empty' };
   if (MESSAGE_CODE_RE.test(message)) return { class: 'code', code: message };
   const svelteCode = SVELTE_ERROR_URL_RE.exec(message);
@@ -404,19 +401,14 @@ function fingerprintFromArgs(summarized: unknown[]): {
     if (fp) {
       return {
         fp,
-        source:
-          ((summary as ErrorSummaryShape).source as MonitorSource | undefined) ?? 'unknown',
+        source: ((summary as ErrorSummaryShape).source as MonitorSource | undefined) ?? 'unknown',
       };
     }
   }
   return { fp: null, source: 'unknown' };
 }
 
-function signatureOf(
-  prefix: string,
-  source: MonitorSource,
-  fp: ErrorFingerprint | null,
-): string {
+function signatureOf(prefix: string, source: MonitorSource, fp: ErrorFingerprint | null): string {
   return `${prefix}|${source}|${fp?.name ?? ''}|${fp?.code ?? ''}|${fp?.frame ?? ''}`;
 }
 
@@ -519,19 +511,14 @@ const onWindowError = (event: ErrorEvent): void => {
   const errorSummary = summarizeMonitorValue(event.error);
   const fp = fingerprintFromSummary(errorSummary);
   const source =
-    ((errorSummary as ErrorSummaryShape | null)?.source as MonitorSource | undefined) ??
-    'unknown';
+    ((errorSummary as ErrorSummaryShape | null)?.source as MonitorSource | undefined) ?? 'unknown';
   const messageInfo = classifyErrorMessage(event.message);
   enqueue({
     timestamp: Date.now(),
     type: 'error',
     message: 'window.error',
     source,
-    signature: signatureOf(
-      `window.error:${event.lineno ?? ''}:${event.colno ?? ''}`,
-      source,
-      fp,
-    ),
+    signature: signatureOf(`window.error:${event.lineno ?? ''}:${event.colno ?? ''}`, source, fp),
     details: {
       eventMessage: {
         class: messageInfo.class,
@@ -551,8 +538,7 @@ const onUnhandledRejection = (event: PromiseRejectionEvent): void => {
   const reasonSummary = summarizeMonitorValue(event.reason);
   const fp = fingerprintFromSummary(reasonSummary);
   const source =
-    ((reasonSummary as ErrorSummaryShape | null)?.source as MonitorSource | undefined) ??
-    'unknown';
+    ((reasonSummary as ErrorSummaryShape | null)?.source as MonitorSource | undefined) ?? 'unknown';
   enqueue({
     timestamp: Date.now(),
     type: 'unhandledrejection',

@@ -61,3 +61,88 @@ export function sliceAudioChunks(chunks: Float32Array[], fromFrame: number): Flo
   }
   return output;
 }
+
+export interface SegmentActivity {
+  /** Any window of the segment is loud enough to be speech. */
+  hasSpeech: boolean;
+  /** Quiet audio at the end of the segment, i.e. how long the speaker has paused. */
+  trailingSilenceMs: number;
+}
+
+const ACTIVITY_WINDOW_MS = 100;
+/**
+ * A level no room reaches, so signal this strong is speech whatever its shape.
+ * Deliberately conservative: this is the "someone is plainly talking" line, not
+ * the "is there any sound at all" line, and it is what lets compressed or
+ * uniform speech qualify without any rhythm to measure.
+ */
+const SPEECH_LOUD_RMS = 0.02;
+/**
+ * Quiet speech still has to clear a quiet room. 0.001 RMS is about -60 dBFS,
+ * which a working microphone on a silent desk sits under.
+ */
+const SPEECH_AUDIBLE_RMS = 0.001;
+/**
+ * Syllable rhythm: the loudest window against the segment's own quietest one.
+ * A voice swings between vowels and consonants by several times, while a room
+ * sits near one level however loud it is. This is what lets a quiet microphone
+ * be read at all, and what stops a steady room from being mistaken for speech.
+ * The quietest window is used rather than a percentile because a short
+ * utterance has only a couple of genuinely quiet windows to measure.
+ */
+const SPEECH_MODULATION_RATIO = 3;
+/** A window is a pause when it is far below the loudest part of the segment. */
+const SPEECH_RELATIVE_RMS = 0.18;
+
+/**
+ * Where the speaker has paused, and whether anyone spoke at all.
+ *
+ * The activity thresholds adapt to this speaker's own microphone instead of
+ * assuming one input gain. An absolute floor cannot work here: a quiet room and
+ * a quiet voice overlap in level, so a fixed threshold either silences a quiet
+ * speaker (the reported "no speech detected" for audio that was captured) or
+ * hands a room's noise to the model. Level and level-shape together separate
+ * them: speech is loud enough to be audible and swings like syllables, while a
+ * room is one or the other but not both.
+ *
+ * A pause is still relative to the loudest window, so the phrase boundary lands
+ * where this speaker stops rather than at a fixed volume.
+ */
+export function analyzeSegmentActivity(samples: Float32Array, sampleRate: number): SegmentActivity {
+  const windowSize = Math.max(1, Math.floor((sampleRate * ACTIVITY_WINDOW_MS) / 1000));
+  const levels: number[] = [];
+  for (let start = 0; start + windowSize <= samples.length; start += windowSize) {
+    let sum = 0;
+    for (let index = start; index < start + windowSize; index += 1) {
+      sum += samples[index] * samples[index];
+    }
+    levels.push(Math.sqrt(sum / windowSize));
+  }
+  if (levels.length === 0) {
+    if (samples.length === 0) return { hasSpeech: false, trailingSilenceMs: 0 };
+    // Shorter than one window: judge the whole clip rather than call it silence.
+    let sum = 0;
+    for (let index = 0; index < samples.length; index += 1) sum += samples[index] * samples[index];
+    levels.push(Math.sqrt(sum / samples.length));
+  }
+  const loudest = levels.reduce((max, level) => Math.max(max, level), 0);
+  const quietest = levels.reduce((min, level) => Math.min(min, level), Number.POSITIVE_INFINITY);
+  const hasSpeech =
+    loudest >= SPEECH_LOUD_RMS ||
+    (loudest >= SPEECH_AUDIBLE_RMS && loudest >= quietest * SPEECH_MODULATION_RATIO);
+  if (!hasSpeech)
+    return { hasSpeech: false, trailingSilenceMs: levels.length * ACTIVITY_WINDOW_MS };
+  const threshold = Math.max(SPEECH_AUDIBLE_RMS, loudest * SPEECH_RELATIVE_RMS);
+  let quiet = 0;
+  for (let index = levels.length - 1; index >= 0 && levels[index] < threshold; index -= 1) quiet += 1;
+  return { hasSpeech: true, trailingSilenceMs: quiet * ACTIVITY_WINDOW_MS };
+}
+
+/**
+ * Exact digital silence. A working microphone always carries some noise, so this
+ * means the system handed the app an empty stream, typically because it refused
+ * microphone access without failing the request.
+ */
+export function isDigitalSilence(samples: Float32Array): boolean {
+  return samples.every((sample) => Math.abs(sample) < 1e-6);
+}

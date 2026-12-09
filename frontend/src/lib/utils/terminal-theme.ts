@@ -52,7 +52,10 @@ export function buildTerminalTheme(resolve: CssColorResolver, isDark: boolean): 
 }
 
 /** A resolver that asks the browser to compute each expression against `host`. */
-export function createDomColorResolver(host: HTMLElement): { resolve: CssColorResolver; dispose: () => void } {
+export function createDomColorResolver(host: HTMLElement): {
+  resolve: CssColorResolver;
+  dispose: () => void;
+} {
   const probe = document.createElement('span');
   probe.style.position = 'absolute';
   probe.style.visibility = 'hidden';

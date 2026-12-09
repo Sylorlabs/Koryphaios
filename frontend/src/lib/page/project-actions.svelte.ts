@@ -314,10 +314,7 @@ export function createProjectActions(deps: ProjectActionsDeps) {
     return true;
   }
 
-  async function handleNativeFolderSelected(
-    selectedPath: string,
-    mode: 'project' | 'workspace',
-  ) {
+  async function handleNativeFolderSelected(selectedPath: string, mode: 'project' | 'workspace') {
     try {
       if (mode === 'workspace') await openWorkspaceAtPath(selectedPath);
       else await openProjectFolderAtPath(selectedPath);
@@ -416,9 +413,7 @@ export function createProjectActions(deps: ProjectActionsDeps) {
     if (path === projectStore.currentPath) return true;
     const selected = await deps.selectAuthoritativeProject(path);
     if (!selected) {
-      toastStore.error(
-        'That project is no longer available. Refresh the workspace and try again.',
-      );
+      toastStore.error('That project is no longer available. Refresh the workspace and try again.');
     }
     return selected;
   }

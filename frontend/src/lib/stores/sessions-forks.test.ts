@@ -12,7 +12,12 @@ vi.mock('$lib/utils/api-url', () => ({ apiUrl: (path: string) => path }));
 vi.mock('./toast.svelte', () => ({ toastStore: { success: mocks.success, error: mocks.error } }));
 vi.mock('./session-subscriptions', () => ({ notifySessionUnsubscribed: vi.fn() }));
 vi.mock('./project.svelte', () => ({
-  projectStore: { workspaceRoot: null, currentPath: '/tmp/project', scope: 'project', setScope: vi.fn() },
+  projectStore: {
+    workspaceRoot: null,
+    currentPath: '/tmp/project',
+    scope: 'project',
+    setScope: vi.fn(),
+  },
 }));
 
 import { sessionStore, type LifecycleSession } from './sessions.svelte';
@@ -41,7 +46,9 @@ function session(id: string, overrides: Partial<LifecycleSession> = {}): Lifecyc
 }
 
 function lastToastAction(): { label: string; run: () => void } {
-  const options = mocks.success.mock.calls.at(-1)?.[1] as { action: { label: string; run: () => void } };
+  const options = mocks.success.mock.calls.at(-1)?.[1] as {
+    action: { label: string; run: () => void };
+  };
   return options.action;
 }
 
@@ -99,7 +106,9 @@ describe('forking a chat', () => {
   });
 
   it('prefers the backend detail over the generic refusal', async () => {
-    mocks.apiFetch.mockResolvedValueOnce(response({ ok: false, error: 'Turn r-9 is running' }, 409));
+    mocks.apiFetch.mockResolvedValueOnce(
+      response({ ok: false, error: 'Turn r-9 is running' }, 409),
+    );
     await sessionStore.forkSession('source', 'm-1');
     expect(mocks.error).toHaveBeenCalledWith('Turn r-9 is running');
   });
@@ -111,10 +120,17 @@ describe('merging a fork back', () => {
       [session('source'), session('fork-1', { forkedFromSessionId: 'source' })],
       'fork-1',
     );
-    const merged = session('fork-1', { forkedFromSessionId: 'source', forkMergedAt: 9_000, version: 2 });
+    const merged = session('fork-1', {
+      forkedFromSessionId: 'source',
+      forkMergedAt: 9_000,
+      version: 2,
+    });
     const source = session('source', { messageCount: 3, version: 2, updatedAt: 9_000 });
     mocks.apiFetch.mockResolvedValueOnce(
-      response({ ok: true, data: { fork: merged, source, messageId: 'forkmerge-fork-1', mode: 'summary' } }),
+      response({
+        ok: true,
+        data: { fork: merged, source, messageId: 'forkmerge-fork-1', mode: 'summary' },
+      }),
     );
 
     await expect(sessionStore.mergeFork('fork-1', 'summary')).resolves.toBe(true);

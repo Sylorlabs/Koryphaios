@@ -96,7 +96,6 @@ function createBillingPaneState() {
     return `$${value.toFixed(digits)}`;
   }
 
-
   function formatTokens(n: number): string {
     if (!Number.isFinite(n) || n <= 0) return '0';
     if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';

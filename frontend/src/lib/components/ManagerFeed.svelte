@@ -60,9 +60,11 @@
     onUseSuggestion?: (prompt: string) => void;
     /** No project or chat exists yet, so the start window owns the whole middle. */
     centered?: boolean;
+    /** Cards pinned under the transcript, drawn over the chat background. */
+    footer?: import('svelte').Snippet;
   }
 
-  let { onUseSuggestion, centered = false }: Props = $props();
+  let { onUseSuggestion, centered = false, footer }: Props = $props();
 
   // First-run import hint: one line on the empty start view when CLI chats on
   // disk are not in Koryphaios yet. Its panel is the existing import panel.
@@ -399,22 +401,23 @@
   }
 </script>
 
-<div class="flex flex-col flex-1 overflow-hidden">
+<div class="relative flex flex-col flex-1 overflow-hidden">
+  <!-- Keep the selected home background mounted while the chat is active,
+    too. Starting a prompt changes the feed, not the user's appearance choice.
+    It spans the footer cards so they sit on the chat, not on a separate strip. -->
+  <div class="welcome-background-layer" aria-hidden="true">
+    <WelcomeBackground
+      background={welcomePreferencesStore.preferences.background}
+      baseSurface="surface-0"
+      onTextColor={(color) => (welcomeTextColor = color)}
+    />
+  </div>
   <div
     class="relative flex-1 min-h-0 overflow-hidden"
     style:--feed-chrome-fg={feedChrome.fg}
     style:--feed-chrome-fg-hover={feedChrome.fgHover}
     style:--feed-chrome-hover-bg={feedChrome.hoverBg}
   >
-    <!-- Keep the selected home background mounted while the chat is active,
-      too. Starting a prompt changes the feed, not the user's appearance choice. -->
-    <div class="welcome-background-layer" aria-hidden="true">
-      <WelcomeBackground
-        background={welcomePreferencesStore.preferences.background}
-        baseSurface="surface-0"
-        onTextColor={(color) => (welcomeTextColor = color)}
-      />
-    </div>
     {#if wsStore.isLoadingSession}
       <ChatLoading transparent={!!welcomePreferencesStore.preferences.background?.source} />
     {:else if !isWorkspaceReady && filteredFeed.length === 0}
@@ -656,6 +659,9 @@
     {/if}
   </div>
   <!-- /relative wrapper -->
+  {#if footer}
+    <div class="relative shrink-0">{@render footer()}</div>
+  {/if}
 </div>
 
 <!-- /outer -->

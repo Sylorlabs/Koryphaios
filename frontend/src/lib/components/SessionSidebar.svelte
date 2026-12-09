@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { visibleInterval } from '$lib/utils/visible-interval';
   import { onMount, untrack } from 'svelte';
   import { useNow } from '$lib/utils/now-signal.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
@@ -212,7 +213,6 @@
   let statusDetailProjectKey = $state<string | null>(null);
   let billingExcludedProviders = $state<string[]>([]);
   let showSubscriptionApiEquivalent = $state(true);
-  let sessionBillingTimer: ReturnType<typeof setInterval> | null = null;
   let billingRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   /** Coalesces the burst of usage events a single turn emits into one read. */
   const BILLING_USAGE_REFRESH_DEBOUNCE_MS = 400;
@@ -317,11 +317,11 @@
     window.addEventListener('kory:usage-changed', handleUsageChanged);
     window.addEventListener('kory:billing-preferences-changed', handleBillingPreferencesChanged);
     window.addEventListener('kory:team-ui-preferences-changed', handleTeamUiPreferencesChanged);
-    sessionBillingTimer = setInterval(() => void loadSessionBilling(), 15_000);
+    const stopBillingPoll = visibleInterval(loadSessionBilling, 15_000);
     return () => {
       nowClock.unsubscribe();
       costPopover.destroy();
-      if (sessionBillingTimer) clearInterval(sessionBillingTimer);
+      stopBillingPoll();
       if (billingRefreshTimer) clearTimeout(billingRefreshTimer);
       window.removeEventListener('kory:usage-changed', handleUsageChanged);
       window.removeEventListener(
@@ -663,7 +663,13 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: projectPath }),
       });
-      if (!res.ok) throw new Error(`Close project failed (${res.status})`);
+      if (!res.ok) {
+        // The server names the reason (an unavailable folder, for instance);
+        // a bare status code leaves the user with nothing to act on.
+        const payload = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        const reason = typeof payload?.error === 'string' ? payload.error.trim() : '';
+        throw new Error(reason || `Close project failed (${res.status})`);
+      }
       projectStore.removeProject(projectPath);
       toastStore.success(`Removed ${projectDisplayName(projectPath)} from the sidebar`);
     } catch (err: unknown) {

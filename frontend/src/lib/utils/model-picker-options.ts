@@ -59,7 +59,6 @@ const PROVIDER_LABELS: Record<string, string> = {
   radeon: 'AMD Radeon Cloud',
   runcrate: 'Runcrate',
   infron: 'Infron',
-  cantrustai: 'CanTrustAI',
   tokenharbor: 'Token Harbor',
   logfare: 'Logfare',
   apinex: 'APInex',
@@ -77,7 +76,8 @@ const PROVIDER_LABELS: Record<string, string> = {
  *  ACP agent (`acp:<id>`) is named by its own label once the agent listing is
  *  loaded. */
 export function providerDisplayLabel(provider: string): string {
-  if (provider.startsWith(ACP_PROVIDER_PREFIX)) return acpAgentLabel(provider, agentRegistryStore.agents);
+  if (provider.startsWith(ACP_PROVIDER_PREFIX))
+    return acpAgentLabel(provider, agentRegistryStore.agents);
   return PROVIDER_LABELS[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1);
 }
 

@@ -78,13 +78,14 @@
     if (projectSelector === 'current') {
       return projectLabel;
     }
-    // Notes always reads the current project's collection, so a concrete name
-    // is the honest label even when the workspace scope is "all".
-    if (showProjectName && projectStore.currentPath) {
-      return currentProjectIdentity()?.name || projectLabel;
-    }
+    // All-projects scope is a real notes scope: the panel merges every known
+    // project's catalog and graph, so the label must say so instead of
+    // naming whichever project happens to be selected underneath.
     if (projectScopeMode === 'all' || !projectStore.currentPath) {
       return `All ${projectLabel.toLowerCase()}s`;
+    }
+    if (showProjectName) {
+      return currentProjectIdentity()?.name || projectLabel;
     }
     return projectLabel;
   });

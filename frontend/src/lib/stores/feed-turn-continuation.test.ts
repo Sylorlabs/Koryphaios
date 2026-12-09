@@ -42,10 +42,15 @@ function content(text: string, timestamp: number, agentId = AGENT) {
   };
 }
 
-function managerEvent(type: string, payload: Record<string, unknown>, timestamp: number) {
+function managerEvent(
+  type: string,
+  payload: Record<string, unknown>,
+  timestamp: number,
+  messageId = 'turn-1',
+) {
   return {
     type,
-    payload: { ...payload, messageId: 'turn-1' },
+    payload: { ...payload, messageId },
     timestamp,
     sessionId: SID,
   } as unknown as Parameters<typeof feedStore.applyManagerTurnEvent>[1];
@@ -130,6 +135,51 @@ describe('one turn renders as one answer', () => {
       'tool_call',
       'thinking',
     ]);
+  });
+
+  it('ends reasoning at the provider stop, not at the following tool call', () => {
+    const turn = 'turn-thinking-stop';
+    feedStore.applyManagerTurnEvent(
+      SID,
+      managerEvent('stream.thinking', { thinking: 'plan' }, 100, turn),
+    );
+    feedStore.applyManagerTurnEvent(SID, managerEvent('stream.thinking_stop', {}, 250, turn));
+    // The CLI reports this tool only after it has run; the reasoning duration
+    // must not grow to cover it.
+    feedStore.applyManagerTurnEvent(
+      SID,
+      managerEvent(
+        'stream.tool_call',
+        { toolCall: { id: 'c1', name: 'bash', input: {} } },
+        9000,
+        turn,
+      ),
+    );
+
+    const thinking = feedStore.feed.filter((entry) => entry.type === 'thinking');
+    expect(thinking).toHaveLength(1);
+    expect(thinking[0]).toMatchObject({
+      text: 'plan',
+      thinkingStartedAt: 100,
+      thinkingFinalized: true,
+      durationMs: 150,
+    });
+  });
+
+  it('marks buffered reasoning as duration-unknown instead of zero', () => {
+    const turn = 'turn-buffered';
+    feedStore.applyManagerTurnEvent(
+      SID,
+      managerEvent('stream.thinking', { thinking: 'summary' }, 100, turn),
+    );
+    feedStore.applyManagerTurnEvent(
+      SID,
+      managerEvent('stream.thinking_stop', { timeUnknown: true }, 100, turn),
+    );
+
+    const row = feedStore.feed.find((entry) => entry.type === 'thinking');
+    expect(row).toMatchObject({ thinkingFinalized: true, durationUnknown: true });
+    expect(row?.durationMs).toBeUndefined();
   });
 
   it('starts a new row for the next user turn', () => {

@@ -6,19 +6,13 @@ import { mergeVerifiedContextWindow } from './context-window';
 describe('mergeVerifiedContextWindow', () => {
   it('does not let incomplete usage telemetry erase a verified model limit', () => {
     expect(
-      mergeVerifiedContextWindow(
-        { max: 262_144, known: true },
-        { max: 0, known: false },
-      ),
+      mergeVerifiedContextWindow({ max: 262_144, known: true }, { max: 0, known: false }),
     ).toEqual({ max: 262_144, known: true });
   });
 
   it('accepts a newer verified limit after a model switch', () => {
     expect(
-      mergeVerifiedContextWindow(
-        { max: 262_144, known: true },
-        { max: 1_000_000, known: true },
-      ),
+      mergeVerifiedContextWindow({ max: 262_144, known: true }, { max: 1_000_000, known: true }),
     ).toEqual({ max: 1_000_000, known: true });
   });
 
@@ -29,8 +23,8 @@ describe('mergeVerifiedContextWindow', () => {
       'utf8',
     );
     const request = source.slice(
-      source.indexOf("context/model-preview`), {"),
-      source.indexOf('const result =', source.indexOf("context/model-preview`), {")),
+      source.indexOf('context/model-preview`), {'),
+      source.indexOf('const result =', source.indexOf('context/model-preview`), {')),
     );
     expect(request).toContain("headers: { 'content-type': 'application/json' }");
     expect(request).toContain('body: JSON.stringify({ model, provider })');

@@ -235,12 +235,26 @@ describe('session identity is required, never defaulted', () => {
     sessions.fetchMessages.mockClear();
     receiveLive(
       'session.merged',
-      { sourceSessionId: B, forkSessionId: 'fork-b', mode: 'summary', messageId: 'forkmerge-fork-b' }, B);
+      {
+        sourceSessionId: B,
+        forkSessionId: 'fork-b',
+        mode: 'summary',
+        messageId: 'forkmerge-fork-b',
+      },
+      B,
+    );
     expect(sessions.fetchMessages).not.toHaveBeenCalled();
 
     receiveLive(
       'session.merged',
-      { sourceSessionId: A, forkSessionId: 'fork-a', mode: 'messages', messageId: 'forkmerge-fork-a' }, A);
+      {
+        sourceSessionId: A,
+        forkSessionId: 'fork-a',
+        mode: 'messages',
+        messageId: 'forkmerge-fork-a',
+      },
+      A,
+    );
     await waitFor(() => expect(sessions.fetchMessages).toHaveBeenCalledWith(A));
     expect(sessions.fetchMessages).not.toHaveBeenCalledWith(B);
   });
@@ -249,18 +263,28 @@ describe('session identity is required, never defaulted', () => {
     sessions.fetchMessages.mockClear();
     receiveLive(
       'session.merged',
-      { sourceSessionId: B, forkSessionId: 'fork-b', mode: 'summary', messageId: 'x' }, A);
+      { sourceSessionId: B, forkSessionId: 'fork-b', mode: 'summary', messageId: 'x' },
+      A,
+    );
     expect(sessions.fetchMessages).not.toHaveBeenCalled();
   });
 
   it('a session.forked adds the fork only when it really forked from that chat', () => {
     sessions.handleSessionUpdate.mockClear();
     const fork = { id: 'fork-a', title: 'Fork', forkedFromSessionId: A };
-    receiveLive('session.forked', { sourceSessionId: A, forkMessageId: 'm', copiedMessageCount: 2, session: fork }, A);
+    receiveLive(
+      'session.forked',
+      { sourceSessionId: A, forkMessageId: 'm', copiedMessageCount: 2, session: fork },
+      A,
+    );
     expect(sessions.handleSessionUpdate).toHaveBeenCalledWith(fork);
 
     sessions.handleSessionUpdate.mockClear();
-    receiveLive('session.forked', { sourceSessionId: B, forkMessageId: 'm', copiedMessageCount: 2, session: fork }, B);
+    receiveLive(
+      'session.forked',
+      { sourceSessionId: B, forkMessageId: 'm', copiedMessageCount: 2, session: fork },
+      B,
+    );
     receiveLive('session.forked', { sourceSessionId: A, session: fork }, undefined);
     expect(sessions.handleSessionUpdate).not.toHaveBeenCalled();
   });

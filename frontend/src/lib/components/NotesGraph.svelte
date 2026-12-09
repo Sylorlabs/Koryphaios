@@ -7,8 +7,13 @@
   import {
     GRAPH_AUTO_FOCUS_THRESHOLD,
     GRAPH_STATIC_LAYOUT_THRESHOLD,
+    clampGraphNodeRadius,
     graphNeighborIds,
+    graphNodeResizeRadius,
+    parseGraphNodeSizes,
+    resolveGraphNodeRadius,
     selectGraphView,
+    serializeGraphNodeSizes,
     shouldDimGraphNode,
     stableGraphHash,
   } from '$lib/utils/note-graph-view';
@@ -65,14 +70,45 @@
     };
   }
 
-  function getNodeRadius(linkCount: number, includeInContext: boolean): number {
-    const base = 4 + Math.sqrt(linkCount + 1) * 2.2;
-    return Math.min(base + (includeInContext ? 2 : 0), 22);
+  // Manual per-node sizes: presentation only, persisted locally by note id.
+  // Dragging a node's edge (or [ ] with the node selected) sets an override
+  // that replaces the automatic link-count radius without any small cap.
+  const NODE_SIZES_STORAGE_KEY = 'koryphaios-notes-graph-node-sizes';
+  let nodeSizeOverrides = $state<Map<string, number>>(loadNodeSizeOverrides());
+
+  function loadNodeSizeOverrides(): Map<string, number> {
+    try {
+      return parseGraphNodeSizes(globalThis.localStorage?.getItem(NODE_SIZES_STORAGE_KEY));
+    } catch {
+      return new Map();
+    }
+  }
+
+  function persistNodeSizeOverrides(): void {
+    try {
+      globalThis.localStorage?.setItem(
+        NODE_SIZES_STORAGE_KEY,
+        serializeGraphNodeSizes(nodeSizeOverrides),
+      );
+    } catch {
+      // Private-mode storage failures keep the in-memory sizes for this visit.
+    }
+  }
+
+  function setNodeSize(id: string, radius: number, persist = true): void {
+    const next = new Map(nodeSizeOverrides);
+    next.set(id, clampGraphNodeRadius(radius));
+    nodeSizeOverrides = next;
+    if (persist) persistNodeSizeOverrides();
   }
 
   function nodeRadius(node: SimNode): number {
-    const radius = getNodeRadius(node.linkCount, node.includeInContext);
-    return node.icon ? Math.max(14, radius) : radius;
+    return resolveGraphNodeRadius(
+      node.linkCount,
+      node.includeInContext,
+      Boolean(node.icon),
+      nodeSizeOverrides.get(node.id),
+    );
   }
 
   function drawNodeIcon(ctx: CanvasRenderingContext2D, node: SimNode, radius: number): void {
@@ -481,6 +517,9 @@
 
   // ── Pointer interaction (pan / zoom / node drag / hover) ────────────────────
   let dragNode: SimNode | null = null;
+  let resizingNode: SimNode | null = null;
+  let resizeStartDistance = 0;
+  let resizeStartRadius = 0;
   let panning = false;
   let panStart = { x: 0, y: 0, tx: 0, ty: 0 };
   let moved = false;
@@ -592,6 +631,18 @@
     panStart = { x: sx, y: sy, tx, ty };
     canvasEl.setPointerCapture(event.pointerId);
     if (hit) {
+      const [wx0, wy0] = toWorld(sx, sy);
+      const edgeDistance = Math.hypot(wx0 - hit.x, wy0 - hit.y);
+      const radius = nodeRadius(hit);
+      // Grabbing the circumference resizes the node instead of moving it.
+      if (Math.abs(edgeDistance - radius) <= 6 / scale && edgeDistance > radius * 0.4) {
+        resizingNode = hit;
+        resizeStartDistance = edgeDistance;
+        resizeStartRadius = radius;
+        selectedNodeId = hit.id;
+        requestDraw();
+        return;
+      }
       dragNode = hit;
       const [wx, wy] = toWorld(sx, sy);
       hit.fx = wx;
@@ -607,6 +658,17 @@
     const sx = event.clientX - rect.left;
     const sy = event.clientY - rect.top;
 
+    if (resizingNode) {
+      const [wx, wy] = toWorld(sx, sy);
+      const distance = Math.hypot(wx - resizingNode.x, wy - resizingNode.y);
+      setNodeSize(
+        resizingNode.id,
+        graphNodeResizeRadius(resizeStartRadius, resizeStartDistance, distance),
+        false,
+      );
+      requestDraw();
+      return;
+    }
     if (dragNode) {
       if (!moved && Math.hypot(sx - panStart.x, sy - panStart.y) < 3) return;
       if (!moved) simulation?.alphaTarget(0.25).restart();
@@ -628,12 +690,28 @@
       return;
     }
     // Hover
-    updateHover(nodeAt(sx, sy), sx, sy);
+    const hitNode = nodeAt(sx, sy);
+    updateHover(hitNode, sx, sy);
+    if (canvasEl) {
+      let cursor = 'grab';
+      if (hitNode) {
+        const [wx, wy] = toWorld(sx, sy);
+        const distance = Math.hypot(wx - hitNode.x, wy - hitNode.y);
+        if (Math.abs(distance - nodeRadius(hitNode)) <= 6 / scale) cursor = 'ew-resize';
+      }
+      canvasEl.style.cursor = cursor;
+    }
   }
 
   function onPointerUp(event: PointerEvent) {
     if (event.button === 2) return;
     if (canvasEl) canvasEl.releasePointerCapture?.(event.pointerId);
+    if (resizingNode) {
+      persistNodeSizeOverrides();
+      resizingNode = null;
+      if (canvasEl) canvasEl.style.cursor = 'grab';
+      return;
+    }
     if (dragNode) {
       if (!event.altKey) {
         dragNode.fx = null;
@@ -754,6 +832,12 @@
     } else if ((event.key === 'Enter' || event.key === ' ') && selectedNodeId) {
       event.preventDefault();
       onNodeClick(selectedNodeId);
+    } else if (event.key === '[' || event.key === ']') {
+      const node = candidates[current];
+      if (!node || node.unresolved) return;
+      selectedNodeId = node.id;
+      setNodeSize(node.id, nodeRadius(node) * (event.key === ']' ? 1.25 : 0.8));
+      requestDraw();
     } else if (event.key === '+' || event.key === '=') {
       event.preventDefault();
       scale = Math.min(6, scale * 1.2);
@@ -1005,7 +1089,8 @@
   {/if}
 
   <p id="note-graph-instructions" class="sr-only">
-    Click once to focus a note and double-click to open it. Use arrow keys to move between filtered
+    Click once to focus a note and double-click to open it. Drag a node's edge to resize it, or
+    select a node and use the bracket keys to shrink or grow it. Use arrow keys to move between filtered
     notes, Enter or Space to open the selected note, plus and minus to zoom, and zero to fit the
     graph in view.
   </p>
@@ -1061,7 +1146,7 @@
         class="mt-2 pt-2 border-t text-[11px]"
         style="border-color: var(--color-border); color: var(--color-text-muted);"
       >
-        Ring = agent context · click to focus · double-click to open · right-click for icon · scroll to zoom
+        Ring = agent context · click to focus · double-click to open · right-click for icon · drag a node's edge to resize it · scroll to zoom
       </div>
     </div>
   {/if}

@@ -5,8 +5,7 @@
 import { sessionStore } from '$lib/stores/sessions.svelte';
 import { runStateStore } from '$lib/stores/run-state.svelte';
 
-export const RESUME_PROMPT =
-  'Continue where you left off before Koryphaios restarted.';
+export const RESUME_PROMPT = 'Continue where you left off before Koryphaios restarted.';
 const RESTART_INTERRUPTED_REASON = 'backend_restarted_during_active_run';
 
 export type InterruptedRunDeps = {

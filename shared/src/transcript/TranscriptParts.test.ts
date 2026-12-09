@@ -76,6 +76,35 @@ describe('reduceTurnParts reasoning', () => {
   });
 });
 
+describe('reduceTurnParts reasoning stop', () => {
+  test('closes open reasoning at the stop, before the next action', () => {
+    const parts = reduceTurnEvents([
+      reasoning('plan', 1),
+      { type: 'reasoning_stop', timestamp: 4 },
+      toolCall('c1', 'bash', { cmd: 'ls' }, 10),
+    ]);
+    expect(parts).toEqual([
+      { kind: 'reasoning', text: 'plan', startedAt: 1, endedAt: 4 },
+      { kind: 'tool', callId: 'c1', name: 'bash', input: { cmd: 'ls' }, startedAt: 10 },
+    ]);
+  });
+
+  test('a stop that cannot measure the reasoning marks it time-unknown', () => {
+    const parts = reduceTurnEvents([
+      reasoning('buffered summary', 1),
+      { type: 'reasoning_stop', timestamp: 1, timeUnknown: true },
+    ]);
+    expect(parts).toEqual([
+      { kind: 'reasoning', text: 'buffered summary', startedAt: 1, endedAt: 1, timeUnknown: true },
+    ]);
+  });
+
+  test('is a no-op when no reasoning part is open', () => {
+    const before: TranscriptPart[] = [{ kind: 'text', text: 'hi', startedAt: 0 }];
+    expect(reduceTurnParts(before, { type: 'reasoning_stop', timestamp: 5 })).toEqual(before);
+  });
+});
+
 describe('reduceTurnParts text', () => {
   test('closes open reasoning and appends to a trailing text part', () => {
     const parts = reduceTurnEvents([reasoning('think', 1), text('He', 2), text('llo', 3)]);
@@ -264,6 +293,23 @@ describe('turnEventFromWSMessage', () => {
         timestamp: ts,
       }),
     ).toEqual({ type: 'reasoning', text: '', timestamp: ts });
+  });
+
+  test('stream.thinking_stop maps to reasoning_stop', () => {
+    expect(
+      turnEventFromWSMessage({
+        type: 'stream.thinking_stop',
+        payload: { agentId: 'a' },
+        timestamp: ts,
+      }),
+    ).toEqual({ type: 'reasoning_stop', timestamp: ts });
+    expect(
+      turnEventFromWSMessage({
+        type: 'stream.thinking_stop',
+        payload: { agentId: 'a', timeUnknown: true },
+        timestamp: ts,
+      }),
+    ).toEqual({ type: 'reasoning_stop', timestamp: ts, timeUnknown: true });
   });
 
   test('stream.delta maps to text', () => {

@@ -39,12 +39,19 @@ const linked = (): PullRequestStatusView => ({
     mergeable: 'conflicting',
     checks: [
       { name: 'unit', source: 'check-run', state: 'success' },
-      { name: 'e2e', source: 'check-run', state: 'failure', url: 'https://github.com/o/r/actions/runs/1' },
+      {
+        name: 'e2e',
+        source: 'check-run',
+        state: 'failure',
+        url: 'https://github.com/o/r/actions/runs/1',
+      },
       { name: 'lint', source: 'status-context', state: 'pending' },
     ],
     failingCheckCount: 1,
     pendingCheckCount: 1,
-    reviews: [{ id: 'r1', author: 'reviewer', state: 'changes_requested', body: 'Please add tests' }],
+    reviews: [
+      { id: 'r1', author: 'reviewer', state: 'changes_requested', body: 'Please add tests' },
+    ],
     comments: [{ id: 'k1', author: 'bot', body: 'Coverage dropped' }],
     observedAt: 1,
     signature: 's',
@@ -94,9 +101,15 @@ describe('PullRequestPanel', () => {
     render(PullRequestPanel, { props: { sessionId } });
     const button = await screen.findByRole('button', { name: /Send failures to agent/ });
     await fireEvent.click(button);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Sending/ }).hasAttribute('disabled')).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Sending/ }).hasAttribute('disabled')).toBe(true),
+    );
     release();
-    await waitFor(() => expect(screen.getByRole('button', { name: /Send failures to agent/ }).hasAttribute('disabled')).toBe(false));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /Send failures to agent/ }).hasAttribute('disabled'),
+      ).toBe(false),
+    );
     expect(backend.calls.filter((p) => p.endsWith('/send-failures'))).toHaveLength(1);
   });
 
@@ -114,10 +127,15 @@ describe('PullRequestPanel', () => {
     publishRealtimeEvent({
       type: 'session.pull_request_status',
       sessionId,
-      payload: { sessionId, status: { ...next, mergeable: 'mergeable', failingCheckCount: 0, reviews: [] } },
+      payload: {
+        sessionId,
+        status: { ...next, mergeable: 'mergeable', failingCheckCount: 0, reviews: [] },
+      },
     } as WSMessage);
     expect(await screen.findByText('Mergeable')).toBeTruthy();
     expect(pullRequestStore.actionableCount(sessionId)).toBe(0);
-    expect(screen.getByRole('button', { name: /Send failures to agent/ }).hasAttribute('disabled')).toBe(true);
+    expect(
+      screen.getByRole('button', { name: /Send failures to agent/ }).hasAttribute('disabled'),
+    ).toBe(true);
   });
 });

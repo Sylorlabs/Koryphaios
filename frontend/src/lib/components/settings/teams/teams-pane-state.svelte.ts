@@ -38,7 +38,6 @@ function createTeamsPaneState() {
       .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index),
   );
 
-
   const TEAM_UI_PREFERENCES_STORAGE_KEY = 'koryphaios-team-ui-preferences-v1';
   let showTeamSidebarShortcut = $state(false);
 
@@ -64,7 +63,6 @@ function createTeamsPaneState() {
     }
     window.dispatchEvent(new CustomEvent('kory:team-ui-preferences-changed'));
   }
-
 
   function updateHostWorkspacePath(index: number, value: string) {
     hostWorkspacePaths = hostWorkspacePaths.map((path, i) => (i === index ? value : path));

@@ -852,7 +852,6 @@ export const EXISTING_PROVIDER_ICON_PATHS = new Set<string>([
   '/provider-icons/hundredmillionseek.svg',
   '/provider-icons/numes.svg',
   '/provider-icons/infron.svg',
-  '/provider-icons/cantrustai-color.png',
   '/provider-icons/radeon.svg',
   '/provider-icons/runcrate-color.png',
   '/provider-icons/openrouter-color.svg',

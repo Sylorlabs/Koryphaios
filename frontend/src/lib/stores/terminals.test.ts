@@ -30,8 +30,11 @@ function setup() {
   const request = vi.fn(async (sessionId: string, path: string, init?: RequestInit) => {
     const url = new URL(path, 'http://x');
     const method = init?.method ?? 'GET';
-    expect(url.searchParams.get('sessionId') ?? JSON.parse(String(init?.body ?? '{}')).sessionId).toBe(sessionId);
-    if (url.pathname === '/api/terminals' && method === 'GET') return { ok: true, terminals: tables[sessionId] ?? [] };
+    expect(
+      url.searchParams.get('sessionId') ?? JSON.parse(String(init?.body ?? '{}')).sessionId,
+    ).toBe(sessionId);
+    if (url.pathname === '/api/terminals' && method === 'GET')
+      return { ok: true, terminals: tables[sessionId] ?? [] };
     if (url.pathname === '/api/terminals' && method === 'POST') {
       const body = JSON.parse(String(init?.body));
       const terminal = info(sessionId, `t${nextId++}`, { scope: body.scope });
@@ -41,12 +44,22 @@ function setup() {
     const scroll = url.pathname.match(/^\/api\/terminals\/([^/]+)\/scrollback$/);
     if (scroll) {
       const sb = scrollbacks[`${sessionId}/${scroll[1]}`] ?? { throughSeq: 0, data: '' };
-      return { ok: true, scrollback: { terminalId: scroll[1], fromSeq: 1, truncated: false, ...sb, data: btoa(sb.data) } };
+      return {
+        ok: true,
+        scrollback: {
+          terminalId: scroll[1],
+          fromSeq: 1,
+          truncated: false,
+          ...sb,
+          data: btoa(sb.data),
+        },
+      };
     }
     const del = url.pathname.match(/^\/api\/terminals\/([^/]+)$/);
     if (del && method === 'DELETE') {
       const list = tables[sessionId] ?? [];
-      if (!list.some((t) => t.id === del[1])) throw Object.assign(new Error('Terminal not found'), { status: 404 });
+      if (!list.some((t) => t.id === del[1]))
+        throw Object.assign(new Error('Terminal not found'), { status: 404 });
       tables[sessionId] = list.filter((t) => t.id !== del[1]);
       return { ok: true };
     }
@@ -77,13 +90,21 @@ function setup() {
 }
 
 function output(sessionId: string, terminalId: string, seq: number, data: string): WSMessage {
-  return { type: 'terminal.output', sessionId, payload: { terminalId, seq, data: btoa(data) }, timestamp: 1 } as WSMessage;
+  return {
+    type: 'terminal.output',
+    sessionId,
+    payload: { terminalId, seq, data: btoa(data) },
+    timestamp: 1,
+  } as WSMessage;
 }
 
 function screen() {
   let out = '';
   return {
-    sink: { reset: () => (out = ''), write: (b: Uint8Array) => (out += new TextDecoder().decode(b)) },
+    sink: {
+      reset: () => (out = ''),
+      write: (b: Uint8Array) => (out += new TextDecoder().decode(b)),
+    },
     get text() {
       return out;
     },
@@ -132,7 +153,8 @@ describe('terminal store', () => {
   it('splits a large paste into chunks that fit the server input cap', () => {
     const chunks = splitTerminalInput('😀'.repeat(5000));
     expect(chunks).toHaveLength(2);
-    for (const chunk of chunks) expect(new TextEncoder().encode(chunk).length).toBeLessThanOrEqual(16 * 1024);
+    for (const chunk of chunks)
+      expect(new TextEncoder().encode(chunk).length).toBeLessThanOrEqual(16 * 1024);
     expect(chunks.join('')).toBe('😀'.repeat(5000));
   });
 
@@ -147,7 +169,10 @@ describe('terminal store', () => {
 
     store.handleOutput(output('s1', 't1', 2, 'live'));
     store.handleOutput(output('s2', 't1', 3, 'wrong chat'));
-    store.handleOutput({ type: 'terminal.output', payload: { terminalId: 't1', seq: 3, data: btoa('x') } } as WSMessage);
+    store.handleOutput({
+      type: 'terminal.output',
+      payload: { terminalId: 't1', seq: 3, data: btoa('x') },
+    } as WSMessage);
     expect(a.text).toBe('one:live');
   });
 

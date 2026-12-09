@@ -18,8 +18,7 @@ export function isNamingSession(session: Session): boolean {
 // forever.
 export function isSessionStopped(sessionId: string): boolean {
   return (
-    runStateStore.getPhase(sessionId) === 'cancelled' ||
-    runStateStore.isStoppedByUser(sessionId)
+    runStateStore.getPhase(sessionId) === 'cancelled' || runStateStore.isStoppedByUser(sessionId)
   );
 }
 
@@ -75,9 +74,7 @@ export function workspaceIconMenuId(path: string): string {
 /** The one price string for a session. The sidebar row and its
  *  tracked-spend popover both render this, so a session can never show a
  *  row price that disagrees with its own breakdown. */
-export function billingSummaryLabel(
-  summary: SessionBillingSummary | null | undefined,
-): string {
+export function billingSummaryLabel(summary: SessionBillingSummary | null | undefined): string {
   if (!summary) return '';
   if (!summary.hasMeteredUsage && summary.hasSubscriptionUsage) return formatUsd(0);
   if (summary.hasMeteredUsage && !summary.hasKnownCost) return USD_UNKNOWN;
@@ -94,7 +91,6 @@ export function sessionCostLabel(
   // different accumulator (`messages.cost`) so it must never be shown beside a
   // ledger price; nothing else in this component reads `totalCost`.
   if (session.totalCost > 0) return formatUsd(session.totalCost);
-  if ((session.totalTokensIn ?? 0) > 0 || (session.totalTokensOut ?? 0) > 0)
-    return USD_UNKNOWN;
+  if ((session.totalTokensIn ?? 0) > 0 || (session.totalTokensOut ?? 0) > 0) return USD_UNKNOWN;
   return '';
 }

@@ -37,7 +37,12 @@ const registry: AgentListing = {
   source: 'registry',
   status: 'not-added',
   registryId: 'agoragentic-acp',
-  install: { kind: 'npx', command: 'npx', args: ['-y', 'agoragentic-mcp@1.3.0', '--acp'], instructions: 'Runs via npx' },
+  install: {
+    kind: 'npx',
+    command: 'npx',
+    args: ['-y', 'agoragentic-mcp@1.3.0', '--acp'],
+    instructions: 'Runs via npx',
+  },
   command: 'npx',
   args: ['-y', 'agoragentic-mcp@1.3.0', '--acp'],
 };
@@ -61,13 +66,22 @@ describe('agent registry helpers', () => {
 
   it('describes probe verdicts honestly', () => {
     expect(describeProbe(undefined)).toBe('Not probed yet');
-    expect(describeProbe({ ok: false, checkedAt: 1, durationMs: 1, models: [], error: 'protocol 2' })).toBe(
-      'Failed: protocol 2',
-    );
     expect(
-      describeProbe({ ok: true, checkedAt: 1, durationMs: 1, models: ['a', 'b'], protocolVersion: 1, agentName: 'x' }),
+      describeProbe({ ok: false, checkedAt: 1, durationMs: 1, models: [], error: 'protocol 2' }),
+    ).toBe('Failed: protocol 2');
+    expect(
+      describeProbe({
+        ok: true,
+        checkedAt: 1,
+        durationMs: 1,
+        models: ['a', 'b'],
+        protocolVersion: 1,
+        agentName: 'x',
+      }),
     ).toBe('Passed · ACP v1 · x · 2 models');
-    expect(describeProbe({ ok: true, checkedAt: 1, durationMs: 1, models: [] })).toContain('agent default model');
+    expect(describeProbe({ ok: true, checkedAt: 1, durationMs: 1, models: [] })).toContain(
+      'agent default model',
+    );
   });
 
   it('quotes command-line parts only when a shell needs it', () => {
@@ -78,7 +92,11 @@ describe('agent registry helpers', () => {
 
   it('prefills the form from suggestions without inventing anything', () => {
     const fromRegistry = draftFromListing(registry);
-    expect(fromRegistry).toMatchObject({ label: 'Agoragentic', command: 'npx', registryId: 'agoragentic-acp' });
+    expect(fromRegistry).toMatchObject({
+      label: 'Agoragentic',
+      command: 'npx',
+      registryId: 'agoragentic-acp',
+    });
     expect(fromRegistry.args).toEqual(['-y', 'agoragentic-mcp@1.3.0', '--acp']);
     expect(draftFromListing(detected).registryId).toBeUndefined();
   });
@@ -89,11 +107,23 @@ describe('agent registry helpers', () => {
     expect(validateCustomAgentDraft({ ...base, command: '' })).toMatch(/command/);
     expect(validateCustomAgentDraft({ ...base, command: './bin/agent' })).toMatch(/absolute/);
     expect(validateCustomAgentDraft({ ...base, command: '/opt/agent' })).toBeNull();
-    expect(validateCustomAgentDraft({ ...base, env: [{ name: 'lower', value: 'x' }] })).toMatch(/UPPER_SNAKE/);
-    expect(validateCustomAgentDraft({ ...base, env: [{ name: 'PATH', value: 'x' }] })).toMatch(/cannot be set/);
-    expect(validateCustomAgentDraft({ ...base, env: [{ name: 'DYLD_X', value: 'x' }] })).toMatch(/cannot be set/);
+    expect(validateCustomAgentDraft({ ...base, env: [{ name: 'lower', value: 'x' }] })).toMatch(
+      /UPPER_SNAKE/,
+    );
+    expect(validateCustomAgentDraft({ ...base, env: [{ name: 'PATH', value: 'x' }] })).toMatch(
+      /cannot be set/,
+    );
+    expect(validateCustomAgentDraft({ ...base, env: [{ name: 'DYLD_X', value: 'x' }] })).toMatch(
+      /cannot be set/,
+    );
     expect(
-      validateCustomAgentDraft({ ...base, env: [{ name: 'TOKEN', value: 'a' }, { name: 'TOKEN', value: 'b' }] }),
+      validateCustomAgentDraft({
+        ...base,
+        env: [
+          { name: 'TOKEN', value: 'a' },
+          { name: 'TOKEN', value: 'b' },
+        ],
+      }),
     ).toMatch(/twice/);
     expect(validateCustomAgentDraft({ ...base, env: [{ name: '', value: '' }] })).toBeNull();
   });
@@ -124,9 +154,9 @@ describe('agent registry helpers', () => {
       registryId: 'reg',
       probe: true,
     });
-    expect(customAgentRequestBody({ ...emptyCustomAgentDraft(), label: 'a', command: 'b' }, false)).not.toHaveProperty(
-      'env',
-    );
+    expect(
+      customAgentRequestBody({ ...emptyCustomAgentDraft(), label: 'a', command: 'b' }, false),
+    ).not.toHaveProperty('env');
   });
 
   it('splits pasted arguments respecting quotes', () => {

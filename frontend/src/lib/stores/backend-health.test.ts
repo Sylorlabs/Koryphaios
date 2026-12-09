@@ -25,7 +25,6 @@ vi.mock('$lib/utils/api-url', () => ({
 }));
 vi.mock('$lib/api.svelte', () => ({ setApiHalted }));
 
-
 function healthResponse(compat?: Record<string, unknown>): Response {
   return new Response(
     JSON.stringify({
@@ -161,7 +160,6 @@ describe('backend-health starting state', () => {
   });
 });
 
-
 describe('backend-health strong compatibility coupling', () => {
   it('accepts a backend only when enforcement and the exact bundle hash match', async () => {
     vi.mocked(fetch).mockResolvedValue(healthResponse(MATCHING_COMPAT));
@@ -183,7 +181,6 @@ describe('backend-health strong compatibility coupling', () => {
     expect(setApiHalted).toHaveBeenLastCalledWith(true);
     store.stopBackendHealthSentinel();
   });
-
 
   it('the startup gate hard-fails with the exact incompatibility message', async () => {
     vi.mocked(fetch).mockResolvedValue(healthResponse());

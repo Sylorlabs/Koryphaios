@@ -20,7 +20,6 @@ function formatProviderName(provider: string): string {
   if (provider === 'radeon') return 'AMD Radeon Cloud';
   if (provider === 'runcrate') return 'Runcrate';
   if (provider === 'infron') return 'Infron';
-  if (provider === 'cantrustai') return 'CanTrustAI';
   if (provider === 'tokenharbor') return 'Token Harbor';
   if (provider === 'logfare') return 'Logfare';
   if (provider === 'apinex') return 'APInex';
@@ -100,7 +99,18 @@ export function isEnabledModelSelection(providers: ProviderInfo[], value?: strin
     selectedProvider as { allAvailableModels?: Array<{ id: string; aliases?: string[] }> }
   ).allAvailableModels;
   const resolved = catalog?.find((m) => m.id === model || m.aliases?.includes(model));
-  if (!resolved) return false;
+  if (!resolved) {
+    // An unproven catalog is not a stale selection. A provider whose discovery
+    // is still loading, or whose last read failed, cannot prove the model gone —
+    // refusing here blocked every send over one transient account-catalog
+    // failure. The backend re-probes at admission and owns the verdict.
+    if (
+      (selectedProvider.models?.length ?? 0) === 0 &&
+      selectedProvider.modelCatalogAuthoritative !== true
+    )
+      return true;
+    return false;
+  }
   // An empty enabled list means the provider exposes its whole catalog — the
   // model picker applies the same rule.
   return selectedProvider.models.length === 0 || selectedProvider.models.includes(resolved.id);
@@ -120,6 +130,17 @@ export function getModelConfigurationWarning(
     providers.map((item) => item.name),
   );
   if (provider && model) {
+    const selectedProvider = providers.find((item) => item.name === provider);
+    // A provider whose catalog could not be read (or is still loading) has not
+    // proven this selection stale, and counting its zero models as "none
+    // enabled" would be equally untrue. Say nothing here; the backend re-probes
+    // at admission and reports the real reason.
+    if (
+      selectedProvider &&
+      (selectedProvider.models?.length ?? 0) === 0 &&
+      selectedProvider.modelCatalogAuthoritative !== true
+    )
+      return null;
     if (!isEnabledModelSelection(providers, preferredModel)) {
       return `${model} is no longer available for ${formatProviderName(provider)}. Select another model in the composer.`;
     }

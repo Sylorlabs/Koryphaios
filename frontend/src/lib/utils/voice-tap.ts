@@ -37,6 +37,12 @@ export function createVoiceTap(
     context = new AudioCtor();
   }
   const ctx = context;
+  // WebKit (the desktop shell's webview) starts a freshly created context
+  // suspended, and a suspended context's analyser reads pure silence, which the
+  // waveform draws as a flat line while the recording itself works. Resume it
+  // here so every capture path, not only the one that resumes its own context,
+  // gets live levels.
+  if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
   try {
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
@@ -45,8 +51,15 @@ export function createVoiceTap(
     analyser.fftSize = FFT_SIZE;
     analyser.smoothingTimeConstant = 0.2;
     source.connect(analyser);
-    // The analyser is a leaf: it is never connected onward, so no audible path
-    // to the speakers is created.
+    // Keep the analyser on a path to the destination through a muted gain.
+    // WebKit (the desktop shell's webview) renders only what reaches the
+    // destination, so a leaf analyser reports pure silence and the waveform
+    // sits flat while the recording itself is live. The gain is zero, so this
+    // path is inaudible.
+    const silentSink = ctx.createGain();
+    silentSink.gain.value = 0;
+    analyser.connect(silentSink);
+    silentSink.connect(ctx.destination);
     return {
       context: ctx,
       tap: {
@@ -54,6 +67,7 @@ export function createVoiceTap(
         release: () => {
           source.disconnect();
           analyser.disconnect();
+          silentSink.disconnect();
         },
       },
     };

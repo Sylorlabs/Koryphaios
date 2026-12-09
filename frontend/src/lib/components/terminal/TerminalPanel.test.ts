@@ -14,7 +14,8 @@ vi.mock('$lib/utils/api-json', () => ({
     const method = init.method ?? 'GET';
     backend.calls.push({ sessionId, path, method });
     const url = new URL(path, 'http://x');
-    if (url.pathname === '/api/terminals' && method === 'GET') return { ok: true, terminals: backend.tables[sessionId] ?? [] };
+    if (url.pathname === '/api/terminals' && method === 'GET')
+      return { ok: true, terminals: backend.tables[sessionId] ?? [] };
     if (url.pathname === '/api/terminals' && method === 'POST') {
       const body = JSON.parse(String(init.body));
       const id = `t${backend.nextId++}`;
@@ -42,7 +43,10 @@ vi.mock('$lib/utils/api-json', () => ({
       backend.tables[sessionId] = (backend.tables[sessionId] ?? []).filter((t) => t.id !== id);
       return { ok: true };
     }
-    return { ok: true, scrollback: { terminalId: 'x', fromSeq: 1, throughSeq: 0, data: '', truncated: false } };
+    return {
+      ok: true,
+      scrollback: { terminalId: 'x', fromSeq: 1, throughSeq: 0, data: '', truncated: false },
+    };
   }),
 }));
 
@@ -90,7 +94,9 @@ describe('TerminalPanel', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Close server' }));
     await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(1));
-    expect(backend.calls.some((c) => c.method === 'DELETE' && c.path.includes(`sessionId=${sessionId}`))).toBe(true);
+    expect(
+      backend.calls.some((c) => c.method === 'DELETE' && c.path.includes(`sessionId=${sessionId}`)),
+    ).toBe(true);
   });
 
   it('labels copy and paste with platform-formatted chords', async () => {

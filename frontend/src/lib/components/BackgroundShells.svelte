@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { visibleInterval } from '$lib/utils/visible-interval';
   import { onMount } from 'svelte';
   import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
@@ -63,8 +64,7 @@
   // torn down with the component (it used to be created inside onMount).
   $effect(() => {
     if (!mounted || shells.length === 0) return;
-    const timer = setInterval(() => void refresh(), 2500);
-    return () => clearInterval(timer);
+    return visibleInterval(() => refresh(), 2500);
   });
 </script>
 

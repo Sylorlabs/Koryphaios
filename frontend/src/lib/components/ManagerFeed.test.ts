@@ -224,8 +224,18 @@ describe('ManagerFeed home background', () => {
       text: '',
       metadata: {
         sessionId: 'session-1',
-        toolCall: { id: `call-${id}`, name: 'delegate_to_worker', input: { task: 'Auth', model, worktree: true, compare: { groupId: 'auth' } } },
-        toolResult: { callId: `call-${id}`, name: 'delegate_to_worker', output: `[compare auth · attempt ${n} · ${model}]\nDone by ${model}`, isError: false, durationMs: 2_000 },
+        toolCall: {
+          id: `call-${id}`,
+          name: 'delegate_to_worker',
+          input: { task: 'Auth', model, worktree: true, compare: { groupId: 'auth' } },
+        },
+        toolResult: {
+          callId: `call-${id}`,
+          name: 'delegate_to_worker',
+          output: `[compare auth · attempt ${n} · ${model}]\nDone by ${model}`,
+          isError: false,
+          durationMs: 2_000,
+        },
       },
     });
     mocks.feed = [attempt('a1', 1, 'openai:gpt-5'), attempt('a2', 2, 'xai:grok')];

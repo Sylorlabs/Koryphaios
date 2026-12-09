@@ -5,6 +5,7 @@
 // The account endpoint is separate from the model catalog: the catalog's own
 // reported costs back the rate labels while the account refresh is in flight.
 
+import { visibleInterval } from '$lib/utils/visible-interval';
 import { onMount } from 'svelte';
 import type { FreebuffAccountSnapshot } from '@koryphaios/shared';
 import { apiFetch } from '$lib/api.svelte';
@@ -12,7 +13,7 @@ import { apiUrl } from '$lib/utils/api-url';
 import { sessionStore } from '$lib/stores/sessions.svelte';
 import { wsStore } from '$lib/stores/websocket.svelte';
 import { formatFreebuffTurnRemaining, formatFreebucks } from '$lib/utils/composer-format';
-import { freebuffBaseRate, freebuffRateMultiplier } from '$lib/utils/freebuff-pricing';
+
 import { parseProviderModelSelection } from '$lib/utils/model-config';
 
 type FreebuffModelDef = {
@@ -38,14 +39,11 @@ export type FreebuffAccountRow = {
 
 export type FreebuffDeps = {
   providerNames: () => string[];
-  /** The model picker's catalog (for the catalog-cost rate baseline). */
-  availableModels: () => Array<{ provider: string; freebuckCost?: number }>;
   findModelDef: (provider: string, model: string | undefined) => FreebuffModelDef | undefined;
 };
 
 export function createFreebuff(deps: FreebuffDeps) {
   let accountRows = $state<FreebuffAccountRow[]>([]);
-  let refreshTimer: ReturnType<typeof setInterval> | null = null;
   let refreshInFlight: Promise<void> | null = null;
 
   async function refresh(): Promise<void> {
@@ -77,9 +75,9 @@ export function createFreebuff(deps: FreebuffDeps) {
   // first fresh snapshot promptly without forcing extra provider requests.
   onMount(() => {
     void refresh();
-    refreshTimer = setInterval(() => void refresh(), 15_000);
+    const stopRefresh = visibleInterval(refresh, 15_000);
     return () => {
-      if (refreshTimer) clearInterval(refreshTimer);
+      stopRefresh();
       if (tickTimer) clearInterval(tickTimer);
     };
   });
@@ -115,11 +113,8 @@ export function createFreebuff(deps: FreebuffDeps) {
 
   function snapshotForModel(modelId: string | undefined): FreebuffAccountSnapshot | undefined {
     const accountId = modelId ? deps.findModelDef('freebuff', modelId)?.accountId : undefined;
-    return (
-      accountId
-        ? accountRows.find((row) => row.accountId === accountId)
-        : accountRows[0]
-    )?.snapshot;
+    return (accountId ? accountRows.find((row) => row.accountId === accountId) : accountRows[0])
+      ?.snapshot;
   }
 
   /** Preserve the provider's live per-model information in the picker. The
@@ -166,28 +161,13 @@ export function createFreebuff(deps: FreebuffDeps) {
     return definition?.freebuckCost ?? fallback;
   }
 
-  /** The account's 1x baseline, from the live rate table when the account
-   * refresh has landed, otherwise from the catalog's own reported costs. */
-  function rateBase(): number | undefined {
-    const accountRates = accountRows
-      .map((row) => freebuffBaseRate(row.snapshot.hours?.prices))
-      .filter((rate): rate is number => rate !== undefined);
-    if (accountRates.length > 0) return Math.min(...accountRates);
-    const catalogCosts = deps
-      .availableModels()
-      .filter((model) => model.provider === 'freebuff')
-      .map((model) => model.freebuckCost)
-      .filter((cost): cost is number => cost !== undefined && Number.isFinite(cost) && cost > 0);
-    return catalogCosts.length > 0 ? Math.min(...catalogCosts) : undefined;
-  }
-
-  /** The model's cost relative to the 1x model, as a bare "Nx" figure. */
+  /** The provider's absolute session price (Freebucks per session hour).
+   * A ratio to the cheapest row was invariant under a full repricing, so a
+   * real change in Freebuff's numbers never showed up in the picker. */
   function formatProviderRate(value: number | undefined): string | undefined {
-    const multiplier = freebuffRateMultiplier(value, rateBase());
-    if (multiplier === undefined) return undefined;
-    if (multiplier === 0) return 'Free';
-    const rounded = Math.round(multiplier * 10) / 10;
-    return `${formatFreebucks(rounded)}x`;
+    if (value === undefined || !Number.isFinite(value) || value < 0) return undefined;
+    if (value === 0) return 'Free';
+    return `${formatFreebucks(Math.round(value * 100) / 100)} FB/h`;
   }
 
   return {

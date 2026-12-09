@@ -557,19 +557,27 @@
                       : 'Transcribing'}</span
               >
             </div>
-            {#if voiceRecorder.state.partialText}
-              <!-- What the transcriber has heard so far, so dictation is visible
-                   while it is still being spoken. -->
+            {#if voiceRecorder.state.partialText || voiceRecorder.state.tentativeText}
+              <!-- Finished phrases are final and never change. The phrase still
+                   being spoken is dimmed and italic because it may be reworded
+                   once the speaker pauses. -->
               <p
                 class="mt-1 line-clamp-2 text-[11px]"
                 style="color: var(--color-text-secondary);"
                 data-testid="voice-live-transcript"
               >
-                {voiceRecorder.state.partialText}
+                {voiceRecorder.state.partialText}{#if voiceRecorder.state.tentativeText}{voiceRecorder.state.partialText
+                    ? ' '
+                    : ''}<span
+                    class="italic"
+                    style="color: var(--color-text-muted);"
+                    data-testid="voice-live-tentative">{voiceRecorder.state.tentativeText}</span
+                  >{/if}
               </p>
             {/if}
             <span class="sr-only" aria-live="polite">
               {voiceRecorder.state.partialText ||
+                voiceRecorder.state.tentativeText ||
                 (voiceRecorder.state.phase === 'starting'
                   ? 'Starting voice capture'
                   : voiceRecorder.state.mode === 'conductor'

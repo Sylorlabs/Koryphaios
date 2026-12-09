@@ -17,6 +17,9 @@ export type TranscriptPart =
       /** The source never recorded how long this took. `startedAt`/`endedAt` then
        *  only order the part; the UI must say "time unknown", never "0.0s". */
       timeUnknown?: true;
+      /** Only with `timeUnknown`: how long the whole step that produced this
+       *  reasoning took, tools included. The UI labels it as step time. */
+      stepMs?: number;
     }
   | { kind: 'text'; text: string; startedAt: number }
   | {
@@ -103,6 +106,16 @@ export type TurnEvent =
       thinkingTokens?: number;
       timeUnknown?: true;
     }
+  | {
+      /** The provider reported its reasoning block ended. Distinct from an
+       *  action: a CLI harness runs its tool before reporting it, so the next
+       *  event is too late to time the reasoning. */
+      type: 'reasoning_stop';
+      timestamp: number;
+      /** The source cannot measure this reasoning; render "time unknown". */
+      timeUnknown?: true;
+      stepMs?: number;
+    }
   | { type: 'text'; text: string; timestamp: number }
   | {
       type: 'tool_call';
@@ -157,8 +170,22 @@ function replaceAt(
 }
 
 /** Close every open reasoning part at `timestamp`. Returns a new array. */
-function closeOpenReasoning(parts: readonly TranscriptPart[], timestamp: number): TranscriptPart[] {
-  return parts.map((part) => (isOpenReasoning(part) ? { ...part, endedAt: timestamp } : part));
+function closeOpenReasoning(
+  parts: readonly TranscriptPart[],
+  timestamp: number,
+  timeUnknown = false,
+  stepMs?: number,
+): TranscriptPart[] {
+  return parts.map((part) =>
+    isOpenReasoning(part)
+      ? {
+          ...part,
+          endedAt: timestamp,
+          ...(timeUnknown ? { timeUnknown: true as const } : {}),
+          ...(timeUnknown && stepMs !== undefined ? { stepMs } : {}),
+        }
+      : part,
+  );
 }
 
 function maxDefined(a: number | undefined, b: number | undefined): number | undefined {
@@ -284,6 +311,8 @@ export function reduceTurnParts(
   switch (event.type) {
     case 'reasoning':
       return appendReasoning(parts, event);
+    case 'reasoning_stop':
+      return closeOpenReasoning(parts, event.timestamp, event.timeUnknown === true, event.stepMs);
     case 'text':
       return appendText(parts, event);
     case 'tool_call':
@@ -369,6 +398,15 @@ export function turnEventFromWSMessage(msg: {
       const event: TurnEvent = { type: 'reasoning', text: payload.thinking, timestamp };
       if (thinkingTokens !== undefined) event.thinkingTokens = thinkingTokens;
       return event;
+    }
+    case 'stream.thinking_stop': {
+      const stepMs = finiteNumber(payload.stepMs);
+      return {
+        type: 'reasoning_stop',
+        timestamp,
+        ...(payload.timeUnknown === true ? { timeUnknown: true as const } : {}),
+        ...(stepMs !== undefined ? { stepMs } : {}),
+      };
     }
     case 'stream.delta': {
       if (typeof payload.content !== 'string') return null;

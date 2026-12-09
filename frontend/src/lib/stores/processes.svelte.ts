@@ -5,6 +5,7 @@
  * methods to interact with background processes.
  */
 
+import { visibleInterval } from '$lib/utils/visible-interval';
 import { apiUrl } from '$lib/utils/api-url';
 import { toastStore } from './toast.svelte';
 import { apiFetch } from '$lib/api.svelte';
@@ -75,7 +76,7 @@ function createProcessStore() {
   let isLoading = $state(false);
   let isLogsLoading = $state(false);
   let autoRefresh = $state(false);
-  let refreshTimer: ReturnType<typeof setInterval> | null = null;
+  let stopRefreshPoll: (() => void) | null = null;
   let filterStatus = $state<string>('all');
   let searchQuery = $state('');
 
@@ -329,18 +330,14 @@ function createProcessStore() {
   // =======================================================================
 
   function startAutoRefresh(intervalMs = 5000): void {
-    if (refreshTimer) return;
+    if (stopRefreshPoll) return;
     autoRefresh = true;
-    refreshTimer = setInterval(() => {
-      loadProcesses();
-    }, intervalMs);
+    stopRefreshPoll = visibleInterval(loadProcesses, intervalMs);
   }
 
   function stopAutoRefresh(): void {
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
+    stopRefreshPoll?.();
+    stopRefreshPoll = null;
     autoRefresh = false;
   }
 

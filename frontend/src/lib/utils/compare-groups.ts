@@ -60,7 +60,14 @@ const TERMINAL = new Set<CompareAttemptStatus>(['completed', 'failed', 'cancelle
 
 interface ToolMeta {
   toolCall?: { id?: string; name?: string; input?: Record<string, unknown> };
-  toolResult?: { callId?: string; name?: string; output?: unknown; isError?: boolean; durationMs?: number; criticOutcome?: string };
+  toolResult?: {
+    callId?: string;
+    name?: string;
+    output?: unknown;
+    isError?: boolean;
+    durationMs?: number;
+    criticOutcome?: string;
+  };
 }
 
 function toolMeta(entry: FeedEntryLocal): ToolMeta {
@@ -88,18 +95,25 @@ export function normalizeGroupId(raw: unknown): string | undefined {
 }
 
 export function summarize(text: string, limit = SUMMARY_CHARS): string {
-  const collapsed = text.replace(/^WORKER_FAILED:?\s*/, '').replace(/\s+/g, ' ').trim();
+  const collapsed = text
+    .replace(/^WORKER_FAILED:?\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   return collapsed.length > limit ? `${collapsed.slice(0, limit - 1).trimEnd()}…` : collapsed;
 }
 
 /** Worker blocks in a host continuation or a wait_for_agents result. */
-export function parseWorkerResults(
-  text: string,
-): Array<{ agentId: string; status: 'completed' | 'failed' | 'cancelled'; model?: string; body: string }> {
+export function parseWorkerResults(text: string): Array<{
+  agentId: string;
+  status: 'completed' | 'failed' | 'cancelled';
+  model?: string;
+  body: string;
+}> {
   const matches = [...text.matchAll(WORKER_LINE_RE)];
   return matches.map((match, index) => {
     const start = (match.index ?? 0) + match[0].length;
-    const end = index + 1 < matches.length ? (matches[index + 1].index ?? text.length) : text.length;
+    const end =
+      index + 1 < matches.length ? (matches[index + 1].index ?? text.length) : text.length;
     const body = text
       .slice(start, end)
       .replace(/^Task: .*\n?/, '')
@@ -115,7 +129,9 @@ export function parseWorkerResults(
   });
 }
 
-function* walk(entries: readonly FeedEntryLocal[]): Generator<{ entry: FeedEntryLocal; anchorId: string }> {
+function* walk(
+  entries: readonly FeedEntryLocal[],
+): Generator<{ entry: FeedEntryLocal; anchorId: string }> {
   for (const top of entries) {
     yield { entry: top, anchorId: top.id };
     for (const child of top.entries ?? []) yield { entry: child, anchorId: top.id };
@@ -134,16 +150,23 @@ export function collectCompareGroups(entries: readonly FeedEntryLocal[]): Compar
 
     if (name === 'delegate_to_worker') {
       const input = meta.toolCall?.input ?? {};
-      const groupId = normalizeGroupId((input.compare as { groupId?: unknown } | undefined)?.groupId);
+      const groupId = normalizeGroupId(
+        (input.compare as { groupId?: unknown } | undefined)?.groupId,
+      );
       if (!groupId) continue;
-      const group =
-        groups.get(groupId) ??
-        { groupId, attempts: [], finished: false, anchorId, ...(typeof input.task === 'string' ? { task: input.task } : {}) };
+      const group = groups.get(groupId) ?? {
+        groupId,
+        attempts: [],
+        finished: false,
+        anchorId,
+        ...(typeof input.task === 'string' ? { task: input.task } : {}),
+      };
       groups.set(groupId, group);
       const output = outputText(entry);
       const header = HEADER_RE.exec(output);
       const background = BACKGROUND_RE.exec(output);
-      const failed = meta.toolResult?.isError === true || /^(\[compare [^\]]*\]\n)?WORKER_FAILED/.test(output);
+      const failed =
+        meta.toolResult?.isError === true || /^(\[compare [^\]]*\]\n)?WORKER_FAILED/.test(output);
       const status: CompareAttemptStatus = !hasResult(entry)
         ? 'running'
         : background && !failed
@@ -155,17 +178,25 @@ export function collectCompareGroups(entries: readonly FeedEntryLocal[]): Compar
       const attempt: CompareAttemptView = {
         callId: meta.toolCall?.id ?? meta.toolResult?.callId ?? entry.id,
         attempt: header ? Number(header[2]) : null,
-        ...(typeof input.model === 'string' && input.model.trim() ? { requestedModel: input.model.trim() } : {}),
+        ...(typeof input.model === 'string' && input.model.trim()
+          ? { requestedModel: input.model.trim() }
+          : {}),
         ...(header ? { routedModel: header[3].trim() } : {}),
         ...(background ? { agentId: background[1] } : {}),
         status,
         durationMs:
           status === 'completed' || status === 'failed'
-            ? typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && !entry.durationUnknown
+            ? typeof duration === 'number' &&
+              Number.isFinite(duration) &&
+              duration > 0 &&
+              !entry.durationUnknown
               ? duration
               : null
             : null,
-        summary: status === 'completed' || status === 'failed' ? summarize(output.replace(HEADER_RE, '')) : '',
+        summary:
+          status === 'completed' || status === 'failed'
+            ? summarize(output.replace(HEADER_RE, ''))
+            : '',
       };
       const existing = group.attempts.findIndex((a) => a.callId === attempt.callId);
       if (existing >= 0) group.attempts[existing] = attempt;
@@ -202,7 +233,7 @@ export function collectCompareGroups(entries: readonly FeedEntryLocal[]): Compar
     }
 
     // Background attempts finish in a host continuation or a wait_for_agents result.
-    const text = name === 'wait_for_agents' ? outputText(entry) : name ? '' : entry.text ?? '';
+    const text = name === 'wait_for_agents' ? outputText(entry) : name ? '' : (entry.text ?? '');
     if (!text || !text.includes('Worker ')) continue;
     for (const result of parseWorkerResults(text)) {
       const hit = byAgent.get(result.agentId);
@@ -215,14 +246,19 @@ export function collectCompareGroups(entries: readonly FeedEntryLocal[]): Compar
   }
 
   for (const group of groups.values()) {
-    group.finished = group.attempts.length > 0 && group.attempts.every((a) => TERMINAL.has(a.status));
-    group.attempts.sort((a, b) => (a.attempt ?? Number.MAX_SAFE_INTEGER) - (b.attempt ?? Number.MAX_SAFE_INTEGER));
+    group.finished =
+      group.attempts.length > 0 && group.attempts.every((a) => TERMINAL.has(a.status));
+    group.attempts.sort(
+      (a, b) => (a.attempt ?? Number.MAX_SAFE_INTEGER) - (b.attempt ?? Number.MAX_SAFE_INTEGER),
+    );
   }
   return [...groups.values()];
 }
 
 /** Finished groups keyed by the feed row they render after. */
-export function compareCardsByAnchor(entries: readonly FeedEntryLocal[]): Map<string, CompareGroupView[]> {
+export function compareCardsByAnchor(
+  entries: readonly FeedEntryLocal[],
+): Map<string, CompareGroupView[]> {
   const out = new Map<string, CompareGroupView[]>();
   for (const group of collectCompareGroups(entries)) {
     if (!group.finished) continue;

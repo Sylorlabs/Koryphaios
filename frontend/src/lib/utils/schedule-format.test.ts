@@ -11,22 +11,28 @@ describe('schedule labels', () => {
   it('names every kind the backend stores, including weekdays', () => {
     expect(scheduleKindLabel({ kind: 'interval', intervalMs: 60_000 })).toBe('Interval');
     expect(scheduleKindLabel({ kind: 'daily', time: '09:00' })).toBe('Daily');
-    expect(scheduleKindLabel({ kind: 'daily', time: '09:00', weekdays: [1, 2, 3, 4, 5] })).toBe('Weekdays');
+    expect(scheduleKindLabel({ kind: 'daily', time: '09:00', weekdays: [1, 2, 3, 4, 5] })).toBe(
+      'Weekdays',
+    );
     expect(scheduleKindLabel({ kind: 'daily', time: '09:00', weekdays: [0, 6] })).toBe('Weekly');
     expect(scheduleKindLabel({ kind: 'cron', expression: '0 9 * * 1' })).toBe('Cron');
     expect(scheduleKindLabel({ kind: 'once', at: 0 })).toBe('Once');
   });
 
   it('describes the cadence', () => {
-    expect(scheduleCadenceLabel({ kind: 'interval', intervalMs: 900_000 })).toBe('Every 15 minutes');
-    expect(scheduleCadenceLabel({ kind: 'interval', intervalMs: 3_600_000 })).toBe('Every hour');
-    expect(scheduleCadenceLabel({ kind: 'daily', time: '09:30', weekdays: [1, 2, 3, 4, 5] })).toMatch(
-      /^Weekdays at /,
+    expect(scheduleCadenceLabel({ kind: 'interval', intervalMs: 900_000 })).toBe(
+      'Every 15 minutes',
     );
+    expect(scheduleCadenceLabel({ kind: 'interval', intervalMs: 3_600_000 })).toBe('Every hour');
+    expect(
+      scheduleCadenceLabel({ kind: 'daily', time: '09:30', weekdays: [1, 2, 3, 4, 5] }),
+    ).toMatch(/^Weekdays at /);
     expect(scheduleCadenceLabel({ kind: 'daily', time: '09:30', weekdays: [0, 6] })).toMatch(
       /^Sun, Sat at /,
     );
-    expect(scheduleCadenceLabel({ kind: 'cron', expression: '*/5 * * * *' })).toBe('Cron */5 * * * *');
+    expect(scheduleCadenceLabel({ kind: 'cron', expression: '*/5 * * * *' })).toBe(
+      'Cron */5 * * * *',
+    );
     expect(formatInterval(90_000)).toBe('90 seconds');
   });
 

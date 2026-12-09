@@ -3048,6 +3048,11 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'POST /api/runs/stop-active': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'GET /api/schedules': {
     input?: {
       query?: {
@@ -4597,6 +4602,7 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   'POST /api/providers/{name}/refresh': { method: 'POST', path: '/api/providers/{name}/refresh' },
   'POST /api/providers/{name}/rotate': { method: 'POST', path: '/api/providers/{name}/rotate' },
   'GET /api/runs/active-count': { method: 'GET', path: '/api/runs/active-count' },
+  'POST /api/runs/stop-active': { method: 'POST', path: '/api/runs/stop-active' },
   'GET /api/schedules': { method: 'GET', path: '/api/schedules' },
   'DELETE /api/schedules/{id}': { method: 'DELETE', path: '/api/schedules/{id}' },
   'DELETE /api/sessions': { method: 'DELETE', path: '/api/sessions' },

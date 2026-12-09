@@ -36,6 +36,22 @@ describe('manual model selection', () => {
     );
   });
 
+  it('accepts a selection whose provider catalog is unknown instead of calling it stale', () => {
+    // A catalog read that failed or is still loading cannot prove the model gone.
+    const unknown = provider({ models: [], allAvailableModels: [], error: 'catalog read failed' });
+    expect(isEnabledModelSelection([unknown], 'devin:glm-5-2')).toBe(true);
+    expect(getModelConfigurationWarning([unknown], 'devin:glm-5-2')).toBeNull();
+    // A provider that reported an authoritative empty catalog is a different
+    // case: the model really is gone.
+    const authoritative = provider({
+      models: [],
+      allAvailableModels: [],
+      modelCatalogAuthoritative: true,
+    });
+    expect(isEnabledModelSelection([authoritative], 'devin:glm-5-2')).toBe(false);
+    expect(getModelConfigurationWarning([authoritative], 'devin:glm-5-2')).not.toBeNull();
+  });
+
   it('parses custom provider selections whose keys contain a colon', () => {
     expect(parseProviderModelSelection('custom:my-llm:my-model-a')).toEqual({
       provider: 'custom:my-llm',

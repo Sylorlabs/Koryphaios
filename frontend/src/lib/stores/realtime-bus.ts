@@ -58,7 +58,9 @@ export function publishRealtimeReconnect(): void {
 }
 
 /** The socket store installs the function that writes a client command. */
-export function setRealtimeSender(next: ((message: Record<string, unknown>) => boolean) | null): void {
+export function setRealtimeSender(
+  next: ((message: Record<string, unknown>) => boolean) | null,
+): void {
   sender = next;
 }
 

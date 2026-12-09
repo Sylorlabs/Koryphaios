@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { sendNoteTarget } from '$lib/utils/note-target-handoff';
   import { onMount, tick, untrack } from 'svelte';
   import type { NoteLinkTarget } from '$lib/utils/kory-link-favicon';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { agentStore } from '$lib/stores/agents.svelte';
+  import { runningWorkers } from '$lib/utils/running-workers';
   import { theme } from '$lib/stores/theme.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import {
@@ -21,6 +23,7 @@
   import ChatHeader from '$lib/components/ChatHeader.svelte';
   import AgentThreadFeed from '$lib/components/AgentThreadFeed.svelte';
   import CommandInput from '$lib/components/CommandInput.svelte';
+  import ComputerUseLive from '$lib/components/ComputerUseLive.svelte';
   import ContextCacheBar from '$lib/components/ContextCacheBar.svelte';
   import { createComposerWiring } from '$lib/page/composer-wiring.svelte';
   import { createProjectActions } from '$lib/page/project-actions.svelte';
@@ -35,7 +38,6 @@
   import SaveFindingDialog from '$lib/components/SaveFindingDialog.svelte';
   import GitConflictDialog from '$lib/components/GitConflictDialog.svelte';
   import TimeTravelPanel from '$lib/components/TimeTravelPanel.svelte';
-
 
   import OnboardingWalkthrough from '$lib/components/OnboardingWalkthrough.svelte';
   import { onboardingStore } from '$lib/stores/onboarding.svelte';
@@ -109,7 +111,9 @@
         settingsDrawerLoading = false;
       });
   }
-  const showOnboarding = $derived(!isDemoMode && authStore.isAuthenticated && onboardingStore.shouldShow);
+  const showOnboarding = $derived(
+    !isDemoMode && authStore.isAuthenticated && onboardingStore.shouldShow,
+  );
 
   /** Nothing is set up yet: no project, no workspace, no chat.
    *
@@ -140,7 +144,8 @@
       !sessionStore.activeSessionId.startsWith('linked-'),
   );
   const activeSessionHasIsolatedCheckout = $derived(
-    !!sessionStore.sessions.find((item) => item.id === sessionStore.activeSessionId)?.gitWorkspace?.path,
+    !!sessionStore.sessions.find((item) => item.id === sessionStore.activeSessionId)?.gitWorkspace
+      ?.path,
   );
   let saveFinding = $state<ChatFindingInput | null>(null);
   let showSidebarBeforeZen = $state(true);
@@ -316,7 +321,7 @@
       showNotes = true;
       await tick();
       if (project !== projectStore.currentPath) return;
-      window.dispatchEvent(new CustomEvent('kory-notes-open-target', { detail: target }));
+      sendNoteTarget(target);
     };
     window.addEventListener('open-note', handleOpenNote);
 
@@ -338,12 +343,14 @@
       if (!prompt) return;
       showNotes = false;
       // Populate the composer for review; never submit or spend tokens silently.
-      void import('svelte').then(({ tick }) => tick()).then(() => {
-        if (!inputRef) return;
-        inputRef.value = prompt;
-        inputRef.dispatchEvent(new Event('input', { bubbles: true }));
-        inputRef.focus();
-      });
+      void import('svelte')
+        .then(({ tick }) => tick())
+        .then(() => {
+          if (!inputRef) return;
+          inputRef.value = prompt;
+          inputRef.dispatchEvent(new Event('input', { bubbles: true }));
+          inputRef.focus();
+        });
     };
     window.addEventListener('kory-notes-ask-agent', handleNotesAskAgent);
     const handleNotesSaveFinding = (event: Event) => {
@@ -366,11 +373,25 @@
     window.addEventListener('kory:focus-input', handleFocusInput);
 
     const handleHomePreset = (event: Event) => {
-      const detail = (event as CustomEvent<{ provider?: string; model?: string; reasoning?: string; permission?: string }>).detail;
-      if (detail?.provider && detail.model) activeComposerModel = `${detail.provider}:${detail.model}`;
+      const detail = (
+        event as CustomEvent<{
+          provider?: string;
+          model?: string;
+          reasoning?: string;
+          permission?: string;
+        }>
+      ).detail;
+      if (detail?.provider && detail.model)
+        activeComposerModel = `${detail.provider}:${detail.model}`;
       if (detail?.reasoning) activeComposerReasoning = detail.reasoning;
-      if (detail?.permission && ['yolo', 'guarded', 'edits', 'ask', 'custom'].includes(detail.permission)) {
-        void agentSettingsStore.saveSettings({ permissionMode: detail.permission as 'yolo' | 'guarded' | 'edits' | 'ask' | 'custom' }, { quietSuccess: true });
+      if (
+        detail?.permission &&
+        ['yolo', 'guarded', 'edits', 'ask', 'custom'].includes(detail.permission)
+      ) {
+        void agentSettingsStore.saveSettings(
+          { permissionMode: detail.permission as 'yolo' | 'guarded' | 'edits' | 'ask' | 'custom' },
+          { quietSuccess: true },
+        );
       }
     };
     window.addEventListener('kory:home-preset', handleHomePreset);
@@ -514,7 +535,13 @@
   $effect(() => {
     const authenticated = appStore.authReady;
     const sessionId = sessionStore.activeSessionId;
-    if (!authenticated || !sessionId || sessionId.startsWith('linked-') || sessionId === workspace.lastReconciledSessionId) return;
+    if (
+      !authenticated ||
+      !sessionId ||
+      sessionId.startsWith('linked-') ||
+      sessionId === workspace.lastReconciledSessionId
+    )
+      return;
     workspace.setLastReconciledSessionId(sessionId);
     const session = sessionStore.sessions.find((item) => item.id === sessionId);
     if (session?.workingDirectory) {
@@ -902,22 +929,25 @@
   let composerBox = $state<ReturnType<typeof CommandInput>>();
 
   let composerStopping = $derived(
-    !!sessionStore.activeSessionId && wsStore.isCancellationPending(
-      sessionStore.activeSessionId,
-      agentRail.selectedAgentId || undefined,
-    ),
+    !!sessionStore.activeSessionId &&
+      wsStore.isCancellationPending(
+        sessionStore.activeSessionId,
+        agentRail.selectedAgentId || undefined,
+      ),
   );
 
   let activeAgents = $derived(
-    agentStore
-      .getSessionAgents(sessionStore.activeSessionId)
-      .filter(
-        (a) =>
-          a.identity.id !== 'kory-manager' &&
-          a.identity.role !== 'manager' &&
-          a.status !== 'done' &&
-          a.status !== 'idle',
-      ),
+    runningWorkers(agentStore.getSessionAgents(sessionStore.activeSessionId)),
+  );
+  /** Mirrors the branches of the `feed` snippet that fall through to ManagerFeed. */
+  let managerFeedShown = $derived(
+    !collaborationStore.activeJoinedSession &&
+      !(
+        !sessionStore.activeSessionId &&
+        (projectStore.workspaceRoot || !projectStore.currentPath)
+      ) &&
+      !gitStore.state.activeDiff &&
+      !agentRail.selectedAgent,
   );
   let composerFileMentions = $derived(
     composerProjectFiles.length > 0
@@ -961,11 +991,31 @@
   >
 </svelte:head>
 
+<!-- The chat's pending question or next step. Under the transcript they are
+       drawn over the chat background; other views show them above the bar.
+       A question is never gated on the context bar's own visibility rules. -->
+{#snippet chatCards()}
+  <QuestionCard />
+  {#if !startWindowOnly && !collaborationStore.activeJoinedSession && !isDemoMode && sessionStore.activeSessionId && !agentRail.selectedAgent}
+    <NextStepCard
+      sessionId={sessionStore.activeSessionId}
+      feed={wsStore.feed}
+      busy={runStateStore.isBusy(sessionStore.activeSessionId) ||
+        !!wsStore.pendingQuestion ||
+        wsStore.isLoadingSession}
+      onChoose={(reply) => composerBox?.sendReply(reply) ?? false}
+    />
+  {/if}
+{/snippet}
+
 <AppShell
   {showSidebar}
   {zenMode}
   modalOpen={showSettings || showOnboarding}
-  showNotes={notesStore.settings.enabled && showNotes && !collaborationStore.activeJoinedSession && !deviceStore.activeChat}
+  showNotes={notesStore.settings.enabled &&
+    showNotes &&
+    !collaborationStore.activeJoinedSession &&
+    !deviceStore.activeChat}
   activeSessionId={sessionStore.activeSessionId}
   {connectionDot}
   {connectionStatusLabel}
@@ -983,7 +1033,9 @@
       {showNotes}
       notesEnabled={notesStore.settings.enabled}
       {zenMode}
-      projectName={deviceStore.activeChat ? 'Micah’s agents' : collaborationStore.activeJoinedSession?.sessionName ?? projectStore.displayName}
+      projectName={deviceStore.activeChat
+        ? 'Micah’s agents'
+        : (collaborationStore.activeJoinedSession?.sessionName ?? projectStore.displayName)}
       linkedDeviceName={deviceStore.activeChat?.deviceName}
       {activeAgents}
       recentProjects={projects.recent}
@@ -1019,10 +1071,17 @@
 
   {#snippet feed()}
     {#if deviceStore.activeChat}
-      <div class="flex shrink-0 items-center gap-2 border-b border-[var(--color-border)] px-4 py-2 text-xs text-[var(--color-text-secondary)]">
-        <Monitor size={15} /><strong class="text-[var(--color-text-primary)]">Micah’s agents</strong>
-        <span class="truncate">{deviceStore.activeChat.deviceName} · {deviceStore.activeChat.workspaceName}</span>
-        {#if deviceStore.error}<span role="alert" class="text-[var(--color-error)]">{deviceStore.error}</span>{/if}
+      <div
+        class="flex shrink-0 items-center gap-2 border-b border-[var(--color-border)] px-4 py-2 text-xs text-[var(--color-text-secondary)]"
+      >
+        <Monitor size={15} /><strong class="text-[var(--color-text-primary)]">Micah’s agents</strong
+        >
+        <span class="truncate"
+          >{deviceStore.activeChat.deviceName} · {deviceStore.activeChat.workspaceName}</span
+        >
+        {#if deviceStore.error}<span role="alert" class="text-[var(--color-error)]"
+            >{deviceStore.error}</span
+          >{/if}
       </div>
     {/if}
     {#if collaborationStore.activeJoinedSession}
@@ -1030,9 +1089,9 @@
     {:else if projectStore.workspaceRoot && !sessionStore.activeSessionId}
       <WorkspaceNewChat
         onSelectFolder={(path) =>
-          menuActions.handleMenuAction(`select_project:${encodeURIComponent(path)}`).catch((error) =>
-            toastStore.error(String(error)),
-          )}
+          menuActions
+            .handleMenuAction(`select_project:${encodeURIComponent(path)}`)
+            .catch((error) => toastStore.error(String(error)))}
         onBrowseFolder={() => void menuActions.handleMenuAction('open_project_folder')}
         onOpenWorkspace={() => void menuActions.handleMenuAction('open_workspace')}
         onNewProject={() => void menuActions.handleMenuAction('new_project')}
@@ -1175,7 +1234,8 @@
                     style="border-color: {projectStore.currentPath === path
                       ? 'var(--color-accent)'
                       : 'var(--color-border)'}; color: var(--color-text-primary);"
-                    onclick={() => menuActions.handleMenuAction(`select_project:${encodeURIComponent(path)}`)}
+                    onclick={() =>
+                      menuActions.handleMenuAction(`select_project:${encodeURIComponent(path)}`)}
                     title={path}
                   >
                     {projectDisplayName(path)}
@@ -1195,32 +1255,33 @@
                 >
               </div>
               <div class="flex flex-col gap-1">
-              {#each projects.recent.slice(0, 5) as project (project.id)}
-                <div
-                  role="button"
-                  tabindex="0"
-                  class="flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--color-surface-3)]"
-                  style="color: var(--color-text-primary); border-color: var(--color-border); background: var(--color-surface-1);"
-                  onclick={() => menuActions.handleMenuAction(`open_recent:${project.id}`)}
-                  onkeydown={(e) => {
-                    if (e.key === 'Enter') menuActions.handleMenuAction(`open_recent:${project.id}`);
-                  }}
-                  title={project.path || project.fileName || project.title}
-                >
-                  <button
-                    type="button"
-                    class="shrink-0 rounded-md p-1 transition-colors hover:bg-[var(--color-surface-3)]"
-                    style="color: var(--color-text-muted);"
-                    onclick={(e) => {
-                      e.stopPropagation();
-                      projects.removeRecentProjectEntry(project.id);
+                {#each projects.recent.slice(0, 5) as project (project.id)}
+                  <div
+                    role="button"
+                    tabindex="0"
+                    class="flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--color-surface-3)]"
+                    style="color: var(--color-text-primary); border-color: var(--color-border); background: var(--color-surface-1);"
+                    onclick={() => menuActions.handleMenuAction(`open_recent:${project.id}`)}
+                    onkeydown={(e) => {
+                      if (e.key === 'Enter')
+                        menuActions.handleMenuAction(`open_recent:${project.id}`);
                     }}
-                    title="Remove from recent projects"
-                    aria-label={`Remove ${project.title} from recent projects`}
+                    title={project.path || project.fileName || project.title}
                   >
-                    <X size={13} />
-                  </button>
-                  <span class="truncate font-medium flex-1">{project.title}</span>
+                    <button
+                      type="button"
+                      class="shrink-0 rounded-md p-1 transition-colors hover:bg-[var(--color-surface-3)]"
+                      style="color: var(--color-text-muted);"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        projects.removeRecentProjectEntry(project.id);
+                      }}
+                      title="Remove from recent projects"
+                      aria-label={`Remove ${project.title} from recent projects`}
+                    >
+                      <X size={13} />
+                    </button>
+                    <span class="truncate font-medium flex-1">{project.title}</span>
                     <span
                       class="shrink-0 text-xs truncate max-w-[150px]"
                       style="color: var(--color-text-muted);"
@@ -1250,33 +1311,30 @@
         <ChatHeader session={activeChatSession} />
       {/if}
       <ScopedErrorBoundary label="Chat history">
-        <ManagerFeed onUseSuggestion={loadSuggestionIntoComposer} centered={startWindowOnly} />
+        <ManagerFeed
+          onUseSuggestion={loadSuggestionIntoComposer}
+          centered={startWindowOnly}
+          footer={chatCards}
+        />
       </ScopedErrorBoundary>
     {/if}
   {/snippet}
 
   {#snippet contextBar()}
-    <!-- The chat's pending question or next step sits above its context bar.
-         A question is never gated on the bar's own visibility rules. -->
-    <QuestionCard />
-    {#if !startWindowOnly && !collaborationStore.activeJoinedSession && !isDemoMode && sessionStore.activeSessionId && !agentRail.selectedAgent}
-      <NextStepCard
-        sessionId={sessionStore.activeSessionId}
-        feed={wsStore.feed}
-        busy={runStateStore.isBusy(sessionStore.activeSessionId) ||
-          !!wsStore.pendingQuestion ||
-          wsStore.isLoadingSession}
-        onChoose={(reply) => composerBox?.sendReply(reply) ?? false}
-      />
+    <!-- Computer use is shown here, in the chat, never as an overlay on the
+         person's desktop; it renders nothing unless a window is being driven. -->
+    <ComputerUseLive />
+    {#if !managerFeedShown}
+      {@render chatCards()}
     {/if}
     {#if !startWindowOnly}
-    <!-- Context occupancy is informational (not cost tracking) — ALWAYS visible
+      <!-- Context occupancy is informational (not cost tracking) — ALWAYS visible
          for an open session: known window → segmented bar; unknown window →
          tokens-used with an explicit "window unknown" label; no data yet →
          muted awaiting state. Never silently absent. -->
-    {#if !collaborationStore.activeJoinedSession && (deviceStore.activeChat || projectStore.currentPath) && sessionStore.activeSessionId}
-      <ContextCacheBar />
-    {/if}
+      {#if !collaborationStore.activeJoinedSession && (deviceStore.activeChat || projectStore.currentPath) && sessionStore.activeSessionId}
+        <ContextCacheBar />
+      {/if}
     {/if}
   {/snippet}
 
@@ -1300,10 +1358,10 @@
         onSend={send.send}
         onSteer={send.steer}
         onExecuteCommand={menuActions.handleSlashCommand}
-         isRunning={agentRail.selectedAgent
-           ? agentRail.selectedAgentIsRunning
-           : runStateStore.isRunning(sessionStore.activeSessionId)}
-         isStopping={composerStopping}
+        isRunning={agentRail.selectedAgent
+          ? agentRail.selectedAgentIsRunning
+          : runStateStore.isRunning(sessionStore.activeSessionId)}
+        isStopping={composerStopping}
         isWaiting={!agentRail.selectedAgent &&
           runStateStore.isWaiting(sessionStore.activeSessionId)}
         waitingReason={runStateStore.getWaitingReason(sessionStore.activeSessionId)}
@@ -1341,7 +1399,7 @@
           if (await sessionStore.setInteractionMode(sessionStore.activeSessionId, mode)) {
             toastStore.info(
               mode === 'plan'
-                ? 'Plan mode active. Your permission preset still decides what is allowed'
+                ? 'Plan mode active. It does not block edits: your permission preset still decides what is allowed'
                 : 'Act mode active',
             );
           }
@@ -1525,7 +1583,8 @@
         Name your workspace
       </h3>
       <p class="mb-4 text-sm leading-relaxed" style="color: var(--color-text-secondary);">
-        A workspace folder with this name will be created in {projects.newWorkspacePrompt.parentPath}.
+        A workspace folder with this name will be created in {projects.newWorkspacePrompt
+          .parentPath}.
       </p>
       <!-- svelte-ignore a11y_autofocus -->
       <input
@@ -1605,7 +1664,10 @@
   </div>
 {/if}
 
-  <DeviceNewChat onAction={menuActions.handleMenuAction} onSelectFolder={projects.handleNativeFolderSelected} />
+<DeviceNewChat
+  onAction={menuActions.handleMenuAction}
+  onSelectFolder={projects.handleNativeFolderSelected}
+/>
 {#if showOnboarding}
   <OnboardingWalkthrough
     suspended={showSettings}

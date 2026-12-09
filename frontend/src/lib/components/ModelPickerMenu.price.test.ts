@@ -19,7 +19,13 @@ const providers = [
     authenticated: true,
     models: [],
     allAvailableModels: [
-      { id: 'priced', name: 'Priced', costPerMInputTokens: 0.15, costPerMOutputTokens: 0.6, costPerMInputCached: 0.075 },
+      {
+        id: 'priced',
+        name: 'Priced',
+        costPerMInputTokens: 0.15,
+        costPerMOutputTokens: 0.6,
+        costPerMInputCached: 0.075,
+      },
       { id: 'unpriced', name: 'Unpriced' },
     ],
   },
@@ -35,7 +41,11 @@ const providers = [
 describe('model picker prices (shared by the composer and the fallback-chain editor)', () => {
   it('carries catalog prices through the shared option builder', () => {
     const [priced, unpriced] = buildModelPickerOptions(providers);
-    expect(priced).toMatchObject({ costPerMInputTokens: 0.15, costPerMOutputTokens: 0.6, costPerMInputCached: 0.075 });
+    expect(priced).toMatchObject({
+      costPerMInputTokens: 0.15,
+      costPerMOutputTokens: 0.6,
+      costPerMInputCached: 0.075,
+    });
     expect(unpriced.costPerMInputTokens).toBeUndefined();
   });
 
@@ -46,7 +56,10 @@ describe('model picker prices (shared by the composer and the fallback-chain edi
       initialExpandedProvider: 'openrouter',
     });
     const prices = screen.getAllByTestId('model-picker-price');
-    expect(prices.map((node) => node.textContent?.trim())).toEqual(['$0.15 / $0.6 per 1M', 'price unknown']);
+    expect(prices.map((node) => node.textContent?.trim())).toEqual([
+      '$0.15 / $0.6 per 1M',
+      'price unknown',
+    ]);
     expect(prices[0].getAttribute('title')).toContain('$0.075 cached input');
   });
 

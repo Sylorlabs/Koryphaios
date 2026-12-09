@@ -8,7 +8,16 @@
 
 const COPY_ATTR = 'data-kory-copy-code';
 const COPIED_ATTR = 'data-copied';
+const COPY_FAILED_ATTR = 'data-copy-failed';
 const COPIED_RESET_MS = 1500;
+
+// Icon-only chrome: the button never carries text, so the state is shown by the
+// copy / check / x glyph and announced through `aria-label`. Inline SVG here
+// because the button lives inside sanitized HTML (no Svelte component).
+const SVG_ATTRS =
+  'viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor"' +
+  ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' +
+  ' aria-hidden="true" focusable="false"';
 
 const LANGUAGE_LABELS: Record<string, string> = {
   bash: 'Bash',
@@ -75,8 +84,24 @@ export function wrapCodeBlock(preHtml: string, language?: string | null): string
     `<div class="kory-code-block" data-language="${label}">` +
     `<div class="kory-code-tools">` +
     `<span class="kory-code-lang">${label}</span>` +
-    `<button type="button" class="kory-code-copy" ${COPY_ATTR}="" aria-label="Copy ${label} code">Copy</button>` +
+    `<button type="button" class="kory-code-copy" ${COPY_ATTR}="" aria-label="Copy ${label} code" title="Copy ${label} code">` +
+    copyIconMarkup() +
+    `</button>` +
     `</div>${preHtml}</div>`
+  );
+}
+
+function copyIconMarkup(): string {
+  return (
+    `<svg class="kory-code-copy-glyph" data-state="copy" ${SVG_ATTRS}>` +
+    `<rect width="11" height="11" x="9" y="9" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>` +
+    `</svg>` +
+    `<svg class="kory-code-copy-glyph" data-state="copied" ${SVG_ATTRS}>` +
+    `<path d="M20 6 9 17l-5-5"/>` +
+    `</svg>` +
+    `<svg class="kory-code-copy-glyph" data-state="failed" ${SVG_ATTRS}>` +
+    `<path d="M18 6 6 18"/><path d="m6 6 12 12"/>` +
+    `</svg>`
   );
 }
 
@@ -109,19 +134,34 @@ export function handleCodeCopyClick(
   const text = code?.textContent ?? '';
   void write(text.replace(/\n$/, '')).then(
     () => {
-      button.setAttribute(COPIED_ATTR, '');
-      button.textContent = 'Copied';
-      setTimeout(() => {
-        button.removeAttribute(COPIED_ATTR);
-        button.textContent = 'Copy';
-      }, COPIED_RESET_MS);
+      setCopyState(button, COPIED_ATTR);
     },
     () => {
-      button.textContent = 'Copy failed';
-      setTimeout(() => {
-        button.textContent = 'Copy';
-      }, COPIED_RESET_MS);
+      setCopyState(button, COPY_FAILED_ATTR);
     },
   );
   return true;
+}
+
+// One reset timer per button: a second click must not be cleared by the first
+// click's stale timeout.
+const resetTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+function setCopyState(button: HTMLElement, attr: string): void {
+  const pending = resetTimers.get(button);
+  if (pending) clearTimeout(pending);
+  button.removeAttribute(COPIED_ATTR);
+  button.removeAttribute(COPY_FAILED_ATTR);
+  button.setAttribute(attr, '');
+  const copied = attr === COPIED_ATTR;
+  button.setAttribute('aria-label', copied ? 'Copied' : 'Copy failed');
+  resetTimers.set(
+    button,
+    setTimeout(() => {
+      resetTimers.delete(button);
+      button.removeAttribute(COPIED_ATTR);
+      button.removeAttribute(COPY_FAILED_ATTR);
+      button.setAttribute('aria-label', button.getAttribute('title') ?? 'Copy code');
+    }, COPIED_RESET_MS),
+  );
 }

@@ -1,13 +1,7 @@
 import type { AgentStatus, Session } from '@koryphaios/shared';
 
 export type StatusSliceKey =
-  | 'running'
-  | 'failed'
-  | 'compacting'
-  | 'waiting'
-  | 'completed'
-  | 'cancelled'
-  | 'idle';
+  'running' | 'failed' | 'compacting' | 'waiting' | 'completed' | 'cancelled' | 'idle';
 
 export interface StatusSlice {
   key: StatusSliceKey;

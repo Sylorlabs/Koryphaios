@@ -59,7 +59,9 @@
   const subtitle = $derived(
     status === 'mismatch'
       ? 'Frontend and backend are incompatible. Restart Koryphaios.'
-      : 'The local backend stopped responding. The UI is paused until it comes back.',
+      : backendHealth.lastHealthyAt === null
+        ? 'The local backend is not responding. Koryphaios keeps trying and opens as soon as it answers.'
+        : 'The local backend stopped responding. The UI is paused until it comes back.',
   );
 
   function reasonText(r: BackendHealthReason | null): string {

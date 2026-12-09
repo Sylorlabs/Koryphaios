@@ -191,6 +191,8 @@ export interface ComputerActionResult {
   observationId?: string;
   /** Present when the window changed outside this action: the agent must re-observe. */
   interference?: { kind: 'user-input' | 'window-changed'; message: string };
+  /** Agent cursor inside the target as a fraction of its width and height; the person's pointer never moved. */
+  cursor?: { x: number; y: number };
   /** Per step outcome for a queue. */
   steps?: Array<{ index: number; status: 'done' | 'failed'; message?: string }>;
 }
@@ -209,6 +211,8 @@ export interface ComputerUseReceipt {
   delta?: number;
   ms?: number;
   textLength?: number;
+  /** Agent cursor position in the target window (fractions of width/height), for the chat's live preview. */
+  cursor?: { x: number; y: number };
   message: string;
   elements?: Array<Pick<ComputerElement, 'elementId' | 'role' | 'name' | 'enabled' | 'actions'>>;
   targets?: ComputerTarget[];

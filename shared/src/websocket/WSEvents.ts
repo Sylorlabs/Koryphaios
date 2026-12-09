@@ -16,6 +16,10 @@ export type WSEventType =
   // Streaming content
   | 'stream.delta'
   | 'stream.thinking'
+  // The provider reported its reasoning block ended. Display-only: closes the
+  // reasoning timer at the reasoning's real end rather than at the next
+  // visible action (a CLI surfaces a tool call only after it has run).
+  | 'stream.thinking_stop'
   | 'stream.tool_call'
   | 'stream.tool_result'
   | 'stream.usage'
@@ -261,6 +265,7 @@ export const SESSION_SCOPED_EVENT_TYPES: ReadonlySet<WSEventType> = new Set<WSEv
   // Streaming content
   'stream.delta',
   'stream.thinking',
+  'stream.thinking_stop',
   'stream.tool_call',
   'stream.tool_result',
   'stream.usage',

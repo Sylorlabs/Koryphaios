@@ -361,10 +361,7 @@ function createProvidersPaneState() {
       const ok =
         customIconDraft === null
           ? await providersStore.removeCustomProviderIcon(customIconEditorTarget.id)
-          : await providersStore.saveCustomProviderIcon(
-              customIconEditorTarget.id,
-              customIconDraft,
-            );
+          : await providersStore.saveCustomProviderIcon(customIconEditorTarget.id, customIconDraft);
       if (ok) {
         finishCustomIconEditorClose();
       }
@@ -434,13 +431,11 @@ function createProvidersPaneState() {
     selectorTarget = modelSelectorTarget(status);
     showModelSelector = true;
     if ((selectorTarget.allAvailableModels?.length ?? 0) === 0) {
-      void providersStore
-        .refreshProvider(status.name, { silent: true })
-        .then((result) => {
-          const latest = result.status;
-          if (!latest || !showModelSelector || selectorTarget?.name !== status.name) return;
-          selectorTarget = modelSelectorTarget(latest);
-        });
+      void providersStore.refreshProvider(status.name, { silent: true }).then((result) => {
+        const latest = result.status;
+        if (!latest || !showModelSelector || selectorTarget?.name !== status.name) return;
+        selectorTarget = modelSelectorTarget(latest);
+      });
     }
   }
 
@@ -719,9 +714,7 @@ function createProvidersPaneState() {
           if (providerCategory === 'ready') {
             return status?.connectionState === 'verified';
           }
-          return (
-            providerCategory === 'all' || providerCategoryFor(provider) === providerCategory
-          );
+          return providerCategory === 'all' || providerCategoryFor(provider) === providerCategory;
         })
         .filter(
           (provider) =>

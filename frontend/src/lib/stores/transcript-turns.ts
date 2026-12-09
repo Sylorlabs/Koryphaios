@@ -56,6 +56,7 @@ export function partsToFeedEntries(input: PartsToFeedEntriesInput): FeedEntry[] 
         const ended = part.endedAt !== undefined;
         const metadata: Record<string, unknown> = { ...rowMetadata };
         if (part.thinkingTokens !== undefined) metadata.thinkingTokens = part.thinkingTokens;
+        if (part.stepMs !== undefined) metadata.stepMs = part.stepMs;
         if (part.timeUnknown) {
           // No recorded duration: the block is over (it came from a source, not a
           // live stream) and carries no duration a renderer could show as 0.0s.

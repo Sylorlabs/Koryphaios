@@ -17,9 +17,20 @@ vi.mock('$lib/stores/websocket.svelte', () => ({
           authenticated: true,
           models: [],
           allAvailableModels: [
-            { id: 'priced', name: 'Priced model', costPerMInputTokens: 3, costPerMOutputTokens: 15 },
+            {
+              id: 'priced',
+              name: 'Priced model',
+              costPerMInputTokens: 3,
+              costPerMOutputTokens: 15,
+            },
             { id: 'unpriced', name: 'Unpriced model' },
-            { id: 'generic', name: 'Generic model', costPerMInputTokens: 1, costPerMOutputTokens: 2, isGeneric: true },
+            {
+              id: 'generic',
+              name: 'Generic model',
+              costPerMInputTokens: 1,
+              costPerMOutputTokens: 2,
+              isGeneric: true,
+            },
           ],
         },
       ];
@@ -67,7 +78,9 @@ describe('model picker prices', () => {
       draftKey: 'model-price-test',
     });
     await fireEvent.click(container.querySelector('.model-picker-trigger') as HTMLElement);
-    const prices = screen.getAllByTestId('model-picker-price').map((node) => node.textContent?.trim());
+    const prices = screen
+      .getAllByTestId('model-picker-price')
+      .map((node) => node.textContent?.trim());
     expect(prices).toEqual(['$3 / $15 per 1M', 'price unknown', 'price unknown']);
   });
 });

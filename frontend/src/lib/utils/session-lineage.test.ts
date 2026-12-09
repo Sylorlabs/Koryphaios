@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildLineageRows, lineageKind, lineageParentId, MAX_LINEAGE_DEPTH } from './session-lineage';
+import {
+  buildLineageRows,
+  lineageKind,
+  lineageParentId,
+  MAX_LINEAGE_DEPTH,
+} from './session-lineage';
 
 type S = {
   id: string;
@@ -22,8 +27,12 @@ describe('session lineage', () => {
   it('names the kind and parent of forks and agent-created chats', () => {
     expect(lineageKind(chat('a'))).toBeNull();
     expect(lineageKind(chat('f', { forkedFromSessionId: 'a' }))).toBe('fork');
-    expect(lineageKind(chat('g', { createdByAgent: { sessionId: 'a', agentId: 'kory' } }))).toBe('agent');
-    expect(lineageParentId(chat('g', { createdByAgent: { sessionId: 'a', agentId: 'kory' } }))).toBe('a');
+    expect(lineageKind(chat('g', { createdByAgent: { sessionId: 'a', agentId: 'kory' } }))).toBe(
+      'agent',
+    );
+    expect(
+      lineageParentId(chat('g', { createdByAgent: { sessionId: 'a', agentId: 'kory' } })),
+    ).toBe('a');
   });
 
   it('nests forks and agent-created chats under their source, keeping sibling order', () => {
@@ -51,7 +60,11 @@ describe('session lineage', () => {
 
   it('hides the subtree of a collapsed chat and reports it collapsed', () => {
     const rows = buildLineageRows(
-      [chat('root'), chat('f1', { forkedFromSessionId: 'root' }), chat('f2', { forkedFromSessionId: 'f1' })],
+      [
+        chat('root'),
+        chat('f1', { forkedFromSessionId: 'root' }),
+        chat('f2', { forkedFromSessionId: 'f1' }),
+      ],
       new Set(['root']),
     );
     expect(shape(rows)).toEqual(['root']);

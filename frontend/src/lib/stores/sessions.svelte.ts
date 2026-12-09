@@ -565,7 +565,9 @@ async function mergeFork(forkSessionId: string, mode: ForkMergeMode): Promise<bo
     if (result?.source) handleSessionUpdate(result.source);
     const sourceId = result?.source?.id;
     toastStore.success(
-      mode === 'summary' ? 'Summary merged into the source chat' : 'Messages merged into the source chat',
+      mode === 'summary'
+        ? 'Summary merged into the source chat'
+        : 'Messages merged into the source chat',
       sourceId
         ? { duration: 8000, action: { label: 'Open source', run: () => openSession(sourceId) } }
         : undefined,

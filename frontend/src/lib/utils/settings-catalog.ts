@@ -127,7 +127,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogEntry[] = [
     description: 'Recurring and one-time runs that chats in this project scheduled.',
     scope: 'Current project',
     group: 'Workspace',
-    keywords: ['schedule', 'monitor', 'cron', 'recurring', 'interval', 'daily', 'weekdays', 'timer'],
+    keywords: [
+      'schedule',
+      'monitor',
+      'cron',
+      'recurring',
+      'interval',
+      'daily',
+      'weekdays',
+      'timer',
+    ],
   },
   {
     id: 'mcp',

@@ -88,6 +88,8 @@ export interface AgentSettings {
   sandbox: SandboxSettings;
   /** Sub-agent (worker) approval policy: 'manager' | 'user' | 'auto'. */
   subAgentApproval: 'manager' | 'user' | 'auto';
+  /** Approval rule for moving a session to another computer. */
+  sessionTransferApproval?: 'preset' | 'ask' | 'allow';
   /** Tool names that always bypass approval prompts. */
   toolAllowlist: string[];
   /** Tool names that are always denied. */
@@ -422,6 +424,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   computerUse: defaultComputerUseSettings(),
   sandbox: { ...DEFAULT_SANDBOX_SETTINGS },
   subAgentApproval: 'manager',
+  sessionTransferApproval: 'preset',
   toolAllowlist: [],
   toolBlocklist: [],
   toolPermissionsByTier: {},

@@ -13,7 +13,10 @@ vi.mock('$lib/utils/api-url', () => ({ apiUrl: (path: string) => path }));
 import CostPopover from './CostPopover.svelte';
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 const now = Date.now();
@@ -27,7 +30,13 @@ const routes: Record<string, unknown> = {
       hasMeteredUsage: true,
       hasSubscriptionUsage: false,
       providers: [
-        { name: 'anthropic', spendUsd: 0.42, tokensIn: 100, tokensOut: 50, models: [{ model: 'claude-x', spendUsd: 0.42, tokensIn: 100, tokensOut: 50 }] },
+        {
+          name: 'anthropic',
+          spendUsd: 0.42,
+          tokensIn: 100,
+          tokensOut: 50,
+          models: [{ model: 'claude-x', spendUsd: 0.42, tokensIn: 100, tokensOut: 50 }],
+        },
       ],
     },
   },
@@ -35,21 +44,43 @@ const routes: Record<string, unknown> = {
     ok: true,
     analytics: {
       windows: {
-        '24h': { totalSpendUsd: 1.5, hasKnownSpend: true, totals: { tokens: 10 }, byProvider: [{ name: 'openai', spendUsd: 1.5, tokensIn: 5, tokensOut: 5 }], byModel: [] },
-        '30d': { totalSpendUsd: 12, hasKnownSpend: true, totals: { tokens: 10 }, byProvider: [{ name: 'openai', spendUsd: 12, tokensIn: 5, tokensOut: 5 }], byModel: [] },
+        '24h': {
+          totalSpendUsd: 1.5,
+          hasKnownSpend: true,
+          totals: { tokens: 10 },
+          byProvider: [{ name: 'openai', spendUsd: 1.5, tokensIn: 5, tokensOut: 5 }],
+          byModel: [],
+        },
+        '30d': {
+          totalSpendUsd: 12,
+          hasKnownSpend: true,
+          totals: { tokens: 10 },
+          byProvider: [{ name: 'openai', spendUsd: 12, tokensIn: 5, tokensOut: 5 }],
+          byModel: [],
+        },
       },
     },
     subscriptions: [],
   },
   '/api/billing/live': {
     ok: true,
-    cliUsage: [{ provider: 'devin', available: true, quotas: [{ label: 'Weekly quota', usedPercent: 38, resetsAt: null }] }],
+    cliUsage: [
+      {
+        provider: 'devin',
+        available: true,
+        quotas: [{ label: 'Weekly quota', usedPercent: 38, resetsAt: null }],
+      },
+    ],
     sourceHealth: { cliUsage: { updatedAt: now - 5 * 60_000 } },
   },
   '/api/spend-caps/status': {
     ok: true,
     caps: { enabled: true, globalHourlyCents: 0, globalDailyCents: 1000, perRequestCents: 0 },
-    globalStats: { hour: { totalCostCents: 0 }, day: { totalCostCents: 250 }, month: { totalCostCents: 0 } },
+    globalStats: {
+      hour: { totalCostCents: 0 },
+      day: { totalCostCents: 250 },
+      month: { totalCostCents: 0 },
+    },
   },
 };
 
@@ -73,7 +104,9 @@ describe('usage and cost popover', () => {
     render(CostPopover, { sessionId: 'chat-1', onOpenBilling });
     await fireEvent.click(screen.getByRole('button', { name: 'Usage and cost' }));
     const popover = await screen.findByTestId('cost-popover');
-    await waitFor(() => expect(within(popover).getByTestId('spend-session').textContent).toContain('$0.42'));
+    await waitFor(() =>
+      expect(within(popover).getByTestId('spend-session').textContent).toContain('$0.42'),
+    );
     expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([
       '/api/billing/live',
       '/api/billing/session/chat-1',
@@ -90,7 +123,9 @@ describe('usage and cost popover', () => {
     expect(cap.textContent).toContain('$2.5 of $10');
     expect(within(cap).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25');
 
-    expect(within(popover).getByTestId('quota-row').textContent?.trim()).toBe('devin 62% weekly quota left · 5 min ago');
+    expect(within(popover).getByTestId('quota-row').textContent?.trim()).toBe(
+      'devin 62% weekly quota left · 5 min ago',
+    );
 
     await fireEvent.click(within(popover).getByRole('button', { name: /Open billing settings/ }));
     expect(onOpenBilling).toHaveBeenCalled();
@@ -98,12 +133,16 @@ describe('usage and cost popover', () => {
 
   it('says when a source fails instead of showing zeros', async () => {
     fetchMock.mockImplementation(async (url: string) =>
-      url === '/api/billing/summary' ? json({ ok: false, error: 'down' }, 500) : json(routes[url.replace(/\?refresh=1$/, '')]),
+      url === '/api/billing/summary'
+        ? json({ ok: false, error: 'down' }, 500)
+        : json(routes[url.replace(/\?refresh=1$/, '')]),
     );
     render(CostPopover, { sessionId: null });
     await fireEvent.click(screen.getByRole('button', { name: 'Usage and cost' }));
     const popover = await screen.findByTestId('cost-popover');
-    await waitFor(() => expect(within(popover).getByText('Some billing sources did not answer.')).toBeTruthy());
+    await waitFor(() =>
+      expect(within(popover).getByText('Some billing sources did not answer.')).toBeTruthy(),
+    );
     expect(within(popover).queryByTestId('spend-session')).toBeNull();
     expect(within(popover).getByTestId('spend-last24h').textContent).toContain('unavailable');
   });

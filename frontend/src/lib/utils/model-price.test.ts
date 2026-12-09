@@ -3,7 +3,11 @@ import { formatPerMillion, modelPriceLabel, PRICE_UNKNOWN_LABEL } from './model-
 
 describe('model picker prices', () => {
   it('shows both sides of a catalog price per 1M tokens', () => {
-    const price = modelPriceLabel({ costPerMInputTokens: 3, costPerMOutputTokens: 15, costPerMInputCached: 0.3 });
+    const price = modelPriceLabel({
+      costPerMInputTokens: 3,
+      costPerMOutputTokens: 15,
+      costPerMInputCached: 0.3,
+    });
     expect(price).toEqual({
       known: true,
       label: '$3 / $15 per 1M',
@@ -12,14 +16,20 @@ describe('model picker prices', () => {
   });
 
   it('keeps a real free price as $0, not unknown', () => {
-    expect(modelPriceLabel({ costPerMInputTokens: 0, costPerMOutputTokens: 0 }).label).toBe('$0 / $0 per 1M');
+    expect(modelPriceLabel({ costPerMInputTokens: 0, costPerMOutputTokens: 0 }).label).toBe(
+      '$0 / $0 per 1M',
+    );
   });
 
   it('says price unknown when a side is missing, the row is generic, or there is no catalog row', () => {
     expect(modelPriceLabel({ costPerMInputTokens: 3 }).label).toBe(PRICE_UNKNOWN_LABEL);
-    expect(modelPriceLabel({ costPerMInputTokens: 3, costPerMOutputTokens: 15, isGeneric: true }).known).toBe(false);
+    expect(
+      modelPriceLabel({ costPerMInputTokens: 3, costPerMOutputTokens: 15, isGeneric: true }).known,
+    ).toBe(false);
     expect(modelPriceLabel(undefined).known).toBe(false);
-    expect(modelPriceLabel({ costPerMInputTokens: Number.NaN, costPerMOutputTokens: 1 }).known).toBe(false);
+    expect(
+      modelPriceLabel({ costPerMInputTokens: Number.NaN, costPerMOutputTokens: 1 }).known,
+    ).toBe(false);
   });
 
   it('trims trailing zeros and caps precision', () => {

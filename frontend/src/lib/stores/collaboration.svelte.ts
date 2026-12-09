@@ -1,3 +1,4 @@
+import { visibleInterval } from '$lib/utils/visible-interval';
 import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
 import { sessionStore } from './sessions.svelte';
 import { toastStore } from './toast.svelte';
@@ -147,7 +148,7 @@ let joinedSessions = $state<JoinedTeamSession[]>([]);
 let activeJoinedSessionId = $state<string | null>(null);
 let activeJoinedFolderId = $state<string | null>(null);
 let settingsRequest = $state(0);
-let pollInterval: ReturnType<typeof setInterval> | null = null;
+let pollInterval: (() => void) | null = null;
 let policyRevision = 0;
 let restoredHostForSessionId: string | null = null;
 let restoreInFlight: Promise<void> | null = null;
@@ -155,7 +156,7 @@ let restoredJoinedSessions = false;
 
 function startPollingPending(sessionId: string) {
   stopPollingPending();
-  pollInterval = setInterval(async () => {
+  pollInterval = visibleInterval(async () => {
     try {
       const res = await apiFetch(apiUrl(`/api/collab/${sessionId}/pending`));
       const data = await parseJsonResponse(res);
@@ -173,7 +174,7 @@ function startPollingPending(sessionId: string) {
 
 function stopPollingPending() {
   if (pollInterval) {
-    clearInterval(pollInterval);
+    pollInterval();
     pollInterval = null;
   }
   pendingPrompts = [];

@@ -107,6 +107,18 @@ export function createNoteMarked(sources: NoteMarkdownSources): Marked {
 
 // Live Markdown preview: resolve ![[transclusions]] from loaded notes (depth
 // 1), then render + sanitize. Wikilinks become clickable via noteMarked.
+// A preview renders on every typing pause; index a large vault once per list.
+const titleIndexes = new WeakMap<object, Map<string, unknown>>();
+
+function notesByTitle<T extends { title: string }>(notes: readonly T[]): Map<string, T> {
+  let index = titleIndexes.get(notes) as Map<string, T> | undefined;
+  if (!index) {
+    index = new Map(notes.map((note) => [note.title.toLowerCase(), note]));
+    titleIndexes.set(notes, index);
+  }
+  return index;
+}
+
 export function renderNoteMarkdownPreview(args: {
   content: string;
   currentNote: NoteWithLinks | null;
@@ -115,19 +127,16 @@ export function renderNoteMarkdownPreview(args: {
 }): string {
   const { content, currentNote, sources, marked } = args;
   if (!currentNote || currentNote.format === 'html') return '';
-  const byTitle = new Map(sources.notes().map((n) => [n.title.toLowerCase(), n]));
-  const transcluded = content.replace(
-    /!\[\[([^\]|#]+?)(?:[|#][^\]]+?)?\]\]/g,
-    (raw, title) => {
-      const reference = String(title).trim();
-      // Exact attachment filenames win over note-title transclusion. This
-      // keeps ![[diagram.png]] stable even when a note shares that title.
-      if (isExactAttachmentFilename(reference, sources.attachments())) return raw;
-      const target = byTitle.get(reference.toLowerCase());
-      if (!target || target.id === currentNote.id) return raw;
-      return `\n> **${target.title}**\n>\n${String(target.content).replace(/^/gm, '> ')}\n`;
-    },
-  );
+  const byTitle = notesByTitle(sources.notes());
+  const transcluded = content.replace(/!\[\[([^\]|#]+?)(?:[|#][^\]]+?)?\]\]/g, (raw, title) => {
+    const reference = String(title).trim();
+    // Exact attachment filenames win over note-title transclusion. This
+    // keeps ![[diagram.png]] stable even when a note shares that title.
+    if (isExactAttachmentFilename(reference, sources.attachments())) return raw;
+    const target = byTitle.get(reference.toLowerCase());
+    if (!target || target.id === currentNote.id) return raw;
+    return `\n> **${target.title}**\n>\n${String(target.content).replace(/^/gm, '> ')}\n`;
+  });
   try {
     // Plugin markdown transforms run before parse; HTML post-processors after.
     const src = notePlugins.transformMarkdown(transcluded);

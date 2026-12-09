@@ -222,6 +222,7 @@
                     {#if statusTotal > 0}
                     <span
                       class="project-status-indicator relative inline-flex shrink-0 items-center justify-center"
+                      role="group"
                       aria-label={project.statusSlices
                         .map((slice) => `${slice.count} ${slice.label.toLowerCase()}`)
                         .join(', ')}

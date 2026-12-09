@@ -21,6 +21,9 @@ export interface Note {
   icon?: NoteIcon;
   /** Project-relative path when this note mirrors a real .md or .html file. */
   sourcePath?: string;
+  /** Canonical root of the project that owns this note. Lets the client address
+   *  single-note requests to the owning project in all-projects scope. */
+  projectRoot?: string;
   format?: 'markdown' | 'html';
 }
 
@@ -119,6 +122,8 @@ export interface GraphNode {
   linkCount: number;
   includeInContext: boolean;
   icon?: NoteIcon;
+  /** Canonical root of the project that owns this note, when known. */
+  projectRoot?: string;
   /** True for a placeholder node representing a [[wikilink]] whose target note
    *  doesn't exist yet (an "unresolved"/ghost node, like Obsidian). */
   unresolved?: boolean;

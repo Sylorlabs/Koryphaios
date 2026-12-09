@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { unresolvedModelLabel } from '$lib/utils/unresolved-model-label';
   import { clipboardMarkdown } from '$lib/utils/rich-paste';
   import Send from 'lucide-svelte/icons/send';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
@@ -241,7 +242,6 @@
   // active-turn countdown live in the freebuff composable.
   const freebuff = createFreebuff({
     providerNames: () => providerNames,
-    availableModels: () => availableModels,
     findModelDef,
   });
 
@@ -727,7 +727,7 @@
     if (!parsed.model || !parsed.provider) return selectedModel;
     const modelDef = findModelDef(parsed.provider, parsed.model);
     if (modelDef?.name) return `(${providerLabel(parsed.provider)}) ${modelDef.name}`;
-    return parsed.model;
+    return unresolvedModelLabel(providerLabel(parsed.provider), parsed.model);
   });
   /** The composer button sits next to the provider's icon, so it names only the
    *  model; the tooltip and announcements keep the provider-qualified label. */
@@ -735,7 +735,10 @@
     if (!selectedModel) return 'Select model';
     const parsed = parseProviderModelSelection(selectedModel, providerNames);
     if (!parsed.model || !parsed.provider) return selectedModel;
-    return findModelDef(parsed.provider, parsed.model)?.name ?? parsed.model;
+    return (
+      findModelDef(parsed.provider, parsed.model)?.name ??
+      unresolvedModelLabel(providerLabel(parsed.provider), parsed.model)
+    );
   });
 
   // Cooldown to prevent duplicate sends (double Enter, key repeat, double-click)
@@ -1489,7 +1492,9 @@
             : onInteractionModeChange?.(interactionMode === 'plan' ? 'act' : 'plan')}
         title={isGuidedDemo
           ? 'Not available in this demo'
-          : 'Plan mode has the agent research, ask questions, and prepare a plan before implementing; a planning note is preserved between restarts'}
+          : posture.permissionMode === 'yolo'
+            ? 'Plan mode asks the agent to plan first, but it is not read-only: YOLO still lets it edit files and run commands without asking'
+            : 'Plan mode asks the agent to research, ask questions, and plan before implementing. It is not read-only: your permission preset still decides what is allowed. A planning note is preserved between restarts'}
       >
         <ClipboardList size={17} />
         <span class="composer-control-label" data-collapse-rank="3"

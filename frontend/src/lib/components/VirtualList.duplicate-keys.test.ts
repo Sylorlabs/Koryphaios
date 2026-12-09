@@ -15,7 +15,10 @@ describe('findDuplicateKeys', () => {
     expect(findDuplicateKeys([], (x: { id: string }) => x.id)).toEqual([]);
     expect(findDuplicateKeys([{ id: 'a' }, { id: 'b' }], (x) => x.id)).toEqual([]);
     expect(
-      findDuplicateKeys([{ id: 'a' }, { id: 'b' }, { id: 'a' }, { id: 'c' }, { id: 'b' }, { id: 'b' }], (x) => x.id),
+      findDuplicateKeys(
+        [{ id: 'a' }, { id: 'b' }, { id: 'a' }, { id: 'c' }, { id: 'b' }, { id: 'b' }],
+        (x) => x.id,
+      ),
     ).toEqual(['a', 'b']);
   });
 });

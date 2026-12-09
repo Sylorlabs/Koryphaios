@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  PullRequestStatusSnapshot,
-  ReviewComment,
-  WSMessage,
-} from '@koryphaios/shared';
+import type { PullRequestStatusSnapshot, ReviewComment, WSMessage } from '@koryphaios/shared';
 import { createReviewCommentStore } from './review-comments.svelte';
 import { checkBucket, createPullRequestStore } from './pull-request-status.svelte';
 
@@ -36,20 +32,34 @@ describe('review comment store', () => {
         const body = JSON.parse(String(init.body));
         return { ok: true, data: { comment: comment('c1', { ...body, sessionId }) } };
       }
-      if (path.endsWith('/resolve')) return { ok: true, data: { comment: comment('c1', { status: 'resolved' }) } };
+      if (path.endsWith('/resolve'))
+        return { ok: true, data: { comment: comment('c1', { status: 'resolved' }) } };
       if (init?.method === 'DELETE') return { ok: true };
       return { ok: true, data: { comments: [] } };
     });
     const store = createReviewCommentStore({ request: request as never });
 
-    await store.add('s1', { filePath: 'src/a.ts', line: 3, side: 'old', body: 'why?', hunkHeader: '@@ -1,3 +1,4 @@', staged: false });
-    expect(request).toHaveBeenCalledWith('s1', '/api/sessions/s1/review-comments', expect.objectContaining({ method: 'POST' }));
+    await store.add('s1', {
+      filePath: 'src/a.ts',
+      line: 3,
+      side: 'old',
+      body: 'why?',
+      hunkHeader: '@@ -1,3 +1,4 @@',
+      staged: false,
+    });
+    expect(request).toHaveBeenCalledWith(
+      's1',
+      '/api/sessions/s1/review-comments',
+      expect.objectContaining({ method: 'POST' }),
+    );
     expect(store.open('s1')).toHaveLength(1);
     expect(store.forFile('s1', 'src/a.ts', false)[0]).toMatchObject({ side: 'old', body: 'why?' });
     expect(store.forFile('s1', 'src/a.ts', true)).toHaveLength(0);
 
     await store.resolve('s1', 'c1');
-    expect(request).toHaveBeenLastCalledWith('s1', '/api/sessions/s1/review-comments/c1/resolve', { method: 'POST' });
+    expect(request).toHaveBeenLastCalledWith('s1', '/api/sessions/s1/review-comments/c1/resolve', {
+      method: 'POST',
+    });
     expect(store.open('s1')).toHaveLength(0);
 
     await store.remove('s1', 'c1');
@@ -68,7 +78,10 @@ describe('review comment store', () => {
     const first = store.send('s1');
     expect(store.isSending('s1')).toBe(true);
     expect(await store.send('s1')).toBeNull(); // the button is disabled; a second call is a no-op
-    pending.resolve({ ok: true, data: { batchId: 'b1', commentIds: ['c1', 'c2'], accepted: 'queued' } });
+    pending.resolve({
+      ok: true,
+      data: { batchId: 'b1', commentIds: ['c1', 'c2'], accepted: 'queued' },
+    });
     expect(await first).toMatchObject({ accepted: 'queued' });
     expect(store.isSending('s1')).toBe(false);
     expect(store.comments('s1').every((c) => c.sentBatchId === 'b1')).toBe(true);
@@ -96,7 +109,10 @@ describe('review comment store', () => {
     expect(store.comments('s1').map((c) => c.id)).toEqual(['pushed']);
     expect(store.comments('s2')).toEqual([]);
 
-    store.handleUpdate({ type: 'session.review_comments', payload: { comments: [] } } as unknown as WSMessage);
+    store.handleUpdate({
+      type: 'session.review_comments',
+      payload: { comments: [] },
+    } as unknown as WSMessage);
     store.handleUpdate({
       type: 'session.review_comments',
       sessionId: 's2',
@@ -130,7 +146,10 @@ function snapshot(extra: Partial<PullRequestStatusSnapshot> = {}): PullRequestSt
 
 describe('pull request store', () => {
   it('reads with refresh, counts actionable items and applies pushed snapshots', async () => {
-    const request = vi.fn(async () => ({ ok: true, data: { linked: true, status: snapshot(), lastError: 'rate limited' } }));
+    const request = vi.fn(async () => ({
+      ok: true,
+      data: { linked: true, status: snapshot(), lastError: 'rate limited' },
+    }));
     const store = createPullRequestStore({ request: request as never });
     await store.load('s1', { refresh: true });
     expect(request).toHaveBeenCalledWith('s1', '/api/sessions/s1/pull-request/status?refresh=true');
@@ -142,7 +161,10 @@ describe('pull request store', () => {
       sessionId: 's1',
       payload: { sessionId: 's1', status: snapshot({ failingCheckCount: 0, reviews: [] }) },
     } as WSMessage);
-    expect(store.view('s1')).toEqual({ linked: true, status: expect.objectContaining({ failingCheckCount: 0 }) });
+    expect(store.view('s1')).toEqual({
+      linked: true,
+      status: expect.objectContaining({ failingCheckCount: 0 }),
+    });
     expect(store.actionableCount('s1')).toBe(0);
     expect(store.view('s2')).toBeNull();
   });
@@ -153,7 +175,10 @@ describe('pull request store', () => {
     const first = store.sendFailures('s1');
     expect(store.isSending('s1')).toBe(true);
     expect(await store.sendFailures('s1')).toBeNull();
-    pending.resolve({ ok: true, data: { batchId: 'b', failingChecks: 2, reviewItems: 1, accepted: true } });
+    pending.resolve({
+      ok: true,
+      data: { batchId: 'b', failingChecks: 2, reviewItems: 1, accepted: true },
+    });
     expect(await first).toMatchObject({ failingChecks: 2 });
     expect(store.isSending('s1')).toBe(false);
   });

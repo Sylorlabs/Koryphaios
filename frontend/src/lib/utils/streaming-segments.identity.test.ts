@@ -64,12 +64,12 @@ describe('streaming segment keyed identity', () => {
   });
 
   it('reuses the same id for the trailing text segment as it grows', () => {
-    let snap = computeStreamingSegmentsIncrementalFast(
-      null,
-      'Head\n```color\n#f00 Red\n```\nTail',
-    );
+    let snap = computeStreamingSegmentsIncrementalFast(null, 'Head\n```color\n#f00 Red\n```\nTail');
     const tailId = snap.segments.at(-1)?.id;
-    snap = computeStreamingSegmentsIncrementalFast(snap, 'Head\n```color\n#f00 Red\n```\nTail more');
+    snap = computeStreamingSegmentsIncrementalFast(
+      snap,
+      'Head\n```color\n#f00 Red\n```\nTail more',
+    );
     // The unstable tail keeps its key — it is the same logical segment being
     // appended to — so its keyed DOM node updates instead of remounting.
     expect(snap.segments.at(-1)?.id).toBe(tailId);

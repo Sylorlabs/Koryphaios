@@ -110,6 +110,7 @@
     if (model.vision === true) parts.push('vision');
     if (model.canReason === true) parts.push('reasoning');
     // Vendor-reported quota factor. `1` is the baseline and adds no information.
+    if (model.providerLimitLabel) parts.push(model.providerLimitLabel);
     if (typeof model.quotaMultiplier === 'number' && model.quotaMultiplier !== 1) {
       parts.push(`${model.quotaMultiplier}× quota`);
     }
@@ -328,10 +329,10 @@
                       {model.name}
                     </span>
                     {#if model.creditsLabel}
-                      <!-- The provider's own per-request credit multiplier
-                           (e.g. 0.29x) or "free". Shown on every row so the
-                           cost is visible before selecting, not only for the
-                           duplicate names that carry a price suffix. -->
+                      <!-- The provider's own price label: a per-request
+                           multiplier (e.g. 0.29x), Freebuff's per-session-hour
+                           rate (e.g. 7 FB/h), or "free". Shown on every row
+                           so the cost is visible before selecting. -->
                       <span
                         data-testid="model-credit-badge"
                         class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"

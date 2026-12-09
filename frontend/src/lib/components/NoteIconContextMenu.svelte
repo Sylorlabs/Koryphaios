@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Check from 'lucide-svelte/icons/check';
   import ImagePlus from 'lucide-svelte/icons/image-plus';
   import X from 'lucide-svelte/icons/x';
@@ -27,7 +27,8 @@
   let error = $state('');
   let left = $state(0);
   let top = $state(0);
-  let draftLabel = $state(icon?.label ?? '');
+  // The draft is seeded once when the menu opens; later icon updates must not overwrite typing.
+  let draftLabel = $state(untrack(() => icon?.label ?? ''));
   let emojiDraft = $state('');
   let emojiQuery = $state('');
   let alive = true;

@@ -207,7 +207,7 @@ describe('composer image capability correction', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('keeps the provider model-rate info visible for Freebuff models', async () => {
+  it('shows the provider absolute session price for Freebuff models', async () => {
     Object.assign(catalog, {
       name: 'freebuff',
       id: 'freebuff/catalog-m-fixture',
@@ -220,9 +220,9 @@ describe('composer image capability correction', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: /MiMo 2\.6 Flash/ }));
 
-    // Only one priced model is known, so it is the 1x baseline: a bare "Nx"
-    // figure, never an hours estimate.
-    expect(screen.getByText('1x')).toBeTruthy();
+    // The provider's own Freebucks per session hour. A ratio to the cheapest
+    // row would not move when Freebuff reprices the whole table.
+    expect(screen.getByText('7 FB/h')).toBeTruthy();
     expect(screen.queryByText(/h left$/)).toBeNull();
     expect(screen.queryByText(/hours/)).toBeNull();
   });
@@ -260,7 +260,7 @@ describe('composer image capability correction', () => {
     expect(screen.queryByText(/h left$/)).toBeNull();
   });
 
-  it('does not show the Freebuff multiplier for another provider even if its catalog row has a Freebuck field', async () => {
+  it('does not show the Freebuff rate for another provider even if its catalog row has a Freebuck field', async () => {
     Object.assign(catalog, {
       name: 'openai',
       id: 'gpt-test',

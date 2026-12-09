@@ -62,7 +62,7 @@ export const SANDBOX_PRESETS: Record<Exclude<SandboxPreset, 'custom'>, SandboxPo
     allowEdits: true,
     allowWebSearch: true,
     commandBlocklist: [...CATASTROPHIC],
-    maxRuntimeSeconds: 900,
+    maxRuntimeSeconds: 0,
   },
   // Locked down: jailed, no network, no shell. Read + edit only.
   hardened: {
@@ -73,7 +73,7 @@ export const SANDBOX_PRESETS: Record<Exclude<SandboxPreset, 'custom'>, SandboxPo
     allowEdits: true,
     allowWebSearch: false,
     commandBlocklist: [...CATASTROPHIC],
-    maxRuntimeSeconds: 600,
+    maxRuntimeSeconds: 0,
   },
   // Analysis only: jailed, no network, no shell, no edits.
   readonly: {
@@ -84,7 +84,7 @@ export const SANDBOX_PRESETS: Record<Exclude<SandboxPreset, 'custom'>, SandboxPo
     allowEdits: false,
     allowWebSearch: false,
     commandBlocklist: [...CATASTROPHIC],
-    maxRuntimeSeconds: 600,
+    maxRuntimeSeconds: 0,
   },
   // Full trust: no OS jail, everything on. Only for people you fully trust with
   // your machine — equivalent to running the CLI yourself.

@@ -37,6 +37,15 @@ describe('code block chrome', () => {
     host.remove();
   });
 
+  it('renders an icon instead of a text label', () => {
+    const host = mount(wrapCodeBlock('<pre><code>x</code></pre>', 'ts'));
+    const button = host.querySelector<HTMLElement>('[data-kory-copy-code]')!;
+    // No word in the chrome: the accessible name comes from aria-label only.
+    expect(button.textContent?.trim()).toBe('');
+    expect(button.querySelectorAll('svg').length).toBe(3);
+    host.remove();
+  });
+
   it('copies the block text without the trailing newline and confirms', async () => {
     vi.useFakeTimers();
     const host = mount(wrapCodeBlock('<pre><code>line 1\nline 2\n</code></pre>', 'text'));
@@ -48,9 +57,27 @@ describe('code block chrome', () => {
     expect(event.stopPropagation).toHaveBeenCalled();
     expect(write).toHaveBeenCalledWith('line 1\nline 2');
     await vi.waitFor(() => expect(button.hasAttribute('data-copied')).toBe(true));
-    expect(button.textContent).toBe('Copied');
+    expect(button.getAttribute('aria-label')).toBe('Copied');
     vi.advanceTimersByTime(1600);
-    expect(button.textContent).toBe('Copy');
+    expect(button.hasAttribute('data-copied')).toBe(false);
+    expect(button.getAttribute('aria-label')).toBe('Copy Text code');
+    vi.useRealTimers();
+    host.remove();
+  });
+
+  it('shows the failed state when the clipboard rejects', async () => {
+    vi.useFakeTimers();
+    const host = mount(wrapCodeBlock('<pre><code>x</code></pre>', 'text'));
+    const button = host.querySelector<HTMLElement>('[data-kory-copy-code]')!;
+    const write = vi.fn(async () => {
+      throw new Error('denied');
+    });
+    handleCodeCopyClick(
+      { target: button, preventDefault: vi.fn(), stopPropagation: vi.fn() },
+      write,
+    );
+    await vi.waitFor(() => expect(button.hasAttribute('data-copy-failed')).toBe(true));
+    expect(button.hasAttribute('data-copied')).toBe(false);
     vi.useRealTimers();
     host.remove();
   });
