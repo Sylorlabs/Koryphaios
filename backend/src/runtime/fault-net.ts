@@ -42,6 +42,23 @@ const SYSTEMIC_THRESHOLD = 3;
  */
 const SYSTEMIC_LIFETIME_THRESHOLD = 20;
 
+/**
+ * Rejections from third-party code that are harmless here and would otherwise
+ * be logged as errors on every use.
+ *
+ * The Codebuff SDK starts its tree-sitter parser from a constructor and never
+ * awaits it. A compiled backend has no on-disk package to resolve the parser's
+ * wasm from, so that floating promise always rejects. Kory only runs the SDK in
+ * an empty disposable workspace, where there is nothing to parse, so the
+ * parser is never needed.
+ */
+const KNOWN_BENIGN_REJECTIONS: readonly RegExp[] = [/Cannot find package 'web-tree-sitter'/];
+
+export function isKnownBenignRejection(reason: unknown): boolean {
+  const message = reason instanceof Error ? reason.message : String(reason ?? '');
+  return KNOWN_BENIGN_REJECTIONS.some((pattern) => pattern.test(message));
+}
+
 export type FaultClass = 'fatal-immediate' | 'contained' | 'systemic';
 
 const cleanupHooks: Array<() => void> = [];
@@ -133,6 +150,14 @@ export function installFaultNet(opts: FaultNetOptions = {}): void {
   const nowFn = opts.nowFn ?? (() => Date.now());
 
   process.on('unhandledRejection', (reason) => {
+    if (isKnownBenignRejection(reason)) {
+      try {
+        serverLog.debug({ err: boundedErrorDetail(reason) }, 'Ignored a known-harmless rejection');
+      } catch {
+        // Logging must never throw inside the fault net.
+      }
+      return;
+    }
     unhandledRejectionCount++;
     try {
       serverLog.error(

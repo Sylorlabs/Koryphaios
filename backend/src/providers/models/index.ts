@@ -28,11 +28,22 @@ export function getModelsForProvider(_providerName: ProviderName): ModelDef[] {
   return [];
 }
 
+/**
+ * A provider-reported id can be a namespaced path rather than a bare model
+ * name (Fireworks: `accounts/fireworks/models/kimi-k3`). The display name is
+ * the model's own last path segment; the full id stays on `id`/`apiModelId`
+ * and is what every request sends.
+ */
+export function deriveModelDisplayName(id: string): string {
+  const segments = id.split('/').filter((segment) => segment.length > 0);
+  return segments.length > 0 ? segments[segments.length - 1] : id;
+}
+
 /** Create a conservative definition for an ID reported by a real provider. */
 export function createGenericModel(id: string, provider: ProviderName): ModelDef {
   return {
     id,
-    name: id,
+    name: deriveModelDisplayName(id),
     provider,
     contextWindow: 0,
     maxOutputTokens: 4_096,

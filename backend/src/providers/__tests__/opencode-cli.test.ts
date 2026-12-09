@@ -4,8 +4,9 @@ import {
   opencodeCapabilityBoundary,
   parseModelCatalogJson,
   parseOpenCodeModelsOutput,
-  isKoryBridgeMetaExec,
+  withoutNativeSubagents,
 } from '../opencode-cli';
+import { codeModeToolDisplay } from '../recorded-tool';
 import type { ProviderConfig } from '@koryphaios/shared';
 
 /** Synthetic catalog shaped like `opencode api model.list` 2.0.32 output.
@@ -174,29 +175,6 @@ describe('OpenCode model catalog parsing', () => {
   });
 });
 
-describe('OpenCode kory bridge meta-exec detection', () => {
-  const metaExec = (tools: string[]) => ({
-    metadata: { truncated: false, toolCalls: tools.map((tool) => ({ tool, status: 'completed' })) },
-  });
-
-  it('recognizes code-mode execute calls that only carried kory__ tools', () => {
-    expect(isKoryBridgeMetaExec(metaExec(['kory.read_file', 'kory.edit_file']))).toBe(true);
-    expect(isKoryBridgeMetaExec(metaExec(['kory_run']))).toBe(true);
-  });
-
-  it('does not swallow non-kory tool calls', () => {
-    expect(isKoryBridgeMetaExec(metaExec(['kory.read_file', 'playwright.screenshot']))).toBe(false);
-    expect(isKoryBridgeMetaExec(metaExec(['koryprobe.probe_ping']))).toBe(false);
-  });
-
-  it('fails open (treats as a normal tool) when the shape is missing', () => {
-    expect(isKoryBridgeMetaExec(undefined)).toBe(false);
-    expect(isKoryBridgeMetaExec({})).toBe(false);
-    expect(isKoryBridgeMetaExec({ metadata: { toolCalls: [] } })).toBe(false);
-    expect(isKoryBridgeMetaExec({ metadata: 'junk' })).toBe(false);
-  });
-});
-
 describe('OpenCode capability boundary', () => {
   it('keeps research-only turns away from the MCP bridge and the workspace', () => {
     expect(opencodeCapabilityBoundary('research-only')).toEqual({
@@ -241,5 +219,102 @@ describe('OpenCode CLI commands surface', () => {
       selectedModels: [],
     } as ProviderConfig).getCliCommands();
     expect(commands.map((command) => command.name)).toEqual(['init', 'review', 'compact']);
+  });
+});
+
+describe('code-mode execute display', () => {
+  const out = (calls: Array<Record<string, unknown>>) => ({ metadata: { toolCalls: calls } });
+
+  it('hides tool discovery and pure computation', () => {
+    expect(codeModeToolDisplay('execute', { code: 'return search({query:"files"});' }, {})).toEqual(
+      [],
+    );
+    expect(codeModeToolDisplay('execute', { code: 'return 1 + 1;' }, undefined)).toEqual([]);
+  });
+
+  it('shows the real third-party tool instead of "execute"', () => {
+    const shown = codeModeToolDisplay(
+      'execute',
+      { code: 'await tools.playwright.browser_navigate({url:"x"})' },
+      out([{ tool: 'playwright.browser_navigate', input: { url: 'x' }, status: 'completed' }]),
+    );
+    expect(shown).toEqual([
+      { name: 'playwright.browser_navigate', input: { url: 'x' }, output: undefined },
+    ]);
+  });
+
+  it('shows Kory bridge calls under their tool names, beside third-party ones', () => {
+    const shown = codeModeToolDisplay(
+      'execute',
+      { code: 'await tools.kory.kory__read_file({}); await tools.playwright.snap({})' },
+      out([
+        { tool: 'kory.kory__read_file', input: { path: 'a.ts' }, status: 'completed' },
+        { tool: 'playwright.snap', status: 'error' },
+      ]),
+    );
+    expect(shown).toEqual([
+      { name: 'kory.kory__read_file', input: { path: 'a.ts' }, output: undefined },
+      { name: 'playwright.snap', input: {}, output: undefined, isError: true },
+    ]);
+  });
+
+  it('names the attempted tools when the script fails before calling any', () => {
+    // Unparsable script: a nested backtick ends the template literal early.
+    const code =
+      'return await tools.kory.kory__write_file({path:"a.ts", content:`x = `tools.no.pe()`});';
+    expect(
+      codeModeToolDisplay('execute', { code }, { metadata: { toolCalls: [], error: true } }),
+    ).toEqual([
+      { name: 'kory.kory__write_file', input: { code }, isError: true },
+      { name: 'no.pe', input: { code }, isError: true },
+    ]);
+    const unknown = 'tools["playwright"]["nope"]({note: "tools.in.string()"})';
+    expect(
+      codeModeToolDisplay(
+        'execute',
+        { code: unknown },
+        { metadata: { toolCalls: [], error: true } },
+      ),
+    ).toEqual([{ name: 'playwright.nope', input: { code: unknown }, isError: true }]);
+  });
+
+  it('hides a script that ran cleanly without calling a tool', () => {
+    expect(
+      codeModeToolDisplay('execute', { code: 'if (false) await tools.x.y({})' }, out([])),
+    ).toEqual([]);
+  });
+
+  it('leaves ordinary tools and unrecognised shapes unchanged', () => {
+    expect(codeModeToolDisplay('bash', { command: 'ls' }, undefined)).toBeUndefined();
+    expect(codeModeToolDisplay('execute', undefined, undefined)).toBeUndefined();
+    expect(
+      codeModeToolDisplay(
+        'execute',
+        { code: 'await tools[server][tool]({})' },
+        { metadata: 'junk' },
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe('OpenCode native sub-agents under the Kory bridge', () => {
+  const deny = { action: 'subagent', resource: '*', effect: 'deny' };
+  const config = (env: Record<string, string | undefined>) =>
+    JSON.parse(withoutNativeSubagents(env).OPENCODE_CONFIG_CONTENT!);
+
+  it('denies the subagent tool and keeps the rest of the environment', () => {
+    expect(config({})).toEqual({ permissions: [deny] });
+    expect(withoutNativeSubagents({ PATH: '/bin' }).PATH).toBe('/bin');
+  });
+
+  it('appends after existing inline rules so the deny wins', () => {
+    const allow = { action: '*', resource: '*', effect: 'allow' };
+    const env = { OPENCODE_CONFIG_CONTENT: JSON.stringify({ theme: 'x', permissions: [allow] }) };
+    expect(config(env)).toEqual({ theme: 'x', permissions: [allow, deny] });
+  });
+
+  it('replaces unusable inline config', () => {
+    expect(config({ OPENCODE_CONFIG_CONTENT: 'not json' })).toEqual({ permissions: [deny] });
+    expect(config({ OPENCODE_CONFIG_CONTENT: '[1]' })).toEqual({ permissions: [deny] });
   });
 });

@@ -18,7 +18,6 @@ import {
   mkdtempSync,
   mkdirSync,
   symlinkSync,
-  rmSync,
   realpathSync,
   readFileSync,
 } from 'node:fs';
@@ -29,6 +28,7 @@ import { serverLog } from '../logger';
 import type { SandboxPolicy } from '@koryphaios/shared';
 import { sessionWorkspaceOwnership } from '../kory/session-workspace';
 import { findOnPath, hostOS, isMac, isLinux } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 export type SandboxMechanism = 'bubblewrap' | 'seatbelt' | 'none';
 
@@ -470,7 +470,7 @@ export function buildSoftJail(
     cleanup: () => {
       if (sessionId) unregisterCliPrivateTmp(sessionId, tmp);
       try {
-        rmSync(home, { recursive: true, force: true });
+        discardTree(home);
       } catch (err: unknown) {
         // Cleanup is best-effort; the OS temp reaper will remove it eventually.
         serverLog.debug(

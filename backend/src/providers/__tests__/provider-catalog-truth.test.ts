@@ -184,8 +184,8 @@ describe('built-in provider catalog truth', () => {
     Object.assign(registry, {
       providerConfigs: new Map(),
       verificationRecords: new Map(),
-customProviderIds: new Set(),
-acpAgentIds: new Set(),
+      customProviderIds: new Set(),
+      acpAgentIds: new Set(),
     });
     const createProvider = (
       registry as unknown as { createProvider(name: ProviderName, config: ProviderConfig): unknown }
@@ -226,8 +226,8 @@ acpAgentIds: new Set(),
       providers: new Map(),
       providerConfigs: new Map([['deepgram', config]]),
       circuitStates: new Map(),
-customProviderIds: new Set(),
-acpAgentIds: new Set(),
+      customProviderIds: new Set(),
+      acpAgentIds: new Set(),
       autoDetectedSources: new Map(),
       verificationRecords: new Map([
         ['deepgram', { state: 'verified', checkedAt: Date.now(), scope: 'credential' }],
@@ -270,8 +270,8 @@ acpAgentIds: new Set(),
       providers: new Map(),
       providerConfigs: configs,
       circuitStates: new Map(),
-customProviderIds: new Set(),
-acpAgentIds: new Set(),
+      customProviderIds: new Set(),
+      acpAgentIds: new Set(),
       autoDetectedSources: new Map(),
       verificationRecords: new Map(
         [...configs.keys()].map((name) => [

@@ -10,8 +10,8 @@
 //
 // The agent is selectable only after a stored probe verdict says ok.
 
-import { turnTimeout } from '../../runtime/user-wait';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { idleTurnTimeout, type TurnTimeout } from '../../runtime/user-wait';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
@@ -38,15 +38,21 @@ import {
   resolveKoryBridgeScript,
 } from '../kory-cli-mcp-config';
 import { KORY_HARNESS_NOTE } from '../cli-bridges';
-import { recordedToolName, recordedToolOutput } from '../recorded-tool';
+import {
+  codeModeToolDisplay,
+  recordedToolIdentity,
+  recordedToolName,
+  recordedToolOutput,
+} from '../recorded-tool';
 import { safeProviderDiagnostic, safeProviderFailureMessage } from '../provider-diagnostics';
-import { isKoryBridgeMetaExec } from '../opencode-cli';
 import { AcpClient } from './client';
 import { buildAcpChildEnv } from './env';
 import { loadAcpAgentEnv } from './agent-store';
 import type { AcpPromptBlock, AcpSessionEvent, AcpStdioMcpServer } from './protocol';
+import { discardTree } from '../../runtime/discard-tree';
 
-const ACP_STREAM_TIMEOUT_MS = 300_000;
+/** No ACP event for this long ends a turn; any event restarts the clock. */
+const ACP_IDLE_TIMEOUT_MS = 300_000;
 /** The only model id an agent without a model catalog exposes. */
 export const ACP_DEFAULT_MODEL_ID = 'default';
 
@@ -138,7 +144,7 @@ export class AcpAgentProvider implements Provider {
       ? mkdtempSync(join(tmpdir(), 'kory-acp-private-'))
       : request.workingDirectory?.trim() || process.cwd();
     const cleanupPrivate = () => {
-      if (privateWorkspace) rmSync(sessionCwd, { recursive: true, force: true });
+      if (privateWorkspace) discardTree(sessionCwd);
     };
 
     // ── Kory MCP bridge (session-scoped grant, passed per ACP session) ──────
@@ -260,14 +266,20 @@ export class AcpAgentProvider implements Provider {
       resolveWaiter?.();
       resolveWaiter = null;
     };
-    const pendingToolCalls = new Map<string, { name: string }>();
+    const pendingToolCalls = new Map<
+      string,
+      { name: string; rawInput?: Record<string, unknown> }
+    >();
     let sawContent = false;
     let sawThinking = false;
     let acpStopReason: string | undefined;
     let promptError: string | undefined;
     let promptDone = false;
 
+    let idleClock: TurnTimeout | undefined;
+
     const onSessionEvent = (event: AcpSessionEvent) => {
+      idleClock?.reset();
       switch (event.type) {
         case 'agent_message_chunk':
           sawContent = true;
@@ -278,20 +290,45 @@ export class AcpAgentProvider implements Provider {
           queue.push({ type: 'thinking_delta', thinking: event.text });
           break;
         case 'tool_call':
-          pendingToolCalls.set(event.toolCallId, { name: event.name });
+          // Reasoning has ended and a tool call started; the completed call is
+          // reported later, after the CLI has run it.
+          queue.push({ type: 'thinking_stop' });
+          pendingToolCalls.set(event.toolCallId, { name: event.name, rawInput: event.rawInput });
           break;
         case 'tool_call_update': {
           const status = event.status ?? '';
-          const name = event.name ?? pendingToolCalls.get(event.toolCallId)?.name ?? '';
-          if (status !== 'completed' && status !== 'failed') break;
+          const pending = pendingToolCalls.get(event.toolCallId);
+          const name = event.name ?? pending?.name ?? '';
+          // The completing update may omit arguments sent earlier.
+          const rawInput = event.rawInput ?? pending?.rawInput;
+          if (status !== 'completed' && status !== 'failed') {
+            if (pending) pendingToolCalls.set(event.toolCallId, { name, rawInput });
+            break;
+          }
           pendingToolCalls.delete(event.toolCallId);
-          // kory__* calls are executed and reported by the Kory bridge itself.
-          if (isKoryBridgeMetaExec(event.rawOutput)) break;
+          const unwrapped = codeModeToolDisplay(name, rawInput, event.rawOutput);
+          if (unwrapped) {
+            for (const shown of unwrapped) {
+              queue.push({
+                type: 'tool_executed',
+                toolCallId: `${event.toolCallId}:${shown.name}`,
+                toolName: shown.name,
+                toolInput: safeJson(shown.input),
+                toolOutput: (shown.output ?? recordedToolOutput(extractOutput(event))).slice(
+                  0,
+                  8_000,
+                ),
+                isError: status === 'failed' || shown.isError === true,
+              });
+            }
+            break;
+          }
+          const tool = recordedToolIdentity(recordedToolName({ name }) ?? name, rawInput ?? {});
           queue.push({
             type: 'tool_executed',
             toolCallId: event.toolCallId,
-            toolName: recordedToolName({ name }) ?? name,
-            toolInput: safeJson(event.rawInput),
+            toolName: tool.name,
+            toolInput: safeJson(tool.input),
             toolOutput: recordedToolOutput(extractOutput(event)).slice(0, 8_000),
             isError: status === 'failed',
           });
@@ -338,13 +375,20 @@ export class AcpAgentProvider implements Provider {
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
-    const timeout = turnTimeout(request.sessionId, ACP_STREAM_TIMEOUT_MS, () => {
-      providerLog.warn({ provider: this.name }, `${agent.label} turn timed out — cancelling`);
+    const endTurn = (reason: string) => {
+      providerLog.warn(
+        { provider: this.name, reason },
+        `${agent.label} turn timed out — cancelling`,
+      );
       client.cancel(sessionId);
       const killer = setTimeout(() => void client.disconnect(), 5_000);
       killer.unref?.();
       wake();
+    };
+    const timeout = idleTurnTimeout(request.sessionId, ACP_IDLE_TIMEOUT_MS, () => endTurn('idle'), {
+      deferWhile: () => pendingToolCalls.size > 0,
     });
+    idleClock = timeout;
 
     while (true) {
       while (queue.length > 0) {

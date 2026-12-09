@@ -26,9 +26,20 @@
 // that changes the catalog is picked up on refresh.
 
 import type { ModelDef, ProviderConfig, ProviderName } from '@koryphaios/shared';
+import { workBuddyToolTracker } from './workbuddy-tool-events';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { existsSync, symlinkSync, rmSync, lstatSync, copyFileSync, mkdirSync, chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  symlinkSync,
+  rmSync,
+  lstatSync,
+  copyFileSync,
+  mkdirSync,
+  chmodSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { providerLog } from '../logger';
 import { laneInterval } from '../runtime/lanes';
@@ -65,7 +76,7 @@ import {
 import { runWorkBuddyDaemonTurn } from './workbuddy-daemon';
 import { getCliConversationRevision } from './cli-session-state';
 import type { CliCommand, Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
-
+import { koryBackendUrl } from './kory-backend-url';
 
 const WORKBUDDY_KORY_MCP_NAME = 'kory';
 
@@ -121,8 +132,7 @@ function ensureWorkBuddyKoryMcpRegistration(input: {
   } catch {}
   config.mcpServers ??= {};
   const existing = config.mcpServers[WORKBUDDY_KORY_MCP_NAME] as
-    | { command?: string; args?: string[]; env?: Record<string, string>; type?: string }
-    | undefined;
+    { command?: string; args?: string[]; env?: Record<string, string>; type?: string } | undefined;
   const desiredJson = JSON.stringify(server);
   if (JSON.stringify(existing) !== desiredJson) {
     config.mcpServers[WORKBUDDY_KORY_MCP_NAME] = server;
@@ -151,7 +161,7 @@ function ensureWorkBuddyKoryMcpRegistration(input: {
 
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
 const RUNTIME_IDLE_REAP_MS = 5 * 60_000;
-const TURN_TIMEOUT_MS = 30 * 60_000;
+const TURN_TIMEOUT_MS = 24 * 60 * 60_000; // No turn limit; Stop still ends it.
 
 // ── Model cache (shared across provider instances) ──────────────────────────
 
@@ -323,11 +333,6 @@ function buildPrompt(
 }
 
 // ── Event mapping ───────────────────────────────────────────────────────────
-
-interface ToolCallState {
-  toolName: string;
-  input: unknown;
-}
 
 function updateText(update: Record<string, unknown>): string {
   const content = update.content;
@@ -577,7 +582,7 @@ export class WorkBuddyDesktopProvider implements Provider {
     }
 
     const cwd = request.workingDirectory?.trim() || process.cwd();
-    const attachmentScope = createCliAttachmentScope();
+    const attachmentScope = createCliAttachmentScope(request.sessionId);
     const { text: promptText, images } = buildPrompt(request.messages, attachmentScope);
     if (!promptText.trim() && images.length === 0) {
       attachmentScope.cleanup();
@@ -672,10 +677,7 @@ export class WorkBuddyDesktopProvider implements Provider {
             const stableGrantPath = join(stateDir, 'active-grant.json');
             copyFileSync(generatedGrantPath, stableGrantPath);
             chmodSync(stableGrantPath, 0o600);
-            const backendUrl =
-              koryServer.env?.KORY_BACKEND_URL ??
-              process.env.KORY_BACKEND_URL?.trim() ??
-              `http://${process.env.KORYPHAIOS_HOST ?? '127.0.0.1'}:${process.env.KORYPHAIOS_PORT ?? '3001'}`;
+            const backendUrl = koryServer.env?.KORY_BACKEND_URL ?? koryBackendUrl();
             ensureWorkBuddyKoryMcpRegistration({
               configDir: runtime.configDir,
               command: koryServer.command,
@@ -717,13 +719,15 @@ export class WorkBuddyDesktopProvider implements Provider {
       const pinnedModel = isWorkBuddyCatalogAlias(cliModel) ? undefined : cliModel;
       const canReuseConversation = Boolean(
         request.sessionId &&
-          priorConversation &&
-          !request.forceFreshConversation &&
-          priorConversation.cwd === cwd &&
-          priorConversation.model === pinnedModel &&
-          priorConversation.revision === conversationRevision,
+        priorConversation &&
+        !request.forceFreshConversation &&
+        priorConversation.cwd === cwd &&
+        priorConversation.model === pinnedModel &&
+        priorConversation.revision === conversationRevision,
       );
-      const turnPrompt = canReuseConversation ? latestUserPrompt(request.messages, attachmentScope) : promptText;
+      const turnPrompt = canReuseConversation
+        ? latestUserPrompt(request.messages, attachmentScope)
+        : promptText;
       const edgeInput = {
         configDir: runtime.configDir,
         cwd,
@@ -871,6 +875,7 @@ export class WorkBuddyDesktopProvider implements Provider {
     // come from the prompt stream itself.
     const outOfBand: ProviderEvent[] = [];
 
+    const trackTool = workBuddyToolTracker();
     const mapUpdate = (params: AcpSessionUpdate): ProviderEvent[] => {
       const update = params.update as Record<string, unknown>;
       const kind = params.update.sessionUpdate;
@@ -886,23 +891,11 @@ export class WorkBuddyDesktopProvider implements Provider {
           if (text) events.push({ type: 'thinking_delta', thinking: text });
           break;
         }
-        case 'tool_call': {
-          const toolCallId = typeof update.toolCallId === 'string' ? update.toolCallId : '';
-          const toolName =
-            typeof update.toolName === 'string'
-              ? update.toolName
-              : typeof update.title === 'string'
-                ? update.title
-                : 'tool';
-          const input = update.input ?? {};
-          events.push({
-            type: 'tool_use_start',
-            toolCallId,
-            toolName,
-            toolInput: JSON.stringify(input),
-          });
+        case 'tool_call':
+        case 'tool_call_update': {
+          events.push(...trackTool(update, toolCallOutput(update)));
           const diff = toolCallDiff(update);
-          if (diff?.path && update.kind === 'edit') {
+          if (kind === 'tool_call' && diff?.path && update.kind === 'edit') {
             events.push({
               type: 'file_edit',
               filePath: diff.path,
@@ -911,20 +904,6 @@ export class WorkBuddyDesktopProvider implements Provider {
               fileOperation: diff.oldText ? 'edit' : 'create',
             });
           }
-          break;
-        }
-        case 'tool_call_update': {
-          const toolCallId = typeof update.toolCallId === 'string' ? update.toolCallId : '';
-          const status = typeof update.status === 'string' ? update.status : '';
-          if (status !== 'completed' && status !== 'failed') break;
-          events.push({
-            type: 'tool_executed',
-            toolCallId,
-            toolName: 'tool',
-            toolInput: '{}',
-            toolOutput: toolCallOutput(update),
-            isError: status === 'failed',
-          });
           break;
         }
         case 'available_commands_update': {

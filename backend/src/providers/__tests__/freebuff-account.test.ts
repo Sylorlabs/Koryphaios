@@ -60,6 +60,153 @@ describe('Freebuck account reporting', () => {
     expect(JSON.stringify(value)).not.toContain('private-opaque');
     expect(parseFreebuffAccountSnapshot(payload(0), NOW).hours?.balance).toBe(30);
   });
+  it('keeps the live balance when part of the price table is unusable', () => {
+    // The provider's price table carries hidden rows Kory never lists and can
+    // grow between releases. One unusable entry must not discard the account's
+    // daily pool or wallet, which is what froze the meter on an old snapshot.
+    const value = parseFreebuffAccountSnapshot(
+      {
+        ...payload(),
+        freebucks: {
+          ...payload().freebucks,
+          prices: { 'm-fixture': 7, 'm-hidden': null, 'm-other': 'unknown' },
+        },
+      },
+      NOW,
+    );
+    expect(value).toMatchObject({
+      status: 'fresh',
+      hours: { balance: 30, daily: { remaining: 24, limit: 30 }, prices: { 'm-fixture': 7 } },
+    });
+  });
+  it('reads the current subscription tier id and the daily pool detail', () => {
+    const value = parseFreebuffAccountSnapshot(
+      {
+        ...payload(),
+        subscription: { tierId: 'pro' },
+        freebucks: {
+          ...payload().freebucks,
+          planId: 'pro',
+          daily: {
+            remaining: 24,
+            limit: 30,
+            spent: 6,
+            streakBonus: 15,
+            resetAt: '2026-10-07T07:00:00Z',
+          },
+        },
+      },
+      NOW,
+    );
+    expect(value).toMatchObject({
+      planType: 'pro',
+      planId: 'pro',
+      hours: {
+        daily: { remaining: 24, limit: 30, spent: 6, streakBonus: 15 },
+      },
+    });
+  });
+  it('keeps provider-shaped per-model limits without renaming their fields', () => {
+    const value = parseFreebuffAccountSnapshot(
+      {
+        ...payload(),
+        freebucks: {
+          ...payload().freebucks,
+          rateLimitsByModel: {
+            'm-fixture': { limit: 40, remaining: 12, resetAt: '2026-10-07T07:00:00Z' },
+            'm-nested': { requests: { limit: 60, used: 20 } },
+            'm-bare': 7,
+            'm-bad': { limit: 'unknown' },
+          },
+        },
+      },
+      NOW,
+    );
+    expect(value.hours?.rateLimits).toEqual({
+      'm-fixture': {
+        values: { limit: 40, remaining: 12 },
+        resetsAt: Date.parse('2026-10-07T07:00:00Z'),
+      },
+      'm-nested': { values: { 'requests.limit': 60, 'requests.used': 20 }, resetsAt: null },
+      'm-bare': { values: { value: 7 }, resetsAt: null },
+    });
+    expect(value.hours?.rateLimits?.['m-bad']).toBeUndefined();
+    expect(
+      parseFreebuffAccountSnapshot(
+        { ...payload(), freebucks: { ...payload().freebucks, rateLimitsByModel: ['nope'] } },
+        NOW,
+      ).hours?.rateLimits,
+    ).toBeUndefined();
+  });
+  it('reads the live top-level rateLimitsByModel table', () => {
+    // Observed from GET /api/v1/freebuff/session: the table sits beside
+    // `freebucks`, and each row carries the provider's own entitlement fields.
+    const value = parseFreebuffAccountSnapshot(
+      {
+        ...payload(),
+        rateLimitsByModel: {
+          'deepseek/deepseek-v4-flash-fast': {
+            model: 'deepseek/deepseek-v4-flash-fast',
+            entitlementBreakdown: { base: 5, referral: 0, streak: 0 },
+            limit: 5,
+            pool: 'premium',
+            poolLabel: 'Premium',
+            period: 'pacific_day',
+            resetTimeZone: 'America/Los_Angeles',
+            resetAt: '2026-12-08T08:00:00.000Z',
+            windowHours: 24,
+            recentCount: 0,
+          },
+        },
+      },
+      NOW,
+    );
+    expect(value.hours?.rateLimits).toEqual({
+      'deepseek/deepseek-v4-flash-fast': {
+        values: {
+          'entitlementBreakdown.base': 5,
+          'entitlementBreakdown.referral': 0,
+          'entitlementBreakdown.streak': 0,
+          limit: 5,
+          windowHours: 24,
+          recentCount: 0,
+        },
+        labels: {
+          model: 'deepseek/deepseek-v4-flash-fast',
+          pool: 'premium',
+          poolLabel: 'Premium',
+          period: 'pacific_day',
+          resetTimeZone: 'America/Los_Angeles',
+        },
+        resetsAt: Date.parse('2026-12-08T08:00:00.000Z'),
+      },
+    });
+  });
+  it('merges a nested legacy table under the live top-level table', () => {
+    const value = parseFreebuffAccountSnapshot(
+      {
+        ...payload(),
+        rateLimitsByModel: { 'm-fixture': { limit: 9 } },
+        freebucks: {
+          ...payload().freebucks,
+          rateLimitsByModel: { 'm-fixture': { limit: 1 }, 'm-legacy': { limit: 2 } },
+        },
+      },
+      NOW,
+    );
+    expect(value.hours?.rateLimits).toEqual({
+      'm-fixture': { values: { limit: 9 }, resetsAt: null },
+      'm-legacy': { values: { limit: 2 }, resetsAt: null },
+    });
+  });
+  it('ignores a non-record price table instead of rejecting the balance', () => {
+    const value = parseFreebuffAccountSnapshot(
+      { ...payload(), freebucks: { ...payload().freebucks, prices: ['nope'] } },
+      NOW,
+    );
+    expect(value).toMatchObject({ status: 'fresh', hours: { balance: 30 } });
+    expect(value.hours?.prices).toBeUndefined();
+  });
   it('keeps absent balances unknown and rejects malformed amounts instead of inventing zero', () => {
     expect(parseFreebuffAccountSnapshot({ freebucks: null }, NOW)).toMatchObject({
       status: 'unavailable',

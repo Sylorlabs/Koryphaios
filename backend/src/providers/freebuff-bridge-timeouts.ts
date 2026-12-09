@@ -10,4 +10,9 @@
 // which stops only while a question is open. Neither deadline is unlimited and
 // neither bypasses backend policy.
 export const BRIDGE_CATALOG_TIMEOUT_MS = 30_000;
-export const BRIDGE_EXECUTE_TIMEOUT_MS = 45 * 60_000;
+// A blocking sub-agent runs inside one bridge call, so this is effectively none.
+export const BRIDGE_EXECUTE_TIMEOUT_MS = 24 * 60 * 60_000;
+
+// Freebuff keeps only an MCP result's content and drops `isError`. Its bridge
+// prefixes failed results with this so the failure survives into the log.
+export const KORY_TOOL_ERROR_MARKER = '[kory tool error] ';

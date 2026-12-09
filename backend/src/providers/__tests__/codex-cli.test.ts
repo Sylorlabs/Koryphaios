@@ -78,6 +78,8 @@ describe('Codex CLI Kory control-plane bridge', () => {
     // the WS coalescer's verbatim concatenation can't glue summaries mid-word.
     expect(translated.events).toEqual([
       { type: 'thinking_delta', thinking: '**Checking the workflow contract**\n\n' },
+      // The completed item is also the reasoning's end marker.
+      { type: 'thinking_stop', timeUnknown: true },
     ]);
   });
 
@@ -101,6 +103,7 @@ describe('Codex CLI Kory control-plane bridge', () => {
         thinking:
           'Computing repository fixes and compaction behavior\n\nInspecting repository and validated image failure\n\n',
       },
+      { type: 'thinking_stop', timeUnknown: true },
     ]);
   });
 
@@ -159,14 +162,16 @@ describe('Codex CLI Kory control-plane bridge', () => {
     expect(todos.events[0]).toMatchObject({ type: 'tool_executed', toolName: 'todo_list' });
   });
 
-  it('emits nothing for empty reasoning items', () => {
+  it('emits no reasoning text for empty reasoning items but still ends reasoning', () => {
+    // The item is the provider's reasoning boundary: even a redacted/empty
+    // summary means the model stopped reasoning, so the timer must close.
     expect(
       codexJsonEvents({ type: 'item.completed', item: { type: 'reasoning' } }, []).events,
-    ).toEqual([]);
+    ).toEqual([{ type: 'thinking_stop', timeUnknown: true }]);
     expect(
       codexJsonEvents({ type: 'item.completed', item: { type: 'reasoning', summary: [] } }, [])
         .events,
-    ).toEqual([]);
+    ).toEqual([{ type: 'thinking_stop', timeUnknown: true }]);
   });
 
   it('does not pretend private reasoning is visible when reasoning is disabled', () => {

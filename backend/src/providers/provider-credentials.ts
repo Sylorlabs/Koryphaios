@@ -147,8 +147,7 @@ export async function setProviderCredentials(
         };
       }
     }
-    const resolvedDeployment =
-      credentials.deployment?.trim() || existing?.deployment || undefined;
+    const resolvedDeployment = credentials.deployment?.trim() || existing?.deployment || undefined;
     const resolvedAwsRegion = credentials.awsRegion?.trim() || existing?.awsRegion || undefined;
     const resolvedAwsSessionToken =
       credentials.awsSessionToken?.trim() || existing?.awsSessionToken || undefined;
@@ -470,10 +469,7 @@ export function validateProviderCredentials(
 }
 
 /** Remove a provider's API key. */
-export function removeProviderApiKey(
-  host: ProviderCredentialHost,
-  name: ProviderName,
-): void {
+export function removeProviderApiKey(host: ProviderCredentialHost, name: ProviderName): void {
   const config = host.providerConfigs.get(name);
   if (config) {
     config.apiKey = undefined;

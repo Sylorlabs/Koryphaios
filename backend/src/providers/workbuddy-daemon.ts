@@ -7,6 +7,7 @@
 // supplies, then invokes the daemon's wb:conversations host methods directly.
 
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { workBuddyToolTracker } from './workbuddy-tool-events';
 import { createHash, createDecipheriv, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -93,7 +94,11 @@ function parseDeveloperPublicKey(value: unknown): DeveloperPublicKey {
     throw new Error('WorkBuddy developer public key is missing');
   }
   const input = value as { alg?: unknown; id?: unknown; key?: unknown };
-  if (input.alg !== 'RSA-OAEP-256' || typeof input.id !== 'string' || typeof input.key !== 'string') {
+  if (
+    input.alg !== 'RSA-OAEP-256' ||
+    typeof input.id !== 'string' ||
+    typeof input.key !== 'string'
+  ) {
     throw new Error('WorkBuddy developer public key shape is invalid');
   }
   const keyDer = Buffer.from(input.key, 'base64');
@@ -105,13 +110,19 @@ function parseDeveloperPublicKey(value: unknown): DeveloperPublicKey {
   return { alg: 'RSA-OAEP-256', id, keyDer };
 }
 
-function readBuildKeyMaterial(electronBin: string): { symmetric: AtRestKey; developerPublicKey: DeveloperPublicKey } {
+function readBuildKeyMaterial(electronBin: string): {
+  symmetric: AtRestKey;
+  developerPublicKey: DeveloperPublicKey;
+} {
   // The desktop product deliberately exposes this build-key capability only
   // through its patched Electron binding. We invoke it in Node mode and keep
   // the result in memory; it is never logged or persisted by Kory.
   const raw = execFileSync(
     electronBin,
-    ['-e', 'process.stdout.write(process._linkedBinding("electron_browser_workbuddy_storage").loggerGet())'],
+    [
+      '-e',
+      'process.stdout.write(process._linkedBinding("electron_browser_workbuddy_storage").loggerGet())',
+    ],
     {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       encoding: 'utf8',
@@ -141,7 +152,10 @@ function parseEnvelope(wrapped: string): {
   authTag: Buffer;
   ciphertext: Buffer;
 } {
-  const parsed = JSON.parse(Buffer.from(wrapped, 'base64').toString('utf8')) as Record<string, unknown>;
+  const parsed = JSON.parse(Buffer.from(wrapped, 'base64').toString('utf8')) as Record<
+    string,
+    unknown
+  >;
   const suite = Number(parsed.suite);
   const keyId = String(parsed.keyId ?? '');
   if (!Number.isInteger(suite) || !/^[0-9a-f]{16}$/.test(keyId)) {
@@ -171,8 +185,15 @@ function unwrapUserKey(configDir: string, protector: AtRestKey): AtRestKey {
     if (slot.protectorKeyId !== undefined && slot.protectorKeyId !== protector.keyId) continue;
     try {
       const envelope = parseEnvelope(slot.wrapped);
-      if (envelope.keyId !== protector.keyId || envelope.nonce.length !== 12 || envelope.authTag.length !== 16) continue;
-      const decipher = createDecipheriv('aes-256-gcm', protector.key, envelope.nonce, { authTagLength: 16 });
+      if (
+        envelope.keyId !== protector.keyId ||
+        envelope.nonce.length !== 12 ||
+        envelope.authTag.length !== 16
+      )
+        continue;
+      const decipher = createDecipheriv('aes-256-gcm', protector.key, envelope.nonce, {
+        authTagLength: 16,
+      });
       decipher.setAAD(keyblobAad(envelope.keyId, envelope.suite));
       decipher.setAuthTag(envelope.authTag);
       const key = Buffer.concat([decipher.update(envelope.ciphertext), decipher.final()]);
@@ -269,10 +290,14 @@ class WorkBuddyDaemonClient {
       this.readyResolve = resolveReady;
       this.readyReject = rejectReady;
     });
-    this.child = spawn(runtime.electronBin, ['--disable-warning=ExperimentalWarning', join(resourcesDir, DAEMON_ENTRY), '--stdio'], {
-      env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    this.child = spawn(
+      runtime.electronBin,
+      ['--disable-warning=ExperimentalWarning', join(resourcesDir, DAEMON_ENTRY), '--stdio'],
+      {
+        env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      },
+    );
     this.child.stderr?.on('data', (data: Buffer) => {
       const text = data.toString('utf8').trim();
       if (text) providerLog.debug({ text: text.slice(0, 1000) }, 'WorkBuddy daemon stderr');
@@ -281,13 +306,19 @@ class WorkBuddyDaemonClient {
     this.child.once('error', (error) => this.failAll(error));
     this.child.once('exit', (code, signal) => {
       this.exited = true;
-      this.failAll(new Error(`WorkBuddy daemon exited (code=${code ?? 'null'}, signal=${signal ?? 'null'})`));
+      this.failAll(
+        new Error(`WorkBuddy daemon exited (code=${code ?? 'null'}, signal=${signal ?? 'null'})`),
+      );
     });
 
     const bootstrap = loadCredentialBootstrap(runtime);
     void this.invoke(BOOTSTRAP_CHANNEL, [bootstrap], 10_000).then(
       () => providerLog.debug('WorkBuddy daemon credential bootstrap acknowledged'),
-      (error) => providerLog.warn({ error: error instanceof Error ? error.message : String(error) }, 'WorkBuddy daemon credential bootstrap was not acknowledged'),
+      (error) =>
+        providerLog.warn(
+          { error: error instanceof Error ? error.message : String(error) },
+          'WorkBuddy daemon credential bootstrap was not acknowledged',
+        ),
     );
   }
 
@@ -348,7 +379,10 @@ class WorkBuddyDaemonClient {
         try {
           listener(event);
         } catch (error) {
-          providerLog.warn({ error: error instanceof Error ? error.message : String(error) }, 'WorkBuddy daemon event listener failed');
+          providerLog.warn(
+            { error: error instanceof Error ? error.message : String(error) },
+            'WorkBuddy daemon event listener failed',
+          );
         }
       }
     }
@@ -372,7 +406,10 @@ class WorkBuddyDaemonClient {
     await Promise.race([
       this.readyPromise,
       new Promise<void>((_resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('WorkBuddy daemon startup timed out')), timeoutMs);
+        const timer = setTimeout(
+          () => reject(new Error('WorkBuddy daemon startup timed out')),
+          timeoutMs,
+        );
         timer.unref?.();
       }),
     ]);
@@ -383,7 +420,8 @@ class WorkBuddyDaemonClient {
     const id = randomUUID();
     const promise = new Promise<unknown>((resolveCall, rejectCall) => {
       const timer = setTimeout(() => {
-        if (this.pending.delete(id)) rejectCall(new Error(`WorkBuddy daemon RPC timed out: ${channel}`));
+        if (this.pending.delete(id))
+          rejectCall(new Error(`WorkBuddy daemon RPC timed out: ${channel}`));
       }, timeoutMs);
       timer.unref?.();
       this.pending.set(id, { resolve: resolveCall, reject: rejectCall, timer });
@@ -393,7 +431,7 @@ class WorkBuddyDaemonClient {
   }
 
   async wb(method: string, ...args: unknown[]): Promise<any> {
-    const value = await this.invoke('wb:invoke', [method, {}, ...args], CALL_TIMEOUT_MS) as any;
+    const value = (await this.invoke('wb:invoke', [method, {}, ...args], CALL_TIMEOUT_MS)) as any;
     if (value && typeof value === 'object' && value.__wbError) {
       throw new Error(String(value.message ?? `WorkBuddy method failed: ${method}`));
     }
@@ -420,7 +458,9 @@ class WorkBuddyDaemonClient {
 
 const daemonClients = new Map<string, Promise<WorkBuddyDaemonClient>>();
 
-export async function ensureWorkBuddyDaemon(runtime: WorkBuddyDesktopRuntimePaths): Promise<WorkBuddyDaemonClient> {
+export async function ensureWorkBuddyDaemon(
+  runtime: WorkBuddyDesktopRuntimePaths,
+): Promise<WorkBuddyDaemonClient> {
   const key = `${runtime.configDir}|${runtime.electronBin}`;
   const existing = daemonClients.get(key);
   if (existing) {
@@ -480,8 +520,14 @@ function updateChunks(event: DaemonEvent): Array<Record<string, unknown>> {
   const payload = event.payload ?? {};
   if (Array.isArray(payload.updates)) {
     return payload.updates
-      .map((update) => (update && typeof update === 'object' ? (update as Record<string, unknown>).chunk : undefined))
-      .filter((chunk): chunk is Record<string, unknown> => Boolean(chunk && typeof chunk === 'object'));
+      .map((update) =>
+        update && typeof update === 'object'
+          ? (update as Record<string, unknown>).chunk
+          : undefined,
+      )
+      .filter((chunk): chunk is Record<string, unknown> =>
+        Boolean(chunk && typeof chunk === 'object'),
+      );
   }
   return payload.chunk && typeof payload.chunk === 'object'
     ? [payload.chunk as Record<string, unknown>]
@@ -494,7 +540,10 @@ function textFromContent(content: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-function mapChunkToProviderEvents(chunk: Record<string, unknown>): ProviderEvent[] {
+function mapChunkToProviderEvents(
+  chunk: Record<string, unknown>,
+  trackTool: ReturnType<typeof workBuddyToolTracker>,
+): ProviderEvent[] {
   const update = chunk.update;
   if (!update || typeof update !== 'object') return [];
   const record = update as Record<string, unknown>;
@@ -507,36 +556,14 @@ function mapChunkToProviderEvents(chunk: Record<string, unknown>): ProviderEvent
     const text = textFromContent(record.content);
     return text ? [{ type: 'thinking_delta', thinking: text }] : [];
   }
-  if (kind === 'tool_call') {
-    const toolCallId = typeof record.toolCallId === 'string' ? record.toolCallId : '';
-    const toolName = typeof record.toolName === 'string'
-      ? record.toolName
-      : typeof record.title === 'string'
-        ? record.title
-        : 'tool';
-    return [{
-      type: 'tool_use_start',
-      toolCallId,
-      toolName,
-      toolInput: JSON.stringify(record.input ?? {}),
-    }];
-  }
-  if (kind === 'tool_call_update') {
-    const status = typeof record.status === 'string' ? record.status : '';
-    if (status !== 'completed' && status !== 'failed') return [];
-    const output = typeof record.output === 'string'
-      ? record.output
-      : typeof record.content === 'string'
-        ? record.content
-        : JSON.stringify(record.content ?? record.output ?? '');
-    return [{
-      type: 'tool_executed',
-      toolCallId: typeof record.toolCallId === 'string' ? record.toolCallId : '',
-      toolName: 'tool',
-      toolInput: '{}',
-      toolOutput: output,
-      isError: status === 'failed',
-    }];
+  if (kind === 'tool_call' || kind === 'tool_call_update') {
+    const output =
+      typeof record.output === 'string'
+        ? record.output
+        : typeof record.content === 'string'
+          ? record.content
+          : JSON.stringify(record.content ?? record.output ?? '');
+    return trackTool(record, output);
   }
   return [];
 }
@@ -557,11 +584,12 @@ function latestRequest(entries: any): any {
   let latest: any;
   let latestKey = -1;
   for (const request of requests) {
-    const key = typeof request?.timestamp === 'number'
-      ? request.timestamp
-      : typeof request?.requestSeq === 'number'
-        ? request.requestSeq
-        : -1;
+    const key =
+      typeof request?.timestamp === 'number'
+        ? request.timestamp
+        : typeof request?.requestSeq === 'number'
+          ? request.requestSeq
+          : -1;
     if (!latest || key >= latestKey) {
       latest = request;
       latestKey = key;
@@ -570,7 +598,13 @@ function latestRequest(entries: any): any {
   return latest;
 }
 
-function assistantParts(entries: any): { text: string; thinking: string; state: string; usage: any; id: string } {
+function assistantParts(entries: any): {
+  text: string;
+  thinking: string;
+  state: string;
+  usage: any;
+  id: string;
+} {
   const latest = latestRequest(entries);
   const content = latest?.assistantMessage?.content;
   const items = Array.isArray(content) ? content : [];
@@ -645,9 +679,7 @@ export async function* runWorkBuddyDaemonTurn(
       mode: 'craft',
       permissionMode: input.permissionMode ?? 'bypassPermissions',
       ...(input.model ? { model: input.model } : {}),
-      ...(input.systemPrompt
-        ? { sessionSettings: { systemPrompt: input.systemPrompt } }
-        : {}),
+      ...(input.systemPrompt ? { sessionSettings: { systemPrompt: input.systemPrompt } } : {}),
       ...(input.mcpServerNames?.length
         ? {
             addonSelection: {
@@ -689,13 +721,12 @@ export async function* runWorkBuddyDaemonTurn(
     for (const image of input.images ?? []) {
       blocks.push({ type: 'image', data: image.data, mimeType: image.mimeType });
     }
-    await client.wb(
-      'wb:conversations:sendPrompt',
-      conversationId,
-      blocks,
-      { mode: 'craft', _skipPromptDispatched: true },
-    );
+    await client.wb('wb:conversations:sendPrompt', conversationId, blocks, {
+      mode: 'craft',
+      _skipPromptDispatched: true,
+    });
 
+    const trackTool = workBuddyToolTracker();
     while (!completed && !terminalError && Date.now() < deadline) {
       if (input.signal?.aborted) {
         await client.wb('wb:conversations:cancel', conversationId).catch(() => undefined);
@@ -704,7 +735,7 @@ export async function* runWorkBuddyDaemonTurn(
       const event = await queue.next();
       if (!event) continue;
       for (const chunk of updateChunks(event)) {
-        for (const mapped of mapChunkToProviderEvents(chunk)) {
+        for (const mapped of mapChunkToProviderEvents(chunk, trackTool)) {
           if (mapped.type === 'content_delta') {
             realtimeText += mapped.content ?? '';
             let delta = '';
@@ -723,7 +754,10 @@ export async function* runWorkBuddyDaemonTurn(
           if (mapped.type === 'thinking_delta') {
             realtimeThinking += mapped.thinking ?? '';
             let delta = '';
-            if (realtimeThinking.startsWith(emittedThinking) && realtimeThinking.length > emittedThinking.length) {
+            if (
+              realtimeThinking.startsWith(emittedThinking) &&
+              realtimeThinking.length > emittedThinking.length
+            ) {
               delta = realtimeThinking.slice(emittedThinking.length);
             } else if (!emittedThinking && !realtimeThinking.startsWith(emittedThinking)) {
               delta = mapped.thinking ?? '';
@@ -741,14 +775,19 @@ export async function* runWorkBuddyDaemonTurn(
       if (event?.event === 'wb:conversation:stateChange') {
         const payload = event.payload ?? {};
         terminalError = terminalErrorFromStateChange(event) ?? terminalError;
-        if (payload.finalState === 'completed' || (payload.to === 'idle' && payload.finalState !== 'error')) {
+        if (
+          payload.finalState === 'completed' ||
+          (payload.to === 'idle' && payload.finalState !== 'error')
+        ) {
           completed = true;
         }
       }
       if (Date.now() - lastPollAt >= 1000) {
         lastPollAt = Date.now();
         const [entries, info] = await Promise.all([
-          client.wb('wb:conversations:requestEntries', conversationId, { limit: 5 }).catch(() => undefined),
+          client
+            .wb('wb:conversations:requestEntries', conversationId, { limit: 5 })
+            .catch(() => undefined),
           client.wb('wb:conversations:get', conversationId).catch(() => undefined),
         ]);
         const parts = assistantParts(entries);
@@ -762,7 +801,10 @@ export async function* runWorkBuddyDaemonTurn(
             emittedText = parts.text;
             yield { type: 'content_delta', content: parts.text };
           }
-          if (parts.thinking.length > emittedThinking.length && parts.thinking.startsWith(emittedThinking)) {
+          if (
+            parts.thinking.length > emittedThinking.length &&
+            parts.thinking.startsWith(emittedThinking)
+          ) {
             const delta = parts.thinking.slice(emittedThinking.length);
             emittedThinking = parts.thinking;
             if (delta) yield { type: 'thinking_delta', thinking: delta };
@@ -789,14 +831,17 @@ export async function* runWorkBuddyDaemonTurn(
 
     let entries: any;
     for (let attempt = 0; attempt < 10; attempt += 1) {
-      entries = await client.wb('wb:conversations:requestEntries', conversationId, { limit: 5 }).catch(() => undefined);
+      entries = await client
+        .wb('wb:conversations:requestEntries', conversationId, { limit: 5 })
+        .catch(() => undefined);
       if (entries?.requests?.some((request: any) => request?.state === 'completed')) break;
       await new Promise((resolveWait) => setTimeout(resolveWait, 150));
     }
     const usage = finalUsage
       ? {
           tokensIn: typeof finalUsage.inputTokens === 'number' ? finalUsage.inputTokens : undefined,
-          tokensOut: typeof finalUsage.outputTokens === 'number' ? finalUsage.outputTokens : undefined,
+          tokensOut:
+            typeof finalUsage.outputTokens === 'number' ? finalUsage.outputTokens : undefined,
         }
       : usageFromEntries(entries);
     if (usage.tokensIn !== undefined || usage.tokensOut !== undefined) {

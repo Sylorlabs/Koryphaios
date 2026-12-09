@@ -91,8 +91,7 @@ export async function verifyCapabilityGet(
       headers: { ...headers, 'User-Agent': 'Koryphaios/1.0' },
       signal: AbortSignal.timeout(5_000),
     });
-    if (!response.ok)
-      return { success: false, error: safeVerificationHttpError(response.status) };
+    if (!response.ok) return { success: false, error: safeVerificationHttpError(response.status) };
     return { success: true };
   } catch {
     return { success: false, error: 'Provider verification failed safely.' };
@@ -267,8 +266,7 @@ export function hasValidModelCatalogEntry(
   return body.models.some((entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
     const model = entry as Record<string, unknown>;
-    if (!validId(model.name) || !(model.name as string).trim().startsWith('models/'))
-      return false;
+    if (!validId(model.name) || !(model.name as string).trim().startsWith('models/')) return false;
     const methods = model.supportedGenerationMethods;
     return (
       !Array.isArray(methods) ||
@@ -346,8 +344,7 @@ export async function verifyVertexExpressKey(
     if (typeof payload.totalTokens !== 'number' || !Number.isFinite(payload.totalTokens)) {
       return {
         success: false,
-        error:
-          'Vertex AI returned an invalid countTokens response; connection remains unverified',
+        error: 'Vertex AI returned an invalid countTokens response; connection remains unverified',
       };
     }
 

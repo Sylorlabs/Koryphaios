@@ -6,6 +6,7 @@ import { createCliAttachmentScope } from '../cli-attachments';
 import { buildAntigravityPrompt } from '../antigravity';
 import { toolsForRole } from '../kory-mcp-bridge';
 import { canonicalizePath } from '../../runtime/platform';
+import { cliPrivateTmpRootsFor } from '../../collaboration/sandbox-runner';
 import { ToolRegistry, type ToolContext } from '../../tools/registry';
 import { ViewImageTool } from '../../tools/image';
 import { resolveToolPermissionPolicy } from '../../tools/permission-policy';
@@ -14,7 +15,12 @@ import type { ProviderMessage } from '../types';
 
 describe('antigravity attachment view_image bridge path', () => {
   test('stages an attachment, canonicalizes its path, names kory__view_image, and the bridge exposes it', async () => {
-    const scope = createCliAttachmentScope();
+    const sessionId = 'agy-attachment-test';
+    // The per-session scope registers the staged run directory as this
+    // session's private read root — the same grant the bridge's ToolContext
+    // carries. Passing a hand-built allowlist here used to hide that the route
+    // never supplied it, so images were unreadable in real turns.
+    const scope = createCliAttachmentScope(sessionId);
     try {
       const data = Buffer.from('fake-image-bytes-for-bridge').toString('base64');
       const path = scope.materializeImage(data, 'image/png');
@@ -58,7 +64,7 @@ describe('antigravity attachment view_image bridge path', () => {
             { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'yolo' },
             'act',
           ),
-          allowedPaths: [chatRoot],
+          allowedPaths: [chatRoot, ...cliPrivateTmpRootsFor(sessionId)],
         };
         const result = await registry.execute(ctx, {
           id: crypto.randomUUID(),

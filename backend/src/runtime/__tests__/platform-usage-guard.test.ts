@@ -6,7 +6,8 @@
  * module exists to prevent, so this test scans backend/src and fails on any
  * occurrence outside the explicit allowlist below. The allowlist covers only the
  * documented exceptions: injection seams whose parameter *defaults* to
- * `process.platform`. Tests and `__tests__` support code are out of scope.
+ * `process.platform`, and `String.raw` fixture blobs that generate standalone
+ * source. Tests and `__tests__` support code are out of scope.
  */
 import { describe, expect, it } from 'bun:test';
 import {
@@ -47,13 +48,32 @@ const ALLOWED: ReadonlyArray<{ file: string; line: string; count: number }> = [
     count: 1,
   },
   {
-    file: 'kory/skill-eval-bun-runtime-fixtures.ts',
+    file: 'eval/skills/skill-eval-bun-runtime-fixtures.ts',
     line: 'platform: string = process.platform,',
     count: 1,
   },
+  // Inside a String.raw blob: the generated script cannot import runtime/platform.
   {
-    file: 'eval/skills/skill-eval-bun-runtime-fixtures.ts',
-    line: 'platform: string = process.platform,',
+    file: 'eval/skills/skill-eval-performance-testing-fixtures.ts',
+    line: "if (process.platform !== 'darwin') return 'power-settings-observation-not-supported-on-' + process.platform;",
+    count: 1,
+  },
+  // Inside a String.raw blob: the generated script cannot import runtime/platform.
+  {
+    file: 'eval/skills/skill-eval-performance-testing-fixtures.ts',
+    line: 'platform: process.platform,',
+    count: 1,
+  },
+  // Inside a String.raw blob: the generated script cannot import runtime/platform.
+  {
+    file: 'eval/skills/skill-eval-pilot-fixtures.ts',
+    line: "return process.platform === 'win32' ? 'junction' : 'dir';",
+    count: 1,
+  },
+  // Inside a String.raw blob: the generated script cannot import runtime/platform.
+  {
+    file: 'eval/skills/skill-eval-performance-testing-load-fixtures.ts',
+    line: 'platform: process.platform,',
     count: 1,
   },
 ];

@@ -6,6 +6,7 @@ import { serverLog } from '../logger';
 import { canonicalizePath } from '../runtime/platform';
 import type { ProviderContentBlock } from './types';
 import { createPrivateCliBinaryArtifact, type PrivateCliArtifact } from './private-cli-transport';
+import { registerCliPrivateTmp, unregisterCliPrivateTmp } from '../collaboration/sandbox-runner';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -117,8 +118,15 @@ export interface CliAttachmentScope {
 /** Per-turn attachment storage. Unlike the legacy content cache, every file is
  * held under a 0700 run directory, written 0600, and deleted when the provider
  * subprocess closes. The shared startup pruner in private-cli-transport covers
- * abrupt parent-process crashes. */
-export function createCliAttachmentScope(): CliAttachmentScope {
+ * abrupt parent-process crashes.
+ *
+ * When `sessionId` is supplied, each run directory is registered as that
+ * session's private read root, so the kory bridge's `view_image`/`read_file`
+ * calls — which run in the backend, not the CLI — may read the staged image.
+ * Registration is scoped to the session and dropped on cleanup; the shared
+ * private root is never granted wholesale, since it holds every other
+ * session's staged prompts and exports. */
+export function createCliAttachmentScope(sessionId?: string): CliAttachmentScope {
   const artifacts: PrivateCliArtifact[] = [];
   const pathsByContent = new Map<string, string>();
   let cleaned = false;
@@ -147,6 +155,7 @@ export function createCliAttachmentScope(): CliAttachmentScope {
         extensionForMime(mimeType),
       );
       artifacts.push(artifact);
+      if (sessionId) registerCliPrivateTmp(sessionId, artifact.directory);
       let canonical = artifact.path;
       try {
         canonical = canonicalizePath(artifact.path);
@@ -193,7 +202,10 @@ export function createCliAttachmentScope(): CliAttachmentScope {
     cleanup() {
       if (cleaned) return;
       cleaned = true;
-      for (const artifact of artifacts) artifact.cleanup();
+      for (const artifact of artifacts) {
+        artifact.cleanup();
+        if (sessionId) unregisterCliPrivateTmp(sessionId, artifact.directory);
+      }
       pathsByContent.clear();
     },
   };

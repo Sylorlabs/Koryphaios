@@ -138,9 +138,7 @@ function signalChild(
   opts: TerminateChildOptions,
 ): void {
   const pid =
-    typeof child.pid === 'number' && Number.isInteger(child.pid) && child.pid > 0
-      ? child.pid
-      : 0;
+    typeof child.pid === 'number' && Number.isInteger(child.pid) && child.pid > 0 ? child.pid : 0;
   if (!isWindows() && pid > 0) {
     try {
       // Negative pid targets the POSIX process group. `detached: isUnix()`

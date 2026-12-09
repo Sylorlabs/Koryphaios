@@ -23,6 +23,10 @@ export type PromptCacheLaneKind =
 export type ProviderEventType =
   | 'content_delta'
   | 'thinking_delta'
+  /** The provider reported its reasoning block ended. Display-only, and the
+   *  only accurate end time for CLI harnesses: they surface a tool call only
+   *  after running it, which otherwise inflates the reasoning duration. */
+  | 'thinking_stop'
   | 'tool_use_start'
   | 'tool_use_delta'
   | 'tool_use_stop'
@@ -46,6 +50,12 @@ export interface ProviderEvent {
   thinking?: string;
   /** Reasoning-token estimate for redacted thinking streams (Claude Code -p). */
   thinkingTokens?: number;
+  /** The provider only reported reasoning at its end, so elapsed time cannot be
+   *  measured. Consumers must show that instead of a computed duration. */
+  timeUnknown?: boolean;
+  /** With `timeUnknown` on `thinking_stop`: how long the whole provider step
+   *  took (reasoning, answer and tools). Never shown as thinking time. */
+  stepMs?: number;
   toolCallId?: string;
   toolName?: string;
   toolInput?: string;

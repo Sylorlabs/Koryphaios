@@ -32,7 +32,11 @@ import { laneWrap } from '../runtime/lanes';
 import { roleIncludesTool } from '../tools/tool-roles';
 import { MCP_DISCOVERY_SCHEMA, MCP_INVOCATION_SCHEMA } from '../tools/external-mcp-schemas';
 import { readBridgeGrantScopeFromFile, signedBridgeHeadersFromFile } from './bridge-grant';
-import { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
+import {
+  BRIDGE_CATALOG_TIMEOUT_MS,
+  BRIDGE_EXECUTE_TIMEOUT_MS,
+  KORY_TOOL_ERROR_MARKER,
+} from './freebuff-bridge-timeouts';
 
 export { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS };
 
@@ -673,12 +677,13 @@ export const KORY_TOOLS: KoryToolDef[] = [
   {
     name: 'kory__request_critic_review',
     description:
-      'In Critic Auto mode, request an independent Critic review of your proposed answer. Pass compareGroupId to have the Critic rank a compare group.',
+      'Invoke an independent Critic on your answer; it runs when your turn ends. In Critic Auto mode this call is the only way a review happens. Pass model to pick an enabled Critic model, or compareGroupId to have it rank a compare group.',
     inputSchema: {
       type: 'object',
       properties: {
         reason: { type: 'string', minLength: 1, maxLength: 500 },
         compareGroupId: { type: 'string', minLength: 1, maxLength: 64 },
+        model: { type: 'string', minLength: 1, maxLength: 200 },
       },
       required: ['reason'],
       additionalProperties: false,
@@ -692,6 +697,19 @@ export const KORY_TOOLS: KoryToolDef[] = [
       type: 'object',
       properties: { title: { type: 'string' } },
       required: ['title'],
+    },
+    role: 'manager',
+  },
+  {
+    name: 'kory__set_chat_mode',
+    description:
+      'Switch this chat between plan and act, or between auto, single and multi agent mode, when the task calls for it. You cannot undo a mode the user chose or change permissions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        interactionMode: { type: 'string', enum: ['act', 'plan'] },
+        agentMode: { type: 'string', enum: ['auto', 'single', 'multi'] },
+      },
     },
     role: 'manager',
   },
@@ -769,6 +787,8 @@ export const KORY_TOOLS: KoryToolDef[] = [
         model: { type: 'string' },
         worktree: { type: 'boolean' },
         wait: { type: 'boolean' },
+        reasoningLevel: { type: 'string', enum: ['low', 'medium', 'high', 'xhigh'] },
+        completionNotification: { type: 'string', enum: ['per_agent', 'all_done'] },
         compare: {
           type: 'object',
           properties: { groupId: { type: 'string', minLength: 1, maxLength: 64 } },
@@ -1039,6 +1059,25 @@ export const KORY_TOOLS: KoryToolDef[] = [
     },
     role: 'manager',
   },
+  {
+    name: 'kory__transfer_session',
+    description:
+      'Move this session onto a linked computer (to_device) so the work continues there, or bring a chat running there back here (to_this_machine). The receiving chat is seeded with the transcript; files do not move with it. Requires approval outside Guarded and YOLO.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        direction: { type: 'string', enum: ['to_device', 'to_this_machine'] },
+        deviceId: { type: 'string' },
+        workspaceId: { type: 'string' },
+        sessionId: { type: 'string' },
+        instruction: { type: 'string' },
+        title: { type: 'string' },
+      },
+      required: ['direction', 'deviceId'],
+      additionalProperties: false,
+    },
+    role: 'manager',
+  },
   // ── Goals ──
   {
     name: 'kory__create_goal',
@@ -1271,6 +1310,10 @@ export const KORY_TOOLS: KoryToolDef[] = [
       properties: {
         name: { type: 'string' },
         source: { type: 'string', enum: ['personal', 'project'] },
+        reload: {
+          type: 'boolean',
+          description: 'Set only if you were told it is already loaded but can no longer see it.',
+        },
       },
       required: ['name'],
     },
@@ -1682,7 +1725,13 @@ export function updateBridgeToolCatalog(
           const result = await proxy(tool.name, (args ?? {}) as Record<string, unknown>);
           return {
             content: [
-              { type: 'text' as const, text: result.content },
+              {
+                type: 'text' as const,
+                text:
+                  result.isError && process.env.KORY_BRIDGE_MARK_ERRORS === '1'
+                    ? `${KORY_TOOL_ERROR_MARKER}${result.content}`
+                    : result.content,
+              },
               ...(!result.isError ? validatedToolImages(result.images) : []).map((image) => ({
                 type: 'image' as const,
                 ...image,

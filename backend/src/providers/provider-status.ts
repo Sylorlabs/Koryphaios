@@ -16,6 +16,7 @@ import { providerExecutionCapabilities } from '@koryphaios/shared';
 import { safeEndpointUrl } from './api-endpoints';
 import { FREEBUFF_CLI_DEFAULT_MODEL_ID } from './freebuff-bundled-catalog';
 import { getProviderDisplay } from './provider-display';
+import type { ModelCatalogMemory } from './model-catalog-memory';
 import {
   CLI_HARNESS_PROVIDERS,
   DEDICATED_CAPABILITY_PROVIDER_NAMES,
@@ -47,6 +48,7 @@ export interface ProviderStatusHost {
   authModeFor(name: ProviderName): ProviderAuthMode;
   isCircuitOpen(name: ProviderName): boolean;
   hasBedrockEnvironment(): boolean;
+  catalogMemory?: ModelCatalogMemory;
 }
 
 /** Filter each catalog entry's user-tunable `parameters` down to the keys the
@@ -159,6 +161,11 @@ export function assembleProviderStatus(
           provider.refreshModels?.(true);
         }
         allModels = provider.listModels();
+      }
+      // A rejected login or an unsupported provider must show as empty; any
+      // other empty read is discovery not having answered yet.
+      if (verification?.state !== 'failed' && !unavailableProviderReason(name)) {
+        allModels = host.catalogMemory?.resolve(name, allModels) ?? allModels;
       }
     }
 

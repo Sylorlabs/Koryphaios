@@ -34,7 +34,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -51,6 +50,7 @@ import {
   supportedProductContextWindows,
   vendorDefaultContextWindow,
 } from './product-context-window';
+import { discardTree } from '../runtime/discard-tree';
 
 export const WORKBUDDY_DESKTOP_APP_NAME = 'WorkBuddy Desktop';
 
@@ -845,7 +845,7 @@ export function isDirectory(path: string): boolean {
 
 export function safeRm(dir: string): void {
   try {
-    rmSync(dir, { recursive: true, force: true });
+    discardTree(dir);
   } catch {
     /* best effort */
   }

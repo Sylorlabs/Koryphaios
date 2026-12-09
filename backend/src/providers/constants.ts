@@ -94,7 +94,6 @@ export const OPENCODE_DEFAULT_BASE_URL: Partial<Record<string, string>> = {
   numes: 'https://api.numes.ai/api/v1',
   ccode: 'https://api.ccode.si/v1',
   infron: 'https://llm.onerouter.pro/v1',
-  cantrustai: 'https://api.cantrustai.xyz/v1',
   radeon: 'https://developer.amd.com.cn/radeon/api/v1',
   runcrate: 'https://api.runcrate.ai/v1',
   tokenharbor: 'https://tokenharbor.ai/v1',

@@ -131,15 +131,15 @@ describe('watchdogChildAlive', () => {
 
   it('reports a handle whose pid is gone as dead', () => {
     // A pid beyond the platform max cannot name a live process.
-    expect(
-      watchdogChildAlive(fakeChild({ exitCode: null, killed: false, pid: 2 ** 30 - 1 })),
-    ).toBe(false);
+    expect(watchdogChildAlive(fakeChild({ exitCode: null, killed: false, pid: 2 ** 30 - 1 }))).toBe(
+      false,
+    );
   });
 
   it('reports a handle whose pid is alive as alive', () => {
-    expect(
-      watchdogChildAlive(fakeChild({ exitCode: null, killed: false, pid: process.pid })),
-    ).toBe(true);
+    expect(watchdogChildAlive(fakeChild({ exitCode: null, killed: false, pid: process.pid }))).toBe(
+      true,
+    );
   });
 });
 

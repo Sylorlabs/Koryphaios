@@ -13,6 +13,7 @@ import { HopliteProvider } from '../hoplite';
 import { ProviderRegistry } from '../registry';
 import { OpenAICompatiblePlugin } from '../plugin/openai-compatible';
 import { imageAttachmentAdmissionError, omitImageInputs } from '../attachment-admission';
+import { createCliAttachmentScope } from '../cli-attachments';
 import type { Provider, ProviderEvent, StreamRequest } from '../types';
 
 process.env.KORY_DISABLE_CLI_AUTODETECT = '1';
@@ -270,7 +271,6 @@ describe('image capability correction across SDK provider identities', () => {
 describe('image transport is independent of model metadata', () => {
   const textOnlyProviders = [
     CursorProvider,
-    DevinProvider,
     GrokBuildProvider,
     CodebuffProvider,
     GitLabProvider,
@@ -290,6 +290,34 @@ describe('image transport is independent of model metadata', () => {
       ).toBeNull();
     },
   );
+
+  test('Devin delivers images through the kory bridge instead of refusing them', () => {
+    const provider = new DevinProvider(config('devin'));
+    expect(provider.imageInputTransport).toBe('file');
+    // A vision model passes admission without an override.
+    expect(
+      imageAttachmentAdmissionError(
+        {
+          ...provider,
+          listModels: () => [{ ...modelDef('devin'), vision: true, supportsAttachments: true }],
+        },
+        model,
+        imageMessages,
+      ),
+    ).toBeNull();
+    // The prompt carries the bridge instruction for both the live turn and a
+    // replayed historical image — never a dropped placeholder. A native
+    // `@path` mention is not enough: the managed config denies `read`, so the
+    // CLI's own permission engine refuses the file.
+    const scope = createCliAttachmentScope();
+    const rendered = scope.renderContent(imageMessages[0]!.content);
+    expect(rendered).toContain('kory__view_image');
+    expect(rendered).toContain('attachment.png');
+    expect(rendered).not.toContain('@/');
+    expect(rendered).not.toContain('[image attachment]');
+    expect(scope.artifacts).toHaveLength(1);
+    scope.cleanup();
+  });
 
   test('the common dispatcher rejects a text-only provider before calling its converter', async () => {
     const registry = new ProviderRegistry();

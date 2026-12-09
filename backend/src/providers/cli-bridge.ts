@@ -187,6 +187,8 @@ export interface CliBridgeContext {
   taskContractHash?: string;
   /** Per-provider-turn ownership for short-lived MCP/hook capabilities. */
   bridgeGrantLease?: KoryBridgeGrantLease;
+  /** This turn's private CLI home, when it differs from the chat's. */
+  managedHome?: string;
 }
 
 export interface CliBridge {

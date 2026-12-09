@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -14,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process';
 import { hasPosixPermissionBits, isLinux } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 const PRIVATE_ROOT = join(
   tmpdir(),
@@ -121,7 +121,7 @@ export function pruneStalePrivateCliArtifacts(now = Date.now()): void {
         // Legacy/unowned directories are deliberately retained: age alone is
         // never proof that a long-running provider no longer owns the files.
         if (!owner || processIsSameOwner(owner)) continue;
-        rmSync(candidate, { recursive: true, force: true });
+        discardTree(candidate);
       } catch {
         // A concurrent provider turn may have removed it already.
       }
@@ -193,7 +193,7 @@ function createPrivateCliArtifact(
       if (!resolvedDirectory.startsWith(resolvedRoot) || basename(resolvedDirectory).length < 8) {
         return;
       }
-      rmSync(resolvedDirectory, { recursive: true, force: true });
+      discardTree(resolvedDirectory);
     },
   };
 }

@@ -179,17 +179,12 @@ export async function verifyProviderConnection(
   if (nextState === 'verified' && existing) {
     existing.lastVerifiedAt = checkedAt;
     existing.lastVerificationScope = scope;
-  } else if (
-    nextState === 'failed' &&
-    existing &&
-    isDefinitiveVerificationFailure(result.error)
-  ) {
+  } else if (nextState === 'failed' && existing && isDefinitiveVerificationFailure(result.error)) {
     existing.lastVerifiedAt = undefined;
     existing.lastVerificationScope = undefined;
   }
   return result;
 }
-
 
 /**
  * Families that are verified by their own authority or have no completion
@@ -255,7 +250,7 @@ async function applyRuntimeVerification(
     scope: catalogResult.scope,
     error: outcome.error,
   };
-  }
+}
 
 export async function probeProviderConnection(
   host: ProviderVerificationHost,
@@ -583,24 +578,6 @@ export async function probeProviderConnection(
           error: safeVerificationHttpError(response.status, 'Codebuff account verification'),
         };
       }
-      case 'cantrustai': {
-        // Both model catalogs are public, so they prove nothing about a key.
-        const token = apiKey || authToken;
-        if (!token) return { success: false, error: 'Missing CanTrustAI API key' };
-        const base = (baseUrl?.trim() || providerDefaultBaseUrl(name))!.replace(/\/+$/, '');
-        const response = await fetch(`${base}/balance`, {
-          headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'Koryphaios/1.0' },
-          signal: AbortSignal.timeout(10_000),
-        });
-        const body: unknown = await response.json().catch(() => null);
-        if (response.ok && body && typeof body === 'object') {
-          return { success: true, state: 'verified', scope: 'credential' };
-        }
-        return {
-          success: false,
-          error: safeVerificationHttpError(response.status, 'CanTrustAI key verification'),
-        };
-      }
       case 'hoplite': {
         // Hoplite is a cloud async-agent control plane, not a chat API. Its
         // organization-scoped key is proven against the live project catalog
@@ -628,17 +605,12 @@ export async function probeProviderConnection(
         };
       }
       case 'anthropic': {
-        if (!apiKey && !authToken)
-          return { success: false, error: 'Missing apiKey or authToken' };
+        if (!apiKey && !authToken) return { success: false, error: 'Missing apiKey or authToken' };
         const { headers } = buildAuthHeaders(name, { apiKey, authToken });
         const url =
           getVerifyUrl(name, undefined, { apiKey, authToken }) ||
           `${PROVIDER_BASE_URLS.anthropic}/models`;
-        const res = await verifyModelCatalogWithStatus(
-          url,
-          { method: 'GET', headers },
-          'openai',
-        );
+        const res = await verifyModelCatalogWithStatus(url, { method: 'GET', headers }, 'openai');
         if (res.success) return { success: true };
         if (res.status === 401 && shouldMutateStoredState) {
           host.markKeyInvalid(name, res.error ?? 'Unauthorized');
@@ -665,8 +637,7 @@ export async function probeProviderConnection(
       }
       case 'google':
       case 'aistudio': {
-        if (!apiKey && !authToken)
-          return { success: false, error: 'Missing apiKey or authToken' };
+        if (!apiKey && !authToken) return { success: false, error: 'Missing apiKey or authToken' };
         // Gemini 3.1 / Thinking: v1beta often required; support ?key= and x-goog-api-key as fallbacks.
         const creds = { apiKey, authToken };
         const tryUrl = (base: string, useHeader: boolean) => {
@@ -810,10 +781,7 @@ export async function probeProviderConnection(
       case 'workbuddy':
         // TokenHub gateway: GET /v1/models is the documented low-cost probe
         // (an invalid key returns 401 gateway_error on every endpoint).
-        return verifyBearerGet(
-          'https://tokenhub-intl.tencentcloudmaas.com/v1/models',
-          apiKey,
-        );
+        return verifyBearerGet('https://tokenhub-intl.tencentcloudmaas.com/v1/models', apiKey);
       case 'groq':
         return verifyBearerGet('https://api.groq.com/openai/v1/models', apiKey);
       case 'deepgram':
@@ -831,8 +799,7 @@ export async function probeProviderConnection(
       case 'xai':
         return verifyBearerGet('https://api.x.ai/v1/models', apiKey);
       case 'azure': {
-        if (!apiKey && !authToken)
-          return { success: false, error: 'Missing apiKey or authToken' };
+        if (!apiKey && !authToken) return { success: false, error: 'Missing apiKey or authToken' };
         if (apiKey && authToken) {
           return {
             success: false,
@@ -962,21 +929,13 @@ export async function probeProviderConnection(
         const url = baseUrl ?? LLAMACPP_DEFAULT;
         if (!url)
           return { success: false, error: 'Missing baseUrl (e.g. http://127.0.0.1:8080/v1)' };
-        return verifyModelCatalog(
-          `${url.replace(/\/v1\/?$/, '')}/v1/models`,
-          undefined,
-          'openai',
-        );
+        return verifyModelCatalog(`${url.replace(/\/v1\/?$/, '')}/v1/models`, undefined, 'openai');
       }
       case 'lmstudio': {
         const url = baseUrl ?? LMSTUDIO_DEFAULT;
         if (!url)
           return { success: false, error: 'Missing baseUrl (e.g. http://localhost:1234/v1)' };
-        return verifyModelCatalog(
-          `${url.replace(/\/v1\/?$/, '')}/v1/models`,
-          undefined,
-          'openai',
-        );
+        return verifyModelCatalog(`${url.replace(/\/v1\/?$/, '')}/v1/models`, undefined, 'openai');
       }
       case 'azurecognitive': {
         if (!apiKey) return { success: false, error: 'Missing API key' };
@@ -1064,10 +1023,7 @@ export async function probeProviderConnection(
 
         // Universal OpenAI-compatible verification
         if (effectiveBase && effectiveApiKey) {
-          return verifyBearerGet(
-            `${effectiveBase.replace(/\/?$/, '')}/models`,
-            effectiveApiKey,
-          );
+          return verifyBearerGet(`${effectiveBase.replace(/\/?$/, '')}/models`, effectiveApiKey);
         }
 
         if (effectiveBase) return { success: false, error: 'Missing API key' };

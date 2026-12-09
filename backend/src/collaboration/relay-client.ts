@@ -409,9 +409,7 @@ export class RelayClient {
             return;
           }
           if (msg.type === 'guest-left' && msg.guestId)
-            laneRun('collab.peer-close', () =>
-              this.peerTransport.closePeer(String(msg.guestId)),
-            );
+            laneRun('collab.peer-close', () => this.peerTransport.closePeer(String(msg.guestId)));
           this.dispatch(msg);
         } catch (err) {
           // Malformed relay frames must not tear down the signaling socket.

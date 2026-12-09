@@ -470,3 +470,31 @@ describe('speed tiers in the request body', () => {
     expect(bodies[0].model).toBe('synthetic-model');
   });
 });
+
+describe('Fireworks Nexus Auto normalization', () => {
+  // Fireworks retired the `firerouter` model id; the API accepts only `auto`.
+  // A stored legacy selection must still route instead of failing every turn.
+  const done = [
+    '{"id":"c","object":"chat.completion.chunk","created":1,"model":"auto","choices":[{"index":0,"delta":{"content":"ok"}}]}',
+    '{"id":"c","object":"chat.completion.chunk","created":1,"model":"auto","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}',
+    '[DONE]',
+  ];
+  const fireworks = () =>
+    new OpenAIProvider({ apiKey: 'k', disabled: false } as never, 'fireworks');
+
+  it('sends auto when the request carries a retired router spelling', async () => {
+    for (const legacy of ['firerouter', 'firerouter/auto', 'nexus', 'nexus/auto']) {
+      const bodies = installFetch(done);
+      await collect(fireworks(), request({ model: legacy }));
+      expect(bodies[0].model).toBe('auto');
+      restoreFetch();
+    }
+  });
+
+  it('leaves every other fireworks model id untouched', async () => {
+    const bodies = installFetch(done);
+    await collect(fireworks(), request({ model: 'accounts/fireworks/models/muse-spark-open' }));
+    expect(bodies[0].model).toBe('accounts/fireworks/models/muse-spark-open');
+    restoreFetch();
+  });
+});

@@ -260,7 +260,10 @@ function readUserId(configDir: string): string | null {
   }
   try {
     const migration = JSON.parse(
-      readFileSync(join(configDir, 'storage', 'device', 'global', 'user-data-migration.json'), 'utf8'),
+      readFileSync(
+        join(configDir, 'storage', 'device', 'global', 'user-data-migration.json'),
+        'utf8',
+      ),
     ) as { migrationOwner?: unknown };
     const match =
       typeof migration.migrationOwner === 'string'
@@ -305,7 +308,9 @@ function hiddenWorkBuddyLaunch(configDir: string): { command: string; args: stri
   }
   const runtime = resolveWorkBuddyDesktopRuntime(app);
   if (!runtime) {
-    throw new Error('WorkBuddy Desktop installation is incomplete; its embedded runtime could not be resolved.');
+    throw new Error(
+      'WorkBuddy Desktop installation is incomplete; its embedded runtime could not be resolved.',
+    );
   }
   void runtime;
   return {
@@ -321,7 +326,10 @@ function hiddenWorkBuddyLaunch(configDir: string): { command: string; args: stri
 
 function launchHiddenWorkBuddyBackend(configDir: string): void {
   const launch = hiddenWorkBuddyLaunch(configDir);
-  const env: Record<string, string | undefined> = { ...process.env, WORKBUDDY_CONFIG_DIR: configDir };
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    WORKBUDDY_CONFIG_DIR: configDir,
+  };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.WORKBUDDY_OPEN_FILE;
   const child = spawn(launch.command, launch.args, {
@@ -356,9 +364,11 @@ async function ensureWorkBuddyBackendReadyUncoordinated(configDir: string): Prom
 
 export async function ensureWorkBuddyBackendReady(configDir: string): Promise<void> {
   if (!workBuddyBackendStartInFlight) {
-    workBuddyBackendStartInFlight = ensureWorkBuddyBackendReadyUncoordinated(configDir).finally(() => {
-      workBuddyBackendStartInFlight = null;
-    });
+    workBuddyBackendStartInFlight = ensureWorkBuddyBackendReadyUncoordinated(configDir).finally(
+      () => {
+        workBuddyBackendStartInFlight = null;
+      },
+    );
   }
   return workBuddyBackendStartInFlight;
 }
@@ -397,9 +407,14 @@ async function fetchEdgeCredentials(configDir: string): Promise<EdgeCredentials>
   const endpoint = readEndpoint(configDir);
   const deviceId = readDeviceId(configDir);
   const userId = readUserId(configDir);
-  if (!endpoint) throw new Error('WorkBuddy AI is not running its local WBIPC broker. Open WorkBuddy AI and sign in, then retry.');
+  if (!endpoint)
+    throw new Error(
+      'WorkBuddy AI is not running its local WBIPC broker. Open WorkBuddy AI and sign in, then retry.',
+    );
   if (!deviceId || !userId) {
-    throw new Error('WorkBuddy AI device/account identity could not be read. Open WorkBuddy AI and sign in, then retry.');
+    throw new Error(
+      'WorkBuddy AI device/account identity could not be read. Open WorkBuddy AI and sign in, then retry.',
+    );
   }
   const client = new WbipcClient(endpoint);
   try {
@@ -422,7 +437,9 @@ async function fetchEdgeCredentials(configDir: string): Promise<EdgeCredentials>
     const text = Buffer.from(String(response.body_b64 ?? ''), 'base64').toString('utf8');
     const parsed = JSON.parse(text) as { code?: number; message?: string; data?: EdgeCredentials };
     if (response.status !== 200 || !parsed.data?.publishToken || !parsed.data.encryptionKeys) {
-      throw new Error(`WorkBuddy edge credential request failed (${response.status}): ${parsed.message ?? text.slice(0, 160)}`);
+      throw new Error(
+        `WorkBuddy edge credential request failed (${response.status}): ${parsed.message ?? text.slice(0, 160)}`,
+      );
     }
     return parsed.data;
   } finally {
@@ -433,7 +450,11 @@ async function fetchEdgeCredentials(configDir: string): Promise<EdgeCredentials>
 async function edgeCredentials(configDir: string, force = false): Promise<EdgeCredentials> {
   const now = Date.now();
   if (!force && cachedCredentials) {
-    const usableMs = Math.max(60_000, (cachedCredentials.credentials.expiresIn - cachedCredentials.credentials.renewBefore - 20) * 1000);
+    const usableMs = Math.max(
+      60_000,
+      (cachedCredentials.credentials.expiresIn - cachedCredentials.credentials.renewBefore - 20) *
+        1000,
+    );
     if (now - cachedCredentials.fetchedAt < usableMs) return cachedCredentials.credentials;
   }
   if (!credentialsInFlight) {
@@ -475,7 +496,12 @@ function channelScope(channel: string): string {
   return index > 0 ? channel.slice(0, index) : channel;
 }
 
-function packEnvelope(payload: unknown, channel: string, credentials: EdgeCredentials, deviceId: string): Record<string, unknown>[] {
+function packEnvelope(
+  payload: unknown,
+  channel: string,
+  credentials: EdgeCredentials,
+  deviceId: string,
+): Record<string, unknown>[] {
   const plaintext = Buffer.from(JSON.stringify(payload), 'utf8');
   const maxPayloadBytes = credentials.maxPayloadBytes || 49152;
   const partSizeMax = maxPayloadBytes - 1024;
@@ -490,7 +516,10 @@ function packEnvelope(payload: unknown, channel: string, credentials: EdgeCreden
   }
   const envelopes: Record<string, unknown>[] = [];
   for (let partIndex = 0; partIndex < partTotal; partIndex += 1) {
-    const slice = plaintext.subarray(partIndex * partSizeMax, Math.min((partIndex + 1) * partSizeMax, plaintext.length));
+    const slice = plaintext.subarray(
+      partIndex * partSizeMax,
+      Math.min((partIndex + 1) * partSizeMax, plaintext.length),
+    );
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', encryptionKey, iv);
     cipher.setAAD(Buffer.from(`${msgId}|${partIndex}|${partTotal}|${keyVersion}`, 'utf8'));
@@ -522,13 +551,18 @@ function packEnvelope(payload: unknown, channel: string, credentials: EdgeCreden
       keyVersion: unsigned.keyVersion,
       senderDeviceId: unsigned.senderDeviceId,
     };
-    const sig = createHmac('sha256', signingKey).update(JSON.stringify(signatureInput), 'utf8').digest('base64');
+    const sig = createHmac('sha256', signingKey)
+      .update(JSON.stringify(signatureInput), 'utf8')
+      .digest('base64');
     envelopes.push({ ...unsigned, sig, traceOperation: 'request' });
   }
   return envelopes;
 }
 
-async function publishExecutorCommand(configDir: string, payload: Record<string, unknown>): Promise<void> {
+async function publishExecutorCommand(
+  configDir: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
   const deviceId = readDeviceId(configDir);
   const userId = readUserId(configDir);
   if (!deviceId || !userId) throw new Error('WorkBuddy AI device/account identity is unavailable');
@@ -548,9 +582,15 @@ async function publishExecutorCommand(configDir: string, payload: Record<string,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const text = await response.text();
-    if (!response.ok) throw new Error(`WorkBuddy edge publish failed (${response.status}): ${text.slice(0, 240)}`);
-    const parsed = text ? (JSON.parse(text) as { error?: { code?: number; message?: string } }) : {};
-    if (parsed.error) throw new Error(`WorkBuddy edge publish rejected: ${parsed.error.message ?? parsed.error.code}`);
+    if (!response.ok)
+      throw new Error(`WorkBuddy edge publish failed (${response.status}): ${text.slice(0, 240)}`);
+    const parsed = text
+      ? (JSON.parse(text) as { error?: { code?: number; message?: string } })
+      : {};
+    if (parsed.error)
+      throw new Error(
+        `WorkBuddy edge publish rejected: ${parsed.error.message ?? parsed.error.code}`,
+      );
   }
 }
 
@@ -566,7 +606,9 @@ function workBuddyProjectDirName(cwd: string): string {
   return canonicalWorkDir(cwd).replace(/^\/+/, '').replaceAll('/', '-');
 }
 
-function jsonlFilesForConversationDir(dir: string): Array<{ path: string; mtimeMs: number; ctimeMs: number }> {
+function jsonlFilesForConversationDir(
+  dir: string,
+): Array<{ path: string; mtimeMs: number; ctimeMs: number }> {
   try {
     return readdirSync(dir)
       .filter((name) => name.endsWith('.jsonl'))
@@ -608,10 +650,13 @@ function extractAssistantRows(path: string): Array<{
     for (const line of readFileSync(path, 'utf8').split('\n')) {
       if (!line.trim()) continue;
       const row = JSON.parse(line);
-      if (row?.type !== 'message' || row.role !== 'assistant' || typeof row.id !== 'string') continue;
+      if (row?.type !== 'message' || row.role !== 'assistant' || typeof row.id !== 'string')
+        continue;
       const content = Array.isArray(row.content) ? row.content : [];
       const text = content
-        .map((part: any) => (part?.type === 'output_text' && typeof part.text === 'string' ? part.text : ''))
+        .map((part: any) =>
+          part?.type === 'output_text' && typeof part.text === 'string' ? part.text : '',
+        )
         .join('');
       const usage = row.providerData?.usage ?? row.message?.usage ?? {};
       rows.push({
@@ -655,7 +700,10 @@ function findConversationStateLog(configDir: string, sessionId: string): string 
   return null;
 }
 
-function readConversationState(configDir: string, sessionId: string): { completed: boolean; error?: string } {
+function readConversationState(
+  configDir: string,
+  sessionId: string,
+): { completed: boolean; error?: string } {
   const path = findConversationStateLog(configDir, sessionId);
   if (!path) return { completed: false };
   let completed = false;
@@ -709,7 +757,6 @@ function readConversationState(configDir: string, sessionId: string): { complete
   }
   return { completed, error };
 }
-
 
 function stopEdgeSessionBestEffort(configDir: string, sessionId: string): void {
   const requestId = randomUUID();
@@ -807,7 +854,10 @@ async function runWorkBuddyEdgeTurnUncoordinated(input: {
         const finalRow = completedRow ?? rows[rows.length - 1];
         return {
           sessionId,
-          text: rows.map((row) => row.text).filter(Boolean).join('\n\n'),
+          text: rows
+            .map((row) => row.text)
+            .filter(Boolean)
+            .join('\n\n'),
           tokensIn: finalRow?.tokensIn,
           tokensOut: finalRow?.tokensOut,
         };
@@ -819,7 +869,6 @@ async function runWorkBuddyEdgeTurnUncoordinated(input: {
   throw new Error('WorkBuddy edge turn timed out waiting for the daemon conversation to finish');
 }
 
-
 const edgeTurnQueues = new Map<string, Promise<unknown>>();
 
 /**
@@ -829,7 +878,9 @@ const edgeTurnQueues = new Map<string, Promise<unknown>>();
  * ledger in the project directory. Serialization prevents two simultaneous
  * Kory turns in the same cwd from racing that association.
  */
-export async function runWorkBuddyEdgeTurn(input: Parameters<typeof runWorkBuddyEdgeTurnUncoordinated>[0]): Promise<WorkBuddyEdgeTurnResult> {
+export async function runWorkBuddyEdgeTurn(
+  input: Parameters<typeof runWorkBuddyEdgeTurnUncoordinated>[0],
+): Promise<WorkBuddyEdgeTurnResult> {
   const key = canonicalWorkDir(input.cwd);
   const previous = edgeTurnQueues.get(key) ?? Promise.resolve();
   const current = previous.catch(() => {}).then(() => runWorkBuddyEdgeTurnUncoordinated(input));
@@ -840,7 +891,6 @@ export async function runWorkBuddyEdgeTurn(input: Parameters<typeof runWorkBuddy
     if (edgeTurnQueues.get(key) === current) edgeTurnQueues.delete(key);
   }
 }
-
 
 export const __workBuddyEdgeSyncTesting = {
   encodeTranscript,

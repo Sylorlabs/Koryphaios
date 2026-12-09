@@ -53,6 +53,9 @@ interface BridgeGrantRecord extends Omit<BridgeGrantFilePayload, 'secret'> {
   artifact: PrivateCliArtifact;
   usedNonces: Map<string, number>;
   abortController: AbortController;
+  /** A lease owns this grant for the lifetime of its child process, so the
+   * wall-clock expiry must never prune it out from under a running turn. */
+  leaseOwned: boolean;
 }
 
 export interface BridgeGrantHandle {
@@ -75,6 +78,12 @@ export interface VerifiedBridgeGrant {
 }
 
 const GRANT_LIFETIME_MS = 10 * 60 * 1000;
+/** Backstop for a grant owned by a live lease. The lease is authoritative: it
+ * revokes and deletes the grant file when its child closes, so wall-clock
+ * expiry only bounds a crashed owner. Ten minutes was measured against a real
+ * turn: once it lapsed, every later hook in a still-running child was refused
+ * with "Kory permission authorization is unavailable". */
+const LEASE_GRANT_LIFETIME_MS = 6 * 60 * 60 * 1000;
 const REQUEST_CLOCK_SKEW_MS = 60 * 1000;
 const MAX_USED_NONCES_PER_GRANT = 2_048;
 const grants = new Map<string, BridgeGrantRecord>();
@@ -155,6 +164,11 @@ export function bridgeActionForPath(
 function pruneExpiredGrants(now = Date.now()): void {
   for (const [grantId, grant] of grants) {
     if (grant.expiresAt > now) continue;
+    // A lease-owned grant is revoked when its child closes. Pruning it on the
+    // wall clock instead deleted the grant file of a turn that was still
+    // running, and every later hook in that child was refused with
+    // "Kory permission authorization is unavailable".
+    if (grant.leaseOwned) continue;
     grants.delete(grantId);
     grant.artifact.cleanup();
   }
@@ -167,6 +181,7 @@ export function getKoryBridgeGrant(
   sessionId: string,
   role: string,
   actions: readonly BridgeGrantAction[],
+  options: { leaseOwned?: boolean } = {},
 ): BridgeGrantHandle {
   if (!sessionId || !role || actions.length === 0) {
     throw new Error('Bridge grant requires a session, role, and explicit action scope');
@@ -179,7 +194,8 @@ export function getKoryBridgeGrant(
   const scopedActions = normalizedActions(actions);
   const grantId = randomUUID();
   const secret = randomBytes(32);
-  const expiresAt = now + GRANT_LIFETIME_MS;
+  const leaseOwned = options.leaseOwned === true;
+  const expiresAt = now + (leaseOwned ? LEASE_GRANT_LIFETIME_MS : GRANT_LIFETIME_MS);
   const payload: BridgeGrantFilePayload = {
     version: 1,
     grantId,
@@ -197,6 +213,7 @@ export function getKoryBridgeGrant(
     artifact,
     usedNonces: new Map(),
     abortController: new AbortController(),
+    leaseOwned,
   };
   grants.set(grantId, record);
   return { grantId, path: artifact.path, directory: artifact.directory, expiresAt };
@@ -392,7 +409,7 @@ export function createKoryBridgeGrantLease(sessionId: string, role: string): Kor
     role,
     grant(actions) {
       if (cleaned) throw new Error('Bridge grant lease is already closed');
-      const handle = getKoryBridgeGrant(sessionId, role, actions);
+      const handle = getKoryBridgeGrant(sessionId, role, actions, { leaseOwned: true });
       grantIds.add(handle.grantId);
       return handle;
     },

@@ -194,6 +194,10 @@ const TRANSIENT_STREAM_ERROR_TYPES = [
   'internal_server_error',
   'service_unavailable',
   'timeout_error',
+  // Gateways that label their own upstream outage in the envelope type/code
+  // (live Gwarden: 402/502 `{"type":"upstream_error","code":"upstream_unreachable"}`).
+  'upstream_error',
+  'upstream_unreachable',
 ];
 
 /**
@@ -208,14 +212,23 @@ const INVALID_REQUEST_PHRASES = [
   'request is invalid',
   'invalid_request_error',
   'invalid request',
-  'could not be processed',
-  'cannot be processed',
   'check the parameters',
   'invalid parameter',
   'malformed request',
   'bad request',
   'unsupported parameter',
 ];
+
+/**
+ * Opaque rejections that name no offending field or parameter. A live Gwarden
+ * probe settled what they mean: the identical body returns
+ * `{"error":{"type":"upstream_error"}}` with 402/502, and the same request
+ * succeeds unchanged seconds later. So this text is an upstream-outage marker,
+ * not evidence the payload was rejected — treating it as a request error made
+ * Kory point the user at model/provider settings (and at their credential),
+ * while the gateway's own upstream was simply unavailable.
+ */
+const OPAQUE_UPSTREAM_PHRASES = ['could not be processed', 'cannot be processed'];
 
 /** Untyped prose gateways use for the same server-side condition. */
 const TRANSIENT_STREAM_ERROR_PHRASES = [
@@ -267,10 +280,17 @@ const TRANSIENT_CREDENTIAL_MARKERS = [
  * the same model cannot help and the user must switch model/provider or wait
  * for the limit to reset. Matching this must win over generic transient
  * phrasing — providers wrap caps in 500-class text like "Internal error: Free
- * usage limit reached…" (observed live from OpenCode).
+ * usage limit reached…" (observed live from OpenCode) and Devin reports a
+ * weekly cap as "Your weekly usage quota has been exhausted" while its CLI also
+ * prints "try again later" style prose. Both used to fall through to the
+ * transient branch and burn the whole same-model retry budget before the user
+ * learned the quota was gone.
+ *
+ * Deliberately narrow on "remaining": a progress line like "quota remaining
+ * 40%" is not a cap and must not match.
  */
 export const USAGE_LIMIT_TEXT =
-  /usage limit (?:reached|exceeded)|quota (?:reached|exceeded)|insufficient[ _](?:credits|quota|balance)|daily_limit_reached|out of credits|credits have been used up|free model (?:requires [a-z ]*balance|daily limit exceeded)/i;
+  /usage limit (?:reached|exceeded|hit)|quota (?:reached|exceeded|exhausted)|quota (?:has|was|is) (?:been )?exhausted|insufficient[ _](?:credits|quota|balance)|credit balance (?:is )?too low|out of (?:credits|quota|usage)|credits have been used up|no (?:credits|quota|usage) (?:left|remaining)|usage cap (?:reached|exceeded)|(?:have|has|'ve) (?:reached|hit) (?:your|the) (?:usage |plan |weekly |daily )?limit|exceeded (?:your|the) (?:current )?(?:plan|quota|usage) limit|daily_limit_reached|free model (?:requires [a-z ]*balance|daily limit exceeded)|balance (?:is )?\$?0(?:\.0+)?\b|top[ -]?up (?:or subscribe|your balance|to continue)|(?:plan|subscription) (?:has )?ended/i;
 
 /**
  * True when a failure is a transient upstream condition worth retrying the same
@@ -289,6 +309,7 @@ export function isTransientStreamErrorText(value: unknown, status?: number): boo
   if (status === 500 || status === 502 || status === 503 || status === 504) return true;
   if (!text) return false;
   if (TRANSIENT_CREDENTIAL_MARKERS.some((marker) => text.includes(marker))) return false;
+  if (OPAQUE_UPSTREAM_PHRASES.some((phrase) => text.includes(phrase))) return true;
   return (
     TRANSIENT_STREAM_ERROR_TYPES.some((marker) => text.includes(marker)) ||
     TRANSIENT_STREAM_ERROR_PHRASES.some((marker) => text.includes(marker))
@@ -354,7 +375,20 @@ export function classifyProviderDiagnostic(
   )
     return 'authentication';
   if (USAGE_LIMIT_TEXT.test(text)) return 'usage_limit';
-  if (status === 429 || /\b(?:rate limit|too many requests|quota exceeded)\b/.test(text))
+  // An opaque rejection is the gateway reporting its own upstream fault, so it
+  // must not fall into the 402 usage-limit branch below just because the
+  // gateway mislabels the outage with Payment Required.
+  if (OPAQUE_UPSTREAM_PHRASES.some((phrase) => text.includes(phrase))) return 'provider_failure';
+  // 402 Payment Required is a hard account cap, not a transport blip: gateways
+  // report an empty balance or an ended plan this way (Gwarden's "Your balance
+  // is $0.00. Top up or subscribe", Fireworks' "Your Nexus plan has ended") and
+  // retrying the same model cannot recover it. Without this the user was sent
+  // to Settings with "request failed" for an account that needs a top-up.
+  if (status === 402) return 'usage_limit';
+  if (
+    status === 429 ||
+    /\b(?:rate limit(?:ed)?|too many requests|quota exceeded)\b/.test(text)
+  )
     return 'rate_limit';
   if (status === 408 || /\b(?:timed? out|timeout|deadline exceeded)\b/.test(text)) return 'timeout';
   if (/\b(?:aborterror|aborted|cancelled|canceled)\b/.test(text)) return 'cancelled';
@@ -441,7 +475,6 @@ function providerLabel(provider: string): string {
     deepseek: 'DeepSeek',
     groq: 'Groq',
     infron: 'Infron',
-    cantrustai: 'CanTrustAI',
     togetherai: 'Together AI',
     zai: 'Z.ai',
     workbuddy: 'WorkBuddy',

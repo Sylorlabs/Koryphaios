@@ -27,6 +27,7 @@ import {
   waitForFreebuffPoll,
   waitForFreebuffStartup,
   type FreebuffProviderDependencies,
+  freebuffSessionEndedPane,
 } from '../freebuff-cli';
 import { FREEBUFF_CLI_DEFAULT_MODEL_ID } from '../freebuff-bundled-catalog';
 import type { FreebuffAccountCatalog } from '../freebuff-model-catalog';
@@ -99,6 +100,7 @@ function harness(
     readLogRows?: () => Promise<Record<string, unknown>[]>;
     dieAfterReads?: number;
     probeFailOnce137?: boolean;
+    readChatBlocks?: FreebuffProviderDependencies['readChatBlocks'];
   } = {},
 ) {
   // Only synthetic credentials in a temporary fixture. Never discover actual CLI accounts.
@@ -243,6 +245,12 @@ function harness(
     setTimeout(() => rmSync(leaseDir, { recursive: true, force: true }), releaseAfterMs).unref();
   }
   const dependencies: Partial<FreebuffProviderDependencies> = {
+    // Most lifecycle turns have no chat file: reasoning is skipped, not waited for.
+    readChatBlocks:
+      options.readChatBlocks ??
+      (async () => {
+        throw new Error('no chat file in this fixture');
+      }),
     acquireSessionSlot: acquireSlot,
     peekSessionSlot: peekSlot,
     discoverAccounts: () => [
@@ -1104,6 +1112,26 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
     expect(serialized).not.toContain('internal.example');
   });
 
+  it('retries a dropped model connection a bounded number of times', async () => {
+    const dropped = {
+      msg: 'Error in AI SDK stream',
+      data: {
+        agentId: 'main-agent',
+        error: {
+          message:
+            'Freebuff could not confirm that the provider finished its response after several retries.',
+        },
+      },
+    };
+    const fixture = harness({ rows: Array.from({ length: 3 }, () => [dropped, finished('error')]) });
+    const events = await fixture.collect();
+    expect(fixture.calls.filter((call) => call === 'runtime')).toHaveLength(3);
+    expect(events.filter((event) => event.type === 'waiting')).toHaveLength(2);
+    const errors = events.filter((event) => event.type === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.errorTransient).toBe(false);
+  }, 20_000);
+
   it('reports a waiting state while the forced runtime update installs', async () => {
     const forceUpdate = mock(async () => ({
       available: true,
@@ -1320,6 +1348,30 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
     const events = await fixture.collect();
     expect(forceUpdate).toHaveBeenCalledTimes(1);
     expect(events.some((event) => event.type === 'complete')).toBe(true);
+  });
+
+  const expired = {
+    msg: 'Error in AI SDK stream',
+    data: { error: { statusCode: 410, responseBody: '{"error":"session_expired"}' } },
+  };
+
+  it('starts a new session when the old one expires mid-turn and finishes the turn', async () => {
+    const worked = { msg: 'step', data: { agentId: 'main-agent', fullResponse: 'Half done' } };
+    const fixture = harness({ rows: [[worked], [expired], [rootRow(), finished()]] });
+    const events = await fixture.collect();
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(events.filter((event) => event.type === 'content_delta').map((e) => e.content)).toEqual([
+      'Half done',
+      'Root answer',
+    ]);
+    expect(events.some((event) => event.type === 'complete')).toBe(true);
+  });
+
+  it('stops restarting when sessions keep ending without doing any work', async () => {
+    const fixture = harness({ rows: [[expired], [expired], [expired], [rootRow(), finished()]] });
+    const events = await fixture.collect();
+    expect(events.find((event) => event.type === 'error')?.error).toContain('3 sessions in a row');
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
   });
 
   it('retries a killed bridge catalog probe exec once', async () => {
@@ -1567,6 +1619,50 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
   });
 });
 
+describe('Freebuff turn reasoning', () => {
+  it('streams the reasoning the log omits ahead of the step text and tool input', async () => {
+    const call = { toolCallId: 'Vu6a', toolName: 'read_files', input: { paths: ['a.ts'] } };
+    const step = rootRow('Reading it.');
+    const turn = harness({
+      rows: [
+        [
+          {
+            ...step,
+            data: {
+              ...step.data,
+              toolCalls: [call],
+              toolResults: [{ role: 'tool', toolCallId: 'Vu6a', content: [] }],
+            },
+          },
+          finished(),
+        ],
+      ],
+      readChatBlocks: async (_runtime, _root, seen) => [
+        {
+          kind: 'reasoning',
+          key: 'thinking-1',
+          from: seen.get('thinking-1') ?? 0,
+          text: seen.has('thinking-1') ? '' : 'Look at the file.',
+        },
+        { kind: 'text', tail: 'Reading it.' },
+        { kind: 'tool', id: 'Vu6a' },
+      ],
+    });
+    const events = await turn.collect();
+    const visible = events.filter((event) =>
+      ['thinking_delta', 'thinking_stop', 'content_delta', 'tool_executed'].includes(event.type),
+    );
+    expect(visible.map((event) => event.type)).toEqual([
+      'thinking_delta',
+      'thinking_stop',
+      'content_delta',
+      'tool_executed',
+    ]);
+    expect(visible.at(-1)?.toolInput).toBe('{"paths":["a.ts"]}');
+    expect(events.at(-1)?.type).toBe('complete');
+  });
+});
+
 describe('Freebuff isolated log reader', () => {
   it('uses runtime.exec, byte offsets and complete JSONL rows without following symlink files', async () => {
     const root = mkdtempSync(join(tmpdir(), 'freebuff-log-fixture-'));
@@ -1617,5 +1713,14 @@ describe('Freebuff isolated log reader', () => {
       },
     };
     expect(await readFreebuffLogRows(runtime, link, new Map())).toEqual([]);
+  });
+});
+
+describe('freebuffSessionEndedPane', () => {
+  it('matches the CLI notice across composer wrapping and nothing looser', () => {
+    expect(
+      freebuffSessionEndedPane('│ Your free session ended, so the agent │\n│ stopped here. │'),
+    ).toBe(true);
+    expect(freebuffSessionEndedPane('the session ended yesterday')).toBe(false);
   });
 });

@@ -55,7 +55,8 @@ describe('runContained', () => {
       runs++;
       throw new Error('always');
     };
-    for (let i = 0; i < 5; i++) await runContained('test.cool', fail, { failureThreshold: 3, cooldownMs: 10_000 });
+    for (let i = 0; i < 5; i++)
+      await runContained('test.cool', fail, { failureThreshold: 3, cooldownMs: 10_000 });
     const rec = getLaneReport().find((r) => r.name === 'test.cool')!;
     expect(rec.state).toBe('cooling-down');
     const runsBefore = runs;
@@ -69,7 +70,8 @@ describe('runContained', () => {
     const task = () => {
       if (shouldFail) throw new Error('x');
     };
-    for (let i = 0; i < 3; i++) await runContained('test.resume', task, { failureThreshold: 2, cooldownMs: 20 });
+    for (let i = 0; i < 3; i++)
+      await runContained('test.resume', task, { failureThreshold: 2, cooldownMs: 20 });
     expect(getLaneReport().find((r) => r.name === 'test.resume')!.state).toBe('cooling-down');
     await sleep(30);
     shouldFail = false;

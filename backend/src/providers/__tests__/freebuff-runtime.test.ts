@@ -608,6 +608,8 @@ describe('Freebuff runtime security contract', () => {
     const args = freebuffDockerRunArgs('/private/run', 'test', image);
     expect(args.filter((value) => value === '--mount')).toHaveLength(1);
     expect(args).toContain('type=bind,src=/private/run,dst=/private/run');
+    // Without a reaping PID 1 the exec polls fill --pids-limit with zombies.
+    expect(args).toContain('--init');
     expect(args).toContain('--read-only');
     expect(args).toContain('host.docker.internal:host-gateway');
     expect(args).toContain('--cap-drop=ALL');

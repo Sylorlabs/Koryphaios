@@ -76,7 +76,7 @@ afterEach(() => {
 });
 
 describe('CatalogRefreshScheduler per-provider timeout', () => {
-  it('counts a hung refresh as that provider\'s failure and still reaches later providers', async () => {
+  it("counts a hung refresh as that provider's failure and still reaches later providers", async () => {
     const hung = new FakeProvider('anthropic');
     hung.hang = true;
     const ok = new FakeProvider('openai');

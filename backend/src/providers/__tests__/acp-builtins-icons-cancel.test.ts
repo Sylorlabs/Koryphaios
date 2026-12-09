@@ -28,7 +28,8 @@ describe('built-in agent tools', () => {
   it('links registry entries to the built-in provider and reports what is on PATH', async () => {
     const listing = await listAcpAgents({
       root,
-      iconLoad: async () => new Map([[`${HOST}/antigravity-acp.svg`, 'data:image/svg+xml;base64,eA==']]),
+      iconLoad: async () =>
+        new Map([[`${HOST}/antigravity-acp.svg`, 'data:image/svg+xml;base64,eA==']]),
       detectBuiltins: () =>
         detectBuiltinAgentTools((bin) => (bin === 'agy' ? '/opt/bin/agy' : null)),
       registryFetch: async () => ({

@@ -1,6 +1,8 @@
 // Clean Provider Registry - Only real providers with proper circuit breaker
 
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { ModelCatalogMemory } from './model-catalog-memory';
 import type {
   ProviderAuthMode,
   ProviderConfig,
@@ -140,6 +142,19 @@ const CIRCUIT_TIMEOUT = 60_000; // 1 minute
  * `streamResponse` directly get the identical policy.
  */
 
+/** First-token latency above which a turn is worth explaining in the log. */
+const SLOW_FIRST_TOKEN_MS = 8_000;
+
+/** Rough size of what a turn sends, without serializing a huge history twice. */
+function approximatePromptChars(request: StreamRequest): number {
+  let chars = request.systemPrompt?.length ?? 0;
+  for (const message of request.messages) {
+    const content = (message as { content?: unknown }).content;
+    chars += typeof content === 'string' ? content.length : JSON.stringify(content ?? '').length;
+  }
+  return chars;
+}
+
 class ProviderRegistry {
   private providers = new Map<ProviderName, Provider>();
   private providerConfigs = new Map<ProviderName, ProviderConfig>();
@@ -177,6 +192,12 @@ class ProviderRegistry {
   private acpAgentIds = new Set<ProviderName>();
   /** Capability-based model selection — replaces blind first-match fallback. */
   private capabilityRegistry: CapabilityRegistry | undefined;
+
+  private readonly catalogMemory = new ModelCatalogMemory(
+    process.env.KORYPHAIOS_DATA_DIR?.trim() && process.env.NODE_ENV !== 'test'
+      ? join(process.env.KORYPHAIOS_DATA_DIR.trim(), 'provider-model-cache.json')
+      : undefined,
+  );
 
   constructor(private config?: KoryphaiosConfig) {
     this.initializeAll();
@@ -489,6 +510,7 @@ class ProviderRegistry {
       authModeFor: (name) => this.authModeFor(name),
       isCircuitOpen: (name) => this.isCircuitOpen(name),
       hasBedrockEnvironment: () => this.hasBedrockEnvironment(),
+      catalogMemory: this.catalogMemory,
     };
   }
 
@@ -939,6 +961,24 @@ class ProviderRegistry {
               firstContentAt === undefined
                 ? undefined
                 : Math.max(0, firstContentAt - attemptStartedAt);
+            // A slow first token is only fixable if it says where it came from.
+            // The prompt size is the part Kory controls: every CLI turn re-sends
+            // the system prompt, the tool catalog and the conversation.
+            if (ttftMs !== undefined && ttftMs >= SLOW_FIRST_TOKEN_MS) {
+              providerLog.info(
+                {
+                  provider: provider.name,
+                  model: currentModel,
+                  ttftMs: Math.round(ttftMs),
+                  totalMs: Math.round(latencyMs),
+                  promptChars: approximatePromptChars(request),
+                  toolCount: request.tools?.length ?? 0,
+                  messageCount: request.messages.length,
+                  attempt: attempt + 1,
+                },
+                'Slow first token',
+              );
+            }
             // A successful provider turn is the strongest account proof we have.
             // Local files, env vars, and CLI presence remain "detected" until the
             // provider actually accepts a request; after that, Billing and

@@ -6,7 +6,6 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -17,6 +16,7 @@ import { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff
 import { isCompiledStandalone } from '../runtime/standalone';
 import { terminateChildProcess } from './terminate-child';
 import { EMBEDDED_FREEBUFF_MCP_BRIDGE_BUNDLE } from './freebuff-embedded-mcp-bridge';
+import { discardTree } from '../runtime/discard-tree';
 
 const CATALOG = '/api/v1/mcp-bridge/catalog';
 const EXECUTE = '/api/v1/mcp-bridge/execute';
@@ -322,7 +322,7 @@ export async function prepareFreebuffBridge(
   let relay: FreebuffBridgeRelay | undefined;
   const cleanup = async () => {
     await relay?.cleanup();
-    rmSync(directory, { recursive: true, force: true });
+    discardTree(directory);
   };
   try {
     const grantPath = join(directory, 'grant.json');
@@ -333,6 +333,7 @@ export async function prepareFreebuffBridge(
       KORY_BACKEND_URL: backend,
       KORY_BRIDGE_AUTH_FILE: grantPath,
       KORY_BRIDGE_READY_FILE: readyPath,
+      KORY_BRIDGE_MARK_ERRORS: '1',
     };
     if (options.runtimeKind === 'docker') {
       if (options.hostGateway && options.hostGateway !== 'host.docker.internal')

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { ProviderName } from '@koryphaios/shared';
 import type { CliBridgeContext, CliMcpServerConfig } from './cli-bridge';
 import { getKoryBridgeGrant } from './bridge-grant';
+import { koryBackendUrl } from './kory-backend-url';
 
 /** Locate the kory MCP bridge entry point. Source runs sit next to the .ts;
  * packaged builds ship only the bundled .js beside server.js. An explicit
@@ -35,9 +36,7 @@ export function buildKoryCliMcpConfig(
   const script = resolveKoryBridgeScript();
   if (!script) return null;
 
-  const port = process.env.KORYPHAIOS_PORT ?? '3001';
-  const host = process.env.KORYPHAIOS_HOST ?? '127.0.0.1';
-  const backendUrl = process.env.KORY_BACKEND_URL?.trim() || `http://${host}:${port}`;
+  const backendUrl = koryBackendUrl();
   const grant = ctx.bridgeGrantLease
     ? ctx.bridgeGrantLease.grant(['mcp:catalog', 'mcp:execute'])
     : getKoryBridgeGrant(ctx.sessionId, ctx.role, ['mcp:catalog', 'mcp:execute']);

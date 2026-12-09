@@ -9,10 +9,12 @@ const scenario = process.argv[2];
 const settingsModule = await import('../../agent-settings');
 const settings = {
   ...settingsModule.DEFAULT_AGENT_SETTINGS,
-  permissionMode: 'yolo' as const,
+  // Per-tier Ask rules only apply below YOLO, so the rejection scenario runs in
+  // the guarded preset.
+  permissionMode: scenario === 'rejected' ? ('guarded' as const) : ('yolo' as const),
   toolBlocklist: scenario === 'blocked' ? ['write_file'] : [],
   toolPermissionsByTier:
-    scenario === 'rejected' ? { yolo: { allow: [], block: [], ask: ['write_file'] } } : {},
+    scenario === 'rejected' ? { guarded: { allow: [], block: [], ask: ['write_file'] } } : {},
 };
 mock.module('../../agent-settings', () => ({
   ...settingsModule,
@@ -155,9 +157,8 @@ mock.module('@codebuff/sdk', () => ({
   }),
 }));
 
-const { CodebuffProvider, CODEBUFF_BASE_AGENT, CODEBUFF_KORY_TOOLS_NOTE } = await import(
-  '../codebuff'
-);
+const { CodebuffProvider, CODEBUFF_BASE_AGENT, CODEBUFF_KORY_TOOLS_NOTE } =
+  await import('../codebuff');
 const provider = new CodebuffProvider({ name: 'codebuff', apiKey: 'test-codebuff-key' });
 const events = [];
 const signal = new AbortController().signal;
@@ -259,7 +260,9 @@ if (scenario === 'throws' || scenario === 'error-output') {
   );
 } else {
   assert.equal(events.at(-1)!.type, 'complete');
-  if (scenario === 'allow' || scenario === 'tool-error') {
+  // Plan mode is an interaction posture, not a permission setting: under the
+  // YOLO preset a planning turn runs tools exactly like an acting one.
+  if (scenario === 'allow' || scenario === 'plan' || scenario === 'tool-error') {
     assert.equal(executions, 2, 'both the override and the custom tool reach the registry');
     assert.equal(executedContext!.sessionId, 'host-session');
     assert.equal(executedContext!.agentId, 'codebuff:worker');
@@ -276,10 +279,10 @@ if (scenario === 'throws' || scenario === 'error-output') {
     );
   } else if (scenario !== 'config') {
     // write_file is denied before reaching its handler, but the read-only
-    // notes search legitimately executes — plan/ask gates never block reads.
+    // notes search legitimately executes — block/ask gates never block reads.
     assert.equal(executions, 1, 'only the denied write must be stopped before its handler');
     assert.deepEqual(calls, ['write_file', 'search_notes']);
-    assert.match(JSON.stringify(invocationOutput), /blocked|disabled|denied|reject|plan/i);
+    assert.match(JSON.stringify(invocationOutput), /blocked|disabled|denied|reject/i);
     assert.match(
       JSON.stringify(customToolOutput),
       /notes-found:evidence/,

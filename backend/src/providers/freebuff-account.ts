@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { withFreebuffAuthToken } from './freebuff-credentials';
-import type { FreebuffAccountSnapshot } from '@koryphaios/shared';
+import type { FreebuffAccountSnapshot, FreebuffModelLimit } from '@koryphaios/shared';
 export type { FreebuffAccountSnapshot } from '@koryphaios/shared';
 
 /** Freebuff native 0.2.16 reads these fields from GET /api/v1/freebuff/session.
@@ -24,6 +24,73 @@ function text(value: unknown, max = 256): value is string {
   );
 }
 
+const LIMIT_RESET_KEY = /(?:reset|renew|refresh|expire|until)/i;
+const MAX_LIMIT_MODELS = 256;
+const MAX_LIMIT_FIELDS = 24;
+const MAX_LIMIT_LABELS = 8;
+
+/** A numeric reset is a timestamp only when its magnitude says so; a small
+ *  number is a duration or count and stays a plain reported field. */
+function resetToMs(value: number): number | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  if (value >= 1e12) return value;
+  if (value >= 1e9) return value * 1000;
+  return null;
+}
+
+function parseLimitRow(entry: unknown): FreebuffModelLimit | undefined {
+  const values: Record<string, number> = {};
+  const labels: Record<string, string> = {};
+  let resetsAt: number | null = null;
+  const visit = (node: unknown, prefix: string, depth: number): void => {
+    if (amount(node)) {
+      // A bare number carries no provider field name. Keep it neutrally as
+      // `value` rather than guessing that it is a limit or a remainder.
+      if (depth === 0) values.value = node;
+      return;
+    }
+    if (!record(node) || depth >= 3) return;
+    for (const [key, child] of Object.entries(node)) {
+      if (Object.keys(values).length >= MAX_LIMIT_FIELDS) return;
+      if (!text(key, 64)) continue;
+      const label = prefix ? `${prefix}.${key}` : key;
+      if (amount(child)) {
+        values[label] = child;
+        if (LIMIT_RESET_KEY.test(key)) resetsAt = resetToMs(child);
+      } else if (typeof child === 'string' && LIMIT_RESET_KEY.test(key)) {
+        const parsed = Date.parse(child);
+        if (Number.isFinite(parsed)) resetsAt = parsed;
+        else if (Object.keys(labels).length < MAX_LIMIT_LABELS && text(child, 80))
+          labels[label] = child;
+      } else if (typeof child === 'string' && text(child, 80)) {
+        if (Object.keys(labels).length < MAX_LIMIT_LABELS) labels[label] = child;
+      } else if (record(child)) {
+        visit(child, label, depth + 1);
+      }
+    }
+  };
+  visit(entry, '', 0);
+  if (Object.keys(values).length === 0 && resetsAt === null) return undefined;
+  return {
+    values,
+    ...(Object.keys(labels).length > 0 ? { labels } : {}),
+    resetsAt,
+  };
+}
+
+/** Accept every usable model limit row and skip only the unusable ones, so a
+ *  new provider field or one malformed model cannot discard the rest. */
+function parseLimitRows(value: unknown): Record<string, FreebuffModelLimit> | undefined {
+  if (!record(value)) return undefined;
+  const rows: Record<string, FreebuffModelLimit> = {};
+  for (const [modelId, entry] of Object.entries(value).slice(0, MAX_LIMIT_MODELS)) {
+    if (!text(modelId, 256)) continue;
+    const row = parseLimitRow(entry);
+    if (row) rows[modelId] = row;
+  }
+  return Object.keys(rows).length > 0 ? rows : undefined;
+}
+
 export function parseFreebuffAccountSnapshot(value: unknown, now: number): FreebuffAccountSnapshot {
   if (!record(value)) throw new Error('Invalid Freebuff account response');
   const result: FreebuffAccountSnapshot = {
@@ -32,7 +99,9 @@ export function parseFreebuffAccountSnapshot(value: unknown, now: number): Freeb
     updatedAt: now,
   };
   if (record(value.subscription)) {
-    const plan = value.subscription.tierName;
+    // Current servers send `tierId`; older ones sent `tierName`. Either is the
+    // provider's own plan label, and neither is required.
+    const plan = value.subscription.tierName ?? value.subscription.tierId;
     if (
       typeof plan === 'string' &&
       plan.length > 0 &&
@@ -63,26 +132,35 @@ export function parseFreebuffAccountSnapshot(value: unknown, now: number): Freeb
   if (fb.balance !== undefined && !amount(fb.balance)) {
     throw new Error('Invalid Freebuff balance response');
   }
+  // Prices are presentation-only. The provider's table also carries hidden rows
+  // Kory never lists, and its shape can grow between releases: one unusable
+  // entry must never discard a live balance, or the account meter silently
+  // freezes on the last good snapshot while the provider moves on.
   let prices: Record<string, number> | undefined;
-  if (fb.prices !== undefined) {
-    if (!record(fb.prices) || Object.keys(fb.prices).length > 512) {
-      throw new Error('Invalid Freebuff model prices response');
-    }
+  if (record(fb.prices) && Object.keys(fb.prices).length <= 512) {
     const parsedPrices: Record<string, number> = {};
     for (const [modelId, price] of Object.entries(fb.prices)) {
-      if (!text(modelId, 256) || !amount(price)) {
-        throw new Error('Invalid Freebuff model prices response');
-      }
+      if (!text(modelId, 256) || !amount(price)) continue;
       parsedPrices[modelId] = price;
     }
-    prices = parsedPrices;
+    if (Object.keys(parsedPrices).length > 0) prices = parsedPrices;
   }
+  // The live endpoint sends `rateLimitsByModel` beside `freebucks`. Older
+  // snapshots nested it under `freebucks`, so accept both and let the live
+  // top-level table win when the provider sends both.
+  const topLevelLimits = parseLimitRows(value.rateLimitsByModel ?? value.rateLimits);
+  const nestedLimits = parseLimitRows(fb.rateLimitsByModel ?? fb.rateLimits);
+  const rateLimits =
+    topLevelLimits || nestedLimits
+      ? { ...(nestedLimits ?? {}), ...(topLevelLimits ?? {}) }
+      : undefined;
   const reset = typeof fb.daily.resetAt === 'string' ? Date.parse(fb.daily.resetAt) : NaN;
   const claimableGrantHours = amount(fb.claimableGrantHours)
     ? fb.claimableGrantHours
     : amount(fb.claimableGrantFreebucks)
       ? fb.claimableGrantFreebucks
       : undefined;
+  if (typeof fb.planId === 'string' || fb.planId === null) result.planId = fb.planId;
   result.hours = {
     // Do not trust or hardcode a nominal daily allowance. The live total is
     // the provider's remaining daily allowance plus the wallet reserve.
@@ -91,9 +169,12 @@ export function parseFreebuffAccountSnapshot(value: unknown, now: number): Freeb
       remaining: fb.daily.remaining,
       limit: fb.daily.limit,
       resetsAt: Number.isFinite(reset) ? reset : null,
+      ...(amount(fb.daily.spent) ? { spent: fb.daily.spent } : {}),
+      ...(amount(fb.daily.streakBonus) ? { streakBonus: fb.daily.streakBonus } : {}),
     },
     wallet: { balance: fb.wallet.balance },
     ...(prices ? { prices } : {}),
+    ...(rateLimits ? { rateLimits } : {}),
     ...(claimableGrantHours !== undefined ? { claimableGrantHours } : {}),
     ...(typeof fb.quotaExempt === 'boolean' ? { quotaExempt: fb.quotaExempt } : {}),
   };
@@ -188,6 +269,14 @@ export async function getFreebuffAccountSnapshot(
     });
   cache.set(profileDir, state);
   return state.inFlight;
+}
+
+/** The last snapshot already held in memory. Never triggers a network request
+ *  or a Keychain prompt, so admission can check it without slowing a turn. */
+export function peekFreebuffAccountSnapshot(
+  profileDir: string,
+): FreebuffAccountSnapshot | undefined {
+  return cache.get(profileDir)?.value;
 }
 
 export function resetFreebuffAccountCacheForTests(): void {

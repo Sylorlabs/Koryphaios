@@ -12,7 +12,7 @@
 
 import type { FreebuffBalance, ModelDef, ProviderConfig } from '@koryphaios/shared';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { materializeFreebuffCredentials } from './freebuff-credentials';
 import { basename, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -43,7 +43,12 @@ import {
   type FreebuffBundledCatalog,
 } from './freebuff-bundled-catalog';
 import { getFreebuffModelCatalog } from './freebuff-model-catalog';
-import { getFreebuffAccountSnapshot } from './freebuff-account';
+import {
+  getFreebuffAccountSnapshot,
+  peekFreebuffAccountSnapshot,
+  type FreebuffAccountSnapshot,
+} from './freebuff-account';
+import type { FreebuffModelLimit } from '@koryphaios/shared';
 import {
   acquireFreebuffSessionSlot,
   FreebuffSessionSlotError,
@@ -53,11 +58,23 @@ import {
 } from './freebuff-session-slots';
 import type { Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
 import { userConfirmedImageInput } from './attachment-admission';
+import { codebuffToolResult } from './codebuff-tool-result';
 import { recordedToolIdentity, recordedToolInput, recordedToolName } from './recorded-tool';
+import { FreebuffReasoningTracker, readFreebuffChatBlocks } from './freebuff-reasoning';
 import { executableSuffixes, findOnPath } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 const ACCOUNT_PREFIX = 'freebuff-account:';
-const MAX_RUNTIME_MS = 9 * 60_000;
+/** Turns have no wall-clock limit of their own. This only bounds a wait for the
+ * account slot (and stays inside setTimeout's 32-bit range). */
+const UNBOUNDED_SLOT_WAIT_MS = 2_000_000_000;
+/** Restarts in a row that may end without any output before giving up. */
+const MAX_BARREN_SESSION_RESTARTS = 3;
+/** Fresh attempts after the CLI exhausts its own retries on a dropped stream. */
+const MAX_CONNECTION_RETRIES = 2;
+const FREEBUFF_CONNECTION_LOST =
+  /could not confirm that the provider finished|connection-level error/i;
+const FREEBUFF_CONTINUATION_CHARS = 60_000;
 
 export const FREEBUFF_PTY_UNAVAILABLE_ERROR =
   'Freebuff requires its logged-in CLI and a verified Linux bubblewrap runtime (native Linux or the pinned Docker runtime). Run "freebuff login", configure the runtime, and reconnect.';
@@ -216,15 +233,6 @@ export function freebuffImageBasename(index: number, extension: string): string 
   return `ki${index + 1}.${extension}`;
 }
 
-function stringifyToolResult(value: unknown): string {
-  if (typeof value === 'string') return value;
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
-
 // Read CLI-controlled paths INSIDE bwrap. Reading them on the host would let a
 // native sandbox tool point a symlink at a host log/credential file. Output is
 // bounded and offsets are bytes, not JS UTF-16 character positions.
@@ -234,8 +242,32 @@ const path = require('node:path');
 const [root, rawOffsets] = process.argv.slice(1);
 const offsets = new Map(JSON.parse(rawOffsets));
 const chunks = [];
-let budget = 512 * 1024;
+const MAX_ROW = 16 * 1024 * 1024;
+let budget = 2 * 1024 * 1024;
 let visited = 0;
+// A step row repeats the whole prompt and can pass a megabyte. Drop what Kory
+// never reads, then shorten long tool results, so one big row cannot end a turn.
+function clip(value, limit) {
+  if (typeof value === 'string')
+    return value.length > limit ? value.slice(0, limit) + '\n[output clipped]' : value;
+  if (Array.isArray(value)) return value.map((item) => clip(item, limit));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clip(v, limit)]));
+}
+function compact(line) {
+  if (line.length <= 256 * 1024) return line;
+  let row;
+  try { row = JSON.parse(line.toString('utf8')); } catch { return null; }
+  const data = row && row.data;
+  if (data && typeof data === 'object') {
+    for (const key of ['prompt', 'systemPrompt', 'messageHistory', 'newContent', 'cleanContent', 'patch'])
+      delete data[key];
+    if (data.toolResults) data.toolResults = clip(data.toolResults, 16 * 1024);
+    if (data.toolResult) data.toolResult = clip(data.toolResult, 16 * 1024);
+  }
+  const small = Buffer.from(JSON.stringify(row) + '\n');
+  return small.length <= 1024 * 1024 ? small : null;
+}
 function visit(dir, depth = 0) {
   if (depth > 12 || ++visited > 256) throw Error('log tree limit');
   if (!fs.existsSync(dir) || !fs.lstatSync(dir).isDirectory()) return;
@@ -248,16 +280,18 @@ function visit(dir, depth = 0) {
         const size = fs.fstatSync(fd).size;
         let offset = offsets.get(file) || 0;
         if (size < offset) offset = 0;
-        const bytes = Buffer.alloc(Math.min(Math.max(0, size - offset), budget));
-        const count = fs.readSync(fd, bytes, 0, bytes.length, offset);
-        const newline = bytes.subarray(0, count).lastIndexOf(10);
-        if (newline < 0) {
-          if (count === budget) throw Error('log row limit');
-          continue;
+        const bytes = Buffer.alloc(Math.min(Math.max(0, size - offset), MAX_ROW));
+        const read = bytes.subarray(0, fs.readSync(fd, bytes, 0, bytes.length, offset));
+        const lines = [];
+        let start = 0;
+        for (let end; budget > 0 && (end = read.indexOf(10, start)) >= 0; start = end + 1) {
+          const line = compact(read.subarray(start, end + 1));
+          if (line) { lines.push(line); budget -= line.length; }
         }
-        const length = newline + 1;
-        budget -= length;
-        chunks.push({file, offset: offset + length, text: bytes.subarray(0, length).toString('utf8')});
+        // A row beyond MAX_ROW is skipped; its tail then fails to parse and is ignored.
+        if (!start && read.length === MAX_ROW) start = read.length;
+        if (start)
+          chunks.push({file, offset: offset + start, text: Buffer.concat(lines).toString('utf8')});
       } finally { fs.closeSync(fd); }
     }
   }
@@ -440,6 +474,9 @@ function freebuffUpdateRequiredFromRow(data: Record<string, unknown>, msg = ''):
     error.responseBody.includes('freebuff_update_required')
   )
     return true;
+  // The CLI also answers 410 for an ended session and a withdrawn model.
+  const code = freebuffSessionErrorCode(data);
+  if (code === 'session_expired' || code === 'model_unavailable') return false;
   // A bare 410 on an unrelated row must never trigger a runtime rebuild; only
   // the model-stream rows carry the retirement verdict.
   return (
@@ -497,6 +534,21 @@ export function freebuffStartupState(pane: string): FreebuffStartupState {
   return 'waiting';
 }
 
+export const FREEBUFF_NO_FREEBUCKS =
+  'Freebuff has no Freebucks available for this account. Add Freebucks or choose a currently free model, then retry.';
+
+/** A fresh account snapshot with a zero usable balance cannot admit a turn.
+ *  Stale/unavailable snapshots are unknown, never zero, and a quota-exempt
+ *  account is not limited by Freebucks. */
+export function freebuffAccountBalanceError(
+  snapshot: FreebuffAccountSnapshot | undefined,
+): string | null {
+  if (!snapshot || snapshot.status !== 'fresh' || !snapshot.hours) return null;
+  if (snapshot.hours.quotaExempt === true) return null;
+  if (!Number.isFinite(snapshot.hours.balance) || snapshot.hours.balance > 0) return null;
+  return FREEBUFF_NO_FREEBUCKS;
+}
+
 /** Turn a native account-limit screen into an actionable provider error instead
  * of waiting for the MCP readiness deadline and reporting a misleading bridge
  * failure. The 0.2.36 concurrent-session gate offers "Enter: take over", which
@@ -506,9 +558,7 @@ export function freebuffAccountLimitError(pane: string): string | null {
   if (/concurrent-session limit/i.test(screen)) {
     return 'Freebuff reports that the account concurrent-session limit across CLI and Desktop is reached. Close another Freebuff session or take it over in the Freebuff TUI, then retry.';
   }
-  return /(?:not enough|insufficient|no) freebucks?/i.test(screen)
-    ? 'Freebuff has no Freebucks available for this request. Add Freebucks or choose a currently free model, then retry.'
-    : null;
+  return /(?:not enough|insufficient|no) freebucks?/i.test(screen) ? FREEBUFF_NO_FREEBUCKS : null;
 }
 
 /** Some paid/account models show a native confirmation after the prompt has
@@ -707,33 +757,102 @@ function catalogRevision(
   }
 }
 
+/** The subset of the revision that describes model *capabilities*: the
+ * executable alone. The CLI rewrites `credentials.json` whenever it rotates the
+ * account token, and that rotation changes nothing about which picker models
+ * exist. Treating it as a capability change blanked the menu and made every
+ * status read during the reload report the saved `freebuff/catalog-*`
+ * selection as "no longer available". */
+function capabilityRevision(
+  accounts: FreebuffAccount[],
+  findBinary = nativeFreebuffBinary,
+): string | null {
+  try {
+    return accounts
+      .map((account) => {
+        const binary = findBinary(account.profileDir);
+        if (!binary) throw new Error('missing binary');
+        const metadata = statSync(binary);
+        return `${account.id}:${binary}:${metadata.dev}:${metadata.ino}:${metadata.size}:${metadata.mtimeMs}`;
+      })
+      .join('|');
+  } catch {
+    return null;
+  }
+}
+
+/** One account's contribution to the picker. `models` is always that account's
+ * complete list: a failed account-catalog read reuses the last successful one
+ * rather than collapsing to the bundled CLI-default sentinel. */
+interface FreebuffAccountModels {
+  account: FreebuffAccount;
+  models: ModelDef[];
+  handles?: Map<string, string>;
+  /** Human-readable reason when this account's contribution is degraded. */
+  notice?: string;
+  /** True when `models` came from the last successful account catalog. */
+  degraded?: boolean;
+}
+
+function priceSignature(prices: Record<string, number> | undefined): string {
+  if (!prices) return '';
+  return Object.entries(prices)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => `${key}:${value}`)
+    .join('|');
+}
+
+function modelLimitFor(
+  catalogModel: FreebuffBundledCatalog['models'][number],
+  rateLimits: Record<string, FreebuffModelLimit> | undefined,
+  limitByDigest: Map<string, FreebuffModelLimit> | undefined,
+): FreebuffModelLimit | undefined {
+  if (!rateLimits) return undefined;
+  const handle = (catalogModel as { handle?: string }).handle;
+  const candidates = [catalogModel.id, catalogModel.id.replace(/^freebuff\/catalog-/, ''), handle];
+  for (const key of candidates) {
+    if (typeof key === 'string' && key.length > 0 && rateLimits[key]) return rateLimits[key];
+  }
+  for (const digest of (catalogModel as { legacyDigests?: string[] }).legacyDigests ?? []) {
+    const hit = limitByDigest?.get(digest);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/** Provider field names and numbers, never a Kory-invented "limit" or unit. */
+function formatModelLimit(limit: FreebuffModelLimit): string | undefined {
+  const values = Object.entries(limit.values)
+    // Scalar fields (the provider's own `limit`, window and count) read better
+    // than a truncated nested breakdown, and the top-level names sort first.
+    .sort(([a], [b]) => Number(a.includes('.')) - Number(b.includes('.')) || a.localeCompare(b))
+    .slice(0, 3)
+    .map(([field, value]) => `${field} ${value}`);
+  if (values.length > 0) return values.join(' · ');
+  if (limit.resetsAt) return `resets ${new Date(limit.resetsAt).toISOString().slice(0, 10)}`;
+  return undefined;
+}
+
 export function accountCatalogModels(
   account: FreebuffAccount,
   catalog: FreebuffBundledCatalog,
   multipleAccounts: boolean,
   prices?: Record<string, number>,
+  rateLimits?: Record<string, FreebuffModelLimit>,
 ): ModelDef[] {
   const encodedProfile = Buffer.from(account.profileDir).toString('base64url');
-  // The cheapest reported rate is the account's 1x baseline; the multiplier is
-  // also the hourly allowance burn — a 5x model costs five session-hours per
-  // hour it runs. Never converted to a currency.
-  const baseRate =
-    prices === undefined
-      ? undefined
-      : Object.values(prices).reduce<number | undefined>(
-          (min, value) =>
-            Number.isFinite(value) && value > 0
-              ? min === undefined
-                ? value
-                : Math.min(min, value)
-              : min,
-          undefined,
-        );
   // The price table's legacy ids are the same strings the CLI hashes into each
   // catalog row's `legacyDigests` — digesting every price key once gives the
   // authoritative row→price join the picker itself uses.
   const priceByDigest = prices
     ? new Map(Object.entries(prices).map(([key, value]) => [freebuffLegacyModelDigest(key), value]))
+    : undefined;
+  // The live limit table is keyed by the same legacy upstream ids as the price
+  // table, so the same digest join resolves a catalog row to its limit row.
+  const limitByDigest = rateLimits
+    ? new Map(
+        Object.entries(rateLimits).map(([key, limit]) => [freebuffLegacyModelDigest(key), limit]),
+      )
     : undefined;
   return catalog.models.map((catalogModel) => {
     const { id, name, multimodal, contextWindow, reasoningLevels } = catalogModel;
@@ -765,12 +884,15 @@ export function accountCatalogModels(
     }
     if (typeof freebuckCost === 'number') {
       model.freebuckCost = freebuckCost;
-      if (freebuckCost === 0) model.creditsLabel = 'Free';
-      else if (baseRate !== undefined) {
-        const rate = Math.round((freebuckCost / baseRate) * 10) / 10;
-        model.creditsLabel = `${rate}×`;
-      }
+      // The provider's own absolute session price. A ratio against the cheapest
+      // row is invariant when Freebuff reprices the whole table, which made a
+      // real price change (and the allowance it buys) invisible in the picker.
+      model.creditsLabel =
+        freebuckCost === 0 ? 'Free' : `${Math.round(freebuckCost * 100) / 100} FB/h`;
     }
+    const limit = modelLimitFor(catalogModel, rateLimits, limitByDigest);
+    const limitLabel = limit ? formatModelLimit(limit) : undefined;
+    if (limitLabel) model.providerLimitLabel = limitLabel;
     model.accountId = account.id;
     model.supportsAttachments = multimodal;
     model.vision = multimodal;
@@ -791,7 +913,7 @@ export function accountCatalogModels(
  * (16777619) then low lane (1540483477), each hex-padded to 8 chars. Catalog
  * `legacyDigests` entries are exactly this digest, so hashing each price-key
  * yields the authoritative row→price mapping the picker uses. */
-function freebuffLegacyModelDigest(legacyId: string): string {
+export function freebuffLegacyModelDigest(legacyId: string): string {
   let hi = 2_166_136_261;
   let lo = 1_523_705_862;
   const input = `freebuff-legacy-model:${legacyId}`;
@@ -849,11 +971,42 @@ function matchPriceByName(displayName: string, prices: Record<string, number>): 
   return undefined;
 }
 
+/** The CLI's own notice that the hourly session ended under a running agent. */
+export function freebuffSessionEndedPane(pane: string): boolean {
+  const compact = pane.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/[\s\u2500-\u257f]/g, '');
+  return /Yourfreesessionended(?:,sotheagentstoppedhere|beforethismessagewasprocessed)/.test(
+    compact,
+  );
+}
+
+/** The same turn in a fresh session: what already happened, then "carry on".
+ * Kory tool effects are durable, so the new session must not redo them. */
+function freebuffContinuationRequest(request: StreamRequest, progress: string[]): StreamRequest {
+  if (progress.length === 0) return request;
+  return {
+    ...request,
+    messages: [
+      ...request.messages,
+      { role: 'assistant', content: progress.join('\n').slice(-FREEBUFF_CONTINUATION_CHARS) },
+      {
+        role: 'user',
+        content:
+          'The Freebuff turn was interrupted and Koryphaios started a new one. The work above already happened. Continue the same task from where it stopped, without repeating completed steps.',
+      },
+    ],
+  };
+}
+
 /** Per-turn channel for an attempt to report a Codebuff runtime retirement to
  * the stream wrapper without yielding a caller-visible error. */
 interface FreebuffAttemptState {
   updateRequired?: { version?: string };
+  sessionExpired?: boolean;
+  connectionLost?: string;
 }
+
+class FreebuffSessionExpiredError extends Error {}
+class FreebuffConnectionLostError extends Error {}
 
 /**
  * Best-effort graceful TUI exit before the forced teardown. Ctrl-C is the
@@ -899,6 +1052,7 @@ const freebuffDependencies = {
     return discoverFreebuffBundledCatalog(binary);
   },
   discoverAccountCatalog: getFreebuffModelCatalog,
+  peekAccountSnapshot: peekFreebuffAccountSnapshot,
   runtimeStatus: getFreebuffRuntimeStatus,
   refreshRuntimeStatus: refreshFreebuffRuntimeStatus,
   scheduleRuntimeUpdate: scheduleFreebuffRuntimeUpdate,
@@ -916,9 +1070,11 @@ const freebuffDependencies = {
       `${Date.now()}-${randomBytes(8).toString('hex')}`,
     ),
   readLogRows: readFreebuffLogRows,
+  readChatBlocks: readFreebuffChatBlocks,
   // Grace before a displaced CLI session (the 'session over' startup row with
   // no following send-message) is declared fatal during bridge readiness.
   sessionLostGraceMs: 30_000,
+  connectionRetryDelayMs: 3_000,
   // Per-account live-session slot: capacity 1, serialized locally because a
   // second Freebuff admission supersedes the first instead of queueing.
   acquireSessionSlot: (
@@ -984,6 +1140,7 @@ export function freebuffToolEvents(
       recordedToolName(call) ?? recordedToolName(result),
       recordedToolInput(call.input),
     );
+    const outcome = codebuffToolResult(result.content);
     events.push({
       type: 'tool_executed',
       toolCallId: id,
@@ -995,8 +1152,8 @@ export function freebuffToolEvents(
           : `freebuff_sandbox__${tool.name}`
         : undefined,
       toolInput: JSON.stringify(tool.input),
-      toolOutput: stringifyToolResult(result.content ?? ''),
-      isError: result.isError === true,
+      toolOutput: outcome.output,
+      isError: outcome.isError || result.isError === true,
     });
     emitted.add(id);
     calls.delete(id);
@@ -1012,7 +1169,26 @@ export class FreebuffProvider implements Provider {
   private modelDiscoveryError: string | undefined;
   private refreshInFlight: Promise<ModelDef[]> | null = null;
   private loadedCatalogRevision: string | null = null;
+  /** Binary-only revision: the one change that invalidates model capabilities. */
+  private loadedCapabilityRevision: string | null = null;
   private lastCatalogAttempt = 0;
+  /** Earliest retry after a failed account-catalog read. A transient network or
+   *  Keychain failure must self-heal in seconds, not lock the provider out for
+   *  the whole success window. */
+  private catalogRetryNotBefore = 0;
+  /** Last successful account catalog per account id, kept across failed reads so
+   *  one blip cannot invalidate the selection the user already made. */
+  /** Signatures of the price tables the loaded model labels were built from. */
+  private accountPriceSignatures = new Map<string, string>();
+  private lastGoodAccountModels = new Map<
+    string,
+    {
+      models: ModelDef[];
+      handles: Map<string, string>;
+      prices?: Record<string, number>;
+      multipleAccounts: boolean;
+    }
+  >();
   private modelHandles = new Map<string, Map<string, string>>();
 
   private readonly deps: FreebuffProviderDependencies;
@@ -1055,26 +1231,71 @@ export class FreebuffProvider implements Provider {
 
   listModels(): ModelDef[] {
     const accounts = this.deps.discoverAccounts();
+    const capability = capabilityRevision(accounts, this.deps.findBinary);
     const revision = catalogRevision(accounts, this.deps.findBinary);
-    if (this.isAvailable() && revision !== this.loadedCatalogRevision) {
+    if (!this.isAvailable()) return this.models;
+    if (capability !== this.loadedCapabilityRevision) {
       // A replaced CLI executable invalidates its old model capabilities
       // immediately. Do not display a stale menu while the new binary is read.
       this.models = [];
       this.modelHandles.clear();
+      this.loadedCapabilityRevision = null;
       void this.refreshModels(true);
+      return this.models;
+    }
+    if (revision !== this.loadedCatalogRevision && !this.refreshInFlight) {
+      // Only the account side changed (token rotation, a previous failed read):
+      // reload in the background and keep serving the models this binary already
+      // proved, so a status read mid-reload cannot report an empty catalog.
+      void this.refreshModels();
     }
     return this.models;
+  }
+
+  /** Compare the provider's latest price tables with the labels currently
+   *  loaded. Returns true when a caller should rebuild them. */
+  noteAccountPrices(
+    entries: Array<{ accountId: string; prices?: Record<string, number> }>,
+  ): boolean {
+    let changed = false;
+    for (const entry of entries) {
+      const signature = priceSignature(entry.prices);
+      if (this.accountPriceSignatures.get(entry.accountId) !== signature) {
+        this.accountPriceSignatures.set(entry.accountId, signature);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private recordAccountPrices(accountId: string, prices: Record<string, number> | undefined): void {
+    this.accountPriceSignatures.set(accountId, priceSignature(prices));
   }
 
   getModelDiscoveryError(): string | undefined {
     return this.modelDiscoveryError;
   }
 
+  isModelDiscoveryInFlight(): boolean {
+    return this.refreshInFlight !== null;
+  }
+
   refreshModels(forceRefresh = false): Promise<ModelDef[]> {
-    if (this.refreshInFlight) return this.refreshInFlight;
+    if (this.refreshInFlight) {
+      // A turn forces a fresh catalog because its model handle and price must
+      // come from this turn's read. Coalescing a forced request onto a plain
+      // in-flight one returned the old catalog without ever fetching again.
+      return forceRefresh
+        ? this.refreshInFlight.then(() => this.refreshModels(true))
+        : this.refreshInFlight;
+    }
     this.deps.scheduleRuntimeUpdate();
     const accounts = this.deps.discoverAccounts();
     const revision = catalogRevision(accounts, this.deps.findBinary);
+    const capabilityAtStart = capabilityRevision(accounts, this.deps.findBinary);
+    if (!forceRefresh && Date.now() < this.catalogRetryNotBefore) {
+      return Promise.resolve(this.models);
+    }
     if (
       !forceRefresh &&
       revision &&
@@ -1087,6 +1308,7 @@ export class FreebuffProvider implements Provider {
       this.models = [];
       this.modelHandles.clear();
       this.loadedCatalogRevision = null;
+      this.loadedCapabilityRevision = null;
       this.modelDiscoveryError =
         'Freebuff CLI is not signed in. Run "freebuff login" and reconnect.';
       return Promise.resolve([]);
@@ -1095,16 +1317,35 @@ export class FreebuffProvider implements Provider {
       this.models = [];
       this.modelHandles.clear();
       this.loadedCatalogRevision = null;
+      this.loadedCapabilityRevision = null;
       this.modelDiscoveryError =
         'Freebuff executable was not found for the signed-in CLI account. Reinstall Freebuff and reconnect.';
       return Promise.resolve([]);
     }
 
     this.refreshInFlight = Promise.allSettled(
-      accounts.map(async (account) => {
+      accounts.map(async (account): Promise<FreebuffAccountModels> => {
         const binary = this.deps.findBinary(account.profileDir);
         if (!binary) throw new Error('Freebuff executable is missing for an account');
-        const catalog = await this.deps.discoverCatalog(binary);
+        let catalog: FreebuffBundledCatalog;
+        try {
+          catalog = await this.deps.discoverCatalog(binary);
+        } catch {
+          // A CLI self-update can replace the binary while it is being read.
+          // That is a transient read failure, not proof its models vanished:
+          // keep the last successful catalog instead of blanking the picker and
+          // refusing the next turn's selection.
+          const previous = this.lastGoodAccountModels.get(account.id);
+          if (previous && previous.multipleAccounts === accounts.length > 1)
+            return {
+              account,
+              models: previous.models,
+              handles: previous.handles,
+              notice: `The installed Freebuff CLI could not be read for ${account.label}; using the last successful catalog`,
+              degraded: true,
+            };
+          throw new Error('The installed Freebuff CLI catalog could not be read');
+        }
         let qualifiedRuntime = this.deps.runtimeStatus();
         if (
           qualifiedRuntime.available &&
@@ -1120,60 +1361,113 @@ export class FreebuffProvider implements Provider {
           qualifiedRuntime.version &&
           catalog.cliVersion !== qualifiedRuntime.version
         )
-          return { account, catalog };
-        if (catalog.selectionMode !== 'cli-managed') return { account, catalog };
-        try {
-          const live = await this.deps.discoverAccountCatalog(account.profileDir, forceRefresh);
-          const accountSnapshot = await getFreebuffAccountSnapshot(
-            account.profileDir,
-            forceRefresh,
-          );
           return {
             account,
-            catalog: { ...catalog, models: [...catalog.models, ...live.models] },
-            handles: new Map(live.models.map((model) => [model.id, model.handle])),
-            prices: accountSnapshot.hours?.prices,
+            models: [],
+            notice:
+              'The installed CLI version differs from the qualified execution runtime; update and requalify the runtime before using this account',
           };
+        // The bundled catalog has no live price table of its own, but the
+        // account snapshot may already have one cached. Use it so the labels
+        // follow the provider instead of a compiled table.
+        const cachedHours = this.deps.peekAccountSnapshot(account.profileDir)?.hours;
+        const cachedPrices = cachedHours?.prices;
+        const bundled = accountCatalogModels(
+          account,
+          catalog,
+          accounts.length > 1,
+          cachedPrices,
+          cachedHours?.rateLimits,
+        );
+        this.recordAccountPrices(account.id, cachedPrices);
+        if (catalog.selectionMode !== 'cli-managed') {
+          this.lastGoodAccountModels.set(account.id, {
+            models: bundled,
+            handles: new Map<string, string>(),
+            multipleAccounts: accounts.length > 1,
+          });
+          return { account, models: bundled };
+        }
+        try {
+          const live = await this.deps.discoverAccountCatalog(account.profileDir, forceRefresh);
+          // Prices are presentation-only: a billing-endpoint hiccup must never
+          // discard a catalog read that just succeeded.
+          let prices: Record<string, number> | undefined;
+          try {
+            const accountSnapshot = await getFreebuffAccountSnapshot(
+              account.profileDir,
+              forceRefresh,
+            );
+            prices = accountSnapshot.hours?.prices;
+          } catch {
+            prices = this.lastGoodAccountModels.get(account.id)?.prices;
+          }
+          this.recordAccountPrices(account.id, prices);
+          const models = accountCatalogModels(
+            account,
+            { ...catalog, models: [...catalog.models, ...live.models] },
+            accounts.length > 1,
+            prices,
+            this.deps.peekAccountSnapshot(account.profileDir)?.hours?.rateLimits,
+          );
+          const handles = new Map(live.models.map((model) => [model.id, model.handle]));
+          this.lastGoodAccountModels.set(account.id, {
+            models,
+            handles,
+            prices,
+            multipleAccounts: accounts.length > 1,
+          });
+          return { account, models, handles };
         } catch {
-          return { account, catalog, accountCatalogFailed: true };
+          // The account catalog is the only source of real picker models. A
+          // failed read (network, Keychain consent, expired token) must not
+          // collapse this account to the bundled CLI-default sentinel: that
+          // made the user's saved `freebuff/catalog-*` selection permanently
+          // "no longer available" over a transient failure. Serve the last
+          // successful catalog and retry on a short cooldown instead.
+          const previous = this.lastGoodAccountModels.get(account.id);
+          if (previous && previous.multipleAccounts === accounts.length > 1)
+            return {
+              account,
+              models: previous.models,
+              handles: previous.handles,
+              notice: `Account models could not be refreshed for ${account.label}; using the last successful account catalog`,
+              degraded: true,
+            };
+          return {
+            account,
+            models: bundled,
+            notice: 'Account models could not be refreshed; check the CLI login and refresh models',
+            degraded: true,
+          };
         }
       }),
     )
       .then((results) => {
         const failures: string[] = [];
         const handles = new Map<string, Map<string, string>>();
-        const loaded = results.flatMap((result) => {
+        const loaded: ModelDef[] = [];
+        let degraded = false;
+        for (const result of results) {
           if (result.status === 'rejected') {
             failures.push('An installed CLI catalog could not be read');
-            return [];
+            continue;
           }
-          const qualifiedRuntime = this.deps.runtimeStatus();
-          if (
-            qualifiedRuntime.available &&
-            qualifiedRuntime.version &&
-            result.value.catalog.cliVersion !== qualifiedRuntime.version
-          ) {
-            failures.push(
-              'The installed CLI version differs from the qualified execution runtime; update and requalify the runtime before using this account',
-            );
-            return [];
-          }
-          if (result.value.accountCatalogFailed)
-            failures.push(
-              'Account models could not be refreshed; check the CLI login and refresh models',
-            );
-          if (result.value.handles) handles.set(result.value.account.id, result.value.handles);
-          return accountCatalogModels(
-            result.value.account,
-            result.value.catalog,
-            accounts.length > 1,
-            result.value.prices,
-          );
-        });
+          const value = result.value;
+          if (value.notice) failures.push(value.notice);
+          if (value.degraded) degraded = true;
+          if (value.handles) handles.set(value.account.id, value.handles);
+          loaded.push(...value.models);
+        }
         const currentRevision = catalogRevision(accounts, this.deps.findBinary);
-        if (currentRevision !== revision) {
+        const currentCapability = capabilityRevision(accounts, this.deps.findBinary);
+        if (currentCapability !== capabilityAtStart) {
+          // Only a changed *binary* invalidates the menu. A credentials rotation
+          // during the read just means the account half is stale, so the models
+          // are kept and the next read reloads them.
           this.models = [];
           this.loadedCatalogRevision = null;
+          this.loadedCapabilityRevision = null;
           this.modelHandles.clear();
           this.modelDiscoveryError =
             'Freebuff changed while its model catalog was being read. Refresh model discovery.';
@@ -1182,7 +1476,14 @@ export class FreebuffProvider implements Provider {
         this.models = loaded;
         this.modelHandles = handles;
         this.lastCatalogAttempt = Date.now(); // Negative-cache discovery failures too.
-        this.loadedCatalogRevision = revision;
+        // A degraded read keeps serving the last successful catalog, so it must
+        // not look up to date: leave the revision unset and let the cooldown
+        // below pace the retry (a clean read is simply recorded).
+        this.loadedCatalogRevision = degraded ? null : currentRevision;
+        this.loadedCapabilityRevision = currentCapability;
+        // A degraded read keeps the last successful catalog, so retry on a short
+        // cooldown instead of the clean-read success window.
+        this.catalogRetryNotBefore = degraded ? Date.now() + 30_000 : 0;
         this.modelDiscoveryError =
           loaded.length === 0
             ? `Freebuff model discovery failed: ${failures.join('; ').slice(0, 500) || 'the installed binary reported no picker models'}`
@@ -1213,15 +1514,64 @@ export class FreebuffProvider implements Provider {
    * performs a forced runtime update outside the attempt timer, then reruns the
    * attempt exactly once. Never loops, and never retries after content or tool
    * evidence was already emitted.
+   *
+   * A session that ends mid-turn is different: a new one is started and the
+   * turn continues from the work already done, as many times as it takes.
    */
   async *streamResponse(request: StreamRequest): AsyncGenerator<ProviderEvent> {
     let emittedPayload = false;
     let retried = false;
+    let barrenRestarts = 0;
+    let connectionRetries = 0;
+    let current = request;
+    const progress: string[] = [];
     for (;;) {
       const state: FreebuffAttemptState = {};
-      for await (const event of this.streamFreebuffAttempt(request, state)) {
-        if (event.type === 'content_delta' || event.type === 'tool_executed') emittedPayload = true;
+      const before = progress.length;
+      for await (const event of this.streamFreebuffAttempt(current, state)) {
+        if (event.type === 'content_delta') {
+          emittedPayload = true;
+          progress.push(event.content ?? '');
+        }
+        if (event.type === 'tool_executed') {
+          emittedPayload = true;
+          progress.push(
+            `[tool ${event.toolName ?? 'unknown'}${event.isError ? ' failed' : ''}] ${(event.toolInput ?? '').slice(0, 600)} => ${(event.toolOutput ?? '').slice(0, 1_500)}`,
+          );
+        }
         yield event;
+      }
+      if (state.sessionExpired) {
+        barrenRestarts = progress.length > before ? 0 : barrenRestarts + 1;
+        if (barrenRestarts >= MAX_BARREN_SESSION_RESTARTS) {
+          yield {
+            type: 'error',
+            error: `Freebuff ended ${barrenRestarts} sessions in a row before doing any work. Check the account's Freebucks, then retry.`,
+          };
+          return;
+        }
+        yield {
+          type: 'waiting',
+          waitingReason: 'The Freebuff session ended. Starting a new one and continuing…',
+        };
+        current = freebuffContinuationRequest(request, progress);
+        continue;
+      }
+      if (state.connectionLost) {
+        if (connectionRetries >= MAX_CONNECTION_RETRIES) {
+          // Not transient: an outer same-model retry would restart from the
+          // original request and repeat tool work that already happened.
+          yield { type: 'error', error: state.connectionLost, errorTransient: false };
+          return;
+        }
+        connectionRetries += 1;
+        yield {
+          type: 'waiting',
+          waitingReason: `Freebuff lost its connection to the model. Retrying (${connectionRetries}/${MAX_CONNECTION_RETRIES})…`,
+        };
+        await Bun.sleep(this.deps.connectionRetryDelayMs);
+        current = freebuffContinuationRequest(request, progress);
+        continue;
       }
       const required = state.updateRequired;
       if (!required) return;
@@ -1305,12 +1655,11 @@ export class FreebuffProvider implements Provider {
       ? AbortSignal.any([request.signal, timeout.signal])
       : timeout.signal;
     const requestedLimit = Number(request.sandbox?.maxRuntimeSeconds);
+    // Only an explicit sandbox limit bounds a turn.
     const runtimeMs =
-      Number.isFinite(requestedLimit) && requestedLimit > 0
-        ? Math.min(MAX_RUNTIME_MS, requestedLimit * 1000)
-        : MAX_RUNTIME_MS;
+      Number.isFinite(requestedLimit) && requestedLimit > 0 ? requestedLimit * 1000 : undefined;
     const attemptStartedAt = Date.now();
-    const timer = setTimeout(() => timeout.abort(), runtimeMs);
+    const timer = runtimeMs ? setTimeout(() => timeout.abort(), runtimeMs) : undefined;
     // Shared with the finally path: the graceful exit runs at most once.
     let gracefulExit: Promise<void> | undefined;
     const releaseSession = (timeoutMs = 3_000) =>
@@ -1351,7 +1700,7 @@ export class FreebuffProvider implements Provider {
       const accounts = this.deps.discoverAccounts();
       // A profile-pinned selection is bound to that account; otherwise every
       // account offering the model is a live-session candidate.
-      const candidates = requestedSelection.profileDir
+      let candidates = requestedSelection.profileDir
         ? accounts.filter(
             (candidate) =>
               resolve(candidate.profileDir) === resolve(requestedSelection.profileDir!),
@@ -1377,6 +1726,35 @@ export class FreebuffProvider implements Provider {
         };
         return;
       }
+
+      // Preflight the provider-reported Freebucks before any runtime work. A
+      // fresh, non-exempt snapshot with no usable balance cannot succeed, and
+      // waiting for the TUI to print the limit wastes the whole admission.
+      // A stale or unavailable snapshot is not a zero: let the CLI report it.
+      const fundedCandidates = candidates.filter((candidate) => {
+        // A model the provider prices at zero needs no Freebucks, so an empty
+        // account must not block it even though its balance is zero.
+        const selectionIsFree = availableModels.some(
+          (model) =>
+            model.apiModelId === requestedSelection.modelId &&
+            model.accountId === candidate.id &&
+            model.freebuckCost === 0,
+        );
+        return (
+          selectionIsFree ||
+          freebuffAccountBalanceError(this.deps.peekAccountSnapshot(candidate.profileDir)) === null
+        );
+      });
+      if (candidates.length > 0 && fundedCandidates.length === 0) {
+        yield {
+          type: 'error',
+          error:
+            freebuffAccountBalanceError(this.deps.peekAccountSnapshot(candidates[0]!.profileDir)) ??
+            FREEBUFF_NO_FREEBUCKS,
+        };
+        return;
+      }
+      candidates = fundedCandidates;
 
       // A Freebuff account admits ONE live model session; a second admission
       // supersedes the first. Serialize on the per-account slot BEFORE any
@@ -1425,7 +1803,9 @@ export class FreebuffProvider implements Provider {
             sessionId: request.sessionId,
             role,
             signal,
-            waitTimeoutMs: Math.max(1, runtimeMs - (Date.now() - attemptStartedAt)),
+            waitTimeoutMs: runtimeMs
+              ? Math.max(1, runtimeMs - (Date.now() - attemptStartedAt))
+              : UNBOUNDED_SLOT_WAIT_MS,
           });
           slotAccount = candidates[0];
         } catch (error) {
@@ -1481,7 +1861,7 @@ export class FreebuffProvider implements Provider {
         sessionId: request.sessionId,
         role,
         startedAt: attemptStartedAt,
-        deadlineAt: attemptStartedAt + runtimeMs,
+        deadlineAt: runtimeMs ? attemptStartedAt + runtimeMs : Number.MAX_SAFE_INTEGER,
       });
 
       let turn: FreebuffPtyTurn;
@@ -1718,6 +2098,10 @@ export class FreebuffProvider implements Provider {
         requestInputTokens: [],
       };
       const self = this;
+      const reasoning = new FreebuffReasoningTracker(
+        (seen) => retryOnceOnExec137(() => self.deps.readChatBlocks(runtime!, logsRoot, seen)),
+        (ms) => waitForFreebuffPoll(ms, signal),
+      );
       const processRows = async function* (
         rows: Record<string, unknown>[],
       ): AsyncGenerator<ProviderEvent> {
@@ -1734,14 +2118,13 @@ export class FreebuffProvider implements Provider {
           // transient (the account slot freed for a retry to reclaim); a
           // hard limit is not. Queued rows feed the waiting room state.
           const sessionErrorCode = freebuffSessionErrorCode(data);
-          if (sessionErrorCode === 'session_superseded' || sessionErrorCode === 'session_expired') {
+          if (sessionErrorCode === 'session_expired') throw new FreebuffSessionExpiredError();
+          if (sessionErrorCode === 'session_superseded') {
             throw Object.assign(
-              new FreebuffSessionSlotBusyError(
-                sessionErrorCode === 'session_expired'
-                  ? "This Freebuff turn's session expired on the server before completing. Retry the turn."
-                  : FREEBUFF_SESSION_SLOT_SUPERSEDED,
-              ),
-              { transient: true },
+              new FreebuffSessionSlotBusyError(FREEBUFF_SESSION_SLOT_SUPERSEDED),
+              {
+                transient: true,
+              },
             );
           }
           if (sessionErrorCode === 'session_limit_reached')
@@ -1789,6 +2172,9 @@ export class FreebuffProvider implements Provider {
             }
             if (contentBlockCount === imagePaths.length) verifiedImageCount = true;
           }
+          // log.jsonl has no reasoning; it precedes this step's text and tools.
+          const thought = await reasoning.step(row);
+          yield* thought.lead;
           const isRootResponse = rootModel !== null || data.agentId === 'main-agent';
           const response = isRootResponse ? freebuffResponseFromLogRow(row) : null;
           if (response?.trim()) {
@@ -1801,6 +2187,10 @@ export class FreebuffProvider implements Provider {
           );
           if (completion === 'error') {
             if (lastUpstreamError) {
+              if (FREEBUFF_CONNECTION_LOST.test(lastUpstreamError.message ?? ''))
+                throw new FreebuffConnectionLostError(
+                  freebuffUpstreamErrorMessage(lastUpstreamError),
+                );
               throw Object.assign(
                 new FreebuffPtyError(freebuffUpstreamErrorMessage(lastUpstreamError)),
                 {
@@ -1819,7 +2209,18 @@ export class FreebuffProvider implements Provider {
             }
             throw new FreebuffPtyError('Freebuff main prompt returned an error or no output');
           }
-          yield* freebuffToolEvents(data, pendingToolCalls, pendingToolResults, emittedTools);
+          for (const event of freebuffToolEvents(
+            data,
+            pendingToolCalls,
+            pendingToolResults,
+            emittedTools,
+          )) {
+            yield* thought.beforeTool.get(event.toolCallId ?? '') ?? [];
+            thought.beforeTool.delete(event.toolCallId ?? '');
+            yield event;
+          }
+          // A call still waiting for its result must not swallow its reasoning.
+          for (const events of thought.beforeTool.values()) yield* events;
           if (completion === 'success') complete = true;
         }
       };
@@ -1995,6 +2396,12 @@ export class FreebuffProvider implements Provider {
             });
           const accountLimit = freebuffAccountLimitError(pane);
           if (accountLimit) throw new FreebuffPtyError(accountLimit);
+          if (freebuffSessionEndedPane(pane)) {
+            // Drain first: a turn that finished as the session closed is done.
+            yield* processRows(await this.deps.readLogRows(runtime!, logsRoot, offsets));
+            if (complete) continue;
+            throw new FreebuffSessionExpiredError();
+          }
         }
         const rows = await retryOnceOnExec137(() =>
           this.deps.readLogRows(runtime!, logsRoot, offsets),
@@ -2051,6 +2458,14 @@ export class FreebuffProvider implements Provider {
         state.updateRequired = { version: err.version ?? attemptVersion };
         return;
       }
+      if (err instanceof FreebuffSessionExpiredError && !signal.aborted) {
+        state.sessionExpired = true;
+        return;
+      }
+      if (err instanceof FreebuffConnectionLostError && !signal.aborted) {
+        state.connectionLost = err.message;
+        return;
+      }
       const aborted = signal.aborted || (err instanceof Error && err.name === 'AbortError');
       yield {
         type: 'error',
@@ -2100,7 +2515,7 @@ export class FreebuffProvider implements Provider {
       }
       if (runRoot) {
         try {
-          rmSync(runRoot, { recursive: true, force: true });
+          discardTree(runRoot);
         } catch {
           providerLog.warn({ provider: 'freebuff' }, 'Freebuff private run cleanup failed');
         }

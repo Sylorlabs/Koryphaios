@@ -8,11 +8,11 @@ import {
   mkdirSync,
   openSync,
   readSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { discardTree } from '../runtime/discard-tree';
 
 const MAX_BYTES = 256 * 1024;
 const NATIVE_TOKEN_PATH = ['.gemini', 'antigravity-cli', 'antigravity-oauth-token'];
@@ -156,7 +156,7 @@ export function stageAntigravityCredential(
 } {
   const credential = validateAntigravityCredential(value);
   const home = mkdtempSync(join(parent, 'kory-device-agy-'));
-  const cleanup = () => rmSync(home, { recursive: true, force: true });
+  const cleanup = () => discardTree(home);
   try {
     const dir = join(home, '.gemini', 'antigravity-cli');
     mkdirSync(dir, { recursive: true, mode: 0o700 });

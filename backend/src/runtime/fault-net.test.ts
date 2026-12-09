@@ -2,6 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import {
   classifyUncaught,
   getFaultNetStats,
+  isKnownBenignRejection,
   resetFaultNetStatsForTesting,
 } from './fault-net';
 
@@ -64,9 +65,7 @@ describe('classifyUncaught', () => {
   });
 
   it('still classifies out-of-memory as fatal-immediate beyond the lifetime cap', () => {
-    expect(classifyUncaught(new Error('allocation failed'), [], now, 25)).toBe(
-      'fatal-immediate',
-    );
+    expect(classifyUncaught(new Error('allocation failed'), [], now, 25)).toBe('fatal-immediate');
   });
 });
 
@@ -87,5 +86,15 @@ describe('fault-net stats', () => {
       lifetimeUncaught: 0,
       uncaughtInWindow: 0,
     });
+  });
+});
+
+describe('known-harmless rejections', () => {
+  it('the Codebuff parser resolution failure is not an error', () => {
+    const rejection = {
+      message: "ResolveMessage: Cannot find package 'web-tree-sitter' from '/$bunfs/root/x.js'",
+    };
+    expect(isKnownBenignRejection(rejection.message)).toBe(true);
+    expect(isKnownBenignRejection(new Error('database is locked'))).toBe(false);
   });
 });

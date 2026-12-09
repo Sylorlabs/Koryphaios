@@ -47,7 +47,13 @@ describe('workbuddy edge-sync protocol helpers', () => {
     expect(clientProof).not.toBe(serverProof);
 
     // Independent calculation with an explicitly length-prefixed transcript.
-    const parts = ['wbipc-c', '1', transcript.endpoint, transcript.clientNonce, transcript.serverNonce];
+    const parts = [
+      'wbipc-c',
+      '1',
+      transcript.endpoint,
+      transcript.clientNonce,
+      transcript.serverNonce,
+    ];
     const chunks: Buffer[] = [];
     for (const part of parts) {
       const body = Buffer.from(part, 'utf8');
@@ -97,9 +103,7 @@ describe('workbuddy edge-sync protocol helpers', () => {
       encryptionKey,
       Buffer.from(envelope.iv, 'base64'),
     );
-    decipher.setAAD(
-      Buffer.from(`${envelope.msgId}|0|1|${envelope.keyVersion}`, 'utf8'),
-    );
+    decipher.setAAD(Buffer.from(`${envelope.msgId}|0|1|${envelope.keyVersion}`, 'utf8'));
     decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
     const plaintext = Buffer.concat([
       decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
@@ -115,7 +119,11 @@ describe('workbuddy edge-sync protocol helpers', () => {
       path,
       [
         JSON.stringify({ type: 'session-meta', id: 'meta' }),
-        JSON.stringify({ type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hi' }] }),
+        JSON.stringify({
+          type: 'message',
+          role: 'user',
+          content: [{ type: 'input_text', text: 'hi' }],
+        }),
         JSON.stringify({
           type: 'message',
           role: 'assistant',
@@ -130,7 +138,14 @@ describe('workbuddy edge-sync protocol helpers', () => {
       ].join('\n'),
     );
     expect(testing.extractAssistantRows(path)).toEqual([
-      { id: 'assistant-1', text: 'hello world', status: 'completed', tokensIn: 10, tokensOut: 2, error: undefined },
+      {
+        id: 'assistant-1',
+        text: 'hello world',
+        status: 'completed',
+        tokensIn: 10,
+        tokensOut: 2,
+        error: undefined,
+      },
     ]);
   });
 
@@ -143,7 +158,10 @@ describe('workbuddy edge-sync protocol helpers', () => {
       join(logDir, `${sessionId}.log`),
       `noise\nstate-machine:transition {"input":"TURN_COMPLETED"}\n`,
     );
-    expect(testing.readConversationState(root, sessionId)).toEqual({ completed: true, error: undefined });
+    expect(testing.readConversationState(root, sessionId)).toEqual({
+      completed: true,
+      error: undefined,
+    });
 
     writeFileSync(
       join(logDir, `${sessionId}.log`),
@@ -154,8 +172,6 @@ describe('workbuddy edge-sync protocol helpers', () => {
       error: 'Selected model unavailable',
     });
   });
-
-
 
   it('parses runtime TURN_ERROR refusal metadata and incomplete assistant provider errors', () => {
     const root = mkdtempSync(join(tmpdir(), 'wb-edge-turn-error-'));

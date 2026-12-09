@@ -16,9 +16,9 @@ const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 
 describe('offline CLI compatibility evidence', () => {
   it('covers every standard and managed CLI harness declared by the registry', () => {
-    const registry = read('backend/src/providers/registry.ts');
+    const taxonomy = read('backend/src/providers/provider-taxonomy.ts');
     const declared = ['CLI_HARNESS_PROVIDERS', 'MANAGED_CLI_PROVIDERS'].flatMap((name) => {
-      const declaration = registry.match(
+      const declaration = taxonomy.match(
         new RegExp(`${name} = new Set<ProviderName>\\(\\[([\\s\\S]*?)\\]\\)`),
       );
       // If the declaration changes shape, require an explicit inventory review.

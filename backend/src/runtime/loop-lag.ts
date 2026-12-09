@@ -14,6 +14,7 @@
 import { freemem, loadavg } from 'node:os';
 import { monitorEventLoopDelay, type IntervalHistogram } from 'node:perf_hooks';
 import { serverLog } from '../logger';
+import { activitySince } from './activity';
 import { laneInterval, type LaneTimer } from './lanes';
 
 const WINDOW_MS = 10_000;
@@ -94,7 +95,13 @@ function snapshotWindow(): void {
   lastWindow = window;
   const usage = readUsage();
   if (window.maxMs >= STALL_LOG_MS) {
-    serverLog.warn(describeStall(window.maxMs, usageAtWindowStart, usage), 'Event loop stalled');
+    serverLog.warn(
+      {
+        ...describeStall(window.maxMs, usageAtWindowStart, usage),
+        activity: activitySince(usageAtWindowStart.at),
+      },
+      'Event loop stalled',
+    );
   }
   usageAtWindowStart = usage;
   if (!worstWindow || window.maxMs > worstWindow.maxMs) {

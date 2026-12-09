@@ -153,6 +153,13 @@ export function pickAcpPermissionOption(
 
 // ─── session/update mapping ──────────────────────────────────────────────────
 
+/** ACP has no tool-name field of its own; CodeBuddy publishes it in `_meta`. */
+function toolNameOf(record: Record<string, unknown>): string | undefined {
+  if (typeof record.name === 'string') return record.name;
+  const meta = isRecord(record._meta) ? record._meta['codebuddy.ai/toolName'] : undefined;
+  return typeof meta === 'string' ? meta : undefined;
+}
+
 /** Translate one `session/update` into a typed event. Returns null for kinds the
  *  adapter does not consume. */
 export function mapSessionUpdate(update: Record<string, unknown>): AcpSessionEvent | null {
@@ -175,7 +182,7 @@ export function mapSessionUpdate(update: Record<string, unknown>): AcpSessionEve
       return {
         type: 'tool_call',
         toolCallId,
-        name: typeof record.name === 'string' ? record.name : '',
+        name: toolNameOf(record) ?? '',
         title: typeof record.title === 'string' ? record.title : undefined,
         kind: typeof record.kind === 'string' ? record.kind : undefined,
         status: typeof record.status === 'string' ? record.status : undefined,
@@ -189,7 +196,7 @@ export function mapSessionUpdate(update: Record<string, unknown>): AcpSessionEve
       return {
         type: 'tool_call_update',
         toolCallId,
-        name: typeof record.name === 'string' ? record.name : undefined,
+        name: toolNameOf(record),
         title: typeof record.title === 'string' ? record.title : undefined,
         kind: typeof record.kind === 'string' ? record.kind : undefined,
         status: typeof record.status === 'string' ? record.status : undefined,

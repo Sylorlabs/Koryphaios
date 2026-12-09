@@ -142,8 +142,6 @@ describe('workbuddy-desktop adapter offline contracts', () => {
     expect(models[1].creditsLabel).toBe('0.03x');
   });
 
-
-
   it("prefers WorkBuddy's newest cached account catalog so server-side free models appear", () => {
     const appPath = makeFakeApp();
     process.env.WORKBUDDY_DESKTOP_APP_PATH = appPath;

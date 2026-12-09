@@ -108,6 +108,7 @@ import { loadAgentSettingsForSession } from '../agent-settings';
 import { wsBroker } from '../pubsub';
 import type { WSMessage } from '@koryphaios/shared';
 import type { ToolContext } from '../tools/registry';
+import { codebuffToolResult } from './codebuff-tool-result';
 
 // ─── Model discovery ────────────────────────────────────────────────────────
 // Freebuff is a CLI provider: the source of truth for "what models can I
@@ -567,8 +568,9 @@ export class FreebuffProvider implements Provider {
     let runFinished = false;
     let runError: Error | null = null;
 
+    const sdkCalls = new Map<string, { input: string; shownAsFileEdit: boolean }>();
     const handleEvent = (event: PrintModeEvent): void => {
-      const translated = translateSdkEvent(event);
+      const translated = translateSdkEvent(event, sdkCalls);
       if (translated) {
         for (const ev of translated) {
           eventQueue.push(ev);
@@ -729,7 +731,11 @@ export async function buildKoryToolContext(
     agentName: role === 'worker' ? 'Worker agent' : role === 'manager' ? 'Kory' : 'Critic',
     callerRole: role,
     ...(role === 'manager'
-      ? { renameSession: (title: string) => ctx.kory.renameSession(sessionId, title) }
+      ? {
+          renameSession: (title: string) => ctx.kory.renameSession(sessionId, title),
+          setChatMode: (request: { interactionMode?: unknown; agentMode?: unknown }) =>
+            ctx.kory.setChatMode(sessionId, request),
+        }
       : {}),
     activeProvider,
     activeModel: request.model,
@@ -1447,7 +1453,11 @@ export function buildCustomToolDefinitions(toolCtx: ToolContext): CustomToolDefi
 
 // ─── SDK event translation ──────────────────────────────────────────────────
 
-export function translateSdkEvent(event: PrintModeEvent): ProviderEvent[] | null {
+export function translateSdkEvent(
+  event: PrintModeEvent,
+  /** Inputs of calls awaiting their result: the SDK's result does not repeat them. */
+  calls: Map<string, { input: string; shownAsFileEdit: boolean }> = new Map(),
+): ProviderEvent[] | null {
   switch (event.type) {
     case 'text':
       return [{ type: 'content_delta', content: event.text }];
@@ -1455,44 +1465,33 @@ export function translateSdkEvent(event: PrintModeEvent): ProviderEvent[] | null
     case 'reasoning_delta':
       return [{ type: 'thinking_delta', thinking: event.text }];
 
-    case 'tool_call':
-      // Tools are now routed through Kory via overrideTools, so the tool_call
-      // event is informational (the actual execution happens in the override).
-      // Surface it for display; the tool_result event carries the outcome.
-      if (isFileTool(event.toolName)) {
-        const fileEvent = fileEditFromToolCall(event.toolName, event.input);
-        if (fileEvent) return [fileEvent];
-      }
-      return [
-        {
-          type: 'tool_use_start',
-          toolCallId: event.toolCallId,
-          toolName: event.toolName,
-          toolInput: JSON.stringify(event.input ?? {}),
-        },
-      ];
+    case 'tool_call': {
+      // Kory already runs these through overrideTools. `tool_use_start` would
+      // ask the turn to run them again and leave a row with no input open, so
+      // the call is shown once, with its input, when its result arrives.
+      const fileEvent = isFileTool(event.toolName)
+        ? fileEditFromToolCall(event.toolName, event.input)
+        : null;
+      calls.set(event.toolCallId, {
+        input: JSON.stringify(event.input ?? {}),
+        shownAsFileEdit: !!fileEvent,
+      });
+      return fileEvent ? [fileEvent] : null;
+    }
 
     case 'tool_result': {
-      const outputText = event.output
-        .map((o: { type: string; value?: unknown }) =>
-          o.type === 'json' ? JSON.stringify(o.value) : '[media]',
-        )
-        .join('\n');
-      if (isFileTool(event.toolName)) {
-        return [
-          {
-            type: 'tool_use_stop',
-            toolCallId: event.toolCallId,
-            toolName: event.toolName,
-          },
-        ];
-      }
+      const call = calls.get(event.toolCallId);
+      calls.delete(event.toolCallId);
+      const result = codebuffToolResult(event.output);
+      if (call?.shownAsFileEdit && !result.isError) return null;
       return [
         {
           type: 'tool_executed',
+          toolCallId: event.toolCallId,
           toolName: event.toolName,
-          toolOutput: outputText,
-          isError: false,
+          toolInput: call?.input,
+          toolOutput: result.output,
+          isError: result.isError,
         },
       ];
     }

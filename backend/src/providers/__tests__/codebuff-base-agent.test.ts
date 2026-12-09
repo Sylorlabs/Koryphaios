@@ -60,9 +60,7 @@ describe('fetchStoreAgentTemplate', () => {
       fetchImpl: fetchImpl as typeof fetch,
     });
     expect(seen.url).toBe('https://www.codebuff.com/api/v1/agents/codebuff/base/0.0.16');
-    expect((seen.init!.headers as Record<string, string>).Authorization).toBe(
-      'Bearer secret-key',
-    );
+    expect((seen.init!.headers as Record<string, string>).Authorization).toBe('Bearer secret-key');
     expect(seen.init!.redirect).toBe('error');
     expect(result.version).toBe('0.0.16');
     expect(result.template.systemPrompt).toBe('upstream system prompt');

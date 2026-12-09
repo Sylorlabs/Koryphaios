@@ -123,6 +123,9 @@ const PROVIDER_ENV_KEYS: Record<NativeCliProvider, readonly string[]> = {
     'CODEBUDDY_CONFIG_DIR',
     'CODEBUDDY_API_KEY',
     'CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT',
+    // The request router reads this key, not the catalog key above.
+    'CODEBUDDY_INTERNET_ENVIRONMENT',
+    'CODEBUDDY_BASE_URL',
     'ACC_PRODUCT_CONFIG_PATH',
   ],
   // The WorkBuddy Desktop runtime is the app's own bundled CLI started in

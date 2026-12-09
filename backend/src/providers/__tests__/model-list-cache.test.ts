@@ -4,6 +4,7 @@ import {
   mergeModelLists,
   modelFromRemoteId,
   isLikelyChatModelId,
+  normalizeLegacyFireworksRouterId,
 } from '../model-list-cache';
 import type { ModelDef } from '@koryphaios/shared';
 
@@ -34,6 +35,13 @@ describe('model-list-cache', () => {
     expect(merged[1].name).toBe('grok-composer-2.5-fast');
   });
 
+  it('names a namespaced provider id by its last path segment and keeps the full id routable', () => {
+    const def = modelFromRemoteId('accounts/fireworks/models/kimi-k3', 'fireworks', []);
+    expect(def.name).toBe('kimi-k3');
+    expect(def.id).toBe('accounts/fireworks/models/kimi-k3');
+    expect(def.apiModelId).toBe('accounts/fireworks/models/kimi-k3');
+  });
+
   it('never appends a catalog-only model after a successful provider listing', () => {
     const stale = {
       ...fallback[0],
@@ -46,6 +54,18 @@ describe('model-list-cache', () => {
       [modelFromRemoteId('grok-build', 'grok', fallback)],
     );
     expect(merged.map((model) => model.apiModelId)).toEqual(['grok-build']);
+  });
+
+  it('maps retired Fireworks router spellings onto the live auto id', () => {
+    expect(normalizeLegacyFireworksRouterId('firerouter')).toBe('auto');
+    expect(normalizeLegacyFireworksRouterId('firerouter/auto')).toBe('auto');
+    expect(normalizeLegacyFireworksRouterId('nexus')).toBe('auto');
+    expect(normalizeLegacyFireworksRouterId('nexus/auto')).toBe('auto');
+    expect(normalizeLegacyFireworksRouterId('auto')).toBe('auto');
+    expect(normalizeLegacyFireworksRouterId('accounts/fireworks/models/kimi-k3')).toBe(
+      'accounts/fireworks/models/kimi-k3',
+    );
+    expect(normalizeLegacyFireworksRouterId('firerouter-pro')).toBe('firerouter-pro');
   });
 
   it('isLikelyChatModelId filters embedding models for openai-compatible providers', () => {

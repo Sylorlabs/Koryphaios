@@ -29,7 +29,12 @@ export const CLI_HARNESS_PROVIDERS = new Set<ProviderName>([
 // cliAutoEnableCreds flow.
 export const MANAGED_CLI_PROVIDERS = new Set<ProviderName>(['codex-auth', 'workbuddy-desktop']);
 
-export const LOCAL_PROVIDER_KEYS = new Set<ProviderName>(['local', 'ollama', 'lmstudio', 'llamacpp']);
+export const LOCAL_PROVIDER_KEYS = new Set<ProviderName>([
+  'local',
+  'ollama',
+  'lmstudio',
+  'llamacpp',
+]);
 
 /** Built-ins whose APIs are not chat-completions contracts. */
 export const UNSUPPORTED_CHAT_PROVIDER_NAMES = new Set<ProviderName>([
@@ -114,7 +119,6 @@ export function inferProviderDeployment(
   if (authMode === 'base_url_only') return 'local';
   return 'api';
 }
-
 
 /**
  * Generate a human-readable display label from a provider's machine name.
@@ -215,7 +219,6 @@ export function generateProviderLabel(name: string): string {
     numes: 'Numes',
     ccode: 'CCode',
     infron: 'Infron',
-    cantrustai: 'CanTrustAI',
     crowllm: 'CrowLLM',
     radeon: 'AMD Radeon Cloud',
     runcrate: 'Runcrate',
@@ -248,4 +251,3 @@ export function generateProviderLabel(name: string): string {
     });
   return parts.join(' ');
 }
-

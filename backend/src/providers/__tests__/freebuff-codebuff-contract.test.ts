@@ -2,9 +2,12 @@ import { describe, expect, it } from 'bun:test';
 import {
   accountCatalogModels,
   buildFreebuffPtyTurn,
+  freebuffAccountBalanceError,
   freebuffImageBasename,
+  freebuffLegacyModelDigest,
   freebuffUsageFromLogRow,
   FreebuffProvider,
+  FREEBUFF_NO_FREEBUCKS,
   FREEBUFF_PTY_UNAVAILABLE_ERROR,
 } from '../freebuff-cli';
 import {
@@ -174,7 +177,7 @@ describe('Freebuff PTY provider contract', () => {
     ).toBeNull();
   });
 
-  it('labels each model with its hour-burn multiplier from the live price table', () => {
+  it('labels each model with its absolute provider session price', () => {
     const account = {
       id: 'acct-1',
       label: 'Primary',
@@ -197,17 +200,85 @@ describe('Freebuff PTY provider contract', () => {
     const prices = { 'm-a': 100, 'm-b': 500, 'm-free': 0, 'h-secret': 200 };
     const models = accountCatalogModels(account, catalog, false, prices);
     const byId = new Map(models.map((model) => [model.apiModelId, model]));
-    expect(byId.get('freebuff/catalog-m-a')?.creditsLabel).toBe('1×');
-    expect(byId.get('freebuff/catalog-m-b')?.creditsLabel).toBe('5×');
+    expect(byId.get('freebuff/catalog-m-a')?.creditsLabel).toBe('100 FB/h');
+    expect(byId.get('freebuff/catalog-m-b')?.creditsLabel).toBe('500 FB/h');
     expect(byId.get('freebuff/catalog-m-free')?.creditsLabel).toBe('Free');
     expect(byId.get('freebuff/catalog-m-unpriced')?.creditsLabel).toBeUndefined();
-    expect(byId.get('freebuff/catalog-m-h')?.creditsLabel).toBe('2×');
+    expect(byId.get('freebuff/catalog-m-h')?.creditsLabel).toBe('200 FB/h');
     expect(byId.get('freebuff/catalog-m-h')).not.toHaveProperty('handle');
+    expect(byId.get('freebuff/catalog-m-a')?.providerLimitLabel).toBeUndefined();
     expect(
       accountCatalogModels(account, catalog, false).every(
         (model) => model.creditsLabel === undefined,
       ),
     ).toBe(true);
+  });
+
+  it('shows the provider-reported limit fields only when the account reports them', () => {
+    const account = {
+      id: 'acct-1',
+      label: 'Primary',
+      profileDir: '/tmp/fb-profile',
+      authToken: '',
+      fingerprintId: 'fp',
+    };
+    const catalog = {
+      cliVersion: '0.2.36',
+      models: [
+        { id: 'freebuff/catalog-m-a', name: 'Alpha', multimodal: false, handle: 'h-secret' },
+      ] as FreebuffBundledModel[],
+    };
+    const models = accountCatalogModels(
+      account,
+      catalog,
+      false,
+      { 'm-a': 10 },
+      { 'h-secret': { values: { limit: 40, remaining: 12 }, resetsAt: null } },
+    );
+    expect(models[0]?.providerLimitLabel).toBe('limit 40 · remaining 12');
+    expect(models[0]).not.toHaveProperty('handle');
+  });
+
+  it('joins a legacy-keyed live limit row through the catalog digest', () => {
+    const account = {
+      id: 'acct-1',
+      label: 'Primary',
+      profileDir: '/tmp/fb-profile',
+      authToken: '',
+      fingerprintId: 'fp',
+    };
+    const limitKey = 'deepseek/deepseek-v4-flash-fast';
+    const catalog = {
+      cliVersion: '0.2.36',
+      models: [
+        {
+          id: 'freebuff/catalog-deepseek-v4-flash-fast',
+          name: 'DeepSeek V4 Flash Fast',
+          multimodal: false,
+          handle: 'opaque-handle',
+          legacyDigests: [freebuffLegacyModelDigest(limitKey)],
+        },
+      ] as FreebuffBundledModel[],
+    };
+    const models = accountCatalogModels(
+      account,
+      catalog,
+      false,
+      { [limitKey]: 20 },
+      {
+        [limitKey]: {
+          values: {
+            'entitlementBreakdown.base': 5,
+            limit: 5,
+            windowHours: 24,
+            recentCount: 0,
+          },
+          resetsAt: Date.parse('2026-12-08T08:00:00.000Z'),
+        },
+      },
+    );
+    expect(models[0]?.freebuckCost).toBe(20);
+    expect(models[0]?.providerLimitLabel).toBe('limit 5 · recentCount 0 · windowHours 24');
   });
 
   it('joins display names to legacy price keys without version or suffix false-positives', () => {
@@ -252,17 +323,43 @@ describe('Freebuff PTY provider contract', () => {
     const models = accountCatalogModels(account, catalog, false, prices);
     const byName = new Map(models.map((model) => [model.name, model]));
     // 'deepseek-v4-flash' is a different version signature than V4.1, so the
-    // unversioned fbc row is the only exact name match (its tooltip states a
-    // session costs two hours, agreeing with 10/5 = 2x).
-    expect(byName.get('DeepSeek V4.1 Flash')?.creditsLabel).toBe('2×');
-    expect(byName.get('DeepSeek V4.1 Flash Slow')?.creditsLabel).toBe('1×');
+    // unversioned fbc row is the only exact name match (10 Freebucks/hour).
+    expect(byName.get('DeepSeek V4.1 Flash')?.creditsLabel).toBe('10 FB/h');
+    expect(byName.get('DeepSeek V4.1 Flash Slow')?.creditsLabel).toBe('5 FB/h');
     expect(byName.get('Beam 1.0')?.creditsLabel).toBe('Free');
-    expect(byName.get('Muse Spark 1.3')?.creditsLabel).toBe('3×');
+    expect(byName.get('Muse Spark 1.3')?.creditsLabel).toBe('15 FB/h');
     expect(byName.get('Solar Pro 4')?.creditsLabel).toBe('Free');
     // Fast's name is ambiguous (no 'fast' price key), but the CLI's own
-    // legacyDigest join resolves it to the 15-cost vendor row: 15/5 = 3x.
-    expect(byName.get('DeepSeek V4.1 Flash Fast')?.creditsLabel).toBe('3×');
+    // legacyDigest join resolves it to the 15-Freebuck vendor row.
+    expect(byName.get('DeepSeek V4.1 Flash Fast')?.creditsLabel).toBe('15 FB/h');
     expect(byName.get('DeepSeek V4.1 Flash Fast')).not.toHaveProperty('legacyDigests');
+  });
+});
+
+describe('Freebuff account admission', () => {
+  it('refuses only a fresh, non-exempt snapshot with no usable Freebucks', () => {
+    const fresh = {
+      source: 'freebuff-account' as const,
+      status: 'fresh' as const,
+      hours: {
+        balance: 0,
+        daily: { remaining: 0, limit: 0, resetsAt: null },
+        wallet: { balance: 0 },
+      },
+    };
+    expect(freebuffAccountBalanceError(undefined)).toBeNull();
+    expect(freebuffAccountBalanceError({ ...fresh, status: 'stale' })).toBeNull();
+    expect(freebuffAccountBalanceError({ ...fresh, status: 'unavailable' })).toBeNull();
+    expect(
+      freebuffAccountBalanceError({ ...fresh, hours: { ...fresh.hours, balance: 1 } }),
+    ).toBeNull();
+    expect(
+      freebuffAccountBalanceError({
+        ...fresh,
+        hours: { ...fresh.hours, quotaExempt: true },
+      }),
+    ).toBeNull();
+    expect(freebuffAccountBalanceError(fresh)).toBe(FREEBUFF_NO_FREEBUCKS);
   });
 });
 

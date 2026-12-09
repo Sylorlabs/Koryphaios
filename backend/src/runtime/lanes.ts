@@ -28,6 +28,7 @@
 // work belongs to a static lane name that describes the duty, not the subject.
 
 import { serverLog } from '../logger';
+import { beginActivity } from './activity';
 
 export type LaneState = 'healthy' | 'degraded' | 'cooling-down' | 'stopped';
 
@@ -113,8 +114,7 @@ function recordFor(name: string): LaneRecord {
 }
 
 function boundedError(error: unknown): string {
-  const raw =
-    error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  const raw = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   return raw.length > MAX_ERROR_DETAIL ? `${raw.slice(0, MAX_ERROR_DETAIL)}…` : raw;
 }
 
@@ -348,12 +348,16 @@ export function laneInterval(
 
     const startedAt = performance.now();
     const elapsed = (): number => performance.now() - startedAt;
+    const endActivity = beginActivity(`lane:${name}`);
     try {
-      Promise.resolve(task()).then(
-        () => settle(() => recordSuccess(rec, elapsed())),
-        (error) => settle(() => recordFailure(rec, error, o, elapsed())),
-      );
+      Promise.resolve(task())
+        .finally(endActivity)
+        .then(
+          () => settle(() => recordSuccess(rec, elapsed())),
+          (error) => settle(() => recordFailure(rec, error, o, elapsed())),
+        );
     } catch (error) {
+      endActivity();
       settle(() => recordFailure(rec, error, o, elapsed()));
     }
   };
@@ -402,7 +406,12 @@ export function getLaneReport(): LaneRecord[] {
 }
 
 /** Lane summary counts for compact health output. */
-export function getLaneSummary(): { total: number; healthy: number; degraded: number; coolingDown: number } {
+export function getLaneSummary(): {
+  total: number;
+  healthy: number;
+  degraded: number;
+  coolingDown: number;
+} {
   let healthy = 0;
   let degraded = 0;
   let coolingDown = 0;

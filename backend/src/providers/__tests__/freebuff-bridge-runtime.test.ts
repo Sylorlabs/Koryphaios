@@ -277,10 +277,11 @@ describe('Freebuff fixed-route authenticated relay', () => {
     await expect(fetch(relay.url)).rejects.toThrow();
   });
 
-  it('keeps approval execution longer than catalog readiness but bounded by the grant lifetime', () => {
+  it('keeps tool execution longer than catalog readiness and never cuts a long sub-agent off', () => {
     expect(BRIDGE_CATALOG_TIMEOUT_MS).toBe(30_000);
     expect(BRIDGE_EXECUTE_TIMEOUT_MS).toBeGreaterThan(BRIDGE_CATALOG_TIMEOUT_MS);
-    expect(BRIDGE_EXECUTE_TIMEOUT_MS).toBeLessThanOrEqual(AGENT.PROCESS_TASK_TIMEOUT_MS);
+    expect(AGENT.PROCESS_TASK_TIMEOUT_MS).toBe(0);
+    expect(BRIDGE_EXECUTE_TIMEOUT_MS).toBeGreaterThanOrEqual(24 * 60 * 60_000);
   });
 });
 

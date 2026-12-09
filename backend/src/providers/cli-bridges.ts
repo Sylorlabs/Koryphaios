@@ -53,6 +53,7 @@ import { currentProviderExecutionScope } from './execution-scope';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
 import { isMac } from '../runtime/platform';
 import { laneWrap } from '../runtime/lanes';
+import { koryBackendUrl } from './kory-backend-url';
 
 // ─── Shared harness note ─────────────────────────────────────────────────────
 
@@ -181,9 +182,7 @@ export function buildKoryHookConfigs(ctx: CliBridgeContext): CliHookConfig[] | n
   };
   // The hook is spawned by the CLI, not the backend — always pass the backend
   // URL explicitly so a non-default-port backend stays reachable.
-  const backendUrl =
-    process.env.KORY_BACKEND_URL?.trim() ||
-    `http://${process.env.KORYPHAIOS_HOST ?? '127.0.0.1'}:${process.env.KORYPHAIOS_PORT ?? '3001'}`;
+  const backendUrl = koryBackendUrl();
   const backendFlag = ` --backend-url ${JSON.stringify(backendUrl)}`;
   // Same runtime rule as the MCP bridge: bare `node` cannot run the source .ts
   // or the bun-targeted packaged .js, so the hook silently no-ops.

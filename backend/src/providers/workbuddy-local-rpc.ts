@@ -118,7 +118,9 @@ let endpointCache: EdgeRpcEndpoint | null = null;
 let endpointCachedAt = 0;
 let discoveryInFlight: Promise<EdgeRpcEndpoint | null> | null = null;
 
-export async function ensureWorkBuddyEdgeLocalRpc(timeoutMs = 75_000): Promise<EdgeRpcEndpoint | null> {
+export async function ensureWorkBuddyEdgeLocalRpc(
+  timeoutMs = 75_000,
+): Promise<EdgeRpcEndpoint | null> {
   const deadline = Date.now() + timeoutMs;
   let backendStartRequested = false;
   while (Date.now() < deadline) {
@@ -158,7 +160,10 @@ export function resetWorkBuddyLocalRpcForTesting(): void {
 class EdgeSyncLocalRpcClient {
   private ws: WebSocket | null = null;
   private nextId = 1;
-  private readonly pending = new Map<string, { resolve: (value: any) => void; reject: (error: Error) => void }>();
+  private readonly pending = new Map<
+    string,
+    { resolve: (value: any) => void; reject: (error: Error) => void }
+  >();
   private readonly clientNonce = randomBytes(16).toString('base64url');
   private endpointUrl = '';
 
@@ -178,14 +183,16 @@ class EdgeSyncLocalRpcClient {
       }, timeoutMs);
       timer.unref?.();
       ws.addEventListener('open', () => {
-        ws.send(JSON.stringify({
-          type: 'session_hello',
-          protocol_min: PROTOCOL_VERSION,
-          protocol_max: PROTOCOL_VERSION,
-          client_nonce: this.clientNonce,
-          ticket_id: ticketId(this.endpoint.ticket),
-          client: { kind: 'koryphaios', id: 'workbuddy-desktop-provider', version: '1' },
-        }));
+        ws.send(
+          JSON.stringify({
+            type: 'session_hello',
+            protocol_min: PROTOCOL_VERSION,
+            protocol_max: PROTOCOL_VERSION,
+            client_nonce: this.clientNonce,
+            ticket_id: ticketId(this.endpoint.ticket),
+            client: { kind: 'koryphaios', id: 'workbuddy-desktop-provider', version: '1' },
+          }),
+        );
       });
       ws.addEventListener('message', (event) => {
         let frame: any;
@@ -201,10 +208,12 @@ class EdgeSyncLocalRpcClient {
             clientNonce: this.clientNonce,
             serverNonce: String(frame.server_nonce ?? ''),
           };
-          ws.send(JSON.stringify({
-            type: 'session_prove',
-            client_proof: computeProof(this.endpoint.ticket, 'client', transcript),
-          }));
+          ws.send(
+            JSON.stringify({
+              type: 'session_prove',
+              client_proof: computeProof(this.endpoint.ticket, 'client', transcript),
+            }),
+          );
           return;
         }
         if (frame?.type === 'session_hello_ack') {
@@ -219,7 +228,9 @@ class EdgeSyncLocalRpcClient {
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            rejectConnect(new Error(`WorkBuddy local RPC handshake failed: ${frame.code ?? 'unknown'}`));
+            rejectConnect(
+              new Error(`WorkBuddy local RPC handshake failed: ${frame.code ?? 'unknown'}`),
+            );
           }
           return;
         }
@@ -227,7 +238,10 @@ class EdgeSyncLocalRpcClient {
         const pending = this.pending.get(String(frame.id));
         if (!pending) return;
         this.pending.delete(String(frame.id));
-        if (frame.error) pending.reject(new Error(String(frame.error.message ?? 'WorkBuddy local RPC call failed')));
+        if (frame.error)
+          pending.reject(
+            new Error(String(frame.error.message ?? 'WorkBuddy local RPC call failed')),
+          );
         else pending.resolve(frame.result);
       });
       ws.addEventListener('close', () => {
@@ -263,17 +277,27 @@ class EdgeSyncLocalRpcClient {
   }
 
   async invokeWb(channel: string, args: unknown[], timeoutMs = CALL_TIMEOUT_MS): Promise<any> {
-    const response = await this.call('edge-sync/invokeWbAny', {
-      channel,
-      argsJson: JSON.stringify(args),
-    }, timeoutMs);
-    if (response?.ok !== true) throw new Error(String(response?.error ?? `WorkBuddy invoke failed: ${channel}`));
+    const response = await this.call(
+      'edge-sync/invokeWbAny',
+      {
+        channel,
+        argsJson: JSON.stringify(args),
+      },
+      timeoutMs,
+    );
+    if (response?.ok !== true)
+      throw new Error(String(response?.error ?? `WorkBuddy invoke failed: ${channel}`));
     return response.data?.result;
   }
 
-  async invokeExtension(method: string, params: unknown, timeoutMs = CALL_TIMEOUT_MS): Promise<any> {
+  async invokeExtension(
+    method: string,
+    params: unknown,
+    timeoutMs = CALL_TIMEOUT_MS,
+  ): Promise<any> {
     const response = await this.call(`edge-sync/${method}`, params, timeoutMs);
-    if (response?.ok !== true) throw new Error(String(response?.error ?? `WorkBuddy extension call failed: ${method}`));
+    if (response?.ok !== true)
+      throw new Error(String(response?.error ?? `WorkBuddy extension call failed: ${method}`));
     return response.data;
   }
 
@@ -287,8 +311,15 @@ class EdgeSyncLocalRpcClient {
   }
 }
 
-function assistantParts(request: any): { text: string; thinking: string; state: string; usage: any } {
-  const latest = Array.isArray(request?.requests) ? request.requests[request.requests.length - 1] : request;
+function assistantParts(request: any): {
+  text: string;
+  thinking: string;
+  state: string;
+  usage: any;
+} {
+  const latest = Array.isArray(request?.requests)
+    ? request.requests[request.requests.length - 1]
+    : request;
   const content = latest?.assistantMessage?.content;
   const items = Array.isArray(content) ? content : [];
   const text = items
@@ -366,11 +397,15 @@ export async function* runWorkBuddyLocalRpcTurn(
           mode: 'craft',
           permissionMode: input.permissionMode ?? 'bypassPermissions',
           ...(input.model ? { model: input.model } : {}),
-          ...(input.systemPrompt
-            ? { sessionSettings: { systemPrompt: input.systemPrompt } }
-            : {}),
+          ...(input.systemPrompt ? { sessionSettings: { systemPrompt: input.systemPrompt } } : {}),
           ...(input.mcpServerNames?.length
-            ? { addonSelection: { version: 1, interactionMode: 'craft', projectResources: { mcpServerNames: input.mcpServerNames } } }
+            ? {
+                addonSelection: {
+                  version: 1,
+                  interactionMode: 'craft',
+                  projectResources: { mcpServerNames: input.mcpServerNames },
+                },
+              }
             : {}),
         };
     const sent = await client.invokeExtension('invokeSendPrompt', {
@@ -379,7 +414,9 @@ export async function* runWorkBuddyLocalRpcTurn(
       createParams,
       options: { mode: 'craft', _skipPromptDispatched: true },
     });
-    conversationId = String(sent?.conversationId ?? sent?.newConversationId ?? conversationId ?? '');
+    conversationId = String(
+      sent?.conversationId ?? sent?.newConversationId ?? conversationId ?? '',
+    );
     if (!conversationId) throw new Error('WorkBuddy did not return a conversation id');
 
     const deadline = Date.now() + (input.timeoutMs ?? 30 * 60_000);
@@ -390,13 +427,19 @@ export async function* runWorkBuddyLocalRpcTurn(
     let finalUsage: any;
     while (Date.now() < deadline) {
       if (input.signal?.aborted) {
-        await client.invokeExtension('invokeCancel', { conversationId }, 5000).catch(() => undefined);
+        await client
+          .invokeExtension('invokeCancel', { conversationId }, 5000)
+          .catch(() => undefined);
         return { conversationId, reused };
       }
       let entries: any;
       let info: any;
       try {
-        entries = await client.invokeWb('wb:conversations:requestEntries', [conversationId, { limit: 5 }], 10000);
+        entries = await client.invokeWb(
+          'wb:conversations:requestEntries',
+          [conversationId, { limit: 5 }],
+          10000,
+        );
         info = await client.invokeWb('wb:conversations:get', [conversationId], 10000);
       } catch {
         await new Promise((resolveDelay) => setTimeout(resolveDelay, POLL_INTERVAL_MS));
@@ -433,15 +476,23 @@ export async function* runWorkBuddyLocalRpcTurn(
     }
     if (terminalError) throw new Error(terminalError);
     if (finalUsage) {
-      const tokensIn = typeof finalUsage.inputTokens === 'number' ? finalUsage.inputTokens : undefined;
-      const tokensOut = typeof finalUsage.outputTokens === 'number' ? finalUsage.outputTokens : undefined;
+      const tokensIn =
+        typeof finalUsage.inputTokens === 'number' ? finalUsage.inputTokens : undefined;
+      const tokensOut =
+        typeof finalUsage.outputTokens === 'number' ? finalUsage.outputTokens : undefined;
       if (tokensIn !== undefined || tokensOut !== undefined) {
         yield {
           type: 'usage_update',
           tokensIn,
           tokensOut,
-          tokensCacheRead: typeof finalUsage.details?.promptCacheHitTokens === 'number' ? finalUsage.details.promptCacheHitTokens : undefined,
-          tokensCacheWrite: typeof finalUsage.details?.promptCacheWriteTokens === 'number' ? finalUsage.details.promptCacheWriteTokens : undefined,
+          tokensCacheRead:
+            typeof finalUsage.details?.promptCacheHitTokens === 'number'
+              ? finalUsage.details.promptCacheHitTokens
+              : undefined,
+          tokensCacheWrite:
+            typeof finalUsage.details?.promptCacheWriteTokens === 'number'
+              ? finalUsage.details.promptCacheWriteTokens
+              : undefined,
           estimated: false,
         };
       }

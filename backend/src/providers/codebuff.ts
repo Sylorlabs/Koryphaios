@@ -2,12 +2,13 @@
 
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import type { PrintModeEvent } from '@codebuff/sdk';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGenericModel } from './models';
 import type { Provider, ProviderEvent, StreamRequest } from './types';
 import { resolveKoryCodebuffAgent } from './codebuff-base-agent';
+import { discardTree } from '../runtime/discard-tree';
 
 export const CODEBUFF_BASE_AGENT = 'codebuff/base@0.0.16';
 
@@ -95,7 +96,7 @@ export class CodebuffProvider implements Provider {
         signal: request.signal,
       });
     } catch (error) {
-      rmSync(sdkWorkspace, { recursive: true, force: true });
+      discardTree(sdkWorkspace);
       yield {
         type: 'error',
         error: `Codebuff agent composition failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -115,6 +116,7 @@ export class CodebuffProvider implements Provider {
       wake?.();
       wake = null;
     };
+    const sdkCalls = new Map<string, { input: string; shownAsFileEdit: boolean }>();
     const client = new CodebuffClient({
       apiKey,
       cwd: sdkWorkspace,
@@ -132,7 +134,7 @@ export class CodebuffProvider implements Provider {
       },
       maxAgentSteps: 50,
       handleEvent: (event: PrintModeEvent) => {
-        for (const translated of translateSdkEvent(event) ?? []) pushEvent(translated);
+        for (const translated of translateSdkEvent(event, sdkCalls) ?? []) pushEvent(translated);
       },
     });
     const runPromise = client
@@ -165,16 +167,16 @@ export class CodebuffProvider implements Provider {
     await runPromise;
     const finalRunError = runError as Error | null;
     if (finalRunError) {
-      rmSync(sdkWorkspace, { recursive: true, force: true });
+      discardTree(sdkWorkspace);
       yield { type: 'error', error: `Codebuff SDK run failed: ${finalRunError.message}` };
       return;
     }
     if (runOutputError) {
-      rmSync(sdkWorkspace, { recursive: true, force: true });
+      discardTree(sdkWorkspace);
       yield { type: 'error', error: `Codebuff run failed: ${runOutputError}` };
       return;
     }
-    rmSync(sdkWorkspace, { recursive: true, force: true });
+    discardTree(sdkWorkspace);
     if (!sawComplete) yield { type: 'complete', finishReason: 'end_turn' };
   }
 }

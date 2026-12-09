@@ -3,7 +3,7 @@
 // Kory bridge and runs in a private empty directory that is removed afterward.
 // The verdict is what makes an agent selectable.
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { spawn } from 'node:child_process';
@@ -11,6 +11,7 @@ import { AcpClient } from './client';
 import { buildAcpChildEnv } from './env';
 import type { AcpConfigOption, AcpInitializeResult } from './protocol';
 import type { AcpProbeVerdict } from './agent-store';
+import { discardTree } from '../../runtime/discard-tree';
 
 export const ACP_PROBE_TIMEOUT_MS = 20_000;
 const SUPPORTED_PROTOCOL_VERSION = 1;
@@ -116,7 +117,7 @@ export async function probeAcpAgent(
     if (timer) clearTimeout(timer);
     if (onAbort) opts.signal?.removeEventListener('abort', onAbort);
     await client.disconnect().catch(() => undefined);
-    rmSync(workdir, { recursive: true, force: true });
+    discardTree(workdir);
   }
 
   return { ...result, checkedAt: now(), durationMs: now() - started };

@@ -149,7 +149,7 @@ export class CodexAuthProvider implements Provider {
       return;
     }
     const hasTools = (request.tools?.length ?? 0) > 0;
-    const attachmentScope = createCliAttachmentScope();
+    const attachmentScope = createCliAttachmentScope(request.sessionId);
     const privatePrompt = buildCodexAuthPrompt(
       request.systemPrompt,
       request.messages,

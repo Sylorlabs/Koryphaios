@@ -231,6 +231,19 @@ export function modelFromRemoteId(
   return generic;
 }
 
+/**
+ * Fireworks retired the `firerouter` model id when FireRouter became Nexus
+ * Auto. The API accepts only `auto` now (its own 403 names "firerouter, nexus
+ * or auto"), so every legacy spelling is a guaranteed refused request. Map
+ * them onto the live id at discovery and at request time.
+ */
+export function normalizeLegacyFireworksRouterId(id: string): string {
+  const lower = id.trim().toLowerCase();
+  if (lower === 'firerouter' || lower === 'nexus') return 'auto';
+  if (lower === 'firerouter/auto' || lower === 'nexus/auto') return 'auto';
+  return id;
+}
+
 /** Filter noisy / non-chat model ids from OpenAI-compatible /models listings. */
 export function isLikelyChatModelId(id: string, provider: ProviderName): boolean {
   const lowerId = id.toLowerCase();

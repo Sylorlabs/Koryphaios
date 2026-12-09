@@ -41,9 +41,9 @@ describe('Omnirush CLI turn timeout budgeting', () => {
       900_000,
     );
     expect(resolveOmnirushTurnTimeoutMs({ sandbox: { maxRuntimeSeconds: 0 } as never })).toBe(
-      300_000,
+      86_400_000,
     );
-    expect(resolveOmnirushTurnTimeoutMs({ sandbox: undefined })).toBe(300_000);
+    expect(resolveOmnirushTurnTimeoutMs({ sandbox: undefined })).toBe(86_400_000);
   });
 });
 

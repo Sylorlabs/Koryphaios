@@ -24,11 +24,7 @@ export interface CircuitState {
 
 export type ProviderConnectionState = 'verified' | 'detected' | 'unknown' | 'failed';
 export type ProviderVerificationScope =
-  | 'credential'
-  | 'account'
-  | 'endpoint'
-  | 'catalog'
-  | 'runtime';
+  'credential' | 'account' | 'endpoint' | 'catalog' | 'runtime';
 
 export type ProviderVerificationResult = {
   /** The configuration/probe was accepted. This is not itself a verification verdict. */
@@ -86,12 +82,7 @@ export type ProviderStatusEntry = {
   adapterAvailable: boolean;
   credentialDetected: boolean;
   connectionState:
-    | 'not_configured'
-    | 'detected'
-    | 'verified'
-    | 'failed'
-    | 'unknown'
-    | 'unavailable';
+    'not_configured' | 'detected' | 'verified' | 'failed' | 'unknown' | 'unavailable';
   verifiedAt?: number;
   verificationScope?: ProviderVerificationScope;
   verificationError?: string;

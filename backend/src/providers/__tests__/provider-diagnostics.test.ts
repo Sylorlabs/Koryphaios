@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  USAGE_LIMIT_TEXT,
   classifyProviderDiagnostic,
   isContextLimitFailureMessage,
   isTransientStreamErrorText,
@@ -110,14 +111,70 @@ describe('provider diagnostics upstream detail', () => {
     expect(message).not.toContain('inspect provider status');
   });
 
-  it('classifies "could not be processed" as an invalid request, not a transient blip', () => {
+  it('classifies the opaque "could not be processed" rejection as a retryable upstream fault', () => {
+    // Live probe against Gwarden (2026-12-08): the identical body returns
+    // {"error":{"type":"upstream_error"}} with 402/502 and then succeeds
+    // unchanged seconds later. The text names no offending parameter, so it is
+    // the gateway's own outage, not a request the user must reconfigure.
     const diagnostic = safeProviderDiagnostic(
       'gwarden',
       'stream',
       new Error('Error:The request could not be processed.'),
     );
-    expect(diagnostic.category).toBe('invalid_request');
+    expect(diagnostic.category).toBe('provider_failure');
+    expect(diagnostic.transient).toBe(true);
+    const message = safeProviderFailureMessage('gwarden', diagnostic);
+    expect(message).toContain('temporary upstream service error');
+    expect(message).not.toContain('Check the selected model and provider settings');
+    // The gateway mislabels the same outage as 402; a funded account must not
+    // be told it hit a usage limit.
+    const withStatus = safeProviderDiagnostic(
+      'gwarden',
+      'sdk',
+      new Error('Error:The request could not be processed.'),
+      { status: 402 },
+    );
+    expect(withStatus.category).toBe('provider_failure');
+    expect(withStatus.transient).toBe(true);
+  });
+
+  it('reads an upstream_error envelope as retryable even without status', () => {
+    const err = new Error(
+      'Error:The model is temporarily unreachable. Please retry. {"type":"upstream_error","code":"upstream_unreachable"}',
+    );
+    const diagnostic = safeProviderDiagnostic('gwarden', 'sdk', err);
+    expect(diagnostic.transient).toBe(true);
+    expect(isRetriableProviderFailure(err)).toBe(true);
+  });
+
+  it('classifies a gateway overload/rate-limit frame as rate_limit, not a settings problem', () => {
+    // Live Gwarden text: no HTTP status, and "rate limited" did not match the
+    // old "rate limit" pattern, so the user was told to inspect provider
+    // settings instead of being told to retry.
+    const detail = 'Error:The model is overloaded or rate limited. Please retry shortly.';
+    const diagnostic = safeProviderDiagnostic('gwarden', 'sdk', new Error(detail));
+    expect(diagnostic.category).toBe('rate_limit');
+    const message = safeProviderFailureMessage('gwarden', diagnostic);
+    expect(message).toContain('rate limit or quota was reached');
+    expect(message).toContain('Retry later');
+    expect(message).not.toContain('inspect provider status');
+  });
+
+  it('classifies an empty balance (HTTP 402) as a usage limit with the top-up reason', () => {
+    // Live Gwarden text. It arrived with status 402 and was reported as a
+    // generic provider failure, sending the user to Settings instead of the
+    // account top-up page named in the provider's own message.
+    const err = new Error(
+      '402 Your balance is $0.00. Top up or subscribe to keep the same models: $5/month at https://gwarden.su/cabinet, or open @GwardenAIBot.',
+    );
+    Object.assign(err, { status: 402, code: 'insufficient_quota' });
+    const diagnostic = safeProviderDiagnostic('gwarden', 'sdk', err);
+    expect(diagnostic.category).toBe('usage_limit');
     expect(diagnostic.transient).toBe(false);
+    const message = safeProviderFailureMessage('gwarden', diagnostic);
+    expect(message).toContain('usage limit');
+    expect(message).toContain('Top up or subscribe');
+    expect(isRetriableProviderFailure(err)).toBe(false);
   });
 
   it('classifies a conduit-style 413 route-limit envelope as context_limit', () => {
@@ -300,5 +357,43 @@ describe('usage-limit classification', () => {
   it('keeps true rate limits and unrelated transient blips unchanged', () => {
     expect(classifyProviderDiagnostic('too many requests', 429)).toBe('rate_limit');
     expect(isTransientStreamErrorText('Internal error: temporary service interruption')).toBe(true);
+  });
+
+  it('classifies hard caps phrased as exhausted/too-low as usage_limit, never transient', () => {
+    // Live Devin text: a weekly cap, wrapped in CLI login chatter that also
+    // carries "try again" prose from the CLI itself.
+    const devin =
+      'Devin request failed. Retry or inspect provider status in Settings. — provider said: ' +
+      '"✓ Logged in as someone@example.com. ✓ Organization: example ✓ You\'re all set. ' +
+      'Error: Agent error: Your weekly usage quota has been exhausted. ' +
+      'Visit https://app.devin.ai/settings/usage for details. Please try again later."';
+    expect(USAGE_LIMIT_TEXT.test(devin)).toBe(true);
+    expect(classifyProviderDiagnostic(devin)).toBe('usage_limit');
+    expect(isTransientStreamErrorText(devin)).toBe(false);
+    expect(isRetriableProviderFailure(devin)).toBe(false);
+
+    for (const text of [
+      'Your weekly usage quota has been exhausted.',
+      'usage quota exhausted for this plan',
+      'Your credit balance is too low to access the API.',
+      "You've reached your usage limit. It will reset at 3pm.",
+      'You have reached your plan limit',
+      'insufficient_quota',
+      'out of quota',
+      'no credits remaining',
+    ]) {
+      expect(USAGE_LIMIT_TEXT.test(text)).toBe(true);
+      expect(isTransientStreamErrorText(text)).toBe(false);
+    }
+  });
+
+  it('does not read a quota progress line or a plain rate limit as a hard cap', () => {
+    expect(USAGE_LIMIT_TEXT.test('weekly quota remaining 40%')).toBe(false);
+    expect(USAGE_LIMIT_TEXT.test('quota resets in 2 hours')).toBe(false);
+    expect(USAGE_LIMIT_TEXT.test('too many requests')).toBe(false);
+    // A 429 stays its own category: the rate_limit path owns backoff, so it is
+    // not the same-model transient retry this predicate answers.
+    expect(classifyProviderDiagnostic('too many requests', 429)).toBe('rate_limit');
+    expect(isTransientStreamErrorText('too many requests', 429)).toBe(false);
   });
 });

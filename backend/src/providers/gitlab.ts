@@ -49,7 +49,7 @@ const CONTEXT_ID_MAX_CHARS = 255;
 /** Documented per-item `additional_context[].content` ceiling. */
 const CONTEXT_CONTENT_MAX_CHARS = 600_000;
 
-const TURN_TIMEOUT_MS = 120_000;
+const TURN_TIMEOUT_MS = 24 * 60 * 60_000; // No turn limit; Stop still ends it.
 const PROBE_TIMEOUT_MS = 15_000;
 
 const DUO_MODEL_ID = 'duo';

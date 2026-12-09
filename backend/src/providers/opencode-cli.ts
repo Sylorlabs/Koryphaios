@@ -46,10 +46,10 @@
 // data, state, and cache directories bind-mounted read-write and nothing else
 // of the user's machine exposed.
 
-import { turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout, type TurnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { execFile, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import {
@@ -80,15 +80,17 @@ import {
   safeProviderFailureMessage,
 } from './provider-diagnostics';
 import { buildProviderCliEnv } from './cli-environment';
-import { recordedToolName, recordedToolOutput } from './recorded-tool';
+import { codeModeToolDisplay, recordedToolName, recordedToolOutput } from './recorded-tool';
 import {
   OpenCodeAcpClient,
   type AcpPromptBlock,
   type AcpSessionEvent,
   type AcpStdioMcpServer,
 } from './opencode-acp';
+import { discardTree } from '../runtime/discard-tree';
 
-const OPENCODE_STREAM_TIMEOUT_MS = 300_000;
+/** No ACP event for this long ends a turn. Any event (text, thinking, tool update) restarts it. */
+const OPENCODE_IDLE_TIMEOUT_MS = 300_000;
 const CATALOG_TIMEOUT_MS = 15_000;
 const CATALOG_STANDALONE_TIMEOUT_MS = 45_000;
 
@@ -105,6 +107,31 @@ export function opencodeCapabilityBoundary(profile: StreamRequest['capabilityPro
     exposeWorkspace: !researchOnly,
     readOnly: researchOnly,
   } as const;
+}
+
+/**
+ * With the Kory bridge wired, delegation belongs to Koryphaios: OpenCode's own
+ * sub-agents are invisible to it, ignore the provider:model the agent chose, and
+ * die with the turn. OpenCode 2.x drops the `subagent` tool when a later rule
+ * denies it, even over a user's blanket allow (verified live on 2.0.32).
+ */
+export function withoutNativeSubagents<T extends Record<string, string | undefined>>(env: T): T {
+  let config: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+      config = parsed as Record<string, unknown>;
+  } catch {
+    // OpenCode could not have read unparsable inline config either.
+  }
+  const rules = Array.isArray(config.permissions) ? config.permissions : [];
+  return {
+    ...env,
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      ...config,
+      permissions: [...rules, { action: 'subagent', resource: '*', effect: 'deny' }],
+    }),
+  };
 }
 
 export class OpenCodeCliProvider implements Provider {
@@ -332,6 +359,8 @@ export class OpenCodeCliProvider implements Provider {
       spawnArgs = wrapped.args;
     }
 
+    if (mcpServers.length > 0) spawnEnv = withoutNativeSubagents(spawnEnv);
+
     const client = new OpenCodeAcpClient({
       command: spawnCommand,
       args: spawnArgs,
@@ -346,7 +375,7 @@ export class OpenCodeCliProvider implements Provider {
     } catch (err) {
       bridgeGrantLease?.cleanup();
       jail?.cleanup();
-      if (nativeToolsDisabled) rmSync(sessionCwd, { recursive: true, force: true });
+      if (nativeToolsDisabled) discardTree(sessionCwd);
       const diagnostic = safeProviderDiagnostic(
         'opencode',
         'spawn',
@@ -398,7 +427,7 @@ export class OpenCodeCliProvider implements Provider {
     } catch (err) {
       bridgeGrantLease?.cleanup();
       jail?.cleanup();
-      if (nativeToolsDisabled) rmSync(sessionCwd, { recursive: true, force: true });
+      if (nativeToolsDisabled) discardTree(sessionCwd);
       await client.disconnect();
       const diagnostic = safeProviderDiagnostic(
         'opencode',
@@ -446,7 +475,13 @@ export class OpenCodeCliProvider implements Provider {
     let promptError: string | undefined;
     let promptDone = false;
 
+    // Declared before the handler so the handler can restart it; assigned below.
+    let idleClock: TurnTimeout | undefined;
+
     const onSessionEvent = (event: AcpSessionEvent) => {
+      // Progress of any kind proves the turn is alive. The old whole-turn clock
+      // killed healthy turns (and their sub-agents) at exactly five minutes.
+      idleClock?.reset();
       switch (event.type) {
         case 'agent_message_chunk':
           sawContent = true;
@@ -457,6 +492,10 @@ export class OpenCodeCliProvider implements Provider {
           queue.push({ type: 'thinking_delta', thinking: event.text });
           break;
         case 'tool_call':
+          // The agent has stopped reasoning and started a tool call. The call
+          // itself is only reported to Kory once it completes, so close the
+          // reasoning timer here instead of waiting for that report.
+          queue.push({ type: 'thinking_stop' });
           pendingToolCalls.set(event.toolCallId, {
             name: event.name,
             kind: event.kind,
@@ -473,15 +512,25 @@ export class OpenCodeCliProvider implements Provider {
           const locations = event.locations ?? pending?.locations;
           if (status === 'completed' || status === 'failed') {
             pendingToolCalls.delete(event.toolCallId);
-            if (isKoryBridgeMetaExec(event.rawOutput)) {
-              // kory__* calls are executed and reported by the Kory bridge
-              // itself; surfacing them here again would duplicate every
-              // bridge action in the feed.
+            const failed = status === 'failed';
+            const toolOutput = extractToolOutput(event);
+            const unwrapped = codeModeToolDisplay(name, rawInput, event.rawOutput);
+            if (unwrapped) {
+              // Code-mode `execute`: show the real destination tools (or nothing for
+              // discovery) instead of a generic "execute" with a JavaScript blob.
+              for (const shown of unwrapped) {
+                queue.push({
+                  type: 'tool_executed',
+                  toolCallId: `${event.toolCallId}:${shown.name}`,
+                  toolName: shown.name,
+                  toolInput: safeToolInputJson(shown.input),
+                  toolOutput: (shown.output ?? toolOutput).slice(0, 8_000),
+                  isError: failed || shown.isError === true,
+                });
+              }
               wake();
               return;
             }
-            const failed = status === 'failed';
-            const toolOutput = extractToolOutput(event);
             const inputPath =
               typeof rawInput?.path === 'string'
                 ? rawInput.path
@@ -571,16 +620,25 @@ export class OpenCodeCliProvider implements Provider {
     };
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
-    const timeout = turnTimeout(request.sessionId, OPENCODE_STREAM_TIMEOUT_MS, () => {
+    const endTurn = (reason: string) => {
       providerLog.warn(
-        { provider: 'opencode' },
+        { provider: 'opencode', reason },
         'OpenCode harness timed out — cancelling ACP turn',
       );
       client.cancel(sessionId);
       const killer = setTimeout(() => void client.disconnect(), 5_000);
       killer.unref?.();
       wake();
-    });
+    };
+    // Silence ends the turn; an open tool call (a sub-agent, a long build) is silent
+    // without being hung, so only the ceiling bounds it.
+    const timeout = idleTurnTimeout(
+      request.sessionId,
+      OPENCODE_IDLE_TIMEOUT_MS,
+      () => endTurn('idle'),
+      { deferWhile: () => pendingToolCalls.size > 0 },
+    );
+    idleClock = timeout;
 
     while (true) {
       while (queue.length > 0) {
@@ -602,7 +660,7 @@ export class OpenCodeCliProvider implements Provider {
     await client.disconnect();
     bridgeGrantLease?.cleanup();
     jail?.cleanup();
-    if (nativeToolsDisabled) rmSync(sessionCwd, { recursive: true, force: true });
+    if (nativeToolsDisabled) discardTree(sessionCwd);
 
     if (request.signal?.aborted) return;
 
@@ -990,24 +1048,6 @@ function extractToolOutput(event: {
   } catch {
     return String(event.rawOutput);
   }
-}
-
-/** OpenCode dispatches MCP calls through its code-mode `execute` meta-tool;
- *  kory__* calls are reported by the Kory bridge itself. Detect that shape so we
- *  do not double-count them in the feed. */
-export function isKoryBridgeMetaExec(rawOutput: unknown): boolean {
-  if (!rawOutput || typeof rawOutput !== 'object') return false;
-  const metadata = (rawOutput as Record<string, unknown>).metadata;
-  if (!metadata || typeof metadata !== 'object') return false;
-  const toolCalls = (metadata as Record<string, unknown>).toolCalls;
-  if (!Array.isArray(toolCalls) || toolCalls.length === 0) return false;
-  return toolCalls.every(
-    (call) =>
-      typeof call === 'object' &&
-      call !== null &&
-      typeof (call as Record<string, unknown>).tool === 'string' &&
-      /^kory([._]|$)/i.test(String((call as Record<string, unknown>).tool)),
-  );
 }
 
 function safeToolInputJson(input: Record<string, unknown> | undefined): string {

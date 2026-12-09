@@ -352,8 +352,8 @@ export const CLI_ADAPTER_COMPATIBILITY = [
       ),
       source(
         'opencode-cli',
-        'isKoryBridgeMetaExec',
-        'kory__* bridge calls are recognized and not double-reported in the feed.',
+        'codeModeToolDisplay',
+        'Code-mode calls, kory__* bridge calls included, are reported under their tool names.',
       ),
       fixture(
         'opencode-cli',

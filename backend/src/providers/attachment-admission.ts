@@ -52,6 +52,46 @@ export function omitImageInputs(messages: ProviderMessage[]): ProviderMessage[] 
   });
 }
 
+function findModel(provider: Pick<Provider, 'listModels'>, modelId: string): ModelDef | undefined {
+  return provider
+    .listModels()
+    .find(
+      (candidate) =>
+        candidate.id === modelId ||
+        candidate.apiModelId === modelId ||
+        candidate.realModelId === modelId ||
+        candidate.aliases?.includes(modelId) ||
+        Object.values(candidate.reasoningVariants ?? {}).includes(modelId),
+    );
+}
+
+/**
+ * Await a provider's model catalog before judging an image turn. Right after a
+ * backend restart the catalog is still loading, and a model that is merely not
+ * listed yet must not be rejected as lacking image support.
+ */
+export async function loadImageInputCapability(
+  provider: Pick<Provider, 'name' | 'listModels' | 'refreshAvailability' | 'refreshModels'>,
+  modelId: string,
+  messages: ReadonlyArray<Pick<ProviderMessage, 'content'>>,
+): Promise<void> {
+  const hasImage = messages.some(
+    (message) =>
+      Array.isArray(message.content) && message.content.some((block) => block.type === 'image'),
+  );
+  if (!hasImage) return;
+  try {
+    if (findModel(provider, modelId)) return;
+    await provider.refreshAvailability?.();
+    await provider.refreshModels?.();
+  } catch (error: unknown) {
+    koryLog.debug(
+      { provider: provider.name, error: error instanceof Error ? error.message : String(error) },
+      'Could not load model capabilities before image admission',
+    );
+  }
+}
+
 /**
  * A screenshot is user input, not decorative UI state. A provider must prove
  * that Koryphaios can pass it as an image before we dispatch the turn; a
@@ -77,16 +117,7 @@ export function imageAttachmentAdmissionError(
 
   let model: ModelDef | undefined;
   try {
-    model = provider
-      .listModels()
-      .find(
-        (candidate) =>
-          candidate.id === modelId ||
-          candidate.apiModelId === modelId ||
-          candidate.realModelId === modelId ||
-          candidate.aliases?.includes(modelId) ||
-          Object.values(candidate.reasoningVariants ?? {}).includes(modelId),
-      );
+    model = findModel(provider, modelId);
   } catch (error: unknown) {
     koryLog.debug(
       { provider: provider.name, error: error instanceof Error ? error.message : String(error) },

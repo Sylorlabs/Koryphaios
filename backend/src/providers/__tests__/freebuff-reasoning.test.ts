@@ -1,0 +1,229 @@
+/**
+ * Row and file shapes below are the ones Freebuff 0.2.38 writes (the model and
+ * text values are synthetic): log.jsonl carries tool calls but no reasoning,
+ * and chat-messages.json carries the reasoning blocks.
+ */
+import { afterEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { reduceTurnParts, type TranscriptPart, type TurnEvent } from '@koryphaios/shared';
+import { freebuffToolEvents } from '../freebuff-cli';
+import {
+  FreebuffReasoningTracker,
+  readFreebuffChatBlocks,
+  type FreebuffChatBlock,
+} from '../freebuff-reasoning';
+import type { ProviderEvent } from '../types';
+
+const temporary: string[] = [];
+afterEach(() => {
+  for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
+});
+
+const reasoning = (thinkingId: string, content: string) => ({
+  type: 'text',
+  textType: 'reasoning',
+  content,
+  thinkingId,
+  thinkingOpen: false,
+  thinkingCollapseState: 'preview',
+});
+const text = (content: string) => ({ type: 'text', textType: 'text', content });
+const tool = (toolCallId: string, toolName: string, input: Record<string, unknown>) => ({
+  type: 'tool',
+  toolCallId,
+  toolName,
+  input,
+  output: 'ok',
+});
+
+const readCall = { toolCallId: 'Vu6a', toolName: 'read_files', input: { paths: ['a.ts'] } };
+const bashCall = { toolCallId: 'Vu6b', toolName: 'kory__kory__bash', input: { command: 'ls' } };
+const result = (call: typeof readCall | typeof bashCall) => ({
+  role: 'tool',
+  toolName: call.toolName,
+  toolCallId: call.toolCallId,
+  content: [{ type: 'json', value: 'Exit code: 0' }],
+});
+const endStep = (
+  fullResponse: string,
+  calls: (typeof readCall | typeof bashCall)[],
+  duration?: number,
+) => ({
+  msg: 'End agent base3-free-catalog step 2 (80kd862v4k)',
+  data: {
+    agentId: 'main-agent',
+    fullResponse,
+    ...(duration ? { duration } : {}),
+    toolCalls: calls,
+    toolResults: calls.map(result),
+  },
+});
+
+function chatRoot(blocks: unknown[]) {
+  const root = mkdtempSync(join(tmpdir(), 'freebuff-chat-fixture-'));
+  temporary.push(root);
+  const chat = join(root, 'workspace', 'chats', '2026-12-08T18-33-14.977Z');
+  mkdirSync(chat, { recursive: true });
+  const file = join(chat, 'chat-messages.json');
+  const save = (next: unknown[]) =>
+    writeFileSync(
+      file,
+      JSON.stringify([
+        { id: 'divider', variant: 'ai', content: '', blocks: [{ type: 'mode-divider' }] },
+        { id: 'prompt', variant: 'user', content: 'prompt' },
+        { id: 'answer', variant: 'ai', content: '', blocks: next },
+      ]),
+    );
+  save(blocks);
+  return { root, file, save };
+}
+
+// Unit-test the reader against our own fixture; production routes it through bwrap.
+const runtime = {
+  bunBinary: process.execPath,
+  exec: async (command: string, args: string[]) => {
+    const child = Bun.spawn([command, ...args], { env: {}, stdout: 'pipe' });
+    const out = await new Response(child.stdout).text();
+    expect(await child.exited).toBe(0);
+    return out;
+  },
+};
+
+const trackerFor = (root: string, wait: (ms: number) => Promise<void> = async () => {}) =>
+  new FreebuffReasoningTracker((seen) => readFreebuffChatBlocks(runtime, root, seen), wait);
+
+/** The same order freebuff-cli emits a step in. */
+async function stepEvents(
+  tracker: FreebuffReasoningTracker,
+  row: ReturnType<typeof endStep>,
+): Promise<ProviderEvent[]> {
+  const thought = await tracker.step(row);
+  const events = [...thought.lead];
+  if (row.data.fullResponse) events.push({ type: 'content_delta', content: row.data.fullResponse });
+  for (const event of freebuffToolEvents(row.data, new Map(), new Map(), new Set()))
+    events.push(...(thought.beforeTool.get(event.toolCallId!) ?? []), event);
+  return events;
+}
+
+function fold(events: ProviderEvent[]): TranscriptPart[] {
+  let parts: TranscriptPart[] = [];
+  let timestamp = 0;
+  const apply = (event: TurnEvent) => (parts = reduceTurnParts(parts, event));
+  for (const event of events) {
+    timestamp++;
+    if (event.type === 'thinking_delta')
+      apply({ type: 'reasoning', text: event.thinking!, timestamp });
+    else if (event.type === 'thinking_stop')
+      apply({ type: 'reasoning_stop', timestamp, timeUnknown: true, stepMs: event.stepMs });
+    else if (event.type === 'content_delta')
+      apply({ type: 'text', text: event.content!, timestamp });
+    else if (event.type === 'tool_executed') {
+      apply({
+        type: 'tool_call',
+        callId: event.toolCallId!,
+        name: event.toolName!,
+        input: JSON.parse(event.toolInput!),
+        timestamp,
+      });
+    }
+  }
+  return parts;
+}
+
+const summary = (parts: TranscriptPart[]) =>
+  parts.map((part) =>
+    part.kind === 'tool'
+      ? `tool:${part.name}:${JSON.stringify(part.input)}`
+      : `${part.kind}:${part.text}`,
+  );
+
+describe('Freebuff reasoning from chat-messages.json', () => {
+  it('orders each step as reasoning, text and tools carrying their inputs', async () => {
+    const first = [
+      reasoning('thinking-1', 'Look at the file.'),
+      text('Reading it.'),
+      tool('Vu6a', 'read_files', readCall.input),
+    ];
+    const { root, save } = chatRoot(first);
+    const tracker = trackerFor(root);
+    const events = await stepEvents(tracker, endStep('Reading it.', [readCall]));
+    save([
+      ...first,
+      reasoning('thinking-2', 'Now list.'),
+      tool('Vu6b', 'kory__kory__bash', bashCall.input),
+      reasoning('thinking-3', 'Done.'),
+      text('All good.'),
+    ]);
+    events.push(...(await stepEvents(tracker, endStep('', [bashCall]))));
+    events.push(...(await stepEvents(tracker, endStep('All good.', []))));
+
+    expect(summary(fold(events))).toEqual([
+      'reasoning:Look at the file.',
+      'text:Reading it.',
+      'tool:freebuff_sandbox__read_files:{"paths":["a.ts"]}',
+      'reasoning:Now list.',
+      'tool:kory__kory__bash:{"command":"ls"}',
+      'reasoning:Done.',
+      'text:All good.',
+    ]);
+    // The CLI records no reasoning duration, and the final row repeats nothing.
+    expect(events.filter((event) => event.type === 'thinking_stop')).toEqual(
+      Array(3).fill({ type: 'thinking_stop', timeUnknown: true }),
+    );
+    const done = await tracker.step({ msg: 'Main prompt finished', data: {} });
+    expect(done.lead).toEqual([]);
+  });
+
+  it("reports the step's duration once, on its first thought", async () => {
+    const { root } = chatRoot([
+      reasoning('thinking-1', 'First.'),
+      text('Reading it.'),
+      reasoning('thinking-2', 'Second.'),
+      tool('Vu6a', 'read_files', readCall.input),
+    ]);
+    const events = await stepEvents(trackerFor(root), endStep('Reading it.', [readCall], 11_227));
+    expect(
+      fold(events).flatMap((part) => (part.kind === 'reasoning' ? [part.stepMs] : [])),
+    ).toEqual([11_227, undefined]);
+  });
+
+  it('waits for the CLI to save the step it just logged', async () => {
+    const { root, save } = chatRoot([]);
+    let waits = 0;
+    const tracker = trackerFor(root, async () => {
+      waits++;
+      save([reasoning('thinking-1', 'Saved late.'), tool('Vu6a', 'read_files', readCall.input)]);
+    });
+    const thought = await tracker.step(endStep('', [readCall]));
+    expect(waits).toBe(1);
+    expect(thought.lead[0]).toEqual({ type: 'thinking_delta', thinking: 'Saved late.' });
+  });
+
+  it('ignores nested agents, symlinked chats, unreadable files and read failures', async () => {
+    const { root, file } = chatRoot([
+      { type: 'agent', blocks: [reasoning('thinking-9', 'Sub-agent only.')] },
+    ]);
+    expect(await readFreebuffChatBlocks(runtime, root, new Map())).toEqual([]);
+
+    const linked = mkdtempSync(join(tmpdir(), 'freebuff-chat-link-'));
+    temporary.push(linked);
+    writeFileSync(file, JSON.stringify([{ variant: 'ai', blocks: [reasoning('t', 'private')] }]));
+    symlinkSync(file, join(linked, 'chat-messages.json'));
+    expect(await readFreebuffChatBlocks(runtime, linked, new Map())).toEqual([]);
+
+    writeFileSync(file, '[{"half');
+    expect(await readFreebuffChatBlocks(runtime, root, new Map())).toEqual([]);
+
+    const failing = new FreebuffReasoningTracker(
+      async (): Promise<FreebuffChatBlock[]> => {
+        throw new Error('exec failed');
+      },
+      async () => {},
+    );
+    expect((await failing.step(endStep('', [readCall]))).lead).toEqual([]);
+    const nested = { msg: 'End agent child step 1', data: { agentId: 'child', fullResponse: 'x' } };
+    expect((await failing.step(nested)).lead).toEqual([]);
+  });
+});

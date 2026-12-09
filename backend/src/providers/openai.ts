@@ -23,6 +23,7 @@ import {
   isModelListCacheFresh,
   mergeModelLists,
   modelFromRemoteId,
+  normalizeLegacyFireworksRouterId,
 } from './model-list-cache';
 import {
   providerStreamFailure,
@@ -180,10 +181,25 @@ export class OpenAIProvider implements Provider {
     for (const candidate of candidates) {
       if (typeof candidate === 'string') {
         const value = candidate.trim();
-        if (value) return value;
+        if (value) {
+          // Fireworks still enumerates retired router spellings (`firerouter`,
+          // `firerouter/auto`) that the API refuses; collapse them onto the
+          // live `auto` id so the picker only offers what can actually serve.
+          return this.name === 'fireworks'
+            ? normalizeLegacyFireworksRouterId(value)
+            : value;
+        }
       }
     }
     return undefined;
+  }
+
+  /** Provider-specific display adjustments for a provider-reported id. */
+  protected describeDiscoveredDef(def: ModelDef, id: string): ModelDef {
+    // `auto` is Fireworks' Nexus Auto router. Label it with the vendor's own
+    // product name instead of the bare id; the id itself stays on apiModelId.
+    if (this.name === 'fireworks' && id === 'auto') return { ...def, name: 'Nexus Auto' };
+    return def;
   }
 
   /** Whether a catalog row is a chat model. Protected so a gateway whose
@@ -231,7 +247,10 @@ export class OpenAIProvider implements Provider {
           const id = this.getModelIdFromRemote(model);
           if (!id || !this.isChatModelCandidate(model, id)) continue;
           discovered.push(
-            this.enrichDiscoveredModel(model, modelFromRemoteId(id, this.name, fallback)),
+            this.enrichDiscoveredModel(
+              model,
+              this.describeDiscoveredDef(modelFromRemoteId(id, this.name, fallback), id),
+            ),
           );
         }
         // Fold vendor-confirmed same-model speed variants (MiniMax
@@ -334,10 +353,30 @@ export class OpenAIProvider implements Provider {
     return this.config.custom === true && this.modelCatalogAuthoritative;
   }
 
-  /** OpenAI-compatible bodies take every tunable key; gwarden rejects extra
-   * parameters outright, so only `max_tokens` may ever reach it. */
+  /**
+   * Gwarden's gateway validates the body strictly: it rejects `stream_options`,
+   * `max_completion_tokens`, `temperature`, reasoning controls and image parts,
+   * and answers anything it does not accept with an opaque "The request could
+   * not be processed." The contract belongs to the *endpoint*, not to the
+   * built-in provider name: a user-defined entry pointed at the same host would
+   * otherwise send every optional field and fail every turn, even though the
+   * built-in route works.
+   */
+  protected strictLegacyBody(): boolean {
+    const endpoint = this.baseUrl ?? this.config.baseUrl ?? '';
+    if (this.name === 'gwarden') return true;
+    try {
+      return new URL(endpoint).hostname.replace(/^www\./i, '') === 'gwarden.su';
+    } catch {
+      return false;
+    }
+  }
+
+  /** OpenAI-compatible bodies take every tunable key; the strict legacy
+   *  gateway rejects extra parameters outright, so only `max_tokens` may ever
+   *  reach it. */
   forwardedModelParameters(): ReadonlySet<ModelParameterKey> {
-    return this.name === 'gwarden' ? GWARDEN_FORWARDED_PARAMETERS : ALL_MODEL_PARAMETER_KEYS;
+    return this.strictLegacyBody() ? GWARDEN_FORWARDED_PARAMETERS : ALL_MODEL_PARAMETER_KEYS;
   }
 
   getModelDiscoveryError(): string | undefined {
@@ -413,6 +452,14 @@ export class OpenAIProvider implements Provider {
       return;
     }
     let messages = this.convertMessages(request);
+    const strictBody = this.strictLegacyBody();
+    // Fireworks retired the `firerouter`/`nexus` router spellings; the API
+    // accepts only `auto`. Normalize a stored legacy selection up front so the
+    // id lookup, the outgoing request and billing all see the live id.
+    if (this.name === 'fireworks') {
+      const normalizedModel = normalizeLegacyFireworksRouterId(request.model);
+      if (normalizedModel !== request.model) request = { ...request, model: normalizedModel };
+    }
     const userConfirmedImages = userConfirmedImageInput(this, request);
 
     // Vision guard: if the model is KNOWN not to support images (live metadata
@@ -424,9 +471,9 @@ export class OpenAIProvider implements Provider {
         this.listModels().find((m) => m.id === request.model || m.apiModelId === request.model) ??
         resolveModel(request.model);
       const supportsVision = liveDef?.vision === true || liveDef?.supportsAttachments === true;
-      // Gwarden's gateway cannot process image parts at all, so always strip them
-      // for that provider regardless of the model's reported vision capability.
-      const forceStrip = this.name === 'gwarden';
+      // The strict legacy gateway cannot process image parts at all, so always
+      // strip them regardless of the model's reported vision capability.
+      const forceStrip = strictBody;
       if ((liveDef?.vision === false || forceStrip) && !userConfirmedImages) {
         messages = stripImageParts(messages);
         providerLog.debug(
@@ -530,16 +577,20 @@ export class OpenAIProvider implements Provider {
         request.model,
       messages: this.name === 'openrouter' ? markOpenRouterTailCacheBreakpoint(messages) : messages,
       stream: true,
-      // Gwarden's gateway rejects `stream_options` (and only accepts the
-      // legacy `max_tokens` field), so never send them for that provider.
-      ...(this.name !== 'gwarden' && { stream_options: { include_usage: true } }),
-      // Gwarden rejects extra parameters; send only the core request fields.
-      ...(this.name === 'gwarden'
+      // The strict legacy gateway rejects `stream_options` (and only accepts the
+      // legacy `max_tokens` field), so never send them for that endpoint.
+      ...(!strictBody && { stream_options: { include_usage: true } }),
+      // It rejects extra parameters; send only the core request fields.
+      ...(strictBody
         ? { max_tokens: effectiveMaxTokens && effectiveMaxTokens > 0 ? effectiveMaxTokens : 4096 }
         : effectiveMaxTokens
           ? { max_completion_tokens: effectiveMaxTokens }
           : {}),
-      ...(effectiveTemperature !== undefined && { temperature: effectiveTemperature }),
+      // The strict legacy gateway rejects extra parameters outright, so
+      // temperature is never sent even though the model declares it — the same
+      // rule the forwarding set above and the reasoning gate below enforce.
+      ...(effectiveTemperature !== undefined &&
+        !strictBody && { temperature: effectiveTemperature }),
       ...Object.fromEntries(
         Object.entries(modelParams).filter(
           ([key]) => key !== 'max_tokens' && key !== 'temperature',
@@ -616,8 +667,8 @@ export class OpenAIProvider implements Provider {
       (params as unknown as Record<string, unknown>).service_tier = 'priority';
     }
 
-    // Gwarden rejects reasoning controls; never send them for that provider.
-    if (this.name !== 'gwarden') {
+    // The strict legacy gateway rejects reasoning controls; never send them.
+    if (!strictBody) {
       // Only send reasoning_effort if model + selected level supports it.
       this.applyReasoningControls(params as unknown as Record<string, unknown>, {
         canReason,

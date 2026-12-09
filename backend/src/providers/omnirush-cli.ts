@@ -66,10 +66,11 @@ import {
 import { recordedToolOutput } from './recorded-tool';
 import { laneWrap } from '../runtime/lanes';
 import type { Provider, ProviderEvent, StreamRequest } from './types';
+import { discardTree } from '../runtime/discard-tree';
 
 const CATALOG_TTL_MS = 5 * 60_000;
 const RPC_TIMEOUT_MS = 20_000;
-const TURN_TIMEOUT_MS = 300_000;
+const TURN_TIMEOUT_MS = 24 * 60 * 60_000; // No turn limit; Stop still ends it.
 const UPDATE_TIMEOUT_MS = 120_000;
 const PRINT_TEARDOWN_TIMEOUT_MS = 1_000;
 const RPC_TEARDOWN_TIMEOUT_MS = 1_000;
@@ -579,7 +580,7 @@ export async function ensureOmnirushBoxHelpers(
       chmodSync(targetFile, 0o700);
     }
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    discardTree(staging);
   }
   if (!helperFiles.every((file) => existsSync(file)))
     throw new Error('Omnirush sandbox helpers were not installed completely.');
@@ -2050,7 +2051,7 @@ finally:
       toolsArtifact?.artifact.cleanup();
       if (visibleWorkspace) {
         stopOmnirushDockerBox(visibleWorkspace);
-        rmSync(visibleWorkspace, { recursive: true, force: true });
+        discardTree(visibleWorkspace);
       }
       bridgeLease.cleanup();
     };

@@ -234,7 +234,41 @@ describe('OpenAIProvider model parameters', () => {
     ];
     const bodies = captureBodies();
     for await (const _e of provider.streamResponse(
-      req({ modelParameters: { temperature: 0.5, seed: 1, max_tokens: 77 } }),
+      req({
+        temperature: 0.5,
+        modelParameters: { temperature: 0.5, seed: 1, max_tokens: 77 },
+      }),
+    )) {
+      // drain
+    }
+    const body = bodies[0]!;
+    expect(body.max_tokens).toBe(77);
+    expect(body.max_completion_tokens).toBeUndefined();
+    // A request-level temperature (composer setting) must not leak either: the
+    // gateway rejects the whole request when it carries extra fields.
+    expect(body.temperature).toBeUndefined();
+    expect(body.seed).toBeUndefined();
+    expect(body.stream_options).toBeUndefined();
+  });
+
+  it('applies the same strict body to a custom entry pointed at the legacy gateway', async () => {
+    // The strict-body contract belongs to the endpoint, not to the built-in
+    // provider id: a user-defined OpenAI-compatible entry pointed at the same
+    // host must not start sending every optional field again.
+    const provider = new OpenAIProvider(
+      {
+        name: 'custom:gwarden',
+        apiKey: 'k',
+        disabled: false,
+        custom: true,
+        baseUrl: 'https://gwarden.su/v1',
+      },
+      'custom:gwarden',
+    );
+    provider.listModels = () => [model('test-model', { parameters: paramDefs })];
+    const bodies = captureBodies();
+    for await (const _e of provider.streamResponse(
+      req({ temperature: 0.7, maxTokens: 123, modelParameters: { max_tokens: 77 } }),
     )) {
       // drain
     }
@@ -242,7 +276,6 @@ describe('OpenAIProvider model parameters', () => {
     expect(body.max_tokens).toBe(77);
     expect(body.max_completion_tokens).toBeUndefined();
     expect(body.temperature).toBeUndefined();
-    expect(body.seed).toBeUndefined();
     expect(body.stream_options).toBeUndefined();
   });
 });

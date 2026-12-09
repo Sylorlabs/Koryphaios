@@ -40,6 +40,7 @@ import {
   isValidFreebuffVersion,
   resolveLatestFreebuffVersion,
 } from './freebuff-runtime-version';
+import { discardTree } from '../runtime/discard-tree';
 
 const FREEBUFF_RUNTIME_REPOSITORY = 'koryphaios/freebuff-runtime';
 const FREEBUFF_BUN_VERSION = '1.3.14';
@@ -527,7 +528,7 @@ export async function reapFreebuffRuntimeArtifacts(
             break;
           }
         }
-        if (!mounted) rmSync(dir, { recursive: true, force: true });
+        if (!mounted) discardTree(dir);
       } catch {
         /* per-directory best effort */
       }
@@ -543,7 +544,7 @@ export async function reapFreebuffRuntimeArtifacts(
         // Unreadable means mid-write or corrupt: the slot layer owns that
         // reclamation; only a proven-dead holder pid is reaped here.
         if (!info || freebuffSlotPidAlive(info.pid, kill)) continue;
-        rmSync(join(slotsRoot, entry.name), { recursive: true, force: true });
+        discardTree(join(slotsRoot, entry.name));
       } catch {
         /* per-directory best effort */
       }
@@ -841,6 +842,10 @@ export function freebuffDockerRunArgs(
     'run',
     '-d',
     '--rm',
+    // PID 1 must reap. Every `docker exec bwrap` poll orphans a bwrap process;
+    // under the image's `sleep infinity` they stay zombies, fill --pids-limit
+    // in about 90 s and kill the turn with "Cannot fork".
+    '--init',
     '--name',
     name,
     '--platform',
@@ -1020,7 +1025,7 @@ async function makeRuntime(
       if (started) await cmd('docker', ['rm', '-f', container], 30_000, dockerEnv).catch(() => {});
     } else {
       await tmux(['kill-server']).catch(() => {});
-      rmSync(controlDir, { recursive: true, force: true });
+      discardTree(controlDir);
     }
   };
   try {
@@ -1101,17 +1106,23 @@ async function makeRuntime(
               10_000,
             );
         }
-        return raw(
-          'bwrap',
-          [
-            ...bwrap,
-            '--',
-            ...dropIdentity,
-            runtimePath(file, runRoot, sandboxRoot),
-            ...args.map((arg) => runtimePath(arg, runRoot, sandboxRoot)),
-          ],
-          opts?.timeout,
-        );
+        const sandboxed = [
+          ...bwrap,
+          '--',
+          ...dropIdentity,
+          runtimePath(file, runRoot, sandboxRoot),
+          ...args.map((arg) => runtimePath(arg, runRoot, sandboxRoot)),
+        ];
+        // Under `docker exec`, bwrap's parent is a transient runtime process, and
+        // --die-with-parent SIGKILLs the command (exit 137) when it goes away.
+        // A shell that waits for bwrap gives it a parent that outlives it.
+        return kind === 'docker'
+          ? raw(
+              '/bin/sh',
+              ['-c', '"$@"; exit $?', 'kory-exec', 'bwrap', ...sandboxed],
+              opts?.timeout,
+            )
+          : raw('bwrap', sandboxed, opts?.timeout);
       },
       async start(cliArgs) {
         if (closed) throw new Error('Freebuff runtime is closed');
@@ -1345,7 +1356,7 @@ export async function probeFreebuffRuntime(
     };
   } finally {
     await runtime?.cleanup();
-    rmSync(root, { recursive: true, force: true });
+    discardTree(root);
   }
 }
 export async function refreshFreebuffRuntimeStatus(
