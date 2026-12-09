@@ -53,8 +53,6 @@ export function toCarriedToolMessage(
   };
 }
 
-
-
 /** Retries after the first attempt, for both the registry and the collector. */
 export const SAME_MODEL_MAX_RETRIES = 2;
 export const SAME_MODEL_RETRY_BASE_MS = 750;
@@ -82,6 +80,11 @@ export function isRetriableProviderFailure(error: unknown): boolean {
   // in 500-class text ("Internal error: Free usage limit reached"), so this
   // check must precede every status-based retry path.
   if (USAGE_LIMIT_TEXT.test(msg)) return false;
+
+  // An invalid server certificate is permanent for as long as the server serves it.
+  if (/invalid certificate|ERR_TLS_CERT|does not match (?:the )?certificate/i.test(rawMsg)) {
+    return false;
+  }
 
   // Fail-closed for auth errors even if the message mentions retryable words.
   if (

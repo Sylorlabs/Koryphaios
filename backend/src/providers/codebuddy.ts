@@ -15,7 +15,8 @@
 // files rather than guessed. Effort levels come from the CLI's `--effort` enum
 // with the CLI's internal `ultracode` tier included.
 
-import { turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout } from '../runtime/user-wait';
+import { recordedToolIdentity } from './recorded-tool';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import {
@@ -24,7 +25,6 @@ import {
   realpathSync,
   mkdtempSync,
   writeFileSync,
-  rmSync,
   statSync,
   readdirSync,
 } from 'node:fs';
@@ -53,13 +53,18 @@ import { healManagedCliFile, writeManagedCliFile } from './managed-cli-storage';
 import { appendBoundedProviderFrames } from './bounded-provider-stream';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
-import { prepareCodeBuddyCliEnvironment } from './codebuddy-environment';
+import {
+  CODEBUDDY_ROUTING_ENV_KEYS,
+  codeBuddyProductFileForEnvironment,
+  prepareCodeBuddyCliEnvironment,
+} from './codebuddy-environment';
 import { productModelCreditLabel, productModelDisplayNames } from './product-model-names';
 import {
   resolveProductContextBudget,
   supportedProductContextWindows,
   vendorDefaultContextWindow,
 } from './product-context-window';
+import { discardTree } from '../runtime/discard-tree';
 
 const CODEBUDDY_STREAM_TIMEOUT_MS = 300_000;
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
@@ -242,25 +247,7 @@ interface ProductJson {
 
 /** The product env key selects which product*.json the CLI itself uses. */
 function productFileNameForEnv(): string {
-  const env = process.env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT?.trim();
-  // The upstream international endpoint (www.codebuddy.ai) is currently banned
-  // and its certificate no longer matches, so "external"/unset must not select
-  // the international product file (and its unreachable endpoint). Default to
-  // the reachable internal endpoint's catalog, exactly like running
-  // `CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT=internal codebuddy`.
-  if (!env || env === 'external') return 'product.internal.json';
-  switch (env) {
-    case 'internal':
-      return 'product.internal.json';
-    case 'selfhosted':
-      return 'product.selfhosted.json';
-    case 'ioa':
-      return 'product.ioa.json';
-    case 'cloudhosted':
-      return 'product.cloudhosted.json';
-    default:
-      return 'product.json';
-  }
+  return codeBuddyProductFileForEnvironment(process.env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT);
 }
 
 function readProductJson(productFile: string): ProductJson | null {
@@ -623,7 +610,7 @@ export class CodeBuddyProvider implements Provider {
       yield { type: 'error', error: 'CodeBuddy did not report an available model.' };
       return;
     }
-    const attachmentScope = createCliAttachmentScope();
+    const attachmentScope = createCliAttachmentScope(request.sessionId);
     const prompt = buildPrompt(request.messages, attachmentScope);
     if (!prompt.trim()) {
       attachmentScope.cleanup();
@@ -665,21 +652,36 @@ export class CodeBuddyProvider implements Provider {
       this.config.contextWindow,
       selectedModel?.contextWindowOptions ?? [],
     );
-    if (contextBudget !== undefined) {
-      try {
-        const settingsPath = join(codeBuddyHome, 'settings.json');
-        if (existsSync(settingsPath)) healManagedCliFile(settingsPath);
-        const existing = existsSync(settingsPath)
-          ? (JSON.parse(readFileSync(settingsPath, 'utf-8')) as Record<string, unknown>)
-          : {};
-        existing.contextWindow = contextBudget;
-        writeManagedCliFile(settingsPath, JSON.stringify(existing, null, 2));
-      } catch (err) {
-        providerLog.debug(
-          safeProviderDiagnostic('codebuddy', 'configuration', err),
-          'codebuddy: could not stage the selected context window',
-        );
+    // The managed settings.json is Kory's own isolated file, so routing written
+    // there by an older adapter must never outvote the live selection: a stale
+    // `env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT`/`CODEBUDDY_BASE_URL` would
+    // pin the CLI to the banned international host again. Strip those keys on
+    // every turn, even when there is no context budget to stage.
+    try {
+      const settingsPath = join(codeBuddyHome, 'settings.json');
+      if (existsSync(settingsPath)) healManagedCliFile(settingsPath);
+      const existing = existsSync(settingsPath)
+        ? (JSON.parse(readFileSync(settingsPath, 'utf-8')) as Record<string, unknown>)
+        : {};
+      let changed = false;
+      const stagedEnv = existing.env;
+      if (stagedEnv && typeof stagedEnv === 'object') {
+        for (const key of CODEBUDDY_ROUTING_ENV_KEYS) {
+          if (!(key in (stagedEnv as Record<string, unknown>))) continue;
+          delete (stagedEnv as Record<string, unknown>)[key];
+          changed = true;
+        }
       }
+      if (contextBudget !== undefined) {
+        existing.contextWindow = contextBudget;
+        changed = true;
+      }
+      if (changed) writeManagedCliFile(settingsPath, JSON.stringify(existing, null, 2));
+    } catch (err) {
+      providerLog.debug(
+        safeProviderDiagnostic('codebuddy', 'configuration', err),
+        'codebuddy: could not stage the selected context window',
+      );
     }
 
     const buddyBridge = getCliBridge('codebuddy');
@@ -866,13 +868,24 @@ export class CodeBuddyProvider implements Provider {
       sandbox && sandbox.maxRuntimeSeconds > 0
         ? sandbox.maxRuntimeSeconds * 1000
         : CODEBUDDY_STREAM_TIMEOUT_MS;
-    const timeout = turnTimeout(request.sessionId, runtimeMs, () => {
-      providerLog.warn({ provider: 'codebuddy' }, 'CodeBuddy harness timed out — killing CLI');
-      onAbort();
-    });
+    // A sandbox runtime cap is policy and stays a fixed wall clock; otherwise the turn
+    // ends after sustained silence, not after a fixed five minutes of healthy work.
+    const timeout = idleTurnTimeout(
+      request.sessionId,
+      runtimeMs,
+      () => {
+        providerLog.warn({ provider: 'codebuddy' }, 'CodeBuddy harness timed out — killing CLI');
+        onAbort();
+      },
+      {
+        fixed: !!(sandbox && sandbox.maxRuntimeSeconds > 0),
+        // A tool call still running (a long build) is silent without being hung.
+        deferWhile: () => pendingTools.size > 0,
+      },
+    );
     child.once('close', () => {
       softCleanup?.();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
     });
 
     let stderr = '';
@@ -897,6 +910,7 @@ export class CodeBuddyProvider implements Provider {
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
+        timeout.reset();
         const bounded = appendBoundedProviderFrames(
           buffer,
           decoder.decode(chunk, { stream: true }),
@@ -932,7 +946,7 @@ export class CodeBuddyProvider implements Provider {
       timeout.clear();
       request.signal?.removeEventListener('abort', onAbort);
       softCleanup?.();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
       return;
     }
 
@@ -943,7 +957,7 @@ export class CodeBuddyProvider implements Provider {
     timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
     softCleanup?.();
-    if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+    if (researchRoot) discardTree(researchRoot);
     if (request.signal?.aborted) return;
 
     // A result.is_error can arrive after assistant text with process exit 0.
@@ -952,6 +966,11 @@ export class CodeBuddyProvider implements Provider {
     if (exitCode !== 0) {
       const diagnostic = safeProviderDiagnostic('codebuddy', 'stderr', stderr, { exitCode });
       providerLog.warn(diagnostic, 'CodeBuddy CLI exited unsuccessfully');
+      const certificate = codeBuddyCertificateError(stderr);
+      if (certificate) {
+        yield { type: 'error', error: certificate };
+        return;
+      }
       yield {
         type: 'error',
         error: safeProviderFailureMessage('codebuddy', diagnostic, {
@@ -1119,7 +1138,9 @@ function* mapToolUse(
     }
     return;
   }
-  if (id) pendingTools.set(id, { name, input });
+  // MCP tools can arrive wrapped in `DeferExecuteTool`; keep the destination.
+  const tool = recordedToolIdentity(name, input);
+  if (id) pendingTools.set(id, { name: tool.name ?? name, input: tool.input });
 }
 
 function flattenToolResult(
@@ -1130,9 +1151,31 @@ function flattenToolResult(
   return '';
 }
 
+const CERTIFICATE_FAILURE =
+  /ERR_TLS_CERT_ALTNAME_INVALID|does not match (?:the )?certificate|not in the cert'?s altnames|CERT_HAS_EXPIRED|UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT/i;
+
+/**
+ * CodeBuddy's server has served a certificate for a different domain
+ * (`*.qcloudwzgj.com` for www.codebuddy.ai). Every request and the login itself
+ * fail on it, and retrying cannot help, so say what is wrong instead of
+ * letting three retries end in an opaque timeout.
+ */
+export function codeBuddyCertificateError(text: string): string | null {
+  if (!CERTIFICATE_FAILURE.test(text)) return null;
+  const host = text.match(/Host:\s*([\w.-]*[a-z])/i)?.[1];
+  return (
+    `CodeBuddy's server${host ? ` (${host})` : ''} is presenting an invalid certificate, so ` +
+    'neither requests nor the CLI login can connect. This is a CodeBuddy server or network ' +
+    'problem, not a Koryphaios one, and retrying will not fix it. Use another provider ' +
+    'until it is resolved.'
+  );
+}
+
 /** A CLI auth failure is actionable: the login is CLI-owned, so say what to
  *  run instead of leaving the user with an opaque failure. */
 function actionableCodeBuddyError(text: string): string {
+  const certificate = codeBuddyCertificateError(text);
+  if (certificate) return certificate;
   if (/authentication required|please use \/login|sign in to your account/i.test(text)) {
     return (
       `${text} Refresh the CLI login with ` +

@@ -1,4 +1,4 @@
-import { lstatSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { buildSoftJail } from '../collaboration/sandbox-runner';
@@ -8,6 +8,7 @@ import {
   hasUnexpectedOwner,
   isContainedBy,
 } from '../runtime/platform';
+import { whichBinary } from './cli-detection';
 import { buildProviderCliEnv } from './cli-environment';
 import { ensureManagedCliDirectory, type ManagedCliStorageOptions } from './managed-cli-storage';
 
@@ -23,6 +24,77 @@ const AUTH_DIRECTORIES = [
 ];
 const AUTH_FILE = 'Tencent-Cloud.coding-copilot.info';
 const AUTH_FILES = [AUTH_FILE, `${AUTH_FILE}.logged-out`];
+
+/**
+ * CodeBuddy 2.168.2 reads TWO different environment keys, and they do not mean
+ * the same thing:
+ *
+ * - `CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT` selects the product catalog
+ *   (`product*.json`) the CLI loads.
+ * - `CODEBUDDY_INTERNET_ENVIRONMENT` is what the model request router reads
+ *   (`resolveModelRequestEndpoint`).
+ *
+ * Setting only the catalog key left the child resolving the banned
+ * international host, so a live turn sat in SYN_SENT to www.codebuddy.ai while
+ * Kory intended copilot.tencent.com. Both keys are written together, and
+ * `CODEBUDDY_BASE_URL` is derived from the selected catalog so the endpoint
+ * never depends on the catalog having finished loading.
+ */
+export const CODEBUDDY_ROUTING_ENV_KEYS = [
+  'CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT',
+  'CODEBUDDY_INTERNET_ENVIRONMENT',
+  'CODEBUDDY_BASE_URL',
+] as const;
+
+const PRODUCT_FILE_BY_ENVIRONMENT: Record<string, string> = {
+  internal: 'product.internal.json',
+  selfhosted: 'product.selfhosted.json',
+  ioa: 'product.ioa.json',
+  cloudhosted: 'product.cloudhosted.json',
+};
+
+/** The product env value selects which product*.json the CLI itself uses. */
+export function codeBuddyProductFileForEnvironment(value: string | undefined | null): string {
+  const env = (value ?? '').trim();
+  // The upstream international endpoint (www.codebuddy.ai) is banned and its
+  // certificate no longer matches, so "external"/unset must not select the
+  // international product file (and its unreachable endpoint). Default to the
+  // reachable internal endpoint's catalog, exactly like running
+  // `CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT=internal codebuddy`.
+  if (!env || env === 'external') return PRODUCT_FILE_BY_ENVIRONMENT.internal;
+  return PRODUCT_FILE_BY_ENVIRONMENT[env] ?? 'product.json';
+}
+
+/** Read the endpoint of a product catalog shipped with the installed CLI. */
+export function readCodeBuddyProductEndpoint(
+  productFile: string,
+  bin: string | null = whichBinary('codebuddy'),
+): string | null {
+  if (!bin) return null;
+  try {
+    const real = realpathSync(bin);
+    const pkgRoot = dirname(dirname(real));
+    for (const dir of [pkgRoot, dirname(real)]) {
+      const path = join(dir, productFile);
+      if (!existsSync(path)) continue;
+      const parsed = JSON.parse(readFileSync(path, 'utf-8')) as { endpoint?: unknown };
+      if (typeof parsed.endpoint !== 'string') return null;
+      const endpoint = parsed.endpoint.trim().replace(/\/+$/, '');
+      return /^https?:\/\//.test(endpoint) ? endpoint : null;
+    }
+  } catch {
+    // Unreadable catalog: the CLI falls back to its own resolution.
+  }
+  return null;
+}
+
+function resolveCodeBuddyInternetEnvironment(sourceEnv?: NodeJS.ProcessEnv): string {
+  const requested =
+    sourceEnv?.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT?.trim() ??
+    process.env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT?.trim() ??
+    '';
+  return !requested || requested === 'external' ? 'internal' : requested;
+}
 
 function removeManagedAuthFile(path: string): void {
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -103,19 +175,9 @@ export function prepareCodeBuddyCliEnvironment(
   cleanup: () => void;
 } {
   const readonlyConfigDirs = stageCodeBuddyCliAuth(home, options.sourceHome, options.storage);
-  // The upstream international endpoint (www.codebuddy.ai) is banned and its
-  // certificate no longer matches, so honoring an explicit "external" selection
-  // would produce a TLS hostname-mismatch failure. Force "external" to the
-  // reachable internal endpoint; honor other explicit selections (internal,
-  // selfhosted, ioa, cloudhosted). Keep in sync with productFileNameForEnv().
-  const requestedInternetEnvironment =
-    options.sourceEnv?.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT?.trim() ||
-    process.env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT?.trim() ||
-    '';
-  const internetEnvironment =
-    !requestedInternetEnvironment || requestedInternetEnvironment === 'external'
-      ? 'internal'
-      : requestedInternetEnvironment;
+  const internetEnvironment = resolveCodeBuddyInternetEnvironment(options.sourceEnv);
+  const productFile = codeBuddyProductFileForEnvironment(internetEnvironment);
+  const endpoint = readCodeBuddyProductEndpoint(productFile);
   const env = buildProviderCliEnv(
     'codebuddy',
     {
@@ -123,6 +185,8 @@ export function prepareCodeBuddyCliEnvironment(
       HOME: home,
       USERPROFILE: home,
       CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT: internetEnvironment,
+      CODEBUDDY_INTERNET_ENVIRONMENT: internetEnvironment,
+      ...(endpoint ? { CODEBUDDY_BASE_URL: endpoint } : {}),
     },
     options.sourceEnv,
   );

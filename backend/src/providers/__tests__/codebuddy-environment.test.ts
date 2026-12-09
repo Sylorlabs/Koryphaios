@@ -15,7 +15,12 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { canonicalizePath } from '../../runtime/platform';
-import { prepareCodeBuddyCliEnvironment, stageCodeBuddyCliAuth } from '../codebuddy-environment';
+import {
+  codeBuddyProductFileForEnvironment,
+  prepareCodeBuddyCliEnvironment,
+  readCodeBuddyProductEndpoint,
+  stageCodeBuddyCliAuth,
+} from '../codebuddy-environment';
 
 const AUTH = 'Tencent-Cloud.coding-copilot.info';
 const LAYOUTS = [
@@ -178,4 +183,56 @@ describe('CodeBuddy CLI-owned auth isolation', () => {
       }
     });
   }
+
+  it('sets the routing key the installed CLI reads, not only the catalog key', () => {
+    const f = fixture();
+    const prepared = prepareCodeBuddyCliEnvironment(f.home, {
+      ...f,
+      sourceEnv: { CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT: 'external' },
+    });
+    cleanups.push(prepared.cleanup);
+    // Both keys must agree: the catalog key selects product*.json, the routing
+    // key selects the endpoint a model request is actually sent to. Setting
+    // only the first left a live turn in SYN_SENT to www.codebuddy.ai.
+    expect(prepared.env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT).toBe('internal');
+    expect(prepared.env.CODEBUDDY_INTERNET_ENVIRONMENT).toBe('internal');
+  });
+
+  it('honors an explicit non-internal product selection in both keys', () => {
+    const f = fixture();
+    const prepared = prepareCodeBuddyCliEnvironment(f.home, {
+      ...f,
+      sourceEnv: { CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT: 'ioa' },
+    });
+    cleanups.push(prepared.cleanup);
+    expect(prepared.env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT).toBe('ioa');
+    expect(prepared.env.CODEBUDDY_INTERNET_ENVIRONMENT).toBe('ioa');
+  });
+
+  it('maps each product environment to the catalog the CLI loads', () => {
+    expect(codeBuddyProductFileForEnvironment(undefined)).toBe('product.internal.json');
+    expect(codeBuddyProductFileForEnvironment('external')).toBe('product.internal.json');
+    expect(codeBuddyProductFileForEnvironment('internal')).toBe('product.internal.json');
+    expect(codeBuddyProductFileForEnvironment('selfhosted')).toBe('product.selfhosted.json');
+    expect(codeBuddyProductFileForEnvironment('ioa')).toBe('product.ioa.json');
+    expect(codeBuddyProductFileForEnvironment('cloudhosted')).toBe('product.cloudhosted.json');
+    expect(codeBuddyProductFileForEnvironment('other')).toBe('product.json');
+  });
+
+  it('derives the endpoint from the selected catalog instead of hardcoding a host', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kory-codebuddy-product-'));
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const pkgRoot = join(root, 'node_modules', 'codebuddy-code');
+    mkdirSync(join(pkgRoot, 'bin'), { recursive: true });
+    writeFileSync(
+      join(pkgRoot, 'product.internal.json'),
+      JSON.stringify({ endpoint: 'https://copilot.tencent.com/' }),
+    );
+    const bin = join(pkgRoot, 'bin', 'codebuddy');
+    writeFileSync(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    expect(readCodeBuddyProductEndpoint('product.internal.json', bin)).toBe(
+      'https://copilot.tencent.com',
+    );
+    expect(readCodeBuddyProductEndpoint('product.selfhosted.json', bin)).toBeNull();
+  });
 });

@@ -2,7 +2,13 @@
 // Deliberately subprocess-free: no live CLI process is started. The catalog
 // helpers take pure inputs so a CLI update is picked up by data, not by code.
 import { describe, expect, it } from 'bun:test';
-import { CodeBuddyProvider, codeBuddySystemPromptArgs, modelsFromProductJson } from '../codebuddy';
+import {
+  CodeBuddyProvider,
+  codeBuddyCertificateError,
+  codeBuddySystemPromptArgs,
+  modelsFromProductJson,
+} from '../codebuddy';
+import { isRetriableProviderFailure } from '../provider-retry';
 import { resolveProductContextBudget } from '../product-context-window';
 import type { ProviderConfig } from '@koryphaios/shared';
 
@@ -142,5 +148,23 @@ describe('codebuddy adapter offline contracts', () => {
     expect(codeBuddySystemPromptArgs('/private/system-prompt.txt')).not.toContain(
       '--append-system-prompt-file',
     );
+  });
+});
+
+describe('codebuddy invalid server certificate', () => {
+  const raw =
+    "refresh token error: Error [ERR_TLS_CERT_ALTNAME_INVALID]: Hostname/IP does not match certificate's altnames: Host: www.codebuddy.ai. is not in the cert's altnames: DNS:*.qcloudwzgj.com";
+
+  it('names the real problem and the host', () => {
+    const message = codeBuddyCertificateError(raw);
+    expect(message).toContain('invalid certificate');
+    expect(message).toContain('www.codebuddy.ai');
+    expect(codeBuddyCertificateError('connect ETIMEDOUT 43.163.17.187:443')).toBeNull();
+  });
+
+  it('is never retried, while a plain timeout still is', () => {
+    expect(isRetriableProviderFailure(new Error(codeBuddyCertificateError(raw)!))).toBe(false);
+    expect(isRetriableProviderFailure(new Error(raw))).toBe(false);
+    expect(isRetriableProviderFailure(new Error('connect ETIMEDOUT 43.163.17.187:443'))).toBe(true);
   });
 });
