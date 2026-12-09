@@ -1,9 +1,17 @@
 # Koryphaios admin CLI
 
-`koryphaios` manages running Koryphaios instances from a terminal. It is an
-administrative interface for headless setup, pairing, and configuration. All
-changes go through the same authenticated APIs as Settings and are visible in
-the app. It does not generate code or accept coding prompts.
+`koryphaios` manages running Koryphaios instances from a terminal. All changes go
+through the same authenticated APIs as Settings and are visible in the app.
+
+The binary has two clearly separated surfaces:
+
+- **Administrative** — pairing, grants, workspace, providers, config, `serve`.
+  These never spend provider tokens and they are what this page documents first.
+- **Agent and developer testing** — start chats, drive linked machines, collect
+  returned work. These run real turns. See
+  [Agent and developer testing surface](#agent-and-developer-testing-surface).
+
+`koryphaios help` prints both, agent commands first.
 
 ## Run or install
 
@@ -19,7 +27,8 @@ directory on your PATH. The remote-instance installer builds a standalone
 `/usr/local/bin/koryphaios` binary, so VPS operators do not need Bun on their
 PATH or access to the service user's source directory.
 
-The CLI discovers one healthy backend on ports 3001/3000. If more than one is
+The CLI discovers one healthy backend on ports 3001 (development) and
+27631 (installed app). If more than one is
 running, choose explicitly using `--port`. `--url` accepts a loopback HTTP origin
 only; reach a remote backend through SSH instead of exposing its API:
 
@@ -85,6 +94,69 @@ the transport without generating a response:
 koryphaios devices workspaces <peer-id>
 ```
 
+## Agent and developer testing surface
+
+This half of the CLI is for developers and AI agents testing Koryphaios: it
+starts real turns and reaches linked machines from a terminal, with no desktop
+window and no computer use. It is not an end-user surface — anything that costs
+provider tokens lives here and nowhere in the administrative commands.
+
+```bash
+koryphaios models [--provider NAME] [--grep TEXT]   # reachable models per provider
+koryphaios sessions [--limit N]                     # recent chats and run state
+koryphaios targets                                  # linked computers and grants
+koryphaios run --device NAME|ID --prompt TEXT       # one turn, followed to completion
+koryphaios collect SESSION_ID --device NAME|ID      # export a returned chat
+koryphaios dispatch --plan FILE                     # manager fan-out, one chat per entry
+koryphaios wait SESSION_ID                          # follow an existing chat
+koryphaios unblock [SESSION_ID]                     # answer a parked ask_user
+```
+
+`--port` and `--url` select the backend for these commands too, so several local
+instances stay addressable. `--json` is stable for scripting.
+
+### Steer a remote machine end to end
+
+```bash
+# 1. On the target: create a code (or generate it in Settings → Link device)
+koryphaios devices invite
+
+# 2. On this machine: enter it, then compare checks
+koryphaios devices pair XXXXX-XXXXX-XXXXX-XXXXX
+koryphaios devices pending            # run on the target; compare both checks
+koryphaios devices approve <device-id> --check "123 456"
+
+# 3. Allow this desktop to reach linked devices (user access, not agent grants)
+koryphaios devices access on
+
+# 4. Confirm transport, then drive it
+koryphaios targets
+koryphaios devices workspaces <device-id>
+koryphaios run --device "<name>" --model <provider/model> \
+  --use-local-providers --prompt-file task.md --out answer.md
+```
+
+Three properties decide whether this works, and each fails individually:
+
+- **The relay must be reachable from both sides.** A headless VPS binds loopback,
+  so keep an SSH tunnel to its relay up for the whole session — a tunnel started
+  in a transient shell dies with it. The target's own `devices list` should say
+  `"connected": true`.
+- **Cross-device access must be on.** Pairing alone only proves the identities;
+  every user RPC is refused while `devices access` is `off`. `koryphaios devices
+list` reports `accountWideDeviceAccess`, and `run`/`collect` say so by name
+  instead of surfacing a server error.
+- **The target needs a provider.** A VPS instance usually has no login of its own.
+  `--use-local-providers` stages this machine's credential for that one run: the
+  selected model's provider, or only the portable families (Antigravity and
+  `custom:*`) when no model is given. Nothing is written to the target's config.
+
+`run` defaults to placement `stay` (the work lives on the target). Add
+`--policy return` when the target is only being used for its compute, then
+`koryphaios collect <session-id> --device <name>` writes a read-only bundle for
+review. Nothing is applied, committed, or pushed. See
+[compute-delegation.md](compute-delegation.md).
+
 ## Configuration and diagnostics
 
 ```bash
@@ -131,8 +203,8 @@ remains the managed startup path; the CLI works with that running service.
 ## Verification
 
 The CLI is covered by command/authentication tests, including mismatch rejection,
-grant direction preservation, validated settings, secret-free output, error cleanup,
-and non-generating provider probes. A live headless `serve` startup was verified in
+grant direction preservation, cross-device access toggling, validated settings,
+secret-free output, error cleanup, and non-generating provider probes. A live headless `serve` startup was verified in
 an isolated data directory and shut down cleanly. The real macOS desktop and Linux
 VPS were paired using `devices invite`, `pair`, `pending`, and `approve`; workspace
 discovery succeeded in both directions. This is transport/admin verification,

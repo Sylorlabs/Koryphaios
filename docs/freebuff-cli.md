@@ -164,6 +164,24 @@ prompt errors, missing model evidence and empty completions fail explicitly.
 Credentials, prompts, raw terminal output and account tokens are not emitted as
 failure diagnostics.
 
+`log.jsonl` carries each step's text and tool calls (with their inputs) but **no
+reasoning**. Reasoning exists only in `chat-messages.json`, as root-level
+`textType: "reasoning"` blocks, so `freebuff-reasoning.ts` reads that file inside
+the sandbox when a root step is logged and emits its reasoning ahead of the
+step's text and tools. The CLI saves the chat just after logging, so the read
+waits briefly for the step to appear. Reasoning arrives per finished step, so
+there is no live thinking timer, and the CLI records no thinking duration. The
+step's own `duration` (tools included) is shown once, on its first thought, as
+"step 11.2s"; it is never presented as thinking time. Sub-agent reasoning and models that return only encrypted reasoning
+show none. A failed read never fails the turn. Revalidate the block shape on
+each upgrade.
+
+Tool results are `[{type: "json", value}]` with no error flag, and Freebuff drops
+MCP's `isError`. `codebuff-tool-result.ts` unwraps them and reads failure from
+`errorMessage`, a non-zero `exitCode`, or the marker Kory's bridge prefixes to a
+failed result for Freebuff only. Log rows over 256 KiB are compacted inside the
+sandbox (repeated prompt and history dropped, long results clipped).
+
 ## Verification
 
 Closed-transport tests use synthetic credentials, catalogs and logs. Optional

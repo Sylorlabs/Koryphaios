@@ -99,9 +99,11 @@ Both per-peer switches start off:
 They are intentionally separate permissions. Enabling one does not enable the
 other, and ordinary user control does not require either switch.
 
-Session managers use `list_linked_devices` and `control_linked_device` (native
-CLI bridge aliases: `kory__list_linked_devices`, `kory__control_linked_device`).
-Workers cannot use these tools. Plan interaction mode cannot create chats, submit tasks, or
+Session managers use `list_linked_devices`, `control_linked_device` and
+`transfer_session` (native CLI bridge aliases: `kory__list_linked_devices`,
+`kory__control_linked_device`, `kory__transfer_session`). `transfer_session`
+moves this chat's session to the linked computer, or brings one back, handing
+over the transcript rather than the files. Workers cannot use these tools. Plan interaction mode cannot create chats, submit tasks, or
 cancel work. Agents cannot pair devices, change grants, forward through a
 mobile gateway, answer permission questions, or approve change reviews.
 

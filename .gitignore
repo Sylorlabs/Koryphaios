@@ -156,3 +156,14 @@ scripts/.*-tmp.*
 /freebuff-picker-e2e.png
 /freebuff-card-hours.png
 /flash-fast-badge.png
+
+# Per-machine agent tool state. These hold local paths and can hold API keys;
+# never commit them.
+.perch/
+__agent__/
+
+# Build and probe leftovers
+/.koryphaios-build-limit-test
+.tmp-*/
+/artifacts/
+scripts/tmp-*/

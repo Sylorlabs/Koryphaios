@@ -88,6 +88,17 @@ startup completely, also disable the Koryphaios desktop login item (the hidden
 session guard). Opening Koryphaios registers and starts background availability
 again.
 
+## Port
+
+The installed service asks for `127.0.0.1:27631`. If another program holds that
+port, the backend takes the next free one (up to 27651) and records it in
+`.koryphaios/.active-port.json` in the app data folder, where the desktop app
+looks for it. It does not step around another Koryphaios backend that is already
+serving the same data folder; it exits and says so.
+
+The `koryphaios` command looks only at the default ports, so pass `--port` when
+the service has moved.
+
 ## Verification
 
 Automated tests check literal paths containing spaces, restart policies,

@@ -30,6 +30,11 @@ The origin's exit prompt only warns about work that actually depends on the
 origin process: local managers and local workers, including a local manager
 controlling a remote run. A linked chat's run state is ignored, so closing a
 laptop while a cloud chat is streaming does not ask whether to keep it alive.
+That is enforced by what the prompt reads, not by a filter: the shell asks this
+backend's `GET /api/runs/active-count`, which summarizes this process's own run
+registry. A chat hosted on a linked computer has no run here, so it cannot be
+counted, and a chat created on that computer from its own window keeps running
+when this machine is shut down.
 
 The manager contract defaults one task to one computer. When the user asks for
 work on another machine, `delegate` creates one target chat and that chat's
@@ -40,6 +45,30 @@ workstreams, an explicit user request, or a concrete resource constraint.
 A provider grant transferred for a remote run is scoped to that target chat and
 released when the run becomes quiet. It is not cancelled by the origin
 disconnecting, and the lease timer cannot kill a still-active turn.
+
+## Moving a session between computers
+
+`transfer_session` is the difference between _using_ another computer and
+_becoming_ it. `delegate` starts a fresh remote chat; a move carries the
+conversation, so the work continues on the target with its history intact.
+
+- `to_device` exports this chat's recent turns (40 messages / 24k characters,
+  newest kept, older ones counted and dropped), creates a `stay` chat on the
+  target, and submits the handoff as its first turn. The target owns it from
+  then on and survives this machine quitting, sleeping, or losing the link.
+- `to_this_machine` snapshots a chat on the target, creates a local chat in this
+  chat's workspace, and continues from the same handoff. The target keeps its
+  own history; `collect_work` brings its files back for review.
+- A move transfers a transcript, never state: files, run state and provider
+  credentials stay where they are. The receiving agent re-inspects the
+  workspace, and nothing is committed or pushed on either machine.
+
+Approval follows the permission preset. Guarded and YOLO move a session without
+asking; Accept edits, Ask, Custom and sub-agent-user ask first, because the
+move changes which machine owns the work. The `sessionTransferApproval` setting
+(`preset` | `allow` | `ask`) pins either end for every preset. YOLO stays the
+zero-approval tier, so `ask` cannot add a prompt there. Moving does not bypass
+anything else: the target still applies its own grants, policy and sandbox.
 
 ## Committing and pushing
 
@@ -97,6 +126,7 @@ agent to:
 | `control_linked_device` | manager | Workspace/chat discovery, create, prompt, cancel, `delegate`, `collect_work`.                           |
 | `delegate`              | manager | Creates a target chat with a placement and submits the task in one call. Returns the announcement text. |
 | `collect_work`          | manager | Exports a `return` chat and writes the bundle to the origin workspace.                                  |
+| `transfer_session`      | manager | Moves this chat's session to a linked computer, or brings one back, handing over the transcript.        |
 
 Workers and critics cannot use these tools.
 

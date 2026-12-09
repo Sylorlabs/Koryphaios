@@ -1,0 +1,3 @@
+# Migration SQL is checksummed as written, so its whitespace can never be cleaned
+# up once it has shipped.
+backend/src/db/migration-history/legacy.ts -whitespace
