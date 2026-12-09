@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { buildLocalBearerToken } from '../../auth/local-route-auth';
 import { localAuth } from '../../auth/local-auth';
 import { initTools } from '../../bootstrap';
+import { KoryManager } from '../../kory/manager';
 import { setContext } from '../../context';
 import type { ToolRegistry } from '../../tools/registry';
 import { mcpBridgeRoutes } from './mcp-bridge';
@@ -15,9 +16,23 @@ describe('MCP bridge delegation', () => {
     const registry = await initTools({} as never);
     const projectRoot = mkdtempSync(join(tmpdir(), 'kory-mcp-delegation-'));
     const sessionId = 'mcp-delegation-session';
-    const runWorkerPipeline = (async (..._args: unknown[]) => 'worker-result-ok') as unknown as (
-      ...args: unknown[]
-    ) => Promise<string>;
+    const delegated: Array<Record<string, unknown>> = [];
+    const waited: unknown[] = [];
+    const agents = {
+      runtimes: {
+        peek: () => ({ managerRouting: { provider: 'antigravity', model: 'manager-model' } }),
+      },
+      getWorkerReasoningLevel: () => 'medium',
+      delegateWorkerForCaller: async (_id: string, request: Record<string, unknown>) => {
+        delegated.push(request);
+        return 'worker-result-ok';
+      },
+      waitForAsyncChildren: async (_id: string, input: unknown) => {
+        waited.push(input);
+        return 'all-done';
+      },
+      manageAgentsForSession: async () => 'managed',
+    };
     try {
       setContext({
         tools: {
@@ -43,7 +58,8 @@ describe('MCP bridge delegation', () => {
           tryAcquireSessionMutationBarrier: () => null,
           isWorkspaceRebindPending: () => false,
           markWorkspaceMutatedThisTurn: () => undefined,
-          runWorkerPipeline,
+          // The real wiring, over stubbed delegation internals.
+          bridgeAgentTools: (id: string) => KoryManager.prototype.bridgeAgentTools.call(agents, id),
           renameSession: async () => 'renamed',
         },
       } as never);
@@ -63,18 +79,19 @@ describe('MCP bridge delegation', () => {
       const authorization = buildLocalBearerToken(
         localAuth.createSession([`mcp:${sessionId}:manager`]),
       );
-      const response = await app.handle(
-        new Request('http://localhost/api/v1/mcp-bridge/execute', {
-          method: 'POST',
-          headers: { authorization, 'content-type': 'application/json' },
-          body: JSON.stringify({
-            sessionId,
-            role: 'manager',
-            toolName: 'delegate_to_worker',
-            input: { task: 'Do the delegated work' },
+      const call = (toolName: string, input: Record<string, unknown>) =>
+        app.handle(
+          new Request('http://localhost/api/v1/mcp-bridge/execute', {
+            method: 'POST',
+            headers: { authorization, 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, role: 'manager', toolName, input }),
           }),
-        }),
-      );
+        );
+      const response = await call('delegate_to_worker', {
+        task: 'Do the delegated work',
+        model: 'logfare:kimi-k3.1-pro',
+        wait: false,
+      });
       const body = (await response.json()) as Record<string, unknown>;
       expect(response.status).toBe(200);
       expect(body).toMatchObject({
@@ -82,6 +99,14 @@ describe('MCP bridge delegation', () => {
         output: 'worker-result-ok',
         isError: false,
       });
+      expect(delegated[0]).toMatchObject({
+        workerModel: 'logfare:kimi-k3.1-pro',
+        preferredModel: 'antigravity:manager-model',
+        wait: false,
+      });
+      const joined = (await (await call('wait_for_agents', {})).json()) as Record<string, unknown>;
+      expect(joined).toMatchObject({ ok: true, output: 'all-done', isError: false });
+      expect(waited).toHaveLength(1);
     } finally {
       rmSync(projectRoot, { recursive: true, force: true });
     }

@@ -209,6 +209,9 @@ export class DevinAcpClient {
           eventQueue.push({ type: 'thinking_delta', thinking: event.text });
           break;
         case 'tool_call':
+          // Reasoning ended when the call started; the result arrives after
+          // the CLI has executed it.
+          eventQueue.push({ type: 'thinking_stop' });
           pendingTools.set(
             event.toolCallId,
             recordedToolIdentity(recordedToolName({ name: event.toolName }), event.input),

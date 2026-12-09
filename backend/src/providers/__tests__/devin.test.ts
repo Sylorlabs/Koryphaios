@@ -1,8 +1,41 @@
 import { describe, expect, test } from 'bun:test';
 import { sandboxHome } from '../../collaboration/sandbox-runner';
-import { buildDevinProcessEnv, sanitizeDevinOutput, selectDevinResponseEvents } from '../devin';
+import {
+  buildDevinProcessEnv,
+  devinCliArgs,
+  sanitizeDevinOutput,
+  selectDevinResponseEvents,
+  watchDevinTurn,
+} from '../devin';
 
 describe('Devin CLI provider', () => {
+  test('never asks the CLI for its autonomous sandbox mode', () => {
+    // `--sandbox` flips Devin into Autonomous mode: a separate, separately
+    // metered weekly allowance that also overrides --permission-mode. Accounts
+    // whose autonomous allowance is spent failed every turn with "weekly usage
+    // quota has been exhausted" while the same turn ran fine without the flag.
+    const managed = devinCliArgs({
+      promptPath: '/private/prompt.txt',
+      exportPath: '/private/export.json',
+      researchOnly: false,
+      supportsPermissionMode: true,
+      modelSlug: 'swe-2',
+    });
+    expect(managed).not.toContain('--sandbox');
+    expect(managed[managed.indexOf('--permission-mode') + 1]).toBe('dangerous');
+    expect(managed).toContain('--model');
+
+    const research = devinCliArgs({
+      promptPath: '/private/prompt.txt',
+      exportPath: '/private/export.json',
+      researchOnly: true,
+      supportsPermissionMode: true,
+    });
+    expect(research).not.toContain('--sandbox');
+    expect(research[research.indexOf('--permission-mode') + 1]).toBe('auto');
+    expect(research).not.toContain('--model');
+  });
+
   test('keeps the managed Devin home inside a sandbox', () => {
     expect(sandboxHome({ cwd: '/workspace', homeDir: '/managed/devin' })).toBe('/managed/devin');
     expect(sandboxHome({ cwd: '/workspace' })).toBe('/workspace');
@@ -159,5 +192,41 @@ describe('buildMcpConfig', () => {
   test('still requires a session id', () => {
     const bridge = new DevinCliBridge();
     expect(bridge.buildMcpConfig(ctx())).toBeNull();
+  });
+});
+
+describe('Devin turn deadline', () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  test('transcript activity and an open tool call keep a working turn alive', async () => {
+    let stalls = 0;
+    const tail = { hasOpenToolCall: false, drain: () => [{ type: 'thinking_stop' as const }] };
+    const watch = watchDevinTurn(undefined, 60, tail, () => stalls++);
+    for (let i = 0; i < 8; i++) {
+      await tick();
+      watch.drain();
+    }
+    expect(stalls).toBe(0);
+
+    tail.hasOpenToolCall = true;
+    tail.drain = () => [];
+    for (let i = 0; i < 8; i++) await tick();
+    expect(stalls).toBe(0);
+    watch.clear();
+  });
+
+  test('real silence still ends the turn', async () => {
+    let stalls = 0;
+    const watch = watchDevinTurn(
+      undefined,
+      40,
+      { hasOpenToolCall: false, drain: () => [] },
+      () => stalls++,
+    );
+    for (let i = 0; i < 6; i++) {
+      await tick();
+      watch.drain();
+    }
+    expect(stalls).toBe(1);
   });
 });

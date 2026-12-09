@@ -70,6 +70,7 @@ describe('MCP bridge /execute refuses the banned name at the door', () => {
         hasActiveSessionExecution: () => true,
         tryAcquireSessionMutationBarrier: () => null,
         isWorkspaceRebindPending: () => false,
+        bridgeAgentTools: () => ({}),
         markWorkspaceMutatedThisTurn: () => undefined,
       },
     } as never);
@@ -123,6 +124,7 @@ describe('MCP bridge /execute refuses the banned name at the door', () => {
         hasActiveSessionExecution: () => true,
         tryAcquireSessionMutationBarrier: () => null,
         isWorkspaceRebindPending: () => false,
+        bridgeAgentTools: () => ({}),
         markWorkspaceMutatedThisTurn: () => undefined,
       },
     } as never);

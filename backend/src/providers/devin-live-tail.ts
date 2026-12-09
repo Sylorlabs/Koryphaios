@@ -78,6 +78,9 @@ function thinkingText(thinking: DevinChatMessage['thinking']): string {
 }
 
 function toolName(call: DevinToolCallJson): string {
+  // For MCP calls the inference name is only the dispatcher (`mcp_call_tool`).
+  const destination = call._meta?.['cognition.ai/toolName'];
+  if (typeof destination === 'string' && destination.startsWith('mcp__')) return destination;
   const meta = call._meta?.['cognition.ai/inferenceToolName'];
   return (typeof meta === 'string' && meta) || call.title || 'unknown';
 }
@@ -109,6 +112,11 @@ export class DevinLiveTail {
   emittedAnyContent = false;
 
   constructor(private readonly devinHome: string) {}
+
+  /** A tool the CLI started and has not reported a result for yet. */
+  get hasOpenToolCall(): boolean {
+    return this.pendingTools.size > 0;
+  }
 
   private get dbPath(): string {
     return join(this.devinHome, '.local', 'share', 'devin', 'cli', 'sessions.db');
@@ -267,6 +275,10 @@ export class DevinLiveTail {
     const name = toolName(call);
     const input = callJson ? JSON.stringify(call.rawInput ?? {}) : (known?.input ?? '{}');
     if (callJson) {
+      // The call row is written when the tool starts; its result is a later
+      // update row. Reasoning is over now, even though the call is held until
+      // the update arrives so the feed can show it complete.
+      if (!known) events.push({ type: 'thinking_stop' });
       this.pendingTools.set(toolCallId, { name, input });
     }
     if (!updateJson) return;

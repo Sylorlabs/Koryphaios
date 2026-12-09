@@ -163,6 +163,7 @@ describe('MCP bridge role authority', () => {
         hasActiveSessionExecution: () => true,
         tryAcquireSessionMutationBarrier: () => null,
         isWorkspaceRebindPending: () => false,
+        bridgeAgentTools: () => ({}),
         markWorkspaceMutatedThisTurn: () => undefined,
       },
     } as never);
@@ -309,6 +310,7 @@ describe('MCP bridge role authority', () => {
           hasActiveSessionExecution: () => true,
           tryAcquireSessionMutationBarrier: () => null,
           isWorkspaceRebindPending: () => false,
+          bridgeAgentTools: () => ({}),
           markWorkspaceMutatedThisTurn: () => undefined,
         },
       } as never);
@@ -409,6 +411,7 @@ describe('MCP bridge role authority', () => {
           hasActiveSessionExecution: () => true,
           tryAcquireSessionMutationBarrier: () => null,
           isWorkspaceRebindPending: () => false,
+          bridgeAgentTools: () => ({}),
           markWorkspaceMutatedThisTurn: () => undefined,
         },
       } as never);

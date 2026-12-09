@@ -14,10 +14,11 @@
 // drive the native Koryphaios reasoning picker; resolveCliModel maps the pick
 // back to the slug passed to --model.
 
-import { turnTimeout } from '../runtime/user-wait';
+import { randomUUID } from 'node:crypto';
+import { idleTurnTimeout } from '../runtime/user-wait';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
-import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { whichBinary } from './cli-detection';
@@ -35,7 +36,7 @@ import {
   type ProviderMessage,
   type StreamRequest,
 } from './types';
-import { DevinCliBridge, getKoryphaiosDevinHome } from './devin-bridge';
+import { DEVIN_HARNESS_NOTE, DevinCliBridge, getKoryphaiosDevinHome } from './devin-bridge';
 import { DevinLiveTail } from './devin-live-tail';
 import { createKoryBridgeGrantLease } from './bridge-grant';
 import { koryBridgeUnavailableError } from './kory-cli-mcp-config';
@@ -66,12 +67,41 @@ import {
   safeProviderFailureMessage,
 } from './provider-diagnostics';
 import { writeManagedCliFile } from './managed-cli-storage';
+import { createCliAttachmentScope } from './cli-attachments';
 import { buildProviderCliEnv } from './cli-environment';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 const DEVIN_STREAM_TIMEOUT_MS = 300_000;
 const EXPORT_POLL_MS = 250;
+
+/**
+ * The silence deadline for a Devin turn. `devin -p` prints nothing until it
+ * exits, so a clock fed only by stdout measured elapsed time and killed healthy
+ * turns at five minutes. Its transcript is the real sign of life, and an open
+ * tool call (a long build) is work in progress.
+ */
+export function watchDevinTurn(
+  sessionId: string | undefined,
+  idleMs: number,
+  tail: Pick<DevinLiveTail, 'drain' | 'hasOpenToolCall'> | null,
+  onStall: () => void,
+) {
+  const clock = idleTurnTimeout(sessionId, idleMs, onStall, {
+    deferWhile: () => tail?.hasOpenToolCall === true,
+  });
+  return {
+    reset: () => clock.reset(),
+    clear: () => clock.clear(),
+    /** New transcript events; any of them restarts the deadline. */
+    drain(): ProviderEvent[] {
+      const events = tail?.drain() ?? [];
+      if (events.length > 0) clock.reset();
+      return events;
+    },
+  };
+}
 
 export function sanitizeDevinOutput(value: string): string {
   return value
@@ -119,26 +149,18 @@ export function buildDevinProcessEnv(
   };
 }
 
-const HARNESS_SYSTEM_NOTE =
-  'You are running inside the Koryphaios orchestrator. Koryphaios owns tool execution, ' +
-  'permissions, and orchestration. Use the role-scoped kory__ tools from the kory MCP server ' +
-  'instead of native read, write, edit, exec, web, or subagent tools. Never spawn native ' +
-  'subagents; delegate only through an available kory__ tool, or explain what delegation is needed.';
+type DevinContentRenderer = (content: ProviderMessage['content']) => string;
 
-function buildPrompt(systemPrompt: string | undefined, messages: ProviderMessage[]): string {
+function buildPrompt(
+  systemPrompt: string | undefined,
+  messages: ProviderMessage[],
+  renderContent: DevinContentRenderer,
+): string {
   const lines: string[] = [];
   const sys = systemPrompt?.trim();
-  lines.push(sys ? `${sys}\n\n${HARNESS_SYSTEM_NOTE}` : HARNESS_SYSTEM_NOTE, '');
+  lines.push(sys ? `${sys}\n\n${DEVIN_HARNESS_NOTE}` : DEVIN_HARNESS_NOTE, '');
   for (const m of messages) {
-    const content =
-      typeof m.content === 'string'
-        ? m.content
-        : m.content
-            .map((b) =>
-              b.type === 'text' ? b.text : b.type === 'image' ? '[image attachment]' : '',
-            )
-            .filter(Boolean)
-            .join('\n');
+    const content = renderContent(m.content);
     if (!content.trim()) continue;
     if (m.role === 'user') lines.push(`User: ${content}`);
     else if (m.role === 'assistant') lines.push(`Assistant: ${content}`);
@@ -150,20 +172,15 @@ function buildPrompt(systemPrompt: string | undefined, messages: ProviderMessage
 
 /** Build the prompt body from user/assistant/tool messages ONLY — used when
  *  --agent-config carries the system prompt via system_instructions, so the
- *  HARNESS_SYSTEM_NOTE is not duplicated into the body. */
-function buildPromptBodyOnly(messages: ProviderMessage[]): string {
+ *  DEVIN_HARNESS_NOTE is not duplicated into the body. */
+function buildPromptBodyOnly(
+  messages: ProviderMessage[],
+  renderContent: DevinContentRenderer,
+): string {
   const lines: string[] = [];
   for (const m of messages) {
     if (m.role === 'system') continue;
-    const content =
-      typeof m.content === 'string'
-        ? m.content
-        : m.content
-            .map((b) =>
-              b.type === 'text' ? b.text : b.type === 'image' ? '[image attachment]' : '',
-            )
-            .filter(Boolean)
-            .join('\n');
+    const content = renderContent(m.content);
     if (!content.trim()) continue;
     if (m.role === 'user') lines.push(`User: ${content}`);
     else if (m.role === 'assistant') lines.push(`Assistant: ${content}`);
@@ -173,8 +190,56 @@ function buildPromptBodyOnly(messages: ProviderMessage[]): string {
   return lines.join('\n').trim();
 }
 
+export interface DevinCliArgsOptions {
+  promptPath: string;
+  exportPath: string;
+  researchOnly: boolean;
+  supportsPermissionMode: boolean;
+  agentConfigPath?: string | null;
+  modelSlug?: string;
+}
+
+/** Headless argv for one Devin turn.
+ *
+ * `--sandbox` is deliberately never passed. It does two hostile things: it
+ * switches the CLI to Autonomous mode, which is metered against a SEPARATE
+ * weekly allowance, and it silently overrides `--permission-mode` (the CLI
+ * prints "--sandbox always uses the autonomous permission mode; ignoring\n * --permission-mode dangerous"). Once an account's autonomous allowance is
+ * spent, every turn died with "Your weekly usage quota has been exhausted"
+ * even though the same turn ran fine without the flag. Containment does not
+ * depend on it: native tools are denied by the managed permission rules
+ * (Deny > Ask > Allow) and the child still runs inside Kory's own OS jail when
+ * the turn is sandboxed. */
+export function devinCliArgs(options: DevinCliArgsOptions): string[] {
+  const args: string[] = [
+    '-p',
+    '--prompt-file',
+    options.promptPath,
+    // Non-interactive: auto-approve so a headless run never blocks. With
+    // --agent-config the permission scopes govern; the mode is the coarse
+    // fallback. Managed turns run 'dangerous': Kory is the permission
+    // authority (config.json deny rules still apply in dangerous mode —
+    // Deny > Ask > Allow — so native tools stay denied and mcp__kory__*
+    // stays allowed), and any headless prompt would stall the turn since
+    // nothing can answer it. Research uses the ordinary auto mode; strict
+    // agent-config removes every non-web tool from visibility and denies
+    // filesystem/exec. Devin has no "plan" permission-mode value.
+    '--permission-mode',
+    options.supportsPermissionMode ? (options.researchOnly ? 'auto' : 'dangerous') : 'auto',
+    '--respect-workspace-trust',
+    'false',
+    '--export',
+    options.exportPath,
+  ];
+  if (options.agentConfigPath) args.push('--agent-config', options.agentConfigPath);
+  if (options.modelSlug) args.push('--model', options.modelSlug);
+  return args;
+}
+
 export class DevinProvider implements Provider {
-  readonly imageInputTransport = 'none' as const;
+  /** Image input is delivered as a file: the prompt references the materialized
+   *  image with Devin's native `@path` mention. */
+  readonly imageInputTransport = 'file' as const;
   readonly name = 'devin' as const;
 
   constructor(readonly config: ProviderConfig) {}
@@ -324,14 +389,20 @@ export class DevinProvider implements Provider {
     const cwd = researchRoot ?? (request.workingDirectory?.trim() || process.cwd());
 
     // ── Build the declarative agent config when supported (Phase 1) ──
-    // Replaces the HARNESS_SYSTEM_NOTE prompt-body hack: the system prompt +
+    // Replaces the DEVIN_HARNESS_NOTE prompt-body hack: the system prompt +
     // harness note + Kory provenance go into system_instructions, and the
     // SandboxPolicy is translated into permission scopes. The user messages
     // become the prompt body (no system note stuffed in).
     let agentConfigPath: string | null = null;
     let agentConfigArtifact: PrivateCliArtifact | null = null;
     // Set up the per-session isolated devin home (rules/skills/hooks/MCP).
-    const devinHome = researchOnly ? null : getKoryphaiosDevinHome(request.sessionId);
+    const role = request.harnessRole ?? 'manager';
+    const devinHome = researchOnly
+      ? null
+      : getKoryphaiosDevinHome(
+          request.sessionId,
+          role === 'manager' ? undefined : `${role}-${randomUUID()}`,
+        );
     const bridgeGrantLease =
       !researchOnly && request.sessionId
         ? createKoryBridgeGrantLease(request.sessionId, request.harnessRole ?? 'manager')
@@ -342,6 +413,7 @@ export class DevinProvider implements Provider {
       sandbox: request.sandbox,
       workingDirectory: cwd,
       sessionId: request.sessionId,
+      managedHome: devinHome ?? undefined,
       systemPrompt: request.systemPrompt,
       tools: request.tools ?? [],
       promptManifestHash: request.promptManifestHash,
@@ -453,11 +525,21 @@ export class DevinProvider implements Provider {
 
     // The prompt body is the user messages only when agent-config carries the
     // system prompt; otherwise fall back to the legacy buildPrompt (system
-    // note + messages in the body).
+    // note + messages in the body). Images are materialized to private files
+    // and delivered through the kory bridge, not Devin's native file tools:
+    // the managed config denies `read`, so a bare `@path` mention is refused by
+    // the CLI's own permission engine ("I can't access the image due to a
+    // permissions restriction"). The shared renderer emits the
+    // kory__view_image instruction, which Kory executes and then attaches the
+    // decoded image to the conversation — the path every other CLI harness uses,
+    // and it applies to images replayed from earlier turns too.
+    const attachmentScope = createCliAttachmentScope(request.sessionId);
+    const renderContent: DevinContentRenderer = (content) => attachmentScope.renderContent(content);
     const prompt = agentConfigPath
-      ? buildPromptBodyOnly(request.messages)
-      : buildPrompt(request.systemPrompt, request.messages);
+      ? buildPromptBodyOnly(request.messages, renderContent)
+      : buildPrompt(request.systemPrompt, request.messages, renderContent);
     if (!prompt.trim()) {
+      attachmentScope.cleanup();
       agentConfigArtifact?.cleanup();
       yield { type: 'error', error: 'Devin: empty prompt' };
       return;
@@ -467,30 +549,6 @@ export class DevinProvider implements Provider {
     const exportArtifact = createPrivateCliTextArtifact('devin-export', '', 'json');
     const exportPath = exportArtifact.path;
 
-    const args: string[] = [
-      '-p',
-      '--prompt-file',
-      promptArtifact.path,
-      // Non-interactive: auto-approve so a headless run never blocks. With
-      // --agent-config the permission scopes govern; the mode is the coarse
-      // fallback. Managed turns run 'dangerous': Kory is the permission
-      // authority (config.json deny rules still apply in dangerous mode —
-      // Deny > Ask > Allow — so native tools stay denied and mcp__kory__*
-      // stays allowed), and any headless prompt would stall the turn since
-      // nothing can answer it. Research uses the ordinary auto mode; strict
-      // agent-config removes every non-web tool from visibility and denies
-      // filesystem/exec. Do not require Devin's optional OS sandbox here: it
-      // has extra host dependencies and the exact visibility allowlist is the
-      // authority boundary. Devin does not have a "plan" permission-mode value.
-      '--permission-mode',
-      caps.supportsPermissionMode ? (researchOnly ? 'auto' : 'dangerous') : 'auto',
-      ...(!researchOnly && caps.supportsSandbox ? ['--sandbox'] : []),
-      '--respect-workspace-trust',
-      'false',
-      '--export',
-      exportPath,
-    ];
-    if (agentConfigPath) args.push('--agent-config', agentConfigPath);
     // The composer's reasoning level resolves to the concrete effort slug
     // inside the selected family — Devin's --model IS the effort control.
     const cliModel = this.resolveCliModel(
@@ -500,10 +558,21 @@ export class DevinProvider implements Provider {
       request.fusion,
     );
     if (cliModel && 'error' in cliModel) {
+      promptArtifact.cleanup();
+      exportArtifact.cleanup();
+      attachmentScope.cleanup();
       yield { type: 'error', error: cliModel.error };
       return;
     }
-    if (cliModel) args.push('--model', cliModel.slug);
+
+    const args = devinCliArgs({
+      promptPath: promptArtifact.path,
+      exportPath,
+      researchOnly,
+      supportsPermissionMode: caps.supportsPermissionMode,
+      agentConfigPath,
+      modelSlug: cliModel?.slug,
+    });
 
     const baseEnv = buildProviderCliEnv('devin', {
       ...(devinHome && !researchOnly
@@ -571,7 +640,7 @@ export class DevinProvider implements Provider {
           // mode on Windows (and no shell: argv quoting must stay exact).
           detached: isUnix(),
         }),
-      [promptArtifact, agentConfigArtifact],
+      [promptArtifact, agentConfigArtifact, ...attachmentScope.artifacts],
       () => bridgeGrantLease?.cleanup(),
     );
     bridgeGrantLease?.bindToChild(child);
@@ -595,11 +664,13 @@ export class DevinProvider implements Provider {
       if (resourcesCleaned) return;
       resourcesCleaned = true;
       jail?.cleanup();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
     };
     child.once('close', cleanupResources);
-    const timeout = turnTimeout(request.sessionId, DEVIN_STREAM_TIMEOUT_MS, () => {
+    let stalled = false;
+    const timeout = watchDevinTurn(request.sessionId, DEVIN_STREAM_TIMEOUT_MS, liveTail, () => {
       providerLog.warn({ provider: 'devin' }, 'Devin harness timed out — killing CLI');
+      stalled = true;
       onAbort();
     });
 
@@ -609,6 +680,7 @@ export class DevinProvider implements Provider {
     // Live text from stdout.
     const stdoutQueue: string[] = [];
     child.stdout.on('data', (c: Buffer) => {
+      timeout.reset();
       const t = sanitizeDevinOutput(c.toString());
       if (t) stdoutQueue.push(t);
     });
@@ -624,6 +696,15 @@ export class DevinProvider implements Provider {
         // instead of parking on an exit event a resistant child never sends.
         timeout.clear();
         request.signal?.removeEventListener('abort', onAbort);
+        // Ending without an error recorded a killed turn as finished, with no
+        // answer and no reason. A user's own stop stays silent.
+        if (stalled && !request.signal?.aborted) {
+          if (liveTail) for (const event of liveTail.drainFinal()) yield event;
+          yield {
+            type: 'error',
+            error: `Devin showed no activity for ${DEVIN_STREAM_TIMEOUT_MS / 60_000} minutes, so Koryphaios stopped it.`,
+          };
+        }
         cleanupResources();
         exportArtifact.cleanup();
         return;
@@ -678,7 +759,7 @@ export class DevinProvider implements Provider {
         yield { type: 'complete', finishReason: 'end_turn' };
         return;
       }
-      if (liveTail) for (const event of liveTail.drain()) yield event;
+      yield* timeout.drain();
     }
   }
 

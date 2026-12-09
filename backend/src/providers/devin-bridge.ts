@@ -43,6 +43,7 @@ import { createPrivateCliTextArtifact } from './private-cli-transport';
 import { ensureManagedCliDirectory, writeManagedCliFile } from './managed-cli-storage';
 import type { SkillRevision } from '../kory/skills';
 import { recordedToolIdentity, recordedToolInput, recordedToolName } from './recorded-tool';
+import { koryBackendUrl } from './kory-backend-url';
 
 /** Total char budget for Devin-bridge skill manifests (minimal entries + spillover note). */
 const DEVIN_SKILL_MANIFEST_BUDGET = 15_000;
@@ -92,13 +93,28 @@ interface DevinTrajectoryJson {
   };
 }
 
-const HARNESS_SYSTEM_NOTE =
-  'You are running inside the Koryphaios orchestrator. Koryphaios owns ALL tool execution, ' +
-  'permissions, and orchestration. Do NOT use your native built-in tools (read, edit, write, ' +
-  'exec, etc.) — they are disabled. Use only the role-scoped kory__ tools listed by the "kory" ' +
-  'MCP server. Every kory__ tool call goes through Koryphaios permission + sandbox policy. ' +
-  'Never spawn native subagents; delegate through Koryphaios only when your advertised ' +
-  'role-scoped tool list contains one; otherwise return the need to the manager.';
+/**
+ * How a Devin turn reaches Kory's tools. Devin has one MCP dispatcher, and a
+ * model that puts a tool's parameters beside `tool_name` reaches the kory server
+ * with empty arguments (observed on parallel calls), so the nesting is spelled
+ * out with an example.
+ */
+export const DEVIN_HARNESS_NOTE = [
+  'You are running inside the Koryphaios orchestrator. Koryphaios owns tool execution, permissions, and orchestration. Your native read, edit, write, exec, grep, glob, web and subagent tools are disabled: never call them.',
+  '',
+  'Every file, shell, search and web action is an mcp_call_tool on server "kory". The tool\'s own parameters go INSIDE "arguments", never beside "tool_name". This applies to every call, including each call in a parallel batch.',
+  'Correct: {"server_name":"kory","tool_name":"kory__bash","arguments":{"command":"git status"}}',
+  'Wrong (arrives empty and fails): {"server_name":"kory","tool_name":"kory__bash","command":"git status"}',
+  '',
+  'Use these in place of native tools (mcp_list_tools shows what your role has):',
+  '- run a command: kory__bash {"command"}',
+  '- read a file, including a saved overflow output: kory__read_file {"path","startLine","endLine"}',
+  '- search contents: kory__grep {"pattern","path","glob"}; find files: kory__glob {"pattern","path"}',
+  '- edit a file: kory__edit_file {"path","old_str","new_str"}; create one: kory__write_file {"path","content"}',
+  '- load a skill\'s full instructions: kory__load_skill_detail {"name"}',
+  '',
+  'Never spawn native subagents; delegate only through an available kory__ tool, or explain what delegation is needed.',
+].join('\n');
 
 export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
   readonly provider: ProviderName = 'devin' as const;
@@ -144,9 +160,9 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
     const scopes = this.buildPermissionScopes(ctx);
     const systemInstructions: string[] = [];
     if (ctx.systemPrompt?.trim()) {
-      systemInstructions.push(`${ctx.systemPrompt.trim()}\n\n${HARNESS_SYSTEM_NOTE}`);
+      systemInstructions.push(`${ctx.systemPrompt.trim()}\n\n${DEVIN_HARNESS_NOTE}`);
     } else {
-      systemInstructions.push(HARNESS_SYSTEM_NOTE);
+      systemInstructions.push(DEVIN_HARNESS_NOTE);
     }
 
     // Disable ALL native Devin tools. The CLI should only use kory__ MCP tools
@@ -219,9 +235,7 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
     // The hook is spawned by the CLI, not the backend — pass the backend URL
     // explicitly so a non-default-port backend is reachable instead of falling
     // back to the 127.0.0.1:3001 default and failing closed on every call.
-    const backendUrl =
-      process.env.KORY_BACKEND_URL?.trim() ||
-      `http://${process.env.KORYPHAIOS_HOST ?? '127.0.0.1'}:${process.env.KORYPHAIOS_PORT ?? '3001'}`;
+    const backendUrl = koryBackendUrl();
     return events.map((event) => {
       const grant = ctx.bridgeGrantLease
         ? ctx.bridgeGrantLease.grant([actionForEvent[event]])
@@ -398,7 +412,9 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
     // Phase 6: mirror Kory's compiled skill instructions as an AGENTS.md in
     // the per-session devin home. The project root AGENTS.md is left to the
     // user (D4).
-    const configDir = getDevinUserConfigDir(getKoryphaiosDevinHome(ctx.sessionId));
+    const configDir = getDevinUserConfigDir(
+      ctx.managedHome ?? getKoryphaiosDevinHome(ctx.sessionId),
+    );
     return [
       {
         path: join(configDir, 'AGENTS.md'),
@@ -419,7 +435,9 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
     try {
       // Lazy import to avoid a circular dependency at module load time.
       const { listSkills } = require('../kory/skills');
-      const configDir = getDevinUserConfigDir(getKoryphaiosDevinHome(ctx.sessionId));
+      const configDir = getDevinUserConfigDir(
+        ctx.managedHome ?? getKoryphaiosDevinHome(ctx.sessionId),
+      );
       const skills = listSkills(ctx.workingDirectory)
         .filter((s: SkillRevision) => s.state === 'active')
         .sort((a: SkillRevision, b: SkillRevision) => a.name.localeCompare(b.name));
@@ -638,9 +656,12 @@ export function getDevinUserConfigDir(homeDir: string): string {
  *  symlinked from the real ~/.local/share/devin so the shared login works;
  *  rules/skills/hooks/config are isolated per session. Mirrors the
  *  getKoryphaiosClaudeConfigDir() pattern. */
-export function getKoryphaiosDevinHome(sessionId?: string): string {
+export function getKoryphaiosDevinHome(sessionId?: string, agentKey?: string): string {
   const base = join(homedir(), '.koryphaios', 'devin-home');
-  const dir = sessionId ? join(base, sessionId) : base;
+  const chat = sessionId ? join(base, sessionId) : base;
+  // Each sub-agent needs its own: one shared mcp_config.json let a worker
+  // replace the manager's tool connection and then revoke it on exit.
+  const dir = agentKey ? join(chat, 'agents', agentKey) : chat;
   if (cachedDevinHome === dir) return dir;
   try {
     ensureManagedCliDirectory(dir);

@@ -117,6 +117,8 @@ describe('DevinLiveTail', () => {
     expect(events).toEqual([
       { type: 'thinking_delta', thinking: 'plan first' },
       { type: 'content_delta', content: 'working on it' },
+      // The call row starts before its result updates it.
+      { type: 'thinking_stop' },
       {
         type: 'tool_executed',
         toolCallId: 'call_1',
@@ -142,7 +144,8 @@ describe('DevinLiveTail', () => {
     });
     db.close();
 
-    expect(tail.drain()).toEqual([]);
+    // The call started; its result update has not landed yet.
+    expect(tail.drain()).toEqual([{ type: 'thinking_stop' }]);
 
     const db2 = openDb('append');
     updateTool(db2, 'call_denied', {
@@ -193,6 +196,8 @@ describe('DevinLiveTail', () => {
     expect(finalEvents.map((e) => e.type)).toEqual([
       'thinking_delta',
       'content_delta',
+      'thinking_stop',
+      'thinking_stop',
       'tool_executed',
       'tool_executed',
     ]);
