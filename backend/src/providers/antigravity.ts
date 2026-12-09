@@ -40,7 +40,6 @@ import {
   closeSync,
   fstatSync,
   mkdtempSync,
-  rmSync,
 } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
@@ -99,6 +98,8 @@ import { laneWrap } from '../runtime/lanes';
 import { applyModelsDevMetadata } from './models-dev';
 import { currentProviderExecutionScope } from './execution-scope';
 import { createIdleAbortSignal } from './utils';
+import { discardTree } from '../runtime/discard-tree';
+import { koryBackendUrl } from './kory-backend-url';
 
 const AGY_IDLE_TIMEOUT_MS = 300_000;
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
@@ -1220,7 +1221,7 @@ export class AntigravityProvider implements Provider {
       });
     };
 
-    const attachmentScope = createCliAttachmentScope();
+    const attachmentScope = createCliAttachmentScope(request.sessionId);
     // agy's own standing prompt is already inside the window before this
     // prompt arrives; budget only what is left so the CLI is never handed a
     // turn it cannot hold.
@@ -1364,7 +1365,7 @@ export class AntigravityProvider implements Provider {
             hookScript,
             authFile: hookGrant.path,
             runtime: bridgeRuntime,
-            backendUrl: process.env.KORY_BACKEND_URL,
+            backendUrl: koryBackendUrl(),
           }),
         );
       } catch (enforcementErr) {
@@ -1372,7 +1373,7 @@ export class AntigravityProvider implements Provider {
         promptArtifact.cleanup();
         logArtifact.cleanup();
         bridgeGrantLease?.cleanup();
-        if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+        if (researchRoot) discardTree(researchRoot);
         yield {
           type: 'error',
           error:
@@ -1452,7 +1453,7 @@ export class AntigravityProvider implements Provider {
         promptArtifact.cleanup();
         logArtifact.cleanup();
         bridgeGrantLease?.cleanup();
-        if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+        if (researchRoot) discardTree(researchRoot);
         providerLog.error(
           { err: wiringErr, provider: 'antigravity' },
           'Antigravity Kory MCP wiring failed closed',
@@ -1602,13 +1603,16 @@ export class AntigravityProvider implements Provider {
     if (request.signal?.aborted) onAbort();
     child.once('close', () => {
       jail?.cleanup();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
     });
 
     // Agentic turns may legitimately run for longer than five minutes. Only
     // expire after a full window without provider events, never elapsed time.
     // Stderr diagnostics alone do not prove reasoning or tool progress.
-    const idle = createIdleAbortSignal(AGY_IDLE_TIMEOUT_MS, request.sessionId);
+    const idle = createIdleAbortSignal(AGY_IDLE_TIMEOUT_MS, request.sessionId, () =>
+      // Planner calls still waiting for their result step are work in progress.
+      [...transcriptTail.pendingTools.values()].some((calls) => calls.length > 0),
+    );
     const onIdleTimeout = () => {
       providerLog.warn(
         { provider: 'antigravity' },

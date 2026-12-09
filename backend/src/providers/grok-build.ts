@@ -13,11 +13,11 @@
 // streaming-json event schema; `parseGrokOutput` is tolerant of json / NDJSON / plain so
 // the harness keeps working if a future CLI version changes the surface.
 
-import { turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, statSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import {
@@ -63,6 +63,7 @@ import {
 } from './recorded-tool';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 const GROK_STREAM_TIMEOUT_MS = 300_000;
 
@@ -355,13 +356,21 @@ export class GrokBuildProvider implements Provider {
     request.signal?.addEventListener('abort', onAbort, { once: true });
     child.once('close', () => {
       jail?.cleanup();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
     });
 
-    const timeout = turnTimeout(request.sessionId, GROK_STREAM_TIMEOUT_MS, () => {
-      providerLog.warn({ provider: 'grok' }, 'Grok Build harness timed out — killing CLI');
-      onAbort();
-    });
+    // The tool tailer is declared below; a tool it has seen start and not finish
+    // is silent without being hung.
+    let openGrokTool: () => boolean = () => false;
+    const timeout = idleTurnTimeout(
+      request.sessionId,
+      GROK_STREAM_TIMEOUT_MS,
+      () => {
+        providerLog.warn({ provider: 'grok' }, 'Grok Build harness timed out — killing CLI');
+        onAbort();
+      },
+      { deferWhile: () => openGrokTool() },
+    );
 
     // Live NDJSON stream: each line is one event. Push parsed ProviderEvents
     // into a queue the generator drains, so tokens reach the UI as they land.
@@ -379,6 +388,7 @@ export class GrokBuildProvider implements Provider {
     let errorMsg: string | undefined;
 
     const handleEvent = (ev: Record<string, unknown>) => {
+      timeout.reset();
       if (ev.error || ev.is_error) {
         errorMsg = extractError(ev);
         return;
@@ -461,6 +471,14 @@ export class GrokBuildProvider implements Provider {
     // session's updates.jsonl. Tail that to surface file reads/writes/edits and
     // other tool runs as real events, the same way the app shows every action.
     const tailer = newGrokToolTailer(effectiveCwd, grokSessionId);
+    openGrokTool = () => [...tailer.calls.values()].some((call) => !call.emitted);
+    // Tool activity lives in the tailed file, not on stdout, so it must keep the
+    // deadline alive itself.
+    const drainTools = (): ProviderEvent[] => {
+      const events = drainGrokToolTailer(tailer);
+      if (events.length > 0) timeout.reset();
+      return events;
+    };
 
     // Drain the queue live until the process exits and the buffer is empty.
     while (true) {
@@ -468,7 +486,7 @@ export class GrokBuildProvider implements Provider {
         if (request.signal?.aborted) break;
         yield queue.shift()!;
       }
-      for (const ev of drainGrokToolTailer(tailer)) yield ev;
+      for (const ev of drainTools()) yield ev;
       if (done) break;
       await new Promise<void>((r) => {
         resolveWaiter = r;

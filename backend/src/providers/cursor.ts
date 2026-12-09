@@ -6,10 +6,10 @@
 // text, tool_call started/completed with args + results, assistant text
 // deltas, and a final result line with exact usage (input/output/cache).
 
-import { turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout } from '../runtime/user-wait';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync } from 'node:fs';
 import { whichBinary } from './cli-detection';
 import { detectCursorCLILogin } from './auth-utils';
 import { providerLog } from '../logger';
@@ -56,6 +56,7 @@ import {
   recordedToolName,
   recordedToolOutput,
 } from './recorded-tool';
+import { discardTree } from '../runtime/discard-tree';
 
 const CURSOR_STREAM_TIMEOUT_MS = 300_000;
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
@@ -601,12 +602,19 @@ export class CursorProvider implements Provider {
     request.signal?.addEventListener('abort', onAbort, { once: true });
     child.once('close', () => {
       jail?.cleanup();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
     });
-    const timeout = turnTimeout(request.sessionId, CURSOR_STREAM_TIMEOUT_MS, () => {
-      providerLog.warn({ provider: 'cursor' }, 'Cursor harness timed out — killing CLI');
-      onAbort();
-    });
+    // A tool the CLI started and has not finished is silent without being hung.
+    const openToolCalls = new Set<string>();
+    const timeout = idleTurnTimeout(
+      request.sessionId,
+      CURSOR_STREAM_TIMEOUT_MS,
+      () => {
+        providerLog.warn({ provider: 'cursor' }, 'Cursor harness timed out — killing CLI');
+        onAbort();
+      },
+      { deferWhile: () => openToolCalls.size > 0 },
+    );
 
     let stderr = '';
     child.stderr.on('data', (c: Buffer) => (stderr = appendPrivateDiagnostic(stderr, c)));
@@ -618,6 +626,7 @@ export class CursorProvider implements Provider {
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
+        timeout.reset();
         if (request.signal?.aborted) break;
         const bounded = appendBoundedProviderFrames(
           buffer,
@@ -636,6 +645,10 @@ export class CursorProvider implements Provider {
               'Cursor skipping non-JSON stream line',
             );
             continue;
+          }
+          if (row.type === 'tool_call' && row.call_id) {
+            if (row.subtype === 'started') openToolCalls.add(row.call_id);
+            else openToolCalls.delete(row.call_id);
           }
           for (const event of this.mapLine(row)) {
             if (event.type === 'content_delta' || event.type === 'thinking_delta')
@@ -705,6 +718,9 @@ export class CursorProvider implements Provider {
         return;
       }
       case 'tool_call': {
+        // The tool line is emitted when the agent starts the call; its result
+        // follows later. Reasoning is over now.
+        yield { type: 'thinking_stop' };
         yield* parseCursorToolCalls(row);
         return;
       }

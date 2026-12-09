@@ -3,11 +3,11 @@
 // Koryphaios never copies, refreshes, or sends the CLI's ChatGPT credential.
 // The installed, logged-in CLI owns authentication and performs each turn.
 
-import { turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout } from '../runtime/user-wait';
 import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { whichBinary } from './cli-detection';
@@ -45,6 +45,7 @@ import { readAllCodexModelsCaches, enrichCodexModelsWithCliCache } from './codex
 import { recordedToolInput, recordedToolName, recordedToolOutput } from './recorded-tool';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
+import { discardTree } from '../runtime/discard-tree';
 
 const CODEX_TIMEOUT_MS = 300_000;
 const CODEX_MODEL_LIST_TIMEOUT_MS = 15_000;
@@ -502,6 +503,15 @@ function describeNativeToolItem(
   };
 }
 
+/** Keep `open` equal to the tool-like items that started and have not completed. */
+export function trackCodexOpenItem(open: Set<string>, event: Record<string, unknown>): void {
+  const item = event.item as { id?: unknown; type?: unknown } | undefined;
+  if (!item || typeof item.id !== 'string') return;
+  if (item.type === 'agent_message' || item.type === 'reasoning') return;
+  if (event.type === 'item.started') open.add(item.id);
+  else if (event.type === 'item.completed') open.delete(item.id);
+}
+
 /** Translate the public Codex CLI JSONL protocol into Kory events. Codex does
  * not expose private chain-of-thought; with model_reasoning_summary enabled it
  * emits a safe textual summary as a reasoning item, which we can show. */
@@ -576,6 +586,9 @@ export function codexJsonEvents(
   } else if (event.type === 'item.completed' && item?.type === 'reasoning') {
     const thinking = describeReasoningText(item);
     if (thinking) events.push({ type: 'thinking_delta', thinking });
+    // Codex emits the reasoning item only once it is complete, so the elapsed
+    // time is not measurable — report the end without inventing a duration.
+    events.push({ type: 'thinking_stop', timeUnknown: true });
   } else if (event.type === 'item.completed' && item?.type === 'command_execution') {
     events.push({
       type: 'tool_executed',
@@ -927,7 +940,7 @@ export class CodexCliProvider implements Provider {
     }
 
     const researchOnly = request.capabilityProfile === 'research-only';
-    const attachmentScope = createCliAttachmentScope();
+    const attachmentScope = createCliAttachmentScope(request.sessionId);
     const prompt = buildCodexPrompt(
       request.systemPrompt,
       request.messages,
@@ -1070,7 +1083,7 @@ export class CodexCliProvider implements Provider {
       () => {
         jail?.cleanup();
         bridgeGrantLease?.cleanup();
-        if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+        if (researchRoot) discardTree(researchRoot);
       },
     );
     bridgeGrantLease?.bindToChild(child);
@@ -1109,15 +1122,21 @@ export class CodexCliProvider implements Provider {
     request.signal?.addEventListener('abort', onAbort, { once: true });
     child.once('close', () => {
       jail?.cleanup();
-      if (researchRoot) rmSync(researchRoot, { recursive: true, force: true });
+      if (researchRoot) discardTree(researchRoot);
     });
-    const timeout = turnTimeout(request.sessionId, CODEX_TIMEOUT_MS, requestTermination);
+    // Items the CLI started and has not completed. A command or tool call that
+    // runs for minutes prints nothing, which is not a hung turn.
+    const openItems = new Set<string>();
+    const timeout = idleTurnTimeout(request.sessionId, CODEX_TIMEOUT_MS, requestTermination, {
+      deferWhile: () => openItems.size > 0,
+    });
 
     child.stderr.on('data', (chunk: Buffer) => (stderr = appendPrivateDiagnostic(stderr, chunk)));
     const consumeLine = (line: string) => {
       if (!line.trim()) return;
       try {
         const event = JSON.parse(line) as Record<string, unknown>;
+        trackCodexOpenItem(openItems, event);
         const translated = codexJsonEvents(event, allowedToolNames, account.id);
         if (translated.completed && translated.events.some((item) => item.type === 'error')) {
           pendingTurnFailure = translated.events;
@@ -1135,6 +1154,7 @@ export class CodexCliProvider implements Provider {
       }
     };
     child.stdout.on('data', (chunk: Buffer) => {
+      timeout.reset();
       if (streamFrameFailure) return;
       try {
         const bounded = appendBoundedProviderFrames(stdoutBuffer, chunk.toString());

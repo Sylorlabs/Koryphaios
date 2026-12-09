@@ -1,4 +1,4 @@
-import { turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout, turnTimeout } from '../runtime/user-wait';
 import { providerLog } from '../logger';
 import { wsBroker } from '../pubsub';
 import type { WSMessage, RateLimitPayload } from '@koryphaios/shared';
@@ -227,13 +227,18 @@ export interface IdleAbortSignal {
   clear: () => void;
 }
 
-export function createIdleAbortSignal(ms: number, sessionId?: string): IdleAbortSignal {
+export function createIdleAbortSignal(
+  ms: number,
+  sessionId?: string,
+  /** True while work is in flight that is silent without being hung (a tool call). */
+  deferWhile?: () => boolean,
+): IdleAbortSignal {
   const controller = new AbortController();
   const expire = () => {
     controller.abort(new DOMException(`Stream idle timeout after ${ms}ms`, 'TimeoutError'));
   };
   // Time spent waiting on the user is not idleness.
-  const deadline = turnTimeout(sessionId, ms, expire);
+  const deadline = idleTurnTimeout(sessionId, ms, expire, { deferWhile });
   return {
     signal: controller.signal,
     reset: deadline.reset,
