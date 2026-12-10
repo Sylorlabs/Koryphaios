@@ -13,6 +13,7 @@
   import { createWorkspaceController } from '$lib/utils/workspace-controller.svelte';
   import { authStore } from '$lib/stores/auth.svelte';
   import { isDemoMode, isFullDemo, isGuidedDemo } from '$lib/demo.svelte';
+  import { DEMO_DEFAULT_MODEL } from '$lib/demo-model-catalog';
   import { appStore } from '$lib/stores/app.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { apiFetch } from '$lib/api.svelte';
@@ -1726,7 +1727,7 @@
       // Full demo: simulate a manager turn for the user's own prompt.
       // Guided demo: replay the scripted example turn.
       void import('$lib/demo.svelte').then((m) =>
-        isFullDemo ? m.demoSend(message) : m.replayDemo(),
+        isFullDemo ? m.demoSend(message, model, reasoningLevel) : m.replayDemo(),
       );
       return true;
     }
@@ -2525,7 +2526,7 @@
         fileMentions={composerFileMentions}
         onRefreshFileMentions={refreshComposerFileMentions}
         placeholder={agentRail.inputPlaceholder}
-        initialModel={isDemoMode ? 'codex:gpt-5.6-sol' : ''}
+        initialModel={isDemoMode ? DEMO_DEFAULT_MODEL : ''}
         disableModelPreviewRequests={isDemoMode || !!deviceStore.activeChat}
         bind:selectedModel={activeComposerModel}
         bind:selectedReasoningLevel={activeComposerReasoning}

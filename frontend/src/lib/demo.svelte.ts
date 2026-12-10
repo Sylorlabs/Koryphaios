@@ -22,7 +22,12 @@ import {
   recordDemoMessage,
 } from '$lib/demo-api';
 import { isDemoMode, isGuidedDemo, isFullDemo, demoVariant } from '$lib/demo-flags';
-import { CONNECTED_DEMO_PROVIDERS, DEMO_MODELS, DEMO_ROUTING_TEXT } from '$lib/demo-model-catalog';
+import {
+  CONNECTED_DEMO_PROVIDERS,
+  DEMO_MODELS,
+  DEMO_ROUTING_TEXT,
+  resolveDemoManager,
+} from '$lib/demo-model-catalog';
 import type { Session } from '@koryphaios/shared';
 
 export { isDemoMode, isGuidedDemo, isFullDemo, demoVariant };
@@ -230,6 +235,7 @@ function clearTimers() {
 // of leaking streamed text into the newly opened session.
 let pendingReplySid: string | null = null;
 let pendingReplyContent: string | null = null;
+let pendingReplyModelId = DEMO_MODELS.codexSol.id;
 let guidedPlaybackSessionId: string | null = null;
 
 function activeSessionId(): string {
@@ -257,14 +263,19 @@ function spawnWorkers(sessionId: string) {
 
 /** One simulated manager turn. In the guided demo it loops forever; in the
  *  full demo it plays once per user prompt (and echoes the user's own text). */
-function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
+function playTurn(
+  prompt: string,
+  opts: { loop: boolean; clear: boolean; model?: string; effort?: string },
+) {
   clearTimers();
   const sid = activeSessionId();
   if (opts.loop) guidedPlaybackSessionId = sid;
+  const manager = resolveDemoManager(opts.model, opts.effort);
   const reply = isFullDemo ? trialReply(prompt) : REPLY;
   if (isFullDemo) {
     pendingReplySid = sid;
     pendingReplyContent = reply;
+    pendingReplyModelId = manager.modelId;
   }
   if (opts.clear) feedStore.clearFeed(sid);
   // Remove the workers so they visibly fly back in from the top when Kory
@@ -307,7 +318,9 @@ function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
       agentId: 'kory-manager',
       agentName: 'Kory',
       glowClass: 'glow-kory',
-      text: DEMO_ROUTING_TEXT,
+      text: isFullDemo
+        ? `Simulated manager: ${manager.label}${manager.effort ? ` (${manager.effort})` : ''}. ${DEMO_ROUTING_TEXT}`
+        : DEMO_ROUTING_TEXT,
       metadata: { phase: 'routing' },
     });
     // Workers spawn now — they fly in from the top of the agent rail.
@@ -394,7 +407,7 @@ function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
       // Full demo: persist the finished turn in the tab-scoped shim so
       // switching sessions and back restores the conversation.
       if (isFullDemo && pendingReplySid === sid) {
-        recordDemoMessage(sid, 'assistant', reply, DEMO_MODELS.codexSol.id);
+        recordDemoMessage(sid, 'assistant', reply, manager.modelId);
         const completedSession = getDemoSession(sid);
         if (completedSession) sessionStore.handleSessionUpdate(completedSession);
         pendingReplySid = null;
@@ -481,14 +494,14 @@ export function replayDemo(): void {
 }
 
 /** Full demo: simulate one manager turn for the user's own prompt. */
-export async function demoSend(message: string): Promise<void> {
+export async function demoSend(message: string, model?: string, effort?: string): Promise<void> {
   const text = message.trim();
   if (!text) return;
   // Like the real app: sending without a session starts one.
   if (!sessionStore.activeSessionId) {
     await sessionStore.createSession({ workingDirectory: '/demo/analytics-dashboard' });
   }
-  playTurn(text, { loop: false, clear: false });
+  playTurn(text, { loop: false, clear: false, model, effort });
 }
 
 /** Stop the current simulated run without dead-ending the UI. */
@@ -523,7 +536,7 @@ export function demoOnSessionSwitch(): void {
   if (!isFullDemo || !pendingReplySid) return;
   if (sessionStore.activeSessionId === pendingReplySid) return;
   clearTimers();
-  recordDemoMessage(pendingReplySid, 'assistant', pendingReplyContent ?? REPLY, DEMO_MODELS.codexSol.id);
+  recordDemoMessage(pendingReplySid, 'assistant', pendingReplyContent ?? REPLY, pendingReplyModelId);
   const completedSession = getDemoSession(pendingReplySid);
   if (completedSession) sessionStore.handleSessionUpdate(completedSession);
   agentStore.updateAgentStatus(pendingReplySid, 'kory-manager', 'done');
