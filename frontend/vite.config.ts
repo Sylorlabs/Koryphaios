@@ -178,6 +178,11 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_BACKEND_URL': JSON.stringify(isStaticBuild ? '' : target),
     'import.meta.env.VITE_BACKEND_WS_URL': JSON.stringify(isStaticBuild ? '' : wsTarget),
+    // A public demo export must never start the desktop app, even when a
+    // visitor opens the bundle directly instead of through the iframe URL.
+    'import.meta.env.VITE_KORYPHAIOS_PUBLIC_DEMO': JSON.stringify(
+      isStaticBuild && process.env.DEMO_BASE === '/demo-app' ? '1' : '',
+    ),
     __KORYPHAIOS_FRONTEND_VERSION__: JSON.stringify(frontendVersion),
     __KORYPHAIOS_FRONTEND_BUNDLE_HASH__: JSON.stringify(frontendBundleHash),
   },
