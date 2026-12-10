@@ -66,7 +66,8 @@
   } from '$lib/utils/model-config';
   import { invoke } from '@tauri-apps/api/core';
   import { toastStore } from '$lib/stores/toast.svelte';
-  import { isGuidedDemo } from '$lib/demo-flags';
+  import { isDemoMode, isGuidedDemo } from '$lib/demo-flags';
+  import { normalizeDemoModelSelection } from '$lib/demo-model-catalog';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { projectStore } from '$lib/stores/project.svelte';
   import { apiFetch } from '$lib/api.svelte';
@@ -376,8 +377,12 @@
   let modelSearchQuery = $state('');
   let expandedProviders = $state<Set<string>>(new Set());
   const MODEL_STORAGE_KEY = 'koryphaios-selected-model';
-  let _storedModel =
-    typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null;
+  function restoreModelAlias(value: string | null | undefined) {
+    return isDemoMode ? normalizeDemoModelSelection(value) : value;
+  }
+  let _storedModel = restoreModelAlias(
+    typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null,
+  );
   if (_storedModel === 'auto') {
     localStorage.removeItem(MODEL_STORAGE_KEY);
     _storedModel = null;
@@ -550,16 +555,18 @@
 
   function restoreComposerControls(scope: string) {
     const saved = loadComposerSessionState(scope);
-    if (saved.model) {
-      suppressPreferenceRestoreFor = saved.model;
-      if (saved.model !== selectedModel) selectedModel = saved.model;
+    const savedModel = restoreModelAlias(saved.model);
+    if (savedModel) {
+      suppressPreferenceRestoreFor = savedModel;
+      if (savedModel !== selectedModel) selectedModel = savedModel;
     } else {
       suppressPreferenceRestoreFor = '';
       // This chat never picked a model: fall back to the last model used
       // anywhere so the picker isn't empty, matching brand-new chats.
       try {
-        const lastUsed =
-          typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null;
+        const lastUsed = restoreModelAlias(
+          typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null,
+        );
         if (lastUsed && lastUsed !== selectedModel) selectedModel = lastUsed;
       } catch {}
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isFullDemo } from '$lib/demo-flags';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { feedStore } from '$lib/stores/feed.svelte';
@@ -579,9 +580,9 @@
           class="h-full p-4 feed-scroll"
         >
           {#snippet row(entry, i)}
-            <!-- Rows share one centered reading column so prose never runs the
-                 full width of a wide window; wide tables and code scroll inside. -->
-            <div class="feed-reading-column pb-3">
+            <!-- The interactive demo matches the released desktop transcript.
+                 Keep the shared reading column for the newer native build and tour. -->
+            <div class="pb-3" class:feed-reading-column={!isFullDemo}>
               <FeedEntry
                 {entry}
                 isSelected={false}

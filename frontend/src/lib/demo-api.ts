@@ -9,7 +9,7 @@
 
 import type { Goal, GoalChecklistItem, GoalScope, Session } from '@koryphaios/shared';
 import type { ChangeSummary } from '@koryphaios/shared';
-import { DEMO_MODELS } from './demo-model-catalog';
+import { DEMO_CODEX_PROVIDER, DEMO_MODELS } from './demo-model-catalog';
 
 const now = Date.now();
 
@@ -431,7 +431,7 @@ const BILLING_CREDITS = {
       ],
     },
     {
-      provider: 'codex',
+      provider: DEMO_CODEX_PROVIDER,
       planType: 'Pro',
       quotas: [{ label: 'Weekly', usedPercent: 22, resetsAt: now + 5 * 86_400_000 }],
       windows: [
@@ -448,12 +448,12 @@ const BILLING_CREDITS = {
     },
   ],
   balances: [
-    { provider: 'codex', availableUsd: 12.4 },
+    { provider: DEMO_CODEX_PROVIDER, availableUsd: 12.4 },
     { provider: 'google', availableUsd: 6.48 },
   ],
   byProvider: [
     {
-      name: 'codex',
+      name: DEMO_CODEX_PROVIDER,
       tokensIn: 3_400_000,
       tokensOut: 810_000,
       spendCents: 212,

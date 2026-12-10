@@ -8,6 +8,7 @@
  * https://platform.claude.com/docs/en/models/overview
  * https://antigravity.google/docs/models/
  * https://antigravity.google/docs/cli/headless/
+ * https://antigravity.google/docs/enterprise/
  */
 const CODEX_ASTRA = { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra' };
 const CODEX_SOL = { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' };
@@ -35,9 +36,19 @@ export const DEMO_MODELS = {
 // Common documented efforts only. No account-specific Ultra/speed settings.
 const CODEX_EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'];
 const CLAUDE_EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'];
-const NEON_EFFORT = ['low', 'medium', 'high', 'xhigh'];
+const GEMINI_EFFORT = ['low', 'medium', 'high'];
+const GEMINI_EXTRA_EFFORT = [...GEMINI_EFFORT, 'xhigh'];
+const ANTIGRAVITY_CLAUDE_EFFORT = [...GEMINI_EFFORT, 'max'];
 
-type SampleProvider = 'codex' | 'codex-auth' | 'claude' | 'antigravity';
+export const DEMO_CODEX_PROVIDER = 'codex-auth';
+type SampleProvider = typeof DEMO_CODEX_PROVIDER | 'claude' | 'antigravity';
+
+// Older public demos saved the transport alias. Never rewrite desktop selections.
+export function normalizeDemoModelSelection(selection?: string | null) {
+  return selection?.startsWith('codex:')
+    ? DEMO_CODEX_PROVIDER + selection.slice('codex'.length)
+    : selection;
+}
 
 type SampleModel = { id: string; name: string };
 function sample(
@@ -81,14 +92,11 @@ function simulatedConnection(
 
 export const CONNECTED_DEMO_PROVIDERS = [
   simulatedConnection(
-    'codex',
-    'Codex CLI',
-    [CODEX_ASTRA, CODEX_SOL, CODEX_TERRA, CODEX_LUNA].map((m) => sample('codex', m, CODEX_EFFORT)),
-  ),
-  simulatedConnection(
-    'codex-auth',
+    DEMO_CODEX_PROVIDER,
     'OpenAI Codex',
-    [CODEX_ASTRA, CODEX_SOL, CODEX_TERRA, CODEX_LUNA].map((m) => sample('codex-auth', m, CODEX_EFFORT)),
+    [CODEX_ASTRA, CODEX_SOL, CODEX_TERRA, CODEX_LUNA].map((m) =>
+      sample(DEMO_CODEX_PROVIDER, m, CODEX_EFFORT),
+    ),
   ),
   simulatedConnection(
     'claude',
@@ -98,18 +106,24 @@ export const CONNECTED_DEMO_PROVIDERS = [
     ),
   ),
   simulatedConnection('antigravity', 'Antigravity', [
-    sample('antigravity', ANTIGRAVITY_NEON, NEON_EFFORT),
+    sample('antigravity', ANTIGRAVITY_NEON, GEMINI_EXTRA_EFFORT),
+    sample('antigravity', { id: 'antigravity-gemini-4-carbon', name: 'Gemini 4 Carbon' }, GEMINI_EFFORT),
+    sample('antigravity', { id: 'antigravity-gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' }, GEMINI_EXTRA_EFFORT),
+    // Orchestrator is a mode; the real provider configures the pair's efforts separately.
+    sample('antigravity', { id: 'antigravity-gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' }, []),
+    sample('antigravity', { id: 'antigravity-claude-sonnet-5-5', name: 'Claude Sonnet 5.5 (Thinking)' }, ANTIGRAVITY_CLAUDE_EFFORT),
+    sample('antigravity', { id: 'antigravity-claude-opus-5-5', name: 'Claude Opus 5.5 (Thinking)' }, ANTIGRAVITY_CLAUDE_EFFORT),
   ]),
 ];
 
 export const DEMO_ROUTING_TEXT =
-  `Routing: frontend → Codex CLI / ${CODEX_SOL.name} · backend → Claude Code / ${CLAUDE_OPUS.name} · tests → Claude Code / ${CLAUDE_SONNET.name}`;
+  `Routing: frontend → OpenAI Codex / ${CODEX_SOL.name} · backend → Claude Code / ${CLAUDE_OPUS.name} · tests → Claude Code / ${CLAUDE_SONNET.name}`;
 
-export const DEMO_DEFAULT_MODEL = `codex:${CODEX_SOL.id}`;
+export const DEMO_DEFAULT_MODEL = `${DEMO_CODEX_PROVIDER}:${CODEX_SOL.id}`;
 
 export function resolveDemoManager(selection?: string, effort?: string) {
   for (const provider of CONNECTED_DEMO_PROVIDERS) {
-    const model = provider.allAvailableModels.find((m) => `${provider.name}:${m.id}` === selection);
+    const model = provider.allAvailableModels.find((m) => `${provider.name}:${m.id}` === normalizeDemoModelSelection(selection));
     if (model) {
       return {
         modelId: model.id,
@@ -118,5 +132,5 @@ export function resolveDemoManager(selection?: string, effort?: string) {
       };
     }
   }
-  return { modelId: CODEX_SOL.id, label: `Codex CLI / ${CODEX_SOL.name}`, effort: undefined };
+  return { modelId: CODEX_SOL.id, label: `OpenAI Codex / ${CODEX_SOL.name}`, effort: undefined };
 }

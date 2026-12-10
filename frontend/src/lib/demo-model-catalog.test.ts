@@ -18,9 +18,8 @@ describe('offline demo catalog', () => {
   });
 
   it('uses the current documented sample IDs without exposing a real account', () => {
-    expect(DEMO_DEFAULT_MODEL).toBe('codex:gpt-6.2-sol');
+    expect(DEMO_DEFAULT_MODEL).toBe('codex-auth:gpt-6.2-sol');
     expect(CONNECTED_DEMO_PROVIDERS.map(({ name, models }) => [name, models])).toEqual([
-      ['codex', ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']],
       ['codex-auth', ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']],
       ['claude', [
         'claude-code-claude-fable-5-2',
@@ -28,7 +27,14 @@ describe('offline demo catalog', () => {
         'claude-code-claude-sonnet-5-5',
         'claude-code-claude-haiku-5-5',
       ]],
-      ['antigravity', ['antigravity-gemini-4-neon']],
+      ['antigravity', [
+        'antigravity-gemini-4-neon',
+        'antigravity-gemini-4-carbon',
+        'antigravity-gemini-4-hydrogen',
+        'antigravity-gemini-pro-orchestrator-neon',
+        'antigravity-claude-sonnet-5-5',
+        'antigravity-claude-opus-5-5',
+      ]],
     ]);
   });
 
@@ -45,6 +51,21 @@ describe('offline demo catalog', () => {
     });
     expect(resolveDemoManager('codex:gpt-6-luna', 'ultra').effort).toBeUndefined();
     expect(resolveDemoManager('unknown:injected-model', 'high').modelId).toBe('gpt-6.2-sol');
+  });
+
+  it('migrates the old Codex selection without showing a second provider', () => {
+    expect(resolveDemoManager('codex:gpt-6-luna', 'high'))
+      .toEqual(resolveDemoManager('codex-auth:gpt-6-luna', 'high'));
+    expect(resolveDemoManager().label).toBe('OpenAI Codex / GPT-6.2 Sol');
+    expect(DEMO_ROUTING_TEXT).not.toContain('Codex CLI');
+  });
+
+  it('uses documented Antigravity effort levels without forcing an effort on Orchestrator', () => {
+    expect(resolveDemoManager('antigravity:antigravity-gemini-4-carbon', 'xhigh').effort).toBeUndefined();
+    expect(resolveDemoManager('antigravity:antigravity-gemini-4-hydrogen', 'xhigh').effort).toBe('xhigh');
+    expect(resolveDemoManager('antigravity:antigravity-claude-opus-5-5', 'max').effort).toBe('max');
+    expect(resolveDemoManager('antigravity:antigravity-claude-sonnet-5-5', 'xhigh').effort).toBeUndefined();
+    expect(resolveDemoManager('antigravity:antigravity-gemini-pro-orchestrator-neon', 'high').effort).toBeUndefined();
   });
 
   it('keeps the simulated worker trace in sync with picker labels', () => {

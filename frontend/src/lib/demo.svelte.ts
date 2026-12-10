@@ -24,6 +24,7 @@ import {
 import { isDemoMode, isGuidedDemo, isFullDemo, demoVariant } from '$lib/demo-flags';
 import {
   CONNECTED_DEMO_PROVIDERS,
+  DEMO_CODEX_PROVIDER,
   DEMO_MODELS,
   DEMO_ROUTING_TEXT,
   resolveDemoManager,
@@ -61,7 +62,7 @@ const WORKERS = [
     name: 'frontend',
     domain: 'ui',
     model: DEMO_MODELS.codexSol.id,
-    provider: 'codex',
+    provider: DEMO_CODEX_PROVIDER,
     glow: 'rgba(0,255,255,0.5)',
   },
   {
@@ -96,8 +97,7 @@ const AVAILABLE_DEMO_PROVIDERS = [
   ['groq', 'Groq', 'api_key'],
   ['digitalocean', 'DigitalOcean Inference', 'api_key'],
   ['copilot', 'GitHub Copilot', 'auth_only'],
-  ['codex', 'Codex CLI', 'auth_only'],
-  ['codex-auth', 'OpenAI Codex', 'auth_only'],
+  [DEMO_CODEX_PROVIDER, 'OpenAI Codex', 'auth_only'],
   ['grok', 'Grok Build', 'auth_only'],
   ['antigravity', 'Antigravity', 'auth_only'],
   ['opencode', 'OpenCode', 'auth_only'],
