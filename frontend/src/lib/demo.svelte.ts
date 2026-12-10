@@ -22,6 +22,7 @@ import {
   recordDemoMessage,
 } from '$lib/demo-api';
 import { isDemoMode, isGuidedDemo, isFullDemo, demoVariant } from '$lib/demo-flags';
+import { CONNECTED_DEMO_PROVIDERS, DEMO_MODELS, DEMO_ROUTING_TEXT } from '$lib/demo-model-catalog';
 import type { Session } from '@koryphaios/shared';
 
 export { isDemoMode, isGuidedDemo, isFullDemo, demoVariant };
@@ -54,7 +55,7 @@ const WORKERS = [
     id: 'w-fe',
     name: 'frontend',
     domain: 'ui',
-    model: 'gpt-5.6-sol',
+    model: DEMO_MODELS.codexSol.id,
     provider: 'codex',
     glow: 'rgba(0,255,255,0.5)',
   },
@@ -62,7 +63,7 @@ const WORKERS = [
     id: 'w-be',
     name: 'backend',
     domain: 'backend',
-    model: 'claude-code-opus',
+    model: DEMO_MODELS.claudeOpus.id,
     provider: 'claude',
     glow: 'rgba(66,133,244,0.5)',
   },
@@ -70,7 +71,7 @@ const WORKERS = [
     id: 'w-test',
     name: 'testing',
     domain: 'test',
-    model: 'claude-code-sonnet',
+    model: DEMO_MODELS.claudeSonnet.id,
     provider: 'claude',
     glow: 'rgba(0,255,128,0.5)',
   },
@@ -176,138 +177,6 @@ const AVAILABLE_DEMO_PROVIDERS = [
   ['azurecognitive', 'Azure Cognitive', 'api_key'],
   ['sapai', 'SAP AI', 'api_key'],
   ['gitlab', 'GitLab Duo', 'api_key'],
-] as const;
-
-// These are clearly marked demo connections. Their model IDs and display
-// names mirror current provider-emitted evidence from the app, including the
-// deliberately separate Codex CLI and managed OpenAI Codex identities.
-const CONNECTED_DEMO_PROVIDERS = [
-  {
-    name: 'codex',
-    label: 'Codex CLI',
-    enabled: true,
-    authenticated: true,
-    authSource: 'Demo CLI session',
-    models: ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini'],
-    selectedModels: [
-      'gpt-5.6-sol',
-      'gpt-5.6-terra',
-      'gpt-5.6-luna',
-      'gpt-5.5',
-      'gpt-5.4',
-      'gpt-5.4-mini',
-    ],
-    allAvailableModels: [
-      {
-        id: 'gpt-5.6-sol',
-        name: 'GPT-5.6-Sol',
-        provider: 'codex',
-        contextWindow: 1_000_000,
-        maxOutputTokens: 128_000,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-      },
-      {
-        id: 'gpt-5.6-terra',
-        name: 'GPT-5.6-Terra',
-        provider: 'codex',
-        contextWindow: 1_000_000,
-        maxOutputTokens: 128_000,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-      },
-      {
-        id: 'gpt-5.6-luna',
-        name: 'GPT-5.6-Luna',
-        provider: 'codex',
-        contextWindow: 1_000_000,
-        maxOutputTokens: 128_000,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-      },
-      ...['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini'].map((id) => ({
-        id,
-        name: id.replace('gpt-', 'GPT-').replace('-mini', '-Mini'),
-        provider: 'codex',
-        contextWindow: 400_000,
-        maxOutputTokens: 128_000,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh'],
-      })),
-    ],
-    hideModelSelector: false,
-    authMode: 'auth_only',
-    supportsApiKey: false,
-    supportsAuthToken: true,
-    requiresBaseUrl: false,
-  },
-  {
-    name: 'codex-auth',
-    label: 'OpenAI Codex',
-    enabled: true,
-    authenticated: true,
-    authSource: 'Demo ChatGPT sign-in',
-    models: ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4-mini'],
-    selectedModels: ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4-mini'],
-    allAvailableModels: [
-      ['gpt-5.6-terra', 'GPT-5.6-Terra'],
-      ['gpt-5.6-luna', 'GPT-5.6-Luna'],
-      ['gpt-5.5', 'GPT-5.5'],
-      ['gpt-5.4-mini', 'GPT-5.4-Mini'],
-    ].map(([id, name]) => ({
-      id,
-      name,
-      provider: 'codex-auth',
-      contextWindow: 400_000,
-      maxOutputTokens: 128_000,
-      contextVerified: true,
-      canReason: true,
-      reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh'],
-    })),
-    hideModelSelector: false,
-    authMode: 'auth_only',
-    supportsApiKey: false,
-    supportsAuthToken: true,
-    requiresBaseUrl: false,
-  },
-  {
-    name: 'claude',
-    label: 'Claude Code',
-    enabled: true,
-    authenticated: true,
-    authSource: 'Demo CLI session',
-    models: ['claude-code-fable', 'claude-code-opus', 'claude-code-sonnet', 'claude-code-haiku'],
-    selectedModels: [
-      'claude-code-fable',
-      'claude-code-opus',
-      'claude-code-sonnet',
-      'claude-code-haiku',
-    ],
-    allAvailableModels: [
-      ['claude-code-fable', 'Claude Fable 5'],
-      ['claude-code-opus', 'Claude Opus 4.8'],
-      ['claude-code-sonnet', 'Claude Sonnet 5'],
-      ['claude-code-haiku', 'Claude Haiku 4.5'],
-    ].map(([id, name]) => ({
-      id,
-      name,
-      provider: 'claude',
-      contextWindow: 200_000,
-      maxOutputTokens: 32_000,
-      contextVerified: true,
-      canReason: true,
-      reasoningLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
-    })),
-    hideModelSelector: false,
-    authMode: 'auth_only',
-    supportsApiKey: false,
-    supportsAuthToken: true,
-    requiresBaseUrl: false,
-  },
 ] as const;
 
 const connectedDemoProviders = new Map<string, (typeof CONNECTED_DEMO_PROVIDERS)[number]>(
@@ -438,7 +307,7 @@ function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
       agentId: 'kory-manager',
       agentName: 'Kory',
       glowClass: 'glow-kory',
-      text: 'Routing: frontend → Codex CLI / GPT-5.6-Sol · backend → Claude Code / Claude Opus 4.8 · tests → Claude Code / Claude Sonnet 5',
+      text: DEMO_ROUTING_TEXT,
       metadata: { phase: 'routing' },
     });
     // Workers spawn now — they fly in from the top of the agent rail.
@@ -525,7 +394,7 @@ function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
       // Full demo: persist the finished turn in the tab-scoped shim so
       // switching sessions and back restores the conversation.
       if (isFullDemo && pendingReplySid === sid) {
-        recordDemoMessage(sid, 'assistant', reply, 'gpt-5.6-sol');
+        recordDemoMessage(sid, 'assistant', reply, DEMO_MODELS.codexSol.id);
         const completedSession = getDemoSession(sid);
         if (completedSession) sessionStore.handleSessionUpdate(completedSession);
         pendingReplySid = null;
@@ -596,7 +465,7 @@ export function seedDemo(): void {
           sessionId,
           role,
           content,
-          role === 'assistant' ? 'gpt-5.6-sol' : undefined,
+          role === 'assistant' ? DEMO_MODELS.codexSol.id : undefined,
         );
       }
     }
@@ -654,7 +523,7 @@ export function demoOnSessionSwitch(): void {
   if (!isFullDemo || !pendingReplySid) return;
   if (sessionStore.activeSessionId === pendingReplySid) return;
   clearTimers();
-  recordDemoMessage(pendingReplySid, 'assistant', pendingReplyContent ?? REPLY, 'gpt-5.6-sol');
+  recordDemoMessage(pendingReplySid, 'assistant', pendingReplyContent ?? REPLY, DEMO_MODELS.codexSol.id);
   const completedSession = getDemoSession(pendingReplySid);
   if (completedSession) sessionStore.handleSessionUpdate(completedSession);
   agentStore.updateAgentStatus(pendingReplySid, 'kory-manager', 'done');

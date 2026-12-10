@@ -9,6 +9,7 @@
 
 import type { Goal, GoalChecklistItem, GoalScope, Session } from '@koryphaios/shared';
 import type { ChangeSummary } from '@koryphaios/shared';
+import { DEMO_MODELS } from './demo-model-catalog';
 
 const now = Date.now();
 
@@ -416,13 +417,13 @@ const BILLING_CREDITS = {
       ],
       byModel: [
         {
-          model: 'claude-code-sonnet',
+          model: DEMO_MODELS.claudeSonnet.id,
           tokensIn: 7_800_000,
           tokensOut: 1_700_000,
           inferenceValueUsd: 96.1,
         },
         {
-          model: 'claude-haiku-4-5',
+          model: DEMO_MODELS.claudeHaiku.id,
           tokensIn: 1_300_000,
           tokensOut: 320_000,
           inferenceValueUsd: 12.4,
@@ -440,9 +441,9 @@ const BILLING_CREDITS = {
         { period: '30d', tokensIn: 3_400_000, tokensOut: 810_000, inferenceValueUsd: 47.3 },
       ],
       byModel: [
-        { model: 'gpt-5.6-terra', tokensIn: 850_000, tokensOut: 180_000, inferenceValueUsd: 13.2 },
-        { model: 'gpt-5.6-sol', tokensIn: 2_100_000, tokensOut: 510_000, inferenceValueUsd: 30.6 },
-        { model: 'gpt-5.6-luna', tokensIn: 450_000, tokensOut: 120_000, inferenceValueUsd: 5.1 },
+        { model: DEMO_MODELS.codexTerra.id, tokensIn: 850_000, tokensOut: 180_000, inferenceValueUsd: 13.2 },
+        { model: DEMO_MODELS.codexSol.id, tokensIn: 2_100_000, tokensOut: 510_000, inferenceValueUsd: 30.6 },
+        { model: DEMO_MODELS.codexLuna.id, tokensIn: 450_000, tokensOut: 120_000, inferenceValueUsd: 5.1 },
       ],
     },
   ],
