@@ -342,7 +342,8 @@
     if (!summary) return '';
     if (!summary.hasMeteredUsage && summary.hasSubscriptionUsage) return formatUsd(0);
     if (summary.hasMeteredUsage && !summary.hasKnownCost) return USD_UNKNOWN;
-    return formatUsd(summary.spendUsd ?? summary.spendCents / 100);
+    const knownSpend = formatUsd(summary.spendUsd ?? summary.spendCents / 100);
+    return summary.pricingIncomplete ? `${knownSpend} · partial` : knownSpend;
   }
 
   function sessionCostLabel(session: Session): string {
@@ -1704,11 +1705,23 @@
                               onmouseenter={(event) =>
                                 openCostPopover(session.id, event.currentTarget as HTMLElement)}
                               onmouseleave={scheduleCostPopoverClose}
+                              onfocus={(event) =>
+                                openCostPopover(session.id, event.currentTarget as HTMLElement)}
+                              onblur={closeCostPopover}
+                              onkeydown={(event) => {
+                                if (event.key === 'Escape' && hoveredCostSessionId === session.id) {
+                                  event.stopPropagation();
+                                  closeCostPopover();
+                                }
+                              }}
                               onclick={(event) => {
                                 event.stopPropagation();
                                 openBillingSettings();
                               }}
                               aria-label={`Billing detail for ${session.title}`}
+                              aria-description={sessionBilling[session.id]?.pricingIncomplete
+                                ? `Tracked spend: ${sessionCostLabel(session)}. Some usage has no price.`
+                                : `Tracked spend: ${sessionCostLabel(session)}`}
                             >
                               {sessionCostLabel(session)}
                             </button>

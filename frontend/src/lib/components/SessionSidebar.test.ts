@@ -478,6 +478,43 @@ describe('SessionSidebar session controls', () => {
     expect(document.body.lastElementChild).toBe(popover);
   });
 
+  it('shows partial spend on the session row and opens the breakdown on keyboard focus', async () => {
+    const paidSession = { ...session, id: 'session-paid', totalCost: 3.386 };
+    mocks.sessionStore.sessions = [paidSession];
+    mocks.sessionStore.groupedSessions = [{ label: 'Today', sessions: [paidSession] }];
+    mocks.sessionStore.filteredSessions = [paidSession];
+    mocks.billingApiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        sessions: {
+          [paidSession.id]: {
+            spendUsd: 3.386,
+            spendCents: 339,
+            hasMeteredUsage: true,
+            hasKnownCost: true,
+            hasSubscriptionUsage: false,
+            pricingIncomplete: true,
+            providers: [],
+          },
+        },
+      }),
+    } as Response);
+    render(SessionSidebar);
+
+    const costButton = screen.getByRole('button', { name: /Billing detail for/i });
+    expect(await screen.findByText('$3.386 · partial')).toBe(costButton);
+    expect(costButton).toHaveAttribute(
+      'aria-description',
+      'Tracked spend: $3.386 · partial. Some usage has no price.',
+    );
+
+    await fireEvent.focus(costButton);
+    expect(await screen.findByText('Pricing incomplete')).toBeVisible();
+    await fireEvent.keyDown(costButton, { key: 'Escape' });
+    expect(screen.queryByText('Pricing incomplete')).toBeNull();
+  });
+
   it('sends the user to the billing settings section from the tracked price', async () => {
     const paidSession = { ...session, id: 'session-paid', totalCost: 3.386 };
     mocks.sessionStore.sessions = [paidSession];
