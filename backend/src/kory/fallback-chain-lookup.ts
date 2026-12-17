@@ -1,10 +1,20 @@
 /**
  * Route-side view of a fallback chain: the live provider registry answers
  * whether each step can run, and the steps are described for the UI.
+ *
+ * Model ids come from the provider status projection the model picker
+ * renders (ProviderRegistry.getStatus()), not from a raw listModels()
+ * read. The picker and the fallback validator must agree on what is
+ * pickable: status applies enabled-model filtering, the last-reported
+ * catalog memory, and definitive-failure clearing on top of the raw
+ * adapter list, so a raw read both offered models the picker hides and
+ * rejected models the picker had just offered.
  */
 
 import type { FallbackChain, ProviderName } from '@koryphaios/shared';
 import { getContext } from '../context';
+import type { Provider } from '../providers/types';
+import type { ProviderStatusEntry } from '../providers/provider-registry-types';
 import { UNSUPPORTED_CHAT_PROVIDER_NAMES } from '../providers/registry';
 import {
   describeFallbackStep,
@@ -12,19 +22,81 @@ import {
   type FallbackStepStatus,
 } from './fallback-chain-check';
 
-export function runtimeFallbackLookup(): FallbackProviderLookup {
-  const registry = getContext().providers;
+/** The slice of the provider registry the fallback lookup reads. */
+export interface FallbackRegistryLike {
+  get(name: ProviderName): Provider | undefined;
+  getStatus(): ProviderStatusEntry[];
+}
+
+/** The status fields that decide which models a picker may offer. */
+export type PickerVisibleStatusEntry = Pick<
+  ProviderStatusEntry,
+  'enabled' | 'adapterAvailable' | 'models' | 'allAvailableModels'
+>;
+
+/**
+ * Model ids the model picker can offer for one provider status row,
+ * mirroring buildModelPickerOptions on the frontend: a disabled or
+ * unavailable provider offers nothing, a rich catalog is intersected with
+ * the enabled ids (an empty enabled list means the whole catalog), and a
+ * bare provider offers its enabled ids directly.
+ */
+export function pickerVisibleModelIds(entry: PickerVisibleStatusEntry): string[] {
+  if (!entry.enabled || !entry.adapterAvailable) return [];
+  if (entry.allAvailableModels.length > 0) {
+    const enabledIds = new Set(entry.models);
+    return entry.allAvailableModels
+      .filter((model) => enabledIds.size === 0 || enabledIds.has(model.id))
+      .map((model) => model.id);
+  }
+  return [...entry.models];
+}
+
+/**
+ * Build the fallback lookup over a registry. The status projection is
+ * assembled once per lookup instance and shared by every step, so a save
+ * validates and describes against one consistent picker snapshot. When
+ * status assembly fails, or a provider has no status row, the lookup
+ * falls back to the raw adapter read.
+ */
+export function buildFallbackLookup(registry: FallbackRegistryLike): FallbackProviderLookup {
+  let statusByName: Map<string, ProviderStatusEntry> | undefined;
+  let statusUnavailable = false;
+
+  const statusEntry = (name: string): ProviderStatusEntry | undefined => {
+    if (!statusByName && !statusUnavailable) {
+      try {
+        statusByName = new Map(registry.getStatus().map((entry) => [entry.name, entry]));
+      } catch {
+        statusUnavailable = true;
+      }
+    }
+    return statusByName?.get(name);
+  };
+
   return {
     isChatProvider: (name) =>
       !UNSUPPORTED_CHAT_PROVIDER_NAMES.has(name as ProviderName) &&
       registry.get(name as ProviderName) !== undefined,
-    isConnected: (name) => registry.get(name as ProviderName)?.isAvailable() === true,
-    listModelIds: (name) =>
-      registry
+    isConnected: (name) => {
+      const entry = statusEntry(name);
+      if (entry) return entry.enabled && entry.adapterAvailable;
+      return registry.get(name as ProviderName)?.isAvailable() === true;
+    },
+    listModelIds: (name) => {
+      const entry = statusEntry(name);
+      if (entry) return pickerVisibleModelIds(entry);
+      return registry
         .get(name as ProviderName)
         ?.listModels()
-        .map((model) => model.id),
+        .map((model) => model.id);
+    },
   };
+}
+
+/** The fallback lookup over the live provider registry. */
+export function runtimeFallbackLookup(): FallbackProviderLookup {
+  return buildFallbackLookup(getContext().providers);
 }
 
 /** A saved chain plus the live status of each of its steps. */
