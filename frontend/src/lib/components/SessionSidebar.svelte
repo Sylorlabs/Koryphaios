@@ -1,8 +1,16 @@
+<script module lang="ts">
+  // Both sidebar instances (desktop and the mobile overlay) hear the page
+  // level archive chord. The event object is shared, so handled events are
+  // remembered here and answered once.
+  const handledArchiveChatEvents = new WeakSet<object>();
+</script>
+
 <script lang="ts">
   import { visibleInterval } from '$lib/utils/visible-interval';
   import { onMount, untrack } from 'svelte';
   import { useNow } from '$lib/utils/now-signal.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
+  import { shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import {
@@ -58,6 +66,7 @@
   import {
     isSessionStopped,
     projectIconMenuId,
+    reorderChatIds,
     workspaceIconMenuId,
   } from './sidebar/sidebar-utils';
   import type {
@@ -101,6 +110,7 @@
     id: string;
     sessionId: string;
     chatTitle: string;
+    unread: boolean;
     x: number;
     y: number;
     returnFocus: HTMLElement | null;
@@ -115,6 +125,7 @@
       id: `chat-actions-${session.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`,
       sessionId: session.id,
       chatTitle: session.title,
+      unread: unreadSessionIds.has(session.id),
       x: rect.right - 240,
       y: rect.bottom + 4,
       returnFocus: trigger,
@@ -129,6 +140,7 @@
       id: `chat-actions-${session.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`,
       sessionId: session.id,
       chatTitle: session.title,
+      unread: unreadSessionIds.has(session.id),
       x: event.clientX,
       y: event.clientY,
       returnFocus: (event.currentTarget as HTMLElement | null)?.closest('button[aria-haspopup="menu"]') ?? null,
@@ -146,6 +158,7 @@
       id: `chat-actions-${session.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`,
       sessionId: session.id,
       chatTitle: session.title,
+      unread: unreadSessionIds.has(session.id),
       x: rect.left,
       y: rect.bottom + 4,
       returnFocus: trigger,
@@ -165,6 +178,14 @@
         () => toastStore.success('Chat ID copied'),
         () => toastStore.error('Could not copy the chat ID'),
       );
+      return;
+    }
+    if (action === 'mark_read') {
+      if (unreadTracker.clear(sessionId)) unreadSessionIds = new Set(unreadTracker.unread);
+      return;
+    }
+    if (action === 'mark_unread') {
+      if (unreadTracker.markUnread(sessionId)) unreadSessionIds = new Set(unreadTracker.unread);
       return;
     }
     if (action === 'archive') {
@@ -298,6 +319,26 @@
     loadSidebarBillingPreferences();
     loadTeamUiPreferences();
     void loadSessionBilling();
+    // Page-level archive chord (Mod+Shift+A by default). Both sidebar
+    // instances hear it; the module-level WeakSet answers it once.
+    const handleArchiveChord = (e: KeyboardEvent) => {
+      if (!shortcutStore.matches('archive_session', e)) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+      const id = sessionStore.activeSessionId;
+      if (!id) return;
+      if (handledArchiveChatEvents.has(e)) return;
+      handledArchiveChatEvents.add(e);
+      e.preventDefault();
+      void handleArchive(new MouseEvent('click'), id);
+    };
+    window.addEventListener('keydown', handleArchiveChord);
     const handleBillingPreferencesChanged = () => {
       loadSidebarBillingPreferences();
       void loadSessionBilling();
@@ -323,6 +364,7 @@
       costPopover.destroy();
       stopBillingPoll();
       if (billingRefreshTimer) clearTimeout(billingRefreshTimer);
+      window.removeEventListener('keydown', handleArchiveChord);
       window.removeEventListener('kory:usage-changed', handleUsageChanged);
       window.removeEventListener(
         'kory:billing-preferences-changed',
@@ -386,10 +428,11 @@
       }
     >();
 
-    // Candidate project folders come from the workspace listing, but a folder
-    // with no chat is only reachable through the workspace new-chat screen.
-    // Dumping every empty folder into the sidebar buries the chats that exist.
+    // Candidate project folders come from the workspace listing. A closed
+    // project is filtered out by the store, and a folder that was never opened
+    // stays out of the sidebar so empty folders cannot bury real chats.
     for (const project of projectStore.workspaceProjects ?? []) {
+      if (projectStore.isProjectHidden(project.path)) continue;
       sessionsByProject.set(project.path, {
         label: project.name,
         path: project.path,
@@ -400,6 +443,9 @@
 
     for (const session of sidebarSessions) {
       const path = session.workingDirectory?.trim() ?? '';
+      // A closed project takes its chats out of the sidebar with it. The chats
+      // are kept, so reopening the project lists them again.
+      if (path && projectStore.isProjectHidden(path)) continue;
       // A chat rooted at the workspace itself (or with no working directory)
       // belongs to the workspace node, not to a synthetic "Workspace root"
       // folder nested inside it.
@@ -438,13 +484,15 @@
       });
     }
 
-    // Drop folders that never received a chat, unless the reader is currently
-    // inside one — the selected project must stay reachable.
+    // Drop folders that were never opened and never received a chat, unless the
+    // reader is currently inside one. A project stays listed after its chats
+    // are deleted: only closing the project removes it.
     for (const [key, project] of [...sessionsByProject]) {
       if (
         !project.isWorkspaceRoot &&
         project.sessions.length === 0 &&
-        project.path !== projectStore.currentPath
+        project.path !== projectStore.currentPath &&
+        !projectStore.isProjectOpened(project.path)
       ) {
         sessionsByProject.delete(key);
       }
@@ -738,22 +786,14 @@
   function onChatDrop(event: DragEvent, projectPath: string, sessionId: string) {
     event.preventDefault();
     if (!draggedChat || draggedChat.projectPath !== projectPath) return;
-    if (draggedChat.sessionId === sessionId) return;
-    const order = [...chatOrderPrefs.getOrder(projectPath)];
     const sessions = projectGroups.find((p) => p.path === projectPath)?.sessions ?? [];
-    const allIds = sessions.map((s) => s.id);
-    const base = order.length ? order : allIds;
-    const fromIdx = base.indexOf(draggedChat.sessionId);
-    const toIdx = base.indexOf(sessionId);
-    if (fromIdx === -1 || toIdx === -1) {
-      draggedChat = null;
-      dragOverChatId = null;
-      return;
-    }
-    const next = [...base];
-    next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, draggedChat.sessionId);
-    chatOrderPrefs.setOrder(projectPath, next);
+    const next = reorderChatIds(
+      sessions.map((s) => s.id),
+      chatOrderPrefs.getOrder(projectPath),
+      draggedChat.sessionId,
+      sessionId,
+    );
+    if (next) chatOrderPrefs.setOrder(projectPath, next);
     draggedChat = null;
     dragOverChatId = null;
   }
@@ -1238,6 +1278,8 @@
     chatTitle={chatActionsMenu.chatTitle}
     x={chatActionsMenu.x}
     y={chatActionsMenu.y}
+    unread={chatActionsMenu.unread}
+    archiveShortcutLabel={shortcutStore.label('archive_session')}
     archiving={archivingId === chatActionsMenu.sessionId}
     returnFocus={chatActionsMenu.returnFocus}
     onaction={handleChatAction}

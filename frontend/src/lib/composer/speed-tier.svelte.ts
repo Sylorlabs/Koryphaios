@@ -21,6 +21,11 @@ export function createSpeedTier(deps: SpeedTierDeps) {
   const tiers = $derived(deps.tiers());
   const active = $derived(tiers.find((entry) => entry.id === tier));
   const label = $derived(active?.label ?? tiers[0]?.label ?? 'Fast');
+  // Selectable options are Off plus one per tier. The dropdown only earns its
+  // place with more than two of them (tiers.length > 1): with a single tier
+  // the chip is a plain on/off toggle and clicking it is the whole interaction,
+  // so there is no chevron and nothing for a menu to offer.
+  const showMenu = $derived(tiers.length > 1);
 
   $effect(() => {
     const model = deps.selectedModel();
@@ -75,6 +80,9 @@ export function createSpeedTier(deps: SpeedTierDeps) {
     },
     get label() {
       return label;
+    },
+    get showMenu() {
+      return showMenu;
     },
     get menuOpen() {
       return menuOpen;

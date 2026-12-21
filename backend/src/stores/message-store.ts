@@ -75,6 +75,8 @@ export interface IMessageStore {
   truncateAfter(sessionId: string, messageId: string): Promise<void>;
   assignVariantGroup(messageId: string, groupId: string, index: number): Promise<void>;
   replaceAndTruncate(sessionId: string, messageId: string, content: string): Promise<number>;
+  /** Update the text of a persisted message in place (used when editing a queued steer). */
+  updateMessageContent?(sessionId: string, messageId: string, content: string): Promise<boolean>;
   deleteMessage(sessionId: string, messageId: string): Promise<boolean>;
 }
 
@@ -1773,6 +1775,20 @@ export class MessageStore implements IMessageStore {
         .all();
       return Math.max((session.messageCount ?? 0) - (rewritten?.messageCount ?? 0), 0);
     });
+  }
+
+  /** Update a persisted message's content in place without altering history boundaries. */
+  async updateMessageContent(
+    sessionId: string,
+    messageId: string,
+    content: string,
+  ): Promise<boolean> {
+    const updated = await db
+      .update(messages)
+      .set({ content })
+      .where(and(eq(messages.id, messageId), eq(messages.sessionId, sessionId)))
+      .returning({ id: messages.id });
+    return updated.length > 0;
   }
 
   /** Permanently delete one coherent conversation subtree. Descendants cannot

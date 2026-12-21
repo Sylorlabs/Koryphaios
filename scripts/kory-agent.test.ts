@@ -24,11 +24,11 @@ test('uses authenticated durable turn path, explicit provider, and revokes auth'
   }) as typeof fetch;
   const c = new KoryAgentClient('http://127.0.0.1:3000', fake);
   await c.connect();
-  const result = await c.start('/tmp/ours', 'title', 'prompt', 'logfare:deepseek-v4.1-flash-1017');
+  const result = await c.start('/tmp/ours', 'title', 'prompt', 'inferhub:deepseek-v4.1-flash-1017');
   await c.close();
   expect(result).toEqual({ sessionId: 'ours', runId: 'run', messageId: 'message' });
   const m = calls.find((c) => c.url.endsWith('/api/messages'))!;
-  expect(JSON.parse(m.init.body).model).toBe('logfare:deepseek-v4.1-flash-1017');
+  expect(JSON.parse(m.init.body).model).toBe('inferhub:deepseek-v4.1-flash-1017');
   expect(JSON.parse(m.init.body).clientMessageId).toMatch(/^cli_[a-f0-9]{32}$/);
   expect(m.init.headers.authorization).toBe('Bearer test');
   expect(calls.at(-1)!.init.method).toBe('DELETE');

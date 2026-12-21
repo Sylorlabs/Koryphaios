@@ -668,6 +668,27 @@ describe('WorkerPipelineService fails closed on isolation failure', () => {
     await manager.cleanup('root-grant');
   });
 
+  test('an unavailable routed provider fails the worker instead of substituting another provider', async () => {
+    const repo = makeRepo('kory-no-substitute');
+    const manager = new WorkspaceManager(repo);
+    await manager.init();
+    const host = createHost(repo, repo, []);
+    const execute = mock(async () => ({ success: true }));
+    host.executeWithProvider = execute as typeof host.executeWithProvider;
+    host.resolveActiveRouting = () => ({ model: 'cb-model', provider: 'codebuddy' });
+    const service = new WorkerPipelineService({
+      providers: createProviders(),
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: manager,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+    const result = await service.runWorkerPipeline('session', 'Implement safely');
+    expect(result).toContain('No substitute provider was used');
+    expect(result).toContain('codebuddy');
+    expect(execute).not.toHaveBeenCalled();
+  });
   test('concurrent providers receive distinct worktrees and failures clean up both', async () => {
     const repo = makeRepo('kory-concurrent-workers');
     const manager = new WorkspaceManager(repo);
@@ -830,5 +851,324 @@ describe('worker fallback chain', () => {
       { model: 'fallback-model', reasoningLevel: 'high' },
     ]);
     expect(readFileSync(join(repo, 'worker-output.txt'), 'utf8')).toContain('fallback');
+  });
+});
+
+describe('worker failure diagnostics', () => {
+  test('surfaces quota error details instead of generic "Worker failed." when no fallback is configured', async () => {
+    const repo = makeRepo('kory-worker-quota-msg');
+    const host = createHost(repo, repo, []);
+    host.getWorktreeMode = () => 'never' as const;
+    host.getQualityPolicy = () => ({ gateStrictness: 'off', maxCriticIterations: 1 });
+    host.executeWithProvider = async () => ({
+      success: false,
+      error: 'Antigravity reports a usage limit for this model: 5-hour limit reached.',
+    });
+    const providers = createProviders();
+    providers.isQuotaError = () => true;
+    const service = new WorkerPipelineService({
+      providers,
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: null,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+
+    const outcome = await service.runWorkerPipelineDetailed(
+      'session-quota-msg',
+      'Review the skill package',
+      'antigravity:antigravity-claude-sonnet-5-5',
+      'medium',
+      'review',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(outcome.success).toBe(false);
+    expect(outcome.model).toBe('worker-test-model');
+    expect(outcome.text).toContain('Antigravity reports a usage limit');
+    expect(outcome.text).not.toBe('Worker failed.');
+  });
+
+  test('surfaces non-retriable provider error details to the caller', async () => {
+    const repo = makeRepo('kory-worker-auth-msg');
+    const host = createHost(repo, repo, []);
+    host.getWorktreeMode = () => 'never' as const;
+    host.getQualityPolicy = () => ({ gateStrictness: 'off', maxCriticIterations: 1 });
+    host.executeWithProvider = async () => ({
+      success: false,
+      error: '401 Unauthorized: invalid API key',
+    });
+    const service = new WorkerPipelineService({
+      providers: createProviders(),
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: null,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+
+    const outcome = await service.runWorkerPipelineDetailed(
+      'session-auth-msg',
+      'Implement the change',
+      undefined,
+      undefined,
+      'backend',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(outcome.success).toBe(false);
+    expect(outcome.text).toBe('401 Unauthorized: invalid API key');
+  });
+
+  test('surfaces transient upstream error on single-attempt read-only tasks without dead-retry delay', async () => {
+    const repo = makeRepo('kory-worker-transient-msg');
+    const host = createHost(repo, repo, []);
+    host.getWorktreeMode = () => 'never' as const;
+    host.getQualityPolicy = () => ({ gateStrictness: 'off', maxCriticIterations: 2 });
+    const execute = mock(async () => ({
+      success: false,
+      error: 'Error:500 Internal Server Error',
+    }));
+    host.executeWithProvider = execute;
+    const providers = createProviders();
+    (providers as unknown as { isRetriableProviderError: () => boolean }).isRetriableProviderError =
+      () => true;
+    const service = new WorkerPipelineService({
+      providers,
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: null,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+
+    const startedAt = Date.now();
+    const outcome = await service.runWorkerPipelineDetailed(
+      'session-transient-msg',
+      'Explain how the router picks models',
+      undefined,
+      undefined,
+      'review',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(outcome.success).toBe(false);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(outcome.text).toBe('Error:500 Internal Server Error');
+    expect(Date.now() - startedAt).toBeLessThan(800);
+  });
+
+  test('preserves critic rejection feedback and transcript when max attempts are exhausted', async () => {
+    const repo = makeRepo('kory-worker-critic-exhausted');
+    const host = createHost(repo, repo, []);
+    host.getWorktreeMode = () => 'never' as const;
+    host.getQualityPolicy = () => ({ gateStrictness: 'strict', maxCriticIterations: 1 });
+    host.executeWithProvider = async () => ({
+      success: true,
+      workerMessages: [{ role: 'assistant', content: 'Attempted fix without running tests.' }],
+      usage: { tokensIn: 10, tokensOut: 5 },
+    });
+    host.runCriticGate = async () => ({
+      passed: false,
+      feedback: 'Missing regression test for the bug fix.',
+    });
+    const service = new WorkerPipelineService({
+      providers: createProviders(),
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: null,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+
+    const outcome = await service.runWorkerPipelineDetailed(
+      'session-critic-exhausted',
+      'Fix the worker error reporting bug',
+      undefined,
+      undefined,
+      'backend',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(outcome.success).toBe(false);
+    expect(outcome.text).toStartWith('Worker did not pass review.');
+    expect(outcome.text).toContain('Missing regression test for the bug fix.');
+  });
+
+  test('returns worker answer instead of Critic Auto skip notice', async () => {
+    const repo = makeRepo('kory-worker-critic-auto-output');
+    const host = createHost(repo, repo, []);
+    host.getWorktreeMode = () => 'never' as const;
+    host.executeWithProvider = async () => ({
+      success: true,
+      workerMessages: [
+        { role: 'user', content: 'Review the skill package' },
+        {
+          role: 'assistant',
+          content: 'Checking files first.',
+          tool_calls: [{ id: 'tc-1', name: 'read_file', input: { path: 'SKILL.md' } }],
+        },
+        { role: 'tool', tool_call_id: 'tc-1', content: '# Skill' },
+        { role: 'assistant', content: 'Blind review verdict: PASS with 0 defects.' },
+      ],
+      usage: { tokensIn: 40, tokensOut: 20 },
+    });
+    host.runCriticGate = async () => ({
+      passed: true,
+      skipped: true,
+      feedback: 'Critic Auto: the manager did not request a review.',
+    });
+    const service = new WorkerPipelineService({
+      providers: createProviders(),
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: null,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+
+    const outcome = await service.runWorkerPipelineDetailed(
+      'session-critic-auto',
+      'Run a blind review of the skill package',
+      undefined,
+      undefined,
+      'review',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(outcome.success).toBe(true);
+    expect(outcome.verification).toBe('unverified');
+    expect(outcome.text).toBe('Blind review verdict: PASS with 0 defects.');
+    expect(outcome.text).not.toContain('Critic Auto: the manager did not request a review.');
+  });
+
+  test('preserves worker output alongside Critic review and unverified warnings', async () => {
+    const repo = makeRepo('kory-worker-output-with-feedback');
+    const host = createHost(repo, repo, []);
+    host.getWorktreeMode = () => 'never' as const;
+    host.executeWithProvider = async () => ({
+      success: true,
+      workerMessages: [
+        {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: 'Line one of worker findings.' },
+            { type: 'text', text: 'Line two of worker findings.' },
+          ],
+        },
+      ],
+      usage: { tokensIn: 15, tokensOut: 10 },
+    });
+    host.runCriticGate = async () => ({
+      passed: false,
+      skipped: true,
+      criticUnavailable: true,
+      feedback: 'All Critic routes failed.',
+    });
+    const service = new WorkerPipelineService({
+      providers: createProviders(),
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: null,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+
+    const unavailableOutcome = await service.runWorkerPipelineDetailed(
+      'session-critic-unavail',
+      'Inspect the module',
+      undefined,
+      undefined,
+      'review',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(unavailableOutcome.success).toBe(true);
+    expect(unavailableOutcome.text).toContain(
+      'Line one of worker findings.\nLine two of worker findings.',
+    );
+    expect(unavailableOutcome.text).toContain('UNVERIFIED: Critic could not run:');
+
+    host.runCriticGate = async () => ({
+      passed: true,
+      skipped: false,
+      feedback: 'PASS',
+    });
+    const verifiedOutcome = await service.runWorkerPipelineDetailed(
+      'session-critic-pass',
+      'Inspect the module',
+      undefined,
+      undefined,
+      'review',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(verifiedOutcome.success).toBe(true);
+    expect(verifiedOutcome.verification).toBe('verified');
+    expect(verifiedOutcome.text).toContain(
+      'Line one of worker findings.\nLine two of worker findings.',
+    );
+    expect(verifiedOutcome.text).toContain('PASS');
+  });
+
+  test('falls back cleanly when worker emits no assistant text and Critic Auto skips', async () => {
+    const repo = makeRepo('kory-worker-empty-text-auto');
+    const host = createHost(repo, repo, []);
+    host.getWorktreeMode = () => 'never' as const;
+    host.executeWithProvider = async () => ({
+      success: true,
+      workerMessages: [
+        { role: 'user', content: 'Touch the file' },
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'tc-1', name: 'write_file', input: { path: 'a.txt' } }],
+        },
+        { role: 'tool', tool_call_id: 'tc-1', content: 'ok' },
+      ],
+      usage: { tokensIn: 10, tokensOut: 4 },
+    });
+    host.runCriticGate = async () => ({
+      passed: true,
+      skipped: true,
+      feedback: 'Critic Auto: the manager did not request a review.',
+    });
+    const service = new WorkerPipelineService({
+      providers: createProviders(),
+      state: new SessionStateService(),
+      git: new GitManager(repo),
+      workspaceManager: null,
+      snapshotManager: new SnapshotManager(repo),
+      host,
+    });
+
+    const outcome = await service.runWorkerPipelineDetailed(
+      'session-empty-text',
+      'Touch the file',
+      undefined,
+      undefined,
+      'backend',
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(outcome.success).toBe(true);
+    expect(outcome.text).toBe('Worker completed. See transcript.');
   });
 });

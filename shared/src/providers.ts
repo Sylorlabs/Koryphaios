@@ -30,7 +30,7 @@ export const IMPLEMENTED_PROVIDERS: ProviderName[] = implementedEntries.map((ent
  * for one of these is dropped at config load instead of failing validation, so
  * an upgrade cannot leave the app unbootable because of a dead provider.
  */
-export const RETIRED_PROVIDER_NAMES: ReadonlySet<string> = new Set(['vyceai', 'gemini-cli']);
+export const RETIRED_PROVIDER_NAMES: ReadonlySet<string> = new Set(['vyceai', 'gemini-cli', 'logfare']);
 
 export type ModelTier = 'flagship' | 'fast' | 'cheap' | 'reasoning';
 

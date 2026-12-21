@@ -79,6 +79,9 @@ import { hasAwsCredentialSource, scanAwsCredentialSources } from './aws-credenti
 import { type AcpAgentDefinition } from './acp/agent-definitions';
 import { type AcpProbeVerdict } from './acp/agent-store';
 import { cliAutoEnableCreds } from './cli-detection';
+import { resolveCliAccountById } from './cli-accounts';
+import { createKimiCodeCliMarker } from './kimicode-auth';
+import { getStoredAccountBundle } from './provider-accounts';
 import {
   CLI_HARNESS_PROVIDERS,
   MANAGED_CLI_PROVIDERS,
@@ -101,6 +104,7 @@ import { CapabilityRegistry } from './CapabilityRegistry';
 import { recordUsage as creditRecordUsage } from '../credit-accountant';
 import { ENV_API_KEY_MAP, ENV_URL_MAP, ENV_AUTH_TOKEN_MAP, PROVIDER_AUTH_MODE } from './constants';
 import {
+  classifyProviderDiagnostic,
   safeProviderDiagnostic,
   safeProviderFailureMessage,
   safeUpstreamDetail,
@@ -283,8 +287,15 @@ class ProviderRegistry {
     return false;
   }
 
-  /** Record a failure for circuit breaker */
-  private recordFailure(name: ProviderName): void {
+  /** Record a failure for circuit breaker. An authentication failure also
+   *  drops the provider's verified routing trust: a credential that was
+   *  accepted once and is now rejected upstream (expired CLI login, revoked
+   *  token) must stop outranking verified providers in Auto routing until a
+   *  real success re-earns the record. */
+  private recordFailure(name: ProviderName, failureText?: string): void {
+    if (failureText && classifyProviderDiagnostic(failureText) === 'authentication') {
+      this.verificationRecords.delete(name);
+    }
     let state = this.circuitStates.get(name);
     if (!state) {
       state = { failures: 0, lastFailure: 0, isOpen: false };
@@ -343,14 +354,22 @@ class ProviderRegistry {
       // A cold status read must never wait on an arbitrary custom endpoint.
       if (config.custom && !force) continue;
       const verification = this.verificationRecords.get(name);
-      if (!config.disabled && (!verification || (force && verification.state !== 'verified'))) {
+      const liveAvailable = this.providers.get(name)?.isAvailable() ?? false;
+      if (
+        !config.disabled &&
+        (!verification || !liveAvailable || (force && verification.state !== 'verified'))
+      ) {
         names.add(name);
       }
     }
     let verificationChanged = false;
     this.cliAutoConnectInFlight = Promise.all(
       [...names].map(async (name) => {
-        if (this.config?.providers?.[name]?.disabled === true) return;
+        // Only an explicit Disconnect survives a restart as user intent; a
+        // default `disabled: true` written by a config sync must not keep a
+        // logged-in CLI provider (e.g. Freebuff) inert forever.
+        if (this.config?.providers?.[name]?.disabledByUser === true) return;
+        if (this.userDisconnected.has(name)) return;
         const providerConfig = this.providerConfigs.get(name);
         if (providerConfig?.disabled) {
           if (!CLI_HARNESS_PROVIDERS.has(name) || !cliAutoEnableCreds(name)) return;
@@ -358,9 +377,15 @@ class ProviderRegistry {
           verificationChanged ||= result.success;
           return;
         }
-        if (this.verificationRecords.get(name)?.state === 'verified') return;
+        const liveProvider = this.providers.get(name);
+        if (this.verificationRecords.get(name)?.state === 'verified' && liveProvider?.isAvailable()) {
+          return;
+        }
         const before = providerConfig?.lastVerifiedAt;
-        await this.verifyConnection(name);
+        const verifyResult = await this.verifyConnection(name);
+        if (verifyResult.success && name === 'freebuff') {
+          await this.providers.get('freebuff')?.refreshModels?.();
+        }
         verificationChanged ||= providerConfig?.lastVerifiedAt !== before;
       }),
     )
@@ -763,6 +788,44 @@ class ProviderRegistry {
         return;
       }
 
+      // Resolve per-account provider instance when an explicit or active account
+      // is configured (for API key, OAuth, or Kimi Code providers) without
+      // mutating the global provider singleton. CLI harnesses receive accountId
+      // directly on StreamRequest so they isolate their own HOME/config dir.
+      const baseConfig = this.providerConfigs.get(provider.name);
+      const effectiveAccountId = request.accountId ?? baseConfig?.activeAccountId;
+      let streamProvider: Provider = provider;
+      if (
+        effectiveAccountId &&
+        baseConfig &&
+        !CLI_HARNESS_PROVIDERS.has(provider.name) &&
+        !MANAGED_CLI_PROVIDERS.has(provider.name)
+      ) {
+        if (provider.name === 'kimicode') {
+          const cliAcct = resolveCliAccountById('kimicode', effectiveAccountId);
+          if (cliAcct) {
+            const scoped = this.createProvider(provider.name, {
+              ...baseConfig,
+              authToken: createKimiCodeCliMarker(cliAcct.profileDir),
+              activeAccountId: effectiveAccountId,
+            });
+            if (scoped) streamProvider = scoped;
+          }
+        } else {
+          const bundle = await getStoredAccountBundle(provider.name, effectiveAccountId).catch(
+            () => null,
+          );
+          if (bundle) {
+            const scoped = this.createProvider(provider.name, {
+              ...baseConfig,
+              ...bundle.values,
+              activeAccountId: effectiveAccountId,
+            });
+            if (scoped) streamProvider = scoped;
+          }
+        }
+      }
+
       // Consecutive same-model retries used for transient failures. Declared
       // outside the attempt loop so the exhausted error banner can report the
       // total attempt count honestly.
@@ -787,7 +850,7 @@ class ProviderRegistry {
           let accBillingTokensOut: number | undefined;
           let accReportedCostUsd: number | undefined;
           let accBillingUsageSamples: ProviderEvent['billingUsageSamples'];
-          let usageAccountId: string | undefined;
+          let usageAccountId: string | undefined = effectiveAccountId;
           // A yielded error event the loop chose to suppress for a same-model
           // retry (set instead of surfacing it to the caller).
           let yieldedRetriable: string | undefined;
@@ -797,10 +860,12 @@ class ProviderRegistry {
           // set, the empty-response fallback below stays silent so the turn
           // ends with the single real banner instead of two stacked errors.
           let surfacedError = false;
+          let surfacedErrorMessage = '';
           try {
-            const stream = provider.streamResponse({
+            const stream = streamProvider.streamResponse({
               ...enforceChatProviderIsolation(provider.name, request),
               model: currentModel,
+              ...(effectiveAccountId ? { accountId: effectiveAccountId } : {}),
               ...(isCodexFamily && carriedToolLedger.size > 0
                 ? { messages: [...request.messages, ...carriedToolLedger.values()] }
                 : {}),
@@ -858,7 +923,10 @@ class ProviderRegistry {
                 hasContent = true;
                 firstContentAt ??= performance.now();
               }
-              if (event.type === 'error') surfacedError = true;
+              if (event.type === 'error') {
+                surfacedError = true;
+                if (typeof event.error === 'string') surfacedErrorMessage = event.error;
+              }
               if (isCodexFamily && event.type === 'tool_executed' && event.toolName) {
                 // Record before yielding so an aborted consumer still leaves
                 // resume context for the retry. Latest result wins per tool.
@@ -912,6 +980,7 @@ class ProviderRegistry {
                 { provider: provider.name, model: currentModel, attempt, cause: retryCause },
                 'Transient provider throw — retrying same model',
               );
+              if (hasContent) yield { type: 'attempt_reset' };
               yield {
                 type: 'retry_scheduled',
                 retryAttempt: attempt,
@@ -938,6 +1007,7 @@ class ProviderRegistry {
               },
               'Transient provider error — retrying same model',
             );
+            if (hasContent) yield { type: 'attempt_reset' };
             yield {
               type: 'retry_scheduled',
               retryAttempt: attempt,
@@ -1049,13 +1119,13 @@ class ProviderRegistry {
               error: `The model returned an empty response. The provider ${provider.name} did not stream any content before timing out or closing. Try again, switch model/provider, or split a large prompt.`,
             };
           }
-          this.recordFailure(provider.name);
+          this.recordFailure(provider.name, surfacedErrorMessage || undefined);
           return;
         }
       } catch (err: unknown) {
         const diagnostic = safeProviderDiagnostic(provider.name, 'stream', err);
         providerLog.error({ ...diagnostic, model: currentModel }, 'Provider error');
-        this.recordFailure(provider.name);
+        this.recordFailure(provider.name, err instanceof Error ? err.message : String(err));
 
         if (i === chain.length - 1) {
           if (

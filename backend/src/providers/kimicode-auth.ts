@@ -262,10 +262,12 @@ async function postKimiOAuthForm(
   return { status: response.status, data };
 }
 
-export async function startKimiCodeDeviceAuth(): Promise<KimiCodeDeviceAuthStart> {
+export async function startKimiCodeDeviceAuth(
+  profileDir: string = KORY_KIMI_HOME,
+): Promise<KimiCodeDeviceAuthStart> {
   const { status, data } = await postKimiOAuthForm('/api/oauth/device_authorization', {
     client_id: KIMICODE_CLIENT_ID,
-  }, KORY_KIMI_HOME);
+  }, profileDir);
 
   if (status !== 200) {
     throw new Error(
@@ -283,12 +285,15 @@ export async function startKimiCodeDeviceAuth(): Promise<KimiCodeDeviceAuthStart
   };
 }
 
-export async function pollKimiCodeDeviceAuth(deviceCode: string): Promise<KimiCodeDeviceAuthPoll> {
+export async function pollKimiCodeDeviceAuth(
+  deviceCode: string,
+  profileDir: string = KORY_KIMI_HOME,
+): Promise<KimiCodeDeviceAuthPoll> {
   const { status, data } = await postKimiOAuthForm('/api/oauth/token', {
     client_id: KIMICODE_CLIENT_ID,
     device_code: deviceCode,
     grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-  }, KORY_KIMI_HOME);
+  }, profileDir);
 
   if (status === 200 && typeof data.access_token === 'string' && data.access_token.trim()) {
     const token = mapTokenResponse(data);

@@ -38,7 +38,7 @@ export function routingRelevantText(value: string): string {
         currentClause,
       );
     const annotatedHistoricalQuote =
-      /^\s*(?:is\s+(?:historical(?:\s+only)?|obsolete|inert)|[.;]?\s*(?:ignore\s+(?:that|the|those)\s+(?:historical|obsolete|abandoned)|treat\s+(?:that|this|it)\s+as\s+(?:history|historical(?:\s+(?:text|context))?|inert\s+data)))/iu.test(
+      /^\s*(?:is\s+(?:historical(?:\s+only)?|obsolete|inert)|[.;]?\s*(?:ignore\s+(?:that|the|those)\s+(?:historical|obsolete|abandoned)|treat\s+(?:that|this|it|(?:that|the)\s+quote)\s+as\s+(?:history|historical(?:\s+(?:text|context))?|inert\s+data)))/iu.test(
         value.slice(offset + quoted.length, offset + quoted.length + 180),
       );
     const suffix = value.slice(offset + quoted.length, offset + quoted.length + 180);

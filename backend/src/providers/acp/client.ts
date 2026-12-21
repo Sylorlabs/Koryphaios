@@ -31,6 +31,7 @@ import {
   type AcpPromptResult,
   type AcpSessionEvent,
   type AcpStdioMcpServer,
+  type AcpSystemPrompt,
 } from './protocol';
 import { appendBoundedProviderFrames } from '../bounded-provider-stream';
 import { terminateChildProcess } from '../terminate-child';
@@ -55,6 +56,8 @@ export interface AcpClientOptions {
   clientInfo?: { name: string; version: string };
   /** Per-request timeout for non-turn requests. */
   requestTimeoutMs?: number;
+  /** Observability/lifecycle seam invoked immediately after spawn. */
+  onChildSpawn?: (child: ChildProcess) => void;
 }
 
 type PendingRequest = {
@@ -83,6 +86,7 @@ export class AcpClient {
   private readonly permissionProfile: AcpPermissionProfile;
   private readonly clientInfo: { name: string; version: string };
   private readonly requestTimeoutMs: number;
+  private readonly onChildSpawn?: (child: ChildProcess) => void;
 
   constructor(opts: AcpClientOptions) {
     this.command = opts.command;
@@ -95,6 +99,7 @@ export class AcpClient {
     this.permissionProfile = opts.permissionProfile ?? 'bridge-only';
     this.clientInfo = opts.clientInfo ?? { name: 'koryphaios', version: '1.0.0' };
     this.requestTimeoutMs = opts.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+    this.onChildSpawn = opts.onChildSpawn;
   }
 
   /** Spawn the ACP server and perform the protocol handshake. */
@@ -108,6 +113,7 @@ export class AcpClient {
       // mode on Windows.
       detached: isUnix(),
     });
+    this.onChildSpawn?.(this.child);
     // Writes to a child that exited (or never started) emit EPIPE on stdin.
     this.child.stdin?.on('error', () => undefined);
     this.child.stdout?.setEncoding('utf8');
@@ -144,6 +150,7 @@ export class AcpClient {
   async newSession(opts: {
     cwd: string;
     mcpServers?: AcpStdioMcpServer[];
+    systemPrompt?: AcpSystemPrompt;
   }): Promise<AcpNewSessionResult> {
     this.assertConnected();
     const result = (await this.sendRequest('session/new', {
@@ -154,6 +161,9 @@ export class AcpClient {
         args: server.args ?? [],
         env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value })),
       })),
+      // ACP requires clients to omit systemPrompt unless the agent advertised
+      // the capability; callers make that capability decision before passing it.
+      ...(opts.systemPrompt ? { systemPrompt: opts.systemPrompt } : {}),
     })) as AcpNewSessionResult;
     if (!result?.sessionId) {
       throw new Error(`${this.label} ACP: session/new did not return a sessionId`);

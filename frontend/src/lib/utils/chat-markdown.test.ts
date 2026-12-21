@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { marked } from 'marked';
-import { createChatMarkdown, renderChatMarkdown } from './chat-markdown';
+import { createChatMarkdown, renderChatMarkdown, tagParser } from './chat-markdown';
 import { computeStreamingSegments } from './streaming-segments';
 
 function dom(source: string): HTMLDivElement {
@@ -109,6 +109,16 @@ describe('native chat Markdown', () => {
     const frame = el.querySelector('iframe');
     expect(frame?.getAttribute('sandbox')).toBe('');
     expect(frame?.getAttribute('srcdoc')).toContain("default-src 'none'");
+  });
+
+  it('applies declared height and flush options on html fences through renderChatMarkdown', () => {
+    const el = dom('```html height=220 flush\n<div>Compact visual</div>\n```');
+    const frame = el.querySelector('iframe');
+    expect(frame).not.toBeNull();
+    expect(frame?.getAttribute('sandbox')).toBe('');
+    expect(frame?.getAttribute('style')).toContain('height: 220px');
+    expect(frame?.classList.contains('kory-html-frame--flush')).toBe(true);
+    expect(frame?.getAttribute('srcdoc')).toContain('@layer kory-base');
   });
 
   it('renders existing charts/colors and math in streaming segments', () => {
@@ -258,5 +268,42 @@ describe('chat note links', () => {
     expect(el.querySelector('img')).toBeNull();
     expect(el.querySelector('[onclick]')).toBeNull();
     expect(el.textContent).toContain('<img src=x onerror=bad>');
+  });
+});
+
+describe('render cache', () => {
+  it('returns identical HTML for repeated renders of the same source', () => {
+    const src = '# Hello\n\nSome **bold** and `code`.';
+    const first = renderChatMarkdown(src);
+    const second = renderChatMarkdown(src);
+    expect(second).toBe(first);
+    expect(second).toContain('<h1');
+  });
+
+  it('distinguishes feed-tagged parsers from the default parser', () => {
+    const src = 'Shared **text** between parsers.';
+    const viaDefault = renderChatMarkdown(src);
+    const feedParser = tagParser(createChatMarkdown(true));
+    const viaFeed = renderChatMarkdown(src, feedParser);
+    expect(viaFeed).not.toBe(viaDefault);
+    expect(viaFeed).toContain('<strong>');
+  });
+
+  it('does not return stale output when the text changes', () => {
+    const a = renderChatMarkdown('Alpha **one**');
+    const b = renderChatMarkdown('Beta **two**');
+    expect(b).not.toBe(a);
+    expect(renderChatMarkdown('Alpha **one**')).toBe(a);
+    expect(renderChatMarkdown('Beta **two**')).toBe(b);
+  });
+
+  it('still sanitizes hostile content identically on the cached path', () => {
+    const hostile = '<img src=x onerror=alert(1)> text';
+    const first = renderChatMarkdown(hostile);
+    const cached = renderChatMarkdown(hostile);
+    expect(cached).toBe(first);
+    const el = document.createElement('div');
+    el.innerHTML = cached;
+    expect(el.querySelector('[onerror]')).toBeNull();
   });
 });

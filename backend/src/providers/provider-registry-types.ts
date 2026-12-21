@@ -8,8 +8,10 @@
  */
 
 import type {
+  ProviderAccountSummary,
   ProviderAuthMode,
   ProviderConfig,
+  ProviderContextWindowControl,
   ProviderName,
   ProviderExecutionCapabilities,
 } from '@koryphaios/shared';
@@ -86,6 +88,7 @@ export type ProviderStatusEntry = {
   verifiedAt?: number;
   verificationScope?: ProviderVerificationScope;
   verificationError?: string;
+  offlineReason?: string;
   endpointUrl?: string;
   modelCatalogUrl?: string;
   modelDiscoveryHttpStatus?: number;
@@ -98,6 +101,9 @@ export type ProviderStatusEntry = {
   contextWindow?: number;
   /** Real context tiers reported by this provider's live model catalog. */
   contextWindowOptions: number[];
+  /** Optional free-form context-window editor contract for adapters that accept
+   *  an arbitrary token override. */
+  contextWindowRange?: ProviderContextWindowControl;
   /** Where auto-detected connection material came from (env var, AWS, local URL). */
   autoDetectedSource?: string;
   authMode: ProviderAuthMode;
@@ -123,6 +129,11 @@ export type ProviderStatusEntry = {
   lifecycle?: LifecycleCapabilities;
   description?: string;
   credentialUrl?: string;
+  installCommand?: string;
+  /** Accounts available for this provider (saved, OAuth, or CLI profiles). */
+  accounts?: ProviderAccountSummary[];
+  /** Active/default account ID for this provider. */
+  activeAccountId?: string;
 };
 
 /** Outcome of one provider's user-requested refresh. `skipped` means the

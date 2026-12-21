@@ -30,9 +30,21 @@ export interface ProviderBalance {
 const cache = new Map<string, { at: number; value: ProviderBalance }>();
 const inFlight = new Map<string, Promise<ProviderBalance | null>>();
 const failures = new Map<string, { at: number; error: string }>();
-const CACHE_TTL_MS = 5 * 60_000;
+export const PROVIDER_BALANCE_CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = PROVIDER_BALANCE_CACHE_TTL_MS;
 const FAILURE_BACKOFF_MS = 15_000;
 const TIMEOUT_MS = 6_000;
+
+/** A cached balance is fresh only inside its TTL and before any reported
+ *  allowance reset timestamp has elapsed. */
+export function isProviderBalanceCacheFresh(
+  hit: { at: number; value: Pick<ProviderBalance, 'allowanceResetsAt'> } | undefined,
+  now: number,
+): boolean {
+  if (!hit || now - hit.at >= CACHE_TTL_MS) return false;
+  if (hit.value.allowanceResetsAt != null && hit.value.allowanceResetsAt <= now) return false;
+  return true;
+}
 
 async function getJson(url: string, headers: Record<string, string>): Promise<unknown> {
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -345,7 +357,46 @@ export function ccodeBalanceFrom(
   };
 }
 
+/**
+ * Build one balance row from OrcaRouter's `GET /v1/tools/balance` payload:
+ * `{ success, data: { wallet_usd, spendable_usd, agent_month_left_usd?,
+ * run_left_usd? } }`. `spendable_usd` is the amount a request can spend right
+ * now (wallet plus credit line capped by the key's remaining quota), so it is
+ * the displayed available figure; the workspace wallet and optional caps stay
+ * in the detail text. A failed or missing field never becomes a zero wallet.
+ */
+export function orcarouterBalanceFrom(payload: unknown): ProviderBalance {
+  const root = asRecord(payload);
+  const data = asRecord(root?.data) ?? root ?? {};
+  const wallet = asNumber(data.wallet_usd);
+  const spendable = asNumber(data.spendable_usd) ?? wallet;
+  const agentMonth = asNumber(data.agent_month_left_usd);
+  const runLeft = asNumber(data.run_left_usd);
+  const detail = [
+    wallet !== undefined ? `wallet $${wallet.toFixed(2)}` : undefined,
+    agentMonth !== undefined ? `$${agentMonth.toFixed(2)} left this month` : undefined,
+    runLeft !== undefined ? `$${runLeft.toFixed(2)} left this run` : undefined,
+  ].filter((part): part is string => !!part);
+  return {
+    provider: 'orcarouter',
+    availableUsd: spendable ?? null,
+    ...(detail.length ? { detail: detail.join(' · ') } : {}),
+    fetchedAt: Date.now(),
+  };
+}
+
 const FETCHERS: Record<string, Fetcher> = {
+  // GET /v1/tools/balance → { success, data: { wallet_usd, spendable_usd } }.
+  // OrcaRouter reports what the key can spend right now; parse only those
+  // explicit fields and never invent a zero wallet on failure.
+  orcarouter: async (key) => {
+    const payload = await getJson('https://api.orcarouter.ai/v1/tools/balance', {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'Koryphaios/1.0',
+    });
+    return orcarouterBalanceFrom(payload);
+  },
   // GET /api/v1/credits → { data: { total_credits, total_usage } }
   openrouter: async (key) => {
     const j = (await getJson('https://openrouter.ai/api/v1/credits', {
@@ -593,7 +644,7 @@ export async function getProviderBalances(
     .map(async ([name, fetcher]) => {
       const now = Date.now();
       const hit = cache.get(name);
-      if (!opts?.forceRefresh && hit && now - hit.at < CACHE_TTL_MS) return hit.value;
+      if (!opts?.forceRefresh && isProviderBalanceCacheFresh(hit, now)) return hit!.value;
 
       const failure = failures.get(name);
       if (!opts?.forceRefresh && failure && now - failure.at < FAILURE_BACKOFF_MS) {

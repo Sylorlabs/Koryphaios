@@ -41,6 +41,10 @@
   }
 
   function schedulePosition(): void {
+    // Scroll and resize listeners call this for the whole document. A hidden
+    // tooltip has nothing to place, and scheduling a frame for every scroll
+    // event on a long transcript is work the reader pays for while scrolling.
+    if (!visible || !activeTarget) return;
     if (positionFrame !== null) cancelAnimationFrame(positionFrame);
     positionFrame = requestAnimationFrame(() => {
       positionFrame = null;

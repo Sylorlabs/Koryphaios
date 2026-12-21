@@ -64,6 +64,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   devin: 'Devin',
   grok: 'Grok Build',
   cursor: 'Cursor',
+  qoder: 'Qoder',
+  hermes: 'Hermes Agent',
   antigravity: 'Antigravity',
   kimicode: 'Kimi Code',
   omnirush: 'Omnirush',

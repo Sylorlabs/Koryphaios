@@ -1389,5 +1389,54 @@ describe('Shadow Repo Isolation', () => {
         }
       }
     });
+
+    test('withExclusiveLock aborts promptly when signal aborts while waiting for a held lock', async () => {
+      const lockDir = join(tmpdir(), `kory-shadow-abort-${Date.now()}`);
+      createCommittedRepo(lockDir);
+      try {
+        await ShadowRepo.ensure(lockDir);
+        let releaseHolder!: () => void;
+        const holderEntered = new Promise<void>((resolve) => {
+          releaseHolder = resolve;
+        });
+        let unblockHolder!: () => void;
+        const holderGate = new Promise<void>((resolve) => {
+          unblockHolder = resolve;
+        });
+
+        const holder = ShadowRepo.withExclusiveLock(
+          lockDir,
+          async () => {
+            releaseHolder();
+            await holderGate;
+          },
+          'holder test lock',
+        );
+        await holderEntered;
+
+        const controller = new AbortController();
+        const startedAt = Date.now();
+        setTimeout(() => controller.abort(), 40);
+
+        await expect(
+          ShadowRepo.withExclusiveLock(
+            lockDir,
+            async () => 'should not run',
+            'aborted waiter',
+            controller.signal,
+          ),
+        ).rejects.toThrow(/Aborted waiting for shadow repository lock/);
+
+        expect(Date.now() - startedAt).toBeLessThan(5_000);
+        unblockHolder();
+        await holder;
+      } finally {
+        try {
+          rmSync(lockDir, { recursive: true, force: true });
+        } catch {
+          /* best-effort */
+        }
+      }
+    });
   });
 });

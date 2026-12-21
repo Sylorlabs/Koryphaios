@@ -89,7 +89,7 @@ describe('MCP bridge delegation', () => {
         );
       const response = await call('delegate_to_worker', {
         task: 'Do the delegated work',
-        model: 'logfare:kimi-k3.1-pro',
+        model: 'inferhub:kimi-k3.1-pro',
         wait: false,
       });
       const body = (await response.json()) as Record<string, unknown>;
@@ -100,7 +100,7 @@ describe('MCP bridge delegation', () => {
         isError: false,
       });
       expect(delegated[0]).toMatchObject({
-        workerModel: 'logfare:kimi-k3.1-pro',
+        workerModel: 'inferhub:kimi-k3.1-pro',
         preferredModel: 'antigravity:manager-model',
         wait: false,
       });

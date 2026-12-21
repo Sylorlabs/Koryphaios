@@ -55,6 +55,7 @@ import {
   writeManagedCliFile,
 } from './managed-cli-storage';
 import { buildProviderCliEnv } from './cli-environment';
+import { resolveCliAccountById } from './cli-accounts';
 import {
   recordedToolIdentity,
   recordedToolInput,
@@ -267,26 +268,33 @@ export class GrokBuildProvider implements Provider {
     ];
 
     // Web search + web fetch are ON by default (the model runs them internally
-    // and folds citations into its answer). Honor the user's global web-search
-    // setting: only disable when they explicitly turned it off.
+    // and folds citations into its answer). Honor localWebSearch:
+    // - researchOnly: isolated native research boundary -> never disable native search.
+    // - critic: never allow native web search.
+    // - 'on': prefer Koryphaios local search -> disable Grok's internal web search so
+    //   searches route through kory__web_search.
+    // - 'fallback' / 'off': provider-native search stays prioritized.
     if (request.harnessRole === 'critic' && !researchOnly) args.push('--disable-web-search');
-    try {
-      const cwd = request.workingDirectory?.trim();
-      if (cwd) {
-        const { loadAgentSettings } =
-          require('../agent-settings') as typeof import('../agent-settings');
-        if (
-          loadAgentSettings(cwd).localWebSearch === 'off' &&
-          !args.includes('--disable-web-search')
-        )
-          args.push('--disable-web-search');
+    if (!researchOnly) {
+      try {
+        const cwd = request.workingDirectory?.trim();
+        if (cwd) {
+          const { loadAgentSettingsForSession } =
+            require('../agent-settings') as typeof import('../agent-settings');
+          if (
+            loadAgentSettingsForSession(cwd, request.sessionId).localWebSearch === 'on' &&
+            !args.includes('--disable-web-search')
+          ) {
+            args.push('--disable-web-search');
+          }
+        }
+      } catch (err: unknown) {
+        /* settings unavailable — keep web search on */
+        providerLog.debug(
+          { err: err instanceof Error ? err.message : String(err) },
+          'grok-build: agent settings unavailable, keeping web search on',
+        );
       }
-    } catch (err: unknown) {
-      /* settings unavailable — keep web search on */
-      providerLog.debug(
-        { err: err instanceof Error ? err.message : String(err) },
-        'grok-build: agent settings unavailable, keeping web search on',
-      );
     }
 
     // Only pass --reasoning-effort when the CLI's own metadata says this model
@@ -303,10 +311,18 @@ export class GrokBuildProvider implements Provider {
     }
 
     const cwd = effectiveCwd;
+    const selectedGrokAccount = resolveCliAccountById(
+      'grok',
+      request.accountId ?? this.config.activeAccountId,
+    );
+    const effectiveGrokHome =
+      selectedGrokAccount && selectedGrokAccount.source === 'cli-managed'
+        ? selectedGrokAccount.profileDir
+        : grokHome;
     const baseEnv = buildProviderCliEnv('grok', {
-      GROK_HOME: grokHome,
-      HOME: grokHome,
-      USERPROFILE: grokHome,
+      GROK_HOME: effectiveGrokHome,
+      HOME: effectiveGrokHome,
+      USERPROFILE: effectiveGrokHome,
     });
     // As with Antigravity: the soft jail replaces HOME, so link the dot-dir
     // the CLI actually resolves (`$HOME/.grok`) to the staged home holding the
@@ -1088,9 +1104,10 @@ function drainGrokToolTailer(state: GrokToolTailer): ProviderEvent[] {
 // The CLI's native subagents are disabled via --no-subagents; this note keeps the
 // model from trying (and tells it delegation happens at the Koryphaios layer).
 const HARNESS_SYSTEM_NOTE =
-  'You are running inside the Koryphaios orchestrator. Never spawn subagents or delegate ' +
-  'to other agents yourself (subagents are disabled); if work should be parallelized or ' +
-  'delegated, say so in your response and Koryphaios will dispatch its own worker agents.';
+  'You are running inside the Koryphaios orchestrator. Never spawn native subagents or use ' +
+  'native delegation tools (native subagents are disabled). To delegate or parallelize work, ' +
+  "use Koryphaios's kory__delegate_to_worker MCP tool when your role exposes it; otherwise " +
+  'return the need to the manager.';
 
 function buildPrompt(systemPrompt: string | undefined, messages: ProviderMessage[]): string {
   const lines: string[] = [];

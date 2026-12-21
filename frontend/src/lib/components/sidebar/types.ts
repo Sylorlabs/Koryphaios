@@ -19,6 +19,7 @@ export interface ProjectSessionGroup {
 
 export interface SessionBillingModel {
   model: string;
+  displayName?: string;
   spendUsd: number | null;
   hasKnownCost: boolean;
   pricingIncomplete: boolean;
@@ -55,6 +56,8 @@ export interface RecentProject {
 export interface SessionBillingSummary {
   spendUsd: number;
   spendCents: number;
+  apiEquivalentUsd?: number;
+  hasApiEquivalent?: boolean;
   hasKnownCost: boolean;
   pricingIncomplete: boolean;
   hasMeteredUsage: boolean;

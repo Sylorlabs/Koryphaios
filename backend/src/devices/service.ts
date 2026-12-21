@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { join, basename, dirname, parse } from 'node:path';
 import { hostOS, isContainedBy, isWindows } from '../runtime/platform';
+import { ValidationError } from '../errors/types';
 import { randomUUID, createHash } from 'node:crypto';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { ensureSecureDir } from '../security/fs-permissions';
@@ -626,7 +627,7 @@ export class DeviceService {
         ? this.resolveFolder(input.workspaceId, peer?.id ?? 'local')
         : this.resolveWorkspace(input.workspaceId);
       if (picked && root === parse(root).root)
-        throw new Error('Choose a project folder, not the filesystem root');
+        throw new ValidationError('Choose a project folder, not the filesystem root');
       const selected = this.store!.selectedWorkspaceRoots ?? [];
       if (picked && !selected.includes(root) && selected.length >= 100)
         throw new Error('Too many selected folders on this desktop');

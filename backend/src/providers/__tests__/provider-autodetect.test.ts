@@ -141,6 +141,9 @@ describe('provider auto-detection', () => {
 
     const config = registry.getConfigs().openai;
     expect(config?.disabled).toBe(true);
+    // The disconnect is recorded as user intent, so a later config sync's
+    // default entry cannot make auto-detection reconnect it.
+    expect(config?.disabledByUser).toBe(true);
     expect(registry.get('openai')).toBeUndefined();
     const status = registry.getStatus().find((entry) => entry.name === 'openai');
     expect(status?.autoDetectedSource).toBeUndefined();

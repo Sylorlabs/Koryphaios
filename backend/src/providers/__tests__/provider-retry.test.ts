@@ -183,6 +183,18 @@ describe('isRetriableProviderFailure', () => {
     );
     expect(isRetriableProviderFailure(new Error('fetch failed'))).toBe(true);
     expect(isRetriableProviderFailure(new Error('socket hang up'))).toBe(true);
+    expect(
+      isRetriableProviderFailure(
+        new Error(
+          'Error:Connection error.:The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()',
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isRetriableProviderFailure(
+        Object.assign(new Error('closed'), { code: 'UND_ERR_SOCKET' }),
+      ),
+    ).toBe(true);
   });
 
   test('stays closed on credentials, rejections, and route context limits', () => {
@@ -195,6 +207,16 @@ describe('isRetriableProviderFailure', () => {
     expect(
       isRetriableProviderFailure(
         '{"type":"error","error":{"type":"invalid_request_error","message":"The request exceeds this model route context limit. Reduce the request."}}',
+      ),
+    ).toBe(false);
+    expect(
+      isRetriableProviderFailure(
+        'usage limit reached: The socket connection was closed unexpectedly',
+      ),
+    ).toBe(false);
+    expect(
+      isRetriableProviderFailure(
+        'invalid api key: The socket connection was closed unexpectedly',
       ),
     ).toBe(false);
   });

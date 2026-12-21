@@ -8,7 +8,7 @@
   import StickyNote from 'lucide-svelte/icons/sticky-note';
   import SessionSidebar from '$lib/components/SessionSidebar.svelte';
   import ScopedErrorBoundary from '$lib/components/ScopedErrorBoundary.svelte';
-  import FileEditPreview from '$lib/components/FileEditPreview.svelte';
+
   import VoiceWaveform from '$lib/components/VoiceWaveform.svelte';
   import VoiceConductorHud from '$lib/components/VoiceConductorHud.svelte';
   import AudioLines from 'lucide-svelte/icons/audio-lines';
@@ -402,7 +402,7 @@
   </nav>
 
   <div class="flex-1 flex min-h-0 min-w-0">
-    <div class="relative flex flex-1 min-h-0 min-w-0 flex-col">
+    <div class="app-shell-main relative flex flex-1 min-h-0 min-w-0 flex-col">
       <ScopedErrorBoundary label="Menu bar">
         {@render menubar?.()}
       </ScopedErrorBoundary>
@@ -487,16 +487,6 @@
             {@render feed?.()}
           </ScopedErrorBoundary>
         </section>
-
-        <!-- Live agent file-edit preview. Anchored just above the context bar, next
-           to the composer: edits belong with the turn that is producing them, and
-           at the top it pushed the feed down and stole reading room. Height is
-           capped and scrolls so a long edit list can never displace the composer. -->
-        <div class="shrink-0 max-h-[38vh] overflow-y-auto">
-          <ScopedErrorBoundary label="Edit preview">
-            <FileEditPreview />
-          </ScopedErrorBoundary>
-        </div>
 
         <!-- Live voice capture, in flow directly above the context bar. It takes
            real space instead of overlaying it: an absolutely positioned bubble
@@ -605,7 +595,7 @@
           {@render backgroundShells?.()}
         </ScopedErrorBoundary>
 
-        <div class="shrink-0" style="background: var(--color-surface-1);">
+        <div class="composer-shell shrink-0" style="background: var(--color-surface-1);">
           <ScopedErrorBoundary label="Composer">
             {@render composer?.()}
           </ScopedErrorBoundary>
@@ -685,5 +675,38 @@
     z-index: 0;
     isolation: isolate;
     contain: paint;
+  }
+
+  /* While an expanded question card is waiting for an answer, compact an empty,
+     unfocused composer so the context bar shifts down closer to the bottom edge
+     (keeping all context info visible) and the feed shrinks to give the question
+     the room it needs without forcing internal scroll. Focusing or typing in the
+     composer immediately restores its full height. */
+  .app-shell-main:has(:global(.question-card[data-collapsed='false']))
+    .composer-shell
+    :global(.command-input) {
+    padding-top: 0.25rem;
+    padding-bottom: 0.375rem;
+  }
+  .app-shell-main:has(:global(.question-card[data-collapsed='false']))
+    .composer-shell
+    :global(.composer-card) {
+    padding-top: 0.35rem;
+    padding-bottom: 0.45rem;
+  }
+  .app-shell-main:has(:global(.question-card[data-collapsed='false']))
+    .composer-shell
+    :global(
+      .composer-card:not(:focus-within) textarea[data-testid='composer-input']:placeholder-shown
+    ) {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+  }
+  .app-shell-main:has(:global(.question-card[data-collapsed='false']))
+    .composer-shell
+    :global(.composer-config-row) {
+    margin-top: 0.35rem;
   }
 </style>

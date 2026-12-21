@@ -60,7 +60,7 @@ describe('AgentRail active worker tabs', () => {
     expect(screen.getByRole('button', { name: 'Stop and close General Worker' })).toBeTruthy();
   });
 
-  it('keeps completed workers in Activity details while removing them from the active tab row', () => {
+  it('keeps completed workers in Activity details while hiding the Main chat tab strip', () => {
     render(AgentRail, {
       props: {
         rail: rail([agent('worker-1', 'done', 'Finished Worker')]),
@@ -68,12 +68,23 @@ describe('AgentRail active worker tabs', () => {
       },
     });
 
-    expect(screen.getByTestId('active-agent-tabs')).not.toContainElement(
-      screen.getByText('Finished Worker'),
-    );
+    expect(screen.queryByTestId('active-agent-tabs')).toBeNull();
     expect(screen.getByLabelText('Activity details')).toContainElement(
       screen.getByText('Finished Worker'),
     );
+  });
+
+  it('hides the rail completely when no active sub-agents remain and Activity is not opened', () => {
+    render(AgentRail, {
+      props: {
+        rail: rail([agent('worker-1', 'done', 'Finished Worker')]),
+        visible: false,
+      },
+    });
+
+    expect(screen.queryByTestId('active-agent-tabs')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Main chat' })).toBeNull();
+    expect(screen.queryByLabelText('Activity')).toBeNull();
   });
 
   it('keeps the selected finished worker in the top row while its transcript is open', () => {
@@ -104,9 +115,7 @@ describe('AgentRail active worker tabs', () => {
     state.sessionAgentChats[0].status = 'done';
     await rerender({ rail: state, visible: true });
 
-    expect(screen.getByTestId('active-agent-tabs')).not.toContainElement(
-      screen.getByText('Critic'),
-    );
+    expect(screen.queryByTestId('active-agent-tabs')).toBeNull();
     expect(screen.getByLabelText('Activity details')).toContainElement(screen.getByText('Critic'));
   });
 });

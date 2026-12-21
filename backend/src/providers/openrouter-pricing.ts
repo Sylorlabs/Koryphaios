@@ -323,6 +323,18 @@ export function quoteOpenRouterUsage(
 }
 
 /** Read the last verified catalog without starting network work in the accounting path. */
+export function getCachedOpenRouterPricingCatalog(): OpenRouterPricingCatalog | null {
+  return cachedCatalog;
+}
+
+/** Test seam for injecting or clearing the cached OpenRouter pricing catalog. */
+export function setCachedOpenRouterPricingCatalogForTests(
+  catalog: OpenRouterPricingCatalog | null,
+): void {
+  cachedCatalog = catalog;
+}
+
+/** Read the last verified catalog without starting network work in the accounting path. */
 export function getCachedOpenRouterModelPricing(model: string): OpenRouterModelPricing | null {
   return cachedCatalog ? resolveOpenRouterModelPricing(cachedCatalog, model) : null;
 }

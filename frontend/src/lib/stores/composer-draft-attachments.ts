@@ -49,6 +49,16 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+function transactionComplete(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction failed'));
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
+  });
+}
+
 function isStoredAttachment(value: unknown): value is StoredDraftAttachment {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const item = value as Record<string, unknown>;
@@ -73,7 +83,19 @@ export function createIndexedDbAttachmentStore(): DraftAttachmentStore | null {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        // Keep the connection open across reads/writes; clear the cached handle
+        // if another tab upgrades the schema or the browser closes the handle.
+        db.onversionchange = () => {
+          dbPromise = null;
+          db.close();
+        };
+        db.onclose = () => {
+          dbPromise = null;
+        };
+        resolve(db);
+      };
       request.onerror = () => reject(request.error ?? new Error('Could not open draft storage'));
       request.onblocked = () => reject(new Error('Draft storage is blocked by another window'));
     }).catch((error) => {
@@ -88,13 +110,21 @@ export function createIndexedDbAttachmentStore(): DraftAttachmentStore | null {
     mode: IDBTransactionMode,
     run: (store: IDBObjectStore) => Promise<T>,
   ): Promise<T> => {
-    const db = await openDatabase();
+    let db = await openDatabase();
+    let transaction: IDBTransaction;
     try {
-      const transaction = db.transaction(STORE_NAME, mode);
-      return await run(transaction.objectStore(STORE_NAME));
-    } finally {
-      db.close();
+      transaction = db.transaction(STORE_NAME, mode);
+    } catch {
+      // A cached handle closed by the browser (sleep, memory pressure) must be
+      // reopened transparently instead of failing every later write.
+      dbPromise = null;
+      db = await openDatabase();
+      transaction = db.transaction(STORE_NAME, mode);
     }
+    const done = mode === 'readwrite' ? transactionComplete(transaction) : null;
+    const result = await run(transaction.objectStore(STORE_NAME));
+    if (done) await done;
+    return result;
   };
 
   // Typing produces overlapping writes for one draft. Serialize per key so the

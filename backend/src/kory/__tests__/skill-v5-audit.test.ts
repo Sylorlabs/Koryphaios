@@ -66,7 +66,7 @@ const readyGate = (): SkillPromotionGate => ({
 });
 
 describe('V5 skill audit ledger', () => {
-  test('initializes all bundled skills and marks the 182 V5 packages as candidates', () => {
+  test('initializes all bundled skills and marks the 183 V5 packages as candidates', () => {
     const root = mkdtempSync(join(tmpdir(), 'kory-v5-audit-'));
     roots.push(root);
     const definitionAudit = auditBundledSkillDefinitions();
@@ -80,9 +80,9 @@ describe('V5 skill audit ledger', () => {
         now: new Date('2026-09-01T12:00:00Z'),
       },
     );
-    expect(ledger.librarySize).toBe(184);
-    expect(ledger.records).toHaveLength(184);
-    expect(ledger.records.filter((record) => record.cohort === 'base')).toHaveLength(37);
+    expect(ledger.librarySize).toBe(185);
+    expect(ledger.records).toHaveLength(185);
+    expect(ledger.records.filter((record) => record.cohort === 'base')).toHaveLength(38);
     expect(ledger.records.filter((record) => record.cohort === 'professional')).toHaveLength(47);
     expect(ledger.records.filter((record) => record.cohort === 'specialist-v4')).toHaveLength(100);
     for (const skillPackage of V5_SKILL_PACKAGE_CATALOG.packages) {
@@ -249,7 +249,7 @@ describe('V5 skill audit ledger', () => {
       taskMaturity: { individual: 2, scaffold: 0 },
       nextAction: 'run held-out routing and paired full-task V5 evaluation suite',
     });
-    expect(ledger.records.filter((record) => record.v5Status === 'candidate')).toHaveLength(182);
+    expect(ledger.records.filter((record) => record.v5Status === 'candidate')).toHaveLength(183);
     // The two runtime Critic controls are bundled for host workflow prompts,
     // but have no V5 package and therefore remain outside the 182-package
     // qualification inventory.

@@ -379,7 +379,7 @@
           class="note-title-input w-full bg-transparent border-none outline-none"
           style="color: var(--color-text-primary);"
           bind:value={titleInput}
-          disabled={Boolean(currentNote.sourcePath)}
+          disabled={Boolean(currentNote.sourcePath) && !currentNote.vaultFile}
           oninput={onEdit}
           oncontextmenu={onIconContextMenu}
         />
@@ -393,7 +393,7 @@
             <FileText size={12} style="color: var(--color-accent);" />
             <span class="font-mono truncate">{currentNote.sourcePath}</span>
             <span class="ml-auto shrink-0 text-[11px]" style="color: var(--color-text-muted);"
-              >Live project file</span
+              >{currentNote.vaultFile ? 'Vault file' : 'Live project file'}</span
             >
           </div>
         {/if}
@@ -427,7 +427,7 @@
               class="bg-transparent border-none outline-none text-xs"
               style="color: var(--color-text-secondary); width: 140px;"
               bind:value={folderInput}
-              disabled={Boolean(currentNote.sourcePath)}
+              disabled={Boolean(currentNote.sourcePath) && !currentNote.vaultFile}
               oninput={handleFolderInput}
               onkeydown={handleFolderKeydown}
               role="combobox"

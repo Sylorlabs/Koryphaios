@@ -196,12 +196,15 @@ function readSnapshots(
   // query-centered window is cut in JavaScript on the resolved body.
   const rows = database
     .query<
-      Pick<Snapshot, 'id' | 'title' | 'revision' | 'projectRoot'> & { content: string },
+      Pick<Snapshot, 'id' | 'title' | 'revision' | 'projectRoot'> & {
+        content: string;
+        sourcePath: string | null;
+      },
       any[]
     >(
       `
     SELECT n.id, substr(n.title, 1, 300) AS title, n.revision, n.project_root AS projectRoot,
-      n.content AS content
+      n.content AS content, n.source_path AS sourcePath
     FROM notes n WHERE n.id IN (${ids.map(() => '?').join(',')})
       AND n.trashed_at IS NULL AND ${scope(root)}
   `,
@@ -210,7 +213,12 @@ function readSnapshots(
   return rows
     .filter((row) => visible(row, root))
     .map((row) => {
-      const body = readNoteBody({ id: row.id, content: row.content });
+      const body = readNoteBody({
+        id: row.id,
+        content: row.content,
+        sourcePath: row.sourcePath,
+        projectRoot: row.projectRoot,
+      });
       const anchorAt = body.toLowerCase().indexOf(anchor.toLowerCase());
       const windowStart = anchorAt < 0 ? 0 : Math.max(0, anchorAt - 1000);
       const windowed = body.slice(windowStart, windowStart + NOTE_CONTEXT_LIMITS.candidateChars);

@@ -17,6 +17,7 @@
 import { browser } from '$app/environment';
 import { getDirectBackendUrl, refreshUrls } from '$lib/utils/api-url';
 import { setApiHalted } from '$lib/api.svelte';
+import { toastStore } from '$lib/stores/toast.svelte';
 
 // ─── Public types ────────────────────────────────────────────────────────────
 
@@ -122,6 +123,8 @@ let _backendMinFrontend = $state<string | null>(null);
 let _backendCurrentFrontend = $state<string | null>(null);
 let _backendBundleHash = $state<string | null>(null);
 let _consecutiveFailures = $state(0);
+/** When the sentinel first saw the backend fail in this run of failures. */
+let _downSince: number | null = null;
 let _startupPhase = $state<string | null>(null);
 let _startupDetail = $state<string | null>(null);
 let _startupElapsedMs = $state<number | null>(null);
@@ -153,6 +156,13 @@ type HealthResponse = {
       bundleHash?: string | null;
       bundleHashEnforced?: boolean;
       serverStartedAt?: number;
+    };
+    /** Host stall evidence from the backend's own heartbeat (see
+     *  backend/src/runtime/host-clock.ts). Present on a current backend only. */
+    host?: {
+      lastStall?: { startedAt?: number; endedAt?: number; blockedMs: number } | null;
+      totalBlockedMs?: number;
+      stalledNow?: boolean;
     };
   };
 };
@@ -311,6 +321,49 @@ async function probeTauriStartupStatus(): Promise<TauriStartupStatus | null> {
   }
 }
 
+/** "13 minutes", "48 seconds". */
+function describeOutage(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds} seconds`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  return `${Math.floor(minutes / 60)} hour${minutes >= 120 ? 's' : ''}`;
+}
+
+/**
+ * Tell the user what actually happened after an outage. A frozen host used to
+ * look like a provider failure with no explanation; the backend now reports the
+ * stalls it lived through, so the outage is named instead of hidden.
+ *
+ * Silence for less than STARTUP-ish blips is ignored, and a claim about the
+ * cause is only made when the backend's own heartbeat confirms a stall inside
+ * the outage window.
+ */
+function reportRecoveredOutage(body: HealthResponse | null): void {
+  if (_downSince === null) return;
+  // No healthy baseline yet means the app was starting, not an outage: a slow
+  // first boot must never be reported as the backend having stopped.
+  if (_lastHealthyAt === null || _downSince < _lastHealthyAt) return;
+  const outageMs = Date.now() - _downSince;
+  if (outageMs < 10_000) return;
+  const stall = body?.data?.host?.lastStall;
+  const stalledInside =
+    stall && typeof stall.blockedMs === 'number' && stall.blockedMs >= 3_000
+      ? stall.blockedMs
+      : 0;
+  if (stalledInside > 0) {
+    toastStore.warning(
+      `Koryphaios did not run for ${describeOutage(stalledInside)}: the Mac stopped giving the backend CPU or memory, so it could not answer. Turns running then may have failed.`,
+      { duration: 12_000 },
+    );
+    return;
+  }
+  toastStore.warning(
+    `The backend did not answer for ${describeOutage(outageMs)}. It is back now. Turns running then may have failed.`,
+    { duration: 10_000 },
+  );
+}
+
 /** Record that the backend is alive and still booting. 'starting' is not a
  * failure: it halts API traffic like 'unhealthy' but never increments the
  * failure counter, so the unhealthy threshold does not fire underneath it. */
@@ -365,7 +418,9 @@ function publish(
         backendPid: _backendPid,
         healthUrl: _healthUrl,
       });
+      reportRecoveredOutage(body);
     }
+    _downSince = null;
     setApiHalted(false);
   } else if (outcome.status === 'mismatch') {
     _consecutiveFailures = 0; // mismatch isn't a flaky-network signal
@@ -390,6 +445,7 @@ function publish(
     setApiHalted(true);
   } else {
     _consecutiveFailures++;
+    if (_downSince === null) _downSince = Date.now();
     _failureDetail = failureDetail;
     _healthUrl = diagnostics.healthUrl ?? _healthUrl;
     _httpStatus = diagnostics.httpStatus ?? null;
@@ -479,6 +535,7 @@ async function attachTauriListeners() {
       const payload = event.payload;
       _lastCheckedAt = Date.now();
       _consecutiveFailures++;
+      if (_downSince === null) _downSince = Date.now();
       _status = 'unhealthy';
       _reason = 'supervisor';
       _startupPhase = null;

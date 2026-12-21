@@ -1,478 +1,224 @@
-// Devin ACP (Agent Communication Protocol) client.
+// Devin ACP turn driver.
 //
-// ACP is Devin's full JSON-RPC over stdio protocol. It gives the host
-// (Koryphaios) complete control over the agent: streaming text/reasoning,
-// tool call interception (approve/block/rewrite), context injection, and
-// session management. This replaces the --export file tailing + --agent-config
-// approach with a bidirectional channel.
-//
-// Protocol overview (from devin acp --help + docs):
-//   - Spawn: `devin acp --stdio`
-//   - JSON-RPC 2.0 over stdin/stdout (newline-delimited)
-//   - Methods:
-//     initialize → { capabilities }
-//     session/start → { sessionId }
-//     session/message → streaming events (text, reasoning, tool_call, usage)
-//     tool/approve → approve a pending tool call
-//     tool/block → block a pending tool call
-//     tool/rewrite → rewrite a tool call's input
-//     context/inject → inject context mid-session
-//     session/end → terminate
-//
-// This module is the transport layer. The DevinCliBridge uses it when
-// capabilities.supportsAcp is true (preferredTransport = 'acp').
+// Current Devin CLI builds speak standard Agent Client Protocol v1 over stdio
+// (`devin acp`): initialize, session/new, session/prompt, session/cancel and
+// session/close. This module composes the shared ACP transport and turn pump
+// with Devin's orchestration-specific prompt rules. It deliberately replaces
+// the earlier speculative session/start + tool/approve protocol, which does not
+// exist in the shipped CLI.
 
-import { spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import type { spawn } from 'node:child_process';
 import { providerLog } from '../logger';
-import type { ProviderEvent } from './types';
+import { KORY_CUSTOM_MCP_NOTE } from './cli-bridges';
+import { DEVIN_HARNESS_NOTE } from './devin-bridge';
+import { safeProviderDiagnostic, safeProviderFailureMessage } from './provider-diagnostics';
+import type { ProviderContentBlock, ProviderEvent, ProviderMessage } from './types';
+import { AcpClient } from './acp/client';
 import {
-  appendPrivateDiagnostic,
-  safeProviderDiagnostic,
-  safeProviderFailureMessage,
-} from './provider-diagnostics';
-import { buildProviderCliEnv } from './cli-environment';
-import { recordedToolIdentity, recordedToolInput, recordedToolName } from './recorded-tool';
-import { appendBoundedProviderFrames } from './bounded-provider-stream';
-import { terminateChildProcess } from './terminate-child';
-import { isUnix } from '../runtime/platform';
+  acpSystemPromptModeSupported,
+  type AcpInitializeResult,
+  type AcpPromptBlock,
+  type AcpStdioMcpServer,
+  type AcpSystemPrompt,
+} from './acp/protocol';
+import { streamAcpTurn } from './acp/turn';
 
-// ─── JSON-RPC types ────────────────────────────────────────────────────────
-
-interface JsonRpcRequest {
-  jsonrpc: '2.0';
-  id: string;
-  method: string;
-  params?: Record<string, unknown>;
+export interface DevinAcpTurnOptions {
+  /** Executable to spawn — either devin itself or the OS sandbox wrapper. */
+  command: string;
+  /** ACP argv, normally ['acp', '--process-model', 'in-process', ...]. */
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  /** User/assistant/tool transcript body only. Instructions are added here.
+   *  Used when no capability-aware buildPrompt callback is supplied. */
+  promptBody?: string;
+  /** Capability-aware prompt construction. Receives the exact initialize
+   * result so images are native only when the connected agent advertised them. */
+  buildPrompt?: (initialize: AcpInitializeResult) => AcpPromptBlock[];
+  systemPrompt?: string;
+  mcpServers: AcpStdioMcpServer[];
+  korySessionId?: string;
+  signal?: AbortSignal;
+  /** Process seam for transcript-driven tests. */
+  spawnChild?: typeof spawn;
+  /** Lifecycle seam invoked immediately after the ACP process is spawned. */
+  onChildSpawn?: (child: import('node:child_process').ChildProcess) => void;
+  /** Runs after a prompted turn's ACP process has been disconnected. Grants
+   *  are deliberately not revoked on pre-prompt fallback because print mode
+   *  still needs them. */
+  onTurnComplete?: () => void;
+  idleTimeoutMs?: number;
+  /** Test/lifecycle seam: grace after session/cancel before process close. */
+  cancelDisconnectMs?: number;
 }
 
-interface JsonRpcResponse {
-  jsonrpc: '2.0';
-  id: string;
-  result?: unknown;
-  error?: { code: number; message: string; data?: unknown };
-}
+/** `fallback` means failure happened before session/prompt was sent, so the
+ *  caller may safely use the legacy print-mode transport without duplicating
+ *  agent work. `terminal` means the ACP attempt owns the turn outcome, including
+ *  any error event it emitted. */
+export type DevinAcpTurnOutcome = 'terminal' | 'fallback';
 
-interface JsonRpcNotification {
-  jsonrpc: '2.0';
-  method: string;
-  params?: Record<string, unknown>;
-}
+const MAX_NATIVE_IMAGE_BYTES = 10 * 1024 * 1024;
 
-type PendingRequest = {
-  resolve: (result: unknown) => void;
-  reject: (err: Error) => void;
-  timeout: NodeJS.Timeout;
-};
+type DevinContentRenderer = (content: string | ProviderContentBlock[]) => string;
 
-// ─── ACP event types (mapped to ProviderEvent) ─────────────────────────────
-
-export type AcpEvent =
-  | { type: 'text_delta'; text: string }
-  | { type: 'reasoning_delta'; text: string }
-  | { type: 'tool_call'; toolCallId: string; toolName: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; toolCallId: string; output: string; isError: boolean }
-  | { type: 'usage'; tokensIn?: number; tokensOut?: number }
-  | { type: 'complete'; sessionId: string }
-  | { type: 'error'; message: string };
-
-// ─── ACP client ────────────────────────────────────────────────────────────
-
-export class DevinAcpClient {
-  private child: ChildProcess | null = null;
-  private pending = new Map<string, PendingRequest>();
-  private buffer = '';
-  private sessionId: string | null = null;
-  private initialized = false;
-  private binaryPath: string;
-  private devinHome: string;
-  private agentConfigPath: string | null;
-  private stderr = '';
-
-  constructor(opts: { binaryPath: string; devinHome: string; agentConfigPath?: string | null }) {
-    this.binaryPath = opts.binaryPath;
-    this.devinHome = opts.devinHome;
-    this.agentConfigPath = opts.agentConfigPath ?? null;
-  }
-
-  // ── Lifecycle ───────────────────────────────────────────────────────────
-
-  async connect(): Promise<void> {
-    const args = ['acp', '--stdio'];
-    if (this.agentConfigPath) {
-      args.push('--agent-config', this.agentConfigPath);
-    }
-    this.child = spawn(this.binaryPath, args, {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: buildProviderCliEnv('devin', {
-        DEVIN_CONFIG_DIR: this.devinHome,
-        XDG_CONFIG_HOME: this.devinHome,
-        HOME: this.devinHome,
-        USERPROFILE: this.devinHome,
-      }),
-      // POSIX process-group leader so terminateChildProcess's negative-pid
-      // signal reaches the agent's tool subprocesses too. No detached mode
-      // on Windows.
-      detached: isUnix(),
-    });
-
-    this.child.stdout?.setEncoding('utf-8');
-    this.child.stdout?.on('data', (chunk: string) => this.onStdout(chunk));
-    this.child.stderr?.on('data', (chunk: Buffer) => {
-      this.stderr = appendPrivateDiagnostic(this.stderr, chunk);
-    });
-    this.child.on('exit', (code) => {
-      const diagnostic = safeProviderDiagnostic('devin', 'stderr', this.stderr, {
-        exitCode: code ?? -1,
-      });
-      providerLog.info(diagnostic, 'Devin ACP process exited');
-      this.rejectAllPending(new Error(safeProviderFailureMessage('devin', diagnostic)));
-    });
-
-    await this.sendRequest('initialize', {
-      client: 'koryphaios',
-      version: '1.0.0',
-      capabilities: ['tool_interception', 'context_injection', 'streaming'],
-    });
-    this.initialized = true;
-  }
-
-  async disconnect(): Promise<void> {
-    if (this.sessionId) {
-      try {
-        await this.sendRequest('session/end', { sessionId: this.sessionId });
-      } catch (err: unknown) {
-        /* best effort */
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Devin ACP: session/end best-effort failed',
-        );
-      }
-    }
-    this.child?.stdin?.end();
-    // SIGTERM → grace → SIGKILL, process-group first; fire-and-forget so a
-    // SIGTERM-resistant agent cannot linger past disconnect().
-    if (this.child) void terminateChildProcess(this.child, { label: 'devin' });
-    this.child = null;
-    this.initialized = false;
-    this.rejectAllPending(new Error('Disconnected'));
-  }
-
-  // ── Session management ──────────────────────────────────────────────────
-
-  async startSession(opts: {
-    systemPrompt?: string;
-    model?: string;
-    workingDirectory?: string;
-  }): Promise<string> {
-    if (!this.initialized) throw new Error('ACP client not connected');
-    const result = (await this.sendRequest('session/start', {
-      systemPrompt: opts.systemPrompt,
-      model: opts.model,
-      workingDirectory: opts.workingDirectory,
-    })) as { sessionId: string };
-    this.sessionId = result.sessionId;
-    return result.sessionId;
-  }
-
-  // ── Messaging (streaming) ───────────────────────────────────────────────
-
-  /**
-   * Send a user message and yield streaming events until the session completes.
-   * Tool calls are intercepted: the caller decides whether to approve/block
-   * via the onToolCall callback. If no callback is provided, all tool calls
-   * are approved (passthrough mode).
-   */
-  async *sendMessage(
-    message: string,
-    opts?: {
-      onToolCall?: (call: {
-        toolCallId: string;
-        toolName: string;
-        input: Record<string, unknown>;
-      }) => Promise<'approve' | 'block' | { rewrite: Record<string, unknown> }>;
-    },
-  ): AsyncGenerator<ProviderEvent> {
-    if (!this.sessionId) throw new Error('No active ACP session');
-    const msgId = randomUUID();
-    const eventQueue: ProviderEvent[] = [];
-    const pendingTools = new Map<string, { name?: string; input: Record<string, unknown> }>();
-    let resolveWait: (() => void) | null = null;
-    let done = false;
-
-    const eventHandler = (event: AcpEvent) => {
-      switch (event.type) {
-        case 'text_delta':
-          eventQueue.push({ type: 'content_delta', content: event.text });
-          break;
-        case 'reasoning_delta':
-          eventQueue.push({ type: 'thinking_delta', thinking: event.text });
-          break;
-        case 'tool_call':
-          // Reasoning ended when the call started; the result arrives after
-          // the CLI has executed it.
-          eventQueue.push({ type: 'thinking_stop' });
-          pendingTools.set(
-            event.toolCallId,
-            recordedToolIdentity(recordedToolName({ name: event.toolName }), event.input),
-          );
-          // Intercept: ask the caller whether to approve/block/rewrite.
-          if (opts?.onToolCall) {
-            opts
-              .onToolCall({
-                toolCallId: event.toolCallId,
-                toolName: event.toolName,
-                input: event.input,
-              })
-              .then(async (decision) => {
-                if (decision === 'block') {
-                  await this.sendNotification('tool/block', {
-                    toolCallId: event.toolCallId,
-                    reason: 'Blocked by Koryphaios — use kory__ MCP tool instead.',
-                  });
-                } else if (typeof decision === 'object' && 'rewrite' in decision) {
-                  const pending = pendingTools.get(event.toolCallId);
-                  if (pending) pending.input = decision.rewrite;
-                  await this.sendNotification('tool/rewrite', {
-                    toolCallId: event.toolCallId,
-                    input: decision.rewrite,
-                  });
-                } else {
-                  await this.sendNotification('tool/approve', {
-                    toolCallId: event.toolCallId,
-                  });
-                }
-              })
-              .catch(() => {
-                // Fail open: approve on error.
-                this.sendNotification('tool/approve', { toolCallId: event.toolCallId });
-              });
-          } else {
-            // Passthrough: auto-approve.
-            this.sendNotification('tool/approve', { toolCallId: event.toolCallId });
-          }
-          // This CLI executes its own approved calls. Do not enqueue a Kory
-          // tool_use (which belongs to Kory's executable-tool loop).
-          break;
-        case 'tool_result': {
-          const pending = pendingTools.get(event.toolCallId);
-          pendingTools.delete(event.toolCallId);
-          eventQueue.push({
-            type: 'tool_executed',
-            toolCallId: event.toolCallId,
-            toolName: pending?.name,
-            toolInput: JSON.stringify(pending?.input ?? {}),
-            toolOutput: event.output,
-            isError: event.isError,
-          });
-          break;
-        }
-        case 'usage':
-          eventQueue.push({
-            type: 'usage_update',
-            tokensIn: event.tokensIn,
-            tokensOut: event.tokensOut,
-          });
-          break;
-        case 'complete':
-          done = true;
-          break;
-        case 'error':
-          {
-            const diagnostic = safeProviderDiagnostic('devin', 'stream', event.message);
-            providerLog.warn(diagnostic, 'Devin ACP emitted an error event');
-            eventQueue.push({
-              type: 'error',
-              error: safeProviderFailureMessage('devin', diagnostic),
-            });
-          }
-          done = true;
-          break;
-      }
-      if (resolveWait) {
-        resolveWait();
-        resolveWait = null;
-      }
+function nativeImageBlock(block: ProviderContentBlock): { mimeType: string; data: string } | null {
+  if (block.type !== 'image' || !block.imageData) return null;
+  try {
+    const bytes = Buffer.from(block.imageData, 'base64');
+    if (bytes.length === 0 || bytes.length > MAX_NATIVE_IMAGE_BYTES) return null;
+    return {
+      mimeType: block.imageMimeType ?? 'image/png',
+      data: block.imageData,
     };
+  } catch {
+    return null;
+  }
+}
 
-    // Register a one-time listener for this message's events.
-    const unsubscribe = this.subscribe(msgId, eventHandler);
+/** Serialize Kory replay history into ACP prompt blocks. Text order and role
+ * labels deliberately match the print-mode transcript. When the live agent
+ * advertises image input, valid image blocks travel as pixels instead of
+ * forcing a file-materialization plus kory__view_image round trip. Invalid or
+ * oversized images stay on the explicit renderer fallback path. */
+export function buildDevinAcpPromptBlocks(opts: {
+  messages: ProviderMessage[];
+  renderContent: DevinContentRenderer;
+  nativeImages: boolean;
+}): AcpPromptBlock[] {
+  const blocks: AcpPromptBlock[] = [];
+  for (const message of opts.messages) {
+    if (message.role === 'system') continue;
+    const nativeImages =
+      opts.nativeImages && Array.isArray(message.content)
+        ? message.content
+            .map((block) => nativeImageBlock(block))
+            .filter((block): block is { mimeType: string; data: string } => block !== null)
+        : [];
+    const contentForText =
+      opts.nativeImages && Array.isArray(message.content)
+        ? message.content.filter((block) => nativeImageBlock(block) === null)
+        : message.content;
+    let text = opts.renderContent(contentForText);
+    if (message.role === 'tool') text = text.slice(0, 8_000);
+    const label =
+      message.role === 'user' ? 'User:' : message.role === 'assistant' ? 'Assistant:' : 'Tool result:';
+    if (text.trim()) {
+      blocks.push({ type: 'text', text: `${label} ${text}\n\n` });
+    } else if (nativeImages.length > 0) {
+      blocks.push({ type: 'text', text: `${label}\n` });
+    }
+    for (const image of nativeImages) {
+      blocks.push({ type: 'image', mimeType: image.mimeType, data: image.data });
+    }
+  }
+  return blocks;
+}
 
-    // Send the message.
-    await this.sendRequest('session/message', {
-      sessionId: this.sessionId,
-      messageId: msgId,
-      content: message,
+export function buildDevinAcpInstructions(systemPrompt: string | undefined): string {
+  return [systemPrompt?.trim() ?? '', DEVIN_HARNESS_NOTE, KORY_CUSTOM_MCP_NOTE]
+    .filter((part) => part.trim().length > 0)
+    .join('\n\n');
+}
+
+/** Run one Devin turn over direct ACP streaming. */
+export async function* runDevinAcpTurn(
+  opts: DevinAcpTurnOptions,
+): AsyncGenerator<ProviderEvent, DevinAcpTurnOutcome, void> {
+  const client = new AcpClient({
+    command: opts.command,
+    args: opts.args,
+    cwd: opts.cwd,
+    env: opts.env,
+    spawnChild: opts.spawnChild,
+    onChildSpawn: opts.onChildSpawn,
+    providerName: 'devin',
+    label: 'Devin',
+    permissionProfile: 'bridge-only',
+    clientInfo: { name: 'koryphaios', version: '1.0.0' },
+  });
+
+  if (opts.signal?.aborted) return 'terminal';
+
+  let acpSessionId: string;
+  let promptBlocks: AcpPromptBlock[];
+  const abortPreflight = () => void client.disconnect();
+  opts.signal?.addEventListener('abort', abortPreflight, { once: true });
+  try {
+    const init = await client.connect();
+    if (init.protocolVersion !== 1) {
+      throw new Error(`Devin speaks ACP protocol ${init.protocolVersion}; Kory supports 1`);
+    }
+
+    const instructions = buildDevinAcpInstructions(opts.systemPrompt);
+    const systemPrompt: AcpSystemPrompt | undefined =
+      instructions && acpSystemPromptModeSupported(init, 'append')
+        ? { mode: 'append', content: [{ type: 'text', text: instructions }] }
+        : undefined;
+    const session = await client.newSession({
+      cwd: opts.cwd,
+      mcpServers: opts.mcpServers,
+      ...(systemPrompt ? { systemPrompt } : {}),
     });
-
-    // Yield events as they arrive.
-    while (!done) {
-      if (eventQueue.length > 0) {
-        yield eventQueue.shift()!;
-      } else {
-        await new Promise<void>((resolve) => {
-          resolveWait = resolve;
-          // Safety timeout: if no event for 5s, check again.
-          setTimeout(() => {
-            if (resolveWait) {
-              resolveWait();
-              resolveWait = null;
-            }
-          }, 5000);
-        });
-      }
-    }
-    // Drain remaining events.
-    while (eventQueue.length > 0) {
-      yield eventQueue.shift()!;
-    }
-    unsubscribe();
+    acpSessionId = session.sessionId;
+    // Devin 3000.17 does not advertise sessionCapabilities.systemPrompt, so in
+    // practice instructions ride at the head of the first prompt here. The
+    // capability branch is still important: newer CLI builds can give them
+    // system-level precedence without repeating them in user content.
+    const bodyBlocks = opts.buildPrompt
+      ? opts.buildPrompt(init)
+      : [{ type: 'text' as const, text: opts.promptBody ?? '' }];
+    promptBlocks = systemPrompt
+      ? bodyBlocks
+      : instructions
+        ? [{ type: 'text', text: `${instructions}\n\n` }, ...bodyBlocks]
+        : bodyBlocks;
+  } catch (err) {
+    const diagnostic = safeProviderDiagnostic(
+      'devin',
+      'configuration',
+      err instanceof Error ? err.message : String(err),
+    );
+    providerLog.warn(diagnostic, 'Devin ACP session negotiation failed — falling back to print mode');
+    await client.disconnect().catch(() => undefined);
+    return opts.signal?.aborted ? 'terminal' : 'fallback';
+  } finally {
+    opts.signal?.removeEventListener('abort', abortPreflight);
   }
 
-  // ── Context injection ───────────────────────────────────────────────────
-
-  async injectContext(content: string): Promise<void> {
-    if (!this.sessionId) return;
-    await this.sendNotification('context/inject', {
-      sessionId: this.sessionId,
-      content,
+  try {
+    if (!promptBlocks.some((block) => block.type !== 'text' || block.text.trim())) {
+      yield { type: 'error', error: 'Devin: empty prompt' };
+      return 'terminal';
+    }
+    yield* streamAcpTurn({
+      client,
+      sessionId: acpSessionId,
+      promptBlocks,
+      korySessionId: opts.korySessionId,
+      signal: opts.signal,
+      providerName: 'devin',
+      label: 'Devin',
+      idleTimeoutMs: opts.idleTimeoutMs,
+      cancelDisconnectMs: opts.cancelDisconnectMs,
     });
+  } catch (err) {
+    // A user abort tears the transport down after a short cancellation grace;
+    // that expected close is not a provider failure.
+    if (opts.signal?.aborted) return 'terminal';
+    // Once session/prompt has been sent, print mode is no longer a safe retry:
+    // the agent may already have performed work. Report the ACP failure as the
+    // turn outcome instead of duplicating that work.
+    const diagnostic = safeProviderDiagnostic(
+      'devin',
+      'stream',
+      err instanceof Error ? err.message : String(err),
+    );
+    yield { type: 'error', error: safeProviderFailureMessage('devin', diagnostic) };
+  } finally {
+    await client.disconnect().catch(() => undefined);
+    opts.onTurnComplete?.();
   }
-
-  // ── Internal: JSON-RPC transport ────────────────────────────────────────
-
-  private subscribers = new Map<string, (event: AcpEvent) => void>();
-
-  private subscribe(msgId: string, handler: (event: AcpEvent) => void): () => void {
-    this.subscribers.set(msgId, handler);
-    return () => this.subscribers.delete(msgId);
-  }
-
-  private sendRequest(method: string, params?: Record<string, unknown>): Promise<unknown> {
-    return new Promise((resolve, reject) => {
-      if (!this.child?.stdin?.writable) {
-        reject(new Error('ACP process not connected'));
-        return;
-      }
-      const id = randomUUID();
-      const req: JsonRpcRequest = { jsonrpc: '2.0', id, method, params };
-      const timeout = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`ACP request ${method} timed out after 30s`));
-      }, 30_000);
-      this.pending.set(id, { resolve, reject, timeout });
-      this.child.stdin.write(JSON.stringify(req) + '\n');
-    });
-  }
-
-  private sendNotification(method: string, params?: Record<string, unknown>): Promise<void> {
-    return new Promise((resolve) => {
-      if (!this.child?.stdin?.writable) {
-        resolve();
-        return;
-      }
-      const notif: JsonRpcNotification = { jsonrpc: '2.0', method, params };
-      this.child.stdin.write(JSON.stringify(notif) + '\n');
-      resolve();
-    });
-  }
-
-  private onStdout(chunk: string): void {
-    let bounded: { frames: string[]; remainder: string };
-    try {
-      bounded = appendBoundedProviderFrames(this.buffer, chunk);
-    } catch {
-      // A newline-free flood or a single oversized frame must not grow the
-      // retained buffer without bound — drop the remainder; skipped bytes
-      // only degrade unparsed events.
-      providerLog.debug(
-        { provider: 'devin' },
-        'Devin ACP stream frame exceeded the structural limit',
-      );
-      this.buffer = '';
-      return;
-    }
-    this.buffer = bounded.remainder;
-    for (const line of bounded.frames) {
-      const raw = line.trim();
-      if (!raw) continue;
-      try {
-        const msg = JSON.parse(raw) as JsonRpcResponse | JsonRpcNotification;
-        if ('id' in msg && this.pending.has(msg.id)) {
-          // Response to a request.
-          const pending = this.pending.get(msg.id)!;
-          this.pending.delete(msg.id);
-          clearTimeout(pending.timeout);
-          if (msg.error) {
-            pending.reject(new Error(msg.error.message));
-          } else {
-            pending.resolve(msg.result);
-          }
-        } else if ('method' in msg && !('id' in msg)) {
-          // Notification (streaming event).
-          this.handleNotification(msg as JsonRpcNotification);
-        }
-      } catch (err: unknown) {
-        // Not valid JSON — ignore (could be a log line).
-        providerLog.debug(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Devin ACP: non-JSON line skipped',
-        );
-      }
-    }
-  }
-
-  private handleNotification(notif: JsonRpcNotification): void {
-    const params = notif.params ?? {};
-    const msgId = (params.messageId as string) ?? '';
-    const handler = msgId ? this.subscribers.get(msgId) : null;
-
-    const event = this.mapNotificationToEvent(notif.method, params);
-    if (event && handler) {
-      handler(event);
-    }
-  }
-
-  private mapNotificationToEvent(method: string, params: Record<string, unknown>): AcpEvent | null {
-    switch (method) {
-      case 'event/text_delta':
-        return { type: 'text_delta', text: String(params.text ?? '') };
-      case 'event/reasoning_delta':
-        return { type: 'reasoning_delta', text: String(params.text ?? '') };
-      case 'event/tool_call':
-        return {
-          type: 'tool_call',
-          toolCallId: String(params.toolCallId ?? ''),
-          toolName: recordedToolName(params) ?? '',
-          input: recordedToolInput(params.input),
-        };
-      case 'event/tool_result':
-        return {
-          type: 'tool_result',
-          toolCallId: String(params.toolCallId ?? ''),
-          output: String(params.output ?? ''),
-          isError: Boolean(params.isError),
-        };
-      case 'event/usage':
-        return {
-          type: 'usage',
-          tokensIn: params.tokensIn as number | undefined,
-          tokensOut: params.tokensOut as number | undefined,
-        };
-      case 'event/complete':
-        return { type: 'complete', sessionId: String(params.sessionId ?? '') };
-      case 'event/error':
-        return { type: 'error', message: String(params.message ?? 'Unknown error') };
-      default:
-        return null;
-    }
-  }
-
-  private rejectAllPending(err: Error): void {
-    for (const [, pending] of this.pending) {
-      clearTimeout(pending.timeout);
-      pending.reject(err);
-    }
-    this.pending.clear();
-  }
+  return 'terminal';
 }

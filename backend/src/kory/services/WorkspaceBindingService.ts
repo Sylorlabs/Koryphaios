@@ -19,11 +19,14 @@ import { dirname, join, resolve } from 'node:path';
 import type { Session, WSMessage } from '@koryphaios/shared';
 
 import { ConflictError } from '../../errors/types';
+import { discardTree } from '../../runtime/discard-tree';
 import { canonicalizePath } from '../../runtime/platform';
 import type { ISessionStore } from '../../stores/session-store';
 import { GitExecutor } from '../git-executor';
 import {
+  avoidCommittingKoryState,
   createSessionWorkspace,
+  releaseSessionWorkspaceOwnership,
   sessionSettingsRoot,
   sessionWorkspaceOwnership,
 } from '../session-workspace';
@@ -365,6 +368,9 @@ export class WorkspaceBindingService {
     const sourceGit = new GitExecutor(source);
     const merged = await copyGit.withLock(async () => {
       let autoCommitted = false;
+      // Older preserved copies may predate the exclude written at isolation;
+      // add it before checking status so runtime state is not auto-committed.
+      await avoidCommittingKoryState(owner.checkout);
       const status = await copyGit.exec([
         ...gitPrefix,
         'status',
@@ -486,6 +492,12 @@ export class WorkspaceBindingService {
       'The chat kept changing while merging back; retry.',
     );
     this.invalidateSessionWorkspaceBinding(sessionId);
+    // Remove the temporary auto-isolated repository copy now that the work has
+    // merged (or no-oped) and the session is rebound to the source folder. On
+    // conflict, branch mismatch, or rebind error we threw above, so the copy
+    // remains preserved on disk for manual recovery.
+    releaseSessionWorkspaceOwnership(owner.checkout);
+    discardTree(dirname(owner.checkout));
     this.host.emitWSMessage(sessionId, 'session.updated', { session: updated });
     this.deps.runtimes.get(sessionId).workspaceRebindPending = { resume: false, note: '' };
     return { ...merged, noop: merged.mergedCommit === undefined };

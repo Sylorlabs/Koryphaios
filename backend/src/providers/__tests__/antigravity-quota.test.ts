@@ -84,4 +84,29 @@ describe('Antigravity quota fetcher', () => {
     expect(/^(claude-|gpt-)/i.test('claude-opus-4-6-thinking')).toBe(true);
     expect(/^(claude-|gpt-)/i.test('gpt-oss-120b-medium')).toBe(true);
   });
+
+  it('omits buckets with missing remaining_fraction instead of fabricating 0% left', async () => {
+    const { parseAntigravityUsageResponse } = await import('../antigravity-quota');
+    const parsed = parseAntigravityUsageResponse({
+      command: {
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [
+                { id: 'missing', name: 'Unknown Bucket', window: '5h' },
+                { id: 'real', name: 'Weekly', window: 'weekly', remaining_fraction: 0.75 },
+                { id: 'empty', name: 'Exhausted', window: '5h', remaining_fraction: 0 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(parsed).toHaveLength(1);
+    expect(parsed![0].buckets).toEqual([
+      { id: 'real', name: 'Weekly', window: 'weekly', remainingFraction: 0.75, resetTime: '' },
+      { id: 'empty', name: 'Exhausted', window: '5h', remainingFraction: 0, resetTime: '' },
+    ]);
+  });
 });

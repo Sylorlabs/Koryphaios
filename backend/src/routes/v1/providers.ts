@@ -17,7 +17,7 @@ import { wsManager } from '../../ws/ws-manager';
 import { requireLocalRouteAuth } from '../../auth/local-route-auth';
 import { ValidationError, InternalError } from '../../errors/types';
 import { db, userCredentials } from '../../db';
-import { createUserCredentialsService, type UserCredential } from '../../services';
+import { createUserCredentialsService } from '../../services';
 import { pollCopilotDeviceAuth } from '../../providers/copilot';
 import {
   isBrowserAuthProvider,
@@ -35,7 +35,29 @@ import { crossAgentEvidenceCache } from '../../cache/evidence-cache';
 import { getPromptCacheUsageSummary } from '../../credit-accountant';
 import { getManagedCodexAppServer } from '../../providers/codex-app-server';
 import { getCatalogRefreshScheduler } from '../../providers/catalog-refresh';
-import { discoverCliAccounts, getDiscoveredCliAccount } from '../../providers/cli-accounts';
+import {
+  discoverCliAccounts,
+  getDiscoveredCliAccount,
+  resolveCliAccountById,
+} from '../../providers/cli-accounts';
+import {
+  cancelCliAccountLogin,
+  createManagedCliAccount,
+  deleteManagedCliAccount,
+  getCliAccountLoginStatus,
+  getManagedCliAccount,
+  setCliAccountLabelOverride,
+  startManagedCliAccountLogin,
+} from '../../providers/managed-cli-accounts';
+import {
+  getStoredAccountBundle,
+  invalidateProviderAccountsCache,
+  listProviderAccounts,
+  LOCAL_USER_ID,
+  readStoredAccountMetadata,
+  saveProviderAccountCredentials,
+  supportsManagedCliAccounts,
+} from '../../providers/provider-accounts';
 import { discoverFreebuffAccounts } from '../../providers/auth-utils';
 import { getFreebuffAccountSnapshot } from '../../providers/freebuff-account';
 import { FreebuffProvider, freebuffActiveTurnForAccount } from '../../providers/freebuff-cli';
@@ -48,29 +70,7 @@ import {
   saveKimiCodeAuthState,
 } from '../../providers/kimicode-auth';
 
-const LOCAL_USER_ID = 'local-user';
 const credentialsService = createUserCredentialsService();
-
-type StoredProviderAccount = {
-  id: string;
-  provider: string;
-  label: string;
-  createdAt: number;
-  updatedAt: number;
-  hasApiKey: boolean;
-  hasAuthToken: boolean;
-  hasBaseUrl: boolean;
-  source?: 'saved' | 'cli-autodetect';
-  email?: string | null;
-  plan?: string | null;
-  health?: 'ready' | 'expired' | 'unknown';
-  profileDir?: string;
-};
-
-type StoredAccountMetadata = {
-  accountId?: string;
-  label?: string;
-};
 
 const providerConfigBody = t.Object({
   apiKey: t.Optional(t.String()),
@@ -112,13 +112,6 @@ function splitFullCheck(body: unknown): {
   return { credentials, fullCheck: fullCheck === true, preferenceOnly };
 }
 
-function readStoredMetadata(credential: UserCredential): StoredAccountMetadata {
-  if (credential.metadata && typeof credential.metadata === 'object') {
-    return credential.metadata as StoredAccountMetadata;
-  }
-  return {};
-}
-
 function syncProviderConfigsSafely(providers: ReturnType<typeof getContext>['providers']): boolean {
   if (process.env.NODE_ENV === 'test') return true;
   return syncProviderConfigsToConfig(PROJECT_ROOT, providers.getConfigs());
@@ -153,116 +146,22 @@ function providerSecretStoreRoot(): string {
   return process.env.KORYPHAIOS_DATA_DIR?.trim() || PROJECT_ROOT;
 }
 
-function groupStoredAccounts(
-  provider: string,
-  credentials: UserCredential[],
-): Array<StoredProviderAccount> {
-  const grouped = new Map<
-    string,
-    {
-      label: string;
-      createdAt: number;
-      updatedAt: number;
-      hasApiKey: boolean;
-      hasAuthToken: boolean;
-      hasBaseUrl: boolean;
-    }
-  >();
-
-  for (const credential of credentials) {
-    const metadata = readStoredMetadata(credential);
-    const accountId = metadata.accountId ?? credential.id;
-    const existing = grouped.get(accountId) ?? {
-      label: metadata.label?.trim() || `${provider} account`,
-      createdAt: credential.createdAt,
-      updatedAt: credential.lastUsedAt ?? credential.createdAt,
-      hasApiKey: false,
-      hasAuthToken: false,
-      hasBaseUrl: false,
-    };
-
-    existing.createdAt = Math.min(existing.createdAt, credential.createdAt);
-    existing.updatedAt = Math.max(
-      existing.updatedAt,
-      credential.lastUsedAt ?? credential.createdAt,
-    );
-    existing.hasApiKey = existing.hasApiKey || credential.type === 'apiKey';
-    existing.hasAuthToken = existing.hasAuthToken || credential.type === 'authToken';
-    existing.hasBaseUrl = existing.hasBaseUrl || credential.type === 'baseUrl';
-
-    grouped.set(accountId, existing);
-  }
-
-  return [...grouped.entries()]
-    .map(([id, account]) => ({
-      id,
-      provider,
-      ...account,
-    }))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+async function listStoredAccounts(provider: string) {
+  const { providers } = getContext();
+  return listProviderAccounts(provider, providers.getConfigs()[provider]);
 }
 
-async function listStoredAccounts(provider: string): Promise<Array<StoredProviderAccount>> {
-  const credentials = await credentialsService.list(LOCAL_USER_ID, {
-    provider,
-    isActive: true,
-  });
-  const stored = groupStoredAccounts(provider, credentials).map((account) => ({
-    ...account,
-    source: 'saved' as const,
-  }));
-  const storedIds = new Set(stored.map((account) => account.id));
-  const detected = discoverCliAccounts()
-    .filter((account) => account.provider === provider && !storedIds.has(account.id))
-    .map((account) => ({
-      id: account.id,
-      provider: account.provider,
-      label: account.label,
-      createdAt: 0,
-      updatedAt: account.expiresAt ?? 0,
-      hasApiKey: false,
-      hasAuthToken: true,
-      hasBaseUrl: false,
-      source: account.source,
-      email: account.email,
-      plan: account.plan,
-      health: account.health,
-      profileDir: account.profileDir,
-    }));
-  return [...detected, ...stored];
-}
-
-async function getStoredAccountBundle(
-  provider: string,
-  accountId: string,
-): Promise<{
-  account: StoredProviderAccount;
-  values: { apiKey?: string; authToken?: string; baseUrl?: string };
-} | null> {
-  const credentials = await credentialsService.list(LOCAL_USER_ID, {
-    provider,
-    isActive: true,
-  });
-  const matching = credentials.filter((credential) => {
-    const metadata = readStoredMetadata(credential);
-    return (metadata.accountId ?? credential.id) === accountId;
-  });
-
-  if (matching.length === 0) return null;
-
-  const values: { apiKey?: string; authToken?: string; baseUrl?: string } = {};
-  for (const credential of matching) {
-    const plaintext = await credentialsService.get(
-      LOCAL_USER_ID,
-      credential.id,
-      'activate_provider_account',
-    );
-    if (!plaintext) continue;
-    values[credential.type] = plaintext;
+function broadcastProviderStatusUpdate(): void {
+  try {
+    const { providers } = getContext();
+    wsManager?.broadcast({
+      type: 'provider.status',
+      payload: { providers: providers.getStatus() },
+      timestamp: Date.now(),
+    });
+  } catch {
+    /* wsManager may be uninitialized in unit tests */
   }
-
-  const [account] = groupStoredAccounts(provider, matching);
-  return account ? { account, values } : null;
 }
 
 type Providers = ReturnType<typeof getContext>['providers'];
@@ -804,58 +703,106 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
     }
     return { ok: true, data };
   })
-  .post('/:name/auth/start', async ({ request, params: { name }, set }) => {
-    if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
-    if (!isBrowserAuthProvider(name)) {
-      set.status = 404;
-      return { ok: false, error: 'Browser auth is not available for this provider' };
-    }
-
-    const result = await startBrowserAuth(name);
-    if (!result.ok) {
-      // A start failure is always an internal one (every strategy's success
-      // path returns ok:true), so it is a server fault rather than a bad
-      // request.
-      serverLog.error({ provider: name, error: result.error }, 'Browser auth start request failed');
-      set.status = 500;
-      return { ok: false, error: result.error ?? 'Failed to start auth flow' };
-    }
-
-    return result;
-  })
-  .post('/:name/auth/complete', async ({ request, params: { name }, set }) => {
-    if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
-    if (!isBrowserAuthProvider(name)) {
-      set.status = 404;
-      return { ok: false, error: 'Browser auth is not available for this provider' };
-    }
-
-    const result = await completeBrowserAuth(name);
-    if (!result.ok) {
-      // An unapproved browser/device login is a normal waiting state, not a
-      // malformed request. Answering 400 here logged a browser console error on
-      // every "I Finished Sign-In" click made before approval landed.
-      if (result.pending) {
-        serverLog.info(
-          { provider: name, error: result.error },
-          'Browser auth completion is still pending',
-        );
-        return {
-          ok: false,
-          pending: true,
-          error: result.error ?? 'Sign-in is not complete yet',
-        };
+  .post(
+    '/:name/auth/start',
+    async ({ request, params: { name }, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      if (!isBrowserAuthProvider(name)) {
+        set.status = 404;
+        return { ok: false, error: 'Browser auth is not available for this provider' };
       }
-      serverLog.error(
-        { provider: name, error: result.error },
-        'Browser auth completion request failed',
-      );
-      set.status = 500;
-      return { ok: false, error: result.error ?? 'Failed to complete auth flow' };
-    }
 
-    return result;
-  })
+      const opts =
+        body && typeof body === 'object'
+          ? {
+              addAccount: (body as { addAccount?: boolean }).addAccount === true,
+              label:
+                typeof (body as { label?: string }).label === 'string'
+                  ? (body as { label?: string }).label
+                  : undefined,
+              accountId:
+                typeof (body as { accountId?: string }).accountId === 'string'
+                  ? (body as { accountId?: string }).accountId
+                  : undefined,
+            }
+          : undefined;
+      const result = await startBrowserAuth(name, opts);
+      if (!result.ok) {
+        serverLog.error({ provider: name, error: result.error }, 'Browser auth start request failed');
+        set.status = 500;
+        return { ok: false, error: result.error ?? 'Failed to start auth flow' };
+      }
+
+      return result;
+    },
+    {
+      body: t.Optional(
+        t.Object({
+          addAccount: t.Optional(t.Boolean()),
+          label: t.Optional(t.String()),
+          accountId: t.Optional(t.String()),
+        }),
+      ),
+    },
+  )
+  .post(
+    '/:name/auth/complete',
+    async ({ request, params: { name }, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      if (!isBrowserAuthProvider(name)) {
+        set.status = 404;
+        return { ok: false, error: 'Browser auth is not available for this provider' };
+      }
+
+      const opts =
+        body && typeof body === 'object'
+          ? {
+              addAccount: (body as { addAccount?: boolean }).addAccount === true,
+              label:
+                typeof (body as { label?: string }).label === 'string'
+                  ? (body as { label?: string }).label
+                  : undefined,
+              accountId:
+                typeof (body as { accountId?: string }).accountId === 'string'
+                  ? (body as { accountId?: string }).accountId
+                  : undefined,
+            }
+          : undefined;
+      const result = await completeBrowserAuth(name, opts);
+      if (!result.ok) {
+        if (result.pending) {
+          serverLog.info(
+            { provider: name, error: result.error },
+            'Browser auth completion is still pending',
+          );
+          return {
+            ok: false,
+            pending: true,
+            error: result.error ?? 'Sign-in is not complete yet',
+          };
+        }
+        serverLog.error(
+          { provider: name, error: result.error },
+          'Browser auth completion request failed',
+        );
+        set.status = 500;
+        return { ok: false, error: result.error ?? 'Failed to complete auth flow' };
+      }
+
+      invalidateProviderAccountsCache(name);
+      broadcastProviderStatusUpdate();
+      return result;
+    },
+    {
+      body: t.Optional(
+        t.Object({
+          addAccount: t.Optional(t.Boolean()),
+          label: t.Optional(t.String()),
+          accountId: t.Optional(t.String()),
+        }),
+      ),
+    },
+  )
   .post(
     '/copilot/auth/poll',
     async ({ request, body, set }) => {
@@ -864,16 +811,36 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
       const poll = await pollCopilotDeviceAuth(body.deviceCode);
       if (poll.accessToken) {
         const { providers } = getContext();
+        const currentConfig = providers.getConfigs()['copilot'];
+        let savedAccountId: string | undefined;
+        if (body.addAccount) {
+          const saved = await saveProviderAccountCredentials({
+            provider: 'copilot',
+            label: body.label,
+            authToken: poll.accessToken,
+            source: 'oauth',
+            currentConfig,
+          });
+          savedAccountId = saved.accountId;
+        }
         const result = await providers.setCredentials('copilot', { authToken: poll.accessToken });
         if (!result.success) {
           throw new ValidationError(result.error ?? 'Failed to activate Copilot auth');
         }
+        if (savedAccountId) {
+          const cfg = providers.getConfigs()['copilot'];
+          if (cfg) cfg.activeAccountId = savedAccountId;
+        }
         syncProviderConfigsSafely(providers);
+        invalidateProviderAccountsCache('copilot');
+        await listStoredAccounts('copilot');
+        broadcastProviderStatusUpdate();
         return {
           ok: true,
           data: {
             status: 'connected',
             provider: 'copilot',
+            ...(savedAccountId ? { accountId: savedAccountId } : {}),
           },
         };
       }
@@ -890,6 +857,8 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
     {
       body: t.Object({
         deviceCode: t.String(),
+        addAccount: t.Optional(t.Boolean()),
+        label: t.Optional(t.String()),
       }),
     },
   )
@@ -916,30 +885,45 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
     async ({ request, body, set }) => {
       if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
 
-      const poll = await pollKimiCodeDeviceAuth(body.deviceCode);
+      const targetAccount = body.accountId ? getManagedCliAccount(body.accountId) : null;
+      const targetProfileDir = targetAccount?.profileDir ?? body.profileDir;
+      const poll = await pollKimiCodeDeviceAuth(body.deviceCode, targetProfileDir);
       if (poll.accessToken && poll.refreshToken) {
-        const marker = createKimiCodeAuthMarker();
-        saveKimiCodeAuthState({
-          accessToken: poll.accessToken,
-          refreshToken: poll.refreshToken,
-          expiresAt: Date.now() + Math.max(1, poll.expiresIn ?? 3600) * 1000,
-          scope: poll.scope,
-          tokenType: poll.tokenType,
-          expiresIn: poll.expiresIn,
-        });
+        const marker = targetProfileDir
+          ? createKimiCodeCliMarker(targetProfileDir)
+          : createKimiCodeAuthMarker();
+        saveKimiCodeAuthState(
+          {
+            accessToken: poll.accessToken,
+            refreshToken: poll.refreshToken,
+            expiresAt: Date.now() + Math.max(1, poll.expiresIn ?? 3600) * 1000,
+            scope: poll.scope,
+            tokenType: poll.tokenType,
+            expiresIn: poll.expiresIn,
+          },
+          targetProfileDir,
+        );
 
         const { providers } = getContext();
         const result = await providers.setCredentials('kimicode', { authToken: marker });
         if (!result.success) {
-          clearKimiCodeAuthState();
+          clearKimiCodeAuthState(targetProfileDir);
           throw new ValidationError(result.error ?? 'Failed to activate Kimi Code auth');
         }
+        if (targetAccount) {
+          const cfg = providers.getConfigs()['kimicode'];
+          if (cfg) cfg.activeAccountId = targetAccount.id;
+        }
         syncProviderConfigsSafely(providers);
+        invalidateProviderAccountsCache('kimicode');
+        await listStoredAccounts('kimicode');
+        broadcastProviderStatusUpdate();
         return {
           ok: true,
           data: {
             status: 'connected',
             provider: 'kimicode',
+            ...(targetAccount ? { accountId: targetAccount.id } : {}),
           },
         };
       }
@@ -956,6 +940,8 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
     {
       body: t.Object({
         deviceCode: t.String(),
+        accountId: t.Optional(t.String()),
+        profileDir: t.Optional(t.String()),
       }),
     },
   )
@@ -994,6 +980,8 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
     return {
       ok: true,
       data: await listStoredAccounts(name),
+      activeAccountId: providerConfig?.activeAccountId,
+      supportsCliLogin: supportsManagedCliAccounts(name),
       fallbackOrder: providerConfig?.fallbackOrder ?? [],
       fallbackEnabled: providerConfig?.fallbackEnabled ?? false,
     };
@@ -1013,35 +1001,28 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
         throw new ValidationError('Provide at least one account credential');
       }
 
-      const accountId = crypto.randomUUID();
-      const label = body.label?.trim() || `${name} account`;
-      const createdIds: string[] = [];
-
       try {
-        for (const [type, value] of Object.entries(values) as Array<
-          ['apiKey' | 'authToken' | 'baseUrl', string | undefined]
-        >) {
-          if (!value) continue;
-          const created = await credentialsService.createCredential({
-            userId: LOCAL_USER_ID,
-            provider: name,
-            value,
-            type,
-            metadata: { accountId, label },
-          });
-          createdIds.push(created.id);
-        }
+        const { providers } = getContext();
+        const currentConfig = providers.getConfigs()[name];
+        const saved = await saveProviderAccountCredentials({
+          provider: name,
+          label: body.label,
+          ...values,
+          currentConfig,
+        });
 
         if (body.activate) {
-          const { providers } = getContext();
           const result = await providers.setCredentials(name as ProviderName, values);
           if (!result.success) {
             throw new ValidationError(result.error ?? 'Failed to activate saved account');
           }
+          const updatedCfg = providers.getConfigs()[name];
+          if (updatedCfg) updatedCfg.activeAccountId = saved.accountId;
           syncProviderConfigsSafely(providers);
         }
 
-        const account = (await listStoredAccounts(name)).find((entry) => entry.id === accountId);
+        const account = (await listStoredAccounts(name)).find((entry) => entry.id === saved.accountId);
+        broadcastProviderStatusUpdate();
         return {
           ok: true,
           data: {
@@ -1050,9 +1031,7 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
           },
         };
       } catch (error: unknown) {
-        for (const id of createdIds) {
-          await credentialsService.delete(LOCAL_USER_ID, id);
-        }
+        if (error instanceof ValidationError) throw error;
         throw new InternalError(error instanceof Error ? error.message : 'Failed to save account');
       }
     },
@@ -1066,38 +1045,131 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
       }),
     },
   )
+  .post(
+    '/:name/accounts/cli-login',
+    async ({ request, params: { name }, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      if (!supportsManagedCliAccounts(name)) {
+        set.status = 400;
+        return {
+          ok: false,
+          error: `${name} does not support isolated CLI account sign-in.`,
+        };
+      }
+      const existing = await listStoredAccounts(name);
+      const session = startManagedCliAccountLogin({
+        provider: name,
+        label: body?.label,
+        accountId: body?.accountId,
+        existingAccountCount: existing.length,
+      });
+      invalidateProviderAccountsCache(name);
+      await listStoredAccounts(name);
+      broadcastProviderStatusUpdate();
+      return { ok: true, data: session };
+    },
+    {
+      body: t.Optional(
+        t.Object({
+          label: t.Optional(t.String()),
+          accountId: t.Optional(t.String()),
+        }),
+      ),
+    },
+  )
+  .get('/:name/accounts/cli-login/:loginId', async ({ request, params: { name, loginId }, set }) => {
+    if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+    const status = getCliAccountLoginStatus(loginId);
+    if (!status || status.provider !== name) {
+      set.status = 404;
+      return { ok: false, error: 'CLI login session not found' };
+    }
+    if (status.status === 'completed') {
+      invalidateProviderAccountsCache(name);
+      await listStoredAccounts(name);
+      broadcastProviderStatusUpdate();
+    }
+    return { ok: true, data: status };
+  })
+  .delete(
+    '/:name/accounts/cli-login/:loginId',
+    async ({ request, params: { loginId }, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      const cancelled = await cancelCliAccountLogin(loginId);
+      return { ok: true, data: { cancelled } };
+    },
+  )
+  .post(
+    '/:name/accounts/cli-attach',
+    async ({ request, params: { name }, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      const rawProfileDir = body.profileDir?.trim();
+      const rawLaunchCommand = body.launchCommand?.trim();
+      if (!rawProfileDir && !rawLaunchCommand) {
+        set.status = 400;
+        return {
+          ok: false,
+          error: 'Provide a launch command (for example, agy1) or a profile folder path.',
+        };
+      }
+      try {
+        const record = createManagedCliAccount({
+          provider: name,
+          label: body.label,
+          profileDir: rawProfileDir,
+          launchCommand: rawLaunchCommand,
+        });
+        invalidateProviderAccountsCache(name);
+        const accounts = await listStoredAccounts(name);
+        broadcastProviderStatusUpdate();
+        return {
+          ok: true,
+          data: {
+            account: accounts.find((entry) => entry.id === record.id) ?? record,
+          },
+        };
+      } catch (err: unknown) {
+        set.status = 400;
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not attach CLI profile',
+        };
+      }
+    },
+    {
+      body: t.Object({
+        label: t.Optional(t.String()),
+        profileDir: t.Optional(t.String()),
+        launchCommand: t.Optional(t.String()),
+      }),
+    },
+  )
   .post('/:name/accounts/:accountId/activate', async ({ request, params, set }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
 
-    const discovered = getDiscoveredCliAccount(params.accountId);
-    if (discovered && discovered.provider === params.name) {
-      // Kimi Code stores its OAuth session as a file under the profile dir.
-      // Selecting a profile is safe: we store only a CLI marker that points
-      // at the profile dir, and the token is read lazily at request time.
-      // (Codex's CLI harness has no equivalent profile-selection mechanism,
-      // so its discovered accounts remain non-activatable.)
+    const { providers } = getContext();
+    const cliAccount = resolveCliAccountById(params.name, params.accountId);
+    if (cliAccount) {
       if (params.name === 'kimicode') {
-        const values = { authToken: createKimiCodeCliMarker(discovered.profileDir) };
-        const { providers } = getContext();
+        const values = { authToken: createKimiCodeCliMarker(cliAccount.profileDir) };
         const result = await providers.setCredentials(params.name as ProviderName, values);
         if (!result.success) {
           set.status = 400;
           return {
             ok: false,
-            error: result.error ?? 'Failed to activate detected Kimi Code account',
+            error: result.error ?? 'Failed to activate Kimi Code account',
           };
         }
-        syncProviderConfigsSafely(providers);
-        return { ok: true, data: { account: discovered, activated: true } };
       }
-      // Other CLI harness providers (codex, claude, grok, …) run their CLI
-      // directly and that CLI chooses its active local account. Koryphaios
-      // deliberately does not copy profile tokens.
-      set.status = 400;
-      return {
-        ok: false,
-        error: `${params.name} exposes this CLI identity, but its harness does not provide a safe profile-selection mechanism yet.`,
-      };
+      const cfg = providers.getConfigs()[params.name];
+      if (cfg) {
+        cfg.activeAccountId = cliAccount.id;
+        syncProviderConfigsSafely(providers);
+      }
+      invalidateProviderAccountsCache(params.name);
+      await listStoredAccounts(params.name);
+      broadcastProviderStatusUpdate();
+      return { ok: true, data: { account: cliAccount, activated: true } };
     }
 
     const bundle = await getStoredAccountBundle(params.name, params.accountId);
@@ -1106,14 +1178,20 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
       return { ok: false, error: 'Saved account not found' };
     }
 
-    const { providers } = getContext();
     const result = await providers.setCredentials(params.name as ProviderName, bundle.values);
     if (!result.success) {
       set.status = 400;
       return { ok: false, error: result.error ?? 'Failed to activate saved account' };
     }
 
+    const cfg = providers.getConfigs()[params.name];
+    if (cfg) {
+      cfg.activeAccountId = params.accountId;
+    }
     syncProviderConfigsSafely(providers);
+    invalidateProviderAccountsCache(params.name);
+    await listStoredAccounts(params.name);
+    broadcastProviderStatusUpdate();
     return {
       ok: true,
       data: {
@@ -1132,12 +1210,25 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
       };
     }
 
+    if (deleteManagedCliAccount(params.name, params.accountId)) {
+      const { providers } = getContext();
+      const cfg = providers.getConfigs()[params.name];
+      if (cfg?.activeAccountId === params.accountId) {
+        delete cfg.activeAccountId;
+        syncProviderConfigsSafely(providers);
+      }
+      invalidateProviderAccountsCache(params.name);
+      await listStoredAccounts(params.name);
+      broadcastProviderStatusUpdate();
+      return { ok: true };
+    }
+
     const credentials = await credentialsService.list(LOCAL_USER_ID, {
       provider: params.name,
       isActive: true,
     });
     const matching = credentials.filter((credential) => {
-      const metadata = readStoredMetadata(credential);
+      const metadata = readStoredAccountMetadata(credential);
       return (metadata.accountId ?? credential.id) === params.accountId;
     });
 
@@ -1150,6 +1241,15 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
       await credentialsService.delete(LOCAL_USER_ID, credential.id);
     }
 
+    const { providers } = getContext();
+    const cfg = providers.getConfigs()[params.name];
+    if (cfg?.activeAccountId === params.accountId) {
+      delete cfg.activeAccountId;
+      syncProviderConfigsSafely(providers);
+    }
+    invalidateProviderAccountsCache(params.name);
+    await listStoredAccounts(params.name);
+    broadcastProviderStatusUpdate();
     return { ok: true };
   })
   .patch(
@@ -1163,12 +1263,23 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
         return { ok: false, error: 'Label is required' };
       }
 
+      const cliAccount = resolveCliAccountById(params.name, params.accountId);
+      if (cliAccount) {
+        setCliAccountLabelOverride(params.accountId, label);
+        invalidateProviderAccountsCache(params.name);
+        const account = (await listStoredAccounts(params.name)).find(
+          (entry) => entry.id === params.accountId,
+        );
+        broadcastProviderStatusUpdate();
+        return { ok: true, data: { account } };
+      }
+
       const credentials = await credentialsService.list(LOCAL_USER_ID, {
         provider: params.name,
         isActive: true,
       });
       const matching = credentials.filter((credential) => {
-        const metadata = readStoredMetadata(credential);
+        const metadata = readStoredAccountMetadata(credential);
         return (metadata.accountId ?? credential.id) === params.accountId;
       });
 
@@ -1178,7 +1289,7 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
       }
 
       for (const credential of matching) {
-        const metadata = readStoredMetadata(credential);
+        const metadata = readStoredAccountMetadata(credential);
         await db
           .update(userCredentials)
           .set({
@@ -1191,9 +1302,11 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
           .where(eq(userCredentials.id, credential.id));
       }
 
+      invalidateProviderAccountsCache(params.name);
       const account = (await listStoredAccounts(params.name)).find(
         (entry) => entry.id === params.accountId,
       );
+      broadcastProviderStatusUpdate();
 
       return {
         ok: true,

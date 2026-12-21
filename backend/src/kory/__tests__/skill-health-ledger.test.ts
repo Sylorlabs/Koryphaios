@@ -1,10 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   listSkillEvaluationRuns,
   loadSkillEvaluationSnapshot,
+  recordSkillEvaluationRun,
   useSkillEvaluationSnapshot,
   withSkillEvaluationSnapshot,
 } from '../skill-evaluations';
@@ -19,8 +28,8 @@ const run = (id: string, skill: string) => ({
   provider: 'p',
   model: 'm',
   harnessVersion: '1',
-  role: 'worker',
-  evaluator: 'deterministic',
+  role: 'worker' as const,
+  evaluator: 'deterministic' as const,
   passed: true,
   integrityFailure: false,
   quality: 1,
@@ -60,6 +69,38 @@ describe('skill evaluation snapshot', () => {
     ).toThrow('boom');
     write([]);
     expect(listSkillEvaluationRuns(root)).toEqual([]);
+  });
+
+  test('migrates a monolithic ledger into verified shards on the first write', () => {
+    const skillsDirectory = join(root, '.koryphaios', 'skills');
+    recordSkillEvaluationRun(root, run('3', 'alpha'));
+
+    expect(listSkillEvaluationRuns(root).map((entry) => entry.id)).toEqual(['1', '2', '3']);
+    expect(listSkillEvaluationRuns(root, 'alpha').map((entry) => entry.id)).toEqual(['1', '3']);
+    expect(existsSync(join(skillsDirectory, 'evaluations.json'))).toBe(false);
+    expect(existsSync(join(skillsDirectory, 'evaluations.index.json'))).toBe(true);
+    expect(
+      readdirSync(skillsDirectory).some((name) =>
+        name.startsWith('evaluations.json.pre-shard-backup'),
+      ),
+    ).toBe(true);
+    expect(readdirSync(join(skillsDirectory, 'evaluation-shards')).length).toBeGreaterThan(0);
+  });
+
+  test('omits a skill whose shard set fails integrity verification', () => {
+    const skillsDirectory = join(root, '.koryphaios', 'skills');
+    recordSkillEvaluationRun(root, run('3', 'alpha'));
+    const manifest = JSON.parse(
+      readFileSync(join(skillsDirectory, 'evaluations.index.json'), 'utf8'),
+    ) as {
+      skills: Record<string, { skill: string; files: Array<{ path: string }> }>;
+    };
+    const alpha = Object.values(manifest.skills).find((shard) => shard.skill === 'alpha')!;
+    writeFileSync(join(skillsDirectory, alpha.files[0]!.path), 'corrupt');
+
+    expect(listSkillEvaluationRuns(root, 'alpha')).toEqual([]);
+    expect(listSkillEvaluationRuns(root, 'beta').map((entry) => entry.id)).toEqual(['2']);
+    expect(listSkillEvaluationRuns(root).map((entry) => entry.id)).toEqual(['2']);
   });
 
   test('shares one health build between callers that overlap', async () => {

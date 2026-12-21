@@ -11,7 +11,14 @@ import { safeProviderDiagnostic, safeProviderFailureMessage } from '../provider-
 import type { ModelDef, ProviderConfig, ProviderName } from '@koryphaios/shared';
 import type { Provider, ProviderEvent, StreamRequest } from '../types';
 
-type Step = 'transient' | 'auth' | 'throw-transient' | 'turn-token' | 'partial-token' | 'ok';
+type Step =
+  | 'transient'
+  | 'auth'
+  | 'throw-transient'
+  | 'turn-token'
+  | 'partial-token'
+  | 'partial-socket'
+  | 'ok';
 
 const TURN_TOKEN_MESSAGE = 'turn token is invalid, expired, or revoked';
 
@@ -79,6 +86,16 @@ class ScriptedCodexStub implements Provider {
       // can surface from a turn. The registry must recognize it as retriable
       // even before the provider maps it to the honest banner.
       yield { type: 'error', error: TURN_TOKEN_MESSAGE };
+      return;
+    }
+    if (step === 'partial-socket') {
+      yield { type: 'content_delta', content: 'partial ' };
+      yield {
+        type: 'error',
+        error:
+          'Error:Connection error.:The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()',
+        errorTransient: true,
+      };
       return;
     }
     if (step === 'partial-token') {
@@ -330,6 +347,19 @@ describe('executeWithRetry yielded-error retry', () => {
     expect(errors[0].error).toContain('gateway dropped the stream');
     expect(errors[0].error).toContain('3 attempts');
     expect(errors[0].error).not.toContain('empty response');
+  });
+
+  test('emits attempt_reset when a transient failure follows streamed content', async () => {
+    const stub = new ScriptedCodexStub(['partial-socket', 'ok']);
+    const { events, errors } = await collect(registryWith(stub));
+    expect(stub.calls).toBe(2);
+    const types = events.map((e) => e.type);
+    expect(types.indexOf('attempt_reset')).toBeGreaterThan(types.indexOf('content_delta'));
+    expect(types.indexOf('attempt_reset')).toBeLessThan(types.indexOf('retry_scheduled'));
+    expect(errors).toEqual([]);
+    expect(
+      events.filter((e) => e.type === 'content_delta').map((e) => e.content),
+    ).toEqual(['partial ', 'hello']);
   });
 
   test('isRetriableProviderError retries a statusless in-stream api_error', () => {

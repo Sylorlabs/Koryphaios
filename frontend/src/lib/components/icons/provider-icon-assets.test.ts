@@ -18,6 +18,54 @@ describe('provider icon assets', () => {
     expect(svg.querySelector('rect, image, style, script, foreignObject')).toBeNull();
   });
 
+  it('ships the official HydraLabs emblem and maps the provider to it', () => {
+    expect(EXISTING_PROVIDER_ICON_PATHS.has('/provider-icons/hydralabs-color.svg')).toBe(true);
+    const source = readFileSync(
+      join(process.cwd(), 'static/provider-icons/hydralabs-color.svg'),
+      'utf8',
+    );
+    const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
+    expect(svg.querySelector('parsererror')).toBeNull();
+    expect(svg.documentElement.getAttribute('viewBox')).toBe('0 0 865 923');
+    expect(svg.querySelector('script, image, style, foreignObject')).toBeNull();
+    const component = readFileSync(
+      join(process.cwd(), 'src/lib/components/icons/ProviderIcon.svelte'),
+      'utf8',
+    );
+    expect(component).toMatch(/hydralabs:\s*\['hydralabs'\]/);
+  });
+
+  it('ships the official InferHub hub mark and maps the provider to it', () => {
+    expect(EXISTING_PROVIDER_ICON_PATHS.has('/provider-icons/inferhub-color.svg')).toBe(true);
+    const source = readFileSync(
+      join(process.cwd(), 'static/provider-icons/inferhub-color.svg'),
+      'utf8',
+    );
+    const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
+    expect(svg.querySelector('parsererror')).toBeNull();
+    expect(svg.documentElement.getAttribute('viewBox')).toBe('0 0 48 48');
+    expect(source).toContain('#ff6a2b');
+    expect(svg.querySelector('script, image, style, foreignObject')).toBeNull();
+    const component = readFileSync(
+      join(process.cwd(), 'src/lib/components/icons/ProviderIcon.svelte'),
+      'utf8',
+    );
+    expect(component).toMatch(/inferhub:\s*\['inferhub'\]/);
+  });
+
+  it('ships the official OrcaRouter mark and maps the provider to it', () => {
+    expect(EXISTING_PROVIDER_ICON_PATHS.has('/provider-icons/orcarouter-color.png')).toBe(true);
+    const source = readFileSync(
+      join(process.cwd(), 'static/provider-icons/orcarouter-color.png'),
+    );
+    expect([...source.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const component = readFileSync(
+      join(process.cwd(), 'src/lib/components/icons/ProviderIcon.svelte'),
+      'utf8',
+    );
+    expect(component).toMatch(/orcarouter:\s*\['orcarouter'\]/);
+  });
+
   it('ships the first-party Command Code logomark in the generated manifest', () => {
     // backend/src/providers/provider-display.ts points Command Code at this exact
     // path. ProviderIcon.svelte rejects any local candidate missing from this

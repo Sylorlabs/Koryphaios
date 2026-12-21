@@ -100,6 +100,8 @@
                 : ''}{status.autoDetectedSource
                 ? ` · auto-detected (${status.autoDetectedSource})`
                 : ''}
+            {:else if status?.enabled && status?.offlineReason}
+              Offline · {status.offlineReason}
             {:else if status?.connectionState === 'failed'}
               Connection failed
             {:else if status?.connectionState === 'detected' && status?.verificationScope === 'catalog' && prov.key.startsWith('custom:')}
@@ -147,6 +149,14 @@
           >
             <span class="w-1 h-1 rounded-full bg-[var(--color-success)]"></span>
             Connected
+          </div>
+        {:else if status?.enabled && status?.offlineReason}
+          <div
+            class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--color-warning-bg)] text-[var(--color-warning)] text-xs font-medium"
+            title={status.offlineReason}
+          >
+            <span class="w-1 h-1 rounded-full bg-[var(--color-warning)]"></span>
+            Offline
           </div>
         {:else if status?.connectionState === 'failed'}
           <div

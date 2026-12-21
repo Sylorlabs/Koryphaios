@@ -47,6 +47,7 @@ import {
 } from './managed-cli-storage';
 import { appendBoundedProviderFrames } from './bounded-provider-stream';
 import { buildProviderCliEnv } from './cli-environment';
+import { resolveCliAccountById } from './cli-accounts';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
 import { applyModelsDevMetadata, refreshModelsDevCache } from './models-dev';
@@ -127,9 +128,10 @@ function parseCursorModelJsonChunk(value: unknown, models: ModelDef[]): void {
 }
 
 const HARNESS_SYSTEM_NOTE =
-  'You are running inside the Koryphaios orchestrator. Never spawn subagents or delegate to ' +
-  'other agents yourself; if work should be parallelized or delegated, say so in your response ' +
-  'and Koryphaios will dispatch its own worker agents.';
+  'You are running inside the Koryphaios orchestrator. Never spawn native subagents or use ' +
+  'native delegation tools. To delegate or parallelize work, use Koryphaios\'s ' +
+  'kory__delegate_to_worker MCP tool when your role exposes it; otherwise return the need ' +
+  'to the manager.';
 
 function buildPrompt(systemPrompt: string | undefined, messages: ProviderMessage[]): string {
   const lines: string[] = [];
@@ -551,10 +553,18 @@ export class CursorProvider implements Provider {
       ? mkdtempSync(join(tmpdir(), 'kory-web-research-cursor-'))
       : null;
     const cwd = researchRoot ?? (request.workingDirectory?.trim() || process.cwd());
+    const selectedCursorAccount = resolveCliAccountById(
+      'cursor',
+      request.accountId ?? this.config.activeAccountId,
+    );
+    const effectiveCursorHome =
+      selectedCursorAccount && selectedCursorAccount.source === 'cli-managed'
+        ? selectedCursorAccount.profileDir
+        : cursorHome;
     const baseEnv = buildProviderCliEnv('cursor', {
-      CURSOR_CONFIG_DIR: cursorHome,
-      HOME: cursorHome,
-      USERPROFILE: cursorHome,
+      CURSOR_CONFIG_DIR: effectiveCursorHome,
+      HOME: effectiveCursorHome,
+      USERPROFILE: effectiveCursorHome,
     });
     // The soft jail replaces HOME, and cursor-agent resolves its config
     // relative to $HOME. Expose the dot-directory itself so `$HOME/.cursor`

@@ -4,6 +4,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import NextStepCard from './NextStepCard.svelte';
 import type { FeedEntryLocal } from '$lib/types';
 
+function row(
+  type: FeedEntryLocal['type'],
+  metadata?: FeedEntryLocal['metadata'],
+): FeedEntryLocal {
+  return {
+    id: `row-${type}`,
+    timestamp: 1,
+    type,
+    agentId: 'kory-manager',
+    agentName: 'Kory',
+    glowClass: '',
+    text: '',
+    metadata,
+  };
+}
+
 const feed: FeedEntryLocal[] = [
   {
     id: 'row',
@@ -39,6 +55,51 @@ describe('NextStepCard', () => {
   it('stays hidden while the chat is busy', () => {
     render(NextStepCard, { sessionId: 's1', feed, busy: true, onChoose: vi.fn() });
     expect(screen.queryByTestId('next-step-card')).toBeNull();
+  });
+
+  it('records an auto reply in place instead of starting a turn', async () => {
+    const autoFeed = [
+      row('tool_result', {
+        toolCall: {
+          id: 'call-auto',
+          name: 'suggest_next_step',
+          input: {
+            question: 'Apply the fix?',
+            options: [{ label: 'Not now', autoReply: 'Understood, leaving it as is.' }],
+          },
+        },
+        toolResult: { callId: 'call-auto', isError: false },
+      }),
+      row('content'),
+    ];
+    const onChoose = vi.fn(() => true);
+    const onAutoReply = vi.fn(() => true);
+    render(NextStepCard, { sessionId: 's1', feed: autoFeed, busy: false, onChoose, onAutoReply });
+    await fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    // The agent already wrote the answer: no turn, no question prefix.
+    expect(onAutoReply).toHaveBeenCalledWith('Understood, leaving it as is.');
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('falls back to sending when the host has no in-place path', async () => {
+    const autoFeed = [
+      row('tool_result', {
+        toolCall: {
+          id: 'call-auto-2',
+          name: 'suggest_next_step',
+          input: {
+            question: 'Apply the fix?',
+            options: [{ label: 'Not now', autoReply: 'Understood.' }],
+          },
+        },
+        toolResult: { callId: 'call-auto-2', isError: false },
+      }),
+      row('content'),
+    ];
+    const onChoose = vi.fn(() => true);
+    render(NextStepCard, { sessionId: 's1', feed: autoFeed, busy: false, onChoose });
+    await fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(onChoose).toHaveBeenCalledWith('Understood.');
   });
 
   it('remembers a dismissal for that chat only, without sending anything', async () => {

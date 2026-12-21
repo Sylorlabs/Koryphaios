@@ -1502,7 +1502,10 @@ export function finalizeThreadThinking(
       if (e.type === 'thinking' && !e.thinkingFinalized && (!agentId || e.agentId === agentId)) {
         if (e.thinkingStartedAt !== undefined) {
           const serverEnd = endedAt ?? e.timestamp;
-          e.durationMs = frozenThinkingDuration(e.durationMs, e.thinkingStartedAt, serverEnd);
+          // Keep the duration the live deltas already measured (last reasoning
+          // token, not this later action); only a block that never recorded one
+          // falls back to the sealing timestamp.
+          e.durationMs ??= frozenThinkingDuration(undefined, e.thinkingStartedAt, serverEnd);
         }
         e.thinkingFinalized = true;
         changed = true;
@@ -1863,6 +1866,113 @@ async function loadAgentSteeringQueue(sessionId: string, agentId: string): Promi
   setAgentSteeringQueue(sessionId, agentId, data.data ?? []);
 }
 
+/** Edit the text of a queued steering command. Returns the refreshed queue. */
+async function editAgentSteering(
+  sessionId: string,
+  agentId: string,
+  commandId: string,
+  content: string,
+): Promise<AgentSteeringCommand[]> {
+  const response = await apiFetch(
+    apiUrl(`/api/agent/${encodeURIComponent(agentId)}/steering/${encodeURIComponent(commandId)}`),
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, content }),
+    },
+  );
+  const data = await parseJsonResponse<{
+    ok?: boolean;
+    data?: AgentSteeringCommand[];
+    error?: string;
+  }>(response);
+  if (!response.ok || data.ok === false)
+    throw new Error(data.error ?? 'This queued item could not be updated.');
+  const commands = data.data ?? [];
+  setAgentSteeringQueue(sessionId, agentId, commands);
+  return commands;
+}
+
+/** Remove a queued steering command. Returns the refreshed queue. */
+async function deleteAgentSteering(
+  sessionId: string,
+  agentId: string,
+  commandId: string,
+): Promise<AgentSteeringCommand[]> {
+  const response = await apiFetch(
+    apiUrl(
+      `/api/agent/${encodeURIComponent(agentId)}/steering/${encodeURIComponent(commandId)}?sessionId=${encodeURIComponent(sessionId)}`,
+    ),
+    { method: 'DELETE' },
+  );
+  const data = await parseJsonResponse<{
+    ok?: boolean;
+    data?: AgentSteeringCommand[];
+    error?: string;
+  }>(response);
+  if (!response.ok || data.ok === false)
+    throw new Error(data.error ?? 'This queued item could not be removed.');
+  const commands = data.data ?? [];
+  setAgentSteeringQueue(sessionId, agentId, commands);
+  return commands;
+}
+
+/** Reorder a queued steering command before another id (or to the end when null). */
+async function reorderAgentSteering(
+  sessionId: string,
+  agentId: string,
+  commandId: string,
+  beforeId: string | null,
+): Promise<AgentSteeringCommand[]> {
+  const response = await apiFetch(
+    apiUrl(`/api/agent/${encodeURIComponent(agentId)}/steering/reorder`),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, commandId, beforeId }),
+    },
+  );
+  const data = await parseJsonResponse<{
+    ok?: boolean;
+    data?: AgentSteeringCommand[];
+    error?: string;
+  }>(response);
+  if (!response.ok || data.ok === false)
+    throw new Error(data.error ?? 'This queued item could not be moved.');
+  const commands = data.data ?? [];
+  setAgentSteeringQueue(sessionId, agentId, commands);
+  return commands;
+}
+
+/** Start one queued steer now: the run it waits behind is stopped and the
+ *  message becomes the next turn. Returns the refreshed queue. */
+async function sendAgentSteeringNow(
+  sessionId: string,
+  agentId: string,
+  commandId: string,
+): Promise<AgentSteeringCommand[]> {
+  const response = await apiFetch(
+    apiUrl(
+      `/api/agent/${encodeURIComponent(agentId)}/steering/${encodeURIComponent(commandId)}/send-now`,
+    ),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    },
+  );
+  const data = await parseJsonResponse<{
+    ok?: boolean;
+    data?: AgentSteeringCommand[];
+    error?: string;
+  }>(response);
+  if (!response.ok || data.ok === false)
+    throw new Error(data.error ?? 'This message could not be sent now.');
+  const commands = data.data ?? [];
+  setAgentSteeringQueue(sessionId, agentId, commands);
+  return commands;
+}
+
 function removeAgentSteeringQueue(sessionId: string): void {
   const next = new Map(agentSteeringQueues);
   for (const key of next.keys()) if (key.startsWith(`${sessionId}:`)) next.delete(key);
@@ -1940,5 +2050,9 @@ export const agentStore = {
   getAgentCurrentTool,
   setAgentSteeringQueue,
   loadAgentSteeringQueue,
+  editAgentSteering,
+  deleteAgentSteering,
+  reorderAgentSteering,
+  sendAgentSteeringNow,
   removeAgentSteeringQueue,
 };

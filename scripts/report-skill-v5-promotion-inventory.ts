@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { skillEvaluationLedgerDigest } from '../backend/src/kory/skill-evaluations';
 
 export interface PromotionInventoryRow {
   skill: string;
@@ -145,8 +145,7 @@ function pauseSync(ms: number): void {
 
 if (import.meta.main) {
   const root = resolve(import.meta.dir, '..');
-  const ledgerPath = resolve(root, '.koryphaios/skills/evaluations.json');
-  const digest = () => createHash('sha256').update(readFileSync(ledgerPath)).digest('hex');
+  const digest = () => skillEvaluationLedgerDigest(root);
   // A concurrent campaign can append between the two digests. Retry the
   // qualification audit until the ledger is stable on both sides instead of
   // discarding a finished snapshot or presenting mixed state as consistent.

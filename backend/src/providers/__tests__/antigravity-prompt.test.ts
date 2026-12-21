@@ -126,4 +126,17 @@ describe('Antigravity host continuations', () => {
       scope.cleanup();
     }
   });
+
+  test('blocks native Antigravity subagent tools while allowing Koryphaios delegation', () => {
+    const scope = createCliAttachmentScope();
+    try {
+      const prompt = buildAntigravityPrompt('Base policy', history, scope);
+      expect(prompt).toContain('native Antigravity tools');
+      expect(prompt).toContain('invoke_subagent');
+      expect(prompt).toContain('kory__delegate_to_worker');
+      expect(prompt).not.toContain('Never spawn subagents or delegate to other agents yourself');
+    } finally {
+      scope.cleanup();
+    }
+  });
 });

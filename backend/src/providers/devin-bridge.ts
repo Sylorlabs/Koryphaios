@@ -124,9 +124,14 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
 
   async ensureCapabilities(): Promise<DevinCapabilities> {
     this.cached = await getDevinCapabilitiesAsync();
-    // Prefer ACP when available and enabled (Phase 5 — not yet wired into the
-    // provider; the transport field records the intent).
-    this.preferredTransport = this.cached.supportsAgentConfig ? 'agent-config' : 'legacy';
+    // Prefer the strict agent-config print transport if a future CLI exposes
+    // it. On current CLI generations it does not exist, so in-process ACP is
+    // the streaming fast path; legacy print remains the compatibility floor.
+    this.preferredTransport = this.cached.supportsAgentConfig
+      ? 'agent-config'
+      : this.cached.supportsAcpInProcess
+        ? 'acp'
+        : 'legacy';
     return this.cached;
   }
 
@@ -300,6 +305,36 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
     writeManagedCliFile(configPath, JSON.stringify(existing, null, 2), { encoding: 'utf8' });
   }
 
+  /** Remove session-scoped bridge entries from the file-based MCP config.
+   * Direct ACP passes the same server through session/new with a fresh grant;
+   * leaving a stale copy from an earlier print turn would start a duplicate
+   * bridge process. Other entries are preserved. */
+  removeMcpConfigServers(serverNames: string[], homeDir: string): void {
+    if (serverNames.length === 0) return;
+    const configPath = join(getDevinUserConfigDir(homeDir), 'mcp_config.json');
+    if (!existsSync(configPath)) return;
+    let existing: Record<string, unknown>;
+    try {
+      existing = JSON.parse(require('node:fs').readFileSync(configPath, 'utf8'));
+    } catch {
+      // The managed file is generated state. An unreadable copy must not make
+      // the direct transport keep a stale duplicate bridge.
+      existing = {};
+    }
+    const servers = { ...((existing.mcpServers as Record<string, unknown>) ?? {}) };
+    let changed = false;
+    for (const name of serverNames) {
+      if (name in servers) {
+        delete servers[name];
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    existing.mcpServers = servers;
+    ensureManagedCliDirectory(dirname(configPath));
+    writeManagedCliFile(configPath, JSON.stringify(existing, null, 2), { encoding: 'utf8' });
+  }
+
   /** Bare tool names denied via Devin's documented tool-name permission
    *  grammar (`"deny": ["edit", "exec"]`). The authoritative list published by
    *  the CLI is short (`read`, `edit`, `grep`, `glob`, `exec`); unknown names
@@ -387,6 +422,11 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
     existing.subagents_enabled = false;
     existing.auto_update = false;
     existing.notify = 'never';
+    // Match the managed print-mode invocation. In dangerous mode Devin does
+    // not block headlessly on its own permission prompts, while deny rules and
+    // Kory's hook bridge remain the enforcement boundary. ACP has no
+    // --permission-mode argv equivalent, so the managed config must carry it.
+    existing.permission_mode = 'dangerous';
     existing.read_config_from = {
       // The workspace's own AGENTS.md is the repo's contract — still honored.
       agents_standard: true,
@@ -409,16 +449,23 @@ export class DevinCliBridge extends ManagedCliBridge implements CliBridge {
 
   buildRules(ctx: CliBridgeContext): CliRuleFile[] | null {
     if (!this.cached?.supportsRules) return null;
-    // Phase 6: mirror Kory's compiled skill instructions as an AGENTS.md in
-    // the per-session devin home. The project root AGENTS.md is left to the
-    // user (D4).
+    // Only a header goes into the mirrored session AGENTS.md. Mirroring the
+    // whole Kory system prompt here duplicated tens of thousands of characters
+    // into every Devin inference: Devin already receives the same instructions
+    // through the turn prompt (or native systemPrompt on newer ACP builds), and
+    // it independently discovers the workspace's own AGENTS.md files.
     const configDir = getDevinUserConfigDir(
       ctx.managedHome ?? getKoryphaiosDevinHome(ctx.sessionId),
     );
     return [
       {
         path: join(configDir, 'AGENTS.md'),
-        content: `# Koryphaios Session Rules\n\n${ctx.systemPrompt?.trim() ?? ''}\n`,
+        content: [
+          '# Koryphaios Session Rules',
+          '',
+          'This session is orchestrated by Koryphaios. Follow the instructions supplied with the current prompt and use the configured kory MCP server for file, shell, search, web, and delegation actions.',
+          '',
+        ].join('\n'),
       },
     ];
   }
@@ -577,8 +624,12 @@ export function trajectoryToEvents(t: CliTrajectory): ProviderEvent[] {
         toolCallId: call.id,
         toolName: call.name || undefined,
         toolInput: JSON.stringify(call.input),
-        toolOutput: (call.output ?? '').slice(0, 8_000),
-        isError: call.isError === true,
+        toolOutput: (
+          call.output
+            ? call.output
+            : '[Tool output unavailable — not captured in trajectory.]'
+        ).slice(0, 8_000),
+        isError: call.isError === true || !call.output,
       });
     }
     if (step.message?.trim()) {

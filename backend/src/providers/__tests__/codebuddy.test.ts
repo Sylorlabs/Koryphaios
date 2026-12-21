@@ -2,6 +2,9 @@
 // Deliberately subprocess-free: no live CLI process is started. The catalog
 // helpers take pure inputs so a CLI update is picked up by data, not by code.
 import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   CodeBuddyProvider,
   codeBuddyCertificateError,
@@ -138,6 +141,26 @@ describe('codebuddy adapter offline contracts', () => {
       disabled: true,
     } as ProviderConfig);
     expect(disabled.isAvailable()).toBe(false);
+  });
+
+  it('a bare state directory is not a login', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'codebuddy-home-'));
+    const prevConfig = process.env.CODEBUDDY_CONFIG_DIR;
+    const prevKey = process.env.CODEBUDDY_API_KEY;
+    process.env.CODEBUDDY_CONFIG_DIR = dir;
+    delete process.env.CODEBUDDY_API_KEY;
+    try {
+      const provider = new CodeBuddyProvider({ name: 'codebuddy' } as ProviderConfig);
+      expect(provider.isAvailable()).toBe(false);
+      writeFileSync(join(dir, 'settings.json'), '{}');
+      expect(provider.isAvailable()).toBe(true);
+    } finally {
+      if (prevConfig === undefined) delete process.env.CODEBUDDY_CONFIG_DIR;
+      else process.env.CODEBUDDY_CONFIG_DIR = prevConfig;
+      if (prevKey === undefined) delete process.env.CODEBUDDY_API_KEY;
+      else process.env.CODEBUDDY_API_KEY = prevKey;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('uses CodeBuddy’s supported file-backed system prompt flag', () => {

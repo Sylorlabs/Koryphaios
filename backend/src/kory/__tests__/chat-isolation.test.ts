@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   mkdirSync,
   realpathSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -16,13 +17,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Session } from '@koryphaios/shared';
 import { KoryManager } from '../manager';
+import { SESSION_WORKSPACE_ROOT } from '../session-workspace';
 import { SessionRuntimeRegistry } from '../services/SessionRuntime';
+import { settleDiscardedTrees } from '../../runtime/discard-tree';
 import { executeTool } from '../../tools/execution-pipeline';
 import type { Tool, ToolContext } from '../../tools/registry';
 
 const roots: string[] = [];
 const copies: string[] = [];
-afterEach(() => {
+afterEach(async () => {
+  await settleDiscardedTrees();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   for (const copy of copies.splice(0)) {
     rmSync(dirname(copy), { recursive: true, force: true });
@@ -268,7 +272,18 @@ describe('isolateSessionWorkspace', () => {
         },
       });
     };
-    await expect(kory.isolateSessionWorkspace('c1', 'r')).rejects.toThrow('gained a workspace');
+    const before = new Set(readdirSync(SESSION_WORKSPACE_ROOT));
+    try {
+      await expect(kory.isolateSessionWorkspace('c1', 'r')).rejects.toThrow(
+        'gained a workspace',
+      );
+    } finally {
+      // The rejected isolate preserves the prepared copy for the caller to
+      // recover; register it so this test's afterEach cleans it up.
+      for (const entry of readdirSync(SESSION_WORKSPACE_ROOT)) {
+        if (!before.has(entry)) copies.push(join(SESSION_WORKSPACE_ROOT, entry, 'checkout'));
+      }
+    }
   });
 });
 
@@ -292,6 +307,9 @@ describe('mergeSessionWorkspaceBack', () => {
     expect(await kory.resolveSessionWorkingDirectoryPublic('c1')).toBe(source);
     expect(kory.isWorkspaceRebindPending('c1')).toBe(true);
     expect(head).not.toBe(git(source, 'rev-parse', 'HEAD'));
+    // Temporary auto-isolated copy is removed once merged back.
+    expect(existsSync(result.path)).toBe(false);
+    expect(existsSync(dirname(result.path))).toBe(false);
   });
 
   test('commits dirty copy work first, then merges', async () => {
@@ -301,17 +319,41 @@ describe('mergeSessionWorkspaceBack', () => {
     expect(merged.autoCommitted).toBe(true);
     expect(merged.noop).toBe(false);
     expect(readFileSync(join(source, 'dirty.txt'), 'utf8')).toBe('uncommitted copy work\n');
-    // The auto-commit used the Kory message and a host identity.
-    expect(git(result.path, 'log', '-1', '--pretty=%s')).toBe('Kory: work from chat "Chat c1"');
+    // The auto-commit used the Kory message and a host identity, and the copy was removed.
+    expect(git(source, 'log', '-1', '--pretty=%s', 'HEAD^2')).toBe(
+      'Kory: work from chat "Chat c1"',
+    );
+    expect(existsSync(result.path)).toBe(false);
+  });
+
+  test('keeps runtime .koryphaios state out of the merge-back commit', async () => {
+    const { source, kory, result } = await isolatedChat();
+    mkdirSync(join(source, '.koryphaios', 'skills'), { recursive: true });
+    writeFileSync(join(source, '.koryphaios', 'skills', 'usage.json'), '{"source":true}\n');
+    mkdirSync(join(result.path, '.koryphaios', 'skills'), { recursive: true });
+    writeFileSync(join(result.path, '.koryphaios', 'skills', 'usage.json'), '{"copy":true}\n');
+    writeFileSync(join(result.path, 'file.txt'), 'updated\n');
+
+    const merged = await kory.mergeSessionWorkspaceBack('c1');
+    expect(merged.autoCommitted).toBe(true);
+    expect(merged.noop).toBe(false);
+    expect(readFileSync(join(source, 'file.txt'), 'utf8')).toBe('updated\n');
+    expect(git(source, 'ls-files', '.koryphaios')).toBe('');
+    expect(readFileSync(join(source, '.koryphaios', 'skills', 'usage.json'), 'utf8')).toBe(
+      '{"source":true}\n',
+    );
+    expect(existsSync(result.path)).toBe(false);
   });
 
   test('no-ops back into the folder when the copy has no new commits', async () => {
-    const { source, rows, kory } = await isolatedChat();
+    const { source, rows, kory, result } = await isolatedChat();
     const merged = await kory.mergeSessionWorkspaceBack('c1');
     expect(merged.noop).toBe(true);
     expect(merged.mergedCommit).toBeUndefined();
     expect(rows.get('c1')!.gitWorkspace ?? null).toBeNull();
     expect(await kory.resolveSessionWorkingDirectoryPublic('c1')).toBe(source);
+    expect(existsSync(result.path)).toBe(false);
+    expect(existsSync(dirname(result.path))).toBe(false);
   });
 
   test('aborts on conflict, reports files and stays isolated', async () => {

@@ -4,6 +4,9 @@ import {
   applyOpenRouterEquivalentPricingFromCatalog,
   makeApiEquivalentResolver,
   CLI_API_PROVIDER_MAP,
+  CLI_QUOTA_TTL_MS,
+  codexQuotaLabel,
+  filterActiveQuotas,
   type CliUsageReport,
   type UsageSample,
   devinAtifFinalMetricsTokens,
@@ -243,5 +246,33 @@ describe('devinAtifFinalMetricsTokens', () => {
       tokensOut: 0,
       cacheRead: 0,
     });
+  });
+});
+
+describe('quota freshness and labels', () => {
+  test('filterActiveQuotas drops expired windows while preserving active and timeless ones', () => {
+    const active = filterActiveQuotas(
+      [
+        { label: '5-hour', usedPercent: 100, resetsAt: NOW - 60_000, windowMinutes: 300 },
+        { label: 'weekly', usedPercent: 25, resetsAt: NOW + 60_000, windowMinutes: 10080 },
+        { label: 'monthly', usedPercent: 10, resetsAt: null, windowMinutes: null },
+      ],
+      NOW,
+    );
+    expect(active).toEqual([
+      { label: 'weekly', usedPercent: 25, resetsAt: NOW + 60_000, windowMinutes: 10080 },
+      { label: 'monthly', usedPercent: 10, resetsAt: null, windowMinutes: null },
+    ]);
+  });
+
+  test('codexQuotaLabel formats standard windows and respects fallback', () => {
+    expect(codexQuotaLabel(300, 'primary')).toBe('5-hour');
+    expect(codexQuotaLabel(10080, 'secondary')).toBe('weekly');
+    expect(codexQuotaLabel(1440, 'primary')).toBe('24h');
+    expect(codexQuotaLabel(null, 'primary')).toBe('primary');
+  });
+
+  test('CLI quota TTL stays within one minute', () => {
+    expect(CLI_QUOTA_TTL_MS).toBe(60_000);
   });
 });

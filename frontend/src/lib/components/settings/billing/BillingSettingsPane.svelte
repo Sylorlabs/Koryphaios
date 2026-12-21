@@ -10,6 +10,7 @@
   import UsageAnalyticsDashboard from '../UsageAnalyticsDashboard.svelte';
   import ProviderIcon from '../../icons/ProviderIcon.svelte';
   import FreebuffBalance from '../../FreebuffBalance.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
 
   const { getProviderDisplayLabel } = providersStore;
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
@@ -35,33 +36,26 @@
 
   let { open, active }: Props = $props();
 
-  // The drawer can be opened directly on Billing (for example from a shortcut),
-  // which bypasses the sidebar click handler. Load once in that case too; the
-  // explicit Refresh button remains the only forced network refresh.
+  // Refresh every time the user visits the Billing pane (not only on the very
+  // first load in an app session). Existing data stays visible while refreshing,
+  // and live probes are forced when the last read is older than 60 seconds.
+  let wasBillingVisible = false;
   $effect(() => {
-    if (
-      open &&
-      active &&
-      !billingPane.billingCredits &&
-      !billingPane.billingSummaryLoading &&
-      !billingPane.billingLiveLoading &&
-      !billingPane.billingError &&
-      !billingPane.billingLiveError
-    ) {
-      void billingPane.loadBillingCredits();
+    const visible = open && active;
+    if (visible && !wasBillingVisible) {
+      billingPane.onBillingPaneVisit();
+      if (!billingPane.apiUsageLoading) {
+        void billingPane.loadApiUsage();
+      }
     }
+    wasBillingVisible = visible;
   });
 
   $effect(() => {
-    if (
-      open &&
-      active &&
-      !billingPane.apiUsage &&
-      !billingPane.apiUsageError &&
-      !billingPane.apiUsageLoading
-    ) {
-      void billingPane.loadApiUsage();
-    }
+    // While this pane is open, keep its figures current. Every read is
+    // non-forced: local ledger reads are cheap and backend 60s TTLs refresh
+    // provider quotas and balances once per minute without spamming providers.
+    if (open && active) return billingPane.startBillingAutoRefresh();
   });
 
   onDestroy(() => {
@@ -87,6 +81,9 @@
             onRefresh={() => {
               billingPane.loadBillingCredits(true);
               void billingPane.loadApiUsage();
+            }}
+            onRangeChange={(range) => {
+              void billingPane.setBillingDateRange(range);
             }}
           />
 
@@ -188,7 +185,9 @@
                               >{billingPane.formatApiUsageKind(entry.kind)}</span
                             >
                             <span class="text-[var(--color-text-muted)]">
-                              · {entry.provider} · {entry.model}{entry.detail
+                              · {entry.provider} · {formatModelDisplayName(entry.model, {
+                                provider: entry.provider,
+                              })}{entry.detail
                                 ? ` · ${entry.detail}`
                                 : ''}</span
                             >
@@ -318,6 +317,14 @@
                                 cli.provider,
                               )} account</span
                             >
+                          {/if}
+                          {#if cli.updatedAt}
+                            <span
+                              class="text-[10px] tabular-nums text-[var(--color-text-muted)]/80"
+                              title="When this subscription report was last refreshed"
+                            >
+                              {billingPane.formatProbeAge(cli.updatedAt)}
+                            </span>
                           {/if}
                         </div>
                       </div>
@@ -571,7 +578,10 @@
                                 <div class="flex items-center justify-between text-[11px]">
                                   <span
                                     class="font-mono text-[var(--color-text-secondary)] truncate"
-                                    >{m.model}</span
+                                    >{formatModelDisplayName(m.model, {
+                                      provider: cli.provider,
+                                      displayName: m.displayName,
+                                    })}</span
                                   >
                                   <span
                                     class="font-mono text-[var(--color-text-muted)] shrink-0 ml-3"
@@ -738,15 +748,37 @@
                       >
                         <ProviderIcon provider={bal.provider} size={20} class="w-full h-full" />
                       </div>
-                      <div class="text-lg font-black font-mono text-[var(--color-success)]">
-                        {bal.availableUsd != null
-                          ? `$${bal.availableUsd.toFixed(2)}`
+                      <div
+                        class="text-lg font-black font-mono"
+                        style="color: {bal.availableUsd != null
+                          ? 'var(--color-success)'
                           : bal.allowanceUsedPercent != null
-                            ? `${Math.round(bal.allowanceUsedPercent)}% used`
+                            ? bal.allowanceUsedPercent >= 90
+                              ? 'var(--color-error)'
+                              : bal.allowanceUsedPercent >= 70
+                                ? 'var(--color-warning)'
+                                : 'var(--color-success)'
+                            : 'var(--color-text-muted)'};"
+                      >
+                        {bal.availableUsd != null
+                          ? `${bal.availableUsd.toFixed(2)}`
+                          : bal.allowanceUsedPercent != null
+                            ? `${Math.max(0, Math.round(100 - bal.allowanceUsedPercent))}% left`
                             : 'Not available'}
                       </div>
+                      {#if bal.availableUsd == null && bal.allowanceUsedPercent != null}
+                        <div class="text-[10px] font-mono tabular-nums text-[var(--color-text-muted)]">
+                          {Math.round(bal.allowanceUsedPercent)}% used
+                        </div>
+                      {/if}
                       <div class="text-xs font-medium text-[var(--color-text-muted)] mt-1">
                         {getProviderDisplayLabel(bal.provider)}
+                      </div>
+                      <div
+                        class="mt-0.5 text-[10px] tabular-nums text-[var(--color-text-muted)]/80"
+                        title="When this balance was last read from the provider"
+                      >
+                        {billingPane.formatProbeAge(bal.fetchedAt)}
                       </div>
                       {#if bal.usedUsd != null || bal.plan || bal.allowanceResetsAt || bal.detail}
                         <div class="mt-1 space-y-0.5 text-[11px] text-[var(--color-text-muted)]">
@@ -853,7 +885,10 @@
                             <div class="flex items-center justify-between gap-3 py-2 text-[11px]">
                               <div class="min-w-0">
                                 <div class="truncate font-mono text-[var(--color-text-secondary)]">
-                                  {model.model}
+                                  {formatModelDisplayName(model.model, {
+                                    provider: prov.name,
+                                    displayName: model.displayName,
+                                  })}
                                 </div>
                                 <div class="text-[11px] text-[var(--color-text-muted)]">
                                   {billingPane.formatTokens((model.tokensIn ?? 0) + (model.tokensOut ?? 0))} tokens
@@ -929,13 +964,6 @@
               </button>
               {#if billingPane.billingControlsExpanded}
                 <div id="billing-controls-body" class="space-y-3">
-                  <SettingsSwitch
-                    compact
-                    checked={billingPane.showSubscriptionApiEquivalent}
-                    label="Show subscription API-equivalent values"
-                    description="Comparison value only. It is never added to tracked API spend."
-                    onchange={billingPane.toggleSubscriptionApiEquivalent}
-                  />
                   {#if billingPane.billingCredits?.availableBillingProviders?.length}
                     <div class="relative">
                       <Search

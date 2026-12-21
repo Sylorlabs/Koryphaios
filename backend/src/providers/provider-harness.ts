@@ -1,6 +1,7 @@
 import type { ProviderName } from '@koryphaios/shared';
 import { createHash } from 'node:crypto';
 import { sandboxCapabilities } from '../collaboration/sandbox-runner';
+import { BUILTIN_ACP_CLI_PROVIDER_NAMES } from './acp/builtin-cli-provider';
 import { getFreebuffRuntimeStatus } from './freebuff-runtime';
 
 export type HarnessRole = 'manager' | 'worker' | 'critic';
@@ -32,13 +33,19 @@ const NATIVE_PROVIDERS = new Set([
   'kimicode',
   'omnirush',
   'opencode',
+  'qoder',
+  'hermes',
+  ...BUILTIN_ACP_CLI_PROVIDER_NAMES,
 ]);
 
-// Harnesses that cannot invoke arbitrary Kory control-plane tools. Empty today:
-// CLI providers bridge through MCP or hooks, and Codebuff composes the pinned
-// store agent with the Kory tool names at turn time. Keep the capability honest
-// — a provider must never be advertised as bridged when it is not.
-const PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE = new Set<string>();
+// Harnesses that cannot invoke arbitrary Kory control-plane tools. Most CLI
+// providers bridge through MCP or hooks, and Codebuff composes the pinned store
+// agent with the Kory tool names at turn time. Keep the capability honest — a
+// provider must never be advertised as bridged when it is not.
+//
+// Qoder and Hermes Agent run headless with their own tool catalogs and no
+// measured MCP/kory-tool wiring yet, so they are explicitly excluded.
+const PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE = new Set<string>(['qoder', 'hermes']);
 
 export function supportsKoryControlPlaneTools(provider: ProviderName | string): boolean {
   return !PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE.has(String(provider));

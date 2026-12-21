@@ -9,6 +9,7 @@
   } from '$lib/stores/cli-chat-import.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import FolderGit2 from 'lucide-svelte/icons/folder-git-2';
   import Search from 'lucide-svelte/icons/search';
@@ -544,7 +545,9 @@
           {/if}
         </span>
         <span class="mt-0.5 block truncate text-[11px]" style="color: var(--color-text-muted);">
-          {#if chat.model}<span class="font-mono">{chat.model}</span> · {/if}{chat.preview}
+          {#if chat.model}<span class="font-mono"
+              >{formatModelDisplayName(chat.model, { provider: chat.provider })}</span
+            > · {/if}{chat.preview}
         </span>
       </button>
       <div class="flex shrink-0 items-center gap-1.5 text-[11px]" style="color: var(--color-text-muted);">

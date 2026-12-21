@@ -292,6 +292,14 @@ export type ThreadToolContextState = {
 const AGENT_THREAD_IDLE_TTL_MS = 30 * 60 * 1000;
 const MAX_COMPLETED_AGENT_THREADS_PER_SESSION = 24;
 
+/** Delegated-worker anti-spam guard: after this many provider-level worker
+ *  failures on one route within the window, further delegations to that
+ *  provider are refused in this chat until the window passes or a worker on
+ *  the route succeeds. The refusal tells the manager to work directly, pick
+ *  a different model, or report the block instead of respawning. */
+const WORKER_ROUTE_FAILURE_LIMIT = 3;
+const WORKER_ROUTE_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+
 /** What a failed attempt means for the fallback chain. */
 export type ManagerFallbackOutcome =
   | { kind: 'hop'; model: string; provider: Provider; reasoningLevel?: string }
@@ -442,6 +450,8 @@ export type SessionTurnSubmission =
 export interface AdmittedTaskInput {
   userMessage: string;
   preferredModel?: string;
+  /** Optional provider account ID selected in the composer for this turn. */
+  accountId?: string;
   reasoningLevel?: string;
   /** Client-side session context budget (tokens). Clamped against the
    *  provider-verified window server-side; never sent to any provider API. */
@@ -1235,12 +1245,13 @@ export class KoryManager implements WorkerPipelineHost {
     return this.settingsForSession(sessionId).worktreeMode;
   }
 
-  /** Public alias for runHardChecks — the WorkerPipelineHost contract names it runDestinationChecks. */
+  /** Destination-tree checks run after reconciled worker work lands. Unlike
+   *  runHardChecks, a repository with no discoverable checks is not a failure. */
   runDestinationChecks(
     sessionId: string,
     workingDirectory: string,
   ): Promise<{ passed: boolean; output: string }> {
-    return this.runHardChecks(sessionId, workingDirectory);
+    return this.critic.runRepositoryChecks(sessionId, workingDirectory);
   }
 
   /** Reasoning level the manager uses for delegated workers (from config). */
@@ -1799,8 +1810,8 @@ export class KoryManager implements WorkerPipelineHost {
             const r = this.runtimes.peek(sessionId);
             if (r) r.abort = undefined;
           }
+          this.endSessionRun(sessionId);
         }
-        this.endSessionRun(sessionId);
       }
     }
 
@@ -2040,7 +2051,8 @@ export class KoryManager implements WorkerPipelineHost {
     if (stoppedRoute) return stoppedRoute;
     const ran = routeOf(partial);
     if (ran || chosen === 'auto') return ran ?? chosen ?? undefined;
-    const history = (await this.messages?.getAll(sessionId)) ?? [];
+    const history =
+      typeof this.messages?.getAll === 'function' ? await this.messages.getAll(sessionId) : [];
     return routeOf([...history].reverse().find((row) => row.model));
   }
 
@@ -2240,12 +2252,15 @@ export class KoryManager implements WorkerPipelineHost {
     if (provider === 'numes') return 'Numes';
     if (provider === 'ccode') return 'CCode';
     if (provider === 'infron') return 'Infron';
+    if (provider === 'hydralabs') return 'HydraLabs';
     if (provider === 'coarena') return 'Coarena';
     if (provider === 'crowllm') return 'CrowLLM';
     if (provider === 'radeon') return 'AMD Radeon Cloud';
     if (provider === 'runcrate') return 'Runcrate';
     if (provider === 'tokenharbor') return 'Token Harbor';
-    if (provider === 'logfare') return 'Logfare';
+    if (provider === 'inferhub') return 'InferHub';
+    if (provider === 'orcarouter') return 'OrcaRouter';
+    if (provider === 'bob') return 'IBM Bob';
     if (provider === 'apinex') return 'APInex';
     if (provider === 'gwarden') return 'Gwarden AI';
     if (provider === 'respan') return 'Respan';
@@ -2368,6 +2383,46 @@ export class KoryManager implements WorkerPipelineHost {
     }
   }
 
+  /** Provider key for the worker route failure guard: failures are tracked per
+   *  provider because a dead provider fails every model it hosts, while the
+   *  in-thread fallback chain has already exhausted same-route alternatives
+   *  before a failure reaches this layer. */
+  private workerRouteKey(workerChoice: string): string {
+    const sep = workerChoice.indexOf(':');
+    return (sep > 0 ? workerChoice.slice(0, sep) : workerChoice).trim().toLowerCase();
+  }
+
+  private workerRouteBlock(
+    sessionId: string,
+    key: string,
+  ): { count: number; reason: string } | undefined {
+    const failures = this.runtimes.peek(sessionId)?.workerRouteFailures;
+    const entry = failures?.get(key);
+    if (!entry || !failures) return undefined;
+    if (Date.now() - entry.lastAt > WORKER_ROUTE_FAILURE_WINDOW_MS) {
+      failures.delete(key);
+      return undefined;
+    }
+    return entry.count >= WORKER_ROUTE_FAILURE_LIMIT ? entry : undefined;
+  }
+
+  private recordWorkerRouteFailure(sessionId: string, key: string, reason: string): void {
+    const runtime = this.runtimes.peek(sessionId);
+    if (!runtime || !key) return;
+    const now = Date.now();
+    const prev = runtime.workerRouteFailures.get(key);
+    const fresh = prev !== undefined && now - prev.lastAt <= WORKER_ROUTE_FAILURE_WINDOW_MS;
+    runtime.workerRouteFailures.set(key, {
+      count: (fresh ? prev.count : 0) + 1,
+      lastAt: now,
+      reason: reason.slice(0, 300),
+    });
+  }
+
+  private recordWorkerRouteSuccess(sessionId: string, key: string): void {
+    if (key) this.runtimes.peek(sessionId)?.workerRouteFailures.delete(key);
+  }
+
   /**
    * Run the worker pipeline (confirm if needed, routeToWorker, return summary).
    * Used when the manager explicitly calls delegate_to_worker. Only the manager LLM decides to spawn a worker.
@@ -2448,35 +2503,15 @@ export class KoryManager implements WorkerPipelineHost {
           })
         : managerRouting;
       const selectedWorkerRouting = workerRouting ?? managerRouting;
-      if (requestedWorkerModel && requestedWorkerModel !== 'auto' && workerRouting) {
-        this.emitThought(
-          sessionId,
-          'delegating',
-          `Routing the ${workerDomain} subagent through ${workerRouting.provider ?? 'unknown'}:${workerRouting.model} as requested.`,
-        );
-      } else if (requestedWorkerModel === 'auto' && !workerRouting) {
-        this.emitThought(
-          sessionId,
-          'delegating',
-          `The user-enabled ${workerDomain} pool has only the manager model; reusing ${managerRouting.provider ?? 'unknown'}:${managerRouting.model} for the subagent.`,
-        );
-      } else if (requestedWorkerModel === 'auto') {
-        this.emitThought(
-          sessionId,
-          'delegating',
-          `Routing the ${workerDomain} subagent through ${selectedWorkerRouting.provider ?? 'unknown'}:${selectedWorkerRouting.model} from the enabled ${workerDomain} pool.`,
-        );
-      } else if (!requestedWorkerModel) {
-        this.emitThought(
-          sessionId,
-          'delegating',
-          `Routing the ${workerDomain} subagent through ${selectedWorkerRouting.provider ?? 'unknown'}:${selectedWorkerRouting.model}, inheriting the delegating agent's current model.`,
-        );
-      }
       const workerChoice = selectedWorkerRouting.provider
         ? `${selectedWorkerRouting.provider}:${selectedWorkerRouting.model}`
         : selectedWorkerRouting.model;
       hooks?.onRouted?.(workerChoice);
+      const routeKey = this.workerRouteKey(workerChoice);
+      const routeBlock = this.workerRouteBlock(sessionId, routeKey);
+      if (routeBlock) {
+        return `WORKER_FAILED (domain=${workerDomain}, model=${workerChoice}): Delegation on the ${routeKey} route is paused in this chat after ${routeBlock.count} failed worker attempts (last failure: ${routeBlock.reason}). Do not spawn another worker on this route. Do the work yourself, delegate with a different explicit model, or report the blocked route to the user.`;
+      }
       let outcome: WorkerPipelineOutcome;
       try {
         outcome = await this.workerPipeline.runWorkerPipelineDetailed(
@@ -2495,6 +2530,7 @@ export class KoryManager implements WorkerPipelineHost {
         // failure. Without this boundary one broken subagent ended the whole
         // chat turn and surfaced as an unexplained stop.
         const reason = err instanceof Error ? err.message : String(err);
+        this.recordWorkerRouteFailure(sessionId, routeKey, reason);
         koryLog.warn({ sessionId, workerDomain, err: reason }, 'Worker pipeline crashed');
         return `WORKER_FAILED (domain=${workerDomain}, model=${workerChoice}): Worker pipeline crashed before returning evidence: ${reason}`;
       }
@@ -2509,8 +2545,20 @@ export class KoryManager implements WorkerPipelineHost {
       // words like "failed" misread a worker that reported fixing a failing
       // test as a broken subagent.
       if (!outcome.success) {
+        // Only provider-level failures arm the guard. Critic rejections
+        // ("Worker did not pass review.") and not-started failures (project
+        // or worktree spawn) keep their working route. Every other failure
+        // shape counts, including the unavailable-route refusal, so a dead
+        // route cannot be respawned forever under varied wording.
+        const failureText = outcome.text.trim();
+        const isCriticRejection = failureText.startsWith('Worker did not pass review.');
+        const wasNotStarted = failureText.startsWith('Worker was not started');
+        if (!isCriticRejection && !wasNotStarted) {
+          this.recordWorkerRouteFailure(sessionId, routeKey, outcome.text);
+        }
         return `WORKER_FAILED (domain=${workerDomain}, model=${workerChoice}): ${outcome.text}`;
       }
+      this.recordWorkerRouteSuccess(sessionId, routeKey);
       return outcome.text;
     } finally {
       lifecycleLease?.release();
@@ -2594,6 +2642,56 @@ export class KoryManager implements WorkerPipelineHost {
       waitForAgents: (input) =>
         this.waitForAsyncChildren(sessionId, { ...input, signal: turnSignal() }),
       manageAgents: (input) => this.manageAgentsForSession(sessionId, input),
+    };
+  }
+
+  /**
+   * Context controls for CLI harnesses. The CLI's native transcript is not
+   * rewritten mid-turn; the archive and runtime state updated here are applied
+   * when the next Koryphaios prompt is built for the manager.
+   */
+  bridgeContextTools(sessionId: string, role: string): Pick<ToolContext, 'manageContext'> {
+    return {
+      manageContext: async (request) => {
+        if (role !== 'manager') {
+          return (
+            'CLI worker and Critic context control is not available through the shared bridge. ' +
+            'Use fetch_context to list archive ids and prune_context with ids to hide outputs.'
+          );
+        }
+        const runtime = this.runtimes.get(sessionId);
+        const routing = runtime.managerRouting;
+        const workingDirectory = await this.resolveSessionWorkingDirectory(sessionId);
+        let model = routing?.model ?? '';
+        let provider: Provider | undefined;
+        if (routing?.model) {
+          provider = await this.providers.resolveProvider(routing.model, routing.provider);
+        }
+        if (!provider) {
+          const fallback = this.providers.getFirstAvailableRouting();
+          if (fallback) {
+            model = fallback.model;
+            provider = await this.providers.resolveProvider(fallback.model, fallback.provider);
+          }
+        }
+        const result = await this.turn.manageSessionContext({
+          sessionId,
+          messages: [],
+          request,
+          workingDirectory,
+          provider,
+          model,
+          signal: runtime.abort?.signal ?? new AbortController().signal,
+        });
+        const action = typeof request.action === 'string' ? request.action.trim() : '';
+        if (action === 'report') {
+          return (
+            result +
+            '\nCLI harness: hide, summarize, restore, set_policy and compact update the Koryphaios context archive and prompt; the change applies on your next turn.'
+          );
+        }
+        return result + ' CLI harness: this applies to the Koryphaios prompt on your next turn.';
+      },
     };
   }
 
@@ -2758,6 +2856,10 @@ export class KoryManager implements WorkerPipelineHost {
       source: 'internal',
       sourceCommandId: batchId,
       userMessage: renderAsyncChildEnvelope(claimed),
+      // A host continuation must stay on the route this chat chose (or last
+      // ran on). Without the pin the turn routes as Auto and the smart
+      // router can silently move the chat to an unrelated provider.
+      preferredModel: await this.continuationModel(sessionId, undefined, undefined),
     };
     if (this.hasLiveManagerRun(sessionId)) {
       await this.parkAsyncChildBatch(sessionId, batchId, input);
@@ -2840,11 +2942,17 @@ export class KoryManager implements WorkerPipelineHost {
   ): SessionTurnCommandInput | undefined {
     const records = this.runtimes.peek(sessionId)?.asyncChildren.queuedBatch(batchId) ?? [];
     if (records.length === 0) return undefined;
+    // The parked input carried the pinned route resolved at park time; the
+    // rebuilt turn keeps it so a drained host batch never re-routes as Auto.
+    const parked = this.runtimes
+      .peek(sessionId)
+      ?.pendingSteerInputs.get(`hoststeer_${sessionId}_${batchId}`);
     return {
       sessionId,
       source: 'internal',
       sourceCommandId: batchId,
       userMessage: renderAsyncChildEnvelope(records),
+      ...(parked?.preferredModel ? { preferredModel: parked.preferredModel } : {}),
     };
   }
 
@@ -3344,6 +3452,18 @@ export class KoryManager implements WorkerPipelineHost {
           this.updateUsageFromEvent(sessionId, workerId, modelId, provider, event),
         scheduleAsyncChildDelivery: (sessionId) => this.scheduleAsyncChildDelivery(sessionId),
         hostBatchTurnInput: (sessionId, batchId) => this.hostBatchTurnInput(sessionId, batchId),
+        loadPersistedSteerAttachments: async (sessionId, sourceCommandId) => {
+          if (!this.messages) return undefined;
+          const identity = deriveSessionTurnCommandIdentity({
+            sessionId,
+            source: 'user',
+            sourceCommandId,
+          });
+          const stored = await this.messages
+            .getById(sessionId, identity.userMessageId)
+            .catch(() => undefined);
+          return stored?.attachments?.length ? stored.attachments : undefined;
+        },
         contextPaths: () => this.config.contextPaths,
 
         // Lane methods re-dispatched through the manager so own-property test
@@ -3447,6 +3567,8 @@ export class KoryManager implements WorkerPipelineHost {
         isSessionErased: (sessionId) => this.erasedSessions.has(sessionId),
         requireRunHandle: (sessionId) => this.requireRunHandle(sessionId),
         assertRunHandleActive: (handle) => this.assertRunHandleActive(handle),
+        consumeBridgeToolEcho: (sessionId, toolName) =>
+          this.consumeBridgeToolEcho(sessionId, toolName),
         tryBeginSessionRun: (sessionId) => this.tryBeginSessionRun(sessionId),
         endSessionRun: (sessionId) => this.endSessionRun(sessionId),
         hasDurableSessionRun: (sessionId) => this.hasDurableSessionRun(sessionId),
@@ -3726,6 +3848,7 @@ export class KoryManager implements WorkerPipelineHost {
     tokensIn = 0,
     tokensOut = 0,
     changedFiles: Array<{ path: string; operation: 'create' | 'edit' | 'delete' }> = [],
+    signal?: AbortSignal,
   ) {
     return this.turn.createRewindCheckpoint(
       sessionId,
@@ -3736,6 +3859,7 @@ export class KoryManager implements WorkerPipelineHost {
       tokensIn,
       tokensOut,
       changedFiles,
+      signal,
     );
   }
 
@@ -3894,7 +4018,7 @@ export class KoryManager implements WorkerPipelineHost {
     messages: InternalMessage[];
     request: Record<string, unknown>;
     workingDirectory: string;
-    provider: Provider;
+    provider?: Provider;
     model: string;
     reasoningLevel?: string;
     signal: AbortSignal;
@@ -4660,7 +4784,15 @@ export class KoryManager implements WorkerPipelineHost {
    * durable layer does not lease. */
   recordBridgeToolExecution(
     sessionId: string,
-    entry: { name: string; input: string; output: string; isError: boolean; at: number },
+    entry: {
+      name: string;
+      input: string;
+      output: string;
+      isError: boolean;
+      at: number;
+      durationMs?: number;
+      emitted?: boolean;
+    },
   ): void {
     const runtime = this.runtimes.peek(sessionId);
     const handle = this.runLifecycle.handleForSession(sessionId);
@@ -4670,6 +4802,83 @@ export class KoryManager implements WorkerPipelineHost {
     const entries = runtime.bridgeToolLedger.entries;
     if (entries.length >= 200) entries.shift();
     entries.push(entry);
+  }
+
+  /** Stream a live `stream.tool_call` before a managed-CLI Kory bridge tool
+   *  starts executing so the UI shows in-progress activity and a live timer
+   *  immediately instead of waiting for the CLI transcript to flush. */
+  beginBridgeToolCall(
+    sessionId: string,
+    toolName: string,
+    input: Record<string, unknown>,
+  ): string | undefined {
+    if (!this.runLifecycle.handleForSession(sessionId)) return undefined;
+    const callId = `bridge-${nanoid(8)}`;
+    this.emitWSMessage(sessionId, 'stream.tool_call', {
+      agentId: KORY_IDENTITY.id,
+      toolCall: { id: callId, name: toolName, input },
+    });
+    return callId;
+  }
+
+  /** Complete a live bridge tool call with the host-measured duration and
+   *  archived output. */
+  async finishBridgeToolCall(
+    sessionId: string,
+    callId: string,
+    toolName: string,
+    input: Record<string, unknown>,
+    result: ToolCallOutput,
+  ): Promise<void> {
+    if (!this.runLifecycle.handleForSession(sessionId)) return;
+    const durationMs =
+      typeof result.durationMs === 'number' && Number.isFinite(result.durationMs)
+        ? Math.max(1, Math.round(result.durationMs))
+        : 1;
+    const archiveId = await this.archiveToolResult(
+      sessionId,
+      { id: callId, name: toolName, input },
+      result,
+    );
+    this.emitWSMessage(sessionId, 'stream.tool_result', {
+      agentId: KORY_IDENTITY.id,
+      toolResult: {
+        callId,
+        name: toolName,
+        output: result.output,
+        isError: result.isError,
+        durationMs,
+        ...(archiveId ? { archiveId } : {}),
+      },
+    });
+  }
+
+  /** Match a CLI provider's `tool_executed` report against an earlier bridge
+   *  ledger entry for the active run so live-emitted bridge calls are not
+   *  duplicated and host-measured durations are preserved. */
+  consumeBridgeToolEcho(
+    sessionId: string,
+    rawToolName: string,
+  ): { emitted: boolean; durationMs?: number } {
+    const runtime = this.runtimes.peek(sessionId);
+    const handle = this.runLifecycle.handleForSession(sessionId);
+    if (!runtime || !handle || runtime.bridgeToolLedger?.runId !== handle.runId) {
+      return { emitted: false };
+    }
+    const normalized = rawToolName
+      .replace(/^freebuff_sandbox__/, '')
+      .replace(/^mcp__.+?__/, '')
+      .replace(/^.*kory__/, '')
+      .split(/[./]/)
+      .pop()
+      ?.toLowerCase() ?? '';
+    if (!normalized) return { emitted: false };
+    const entry = runtime.bridgeToolLedger.entries.find(
+      (candidate) => !candidate.echoConsumed && candidate.name.toLowerCase() === normalized,
+    );
+    if (!entry) return { emitted: false };
+    entry.echoConsumed = true;
+    return { emitted: entry.emitted === true, durationMs: entry.durationMs };
   }
 
   /** Next-step buttons are derived from the persisted tool call, and CLI
@@ -5395,7 +5604,23 @@ export class KoryManager implements WorkerPipelineHost {
     commandId: string,
     content: string,
   ): Promise<AgentSteeringCommand[]> {
-    return this.agentLane.editAgentSteering(sessionId, agentId, commandId, content);
+    const trimmed = content.trim();
+    const result = await this.agentLane.editAgentSteering(sessionId, agentId, commandId, trimmed);
+    const parked = this.runtimes.peek(sessionId)?.pendingSteerInputs.get(commandId);
+    if (parked) parked.userMessage = trimmed;
+    const prefix = `usrsteer_${sessionId}_`;
+    if (agentId === KORY_IDENTITY.id && commandId.startsWith(prefix)) {
+      const sourceCommandId = commandId.slice(prefix.length);
+      const identity = deriveSessionTurnCommandIdentity({
+        sessionId,
+        source: 'user',
+        sourceCommandId,
+      });
+      await this.messages
+        ?.updateMessageContent?.(sessionId, identity.userMessageId, trimmed)
+        .catch(() => undefined);
+    }
+    return result;
   }
 
   async deleteAgentSteering(
@@ -5403,7 +5628,19 @@ export class KoryManager implements WorkerPipelineHost {
     agentId: string,
     commandId: string,
   ): Promise<AgentSteeringCommand[]> {
-    return this.agentLane.deleteAgentSteering(sessionId, agentId, commandId);
+    const result = await this.agentLane.deleteAgentSteering(sessionId, agentId, commandId);
+    this.runtimes.peek(sessionId)?.pendingSteerInputs.delete(commandId);
+    const prefix = `usrsteer_${sessionId}_`;
+    if (agentId === KORY_IDENTITY.id && commandId.startsWith(prefix)) {
+      const sourceCommandId = commandId.slice(prefix.length);
+      const identity = deriveSessionTurnCommandIdentity({
+        sessionId,
+        source: 'user',
+        sourceCommandId,
+      });
+      await this.messages?.deleteMessage(sessionId, identity.userMessageId).catch(() => undefined);
+    }
+    return result;
   }
 
   async reorderAgentSteering(
@@ -5413,6 +5650,42 @@ export class KoryManager implements WorkerPipelineHost {
     beforeId: string | null,
   ): Promise<AgentSteeringCommand[]> {
     return this.agentLane.reorderAgentSteering(sessionId, agentId, commandId, beforeId);
+  }
+
+  /** Dispatch one queued steer now instead of at the next safe step: move it
+   *  to the front of its line, release the work it waits behind the same way a
+   *  superseding send does (parked sends keep their place), then drain. */
+  async sendAgentSteeringNow(
+    sessionId: string,
+    agentId: string,
+    commandId: string,
+  ): Promise<AgentSteeringCommand[]> {
+    const commands = await agentSteeringStore.list(sessionId, agentId);
+    const command = commands.find((item) => item.id === commandId);
+    if (!command) throw new Error('Steering command not found');
+    if (command.status !== 'queued') {
+      throw new ConflictError('This message is already on its way.');
+    }
+    const first = commands.find((item) => item.status === 'queued');
+    if (first && first.id !== commandId) {
+      await agentSteeringStore.reorder(commandId, first.id);
+    }
+    if (agentId === KORY_IDENTITY.id) {
+      if (this.isSessionRunning(sessionId)) {
+        await this.performSessionCancellation(sessionId, { preserveQueuedSteers: true });
+      }
+      await this.agentLane.drainManagerSteeringQueue(sessionId).catch((error: unknown) => {
+        koryLog.warn({ sessionId, error }, 'Send now did not admit the queued steer');
+      });
+    } else {
+      if (this.cancelWorker(agentId)) {
+        await this.waitForAgentIdle(agentId, 1_500).catch(() => undefined);
+      }
+      await this.agentLane.drainAgentSteeringQueue(sessionId, agentId).catch((error: unknown) => {
+        koryLog.warn({ sessionId, agentId, error }, 'Send now did not admit the queued steer');
+      });
+    }
+    return agentSteeringStore.list(sessionId, agentId);
   }
 
   private async publishAgentSteeringQueue(sessionId: string, agentId: string): Promise<void> {

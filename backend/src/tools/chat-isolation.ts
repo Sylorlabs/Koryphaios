@@ -48,7 +48,7 @@ export class IsolateChatTool implements Tool {
   readonly name = 'isolate_chat';
   readonly role = 'manager' as const;
   readonly description =
-    "Move this chat out of its project folder into an independent Git copy that starts from the folder's last commit, then keep working there instead. Use when other chats are working in the same folder and your edits could collide with theirs. The copy cannot see uncommitted changes in the folder — if the task needs them, or you are unsure, ask the user instead. Never isolate for read-only work. The current turn ends right after this call and the host continues the task in the copy automatically; the chat merges back into the folder later via merge_chat_back.";
+    "Move this chat out of its project folder into an independent Git copy that starts from the folder's last commit, then keep working there instead. Use when other chats are working in the same folder and your edits could collide with theirs. The copy cannot see uncommitted changes in the folder — if the task needs them, or you are unsure, ask the user instead. Never isolate for read-only work. The current turn ends right after this call and the host continues the task in the copy automatically; call merge_chat_back when done so the work merges back and the temporary copy is deleted.";
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -82,7 +82,7 @@ export class MergeChatBackTool implements Tool {
   readonly name = 'merge_chat_back';
   readonly role = 'manager' as const;
   readonly description =
-    'Merge the work this chat did in its own copy back into the project folder, then run in the folder again. Only for chats that isolated with isolate_chat. Call it when the task is complete and verified; the copy is preserved for manual recovery. Uncommitted work in the copy is committed automatically first. If the folder moved to another branch or the merge conflicts, the call reports it and the chat stays isolated.';
+    'Merge the work this chat did in its own copy back into the project folder, delete the temporary copy, and run in the folder again. Only for chats that isolated with isolate_chat. Always call it when the task is complete and verified so temporary copies do not consume disk space. Uncommitted work in the copy is committed automatically first. If the folder moved to another branch or the merge conflicts, the call reports it, the chat stays isolated, and the copy is preserved for recovery.';
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -112,7 +112,7 @@ export class MergeChatBackTool implements Tool {
       } else {
         lines.push('The copy had no new work — nothing to merge.');
       }
-      lines.push('This chat runs in the folder again; the copy is preserved on disk.');
+      lines.push('This chat runs in the folder again; the temporary copy has been removed.');
       lines.push('End this turn now; the next turn works in the folder.');
       return done(call, this.name, lines.join('\n'));
     } catch (err: unknown) {

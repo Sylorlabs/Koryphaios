@@ -7,6 +7,11 @@
 // segments leave through `appendTranscription`, and `inputBlocked()` gates a
 // capture the composer cannot accept. Everything else (recorders, partial
 // loops, consent, strip phases via `voiceRecorder`) lives here.
+//
+// Dictation follows the caret rather than the composer. When the hold starts in
+// another text field (a chat title, a note, an answer box), the transcript is
+// inserted there through `dictation-target.ts`, and the composer is only the
+// fallback.
 
 import { invoke } from '@tauri-apps/api/core';
 import type { VoiceSettings } from '@koryphaios/shared';
@@ -23,6 +28,7 @@ import {
   transcriptWords,
 } from '$lib/utils/voice-transcript';
 import { createVoiceTap, type VoiceTap } from '$lib/utils/voice-tap';
+import { captureDictationTarget, insertDictation, type DictationTarget } from './dictation-target';
 import { voiceRecorder } from '$lib/stores/voice-recorder.svelte';
 import { voiceConductor } from '$lib/voice-conductor/conductor.svelte';
 import type { CaptureMode, DictationRouter } from '$lib/voice-conductor/router';
@@ -72,8 +78,12 @@ export type VoiceCaptureDeps = {
   /** Append one finished transcript segment to the composer draft. */
   appendTranscription: (transcript: string) => void;
   /** Composer input is blocked: disabled, image admission in flight, or a
-   *  provider configuration warning is standing in for the composer. */
+   *  provider configuration warning is standing in for the composer. It gates
+   *  dictation into the composer only, never into another text field. */
   inputBlocked: () => boolean;
+  /** The composer's own textarea. A field with the caret is a dictation target
+   *  unless it is this element, which keeps its own insert path. */
+  composerElement?: () => HTMLElement | null;
   /** An image-admission request is in flight (gates file transcription only). */
   admissionPending: () => boolean;
   /** Key identifying the chat/draft an async file transcript belongs to —
@@ -94,6 +104,13 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
   let voiceStarting = $state(false);
   let activeRecorder: MediaRecorder | null = null;
   let activeLocalRecorder: LocalPcmRecorder | null = null;
+  // The stream a system-speech capture opened, and its one settle path. A
+  // capture that never reports `end` must not keep the input unit open: the
+  // next Kory Voice capture would then receive an empty stream on macOS.
+  let activeSpeechStream: MediaStream | null = null;
+  let settleSystemCapture: (() => void) | null = null;
+  // One reopen per capture when the platform hands back an empty stream.
+  let silentRecoveryAttempted = false;
   // Live transcription while speaking: the local model has no streaming API,
   // so it is re-run on a cadence over a sliding window instead of the whole
   // capture. Both cursors are in source-rate frames.
@@ -113,6 +130,9 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
   let heldCaptureMode: CaptureMode = 'dictation';
   // Routes the current capture's transcript to the composer or the conductor.
   let activeCaptureRouter: DictationRouter | null = null;
+  // The text field the hold started in, when that field is not the composer.
+  // Every segment of the capture is inserted there, at the caret the user left.
+  let dictationTarget: DictationTarget | null = null;
   let activeSpeechRecognition: BrowserSpeechRecognition | null = null;
   // Wall-clock ms the current recording has been running, for the timer.
   let recordingStartedAt = 0;
@@ -346,9 +366,7 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
       // finish while the key was held. A steady room still goes to the model as
       // nothing, because it has no speech in it to read.
       const unread = committed ? samples.slice(from) : samples;
-      const heard = analyzeSegmentActivity(unread, 16_000).hasSpeech
-        ? unread
-        : new Float32Array(0);
+      const heard = analyzeSegmentActivity(unread, 16_000).hasSpeech ? unread : new Float32Array(0);
       void transcribeLocalRecording(heard, recorder.language, committed, recorder.router);
     } else {
       endRecordingUi();
@@ -358,15 +376,25 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
 
   function silentMicrophoneMessage(): string {
     return isMac()
-      ? 'The microphone sent only silence. macOS is blocking it: in System Settings › Privacy & Security › Microphone, turn Koryphaios off and on again, then restart the app.'
+      ? 'The microphone sent only silence. Koryphaios reopened it once with the default audio settings and still heard nothing. Check the input device in System Settings › Sound, and microphone access for Koryphaios in Privacy & Security › Microphone.'
       : 'The microphone sent only silence. Check that the right input device is selected and that Koryphaios may use it.';
   }
 
+  // macOS implements echo cancellation, noise suppression and automatic gain
+  // control through one voice-processing audio unit. Waking it moves the shared
+  // output device into voice-chat mode, which ducks music and any other audio
+  // for as long as the microphone is open. All three are therefore requested
+  // off, and the captured PCM is left untouched for the local model.
   const VOICE_CAPTURE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
     channelCount: 1,
     echoCancellation: false,
-    noiseSuppression: true,
+    noiseSuppression: false,
+    autoGainControl: false,
   };
+  // Recovery reopen: no explicit processing flags, so the system picks the
+  // input unit's normal voice chain instead of the disabled-processing
+  // constraints above that produced an empty stream.
+  const VOICE_CAPTURE_DEFAULT_CONSTRAINTS: MediaTrackConstraints = { channelCount: 1 };
 
   function stopMediaStream(stream: MediaStream) {
     stream.getTracks().forEach((track) => track.stop());
@@ -389,16 +417,21 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
     return null;
   }
 
-  async function startLocalRecording(settings: VoiceSettings, stillWanted: () => boolean) {
-    if (!(await requestMicrophoneConsent())) return;
-    const stream = await openMicrophoneStream(VOICE_CAPTURE_AUDIO_CONSTRAINTS, stillWanted);
-    if (!stream) return;
+  /** Open the microphone and wire one PCM recorder. Returns null when the
+   *  capture was cancelled while the input was opening. */
+  async function openLocalRecorder(
+    settings: VoiceSettings,
+    stillWanted: () => boolean,
+    audio: MediaTrackConstraints,
+  ): Promise<LocalPcmRecorder | null> {
+    const stream = await openMicrophoneStream(audio, stillWanted);
+    if (!stream) return null;
     const context = new AudioContext();
     await context.resume();
     if (!stillWanted()) {
       stopMediaStream(stream);
       void context.close();
-      return;
+      return null;
     }
     const source = context.createMediaStreamSource(stream);
     const processor = context.createScriptProcessor(4096, 1, 1);
@@ -414,7 +447,7 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
     source.connect(processor);
     processor.connect(sink);
     sink.connect(context.destination);
-    activeLocalRecorder = {
+    return {
       stream,
       context,
       source,
@@ -426,13 +459,69 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
       tap: tapped?.tap ?? null,
       router: activeCaptureRouter,
     };
-    isRecording = true;
-    resetLiveTranscript();
-    beginRecordingUi(tapped?.tap ?? null, 'recording');
+  }
+
+  function startLocalPartialLoop() {
+    if (localPartialTimer !== null) clearInterval(localPartialTimer);
     localPartialTimer = setInterval(() => {
       const recorder = activeLocalRecorder;
       if (recorder) void publishLiveLocalTranscript(recorder);
     }, LOCAL_PARTIAL_INTERVAL_MS);
+  }
+
+  /**
+   * macOS can hand the webview an all-zero stream after another capture mode
+   * (for example system speech recognition) held the input audio unit. The
+   * microphone is not blocked by permission in that case — reopening it once
+   * with the platform's default audio processing restores real samples — so
+   * recover in place instead of telling the user to restart the app.
+   */
+  async function recoverEmptyLocalStream(
+    recorder: LocalPcmRecorder,
+    settings: VoiceSettings,
+    stillWanted: () => boolean,
+  ): Promise<void> {
+    if (silentRecoveryAttempted || activeLocalRecorder !== recorder || !isRecording) return;
+    silentRecoveryAttempted = true;
+    releaseLocalRecorder(recorder);
+    activeLocalRecorder = null;
+    const reopened = await openLocalRecorder(
+      settings,
+      () => stillWanted() && isRecording,
+      VOICE_CAPTURE_DEFAULT_CONSTRAINTS,
+    );
+    if (!reopened) return;
+    activeLocalRecorder = reopened;
+    resetLiveTranscript();
+    beginRecordingUi(reopened.tap, 'recording');
+    startLocalPartialLoop();
+  }
+
+  async function startLocalRecording(settings: VoiceSettings, stillWanted: () => boolean) {
+    if (!(await requestMicrophoneConsent())) return;
+    // A finished system capture may still hold the input unit; release it first.
+    settleSystemCapture?.();
+    silentRecoveryAttempted = false;
+    const recorder = await openLocalRecorder(
+      settings,
+      stillWanted,
+      VOICE_CAPTURE_AUDIO_CONSTRAINTS,
+    );
+    if (!recorder) return;
+    activeLocalRecorder = recorder;
+    isRecording = true;
+    resetLiveTranscript();
+    beginRecordingUi(recorder.tap, 'recording');
+    startLocalPartialLoop();
+    // Give the input a moment to produce real samples, then recover once from
+    // an empty stream while the user is still speaking.
+    setTimeout(() => {
+      if (activeLocalRecorder !== recorder || !isRecording) return;
+      const captured = recorder.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      if (captured < recorder.sampleRate * 0.35) return;
+      if (!isDigitalSilence(combineAudioChunks(recorder.chunks))) return;
+      void recoverEmptyLocalStream(recorder, settings, stillWanted);
+    }, 700);
   }
 
   async function loadComposerVoiceSettings(): Promise<VoiceSettings> {
@@ -452,14 +541,39 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
     return router;
   }
 
+  /**
+   * The field the hold started in, unless that field is the composer. A button,
+   * the chat row, or the page body is not a target, so the composer takes it.
+   */
+  function focusedDictationTarget(): DictationTarget | null {
+    const target = captureDictationTarget();
+    if (!target) return null;
+    const composer = deps.composerElement?.() ?? null;
+    return composer && target.element === composer ? null : target;
+  }
+
   /** Hand one final transcript segment to the router: dictation reaches the
-   *  composer, a conductor command is held until the capture ends. */
+   *  focused field, a conductor command is held until the capture ends. */
   function deliverCaptureSegment(router: DictationRouter | null, transcript: string) {
     const forComposer = router ? router.push(transcript) : transcript;
-    if (forComposer) deps.appendTranscription(forComposer);
+    if (!forComposer) return;
+    const target = dictationTarget;
+    if (target) {
+      const next = insertDictation(target, forComposer);
+      if (next) {
+        dictationTarget = next;
+        return;
+      }
+      // The field closed or refused the text mid-capture: never drop what was
+      // spoken, deliver it to the composer instead.
+      dictationTarget = null;
+    }
+    deps.appendTranscription(forComposer);
   }
 
   function finishCaptureRouting(router: DictationRouter | null) {
+    // The capture is over, so the next hold picks its own caret.
+    dictationTarget = null;
     if (!router) return;
     if (activeCaptureRouter === router) activeCaptureRouter = null;
     const command = router.finish();
@@ -572,12 +686,27 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
       if (!stream) return;
     }
     const tapped = stream ? createVoiceTap(stream) : null;
-    const releaseTap = () => {
+    activeSpeechStream = stream;
+    const recognition = new Recognition();
+    // One settle path for a normal end, an abort, and the watchdog in
+    // `stopRecording`. The webview can swallow `end`; without this the input
+    // unit stays open and the next Kory Voice capture can receive an empty
+    // stream on macOS.
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      if (settleSystemCapture === settle) settleSystemCapture = null;
       tapped?.tap.release();
       if (tapped) void tapped.context.close();
       stream?.getTracks().forEach((track) => track.stop());
+      if (activeSpeechStream === stream) activeSpeechStream = null;
+      if (activeSpeechRecognition === recognition) activeSpeechRecognition = null;
+      finishCaptureRouting(router);
+      isRecording = false;
+      endRecordingUi();
     };
-    const recognition = new Recognition();
+    settleSystemCapture = settle;
     recognition.lang = settings.input.language;
     recognition.continuous = true;
     // Interim results are what make dictation readable as it is spoken.
@@ -600,19 +729,13 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
       if (event.error !== 'aborted' && event.error !== 'no-speech')
         toastStore.error(speechRecognitionErrorMessage(event.error));
     };
-    recognition.onend = () => {
-      releaseTap();
-      finishCaptureRouting(router);
-      if (activeSpeechRecognition === recognition) activeSpeechRecognition = null;
-      isRecording = false;
-      endRecordingUi();
-    };
+    recognition.onend = settle;
     activeSpeechRecognition = recognition;
     try {
       recognition.start();
     } catch (error) {
       activeSpeechRecognition = null;
-      releaseTap();
+      settle();
       throw error;
     }
     isRecording = true;
@@ -653,7 +776,13 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
       return true;
     }
     if (activeSpeechRecognition && isRecording) {
-      activeSpeechRecognition.stop();
+      const recognition = activeSpeechRecognition;
+      recognition.stop();
+      // The webview can drop the end event; settle anyway so the microphone
+      // never stays open. A later `end` is a no-op.
+      setTimeout(() => {
+        if (activeSpeechRecognition === recognition) settleSystemCapture?.();
+      }, 1500);
       return true;
     }
     if (activeRecorder && isRecording) {
@@ -684,7 +813,13 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
   async function beginVoiceHold(mode: CaptureMode = 'dictation') {
     if (voiceHeld) return;
     if (mode === 'conductor' && !voiceConductor.enabled) return;
-    if (deps.inputBlocked() || isTranscribing) return;
+    if (isTranscribing) return;
+    // Captured before the microphone opens: focus can move while it starts, and
+    // the transcription arrives after the key is already up.
+    dictationTarget = mode === 'dictation' ? focusedDictationTarget() : null;
+    // A blocked composer blocks only itself. A chat title or a note still takes
+    // the transcript, so its own field is what decides here.
+    if (!dictationTarget && deps.inputBlocked()) return;
     if (isRecording || voiceStarting) return;
     voiceHeld = true;
     heldCaptureMode = mode;
@@ -696,8 +831,10 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
     }
     if (!isRecording) {
       // The hold ended without a capture (declined consent, uninstalled local
-      // model, or released while starting). Do not leave the binding latched.
+      // model, or released while starting). Do not leave the binding latched,
+      // and do not keep a field waiting for a transcript that will not come.
       voiceHeld = false;
+      dictationTarget = null;
       return;
     }
     if (!voiceHeld) stopRecording();
@@ -879,7 +1016,9 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
 
     // Keyboard/native edges toggle the same capture as the microphone button.
     let disposed = false;
-    const voiceBlocked = () => deps.inputBlocked() || isTranscribing;
+    // Only a transcription in flight blocks the key. Whether the composer is
+    // blocked is decided against the captured field, not globally.
+    const voiceBlocked = () => isTranscribing;
     const voiceOnNativeFn = () => {
       const keys = shortcutStore.keys('voice_mode');
       return keys.length === 1 && keys[0].toLowerCase() === 'fn';
@@ -959,6 +1098,7 @@ export function createVoiceCapture(deps: VoiceCaptureDeps) {
       window.removeEventListener('koryphaios:voice-settings-changed', handleVoiceSettingsChanged);
       nativeUnlisteners.forEach((unlisten) => unlisten());
       activeSpeechRecognition?.abort();
+      settleSystemCapture?.();
       if (activeLocalRecorder) stopLocalRecording(false);
       if (activeRecorder?.state !== 'inactive') activeRecorder?.stop();
       activeRecorder?.stream.getTracks().forEach((track) => track.stop());

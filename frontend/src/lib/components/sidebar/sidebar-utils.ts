@@ -71,14 +71,65 @@ export function workspaceIconMenuId(path: string): string {
   return `workspace-icon-menu-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 }
 
-/** The one price string for a session. The sidebar row and its
- *  tracked-spend popover both render this, so a session can never show a
- *  row price that disagrees with its own breakdown. */
+/**
+ * The chat order after dragging `draggedId` onto `targetId`.
+ *
+ * `savedOrder` is the persisted preference and may be stale: chats created
+ * since it was written are missing, and chats deleted since are still in it.
+ * Reconciling against `liveIds` first is what makes a drop involving a new
+ * chat actually move it instead of silently doing nothing. Returns null when
+ * either chat is unknown, so the caller can leave the order untouched.
+ *
+ * The dragged chat takes the target's slot: dragging downward lands it just
+ * below the target, dragging upward lands it just above, which is how a
+ * sortable list reads. Inputs are never mutated.
+ */
+export function reorderChatIds(
+  liveIds: readonly string[],
+  savedOrder: readonly string[],
+  draggedId: string,
+  targetId: string,
+): string[] | null {
+  if (draggedId === targetId) return null;
+  const known = new Set(liveIds);
+  const base = savedOrder.length
+    ? [
+        ...savedOrder.filter((id) => known.has(id)),
+        ...liveIds.filter((id) => !savedOrder.includes(id)),
+      ]
+    : [...liveIds];
+  const fromIdx = base.indexOf(draggedId);
+  const toIdx = base.indexOf(targetId);
+  if (fromIdx === -1 || toIdx === -1) return null;
+  base.splice(fromIdx, 1);
+  base.splice(toIdx, 0, draggedId);
+  return base;
+}
+
+/** The one actual-money price string for a session. The sidebar row and the
+ *  Recorded column of its hover popover both render this, so a session can
+ *  never show a row price that disagrees with its own breakdown. */
 export function billingSummaryLabel(summary: SessionBillingSummary | null | undefined): string {
   if (!summary) return '';
-  if (!summary.hasMeteredUsage && summary.hasSubscriptionUsage) return formatUsd(0);
+  if (!summary.hasMeteredUsage && (summary.hasSubscriptionUsage || summary.hasApiEquivalent)) {
+    return formatUsd(0);
+  }
   if (summary.hasMeteredUsage && !summary.hasKnownCost) return USD_UNKNOWN;
   return formatUsd(summary.spendUsd ?? summary.spendCents / 100);
+}
+
+/** Unified API-equivalent figure for a session (metered + custom equivalent + CLI). */
+export function billingApiEquivalentLabel(
+  summary: SessionBillingSummary | null | undefined,
+): string {
+  if (!summary) return '—';
+  if (summary.hasApiEquivalent || (summary.apiEquivalentUsd ?? 0) > 0) {
+    return formatUsd(summary.apiEquivalentUsd ?? 0);
+  }
+  if (summary.hasKnownCost) {
+    return formatUsd(summary.spendUsd ?? summary.spendCents / 100);
+  }
+  return '—';
 }
 
 export function sessionCostLabel(

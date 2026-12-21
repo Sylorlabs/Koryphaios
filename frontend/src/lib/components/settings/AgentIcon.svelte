@@ -2,7 +2,7 @@
   /**
    * A registry agent's icon. The published SVGs paint with `currentColor`, which
    * an <img> would render black, so the inlined data URI is used as a mask over
-   * the theme's text color. Without an icon, the agent's initial stands in.
+   * the surrounding brand color. Without an icon, the agent's initial stands in.
    */
   let { name, icon, size = 20 }: { name: string; icon?: string; size?: number } = $props();
 
@@ -39,6 +39,6 @@
   .initial {
     font-size: 14px;
     font-weight: 600;
-    color: var(--color-text-secondary);
+    color: currentColor;
   }
 </style>

@@ -100,6 +100,7 @@ import { currentProviderExecutionScope } from './execution-scope';
 import { createIdleAbortSignal } from './utils';
 import { discardTree } from '../runtime/discard-tree';
 import { koryBackendUrl } from './kory-backend-url';
+import { resolveCliAccountById } from './cli-accounts';
 
 const AGY_IDLE_TIMEOUT_MS = 300_000;
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
@@ -137,6 +138,22 @@ const AGY_MODELS_PROBE_TIMEOUT_MS = 8_000;
  *  closed. 64 KiB is far above any legitimate `agy models` list or single
  *  readiness receipt line. */
 const AGY_PROBE_STDOUT_CAP = 64 * 1024;
+
+const MACOS_KEYCHAIN_HELPER_EXECUTABLE = '/usr/bin/security';
+
+/** Seatbelt helper executables agy must never spawn.
+ *
+ *  agy's go-keyring backend hardcodes `/usr/bin/security` and probes the OS
+ *  credential store even when a portable OAuth token file is present. The
+ *  inference jail intentionally makes the user's keychain unreadable, so that
+ *  helper cannot produce a working credential there. Its failed probe only
+ *  gives macOS the opportunity to show the interactive "keychain cannot be
+ *  found to store antigravity" dialog. Deny the helper unconditionally: agy
+ *  then uses its file-backed token/secret storage, or fails authentication as
+ *  an ordinary headless CLI error instead of interrupting the user. */
+export function antigravitySeatbeltDeniedExecutables(): string[] {
+  return [MACOS_KEYCHAIN_HELPER_EXECUTABLE];
+}
 
 // ── Session → agy conversation continuity ────────────────────────────────────
 // agy supports `--conversation <id>` to resume. Without it every Koryphaios turn
@@ -193,8 +210,12 @@ function rememberAntigravityConversation(
   }
 }
 
-function conversationCacheKey(sessionId: string, role: StreamRequest['harnessRole']): string {
-  return `${sessionId}\0${role ?? 'manager'}`;
+function conversationCacheKey(
+  sessionId: string,
+  role: StreamRequest['harnessRole'],
+  accountId?: string,
+): string {
+  return `${sessionId}\0${role ?? 'manager'}\0${accountId ?? 'default'}`;
 }
 
 export function canResumeAntigravityConversation(
@@ -351,9 +372,26 @@ function agyDataRoots(): string[] {
   const subHomes = ['worker', 'critic', 'coder', 'research-only'].map((scope) =>
     join(baseHome, scope, '.gemini', 'antigravity-cli'),
   );
+  const accountHomes: string[] = [];
+  const accountsRoot = join(baseHome, 'accounts');
+  if (existsSync(accountsRoot)) {
+    try {
+      for (const entry of readdirSync(accountsRoot)) {
+        const acctBase = join(accountsRoot, entry);
+        accountHomes.push(join(acctBase, '.gemini', 'antigravity-cli'));
+        for (const scope of ['worker', 'critic', 'coder', 'research-only']) {
+          accountHomes.push(join(acctBase, scope, '.gemini', 'antigravity-cli'));
+        }
+      }
+    } catch {
+      /* best-effort directory scan */
+    }
+  }
   if (currentProviderExecutionScope()?.antigravityHome) return [isolated, ...subHomes];
   const real = join(homedir(), '.gemini', 'antigravity-cli');
-  return isolated === real ? [real, ...subHomes] : [isolated, ...subHomes, real];
+  return isolated === real
+    ? [real, ...subHomes, ...accountHomes]
+    : [isolated, ...subHomes, ...accountHomes, real];
 }
 
 function agyConvDirs(): string[] {
@@ -373,10 +411,13 @@ function agyConvDb(convId: string): string | null {
   return null;
 }
 
-/** Snapshot conversation ids currently on disk. */
-function listConversationIds(): Set<string> {
+/** Snapshot conversation ids currently on disk for the active agy home. */
+function listConversationIds(agyHome?: string): Set<string> {
+  const dirs = agyHome
+    ? [join(agyHome, '.gemini', 'antigravity-cli', 'conversations')]
+    : agyConvDirs();
   const ids = new Set<string>();
-  for (const dir of agyConvDirs()) {
+  for (const dir of dirs) {
     try {
       for (const f of readdirSync(dir)) {
         if (f.endsWith('.db')) ids.add(f.slice(0, -3));
@@ -395,16 +436,19 @@ function listConversationIds(): Set<string> {
  *  in `before`. Picking newest-by-mtime (not "first") avoids grabbing the
  *  user's OWN concurrently-running agy conversation: our just-spawned process
  *  is the one actively writing, so its db is the freshest new one. */
-function detectNewConversation(before: Set<string>): string | null {
+function detectNewConversation(before: Set<string>, agyHome?: string): string | null {
   // A conversation another Kory chat already owns must never be adopted by
   // this one: its transcript would be tailed into the wrong chat (leaked tool
   // calls, out-of-place output).
   const claimed = new Set<string>();
   for (const entry of sessionConversations.values()) claimed.add(entry.conversationId);
+  const dirs = agyHome
+    ? [join(agyHome, '.gemini', 'antigravity-cli', 'conversations')]
+    : agyConvDirs();
   let best: string | null = null;
   let bestMtime = -1;
   let candidates = 0;
-  for (const dir of agyConvDirs()) {
+  for (const dir of dirs) {
     let files: string[];
     try {
       files = readdirSync(dir);
@@ -851,6 +895,46 @@ export function matchAgyModel(
   return effort ? { model: alias, legacyEffort: effort } : { model: alias };
 }
 
+/** Resolve a model id that matched no catalog row to the closest real row.
+ *
+ *  agy periodically collapses its per-effort slug families (effort becomes a
+ *  native `--effort` flag), so a session saved with a variant id must land on
+ *  its own family's base row instead of an arbitrary first catalog entry. */
+export function resolveAgyFallbackModel(models: ModelDef[], modelId: string): ModelDef | undefined {
+  if (models.length === 0) return undefined;
+  const slug = modelId.startsWith(AGY_MODEL_ID_PREFIX)
+    ? modelId.slice(AGY_MODEL_ID_PREFIX.length)
+    : modelId;
+  if (!slug) return models[0];
+  const { base } = splitAgyModelSlug(slug);
+  return (
+    models.find((m) => m.apiModelId === slug || m.id === modelId) ??
+    models.find((m) => splitAgyModelSlug(m.apiModelId ?? m.id).base === base) ??
+    models.find((m) => splitAgyModelSlug(m.apiModelId ?? m.id).base === slug) ??
+    models[0]
+  );
+}
+
+/** Concrete agy effort token for a requested selection, or undefined when no
+ *  tier is expressible: unset, auto/adaptive, or a level agy does not model.
+ *  A per-effort slug encodes its own tier, so a session saved on a variant id
+ *  still carries its effort after agy collapses the slug family. */
+export function agyEffortTokenFor(modelId: string, reasoningLevel?: string): string | undefined {
+  const level = reasoningLevel?.trim().toLowerCase();
+  if (
+    level &&
+    level !== 'auto' &&
+    level !== 'adaptive' &&
+    AGY_EFFORT_ORDER.includes(level as AgyEffort)
+  ) {
+    return level;
+  }
+  const slug = modelId.startsWith(AGY_MODEL_ID_PREFIX)
+    ? modelId.slice(AGY_MODEL_ID_PREFIX.length)
+    : modelId;
+  return splitAgyModelSlug(slug).effort ?? undefined;
+}
+
 // ── File-edit tool detection ──────────────────────────────────────────────────
 
 // agy tool names that create or overwrite a file entirely.
@@ -886,6 +970,44 @@ function tryEmitFileEdit(name: string, args: Record<string, unknown>): ProviderE
     fileContent,
     fileOperation: isCreate ? 'create' : 'edit',
   };
+}
+
+/** Extract an agy conversation id from any stream-json envelope shape. */
+export function extractAntigravityConversationId(parsed: unknown): string | undefined {
+  if (!parsed || typeof parsed !== 'object') return undefined;
+  const record = parsed as Record<string, unknown>;
+  for (const candidate of [
+    record.conversation_id,
+    record.conversationId,
+    record.session_id,
+    (record.init as Record<string, unknown> | undefined)?.conversation_id,
+    (record.result as Record<string, unknown> | undefined)?.conversation_id,
+  ]) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      return candidate.trim();
+    }
+  }
+  return undefined;
+}
+
+/** SSE log events carry `functionCall` before execution, so tool rows from the
+ *  log have no output. Keep reasoning live and defer tool rows as a last-resort
+ *  fallback only if the brain transcript never emits tool events. */
+export function partitionAntigravityLogEvents(events: ProviderEvent[]): {
+  live: ProviderEvent[];
+  deferredTools: ProviderEvent[];
+} {
+  const live: ProviderEvent[] = [];
+  const deferredTools: ProviderEvent[] = [];
+  for (const event of events) {
+    if (event.type === 'content_delta') continue;
+    if (event.type === 'tool_executed' || event.type === 'file_edit') {
+      deferredTools.push(event);
+      continue;
+    }
+    live.push(event);
+  }
+  return { live, deferredTools };
 }
 
 /** Translate one authoritative `agy --output-format stream-json` line into
@@ -1129,20 +1251,23 @@ export class AntigravityProvider implements Provider {
   private resolveCliModel(modelId: string, reasoningLevel?: string): string | undefined {
     const models = this.listModels();
     const match = matchAgyModel(models, modelId);
-    if (!match) {
-      if (models[0]?.apiModelId) return models[0].apiModelId;
-      if (modelId) {
-        return modelId.startsWith(AGY_MODEL_ID_PREFIX)
-          ? modelId.slice(AGY_MODEL_ID_PREFIX.length)
-          : modelId;
-      }
-      return undefined;
+    // An unmatched id — a session saved on a slug agy has since collapsed, or
+    // a catalog that has not loaded that family yet — must land on its own
+    // family's base row, never an arbitrary first catalog entry and never the
+    // raw stale slug agy rejects as an unknown model.
+    const model = match?.model ?? resolveAgyFallbackModel(models, modelId);
+    if (model) {
+      // agy carries effort in the slug while the family still exists; a base
+      // row from a collapsed family resolves to its own apiModelId.
+      return resolveAgyVariant(model, reasoningLevel ?? match?.legacyEffort) ?? model.apiModelId;
     }
-    // agy carries effort in the slug, so the composer's reasoning level (or the
-    // tier baked into a pre-collapse model id) picks the row here.
-    return (
-      resolveAgyVariant(match.model, reasoningLevel ?? match.legacyEffort) ?? match.model.apiModelId
-    );
+    if (!modelId) return undefined;
+    // Cold-catalog projection: strip the prefix and any per-effort suffix so
+    // agy still receives a base slug it recognizes.
+    const slug = modelId.startsWith(AGY_MODEL_ID_PREFIX)
+      ? modelId.slice(AGY_MODEL_ID_PREFIX.length)
+      : modelId;
+    return splitAgyModelSlug(slug).base || slug;
   }
 
   /** The window Koryphaios has for the model this turn resolves to, or 0 when
@@ -1154,7 +1279,12 @@ export class AntigravityProvider implements Provider {
 
   async *streamResponse(request: StreamRequest): AsyncGenerator<ProviderEvent> {
     const researchOnly = request.capabilityProfile === 'research-only';
-    const bin = whichBinary('agy');
+    const effectiveAccountId = request.accountId ?? this.config.activeAccountId;
+    const selectedAccount = resolveCliAccountById('antigravity', effectiveAccountId);
+    const bin =
+      selectedAccount?.commandOverride && !selectedAccount.profileDir
+        ? selectedAccount.commandOverride
+        : whichBinary('agy');
     if (!bin) {
       yield {
         type: 'error',
@@ -1181,7 +1311,7 @@ export class AntigravityProvider implements Provider {
     const conversationRole = request.harnessRole ?? 'manager';
     const canResumeNativeConversation = !researchOnly && conversationRole === 'manager';
     const conversationKey = request.sessionId
-      ? conversationCacheKey(request.sessionId, conversationRole)
+      ? conversationCacheKey(request.sessionId, conversationRole, selectedAccount?.id ?? effectiveAccountId)
       : '';
     const cachedConversation =
       canResumeNativeConversation && request.sessionId
@@ -1211,7 +1341,6 @@ export class AntigravityProvider implements Provider {
       if (request.sessionId) sessionConversations.delete(conversationKey);
       convId = undefined;
     }
-    const convsBefore = convId ? null : listConversationIds();
     const rememberSessionConversation = (conversationId: string): void => {
       if (!canResumeNativeConversation || !request.sessionId) return;
       rememberAntigravityConversation(conversationKey, {
@@ -1258,6 +1387,7 @@ export class AntigravityProvider implements Provider {
     }
 
     const cliModel = this.resolveCliModel(request.model, request.reasoningLevel);
+    const cliEffort = agyEffortTokenFor(request.model, request.reasoningLevel);
     if (!cliModel) {
       attachmentScope.cleanup();
       yield {
@@ -1290,9 +1420,16 @@ export class AntigravityProvider implements Provider {
       tools: request.tools ?? [],
       bridgeGrantLease,
     };
+    const accountContext = selectedAccount
+      ? { accountId: selectedAccount.id, profileDir: selectedAccount.profileDir }
+      : undefined;
     const agyHome = researchOnly
-      ? join(getKoryphaiosAntigravityHome(), 'research-only')
-      : getKoryphaiosAntigravityHome(conversationRole !== 'manager' ? conversationRole : undefined);
+      ? getKoryphaiosAntigravityHome('research-only', accountContext)
+      : getKoryphaiosAntigravityHome(
+          conversationRole !== 'manager' ? conversationRole : undefined,
+          accountContext,
+        );
+    const convsBefore = convId ? null : listConversationIds(agyHome);
     const bridgeGrantDirectory =
       !researchOnly && bridgeCtx.sessionId
         ? bridgeGrantLease!.grant(['mcp:catalog', 'mcp:execute']).directory
@@ -1473,12 +1610,19 @@ export class AntigravityProvider implements Provider {
     // permission rules written above, which do apply headlessly, and by the
     // session policy applied to kory__ bridge calls.
     const args = [
+      ...(selectedAccount?.commandOverride && !selectedAccount.profileDir
+        ? (selectedAccount.commandArgs ?? [])
+        : []),
       '--input-format',
       'stream-json',
       '--output-format',
       'stream-json',
       '--model',
       cliModel,
+      // agy collapsed its per-effort slug families into base models with a
+      // native effort flag, so the tier is only expressible as --effort when
+      // the resolved slug no longer encodes it itself.
+      ...(cliEffort && !splitAgyModelSlug(cliModel).effort ? ['--effort', cliEffort] : []),
       '--sandbox',
       '--log-file',
       logPath,
@@ -1524,7 +1668,7 @@ export class AntigravityProvider implements Provider {
     // links dangle and agy reports "Please sign in". homeDir keeps bwrap HOME
     // on the isolated home (where .gemini/config/MCP wiring was just written)
     // instead of defaulting to the project directory.
-    const realGeminiDir = join(homedir(), '.gemini');
+    const realGeminiDir = selectedAccount?.configDir || join(homedir(), '.gemini');
     const wrapped = request.sandbox
       ? wrapCommand(bin, args, {
           cwd: cwd || tmpdir(),
@@ -1544,6 +1688,7 @@ export class AntigravityProvider implements Provider {
               : []),
           ],
           sockets: userBus ? [userBus.socket] : [],
+          seatbeltDeniedExecutables: antigravitySeatbeltDeniedExecutables(),
           // The CLI child is the inference transport — it must reach the
           // model endpoint. See inferenceSandboxPolicy.
           policy: inferenceSandboxPolicy(request.sandbox),
@@ -1672,42 +1817,37 @@ export class AntigravityProvider implements Provider {
     // Thinking from the SSE log is the primary reasoning stream; the trajectory
     // db is the fallback — never mix both or reasoning shows twice/erratically.
     let sseThinkingEvents = 0;
+    let transcriptToolEvents = 0;
+    const logToolFallbackEvents: ProviderEvent[] = [];
+
+    const adoptConversationId = (foundId: string | undefined): void => {
+      if (!foundId || convId) return;
+      convId = foundId;
+      rememberSessionConversation(foundId);
+      transcriptTail.convId = foundId;
+      trajectoryTail.convId = foundId;
+    };
+
+    const consumeStdoutLine = (line: string): ProviderEvent[] => {
+      if (!line.trim()) return [];
+      try {
+        const parsed = JSON.parse(line.trim()) as unknown;
+        adoptConversationId(extractAntigravityConversationId(parsed));
+      } catch {
+        /* ignore non-json */
+      }
+      return parseAntigravityStreamLine(line);
+    };
 
     const drainStdout = (final = false): ProviderEvent[] => {
       const events: ProviderEvent[] = [];
       const lines = stdoutLineBuffer.split('\n');
       stdoutLineBuffer = final ? '' : (lines.pop() ?? '');
       for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const parsed = JSON.parse(line.trim()) as { event?: string; conversation_id?: string };
-          if (parsed.conversation_id && !convId) {
-            convId = parsed.conversation_id;
-            rememberSessionConversation(parsed.conversation_id);
-            transcriptTail.convId = parsed.conversation_id;
-            trajectoryTail.convId = parsed.conversation_id;
-          }
-        } catch {
-          /* ignore non-json */
-        }
-        events.push(...parseAntigravityStreamLine(line));
+        events.push(...consumeStdoutLine(line));
       }
       if (final && stdoutLineBuffer.trim()) {
-        try {
-          const parsed = JSON.parse(stdoutLineBuffer.trim()) as {
-            event?: string;
-            conversation_id?: string;
-          };
-          if (parsed.conversation_id && !convId) {
-            convId = parsed.conversation_id;
-            rememberSessionConversation(parsed.conversation_id);
-            transcriptTail.convId = parsed.conversation_id;
-            trajectoryTail.convId = parsed.conversation_id;
-          }
-        } catch {
-          /* ignore non-json */
-        }
-        events.push(...parseAntigravityStreamLine(stdoutLineBuffer));
+        events.push(...consumeStdoutLine(stdoutLineBuffer));
         stdoutLineBuffer = '';
       }
       return events;
@@ -1715,14 +1855,7 @@ export class AntigravityProvider implements Provider {
 
     const rememberConversation = () => {
       if (researchOnly || convId || !convsBefore) return;
-      const found = detectNewConversation(convsBefore);
-      if (found) {
-        convId = found;
-        rememberSessionConversation(found);
-        // Focus the tailers on the discovered conversation.
-        transcriptTail.convId = found;
-        trajectoryTail.convId = found;
-      }
+      adoptConversationId(detectNewConversation(convsBefore, agyHome) ?? undefined);
     };
 
     const drainLog = (): ProviderEvent[] => {
@@ -1733,7 +1866,9 @@ export class AntigravityProvider implements Provider {
         logOffset = full.length;
         const { events } = parseLogChunk(newChunk);
         sseThinkingEvents += events.filter((e) => e.type === 'thinking_delta').length;
-        return events.filter((event) => event.type !== 'content_delta');
+        const { live, deferredTools } = partitionAntigravityLogEvents(events);
+        logToolFallbackEvents.push(...deferredTools);
+        return live;
       } catch (err: unknown) {
         providerLog.debug(
           { err: err instanceof Error ? err.message : String(err) },
@@ -1780,6 +1915,7 @@ export class AntigravityProvider implements Provider {
         }
         for (const event of drainTranscript(transcriptTail)) {
           if (event.type === 'content_delta') totalContentEvents++;
+          if (event.type === 'tool_executed' || event.type === 'file_edit') transcriptToolEvents++;
           yield activeEvent(event);
         }
 
@@ -1815,7 +1951,12 @@ export class AntigravityProvider implements Provider {
           }
           for (const event of drainTranscript(transcriptTail)) {
             if (event.type === 'content_delta') totalContentEvents++;
+            if (event.type === 'tool_executed' || event.type === 'file_edit')
+              transcriptToolEvents++;
             yield activeEvent(event);
+          }
+          if (transcriptToolEvents === 0 && logToolFallbackEvents.length > 0) {
+            for (const event of logToolFallbackEvents) yield activeEvent(event);
           }
 
           if (idle.signal.aborted) {
@@ -2172,6 +2313,8 @@ function findLiveTranscripts(state: TranscriptTailState): string[] {
 interface AntigravityTranscriptToolCall {
   name: string;
   args?: Record<string, unknown>;
+  /** Epoch milliseconds parsed from the planner row's created_at timestamp, when present. */
+  startedAt?: number;
 }
 
 interface AntigravityTranscriptRow {
@@ -2238,11 +2381,16 @@ export function parseAntigravityTranscriptTools(
   pending: AntigravityTranscriptToolCall[],
 ): ProviderEvent[] {
   const kind = row.type ?? '';
+  const rowTs =
+    typeof row.created_at === 'string' && row.created_at.trim().length > 0
+      ? Date.parse(row.created_at)
+      : Number.NaN;
+  const startedAt = Number.isFinite(rowTs) ? rowTs : undefined;
   if (kind === 'PLANNER_RESPONSE') {
     pending.push(
-      ...(row.tool_calls ?? []).filter(
-        (call) => typeof call.name === 'string' && call.name.length > 0,
-      ),
+      ...(row.tool_calls ?? [])
+        .filter((call) => typeof call.name === 'string' && call.name.length > 0)
+        .map((call) => (startedAt !== undefined ? { ...call, startedAt } : call)),
     );
     return [];
   }
@@ -2266,6 +2414,10 @@ export function parseAntigravityTranscriptTools(
   // Use the standard CLI MCP namespace so server identity survives the stream
   // event, archive, and reload without being mixed into tool arguments.
   ({ name, input } = normalizeRecordedMcpCall(name, input));
+  const durationMs =
+    startedAt !== undefined && call?.startedAt !== undefined && startedAt >= call.startedAt
+      ? Math.max(1, startedAt - call.startedAt)
+      : undefined;
   return [
     {
       type: 'tool_executed',
@@ -2273,6 +2425,7 @@ export function parseAntigravityTranscriptTools(
       toolInput: JSON.stringify(input),
       toolOutput: output.slice(0, 4_000),
       isError,
+      ...(durationMs !== undefined ? { durationMs } : {}),
     },
   ];
 }
@@ -2352,13 +2505,17 @@ function drainTranscript(state: TranscriptTailState): ProviderEvent[] {
 }
 
 // The agy CLI has no flag to disable native subagent/delegation behavior, so the
-// only lever is the prompt: delegation belongs to the Koryphaios layer.
+// only lever is the prompt: block native harness subagents and route delegation
+// through Koryphaios's own MCP tools.
 const HARNESS_SYSTEM_NOTE =
   'You are running inside the Koryphaios orchestrator. Never spawn subagents or delegate ' +
-  'to other agents yourself; if work should be parallelized or delegated, say so in your ' +
-  'response and Koryphaios will dispatch its own worker agents. Do not start background ' +
-  'tasks that require a later notification: complete the requested work in this turn and ' +
-  'always finish with a concise user-facing answer. Use the supplied kory MCP server and ' +
+  'using your native Antigravity tools (invoke_subagent, define_subagent, swarm, ' +
+  'run_workflow): those bypass Koryphaios visibility and policy. To delegate or parallelize ' +
+  "work, use Koryphaios's kory__delegate_to_worker MCP tool when your role exposes it " +
+  '(managers have it; workers and critics do not and should return the need to the manager). ' +
+  'Do not start native background tasks or timers that require a later notification: complete ' +
+  'the requested work in this turn and always finish with a concise user-facing answer. Use ' +
+  'the supplied kory MCP server and ' +
   'its kory__ tools for every file read, search, edit, command, web request, and session ' +
   'action. Do not use native run_command, view_file, write_to_file, or other host tools ' +
   'on project files: they are denied by the Kory permission gate (view_file is allowed ' +

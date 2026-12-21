@@ -6,6 +6,7 @@
   import { agentStore } from '$lib/stores/agents.svelte';
   import { ACTIVE_AGENT_STATUSES, TERMINAL_AGENT_STATUSES } from '$lib/stores/run-state-core';
   import { agentStatusInfo, describeToolActivity, providerLabel } from '$lib/utils/agent-presentation';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
 
   interface WorkerCardAgent {
     identity: AgentIdentity;
@@ -93,7 +94,7 @@
 
   let details = $derived(
     [
-      `${providerLabel(agent.identity.provider)} ${agent.identity.model}`,
+      `${providerLabel(agent.identity.provider)} ${formatModelDisplayName(agent.identity.model, { provider: agent.identity.provider })}`,
       agent.contextKnown && agent.contextMax > 0 ? `Context ${Math.round(contextPercent)}%` : '',
       steeringCount > 0 ? `${steeringCount} queued steering message${steeringCount === 1 ? '' : 's'}` : '',
     ]

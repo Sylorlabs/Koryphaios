@@ -285,9 +285,110 @@ export const CLI_ADAPTER_COMPATIBILITY = [
   },
   {
     ...unverified,
+    provider: 'qoder',
+    binary: 'qodercli',
+    transport: 'Headless print mode with stream-json output and stdin prompt',
+    versionBoundary: unknownBoundary,
+    evidence: [
+      source(
+        'qoder-cli',
+        '--output-format',
+        'Headless flags and stream-json transport are vendor documentation, not a tested CLI release.',
+      ),
+      fixture(
+        'qoder-cli',
+        'records reasoning, tool results and usage from stream-json records',
+        'Canned stream-json fixtures; no live CLI release was exercised.',
+      ),
+    ],
+    revalidate: [
+      'Headless flags, permission mode and stream-json record shapes',
+      'Model-list command support and negative cache',
+    ],
+  },
+  {
+    ...unverified,
+    provider: 'hermes',
+    binary: 'hermes',
+    transport: 'Single-query mode with --format stream-json over stdin',
+    versionBoundary: unknownBoundary,
+    evidence: [
+      source(
+        'hermes-cli',
+        '--format stream-json',
+        'Documented JSONL protocol; no Hermes release was exercised locally.',
+      ),
+      fixture(
+        'hermes-cli',
+        'records text, tool events and result usage and never fabricates reasoning',
+        'Canned JSONL fixtures for the documented five event types.',
+      ),
+    ],
+    revalidate: [
+      'stream-json event shapes and result envelope fields',
+      'Model discovery command support',
+    ],
+  },
+  ...(
+    [
+      { provider: 'kiro', binary: 'kiro-cli', transport: 'ACP v1 stdio (kiro-cli acp)' },
+      { provider: 'junie', binary: 'junie', transport: 'ACP v1 stdio (junie --acp=true)' },
+      {
+        provider: 'factory',
+        binary: 'droid',
+        transport: 'ACP v1 stdio (droid exec --output-format acp-daemon)',
+      },
+      { provider: 'goose', binary: 'goose', transport: 'ACP v1 stdio (goose acp)' },
+      { provider: 'cortexcode', binary: 'cortex', transport: 'ACP v1 stdio (cortex acp serve)' },
+      { provider: 'amp', binary: 'amp-acp', transport: 'ACP v1 stdio (amp-acp)' },
+      { provider: 'auggie', binary: 'auggie', transport: 'ACP v1 stdio (auggie --acp)' },
+      { provider: 'autohand', binary: 'autohand', transport: 'ACP v1 stdio (autohand --acp)' },
+      { provider: 'corust', binary: 'corust-agent-acp', transport: 'ACP v1 stdio (corust-agent-acp)' },
+      { provider: 'crow-cli', binary: 'crow-cli', transport: 'ACP v1 stdio (crow-cli acp)' },
+      { provider: 'deepagents', binary: 'deepagents-acp', transport: 'ACP v1 stdio (deepagents-acp / npx deepagents-acp)' },
+      { provider: 'dimcode', binary: 'dimcode', transport: 'ACP v1 stdio (dimcode acp / npx dimcode acp)' },
+      { provider: 'dirac', binary: 'dirac-cli', transport: 'ACP v1 stdio (dirac-cli --acp / npx dirac-cli --acp)' },
+      { provider: 'fast-agent', binary: 'fast-agent-acp', transport: 'ACP v1 stdio (fast-agent-acp -x / uvx fast-agent-acp -x)' },
+      { provider: 'harn', binary: 'harn', transport: 'ACP v1 stdio (harn serve acp)' },
+      { provider: 'kimchi', binary: 'kimchi', transport: 'ACP v1 stdio (kimchi --mode acp)' },
+      { provider: 'minion-code', binary: 'minion-code', transport: 'ACP v1 stdio (minion-code acp / uvx minion-code acp)' },
+      { provider: 'muse-code', binary: 'muse', transport: 'ACP v1 stdio (muse acp)' },
+      { provider: 'nova', binary: 'nova', transport: 'ACP v1 stdio (nova acp / npx @compass-ai/nova acp)' },
+      { provider: 'pi-acp', binary: 'pi-acp', transport: 'ACP v1 stdio (pi-acp / npx pi-acp)' },
+      { provider: 'poolside', binary: 'pool', transport: 'ACP v1 stdio (pool acp)' },
+      { provider: 'sigit', binary: 'sigit', transport: 'ACP v1 stdio (sigit / npx @smbcloud/sigit)' },
+      { provider: 'stakpak', binary: 'stakpak', transport: 'ACP v1 stdio (stakpak acp)' },
+      { provider: 'vtcode', binary: 'vtcode', transport: 'ACP v1 stdio (vtcode acp)' },
+    ] as const
+  ).map((entry) => ({
+    ...unverified,
+    provider: entry.provider,
+    binary: entry.binary,
+    transport: entry.transport,
+    versionBoundary: unknownBoundary,
+    evidence: [
+      source(
+        'acp/builtin-cli-provider',
+        'AcpClient',
+        'Official ACP registry command/args over shared ACP v1 transport; live CLI release not exercised locally.',
+      ),
+      fixture(
+        'builtin-acp-cli-provider',
+        'negative-caches a missing binary and returns a clear verification error',
+        'Mocked availability, negative model-cache, and missing-binary verification plumbing.',
+        'plumbing-test',
+      ),
+    ],
+    revalidate: [
+      'ACP protocol v1 initialize + session/new handshake',
+      'Model config option discovery and fail-closed permission veto',
+    ],
+  })),
+  {
+    ...unverified,
     provider: 'devin',
     binary: 'devin',
-    transport: 'Print mode with --prompt-file and --export',
+    transport: 'Direct ACP stdio when in-process ACP is available; print-mode --prompt-file/--export fallback',
     versionBoundary: unknownBoundary,
     evidence: [
       source('devin', '--prompt-file', 'Private file input and exported response transport.'),
@@ -301,9 +402,15 @@ export const CLI_ADAPTER_COMPATIBILITY = [
         'does not mistake the models command help for a catalog',
         'Canned model-list rejection.',
       ),
+      fixture(
+        'devin-acp',
+        'streams standard ACP events and prepends instructions when native systemPrompt is not advertised',
+        'Transcript-driven ACP handshake, permission, MCP, prompt and streaming contract.',
+      ),
     ],
     revalidate: [
-      'Prompt-file/export flags and export schema',
+      'Live ACP prompt-turn behavior, permission routing, and MCP server lifecycle',
+      'Prompt-file/export fallback flags and export schema',
       'Agent-config, permission and sandbox capabilities; model list',
     ],
   },

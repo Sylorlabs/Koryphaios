@@ -10,7 +10,7 @@ describe('provider rate-limit capture', () => {
 
   test('records real request and token windows from response headers', () => {
     recordProviderRateLimit(
-      'logfare',
+      'inferhub',
       'deepseek-v4.1-flash-1017',
       new Headers({
         'x-ratelimit-limit-requests': '80',
@@ -24,7 +24,7 @@ describe('provider rate-limit capture', () => {
     );
 
     const [snapshot] = getProviderRateLimitSnapshots();
-    expect(snapshot?.provider).toBe('logfare');
+    expect(snapshot?.provider).toBe('inferhub');
     expect(snapshot?.model).toBe('deepseek-v4.1-flash-1017');
     expect(snapshot?.status).toBe('ok');
     expect(snapshot?.requests).toEqual({ limit: 80, remaining: 77, reset: '43s' });
@@ -36,10 +36,10 @@ describe('provider rate-limit capture', () => {
   });
 
   test('retains a 429 retry-after even when no limit headers are present', () => {
-    recordProviderRateLimit('logfare', undefined, new Headers({ 'retry-after': '17' }), 429);
+    recordProviderRateLimit('inferhub', undefined, new Headers({ 'retry-after': '17' }), 429);
 
     expect(getProviderRateLimitSnapshots()[0]).toMatchObject({
-      provider: 'logfare',
+      provider: 'inferhub',
       status: 'rate_limited',
       retryAfterSeconds: 17,
     });

@@ -21,6 +21,10 @@ export interface Note {
   icon?: NoteIcon;
   /** Project-relative path when this note mirrors a real .md or .html file. */
   sourcePath?: string;
+  /** True for DB-native vault notes whose body file lives under notes/ in
+   * the project. Unlike project documents, renames/moves happen in-app and
+   * the file follows. */
+  vaultFile?: boolean;
   /** Canonical root of the project that owns this note. Lets the client address
    *  single-note requests to the owning project in all-projects scope. */
   projectRoot?: string;

@@ -6,6 +6,7 @@
   import { onMount, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { projectStore } from '$lib/stores/project.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import ArrowDown from 'lucide-svelte/icons/arrow-down';
   import Paintbrush from 'lucide-svelte/icons/paintbrush';
   import Bug from 'lucide-svelte/icons/bug';
@@ -401,7 +402,7 @@
   }
 </script>
 
-<div class="relative flex flex-col flex-1 overflow-hidden">
+<div class="relative flex flex-col flex-1 min-h-0 overflow-hidden">
   <!-- Keep the selected home background mounted while the chat is active,
     too. Starting a prompt changes the feed, not the user's appearance choice.
     It spans the footer cards so they sit on the chat, not on a separate strip. -->
@@ -532,7 +533,7 @@
 
                         {#if suggestion.provider || suggestion.model || suggestion.reasoning || suggestion.permission || suggestion.skills?.length}
                            <div class="relative z-[1] mb-2 flex flex-wrap gap-1.5 pr-8">
-                            {#each [suggestion.provider, suggestion.model, suggestion.reasoning, suggestion.permission, ...(suggestion.skills ?? []).map((skill) => `skill · ${skill}`)] as chip (chip)}
+                            {#each [suggestion.provider, suggestion.model ? formatModelDisplayName(suggestion.model, { provider: suggestion.provider }) : undefined, suggestion.reasoning, suggestion.permission, ...(suggestion.skills ?? []).map((skill) => `skill · ${skill}`)] as chip (chip)}
                               {#if chip}<span class="rounded-full border px-2 py-0.5 text-[11px]" style="border-color: var(--color-border); color: var(--color-text-muted); background: color-mix(in srgb, var(--color-surface-3) 70%, transparent);">{chip}</span>{/if}
                             {/each}
                           </div>
@@ -660,7 +661,7 @@
   </div>
   <!-- /relative wrapper -->
   {#if footer}
-    <div class="relative shrink-0">{@render footer()}</div>
+    <div class="relative shrink-0 min-h-0 max-h-[85%] flex flex-col">{@render footer()}</div>
   {/if}
 </div>
 

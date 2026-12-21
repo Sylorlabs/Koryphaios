@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/svelte
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasTrustedImageModel, rememberTrustedImageModel } from '$lib/utils/image-input-fallback';
 
-const { catalog } = vi.hoisted(() => ({
+const { catalog, providerState } = vi.hoisted(() => ({
   catalog: {
     name: 'antigravity',
     id: 'gemini-3-1-pro',
@@ -12,6 +12,8 @@ const { catalog } = vi.hoisted(() => ({
     supportsAttachments: false,
     freebuckCost: undefined as number | undefined,
   },
+  /** A fresh reload has no provider status yet, or a catalog still in flight. */
+  providerState: { listed: true, modelCatalogAuthoritative: false },
 }));
 
 vi.mock('$lib/api.svelte', () => ({ apiFetch: vi.fn(async () => new Response('{}')) }));
@@ -27,16 +29,19 @@ vi.mock('$lib/stores/websocket.svelte', () => ({
           name: catalog.name,
           enabled: true,
           authenticated: true,
-          models: [catalog.id],
-          allAvailableModels: [
-            {
-              id: catalog.id,
-              name: catalog.label,
-              vision: catalog.vision,
-              supportsAttachments: catalog.supportsAttachments,
-              freebuckCost: catalog.freebuckCost,
-            },
-          ],
+          modelCatalogAuthoritative: providerState.modelCatalogAuthoritative,
+          models: providerState.listed ? [catalog.id] : [],
+          allAvailableModels: providerState.listed
+            ? [
+                {
+                  id: catalog.id,
+                  name: catalog.label,
+                  vision: catalog.vision,
+                  supportsAttachments: catalog.supportsAttachments,
+                  freebuckCost: catalog.freebuckCost,
+                },
+              ]
+            : [],
         },
       ];
     },
@@ -124,6 +129,7 @@ describe('composer image capability correction', () => {
       vision: true,
       supportsAttachments: false,
     });
+    Object.assign(providerState, { listed: true, modelCatalogAuthoritative: false });
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -196,6 +202,16 @@ describe('composer image capability correction', () => {
       expect(hasTrustedImageModel(localStorage, `another-provider:${id}`)).toBe(false);
     },
   );
+
+  it('does not demand an image-capability correction while the catalog is still loading', async () => {
+    providerState.listed = false;
+    const { input, onSend } = composer();
+    await send(input);
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Proceeds normally; the backend re-probes the catalog at admission.
+    expect(onSend.mock.calls[0][5]).toBe('reject');
+  });
 
   it('keeps confirmed-image behavior when the catalog later reports image support', async () => {
     catalog.supportsAttachments = true;

@@ -23,7 +23,9 @@
   import { goalProgress, type Session } from '@koryphaios/shared';
   import { formatGoalRuntime } from '$lib/utils/goal-actions';
   import { formatUsd, USD_UNKNOWN } from '$lib/utils/usd';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import {
+    billingApiEquivalentLabel,
     billingSummaryLabel,
     goalsForSession,
     isNamingSession,
@@ -64,6 +66,7 @@
     onActionsContextMenu: (event: MouseEvent, session: Session) => void;
     onActionsMenuKey: (event: KeyboardEvent, session: Session) => void;
     onChatDragStart: (event: DragEvent, projectPath: string, sessionId: string) => void;
+    onChatPointerDown?: (event: PointerEvent, projectPath: string, sessionId: string) => void;
     onChatDragOver: (event: DragEvent, sessionId: string) => void;
     onChatDrop: (event: DragEvent, projectPath: string, sessionId: string) => void;
     onChatDragEnd: () => void;
@@ -98,6 +101,7 @@
     onActionsContextMenu,
     onActionsMenuKey,
     onChatDragStart,
+    onChatPointerDown = undefined,
     onChatDragOver,
     onChatDrop,
     onChatDragEnd,
@@ -124,8 +128,12 @@
   class:lineage-child={(lineage?.depth ?? 0) > 0}
   style={lineage && lineage.depth > 0 ? `margin-left: ${lineage.depth * 14}px;` : undefined}
   data-lineage-depth={lineage?.depth ?? 0}
+  data-session-id={session.id}
+  data-project-path={projectPath}
+  onpointerdown={(event) => projectPath && onChatPointerDown?.(event, projectPath, session.id)}
   class:active-session={sessionStore.activeSessionId === session.id &&
     !collaborationStore.activeJoinedSession}
+  class:has-unread={unreadSessionIds.has(session.id)}
   draggable={projectPath !== undefined}
   ondragstart={(event) =>
     projectPath && onChatDragStart(event, projectPath, session.id)}
@@ -199,6 +207,7 @@
   {:else}
     <button
       type="button"
+      data-chat-open
       class="absolute inset-0 z-0 rounded-lg bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)]/70"
       aria-label={sessionStore.activeSessionId === session.id &&
       !collaborationStore.activeJoinedSession
@@ -249,7 +258,10 @@
       {/if}
     </div>
 
-    <div class="session-copy pointer-events-none relative z-[1] min-w-0 flex-1">
+    <div
+      class="session-copy pointer-events-none relative z-[1] min-w-0 flex-1"
+      class:has-unread={unreadSessionIds.has(session.id)}
+    >
       <div class="flex min-w-0 items-center gap-1.5">
         {#if isNamingSession(session)}
           <span
@@ -265,14 +277,6 @@
           >
             {session.title}
           </span>
-          {#if unreadSessionIds.has(session.id)}
-            <span
-              class="session-unread-dot shrink-0"
-              role="img"
-              aria-label="New activity"
-              title="Finished while you were away"
-            ></span>
-          {/if}
         {/if}
         {#if lineageKind(session) === 'fork'}
           <span
@@ -319,6 +323,14 @@
           </span>
         {/if}
       </div>
+      {#if unreadSessionIds.has(session.id)}
+        <span
+          class="session-unread-dot"
+          role="img"
+          aria-label="New activity"
+          title="Finished while you were away"
+        ></span>
+      {/if}
       <!-- Meta row packs price, message count and timestamp into a
            single tight left-aligned group so no width is wasted. -->
       <div
@@ -349,7 +361,7 @@
             <button
               type="button"
               use:portalToBody
-              class="cost-billing-popover fixed w-72 cursor-pointer rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] p-3 text-left shadow-2xl"
+              class="cost-billing-popover fixed w-[23rem] max-w-[calc(100vw-24px)] cursor-pointer rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] p-3 text-left shadow-2xl"
               onmouseenter={costPopover.keepOpen}
               onmouseleave={costPopover.scheduleClose}
               onclick={(event) => {
@@ -367,62 +379,98 @@
                 </div>
               {:else}
                 {@const detail = sessionBilling[session.id]}
-                <div class="mb-2 flex items-start justify-between gap-3">
-                  <div>
-                    <div
-                      class="text-[11px] font-semibold text-[var(--color-text-primary)]"
-                    >
-                      Tracked spend
-                    </div>
-                    {#if detail?.pricingIncomplete}<div
-                        class="text-[11px] text-[var(--color-warning)]"
+                <div class="mb-2 border-b border-[var(--color-border)]/70 pb-2">
+                  <div class="grid grid-cols-[minmax(0,1fr)_5rem_5.5rem] items-baseline gap-2">
+                    <div class="min-w-0">
+                      <div
+                        class="text-[11px] font-semibold text-[var(--color-text-primary)]"
                       >
-                        Pricing incomplete
-                      </div>{/if}
-                  </div>
-                  <div
-                    class="font-mono text-[11px] font-bold text-[var(--color-text-primary)]"
-                  >
-                    {billingSummaryLabel(detail)}
+                        Session spend
+                      </div>
+                      {#if detail?.pricingIncomplete}<div
+                          class="text-[10px] text-[var(--color-warning)]"
+                        >
+                          Pricing incomplete
+                        </div>{/if}
+                    </div>
+                    <div class="text-right">
+                      <div class="text-[10px] font-medium text-[var(--color-text-muted)]">
+                        Recorded
+                      </div>
+                      <div
+                        class="font-mono text-[11px] font-bold tabular-nums text-[var(--color-text-primary)]"
+                      >
+                        {billingSummaryLabel(detail)}
+                      </div>
+                    </div>
+                    <div class="text-right">
+                      <div class="text-[10px] font-medium text-[var(--color-text-muted)]">
+                        API equiv.
+                      </div>
+                      <div
+                        class="font-mono text-[11px] font-semibold tabular-nums text-[var(--color-accent)]"
+                      >
+                        {billingApiEquivalentLabel(detail)}
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div class="space-y-2">
                   {#each detail?.providers ?? [] as provider (provider.name)}
                     <div>
                       <div
-                        class="flex items-center justify-between gap-2 text-[11px]"
+                        class="grid grid-cols-[minmax(0,1fr)_5rem_5.5rem] items-center gap-2 text-[11px]"
                       >
                         <span
-                          class="font-semibold text-[var(--color-text-secondary)]"
+                          class="min-w-0 truncate font-semibold text-[var(--color-text-secondary)]"
                           >{provider.name}</span
                         >
-                        <span class="font-mono text-[var(--color-text-primary)]">
+                        <span
+                          class="text-right font-mono tabular-nums text-[var(--color-text-primary)]"
+                        >
                           {provider.subscription
-                            ? showSubscriptionApiEquivalent &&
-                              provider.apiEquivalentUsd != null
-                              ? `API eq ${formatUsd(provider.apiEquivalentUsd)}`
-                              : 'Subscription'
+                            ? formatUsd(0)
                             : provider.hasKnownCost
                               ? formatUsd(provider.spendUsd ?? 0)
-                              : USD_UNKNOWN}
+                              : provider.apiEquivalentUsd != null
+                                ? formatUsd(0)
+                                : USD_UNKNOWN}
+                        </span>
+                        <span
+                          class="text-right font-mono tabular-nums text-[var(--color-text-secondary)]"
+                        >
+                          {provider.apiEquivalentUsd != null
+                            ? formatUsd(provider.apiEquivalentUsd)
+                            : provider.hasKnownCost && !provider.subscription
+                              ? formatUsd(provider.spendUsd ?? 0)
+                              : '—'}
                         </span>
                       </div>
                       {#each provider.models ?? [] as model (model.model)}
                         <div
-                          class="ml-2 flex items-center justify-between gap-2 py-0.5 text-[11px] text-[var(--color-text-muted)]"
+                          class="ml-2 grid grid-cols-[minmax(0,1fr)_5rem_5.5rem] items-center gap-2 py-0.5 text-[11px] text-[var(--color-text-muted)]"
                         >
                           <span class="min-w-0 truncate font-mono"
-                            >{model.model}</span
+                            >{formatModelDisplayName(model.model, {
+                              provider: provider.name,
+                              displayName: model.displayName,
+                            })}</span
                           >
-                          <span class="shrink-0 font-mono">
+                          <span class="shrink-0 text-right font-mono tabular-nums">
                             {model.subscription
-                              ? showSubscriptionApiEquivalent &&
-                                model.apiEquivalentUsd != null
-                                ? `API eq ${formatUsd(model.apiEquivalentUsd)}`
-                                : 'subscription'
+                              ? formatUsd(0)
                               : model.hasKnownCost
                                 ? formatUsd(model.spendUsd ?? 0)
-                                : USD_UNKNOWN}
+                                : model.apiEquivalentUsd != null
+                                  ? formatUsd(0)
+                                  : USD_UNKNOWN}
+                          </span>
+                          <span class="shrink-0 text-right font-mono tabular-nums">
+                            {model.apiEquivalentUsd != null
+                              ? formatUsd(model.apiEquivalentUsd)
+                              : model.hasKnownCost && !model.subscription
+                                ? formatUsd(model.spendUsd ?? 0)
+                                : '—'}
                           </span>
                         </div>
                       {/each}
@@ -541,11 +589,22 @@
   }
 
   .session-unread-dot {
+    position: absolute;
+    top: 5px;
+    right: 0;
     width: 7px;
     height: 7px;
     border-radius: var(--radius-full);
     background: var(--color-accent);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+
+  .session-copy.has-unread {
+    padding-right: 12px;
+  }
+
+  .session-row.has-unread .session-actions {
+    right: 20px;
   }
 
   /* Lineage: a fork or agent-created chat sits under its source, drawn with a

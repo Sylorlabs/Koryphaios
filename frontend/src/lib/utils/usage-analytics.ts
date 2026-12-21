@@ -1,4 +1,16 @@
 export type UsageWindowKey = '24h' | '7d' | '30d' | '90d';
+/** A preset window, or `custom` when the user picked a calendar range. */
+export type UsageRangeKey = UsageWindowKey | 'custom';
+
+/** An arbitrary calendar range: `[startTs, endTs)` in epoch ms. */
+export interface UsageDateRange {
+  startTs: number;
+  endTs: number;
+}
+
+export type UsageRangeSelection =
+  | { kind: 'preset'; key: UsageWindowKey }
+  | { kind: 'custom'; range: UsageDateRange };
 export type UsageViewMode = 'cost' | 'tokens' | 'limits';
 export type UsageBreakdownTab = 'model' | 'time';
 
@@ -32,6 +44,7 @@ export interface NormalizedProviderRow {
 
 export interface NormalizedModelRow {
   model: string;
+  displayName?: string;
   provider: string;
   spendUsd: number | null;
   apiEquivalentUsd: number | null;
@@ -47,7 +60,7 @@ export interface NormalizedModelRow {
 }
 
 export interface NormalizedUsageView {
-  window: UsageWindowKey;
+  window: UsageRangeKey;
   granularity: 'hour' | 'day';
   startTs: number;
   endTs: number;
@@ -89,6 +102,21 @@ function cliPeriodAliases(window: UsageWindowKey): string[] {
     case '90d':
       return ['month', '30d', '90d'];
   }
+}
+
+/**
+ * How old a provider-reported figure is, so a stale probe can never look live.
+ * The single formatter for every "fetched at" timestamp in billing UI.
+ */
+export function formatProbeAge(fetchedAt: number | null | undefined, now = Date.now()): string {
+  if (fetchedAt == null || !Number.isFinite(fetchedAt)) return 'never probed';
+  const seconds = Math.max(0, Math.round((now - fetchedAt) / 1_000));
+  if (seconds < 60) return `probed ${seconds}s ago`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `probed ${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `probed ${hours}h ago`;
+  return `probed ${Math.round(hours / 24)}d ago`;
 }
 
 export function formatUsageDateRange(
@@ -155,7 +183,7 @@ export function formatBucketDetailLabel(
 
 export function deriveUsageWindowView(
   billingCredits: any,
-  window: UsageWindowKey,
+  window: UsageRangeKey,
   providerFilter: string = 'all',
   now = Date.now(),
 ): NormalizedUsageView {
@@ -163,11 +191,28 @@ export function deriveUsageWindowView(
   const matchesFilter = (provider: string) =>
     filterNorm === 'all' || !filterNorm || provider.trim().toLowerCase() === filterNorm;
 
-  const granularity: 'hour' | 'day' = window === '24h' ? 'hour' : 'day';
-  const bucketCount = window === '24h' ? 24 : window === '7d' ? 7 : window === '30d' ? 30 : 90;
+  const preset = window === 'custom' ? null : window;
+  const granularity: 'hour' | 'day' =
+    window === 'custom'
+      ? billingCredits?.analytics?.range?.granularity === 'hour'
+        ? 'hour'
+        : 'day'
+      : window === '24h'
+        ? 'hour'
+        : 'day';
+  const bucketCount = preset
+    ? preset === '24h'
+      ? 24
+      : preset === '7d'
+        ? 7
+        : preset === '30d'
+          ? 30
+          : 90
+    : 30;
   const bucketMs = granularity === 'hour' ? HOUR_MS : DAY_MS;
 
-  const rawWindow = billingCredits?.analytics?.windows?.[window];
+  const rawWindow =
+    window === 'custom' ? billingCredits?.analytics?.range : billingCredits?.analytics?.windows?.[window];
   const startTs: number =
     typeof rawWindow?.startTs === 'number' ? rawWindow.startTs : now - bucketCount * bucketMs;
   const endTs: number = typeof rawWindow?.endTs === 'number' ? rawWindow.endTs : now;
@@ -225,6 +270,7 @@ export function deriveUsageWindowView(
         const mOut = Number(m.tokensOut ?? 0);
         modelMap.set(`${p.name}::${m.model}`, {
           model: m.model,
+          ...(typeof m.displayName === 'string' && m.displayName ? { displayName: m.displayName } : {}),
           provider: p.name,
           spendUsd: subscription || m.hasKnownCost === false ? null : mSpend,
           apiEquivalentUsd: typeof m.apiEquivalentUsd === 'number' ? m.apiEquivalentUsd : null,
@@ -243,7 +289,7 @@ export function deriveUsageWindowView(
   }
 
   // 2. Supplement with CLI subscription usage reports for any CLI provider not yet in the map
-  const aliases = cliPeriodAliases(window);
+  const aliases = window === 'custom' ? [] : cliPeriodAliases(window);
   for (const cli of billingCredits?.cliUsage ?? []) {
     if (!cli?.provider || !matchesFilter(cli.provider)) continue;
     const winEntry =
@@ -255,21 +301,25 @@ export function deriveUsageWindowView(
     const cliTokens = cliTokensIn + cliTokensOut;
     if (cliTokens <= 0 && (!cli.byModel || cli.byModel.length === 0)) continue;
 
+    const cliApiValue =
+      typeof cli.apiValueUsd === 'number'
+        ? cli.apiValueUsd
+        : typeof winEntry?.inferenceValueUsd === 'number'
+          ? winEntry.inferenceValueUsd
+          : null;
     const existingProv = providerMap.get(cli.provider);
     if (!existingProv || existingProv.tokens === 0) {
       providerMap.set(cli.provider, {
         name: cli.provider,
         sessionCount: Math.max(
-          1,
+          existingProv?.sessionCount ?? 0,
           (cli.dailyUsage ?? []).filter((d: any) => d.tokens > 0).length || 1,
         ),
         spendUsd: 0,
         apiEquivalentUsd:
-          typeof cli.apiValueUsd === 'number'
-            ? cli.apiValueUsd
-            : typeof winEntry?.inferenceValueUsd === 'number'
-              ? winEntry.inferenceValueUsd
-              : null,
+          cliApiValue != null && cliApiValue > 0
+            ? Math.max(existingProv?.apiEquivalentUsd ?? 0, cliApiValue)
+            : (existingProv?.apiEquivalentUsd ?? null),
         sharePercent: 0,
         tokenSharePercent: 0,
         tokens: cliTokens,
@@ -280,24 +330,37 @@ export function deriveUsageWindowView(
         pricingIncomplete: false,
         subscription: true,
       });
+    } else if (cliApiValue != null && cliApiValue > (existingProv.apiEquivalentUsd ?? 0)) {
+      existingProv.apiEquivalentUsd = cliApiValue;
     }
 
     for (const m of cli.byModel ?? []) {
       const key = `${cli.provider}::${m.model}`;
-      if (modelMap.has(key)) continue;
+      const existing = modelMap.get(key);
+      const cliApiEq =
+        typeof m.apiValueUsd === 'number'
+          ? m.apiValueUsd
+          : typeof m.inferenceValueUsd === 'number'
+            ? m.inferenceValueUsd
+            : null;
+      if (existing) {
+        if (!existing.displayName && typeof m.displayName === 'string' && m.displayName) {
+          existing.displayName = m.displayName;
+        }
+        if ((existing.apiEquivalentUsd == null || existing.apiEquivalentUsd <= 0) && cliApiEq != null && cliApiEq > 0) {
+          existing.apiEquivalentUsd = cliApiEq;
+        }
+        continue;
+      }
       const mIn = Number(m.tokensIn ?? 0);
       const mOut = Number(m.tokensOut ?? 0);
       if (mIn + mOut <= 0) continue;
       modelMap.set(key, {
         model: m.model,
+        ...(typeof m.displayName === 'string' && m.displayName ? { displayName: m.displayName } : {}),
         provider: cli.provider,
         spendUsd: null,
-        apiEquivalentUsd:
-          typeof m.apiValueUsd === 'number'
-            ? m.apiValueUsd
-            : typeof m.inferenceValueUsd === 'number'
-              ? m.inferenceValueUsd
-              : null,
+        apiEquivalentUsd: cliApiEq,
         sharePercent: 0,
         tokenSharePercent: 0,
         tokens: mIn + mOut,
@@ -315,7 +378,10 @@ export function deriveUsageWindowView(
   const models = [...modelMap.values()];
 
   const totalSpendUsd = providers.reduce((sum, p) => sum + (p.subscription ? 0 : p.spendUsd), 0);
-  const totalApiEquivalentUsd = providers.reduce((sum, p) => sum + (p.apiEquivalentUsd ?? 0), 0);
+  const totalApiEquivalentUsd = providers.reduce(
+    (sum, p) => sum + (p.apiEquivalentUsd ?? (p.subscription ? 0 : p.spendUsd)),
+    0,
+  );
   const processedTokens =
     rawWindow && filterNorm === 'all' && rawWindow.totals?.processedTokens > 0
       ? Math.max(
@@ -349,7 +415,11 @@ export function deriveUsageWindowView(
     p.tokenSharePercent = processedTokens > 0 ? (p.tokens / processedTokens) * 100 : 0;
   }
   providers.sort(
-    (a, b) => b.spendUsd - a.spendUsd || b.tokens - a.tokens || a.name.localeCompare(b.name),
+    (a, b) =>
+      b.spendUsd - a.spendUsd ||
+      (b.apiEquivalentUsd ?? 0) - (a.apiEquivalentUsd ?? 0) ||
+      b.tokens - a.tokens ||
+      a.name.localeCompare(b.name),
   );
 
   for (const m of models) {
@@ -362,6 +432,7 @@ export function deriveUsageWindowView(
   models.sort(
     (a, b) =>
       (b.spendUsd ?? -1) - (a.spendUsd ?? -1) ||
+      (b.apiEquivalentUsd ?? -1) - (a.apiEquivalentUsd ?? -1) ||
       b.tokens - a.tokens ||
       a.model.localeCompare(b.model),
   );

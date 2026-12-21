@@ -1,6 +1,7 @@
 // Provider display metadata surfaced to the UI and manager prompts.
 
 import type { ProviderName } from '@koryphaios/shared';
+import { BUILTIN_ACP_CLI_SPECS } from './acp/builtin-cli-provider';
 
 export type ProviderDeployment = 'cloud' | 'api' | 'local' | 'hybrid';
 
@@ -12,8 +13,10 @@ export interface ProviderDisplayMeta {
   iconPath?: string;
   deployment?: ProviderDeployment;
   description?: string;
-  /** Official page where the user creates the credential this adapter expects. */
+  /** Official page where the user creates the credential or downloads the CLI. */
   credentialUrl?: string;
+  /** Copyable shell command to install a CLI-backed provider. */
+  installCommand?: string;
   /** Injected into manager system prompts when this provider is relevant. */
   managerHint?: string;
 }
@@ -55,6 +58,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'TokenRouter',
     iconPath: '/provider-icons/tokenrouter.svg',
     deployment: 'api',
+    credentialUrl: 'https://tokenrouter.ai/',
     description: 'OpenAI-compatible model gateway.',
   },
   unorouter: {
@@ -143,6 +147,15 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     credentialUrl: 'https://platform.experientiallabs.ai/',
     description: 'Open-source AI gateway — one key for hosted, BYOK, and local models.',
   },
+  hydralabs: {
+    label: 'HydraLabs',
+    // Official HydraLabs emblem (hydralabs.ai/assets/hydralabs-emblem-white-smooth.svg).
+    iconPath: '/provider-icons/hydralabs-color.svg',
+    deployment: 'api',
+    credentialUrl: 'https://platform.hydralabs.ai/api-keys',
+    description:
+      'Frontier and open-weight models through HydraLabs’ OpenAI-compatible API. The authenticated /v1/models catalog supplies each model’s protocols, context and output limits, input/output modalities and reasoning metadata; image-only models are not offered as chat models. Requests carry a fresh Idempotency-Key UUID, reasoning streams back as reasoning_content, and prepaid workspace credits fund calls from the platform billing view.',
+  },
   tokenharbor: {
     label: 'Token Harbor',
     // Official monochrome anchor mark from tokenharbor.ai/logo.svg.
@@ -152,14 +165,32 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     description:
       'OpenAI- and Anthropic-compatible gateway — one thk_live_ key for GPT, Claude, Gemini, DeepSeek and more, with per-token pricing and automatic failover.',
   },
-  logfare: {
-    label: 'Logfare',
-    // Official Logfare mark (logfare.ai/static/img/favicon.png).
-    iconPath: '/provider-icons/logfare-color.png',
+  inferhub: {
+    label: 'InferHub',
+    // Official InferHub hub mark (inferhub.sh/favicon.svg), shipped unmodified.
+    iconPath: '/provider-icons/inferhub-color.svg',
     deployment: 'api',
-    credentialUrl: 'https://logfare.ai/register',
+    credentialUrl: 'https://inferhub.sh/app/api-keys',
     description:
-      'Free community-run OpenAI-compatible inference. Requests are logged for internal research datasets in exchange for no-cost access; use `logfare/auto` to route across the catalog.',
+      'Multi-model OpenAI-compatible gateway on one ih_ key. Models are bare failover aliases, platform/model pins, model@tier selections or inferhub/auto; context limits and reasoning ladders come from each upstream lab’s published metadata, and no per-token prices are published.',
+  },
+  orcarouter: {
+    label: 'OrcaRouter',
+    // Official OrcaRouter brand mark (www.orcarouter.ai/orca-logo-classic.png).
+    iconPath: '/provider-icons/orcarouter-color.png',
+    deployment: 'api',
+    credentialUrl: 'https://www.orcarouter.ai/console',
+    description:
+      'Zero-markup OpenAI-compatible gateway on one sk-orca- key. Its public /v1/models catalog supplies context and output limits, input/output modalities, supported parameters and USD per-token prices (including cache read and optional tier tables); image, video, speech, embedding and system-one rows are excluded from the chat picker. Free -free ids and the orcarouter/free router are labelled Free. Unified reasoning_effort (low/medium/high, with minimal/max on some models) streams reasoning_content, X-OrcaRouter-Include-Cost returns the billed usage.cost_usd per turn, and /v1/tools/balance reports workspace spendable and wallet balances.',
+  },
+  bob: {
+    label: 'IBM Bob',
+    // Official IBM Bob icon (bob.ibm.com/icon.svg), shipped unmodified.
+    iconPath: '/provider-icons/bob-color.svg',
+    deployment: 'api',
+    credentialUrl: 'https://bob.ibm.com/',
+    description:
+      'IBM’s coding agent on an IBM Bob API key through an OpenAI-compatible Chat Completions API. The authenticated /model/info catalog supplies exposed models, context and output limits, vision flags and any published per-token prices; premium routes expose reasoning_effort (low/medium/high) and reasoning streams as reasoning_content. Inference keys work directly; General keys also need a team ID (BOB_TEAM_ID). Billing is in Bobcoins ($0.50 each), with no API-key balance endpoint.',
   },
   gwarden: {
     label: 'Gwarden AI',
@@ -184,6 +215,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'DigitalOcean Inference',
     iconPath: '/provider-icons/digitalocean.svg',
     deployment: 'api',
+    credentialUrl: 'https://cloud.digitalocean.com/gen-ai/model-access-keys',
     description: 'DigitalOcean serverless inference.',
   },
   codex: {
@@ -191,6 +223,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     iconPath: '/provider-icons/lobehub/codex.svg',
     deployment: 'local',
     credentialUrl: 'https://chatgpt.com/',
+    installCommand: 'npm install -g @openai/codex',
     description:
       'Use an existing login from the local `codex` CLI. This is separate from Koryphaios-managed ChatGPT sign-in.',
   },
@@ -204,6 +237,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
   },
   claude: {
     credentialUrl: 'https://claude.ai/',
+    installCommand: 'npm install -g @anthropic-ai/claude-code',
   },
   google: {
     label: 'Google',
@@ -224,6 +258,8 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Grok Build',
     iconPath: '/provider-icons/lobehub/grok.svg',
     deployment: 'local',
+    credentialUrl: 'https://x.ai/',
+    installCommand: 'npm install -g @xai-org/grok-cli',
     description:
       'CLI only. Runs the official grok CLI on your machine. Install grok, run "grok login", then click Auth — no API key or token entry needed.',
   },
@@ -232,6 +268,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     iconPath: '/provider-icons/lobehub/opencode.svg',
     deployment: 'local',
     credentialUrl: 'https://opencode.ai/auth',
+    installCommand: 'curl -fsSL https://opencode.ai/install | bash',
     description:
       'CLI only. Runs the official opencode CLI on your machine over ACP. Install opencode, run "opencode auth login", then click Auth — credentials stay in the CLI. Models and context windows come from the CLI\'s own authenticated catalog; host actions run through Koryphaios\'s approval-gated tool bridge.',
   },
@@ -240,6 +277,8 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     // The official CodeBuddy brand mark, copied from the installed CLI package.
     iconPath: '/provider-icons/codebuddy-color.png',
     deployment: 'local',
+    credentialUrl: 'https://cnb.cool/codebuddy',
+    installCommand: 'npm install -g @tencent-ai/codebuddy-code',
     description:
       "Runs Tencent's official CodeBuddy CLI harness with your CLI login. Credentials stay CLI-owned; the model catalog comes from the installed CLI product files.",
   },
@@ -247,6 +286,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Cohere',
     iconPath: '/provider-icons/lobehub/cohere.svg',
     deployment: 'api',
+    credentialUrl: 'https://dashboard.cohere.com/api-keys',
     description:
       'API model via OpenAI-compatible compatibility endpoint (set API key, then verify connection).',
   },
@@ -254,6 +294,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Antigravity',
     iconPath: '/provider-icons/lobehub/antigravity.svg',
     deployment: 'local',
+    credentialUrl: 'https://antigravity.google/',
     description:
       'CLI only. Runs the official agy CLI on your machine. Install agy, run "agy login", then click Auth — credentials stay in the CLI. ' +
       'Native shell, file writes, and web tools are denied by Koryphaios; all host actions run through its approval-gated tool bridge.',
@@ -262,13 +303,49 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Cursor',
     iconPath: '/provider-icons/lobehub/cursor.svg',
     deployment: 'local',
+    credentialUrl: 'https://cursor.com/cli',
+    installCommand: 'curl -fsSL https://cursor.com/install | bash',
     description:
       'CLI only. Runs the official cursor-agent CLI on your machine. Install cursor-agent and run "cursor-agent login" — no API key needed.',
   },
+  qoder: {
+    label: 'Qoder',
+    iconPath: '/provider-icons/lobehub/qoder.svg',
+    deployment: 'local',
+    credentialUrl: 'https://qoder.com/account/integrations',
+    installCommand: 'curl -fsSL https://qoder.com/install | bash',
+    description:
+      "CLI only. Runs Alibaba's official qodercli harness in headless stream-json mode. Install qodercli and sign in with /login, or set QODER_PERSONAL_ACCESS_TOKEN — no generic API key needed.",
+  },
+  hermes: {
+    label: 'Hermes Agent',
+    iconPath: '/provider-icons/lobehub/nousresearch.svg',
+    deployment: 'local',
+    credentialUrl: 'https://portal.nousresearch.com/',
+    installCommand:
+      'curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh | bash',
+    description:
+      'CLI only. Runs Nous Research\'s hermes agent harness in stream-json mode. Install the hermes CLI and run "hermes setup --portal" (or configure ~/.hermes/config.yaml). Reasoning is not part of its event protocol.',
+  },
+  ...(Object.fromEntries(
+    BUILTIN_ACP_CLI_SPECS.map((spec) => [
+      spec.provider,
+      {
+        label: spec.label,
+        iconPath: `/provider-icons/${spec.provider}-color.svg`,
+        deployment: 'local' as const,
+        credentialUrl: spec.credentialUrl ?? spec.docsUrl,
+        ...(spec.installCommand && { installCommand: spec.installCommand }),
+        description: spec.description,
+      },
+    ]),
+  ) as Partial<Record<ProviderName, ProviderDisplayMeta>>),
   devin: {
     label: 'Devin',
     iconPath: '/provider-icons/lobehub/windsurf.svg',
     deployment: 'local',
+    credentialUrl: 'https://docs.devin.ai/',
+    installCommand: 'curl -fsSL https://cli.devin.ai/install.sh | bash',
     description:
       'CLI only. Runs Cognition\'s official devin CLI on your machine. Install devin and run "devin auth login" — no API key needed.',
   },
@@ -284,6 +361,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Vertex AI',
     iconPath: '/provider-icons/lobehub/vertexai.svg',
     deployment: 'api',
+    credentialUrl: 'https://console.cloud.google.com/vertex-ai',
     description:
       'Google Cloud Vertex AI. Uses GOOGLE_VERTEX_AI_API_KEY with your GCP project and location; it is not the Google or AI Studio provider.',
   },
@@ -291,6 +369,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Azure OpenAI',
     iconPath: '/provider-icons/lobehub/azure.svg',
     deployment: 'api',
+    credentialUrl: 'https://portal.azure.com/',
     description:
       'Azure OpenAI inference requires your resource endpoint, credential, and explicit deployment name. Base model catalog IDs are not runnable deployment names.',
   },
@@ -298,6 +377,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Azure Cognitive',
     iconPath: '/provider-icons/lobehub/azure.svg',
     deployment: 'api',
+    credentialUrl: 'https://portal.azure.com/',
     description:
       'Azure-hosted OpenAI inference requires your resource endpoint, credential, and explicit deployment name. Catalog model IDs are not inferred as deployments.',
   },
@@ -305,6 +385,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'AWS Bedrock',
     iconPath: '/provider-icons/lobehub/bedrock-color.svg',
     deployment: 'api',
+    credentialUrl: 'https://console.aws.amazon.com/bedrock/',
     description:
       'Anthropic Claude models on Amazon Bedrock only. A successful regional catalog check is reported as detected catalog access; InvokeModel permission, model entitlement, quota, and runtime inference remain unverified until a request succeeds.',
   },
@@ -312,6 +393,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'GitHub Models',
     iconPath: '/provider-icons/lobehub/github.svg',
     deployment: 'api',
+    credentialUrl: 'https://github.com/settings/tokens',
     description:
       'GitHub Models inference. Verification queries the official models.github.ai catalog; a saved token alone is only detected, not verified.',
   },
@@ -327,6 +409,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'SAP AI Core',
     iconPath: '/provider-icons/sapai-color.svg',
     deployment: 'api',
+    credentialUrl: 'https://cockpit.btp.cloud.sap/',
     description:
       'SAP AI Core requires a service-key OAuth exchange, AI resource group, and explicit running deployment ID. Service-key JSON is never sent as a bearer token.',
   },
@@ -344,6 +427,8 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Freebuff (Experimental)',
     iconPath: '/provider-icons/lobehub/codebuff.svg',
     deployment: 'local',
+    credentialUrl: 'https://www.codebuff.com/',
+    installCommand: 'npm install -g freebuff',
     description:
       'Runs the real Freebuff TUI in a tmux PTY. Native tools are confined to a disposable bubblewrap checkout; the real project is available through Koryphaios\u2019s authenticated MCP tool bridge. Login remains owned by `freebuff login`.',
   },
@@ -378,6 +463,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     // (`executionTarget.kind: 'local'`, provider codex|claude), so the provider
     // is genuinely hybrid rather than cloud-only.
     deployment: 'hybrid',
+    credentialUrl: 'https://app.hoplite.sh/',
     description:
       'Cloud + local async coding agent (hoplite.sh). A thread runs either in Hoplite cloud sandboxes against your GitHub repos — producing threads and pull requests — or on a local Codex/Claude agent in direct or worktree workspace mode. Model, reasoning effort, and fast tier are chosen per thread. The organization API key is verified in Settings; live delegation is not wired in this release.',
     managerHint: HOPLITE_SYNC_INSTRUCTIONS,
@@ -386,6 +472,7 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
     label: 'Poe',
     iconPath: '/provider-icons/lobehub/poe-color.svg',
     deployment: 'api',
+    credentialUrl: 'https://poe.com/api_key',
     description:
       'Poe API gateway. Paste an API key from poe.com/api_key; Koryphaios sends it only to https://api.poe.com/v1.',
   },
@@ -432,6 +519,171 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
   // Website key pages for API providers whose credentials are created on the
   // provider's own site. Labels keep their generated values; these entries
   // only attach the official key-management URL surfaced in Settings.
+  anthropic: {
+    credentialUrl: 'https://console.anthropic.com/settings/keys',
+  },
+  openai: {
+    credentialUrl: 'https://platform.openai.com/api-keys',
+  },
+  xai: {
+    credentialUrl: 'https://console.x.ai/',
+  },
+  openrouter: {
+    credentialUrl: 'https://openrouter.ai/settings/keys',
+  },
+  groq: {
+    credentialUrl: 'https://console.groq.com/keys',
+  },
+  ollamacloud: {
+    credentialUrl: 'https://ollama.com/settings/keys',
+  },
+  deepseek: {
+    credentialUrl: 'https://platform.deepseek.com/api_keys',
+  },
+  minimax: {
+    credentialUrl: 'https://platform.minimax.io/user-center/basic-information/interface-key',
+  },
+  moonshot: {
+    credentialUrl: 'https://platform.moonshot.ai/console/api-keys',
+  },
+  cortecs: {
+    credentialUrl: 'https://cortecs.ai/',
+  },
+  modelscope: {
+    credentialUrl: 'https://modelscope.cn/my/myaccesstoken',
+  },
+  cerebras: {
+    credentialUrl: 'https://cloud.cerebras.ai/platform/',
+  },
+  fireworks: {
+    credentialUrl: 'https://fireworks.ai/account/api-keys',
+  },
+  deepinfra: {
+    credentialUrl: 'https://deepinfra.com/dash/api_keys',
+  },
+  ionet: {
+    credentialUrl: 'https://io.net/',
+  },
+  hyperbolic: {
+    credentialUrl: 'https://app.hyperbolic.xyz/settings',
+  },
+  huggingface: {
+    credentialUrl: 'https://huggingface.co/settings/tokens',
+  },
+  modal: {
+    credentialUrl: 'https://modal.com/settings',
+  },
+  cloudflare: {
+    credentialUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+  },
+  vercel: {
+    credentialUrl: 'https://vercel.com/dashboard',
+  },
+  baseten: {
+    credentialUrl: 'https://app.baseten.co/settings/api_keys',
+  },
+  helicone: {
+    credentialUrl: 'https://us.helicone.ai/settings/api-keys',
+  },
+  portkey: {
+    credentialUrl: 'https://app.portkey.ai/api-keys',
+  },
+  scaleway: {
+    credentialUrl: 'https://console.scaleway.com/iam/api-keys',
+  },
+  ovhcloud: {
+    credentialUrl: 'https://www.ovh.com/manager/',
+  },
+  stackit: {
+    credentialUrl: 'https://portal.stackit.cloud/',
+  },
+  nebius: {
+    credentialUrl: 'https://studio.nebius.com/settings/api-keys',
+  },
+  togetherai: {
+    credentialUrl: 'https://api.together.xyz/settings/api-keys',
+  },
+  venice: {
+    credentialUrl: 'https://venice.ai/settings/api',
+  },
+  zenmux: {
+    credentialUrl: 'https://zenmux.ai/',
+  },
+  opencodezen: {
+    credentialUrl: 'https://opencode.ai/auth',
+  },
+  opencodego: {
+    credentialUrl: 'https://opencode.ai/auth',
+  },
+  '302ai': {
+    credentialUrl: 'https://302.ai/',
+  },
+  mistral: {
+    credentialUrl: 'https://console.mistral.ai/api-keys',
+  },
+  fal: {
+    credentialUrl: 'https://fal.ai/dashboard/keys',
+  },
+  elevenlabs: {
+    credentialUrl: 'https://elevenlabs.io/app/settings/api-keys',
+  },
+  deepgram: {
+    credentialUrl: 'https://console.deepgram.com/',
+  },
+  gladia: {
+    credentialUrl: 'https://app.gladia.io/',
+  },
+  assemblyai: {
+    credentialUrl: 'https://www.assemblyai.com/app/account',
+  },
+  nvidia: {
+    credentialUrl: 'https://build.nvidia.com/settings/api-keys',
+  },
+  friendli: {
+    credentialUrl: 'https://suite.friendli.ai/',
+  },
+  mixedbread: {
+    credentialUrl: 'https://www.platform.mixedbread.com/platform?next=api-keys',
+  },
+  blackforestlabs: {
+    credentialUrl: 'https://api.bfl.ml/',
+  },
+  'novita-ai': {
+    credentialUrl: 'https://novita.ai/settings/key-management',
+  },
+  upstage: {
+    credentialUrl: 'https://console.upstage.ai/api-keys',
+  },
+  siliconflow: {
+    credentialUrl: 'https://cloud.siliconflow.cn/account/ak',
+  },
+  abacus: {
+    credentialUrl: 'https://apps.abacus.ai/chatllm/?appId=appllm_engineer',
+  },
+  llama: {
+    credentialUrl: 'https://llama.developer.meta.com/api-keys',
+  },
+  vultr: {
+    credentialUrl: 'https://my.vultr.com/settings/#settingsapi',
+  },
+  wandb: {
+    credentialUrl: 'https://wandb.ai/authorize',
+  },
+  requesty: {
+    credentialUrl: 'https://app.requesty.ai/api-keys',
+  },
+  inference: {
+    credentialUrl: 'https://inference.net/',
+  },
+  submodel: {
+    credentialUrl: 'https://submodel.ai/',
+  },
+  synthetic: {
+    credentialUrl: 'https://synthetic.new/settings/api-keys',
+  },
+  moark: {
+    credentialUrl: 'https://moark.com/',
+  },
   qwen: {
     credentialUrl: 'https://bailian.console.aliyun.com/',
   },

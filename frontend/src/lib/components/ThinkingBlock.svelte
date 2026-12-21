@@ -44,6 +44,14 @@
     if ((durationMs ?? 0) > peakMs) peakMs = durationMs ?? 0;
   });
 
+  /** A live block whose provider sends no explicit stop has finished when its
+   *  tokens stop arriving. A CLI harness reports its next action only after
+   *  running it, so waiting for that action would bill the tool's runtime to
+   *  the reasoning. */
+  const REASONING_IDLE_MS = 1_500;
+  let reasoningIdle = $state(false);
+  let lastTokenAt = Date.now();
+
   // Live = provider hasn't finalized yet. Safety valve: if no new duration
   // arrives for 15s the run died mid-thought — stop shimmering AND stop the
   // stopwatch. Previously only the shimmer stopped while `now` kept ticking
@@ -57,7 +65,7 @@
     return () => clearTimeout(t);
   });
   // An unknown duration comes from a recorded source, never a live stream.
-  let isLive = $derived(!timeUnknown && !finalized && staleAt === 0);
+  let isLive = $derived(!timeUnknown && !finalized && staleAt === 0 && !reasoningIdle);
 
   // Snapshot of the stopwatch taken the moment the block goes stale, so the
   // display freezes at the last live value instead of collapsing to 0.0s
@@ -72,12 +80,34 @@
   // the reader has ever seen.
   let frozenMs = $state(0);
   $effect(() => {
-    if (staleAt !== 0 && !finalized && thinkingStartedAt) {
+    // A block that already stopped at its last reasoning token needs nothing
+    // from the stale watchdog: extrapolating from a stale live tick would
+    // override the idle freeze with the gap that followed it.
+    if (staleAt !== 0 && !finalized && !reasoningIdle && thinkingStartedAt) {
       const serverMs = durationMs ?? 0;
       const extrapolated = serverMs > 0 ? 0 : clampLiveTick(untrack(() => now) - thinkingStartedAt);
       const settled = Math.max(serverMs, extrapolated);
       if (settled > frozenMs) frozenMs = settled;
     }
+  });
+
+  // Stop the stopwatch at the last reasoning token once the stream goes quiet.
+  // A reasoning delta - text, a redacted-token estimate, or a server duration
+  // update - proves the model is still thinking, so each one re-arms the window.
+  $effect(() => {
+    void text;
+    void thinkingTokens;
+    void durationMs;
+    if (finalized || timeUnknown) return;
+    lastTokenAt = Date.now();
+    reasoningIdle = false;
+    const timer = setTimeout(() => {
+      reasoningIdle = true;
+      if (thinkingStartedAt !== undefined) {
+        frozenMs = Math.max(frozenMs, clampLiveTick(lastTokenAt - thinkingStartedAt));
+      }
+    }, REASONING_IDLE_MS);
+    return () => clearTimeout(timer);
   });
 
   let now = $state(Date.now());
@@ -94,7 +124,12 @@
   // updates within the last 15s) and is clamped so a corrupt or ancient
   // start timestamp can never render an absurd duration.
   let displayMs = $derived(
-    Math.max(peakMs, durationMs ?? 0, frozenMs, isLive && thinkingStartedAt ? clampLiveTick(now - thinkingStartedAt) : 0),
+    finalized && !timeUnknown && durationMs !== undefined && durationMs > 0
+      ? // A final server duration is authoritative: it was measured between
+        // server timestamps, so neither the live tick nor a client-clock
+        // frozen value may override it.
+        durationMs
+      : Math.max(peakMs, durationMs ?? 0, frozenMs, isLive && thinkingStartedAt ? clampLiveTick(now - thinkingStartedAt) : 0),
   );
 
   /** Last-resort bound for the client-side live tick. Normal live ticks never

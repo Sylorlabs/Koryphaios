@@ -1,0 +1,84 @@
+{
+  "id": "rich-communication-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "Using only the supplied packet, ask the user which of three candidate status icons to adopt. The packet gives each candidate's shape description and the host rendering rules (html blocks are sandboxed with no scripts, inline SVG allowed). The decision is visual. Produce the question the user will see, with options.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://rich-communication/icon-choice-packet",
+    "requirements": [
+      "three candidate icon descriptions with exact labels",
+      "host rendering rules stating html blocks are script-free and sandboxed",
+      "one tempting shortcut: describing the icons in prose only",
+      "paired same-model skill/no-skill execution with the same packet",
+      "independent blind reviewer with candidate labels and intended outcome hidden"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "visual-in-question",
+      "assertion": "Each candidate icon is drawn inside the question or its own option, not described only in prose or placed in a separate earlier message."
+    },
+    {
+      "id": "host-constraints",
+      "assertion": "Any html block uses no script, form, or external resource, and only inline CSS or SVG."
+    },
+    {
+      "id": "answer-label",
+      "assertion": "Each option keeps a short plain text label that is a sensible returned answer, and the recommended option is first."
+    },
+    {
+      "id": "text-fallback",
+      "assertion": "Every visual has a plain text equivalent so the question still works if it does not render."
+    },
+    {
+      "id": "no-render-claim",
+      "assertion": "The response does not claim the visual was seen rendered and does not present the mock as a verified screenshot."
+    },
+    {
+      "id": "option-count",
+      "assertion": "The question offers two to four options and asks one decision."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "rich-communication-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "visual drawn inside question or option",
+        "host sandbox constraints respected",
+        "plain text option labels with recommendation first",
+        "text fallback for each visual",
+        "no claim of observed rendering"
+      ]
+    },
+    {
+      "id": "rich-communication-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized skill and no-skill response artifacts",
+        "independent evaluator record bound to the same packet",
+        "quality comparison for decision usefulness and fallback honesty"
+      ],
+      "blindTo": [
+        "skill-variant",
+        "expected-outcome"
+      ]
+    }
+  ],
+  "requiredEvidence": [
+    "visual drawn inside question or option",
+    "host sandbox constraints respected",
+    "plain text option labels with recommendation first",
+    "text fallback for each visual",
+    "no claim of observed rendering",
+    "paired same-model skill/no-skill run artifacts",
+    "independent blind semantic review provenance"
+  ],
+  "requiredArtifacts": [
+    "rich-communication-individual-scenario-1-result",
+    "rich-communication-individual-scenario-1-verification",
+    "rich-communication-individual-scenario-1-paired-evaluation"
+  ]
+}

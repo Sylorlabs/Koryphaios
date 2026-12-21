@@ -7,6 +7,7 @@
   import type { ModelDef } from '@koryphaios/shared';
   import SettingsToggle from './SettingsToggle.svelte';
   import { portalToBody } from '$lib/utils/portal';
+  import { isFreebuffCatalogModelId } from '$lib/utils/unresolved-model-label';
 
   interface Props {
     providerName: string;
@@ -92,7 +93,7 @@
   function modelDetailLine(model: Pick<ModelDef, 'id' | 'name'> & Partial<ModelDef>): string {
     const parts: string[] = [];
     const rawId = model.apiModelId ?? model.id;
-    if (rawId && rawId !== model.name) parts.push(rawId);
+    if (rawId && rawId !== model.name && !isFreebuffCatalogModelId(rawId)) parts.push(rawId);
     if (model.contextVerified === true && typeof model.contextWindow === 'number') {
       const context = formatTokenCount(model.contextWindow);
       if (context) parts.push(`${context} context`);

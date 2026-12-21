@@ -6,7 +6,11 @@ import { createChatMarkdown, escapeMarkdownHtml, renderChatMarkdown } from './ch
 const streamMarkdown = createChatMarkdown(false);
 import { renderKoryChart } from './chart-renderer';
 import { renderKoryColors } from './color-renderer';
-import { htmlSandboxPlaceholder, expandHtmlSandboxes } from './html-sandbox';
+import {
+  htmlSandboxPlaceholder,
+  expandHtmlSandboxes,
+  parseHtmlFenceInfo,
+} from './html-sandbox';
 
 export interface StreamingSegment {
   id: number;
@@ -25,13 +29,13 @@ const RICH_LANGS = new Set([
   'html-sandbox',
 ]);
 
-// Opening fence: ```lang (optional whitespace after lang)
-const FENCE_OPEN_RE = /^```(\S+)\s*$/;
+// Opening fence: ```lang [optional info attributes]
+const FENCE_OPEN_RE = /^```(\S+)(?:\s+([^\n]*))?\s*$/;
 // Closing fence: ``` (optional whitespace)
 const FENCE_CLOSE_RE = /^```\s*$/;
 const STREAMING_INLINE_RICH_RE = /\$\$|\$[^\s$][^\n$]*\$|\\\(|\\\[/;
 
-function renderBlock(lang: string, content: string): string | null {
+function renderBlock(lang: string, content: string, info?: string): string | null {
   switch (lang) {
     case 'chart':
     case 'kory-chart':
@@ -41,11 +45,13 @@ function renderBlock(lang: string, content: string): string | null {
       return renderKoryColors(content);
     case 'html':
     case 'kory-html':
-    case 'html-sandbox':
+    case 'html-sandbox': {
       // Expand the sandbox immediately — the iframe markup is safe by
       // construction (sandbox="", CSP, escaped srcdoc), and the raw text
       // segments are rendered as text content, not HTML.
-      return expandHtmlSandboxes(htmlSandboxPlaceholder(content));
+      const options = parseHtmlFenceInfo(info ? `${lang} ${info}` : lang);
+      return expandHtmlSandboxes(htmlSandboxPlaceholder(content, options));
+    }
     default:
       return null;
   }
@@ -201,6 +207,7 @@ function scanSegments(text: string, idBase: number, renderProse = true): ScanRes
 
     if (openMatch) {
       const lang = openMatch[1].toLowerCase();
+      const info = openMatch[2]?.trim();
       if (RICH_LANGS.has(lang)) {
         // Look for a closing fence.
         let j = i + 1;
@@ -218,7 +225,7 @@ function scanSegments(text: string, idBase: number, renderProse = true): ScanRes
           // Complete rich block — flush buffered text, then render.
           flushText(i);
           const content = contentLines.join('\n');
-          const html = renderBlock(lang, content);
+          const html = renderBlock(lang, content, info);
           if (html) {
             segments.push({ id: segId++, kind: 'block', html });
             const raw = lines.slice(i, j + 1).join('\n');

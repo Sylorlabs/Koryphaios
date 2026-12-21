@@ -82,6 +82,7 @@ describe('FeedEntry tool output panel', () => {
   beforeEach(() => {
     mocks.copyText.mockReset();
     mocks.copyText.mockResolvedValue(undefined);
+    vi.mocked(apiFetch).mockReset();
   });
 
   it('routes relative images through the session checkout without using the source path', async () => {
@@ -245,6 +246,43 @@ describe('FeedEntry tool output panel', () => {
     }
   });
 
+  it('trash hides the tool output from the agent and deletes only the row', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const onDelete = vi.fn();
+    render(FeedEntry, {
+      props: {
+        entry: toolResultEntry({
+          turnMessageId: 'turn_1',
+          toolResult: {
+            name: 'bash',
+            output: OUTPUT,
+            isError: false,
+            callId: 'call_1',
+            archiveId: 'cx_1',
+          },
+        }),
+        isSelected: false,
+        isExpanded: false,
+        onSelect: vi.fn(),
+        onToggleGroup: vi.fn(),
+        onDelete,
+      },
+    });
+
+    await fireEvent.click(screen.getByTitle("Delete from your view and the agent's context"));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1));
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/sessions/session-1/context/cx_1/visibility',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(onDelete.mock.calls[0]?.[1]).toMatchObject({ messageId: undefined });
+  });
+
   it('does not treat nested action keys as row selection', async () => {
     const onSelect = vi.fn();
     render(FeedEntry, {
@@ -342,8 +380,8 @@ describe('FeedEntry tool output panel', () => {
       ],
     } as FeedEntryLocal);
     const group = screen.getByRole('button', { name: 'Read theme.ts → searched “surface”' });
-    expect(group).toHaveTextContent('30 ms');
-    expect(group).toHaveAccessibleDescription('30 ms');
+    expect(group).toHaveTextContent('0.1 s');
+    expect(group).toHaveAccessibleDescription('0.1 s');
     await fireEvent.click(group);
     expect(screen.queryByText('export const theme = {};')).toBeNull();
     expect(screen.queryByText('theme.ts:12: surface')).toBeNull();
@@ -602,6 +640,33 @@ describe('FeedEntry tool output panel', () => {
     expect(screen.getByRole('region', { name: 'Command' }).textContent).toContain(command);
   });
 
+  it('keeps a monster command out of the row and the hover hint and reveals it on demand', async () => {
+    const monster = `cd /workspace && python3 - <<'EOF'\n${Array.from({ length: 40 }, (_, index) => `print("line ${index}")`).join('\n')}\nEOF`;
+    renderEntry(
+      toolResultEntry({
+        toolCall: { name: 'bash', input: { command: monster } },
+        toolResult: { name: 'bash', output: 'Traceback', isError: true },
+      }),
+    );
+
+    const toggle = screen.getByRole('button', { name: /^bash failed/ });
+    expect(toggle).not.toHaveTextContent(monster);
+    const hint = toggle.getAttribute('title') ?? '';
+    expect(hint).not.toContain(monster);
+    expect(hint.length).toBeLessThanOrEqual(180);
+
+    await fireEvent.click(toggle);
+    const command = screen.getByRole('region', { name: 'Command' });
+    const showFull = screen.getByRole('button', { name: /^Show full command/ });
+    expect(showFull).toHaveAttribute('aria-expanded', 'false');
+    expect(command.className).toContain('clamped');
+    expect(command.textContent).toContain(monster);
+
+    await fireEvent.click(showFull);
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeTruthy();
+    expect(command.className).not.toContain('clamped');
+  });
+
   it('replaces executing command with command executed when the result arrives', async () => {
     const command =
       'set -e; TESTDIR="/tmp/kory-long-command-state-transition"; mkdir -p "$TESTDIR"; echo done';
@@ -640,7 +705,7 @@ describe('FeedEntry tool output panel', () => {
       }),
     );
     const toggle = screen.getByRole('button', { name: 'bash failed bun run missing-script' });
-    expect(toggle).toHaveAccessibleDescription('12 ms');
+    expect(toggle).toHaveAccessibleDescription('0.1 s');
     await fireEvent.click(toggle);
     const input = screen.getByRole('region', { name: 'Command input' });
     const output = screen.getByRole('region', { name: 'Command output' });
@@ -648,7 +713,7 @@ describe('FeedEntry tool output panel', () => {
     expect(input).toHaveTextContent('/workspace/app');
     expect(input).not.toHaveTextContent('Script not found');
     expect(output).toHaveTextContent('Script not found');
-    expect(output).toHaveTextContent('Failed · 12 ms');
+    expect(output).toHaveTextContent('Failed · 0.1 s');
     expect(output).not.toHaveTextContent('bun run missing-script');
   });
 

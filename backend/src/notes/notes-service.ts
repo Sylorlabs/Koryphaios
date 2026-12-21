@@ -104,9 +104,14 @@ import {
   parseStoredAliases,
   projectDocumentId,
   projectDocumentIdentity,
+  isVaultNoteSourcePath,
   readNoteBody,
+  resolveNoteSourceFile,
   resolveProjectDocument,
+  resolveVaultNotePath,
   storedNoteContent,
+  vaultNoteSourcePath,
+  withVaultCollisionSuffix,
 } from './note-document';
 import { hardDeleteNoteRows } from './note-cascade';
 import {
@@ -170,7 +175,10 @@ function rowProjectRoot(row: { id: string; projectRoot?: string | null }): strin
 /** Wire value for a row's owning project without a per-row realpath: project
  * document identities decode through the cached root identity, native rows
  * carry the canonical root in their column. */
-function noteProjectRootValue(row: { id: string; projectRoot?: string | null }): string | undefined {
+function noteProjectRootValue(row: {
+  id: string;
+  projectRoot?: string | null;
+}): string | undefined {
   return projectDocumentIdentity(row.id)?.projectRoot ?? row.projectRoot ?? undefined;
 }
 
@@ -528,7 +536,12 @@ function extractProjectDocumentLinks(sourcePath: string, content: string): strin
  * `content` only carries bodies that exist nowhere else.
  */
 function rowToNote(row: typeof notes.$inferSelect): Note {
-  const sourcePath = projectDocumentIdentity(row.id)?.sourcePath;
+  const projectSourcePath = projectDocumentIdentity(row.id)?.sourcePath;
+  const vaultSourcePath =
+    !projectSourcePath && row.sourcePath && isVaultNoteSourcePath(row.sourcePath)
+      ? row.sourcePath
+      : undefined;
+  const sourcePath = projectSourcePath ?? vaultSourcePath;
   const extension = sourcePath ? extname(sourcePath).toLowerCase() : '';
   return {
     id: row.id,
@@ -546,6 +559,7 @@ function rowToNote(row: typeof notes.$inferSelect): Note {
     revision: row.revision ?? 1,
     ...(parseNoteIcon(row.icon) ? { icon: parseNoteIcon(row.icon) } : {}),
     sourcePath,
+    ...(vaultSourcePath ? { vaultFile: true } : {}),
     ...(noteProjectRootValue(row) ? { projectRoot: noteProjectRootValue(row) } : {}),
     // Project documents derive format from the file extension; DB notes carry
     // their own format column ('markdown' default, 'html' → sandboxed preview).
@@ -591,7 +605,9 @@ function noteRevisionSnapshotFromRow(
     pinned: row.pinned,
     includeInContext: row.includeInContext,
     format: row.format ?? 'markdown',
-    sourcePath: projectDocumentIdentity(row.id)?.sourcePath ?? null,
+    sourcePath:
+      projectDocumentIdentity(row.id)?.sourcePath ??
+      (row.sourcePath && isVaultNoteSourcePath(row.sourcePath) ? row.sourcePath : null),
     trashedAt: epochMs(row.trashedAt),
     trashReason: row.trashReason,
     noteCreatedAt: epochSec(row.createdAt),
@@ -650,9 +666,15 @@ function rowToNoteMeta(row: {
   createdAt: Date | number;
   updatedAt: Date | number;
   projectRoot: string | null;
+  sourcePath: string | null;
   revision: number;
 }): Note {
-  const sourcePath = projectDocumentIdentity(row.id)?.sourcePath;
+  const projectSourcePath = projectDocumentIdentity(row.id)?.sourcePath;
+  const vaultSourcePath =
+    !projectSourcePath && row.sourcePath && isVaultNoteSourcePath(row.sourcePath)
+      ? row.sourcePath
+      : undefined;
+  const sourcePath = projectSourcePath ?? vaultSourcePath;
   const extension = sourcePath ? extname(sourcePath).toLowerCase() : '';
   return {
     id: row.id,
@@ -670,6 +692,7 @@ function rowToNoteMeta(row: {
     revision: row.revision ?? 1,
     ...(parseNoteIcon(row.icon) ? { icon: parseNoteIcon(row.icon) } : {}),
     sourcePath,
+    ...(vaultSourcePath ? { vaultFile: true } : {}),
     ...(noteProjectRootValue(row) ? { projectRoot: noteProjectRootValue(row) } : {}),
     format: sourcePath
       ? extension === '.html' || extension === '.htm'
@@ -701,6 +724,43 @@ async function withNoteMutation<T>(id: string, work: () => Promise<T>): Promise<
   }
 }
 
+/** Allocate the vault file path for a note body: the canonical
+ * folder/title path, suffixed until neither the disk (any existing file,
+ * including a same-spelled project document) nor another vault note's
+ * recorded source_path claims it. Comparison is case-insensitive so
+ * APFS/NTFS checkouts cannot alias two notes onto one file.
+ * `excludeId` lets a rename keep its own current path out of the check. */
+async function allocateVaultNotePath(
+  root: string,
+  folderPath: string,
+  title: string,
+  format: string,
+  excludeId?: string,
+): Promise<string> {
+  const base = vaultNoteSourcePath(folderPath, title, format);
+  let candidate = base;
+  for (let n = 2; ; n++) {
+    const onDisk = existsSync(resolve(root, candidate));
+    let clash = false;
+    if (!onDisk) {
+      const rows = await db
+        .select({ id: notes.id })
+        .from(notes)
+        .where(
+          and(
+            sql`lower(${notes.sourcePath}) = ${candidate.toLowerCase()}`,
+            projectNotesCondition(root),
+            excludeId ? sql`${notes.id} != ${excludeId}` : undefined,
+          ),
+        )
+        .limit(1);
+      clash = rows.length > 0;
+    }
+    if (!onDisk && !clash) return candidate;
+    candidate = withVaultCollisionSuffix(base, n);
+  }
+}
+
 export async function createNote(
   input: CreateNoteInput,
   projectRoot = PROJECT_ROOT,
@@ -713,32 +773,48 @@ export async function createNote(
   assertContentBudget(content, root);
   if (input.tags?.includes('canvas')) validateNoteCanvas(JSON.parse(content));
   const tagsJson = JSON.stringify(validateTags(input.tags ?? []));
+  const folderPath = validateFolderPath(input.folderPath ?? '/');
+  const format = input.format ?? 'markdown';
+  // Vault notes are file-backed from birth: the body lives at
+  // notes/<folder>/<Title>.md in the project and the row keeps '' plus
+  // derived fields, exactly like a project document.
+  const sourcePath = await allocateVaultNotePath(root, folderPath, title, format);
+  const sourceFile = resolve(root, sourcePath);
+  atomicWrite(sourceFile, content);
 
-  db.transaction((tx) => {
-    tx.insert(notes)
-      .values({
-        id,
-        title,
-        content: storedNoteContent(id, content),
-        ...noteContentFields(content),
-        folderPath: validateFolderPath(input.folderPath ?? '/'),
-        tags: tagsJson,
-        pinned: input.pinned ? 1 : 0,
-        includeInContext: input.includeInContext ? 1 : 0,
-        format: input.format ?? 'markdown',
-        projectRoot: root,
-        revision: 1,
-        trashedAt: null,
-        trashReason: null,
-        userId: input.userId ?? null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-    setNoteSearchText(id, title, content, tagsJson);
-    // DB-native notes are tracked from their create snapshot.
-    snapshotNoteRowById(id, 'create', content, getDb(), now.getTime());
-  });
+  try {
+    db.transaction((tx) => {
+      tx.insert(notes)
+        .values({
+          id,
+          title,
+          content: storedNoteContent(id, content, sourceFile),
+          ...noteContentFields(content),
+          sourcePath,
+          folderPath,
+          tags: tagsJson,
+          pinned: input.pinned ? 1 : 0,
+          includeInContext: input.includeInContext ? 1 : 0,
+          format,
+          projectRoot: root,
+          revision: 1,
+          trashedAt: null,
+          trashReason: null,
+          userId: input.userId ?? null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+      setNoteSearchText(id, title, content, tagsJson);
+      // DB-native notes are tracked from their create snapshot.
+      snapshotNoteRowById(id, 'create', content, getDb(), now.getTime());
+    });
+  } catch (error) {
+    // The row never landed, so the file we just wrote must not linger as
+    // an orphan document the next sync would adopt.
+    if (existsSync(sourceFile)) unlinkSync(sourceFile);
+    throw error;
+  }
 
   // New title/alias → the resolution index is stale.
   invalidateNotesCache();
@@ -833,7 +909,7 @@ async function updateNoteUnlocked(
     (input.content !== undefined || input.tags?.includes('canvas'))
   )
     validateNoteCanvas(JSON.parse(input.content ?? existing.content));
-  const sourceFile = resolveProjectDocument(id);
+  const sourceFile = resolveNoteSourceFile(existingRow, root);
   if (sourceFile && input.content !== undefined) {
     const sourceExists = existsSync(sourceFile);
     if (!sourceExists && !input.restoreDeletedSource) {
@@ -886,6 +962,36 @@ async function updateNoteUnlocked(
       );
     }
   }
+  // File-backed vault notes move their body file when title/folder/format
+  // changes so the notes/ tree always mirrors the catalog. A case-only
+  // rename keeps the existing file (and recorded path) rather than
+  // suffixing against itself on case-insensitive filesystems.
+  const isVaultNote =
+    !projectDocumentIdentity(id) &&
+    !!existingRow.sourcePath &&
+    isVaultNoteSourcePath(existingRow.sourcePath);
+  let targetSourcePath = existingRow.sourcePath ?? undefined;
+  let targetSourceFile = sourceFile;
+  if (
+    isVaultNote &&
+    (input.title !== undefined || input.folderPath !== undefined || input.format !== undefined)
+  ) {
+    const nextFolder =
+      input.folderPath !== undefined ? validateFolderPath(input.folderPath) : existing.folderPath;
+    const nextTitle = input.title !== undefined ? validateTitle(input.title) : existing.title;
+    const nextFormat = input.format ?? existing.format ?? 'markdown';
+    const desired = vaultNoteSourcePath(nextFolder, nextTitle, nextFormat);
+    if (
+      desired !== existingRow.sourcePath &&
+      desired.toLowerCase() !== existingRow.sourcePath!.toLowerCase()
+    ) {
+      targetSourcePath = await allocateVaultNotePath(root, nextFolder, nextTitle, nextFormat, id);
+      targetSourceFile = resolve(root, targetSourcePath);
+    }
+  }
+  const vaultMoved =
+    !!targetSourceFile && !!sourceFile && resolve(targetSourceFile) !== resolve(sourceFile);
+
   const now = new Date();
   const nextRevision = existing.revision + 1;
   const updateData: Partial<typeof notes.$inferInsert> = {
@@ -898,7 +1004,7 @@ async function updateNoteUnlocked(
   if (input.content !== undefined) {
     // The atomicWrite below runs before this transaction commits, so by the
     // time the row update lands the file backs the body and `content` stays ''.
-    updateData.content = storedNoteContent(id, input.content);
+    updateData.content = storedNoteContent(id, input.content, targetSourceFile);
     Object.assign(updateData, noteContentFields(input.content));
   }
   if (input.folderPath !== undefined) updateData.folderPath = validateFolderPath(input.folderPath);
@@ -911,6 +1017,7 @@ async function updateNoteUnlocked(
   if (input.includeInContext !== undefined)
     updateData.includeInContext = input.includeInContext ? 1 : 0;
   if (input.format !== undefined) updateData.format = input.format;
+  if (vaultMoved) updateData.sourcePath = targetSourcePath;
 
   // Content-synchronized graph edits must commit their derived links alongside
   // the explicit association and source revision, not in a later transaction.
@@ -931,7 +1038,16 @@ async function updateNoteUnlocked(
     }
   }
   const sourceExistedBeforeWrite = sourceFile ? existsSync(sourceFile) : false;
-  if (sourceFile && input.content !== undefined) {
+  if (vaultMoved && targetSourceFile) {
+    if (input.content !== undefined) {
+      atomicWrite(targetSourceFile, input.content);
+    } else if (sourceFile && existsSync(sourceFile)) {
+      ensureDir(dirname(targetSourceFile));
+      renameSync(sourceFile, targetSourceFile);
+    } else {
+      atomicWrite(targetSourceFile, existing.content);
+    }
+  } else if (sourceFile && input.content !== undefined) {
     atomicWrite(sourceFile, input.content);
   }
 
@@ -978,16 +1094,47 @@ async function updateNoteUnlocked(
   } catch (error) {
     // Compensate our file write on SQLite failure, never overwriting a newer
     // external edit. The existing disk-conflict check ran before this write.
-    if (
-      sourceFile &&
-      input.content !== undefined &&
-      existsSync(sourceFile) &&
-      readFileSync(sourceFile, 'utf8') === input.content
-    ) {
-      if (sourceExistedBeforeWrite) atomicWrite(sourceFile, existing.content);
-      else unlinkSync(sourceFile);
+    try {
+      if (vaultMoved && targetSourceFile && existsSync(targetSourceFile)) {
+        const written = readFileSync(targetSourceFile, 'utf8');
+        const expected = input.content ?? existing.content;
+        if (written === expected) {
+          if (input.content === undefined && sourceFile && !existsSync(sourceFile)) {
+            ensureDir(dirname(sourceFile));
+            renameSync(targetSourceFile, sourceFile);
+          } else if (sourceFile && resolve(targetSourceFile) !== resolve(sourceFile)) {
+            unlinkSync(targetSourceFile);
+          } else if (input.content !== undefined && sourceFile) {
+            if (sourceExistedBeforeWrite) atomicWrite(sourceFile, existing.content);
+            else unlinkSync(sourceFile);
+          }
+        }
+      } else if (
+        sourceFile &&
+        input.content !== undefined &&
+        existsSync(sourceFile) &&
+        readFileSync(sourceFile, 'utf8') === input.content
+      ) {
+        if (sourceExistedBeforeWrite) atomicWrite(sourceFile, existing.content);
+        else unlinkSync(sourceFile);
+      }
+    } catch {
+      // Compensation is best-effort; the original failure is the reported one.
     }
     throw error;
+  }
+
+  // The row now points at the new vault path; the old body file has served
+  // its purpose (rename moves already consumed it).
+  if (
+    vaultMoved &&
+    input.content !== undefined &&
+    sourceFile &&
+    targetSourceFile &&
+    resolve(targetSourceFile) !== resolve(sourceFile) &&
+    existsSync(sourceFile)
+  ) {
+    unlinkSync(sourceFile);
   }
 
   // Title/alias may have changed → drop the resolution index before re-linking.
@@ -1042,7 +1189,7 @@ export async function trashNote(
     // restore-from-trash can recreate the file. Rows already emptied by the
     // file-backed scheme recover the body from their latest revision blob.
     let retainedContent: string | undefined;
-    const sourceFile = resolveProjectDocument(id);
+    const sourceFile = resolveNoteSourceFile(row);
     if (sourceFile && !existsSync(sourceFile) && row.content === '') {
       const latest = getDb()
         .query<{ content_blob_id: number }, [string]>(
@@ -1124,7 +1271,7 @@ export async function restoreNote(
     }
     const root = rowProjectRoot(row);
     let content = current.content;
-    const sourceFile = resolveProjectDocument(id);
+    const sourceFile = resolveNoteSourceFile(row, root);
     if (sourceFile) {
       if (existsSync(sourceFile)) {
         content = readFileSync(sourceFile, 'utf8');
@@ -1141,7 +1288,7 @@ export async function restoreNote(
         .update(notes)
         .set({
           // The file was just recreated/verified above, so it backs the body.
-          content: storedNoteContent(id, content),
+          content: storedNoteContent(id, content, sourceFile),
           ...noteContentFields(content),
           trashedAt: null,
           trashReason: null,
@@ -1228,16 +1375,33 @@ export async function restoreNoteRevision(
     const targetContent = readRevisionContent(target.contentBlobId);
     const root = rowProjectRoot(row);
     assertContentBudget(targetContent, root);
-    const sourceFile = resolveProjectDocument(id);
-    if (sourceFile) atomicWrite(sourceFile, targetContent);
+    const isVaultNote =
+      !projectDocumentIdentity(id) && !!row.sourcePath && isVaultNoteSourcePath(row.sourcePath);
+    let targetSourcePath = row.sourcePath ?? undefined;
+    let targetSourceFile = resolveNoteSourceFile(row, root);
+    if (isVaultNote) {
+      const desired = vaultNoteSourcePath(target.folderPath, target.title, target.format);
+      if (desired !== row.sourcePath && desired.toLowerCase() !== row.sourcePath!.toLowerCase()) {
+        targetSourcePath = await allocateVaultNotePath(
+          root,
+          target.folderPath,
+          target.title,
+          target.format,
+          id,
+        );
+        targetSourceFile = resolve(root, targetSourcePath);
+      }
+    }
+    if (targetSourceFile) atomicWrite(targetSourceFile, targetContent);
     const restoredAt = new Date();
     const changedRows = db.transaction((tx) => {
       const changed = tx
         .update(notes)
         .set({
           title: target.title,
-          content: storedNoteContent(id, targetContent),
+          content: storedNoteContent(id, targetContent, targetSourceFile),
           ...noteContentFields(targetContent),
+          sourcePath: targetSourcePath,
           folderPath: target.folderPath,
           tags: target.tags,
           pinned: target.pinned,
@@ -1260,6 +1424,10 @@ export async function restoreNoteRevision(
     });
     if (changedRows.length !== 1) {
       throw new ConflictError('This note changed while its historical revision was restored.');
+    }
+    if (isVaultNote && targetSourcePath !== row.sourcePath && row.sourcePath) {
+      const oldSourceFile = resolve(root, row.sourcePath);
+      if (existsSync(oldSourceFile)) unlinkSync(oldSourceFile);
     }
     invalidateNotesCache();
     await parseAndSaveLinks(id, targetContent, { projectRoot: root });
@@ -2292,6 +2460,33 @@ async function performProjectDocumentSync(
   }
 
   await walk(root);
+  // File-backed vault notes own their files under notes/: the scanner must
+  // not adopt them as project documents. Files under notes/ that no vault
+  // note records still index as ordinary project documents.
+  const vaultSourcePaths = new Set<string>();
+  {
+    const vaultRows = await readInPages((after, size) =>
+      db
+        .select({ id: notes.id, sourcePath: notes.sourcePath })
+        .from(notes)
+        .where(
+          and(
+            isNotNull(notes.sourcePath),
+            projectNotesCondition(root),
+            after ? gt(notes.id, after) : undefined,
+          ),
+        )
+        .orderBy(asc(notes.id))
+        .limit(size),
+    );
+    for (const vaultRow of vaultRows) {
+      if (vaultRow.sourcePath) vaultSourcePaths.add(vaultRow.sourcePath.toLowerCase());
+    }
+  }
+  for (let i = files.length - 1; i >= 0; i--) {
+    const rel = relative(root, files[i]).split(sep).join('/');
+    if (vaultSourcePaths.has(rel.toLowerCase())) files.splice(i, 1);
+  }
   const foundIds = new Set<string>();
   const changed: Array<{
     id: string;
@@ -2814,6 +3009,168 @@ async function performProjectDocumentSync(
     if (i + 200 < untrackedOrphans.length) await yieldToLoop();
   }
 
+  // File-backed vault notes: backfill legacy DB bodies into notes/ files and
+  // adopt external edits/deletions of those files. Title/folder/tags stay
+  // DB-authoritative for vault notes (unlike project documents, whose
+  // filename is their identity), so an external edit only refreshes the
+  // body index; app-side renames re-home the file itself.
+  {
+    const vaultScope = projectNotesCondition(root);
+    let afterId: string | undefined;
+    let vaultProcessed = 0;
+    for (;;) {
+      const rows = await db
+        .select()
+        .from(notes)
+        .where(
+          and(
+            vaultScope,
+            afterId ? gt(notes.id, afterId) : undefined,
+            sql`substr(${notes.id}, 1, ${PROJECT_DOCUMENT_PREFIX.length}) != ${PROJECT_DOCUMENT_PREFIX}`,
+          ),
+        )
+        .orderBy(asc(notes.id))
+        .limit(250);
+      if (rows.length === 0) break;
+      afterId = rows[rows.length - 1].id;
+      for (const row of rows) {
+        if (row.trashedAt && (row.trashReason !== 'source_removed' || !row.sourcePath)) continue;
+        const absolute = row.sourcePath ? resolveVaultNotePath(row, root) : undefined;
+        if (row.trashedAt) {
+          // source_removed trash whose file reappeared: restore it.
+          if (absolute && existsSync(absolute)) {
+            try {
+              await restoreNote(row.id, root, row.revision);
+              updated++;
+            } catch (err) {
+              scanComplete = false;
+              unreadablePaths++;
+              serverLog.error({ err, noteId: row.id }, 'Failed to restore a reappeared vault note');
+            }
+          }
+          continue;
+        }
+        if (!row.sourcePath) {
+          // Legacy DB-native note: write its body to a vault file now. The
+          // stored column is the only body unless it was already emptied,
+          // in which case the latest revision blob is.
+          let body = row.content ?? '';
+          if (!body) {
+            const latest = getDb()
+              .query<{ content_blob_id: number }, [string]>(
+                `SELECT content_blob_id FROM note_revisions WHERE note_id = ? ORDER BY revision DESC LIMIT 1`,
+              )
+              .get(row.id);
+            if (latest) body = readRevisionContent(latest.content_blob_id);
+          }
+          const sourcePath = await allocateVaultNotePath(
+            root,
+            row.folderPath,
+            row.title,
+            row.format ?? 'markdown',
+          );
+          const target = resolve(root, sourcePath);
+          atomicWrite(target, body);
+          const changedRows = db.transaction((tx) => {
+            const changed = tx
+              .update(notes)
+              .set({ sourcePath, content: '', ...noteContentFields(body) })
+              .where(and(eq(notes.id, row.id), eq(notes.revision, row.revision)))
+              .returning({ id: notes.id })
+              .all();
+            if (changed.length === 1) snapshotNoteRowById(row.id, 'create', body);
+            return changed;
+          });
+          if (changedRows.length === 1 && ++vaultProcessed % 25 === 0) await yieldToLoop();
+          continue;
+        }
+        if (!absolute) continue;
+        if (!existsSync(absolute)) {
+          if (isNoteTracked(row.id)) {
+            try {
+              await trashNote(row.id, root, row.revision, 'source_removed');
+              removed++;
+            } catch (err) {
+              serverLog.error({ err, noteId: row.id }, 'Failed to trash an orphaned vault note');
+            }
+          } else {
+            serverLog.warn(
+              { noteId: row.id, sourcePath: row.sourcePath },
+              'Vault note file is missing and the note is untracked; keeping the catalog row',
+            );
+          }
+          continue;
+        }
+        let body: string;
+        try {
+          body = await readFile(absolute, 'utf8');
+        } catch (err) {
+          scanComplete = false;
+          unreadablePaths++;
+          serverLog.error({ err, file: absolute }, 'Failed to read vault note file during sync');
+          continue;
+        }
+        if (byteLength(body) > NOTES_HARD_MAX_BYTES) {
+          scanComplete = false;
+          oversizedFiles++;
+          continue;
+        }
+        if (noteContentMatches(row, body)) {
+          if (row.content) {
+            db.update(notes).set({ content: '' }).where(eq(notes.id, row.id)).run();
+          }
+          continue;
+        }
+        try {
+          await withNoteMutation(row.id, async () => {
+            const latestStat = await stat(absolute);
+            const latestBody = await readFile(absolute, 'utf8');
+            if (byteLength(latestBody) > NOTES_HARD_MAX_BYTES) {
+              scanComplete = false;
+              oversizedFiles++;
+              return;
+            }
+            const current = await getNote(row.id, root);
+            if (!current) return;
+            const changedRows = db.transaction((tx) => {
+              const changed = tx
+                .update(notes)
+                .set({
+                  content: '',
+                  ...noteContentFields(latestBody),
+                  revision: current.revision + 1,
+                  updatedAt: latestStat.mtime,
+                })
+                .where(
+                  and(
+                    eq(notes.id, row.id),
+                    eq(notes.revision, current.revision),
+                    isNull(notes.trashedAt),
+                  ),
+                )
+                .returning({ id: notes.id })
+                .all();
+              if (changed.length === 1) {
+                setNoteSearchText(row.id, current.title, latestBody, row.tags);
+                if (isNoteTracked(row.id)) snapshotNoteRowById(row.id, 'external_sync', latestBody);
+              }
+              return changed;
+            });
+            if (changedRows.length === 1) {
+              updated++;
+              changed.push({ id: row.id, content: latestBody, pathLinks: [], existed: true });
+            }
+          });
+        } catch (err) {
+          scanComplete = false;
+          unreadablePaths++;
+          serverLog.error({ err, noteId: row.id }, 'Failed to sync external vault note edit');
+        }
+        if (++vaultProcessed % 25 === 0) await yieldToLoop();
+      }
+      await yieldToLoop();
+    }
+  }
   // Re-resolve links only for files that changed this pass. Build the
   // title/alias index ONCE and reuse it (no per-link DB round-trip).
   if (changed.length > 0 || removed > 0) {
@@ -2908,6 +3265,7 @@ const NOTE_META_SELECTION = {
   createdAt: notes.createdAt,
   updatedAt: notes.updatedAt,
   projectRoot: notes.projectRoot,
+  sourcePath: notes.sourcePath,
   revision: notes.revision,
 };
 
@@ -3903,6 +4261,8 @@ async function resolveForwardNoteReferences(root: string, targetIds: Set<string>
       .select({
         id: notes.id,
         content: notes.content,
+        sourcePath: notes.sourcePath,
+        projectRoot: notes.projectRoot,
         revision: notes.revision,
         hasRefs: notes.hasRefs,
       })

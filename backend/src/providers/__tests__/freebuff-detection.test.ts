@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canAutoEnable, cliAutoEnableCreds } from '../cli-detection';
 import { getProviderHarnessCapabilities, supportsKoryControlPlaneTools } from '../provider-harness';
+import { buildProviderConfig } from '../provider-factory';
 let root: string;
 let home: string | undefined;
 let path: string | undefined;
@@ -51,6 +52,35 @@ describe('Freebuff material detection versus runtime verification', () => {
       }),
     );
     expect(canAutoEnable('freebuff')).toBe(false);
+  });
+  test('a default-disabled config entry cannot outvote a detected Freebuff login', () => {
+    const profile = join(root, '.config', 'manicode');
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(
+      join(profile, 'credentials.json'),
+      JSON.stringify({
+        default: { authToken: 'synthetic-only', fingerprintId: 'synthetic-fingerprint' },
+      }),
+    );
+    writeFileSync(join(profile, 'freebuff'), 'synthetic-not-executed', { mode: 0o700 });
+
+    // koryphaios.json writes `disabled: true` for every provider the user never
+    // configured; that default must not hide a logged-in Freebuff from the
+    // model composer.
+    expect(
+      buildProviderConfig('freebuff', { name: 'freebuff', baseUrl: '', disabled: true }),
+    ).toMatchObject({
+      disabled: false,
+    });
+    // An explicit Disconnect is user intent and survives the restart.
+    expect(
+      buildProviderConfig('freebuff', {
+        name: 'freebuff',
+        baseUrl: '',
+        disabled: true,
+        disabledByUser: true,
+      }),
+    ).toMatchObject({ disabled: true, disabledByUser: true });
   });
   test('unprobed Freebuff runtime never claims isolation or verification eligibility', () => {
     const capabilities = getProviderHarnessCapabilities('freebuff');

@@ -20,6 +20,22 @@ export function needsImageInputChoice(
   return imageCount > 0 && !modelHasVerifiedImageInput(model) && !hasOmitConsent;
 }
 
+/**
+ * An absent model is only a negative image verdict when its provider catalog is
+ * proven. Right after a reload the status projection is empty or discovery is
+ * still in flight, so the model is merely not listed yet — treating that as
+ * "does not support images" asked users to confirm support for every vision
+ * model, while a warm catalog sent the same images without a prompt.
+ */
+export function imageCapabilityIsUnproven(
+  model: { supportsAttachments?: boolean } | undefined,
+  provider: { models?: readonly unknown[]; modelCatalogAuthoritative?: boolean } | undefined,
+): boolean {
+  if (model) return false;
+  if (!provider) return true;
+  return (provider.models?.length ?? 0) === 0 && provider.modelCatalogAuthoritative !== true;
+}
+
 export function readRememberedImageInputMode(storage?: Storage): ImageInputMode {
   if (!storage) return 'reject';
   try {

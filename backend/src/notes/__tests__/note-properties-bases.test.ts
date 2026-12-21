@@ -42,6 +42,7 @@ function createSchema(db: Database): void {
       pinned INTEGER NOT NULL DEFAULT 0,
       include_in_context INTEGER NOT NULL DEFAULT 0,
       format TEXT NOT NULL DEFAULT 'markdown',
+      source_path TEXT,
       project_root TEXT,
       revision INTEGER NOT NULL DEFAULT 1,
       trashed_at INTEGER,

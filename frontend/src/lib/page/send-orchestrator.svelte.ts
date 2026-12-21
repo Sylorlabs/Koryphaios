@@ -20,6 +20,7 @@ export interface PendingSend {
   imageInputMode?: ImageInputMode;
   modelParameters?: Record<string, number | string>;
   fusion?: FusionSelection;
+  accountId?: string;
 }
 
 interface SendOrchestratorDeps {
@@ -61,6 +62,7 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
     imageInputMode?: ImageInputMode,
     modelParameters?: Record<string, number | string>,
     fusion?: FusionSelection,
+    accountId?: string,
   ): Promise<boolean> {
     if (isDemoMode) {
       deps.setComposerDraft('');
@@ -85,6 +87,7 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
         imageInputMode,
         modelParameters,
         fusion,
+        accountId,
       };
       return false;
     }
@@ -117,6 +120,7 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
           imageInputMode,
           modelParameters,
           fusion,
+          accountId,
         },
       };
       return false;
@@ -150,6 +154,8 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
       imageInputMode,
       modelParameters,
       fusion,
+      false,
+      accountId,
     );
   }
 
@@ -166,6 +172,7 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
     imageInputMode?: ImageInputMode,
     modelParameters?: Record<string, number | string>,
     fusion?: FusionSelection,
+    accountId?: string,
   ): Promise<boolean> {
     if (isDemoMode) {
       void import('$lib/demo.svelte').then((m) => {
@@ -196,6 +203,7 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
       imageInputMode,
       modelParameters,
       fusion,
+      accountId,
     );
   }
 
@@ -214,6 +222,7 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
       pending.imageInputMode,
       pending.modelParameters,
       pending.fusion,
+      pending.accountId,
     );
     if (sent) deps.requestClearDraft();
   }

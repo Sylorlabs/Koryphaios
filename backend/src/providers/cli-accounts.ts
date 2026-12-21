@@ -2,6 +2,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { serverLog } from '../logger';
+import {
+  getCliAccountLabelOverride,
+  getCliAccountSpec,
+  hasManagedCliAccountCredentials,
+  listManagedCliAccounts,
+  resolveCliAccountConfigDir,
+} from './managed-cli-accounts';
 
 export type CliAccountHealth = 'ready' | 'expired' | 'unknown';
 
@@ -15,9 +22,15 @@ export interface DiscoveredCliAccount {
   authFile: string;
   command: string;
   commandArgs: string[];
+  /** Optional launch command configured by the user (e.g. `agy1`). */
+  launchCommand?: string;
+  /** Optional resolved executable path for a wrapper command. */
+  commandOverride?: string;
+  /** Allowlisted profile-scoping environment variables from a launch command. */
+  envOverrides?: Record<string, string>;
   health: CliAccountHealth;
   expiresAt: number | null;
-  source: 'cli-autodetect';
+  source: 'cli-autodetect' | 'cli-managed';
 }
 
 type ProfileDefinition = {
@@ -25,6 +38,9 @@ type ProfileDefinition = {
   command: string;
   directoryPrefix: string;
   authFiles: string[];
+  /** Optional sibling home prefixes in $HOME (e.g. `.agy1/.gemini/...`). */
+  siblingHomePrefixes?: string[];
+  siblingAuthFiles?: string[];
 };
 
 const jsonHealthCache = new Map<string, { fingerprint: string; valid: boolean }>();
@@ -80,16 +96,39 @@ const PROFILE_DEFINITIONS: ProfileDefinition[] = [
     authFiles: ['cli-config.json'],
   },
   {
+    provider: 'qoder',
+    command: 'qodercli',
+    directoryPrefix: '.qoder',
+    authFiles: ['auth.json', 'credentials.json'],
+  },
+  {
+    provider: 'hermes',
+    command: 'hermes',
+    directoryPrefix: '.hermes',
+    authFiles: ['config.yaml'],
+  },
+  {
     provider: 'antigravity',
     command: 'agy',
     directoryPrefix: '.gemini',
-    authFiles: ['antigravity-cli/auth.json'],
+    authFiles: ['antigravity-cli/antigravity-oauth-token', 'antigravity-cli/auth.json'],
+    siblingHomePrefixes: ['.agy', '.antigravity'],
+    siblingAuthFiles: [
+      '.gemini/antigravity-cli/antigravity-oauth-token',
+      '.gemini/antigravity-cli/auth.json',
+    ],
   },
   {
     provider: 'devin',
     command: 'devin',
     directoryPrefix: '.local/share/devin',
     authFiles: ['credentials.toml'],
+  },
+  {
+    provider: 'opencode',
+    command: 'opencode',
+    directoryPrefix: '.local/share/opencode',
+    authFiles: ['auth.json'],
   },
   // Kimi Code stores its OAuth device-flow credentials under ~/.kimi (the
   // official kimi CLI's home). Sibling homes like ~/.kimi2 are discovered
@@ -169,29 +208,34 @@ function identityFromAuth(
   };
 }
 
-function candidateDirectories(home: string, definition: ProfileDefinition): string[] {
+function candidateDirectories(home: string, definition: ProfileDefinition): Array<{ dir: string; sibling: boolean }> {
   if (definition.directoryPrefix.includes('/')) {
     const exact = join(home, definition.directoryPrefix);
-    return existsSync(exact) ? [exact] : [];
+    return existsSync(exact) ? [{ dir: exact, sibling: false }] : [];
   }
   try {
-    return readdirSync(home)
-      .filter(
-        (name) =>
-          name === definition.directoryPrefix || name.startsWith(`${definition.directoryPrefix}`),
-      )
-      .map((name) => join(home, name))
-      .filter((path) => {
-        try {
-          return statSync(path).isDirectory();
-        } catch (err: unknown) {
-          serverLog.debug(
-            { err: err instanceof Error ? err.message : String(err) },
-            'cli-accounts: statSync failed during directory filter',
-          );
-          return false;
+    const entries = readdirSync(home);
+    const results: Array<{ dir: string; sibling: boolean }> = [];
+    for (const name of entries) {
+      const isPrimary =
+        name === definition.directoryPrefix || name.startsWith(definition.directoryPrefix);
+      const isSibling =
+        !isPrimary &&
+        Boolean(definition.siblingHomePrefixes?.some((prefix) => name.startsWith(prefix)));
+      if (!isPrimary && !isSibling) continue;
+      const fullPath = join(home, name);
+      try {
+        if (statSync(fullPath).isDirectory()) {
+          results.push({ dir: fullPath, sibling: isSibling });
         }
-      });
+      } catch (err: unknown) {
+        serverLog.debug(
+          { err: err instanceof Error ? err.message : String(err) },
+          'cli-accounts: statSync failed during directory filter',
+        );
+      }
+    }
+    return results;
   } catch (err: unknown) {
     serverLog.debug(
       { err: err instanceof Error ? err.message : String(err) },
@@ -204,11 +248,17 @@ function candidateDirectories(home: string, definition: ProfileDefinition): stri
 export function discoverCliAccounts(home = homedir()): DiscoveredCliAccount[] {
   const accounts: DiscoveredCliAccount[] = [];
   for (const definition of PROFILE_DEFINITIONS) {
-    for (const profileDir of candidateDirectories(home, definition)) {
-      const authFile = definition.authFiles.map((file) => join(profileDir, file)).find(existsSync);
+    for (const candidate of candidateDirectories(home, definition)) {
+      const profileDir = candidate.dir;
+      const filesToCheck = candidate.sibling
+        ? (definition.siblingAuthFiles ?? definition.authFiles)
+        : definition.authFiles;
+      const authFile = filesToCheck.map((file) => join(profileDir, file)).find(existsSync);
       if (!authFile) continue;
       const identity = identityFromAuth(authFile);
-      const commandLabel = cliAccountCommandLabel(definition, profileDir);
+      const commandLabel = candidate.sibling
+        ? basename(profileDir).replace(/^\.+/, '')
+        : cliAccountCommandLabel(definition, profileDir);
       accounts.push({
         id: `cli:${definition.provider}:${Buffer.from(profileDir).toString('base64url')}`,
         provider: definition.provider,
@@ -231,4 +281,92 @@ export function discoverCliAccounts(home = homedir()): DiscoveredCliAccount[] {
 
 export function getDiscoveredCliAccount(id: string): DiscoveredCliAccount | null {
   return discoverCliAccounts().find((account) => account.id === id) ?? null;
+}
+
+/**
+ * List both auto-detected local CLI accounts and Kory-managed isolated CLI
+ * accounts for a provider (or all providers), applying any custom label
+ * overrides saved by the user.
+ */
+export function listAllCliAccounts(
+  provider?: string,
+  home = homedir(),
+): Array<DiscoveredCliAccount & { configDir: string }> {
+  const byDir = new Map<string, DiscoveredCliAccount & { configDir: string }>();
+  const combined: Array<DiscoveredCliAccount & { configDir: string }> = [];
+
+  for (const acct of discoverCliAccounts(home)) {
+    if (provider && acct.provider !== provider) continue;
+    const override = getCliAccountLabelOverride(acct.id);
+    const entry: DiscoveredCliAccount & { configDir: string } = {
+      ...acct,
+      label: override ?? acct.label,
+      configDir: resolveCliAccountConfigDir(acct.provider, acct.profileDir),
+    };
+    byDir.set(acct.profileDir, entry);
+    combined.push(entry);
+  }
+
+  for (const managed of listManagedCliAccounts(provider)) {
+    const existing = managed.profileDir ? byDir.get(managed.profileDir) : undefined;
+    if (existing) {
+      // Preserve the user's attached launchCommand / label metadata on an already-detected folder.
+      if (managed.launchCommand && !existing.launchCommand) {
+        existing.launchCommand = managed.launchCommand;
+      }
+      if (managed.commandOverride && !existing.commandOverride) {
+        existing.commandOverride = managed.commandOverride;
+      }
+      if (managed.envOverrides && !existing.envOverrides) {
+        existing.envOverrides = managed.envOverrides;
+      }
+      if (managed.label && !getCliAccountLabelOverride(existing.id)) {
+        existing.label = managed.label;
+      }
+      continue;
+    }
+    const spec = getCliAccountSpec(managed.provider);
+    const hasCreds = managed.profileDir
+      ? hasManagedCliAccountCredentials(managed.provider, managed.profileDir)
+      : Boolean(managed.commandOverride);
+    const matchedAuthRel = managed.profileDir
+      ? spec?.authRelPaths.find((rel) => existsSync(join(managed.profileDir, rel)))
+      : undefined;
+    const entry: DiscoveredCliAccount & { configDir: string } = {
+      id: managed.id,
+      provider: managed.provider,
+      label: managed.label,
+      email: null,
+      plan: null,
+      profileDir: managed.profileDir,
+      configDir: managed.profileDir
+        ? resolveCliAccountConfigDir(managed.provider, managed.profileDir)
+        : '',
+      authFile: matchedAuthRel ? join(managed.profileDir, matchedAuthRel) : '',
+      command: managed.commandOverride ?? spec?.command ?? managed.provider,
+      commandArgs: managed.commandArgs ?? [],
+      ...(managed.launchCommand ? { launchCommand: managed.launchCommand } : {}),
+      ...(managed.commandOverride ? { commandOverride: managed.commandOverride } : {}),
+      ...(managed.envOverrides ? { envOverrides: managed.envOverrides } : {}),
+      health: hasCreds ? 'ready' : 'unknown',
+      expiresAt: null,
+      source: 'cli-managed',
+    };
+    if (managed.profileDir) byDir.set(managed.profileDir, entry);
+    combined.push(entry);
+  }
+
+  return combined;
+}
+
+/** Resolve any CLI account (auto-detected or Kory-managed) by provider + accountId. */
+export function resolveCliAccountById(
+  provider: string,
+  accountId: string | undefined,
+  home = homedir(),
+): (DiscoveredCliAccount & { configDir: string }) | null {
+  if (!accountId) return null;
+  return (
+    listAllCliAccounts(provider, home).find((account) => account.id === accountId) ?? null
+  );
 }

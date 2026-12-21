@@ -62,9 +62,9 @@ done
 
 echo "=== $skill final: $(gate_state) regr=$(gate_regr)" >> "$log"
 echo "=== $skill staging blind review" >> "$log"
-KORY_SKILL_BLIND_REVIEWER_PROVIDER=logfare bun run --no-env-file \
+KORY_SKILL_BLIND_REVIEWER_PROVIDER=inferhub bun run --no-env-file \
   scripts/run-skill-v5-blind-review-campaign.ts --skill="$skill" \
-  --reviewer-adapter=scripts/kory-logfare-stateless-reviewer \
+  --reviewer-adapter=scripts/kory-inferhub-stateless-reviewer \
   --reviewer-model=deepseek-v4.1-flash-1017 --concurrency=1 --retry-failed \
   --max-reviewer-attempts=3 2>&1 | grep -E '"reviewed"|"failures"' >> "$log"
 echo "=== $skill done" >> "$log"

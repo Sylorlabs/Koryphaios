@@ -2,6 +2,7 @@
   import { EXISTING_PROVIDER_ICON_PATHS } from './provider-icon-assets';
   import { base } from '$app/paths';
   import { providersStore } from '$lib/stores/providers.svelte';
+  import { ACP_PROVIDER_PREFIX, agentIconColor } from '$lib/utils/agent-registry';
 
   interface Props {
     provider: string;
@@ -43,10 +44,37 @@
     radeon: ['radeon'],
     runcrate: ['runcrate'],
     infron: ['infron'],
+    hydralabs: ['hydralabs'],
     respan: ['respan'],
     experientiallabs: ['experientiallabs'],
     tokenharbor: ['tokenharbor'],
-    logfare: ['logfare'],
+    inferhub: ['inferhub'],
+    orcarouter: ['orcarouter'],
+    bob: ['bob'],
+    kiro: ['kiro'],
+    junie: ['junie'],
+    factory: ['factory'],
+    goose: ['goose'],
+    cortexcode: ['cortexcode'],
+    amp: ['amp'],
+    auggie: ['auggie'],
+    autohand: ['autohand'],
+    corust: ['corust'],
+    'crow-cli': ['crow-cli'],
+    deepagents: ['deepagents'],
+    dimcode: ['dimcode'],
+    dirac: ['dirac'],
+    'fast-agent': ['fast-agent'],
+    harn: ['harn'],
+    kimchi: ['kimchi'],
+    'minion-code': ['minion-code'],
+    'muse-code': ['muse-code'],
+    nova: ['nova'],
+    'pi-acp': ['pi-acp'],
+    poolside: ['poolside'],
+    sigit: ['sigit'],
+    stakpak: ['stakpak'],
+    vtcode: ['vtcode'],
     apinex: ['apinex'],
     gwarden: ['gwarden'],
     tokenrouter: ['tokenrouter'],
@@ -108,6 +136,7 @@
     llama: ['meta', 'meta-brand'],
     'github-models': ['github'],
     cline: ['cline'],
+    kilocode: ['kilocode'],
     cerebras: ['cerebras'],
     klingai: ['kling'],
     ionet: ['ionet'],
@@ -124,6 +153,9 @@
     zai: ['zai'],
     antigravity: ['antigravity'],
     cursor: ['cursor'],
+    qoder: ['qoder'],
+    // Hermes Agent is Nous Research's product, so it uses that brand mark.
+    hermes: ['nousresearch'],
     hyperbolic: ['hyperbolic'],
     portkey: ['portkey'],
     luma: ['luma'],
@@ -157,7 +189,10 @@
     'grok',
     'opencode',
     'cursor',
+    'qoder',
+    'hermes',
     'cline',
+    'kilocode',
     'hundredmillionseek',
     'numes',
     'infron',
@@ -407,6 +442,18 @@
       }
     }}
   />
+{:else if provider.toLowerCase().startsWith(ACP_PROVIDER_PREFIX)}
+  {@const acpId = provider.slice(ACP_PROVIDER_PREFIX.length)}
+  {@const acpColor = agentIconColor({ id: acpId })}
+  <div
+    class={`provider-icon-placeholder ${className}`}
+    style={`width: ${size}px; height: ${size}px; border-radius: 5px; background: color-mix(in srgb, ${acpColor} 18%, var(--color-surface-3)); color: ${acpColor}; font-size: ${Math.max(10, Math.round(size * 0.56))}px; font-weight: 700;`}
+    role="img"
+    aria-label={`${provider} logo`}
+    oncontextmenu={oncontextmenu}
+  >
+    {(acpId.trim().charAt(0) || 'A').toUpperCase()}
+  </div>
 {:else}
   <div class={`provider-icon-placeholder ${className}`} style="width: {size}px; height: {size}px;" role="img" aria-label={`${provider} logo`} oncontextmenu={oncontextmenu}>
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none">

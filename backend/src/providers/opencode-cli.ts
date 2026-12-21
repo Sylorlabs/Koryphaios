@@ -50,7 +50,7 @@ import { idleTurnTimeout, type TurnTimeout } from '../runtime/user-wait';
 import type { ProviderConfig, ModelDef } from '@koryphaios/shared';
 import { execFile, spawn } from 'node:child_process';
 import { mkdtempSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import {
   buildSoftJail,
@@ -80,6 +80,7 @@ import {
   safeProviderFailureMessage,
 } from './provider-diagnostics';
 import { buildProviderCliEnv } from './cli-environment';
+import { resolveCliAccountById } from './cli-accounts';
 import { codeModeToolDisplay, recordedToolName, recordedToolOutput } from './recorded-tool';
 import {
   OpenCodeAcpClient,
@@ -260,7 +261,7 @@ export class OpenCodeCliProvider implements Provider {
       yield {
         type: 'error',
         error:
-          'OpenCode CLI not found on PATH. Install it from https://opencode.ai, run "opencode auth login", then reconnect.',
+          'OpenCode CLI not found on PATH or in ~/.opencode/bin. Install it from https://opencode.ai, run "opencode auth login", then reconnect.',
       };
       return;
     }
@@ -315,11 +316,30 @@ export class OpenCodeCliProvider implements Provider {
     }
 
     // ── Environment and sandbox ─────────────────────────────────────────────
-    const realHome = homedir();
+    const selectedAccount = resolveCliAccountById(
+      'opencode',
+      request.accountId ?? this.config.activeAccountId,
+    );
+    const realHome =
+      selectedAccount && selectedAccount.source === 'cli-managed'
+        ? selectedAccount.profileDir
+        : homedir();
     const baseEnv = buildProviderCliEnv('opencode', {
       HOME: realHome,
       USERPROFILE: realHome,
+      ...(selectedAccount && selectedAccount.source === 'cli-managed'
+        ? {
+            XDG_DATA_HOME: join(realHome, '.local', 'share'),
+            XDG_CONFIG_HOME: join(realHome, '.config'),
+            XDG_STATE_HOME: join(realHome, '.local', 'state'),
+            XDG_CACHE_HOME: join(realHome, '.cache'),
+          }
+        : {}),
     });
+    // A fallback-resolved binary (~/.opencode/bin) is spawned by absolute path,
+    // but opencode resolves its own helpers through PATH; make its directory
+    // visible there whether or not the service PATH already contains it.
+    baseEnv.PATH = withBinDir(baseEnv.PATH, dirname(bin));
 
     let jail: ReturnType<typeof buildSoftJail> | null = null;
     let spawnEnv = baseEnv;
@@ -781,6 +801,29 @@ async function fetchCatalog(bin: string): Promise<CatalogFetch> {
   };
 }
 
+function withBinDir(pathEnv: string | undefined, dir: string): string {
+  if (!dir) return pathEnv ?? '';
+  const parts = (pathEnv ?? '').split(delimiter).filter(Boolean);
+  if (!parts.includes(dir)) parts.unshift(dir);
+  return parts.join(delimiter);
+}
+
+/**
+ * Build the environment for short-lived OpenCode CLI helpers (`api model.list`,
+ * `models`) from the same allowlist the ACP turn uses. Ambient `XDG_*` overrides
+ * can point OpenCode at a different profile than the `opencode acp` child gets,
+ * exposing models in the picker that ACP then rejects as "model not found".
+ */
+export function opencodeCatalogEnv(
+  bin: string,
+  source: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const home = homedir();
+  const env = buildProviderCliEnv('opencode', { HOME: home, USERPROFILE: home }, source);
+  env.PATH = withBinDir(env.PATH, dirname(bin));
+  return env;
+}
+
 function execOpenCode(
   bin: string,
   args: string[],
@@ -790,7 +833,12 @@ function execOpenCode(
     const child = execFile(
       bin,
       args,
-      { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8' },
+      {
+        timeout: timeoutMs,
+        maxBuffer: 32 * 1024 * 1024,
+        encoding: 'utf8',
+        env: opencodeCatalogEnv(bin),
+      },
       (error, stdout, stderr) => {
         if (error) {
           const detail =

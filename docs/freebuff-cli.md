@@ -146,7 +146,11 @@ read-only. Relationship review retains separate human approval.
 
 Startup checks both a signed bridge probe and evidence that Freebuff actually
 started the MCP server. Catalog/network/authentication failures cannot masquerade
-as an empty healthy server. Catalog requests have a short startup deadline;
+as an empty healthy server. Startup waits that expire before submission
+(TUI not ready, paste unacknowledged, image not attached, bridge not loaded)
+are transient, so the registry retries the turn on the same model with a warm
+runtime instead of failing it outright; time in the server waiting room does
+not spend the startup or bridge deadlines. Catalog requests have a short startup deadline;
 executions allow a bounded five-minute window so human approvals are not cut off
 by a thirty-second catalog timeout. Cancellation revokes the turn and tears down
 its private runtime and relay. Before the forced teardown — including on
@@ -169,8 +173,17 @@ reasoning**. Reasoning exists only in `chat-messages.json`, as root-level
 `textType: "reasoning"` blocks, so `freebuff-reasoning.ts` reads that file inside
 the sandbox when a root step is logged and emits its reasoning ahead of the
 step's text and tools. The CLI saves the chat just after logging, so the read
-waits briefly for the step to appear. Reasoning arrives per finished step, so
-there is no live thinking timer, and the CLI records no thinking duration. The
+waits briefly for the step to appear.
+
+Answer text streams live: while a step runs, the same file is polled on a
+throttle (`FREEBUFF_LIVE_POLL_MS`) and only the unseen growth of each block is
+emitted, so the answer appears as the CLI writes it instead of all at once when
+the step ends. The step's `log.jsonl` row stays authoritative: when it lands,
+only the part not already streamed is emitted, keyed by longest common prefix,
+so text is never duplicated and never dropped. A resumed session's saved
+history is marked at turn start and never replayed as live text. Reasoning
+arrives per finished step, so there is no live thinking timer, and the CLI
+records no thinking duration. The
 step's own `duration` (tools included) is shown once, on its first thought, as
 "step 11.2s"; it is never presented as thinking time. Sub-agent reasoning and models that return only encrypted reasoning
 show none. A failed read never fails the turn. Revalidate the block shape on

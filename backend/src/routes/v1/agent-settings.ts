@@ -1208,6 +1208,23 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
     { query: t.Object({ sessionId: t.String() }) },
   )
   .post(
+    '/:agentId/steering/:commandId/send-now',
+    async ({ request, params: { agentId, commandId }, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      const { kory } = getContext();
+      try {
+        return {
+          ok: true,
+          data: await kory.sendAgentSteeringNow(body.sessionId, agentId, commandId),
+        };
+      } catch (err: unknown) {
+        if (err instanceof ConflictError) throw err;
+        throw new ValidationError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    { body: t.Object({ sessionId: t.String() }) },
+  )
+  .post(
     '/:agentId/steering/reorder',
     async ({ request, params: { agentId }, body, set }) => {
       if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };

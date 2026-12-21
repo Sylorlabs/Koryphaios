@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FreebuffAccountSnapshot } from '@koryphaios/shared';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   let {
     account,
     variant = 'full',
@@ -130,9 +131,10 @@
         <summary class="cursor-pointer text-[var(--color-text-secondary)]">Per-model limits</summary>
         <div class="mt-1.5 space-y-1.5">
           {#each Object.entries(balance.rateLimits) as [modelId, limit] (modelId)}
+            {@const displayModel = formatModelDisplayName(modelId, { provider: 'freebuff' })}
             <div class="text-[10px] leading-tight">
-              <div class="truncate font-mono text-[var(--color-text-primary)]" title={modelId}>
-                {modelId}
+              <div class="truncate font-mono text-[var(--color-text-primary)]" title={displayModel}>
+                {displayModel}
               </div>
               <div class="text-[var(--color-text-muted)]">
                 {#each Object.entries(limit.values).slice(0, 8) as [field, value] (field)}

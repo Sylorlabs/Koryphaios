@@ -1,7 +1,7 @@
 /**
  * Live rate-limit observations from provider responses.
  *
- * Gateways such as Logfare return their real remaining quota on inference
+ * Gateways such as HydraLabs return their real remaining quota on inference
  * responses (`x-ratelimit-*`, `retry-after`) without exposing an account-wide
  * limits API to ordinary API keys. Recording those headers is the only
  * provider-reported, key-compatible signal; nothing here invents a limit.

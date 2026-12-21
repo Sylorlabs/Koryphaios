@@ -35,6 +35,8 @@ import {
 } from './constants';
 import { lifecycleCapabilities, type Provider } from './types';
 import type { ProviderStatusEntry, ProviderVerificationRecord } from './provider-registry-types';
+import { isDefinitiveVerificationFailure } from './verification-probes';
+import { getCachedProviderAccounts } from './provider-accounts';
 
 /** The narrow slice of registry state the status seam reads. */
 export interface ProviderStatusHost {
@@ -162,9 +164,13 @@ export function assembleProviderStatus(
         }
         allModels = provider.listModels();
       }
-      // A rejected login or an unsupported provider must show as empty; any
-      // other empty read is discovery not having answered yet.
-      if (verification?.state !== 'failed' && !unavailableProviderReason(name)) {
+      // A definitively rejected login or an unsupported provider must show as
+      // empty; transient/runtime-off failures (e.g. Docker stopped for Freebuff)
+      // keep serving the last known catalog so cached models stay visible.
+      const definitiveFailure =
+        verification?.state === 'failed' &&
+        (!verification.error || isDefinitiveVerificationFailure(verification.error));
+      if (!definitiveFailure && !unavailableProviderReason(name)) {
         allModels = host.catalogMemory?.resolve(name, allModels) ?? allModels;
       }
     }
@@ -184,6 +190,7 @@ export function assembleProviderStatus(
         ? []
         : configuredSelectedModels;
     const hideModelSelector = config?.hideModelSelector ?? false;
+    const contextWindowRange = provider?.contextWindowControl?.();
     // Only real tiers reported by a provider's own catalog can appear in the
     // context selector. A generated ladder would offer budgets the CLI does
     // not accept.
@@ -248,6 +255,9 @@ export function assembleProviderStatus(
         // Self-managed GitLab is a different host, so the instance URL has to
         // be configurable even though gitlab.com is the default.
         name === 'gitlab' ||
+        // InferHub exposes pooled (/p/…) and dialect surfaces on the same host,
+        // so the OpenAI-compatible base URL is operator-configurable.
+        name === 'inferhub' ||
         name === 'zai');
     const baseUrlPlaceholder: string | undefined = requiresBaseUrl
       ? (BASE_URL_PLACEHOLDERS[name] ??
@@ -275,6 +285,12 @@ export function assembleProviderStatus(
       display?.deployment,
     );
 
+    const offlineReason =
+      isEnabled && !isProviderAvailable ? provider?.getOfflineReason?.() : undefined;
+    const providerAccounts = getCachedProviderAccounts(String(name), config?.activeAccountId);
+    const activeAccountId =
+      providerAccounts.find((account) => account.active)?.id ?? config?.activeAccountId;
+
     result.push({
       name,
       enabled: isEnabled,
@@ -290,6 +306,7 @@ export function assembleProviderStatus(
         }),
       ...(verification?.state === 'verified' && { verifiedAt: verification.checkedAt }),
       ...(verification?.error && { verificationError: verification.error }),
+      ...(offlineReason && { offlineReason }),
       ...(endpointUrl && { endpointUrl }),
       ...(modelCatalogUrl && { modelCatalogUrl }),
       ...(discoveryStatus?.getModelDiscoveryHttpStatus && {
@@ -304,6 +321,7 @@ export function assembleProviderStatus(
       hideModelSelector,
       ...(config?.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
       contextWindowOptions,
+      ...(contextWindowRange ? { contextWindowRange } : {}),
       ...(host.autoDetectedSources.has(name) && {
         autoDetectedSource: host.autoDetectedSources.get(name),
       }),
@@ -342,6 +360,7 @@ export function assembleProviderStatus(
       execution: providerExecutionCapabilities(String(name), inferredDeployment),
       ...(provider && { lifecycle: lifecycleCapabilities(provider) }),
       ...(display?.credentialUrl && { credentialUrl: display.credentialUrl }),
+      ...(display?.installCommand && { installCommand: display.installCommand }),
       ...(baseUrlPlaceholder && { baseUrlPlaceholder }),
       // Remote providers (served by another machine) carry an agentic flag so
       // the composer can confirm the "your files go to the host" CLI flow.
@@ -350,6 +369,8 @@ export function assembleProviderStatus(
         remoteAgentic: (provider as { agentic?: boolean } | undefined)?.agentic === true,
         label: config?.label ?? String(name),
       }),
+      ...(providerAccounts.length > 0 && { accounts: providerAccounts }),
+      ...(activeAccountId && { activeAccountId }),
     });
   }
 

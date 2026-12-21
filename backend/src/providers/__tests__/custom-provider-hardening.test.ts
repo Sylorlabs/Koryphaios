@@ -103,7 +103,7 @@ describe('custom provider onboarding hardening', () => {
           headers: { 'content-type': 'application/json' },
         });
       }
-      return new Response('<!DOCTYPE html><html><head><title>logfare</title></head></html>', {
+      return new Response('<!DOCTYPE html><html><head><title>inferhub</title></head></html>', {
         status: 200,
         headers: { 'content-type': 'text/html' },
       });
@@ -111,14 +111,14 @@ describe('custom provider onboarding hardening', () => {
 
     const result = await probeCustomProvider({
       kind: 'anthropic',
-      baseUrl: 'https://logfare.ai',
+      baseUrl: 'https://inferhub.ai',
       apiKey: 'lfu_key',
     });
 
-    expect(requested).toEqual(['https://logfare.ai/models', 'https://logfare.ai/v1/models']);
+    expect(requested).toEqual(['https://inferhub.ai/models', 'https://inferhub.ai/v1/models']);
     expect(result).toMatchObject({
       success: true,
-      normalizedBaseUrl: 'https://logfare.ai',
+      normalizedBaseUrl: 'https://inferhub.ai',
       models: ['deepseek-v3.2'],
       canSaveUnverified: false,
     });
@@ -154,12 +154,12 @@ describe('custom provider onboarding hardening', () => {
 
     const result = await probeCustomProvider({
       kind: 'anthropic',
-      baseUrl: 'https://logfare.ai',
+      baseUrl: 'https://inferhub.ai',
       apiKey: 'bad-key',
     });
 
     // A 403 describes the credential, not the path: never retry it elsewhere.
-    expect(requested).toEqual(['https://logfare.ai/models']);
+    expect(requested).toEqual(['https://inferhub.ai/models']);
     expect(result).toMatchObject({ success: false, status: 403, canSaveUnverified: false });
   });
 

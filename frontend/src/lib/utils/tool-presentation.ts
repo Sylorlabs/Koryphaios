@@ -28,7 +28,71 @@ export type ToolIcon =
   | 'git'
   | 'context'
   | 'skill'
+  | 'computer'
+  | 'ask'
+  | 'relay'
+  | 'memory'
+  | 'mcp'
+  | 'goal'
+  | 'workflow'
+  | 'monitor'
+  | 'device'
+  | 'budget'
+  | 'archive'
+  | 'image'
+  | 'video'
   | 'tool';
+
+/** Brand spellings for the MCP servers users connect most often. */
+const MCP_SERVER_LABELS: Record<string, string> = {
+  github: 'GitHub',
+  gitlab: 'GitLab',
+  playwright: 'Playwright',
+  filesystem: 'Filesystem',
+  postgres: 'Postgres',
+  postgresql: 'PostgreSQL',
+  sqlite: 'SQLite',
+  youtube: 'YouTube',
+  linkedin: 'LinkedIn',
+  openai: 'OpenAI',
+  huggingface: 'HuggingFace',
+};
+
+/** Turn a raw MCP server key into a readable integration name. */
+function mcpIntegrationLabel(server: string): string {
+  const key = server.trim();
+  if (!key) return '';
+  const known = MCP_SERVER_LABELS[key.toLowerCase()];
+  if (known) return known;
+  return key
+    .replace(/[-_]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) =>
+      word.length <= 3 && word === word.toUpperCase()
+        ? word
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(' ');
+}
+
+const COMPUTER_ACTION_LABELS: Record<string, [string, string]> = {
+  computer_status: ['Checking computer status', 'Checked computer status'],
+  computer_list_apps: ['Discovering applications', 'Discovered applications'],
+  computer_observe: ['Observing', 'Observed'],
+  computer_list_elements: ['Listing controls', 'Listed controls'],
+  computer_click: ['Clicking', 'Clicked'],
+  computer_double_click: ['Double-clicking', 'Double-clicked'],
+  computer_move: ['Moving pointer', 'Moved pointer'],
+  computer_drag: ['Dragging', 'Dragged'],
+  computer_type: ['Typing into', 'Typed into'],
+  computer_key: ['Sending key', 'Sent key'],
+  computer_scroll: ['Scrolling', 'Scrolled'],
+  computer_focus: ['Focusing', 'Focused'],
+  computer_wait: ['Waiting', 'Waited'],
+  computer_place_window: ['Moving window', 'Moved window'],
+  computer_sequence: ['Running computer steps', 'Ran computer steps'],
+};
 
 function withoutToolNamespace(name: string): string {
   return (
@@ -72,7 +136,12 @@ function objectInput(value: unknown): Record<string, unknown> | undefined {
 /** CLI meta-tools that forward to an MCP destination named in their input. */
 const MCP_DISPATCHERS = ['call_mcp_tool', 'mcp_call_tool', 'invoke_mcp_tool'];
 /** CLI meta-tools which only look at the tool catalog. */
-const MCP_CATALOG_TOOLS = ['mcp_list_tools', 'mcp_list_servers'];
+const MCP_CATALOG_TOOLS = [
+  'mcp_list_tools',
+  'mcp_list_servers',
+  'list_mcp_tools',
+  'list_mcp_servers',
+];
 
 /** Name a Kory call whose destination was not recorded by what it was given. */
 function toolFromInput(input: Record<string, unknown>): string {
@@ -97,11 +166,156 @@ function computerReceipt(value: unknown): ComputerUseReceipt | undefined {
     : undefined;
 }
 
-function diffLines(before: string, after: string): string {
-  return [
-    ...(before ? before.split('\n').map((line) => `- ${line}`) : []),
-    ...(after ? after.split('\n').map((line) => `+ ${line}`) : []),
-  ].join('\n');
+export interface ToolDiffStats {
+  added: number;
+  deleted: number;
+}
+
+/** Split text into logical lines, ignoring a single trailing newline so `"a\n"` counts as 1 line. */
+function splitContentLines(value: string): string[] {
+  if (!value) return [];
+  const normalized = value.replace(/\r\n/g, '\n');
+  const trimmed = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized;
+  return trimmed.split('\n');
+}
+
+/** Compute an exact line-level diff with LCS matching so unchanged context lines
+ *  are neither counted as added nor deleted. Falls back to block diff on very large
+ *  hunks so the UI thread never stalls. */
+export function computeLineDiff(
+  before: string,
+  after: string,
+): { text: string; added: number; deleted: number } {
+  const a = splitContentLines(before);
+  const b = splitContentLines(after);
+  if (a.length === 0 && b.length === 0) return { text: '', added: 0, deleted: 0 };
+  if (a.length === 0) {
+    return {
+      text: b.map((line) => `+ ${line}`).join('\n'),
+      added: b.length,
+      deleted: 0,
+    };
+  }
+  if (b.length === 0) {
+    return {
+      text: a.map((line) => `- ${line}`).join('\n'),
+      added: 0,
+      deleted: a.length,
+    };
+  }
+
+  let prefix = 0;
+  const maxPrefix = Math.min(a.length, b.length);
+  while (prefix < maxPrefix && a[prefix] === b[prefix]) prefix++;
+
+  let suffix = 0;
+  const maxSuffix = Math.min(a.length - prefix, b.length - prefix);
+  while (
+    suffix < maxSuffix &&
+    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+
+  const aMid = a.slice(prefix, a.length - suffix);
+  const bMid = b.slice(prefix, b.length - suffix);
+  const lines: string[] = [];
+
+  // Keep up to 3 lines of leading context so edits remain readable in the preview.
+  const leadContext = prefix > 3 ? a.slice(prefix - 3, prefix) : a.slice(0, prefix);
+  for (const line of leadContext) lines.push(`  ${line}`);
+
+  let added = 0;
+  let deleted = 0;
+
+  if (aMid.length === 0 && bMid.length === 0) {
+    // Identical content; no additions or deletions.
+  } else if (aMid.length === 0) {
+    for (const line of bMid) lines.push(`+ ${line}`);
+    added = bMid.length;
+  } else if (bMid.length === 0) {
+    for (const line of aMid) lines.push(`- ${line}`);
+    deleted = aMid.length;
+  } else if (aMid.length * bMid.length <= 100_000) {
+    const m = aMid.length;
+    const n = bMid.length;
+    const cols = n + 1;
+    const dp = new Uint32Array((m + 1) * cols);
+    for (let i = m - 1; i >= 0; i--) {
+      const row = i * cols;
+      const nextRow = (i + 1) * cols;
+      for (let j = n - 1; j >= 0; j--) {
+        if (aMid[i] === bMid[j]) {
+          dp[row + j] = dp[nextRow + j + 1] + 1;
+        } else {
+          const down = dp[nextRow + j];
+          const right = dp[row + j + 1];
+          dp[row + j] = down >= right ? down : right;
+        }
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (aMid[i] === bMid[j]) {
+        lines.push(`  ${aMid[i]}`);
+        i++;
+        j++;
+      } else if (dp[(i + 1) * cols + j] >= dp[i * cols + j + 1]) {
+        lines.push(`- ${aMid[i]}`);
+        deleted++;
+        i++;
+      } else {
+        lines.push(`+ ${bMid[j]}`);
+        added++;
+        j++;
+      }
+    }
+    while (i < m) {
+      lines.push(`- ${aMid[i]}`);
+      deleted++;
+      i++;
+    }
+    while (j < n) {
+      lines.push(`+ ${bMid[j]}`);
+      added++;
+      j++;
+    }
+  } else {
+    for (const line of aMid) lines.push(`- ${line}`);
+    for (const line of bMid) lines.push(`+ ${line}`);
+    deleted = aMid.length;
+    added = bMid.length;
+  }
+
+  const tailContext = suffix > 3 ? a.slice(a.length - suffix, a.length - suffix + 3) : a.slice(a.length - suffix);
+  for (const line of tailContext) lines.push(`  ${line}`);
+
+  return { text: lines.join('\n'), added, deleted };
+}
+
+/** Count added and deleted lines in a unified diff or apply_patch payload. */
+function parsePatchDiffStats(patchText: string): ToolDiffStats | null {
+  if (!patchText) return null;
+  let added = 0;
+  let deleted = 0;
+  for (const line of patchText.replace(/\r\n/g, '\n').split('\n')) {
+    if (line.startsWith('+') && !line.startsWith('+++')) added++;
+    else if (line.startsWith('-') && !line.startsWith('---')) deleted++;
+  }
+  return added > 0 || deleted > 0 ? { added, deleted } : null;
+}
+
+/** Extract an `{ oldText, newText }` pair from any common edit-item shape. */
+function editItemPair(item: Record<string, unknown>): { before: string; after: string } {
+  return {
+    before: text(
+      item.old_str ?? item.old_string ?? item.oldString ?? item.oldText ?? item.old_text ?? item.Target ?? item.TargetContent,
+    ),
+    after: text(
+      item.new_str ?? item.new_string ?? item.newString ?? item.newText ?? item.new_text ?? item.Replacement ?? item.ReplacementContent,
+    ),
+  };
 }
 
 export function toolPresentation(entry: FeedEntryLocal) {
@@ -252,29 +466,23 @@ export function toolPresentation(entry: FeedEntryLocal) {
   } else if (catalogLookup) {
     action = complete ? 'Checked' : 'Checking';
     target = 'available tools';
+    icon = 'mcp';
   } else if (computerUse) {
-    const labels: Record<string, [string, string]> = {
-      computer_status: ['Checking computer status', 'Checked computer status'],
-      computer_list_apps: ['Discovering applications', 'Discovered applications'],
-      computer_observe: ['Observing', 'Observed'],
-      computer_list_elements: ['Listing controls', 'Listed controls'],
-      computer_click: ['Clicking', 'Clicked'],
-      computer_double_click: ['Double-clicking', 'Double-clicked'],
-      computer_move: ['Moving pointer', 'Moved pointer'],
-      computer_drag: ['Dragging', 'Dragged'],
-      computer_type: ['Typing into', 'Typed into'],
-      computer_key: ['Sending key', 'Sent key'],
-      computer_scroll: ['Scrolling', 'Scrolled'],
-      computer_focus: ['Focusing', 'Focused'],
-      computer_wait: ['Waiting', 'Waited'],
-    };
-    const [running, completed] = labels[name] ?? ['Used', 'computer'];
+    const [running, completed] = COMPUTER_ACTION_LABELS[name] ?? ['Used', 'computer'];
     action = complete ? (failed ? `${completed} failed` : completed) : running;
     target = computerUse.target
       ? `${computerUse.target.title || computerUse.target.appId} · ${computerUse.target.appId}`
       : computerUse.action.replace(/^computer_/, '').replace(/_/g, ' ');
-    icon = 'tool';
+    icon = 'computer';
     intent = 'use';
+  } else if (name.startsWith('computer_')) {
+    const [running, completed] = COMPUTER_ACTION_LABELS[name] ?? [
+      'Using computer',
+      'Used computer',
+    ];
+    action = complete ? (failed ? `${completed} failed` : completed) : running;
+    target = text(input.appId) || text(input.windowId) || 'computer';
+    icon = 'computer';
   } else if (name === 'rename_session') {
     action = complete ? 'Renamed session' : 'Renaming session';
     target =
@@ -310,6 +518,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
     };
     action = actions[text(input.action)]?.[complete ? 1 : 0] ?? 'Managing MCP servers';
     target = text(input.name) || 'MCP servers';
+    icon = 'mcp';
   } else if (name === 'load_skill_detail' || name === 'skill') {
     // A skill is guidance, not a file or a note: it gets its own mark and
     // names the skill that was loaded instead of the tool that read it.
@@ -322,7 +531,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
     target = text(input.query) || 'conversation context';
     icon = 'context';
     intent = 'read';
-  } else if (name === 'critic_review') {
+  } else if (name === 'critic_review' || name === 'request_critic_review') {
     icon = 'critic';
     intent = 'review';
     action = 'Critic';
@@ -334,6 +543,215 @@ export function toolPresentation(entry: FeedEntryLocal) {
   } else if (workspace) {
     kind = workspace.surface;
     ({ action, target, icon, intent } = workspace);
+  } else if (name === 'ask_user' || name === 'ask_manager') {
+    const you = name === 'ask_user';
+    action = complete
+      ? failed
+        ? you
+          ? 'Question failed'
+          : 'Manager question failed'
+        : you
+          ? 'Asked you'
+          : 'Asked manager'
+      : you
+        ? 'Asking you'
+        : 'Asking manager';
+    target = text(input.question) || (you ? 'a question' : 'manager');
+    icon = 'ask';
+  } else if (
+    name === 'send_agent_message' ||
+    name === 'list_agent_messages' ||
+    name === 'request_manager_relay'
+  ) {
+    if (name === 'send_agent_message') {
+      action = complete ? 'Sent message to' : 'Sending message to';
+      target = text(input.toProject) || text(input.toSessionId) || text(input.toAgent) || 'agent';
+    } else if (name === 'list_agent_messages') {
+      action = complete ? 'Checked agent messages' : 'Checking agent messages';
+      target = 'inbox';
+    } else {
+      action = complete ? 'Requested relay to' : 'Requesting relay to';
+      target = text(input.toProject) || 'another project';
+    }
+    icon = 'relay';
+  } else if (name === 'remember' || name === 'forget' || name === 'recall') {
+    const labels: Record<string, [string, string]> = {
+      remember: ['Remembering', 'Remembered'],
+      forget: ['Forgetting', 'Forgot'],
+      recall: ['Recalling', 'Recalled'],
+    };
+    const [running, completed] = labels[name];
+    action = complete ? (failed ? `${completed} failed` : completed) : running;
+    target = text(input.text) || text(input.query) || 'memory';
+    icon = 'memory';
+  } else if (name === 'create_goal' || name === 'update_goal' || name === 'edit_goal_checklist') {
+    const labels: Record<string, [string, string]> = {
+      create_goal: ['Creating goal', 'Created goal'],
+      update_goal: ['Updating goal', 'Updated goal'],
+      edit_goal_checklist: ['Updating goal plan', 'Updated goal plan'],
+    };
+    action = complete ? labels[name][1] : labels[name][0];
+    target = text(input.objective) || text(input.message) || 'goal';
+    icon = 'goal';
+  } else if (
+    name === 'list_workflows' ||
+    name === 'start_workflow' ||
+    name === 'create_workflow_draft' ||
+    name === 'update_workflow'
+  ) {
+    const labels: Record<string, [string, string]> = {
+      list_workflows: ['Listing workflows', 'Listed workflows'],
+      start_workflow: ['Starting workflow', 'Started workflow'],
+      create_workflow_draft: ['Drafting workflow', 'Drafted workflow'],
+      update_workflow: ['Updating workflow', 'Updated workflow'],
+    };
+    action = complete ? labels[name][1] : labels[name][0];
+    target = text(input.name) || text(input.workflow) || 'workflows';
+    icon = 'workflow';
+  } else if (name === 'schedule_monitor') {
+    const monitorAction = text(input.action);
+    const labels: Record<string, [string, string]> = {
+      list: ['Listing monitors', 'Listed monitors'],
+      cancel: ['Cancelling monitor', 'Cancelled monitor'],
+    };
+    action =
+      labels[monitorAction]?.[complete ? 1 : 0] ??
+      (complete ? 'Scheduled monitor' : 'Scheduling monitor');
+    target =
+      text(input.monitorId) ||
+      (monitorAction === 'create' ? text(input.kind) || 'monitor' : monitorAction || 'monitor');
+    icon = 'monitor';
+  } else if (name === 'list_linked_devices' || name === 'control_linked_device') {
+    action =
+      name === 'list_linked_devices'
+        ? complete
+          ? 'Listed linked devices'
+          : 'Listing linked devices'
+        : complete
+          ? 'Controlled linked device'
+          : 'Controlling linked device';
+    target = text(input.deviceId) || text(input.operation) || 'linked devices';
+    icon = 'device';
+  } else if (
+    name === 'get_resource_budget' ||
+    name === 'get_usage_summary' ||
+    name === 'get_model_pricing'
+  ) {
+    const labels: Record<string, [string, string]> = {
+      get_resource_budget: ['Checking budget', 'Checked budget'],
+      get_usage_summary: ['Summarizing usage', 'Summarized usage'],
+      get_model_pricing: ['Checking pricing', 'Checked pricing'],
+    };
+    action = complete ? labels[name][1] : labels[name][0];
+    target = text(input.provider) || text(input.scope) || 'usage and budget';
+    icon = 'budget';
+  } else if (name === 'archive_chat') {
+    action = complete ? 'Archived chat' : 'Archiving chat';
+    target = text(input.title) || text(input.sessionId) || 'chat';
+    icon = 'archive';
+  } else if (name === 'generate_image') {
+    action = complete ? 'Created image' : 'Creating image';
+    target = text(input.prompt) || 'image';
+    icon = 'image';
+  } else if (name === 'generate_video') {
+    action = complete ? 'Created video' : 'Creating video';
+    target = text(input.prompt) || 'video';
+    icon = 'video';
+  } else if (
+    name === 'manage_agents' ||
+    name === 'wait_for_agents' ||
+    name === 'manage_review_agents'
+  ) {
+    const managed = text(input.action);
+    const actions: Record<string, [string, string]> = {
+      list: ['Listing agents', 'Listed agents'],
+      message: ['Messaging agent', 'Messaged agent'],
+      cancel: ['Cancelling agent', 'Cancelled agent'],
+      set_controls: ['Updating agent', 'Updated agent'],
+      prune_context: ['Pruning agent context', 'Pruned agent context'],
+    };
+    if (name === 'manage_agents') {
+      action =
+        actions[managed]?.[complete ? 1 : 0] ?? (complete ? 'Managed agents' : 'Managing agents');
+    } else if (name === 'wait_for_agents') {
+      action = complete ? 'Joined agents' : 'Waiting for agents';
+    } else {
+      action = complete ? 'Reviewed agents' : 'Reviewing agents';
+    }
+    target = text(input.agentId) || 'agents';
+    icon = 'agent';
+  } else if (
+    name === 'create_chat' ||
+    name === 'send_to_chat' ||
+    name === 'wait_for_chat' ||
+    name === 'list_sessions' ||
+    name === 'read_session' ||
+    name === 'read_session_events' ||
+    name === 'set_chat_mode' ||
+    name === 'interrupt_chat'
+  ) {
+    const labels: Record<string, [string, string]> = {
+      create_chat: ['Creating chat', 'Created chat'],
+      send_to_chat: ['Sending message to chat', 'Sent message to chat'],
+      wait_for_chat: ['Waiting for chat', 'Chat settled'],
+      list_sessions: ['Listing chats', 'Listed chats'],
+      read_session: ['Reading chat', 'Read chat'],
+      read_session_events: ['Reading chat events', 'Read chat events'],
+      set_chat_mode: ['Updating chat mode', 'Updated chat mode'],
+      interrupt_chat: ['Stopping chat', 'Stopped chat'],
+    };
+    action = complete ? labels[name][1] : labels[name][0];
+    target = text(input.title) || text(input.sessionId) || 'chats';
+    icon = 'session';
+  } else if (
+    name === 'ghost_commit' ||
+    name === 'git_inspect' ||
+    name === 'git_switch' ||
+    name === 'commit_and_create_pr' ||
+    name === 'fork_chat' ||
+    name === 'isolate_chat' ||
+    name === 'merge_chat_back'
+  ) {
+    const labels: Record<string, [string, string]> = {
+      ghost_commit: ['Checkpointing work', 'Checkpointed work'],
+      git_inspect: ['Inspecting Git state', 'Inspected Git state'],
+      git_switch: ['Switching Git state', 'Switched Git state'],
+      commit_and_create_pr: ['Committing and opening PR', 'Committed and opened PR'],
+      fork_chat: ['Forking chat', 'Forked chat'],
+      isolate_chat: ['Isolating chat', 'Isolated chat'],
+      merge_chat_back: ['Merging chat back', 'Merged chat back'],
+    };
+    action = complete ? labels[name][1] : labels[name][0];
+    target = text(input.title) || text(input.ref) || text(input.branch) || 'workspace';
+    icon = 'git';
+  } else if (name === 'manage_context' || name === 'prune_context') {
+    action =
+      name === 'manage_context'
+        ? complete
+          ? 'Managed context'
+          : 'Managing context'
+        : complete
+          ? 'Pruned context'
+          : 'Pruning context';
+    target = 'context';
+    icon = 'context';
+  } else if (name === 'manage_skill_feeding') {
+    action = complete ? 'Updated skill feeding' : 'Updating skill feeding';
+    target = 'skills';
+    icon = 'skill';
+  } else if (name === 'read_terminal') {
+    action = complete ? 'Read terminal' : 'Reading terminal';
+    target = text(input.terminalId) || 'terminal';
+    icon = 'command';
+  } else if (name === 'detect-errors' || name === 'analyze-error' || name === 'suggest-fixes') {
+    const labels: Record<string, [string, string]> = {
+      'detect-errors': ['Detecting errors', 'Detected errors'],
+      'analyze-error': ['Analyzing error', 'Analyzed error'],
+      'suggest-fixes': ['Suggesting fixes', 'Suggested fixes'],
+    };
+    action = complete ? labels[name][1] : labels[name][0];
+    target = text(input.errorId) || text(input.language) || 'errors';
+    icon = 'critic';
   } else if (/checklist/.test(name)) {
     const creating = name.startsWith('create_');
     const reading = /^(read|list)_/.test(name);
@@ -461,19 +879,95 @@ export function toolPresentation(entry: FeedEntryLocal) {
       input.new_text ??
       input.ReplacementContent,
   );
-  // Freebuff's str_replace carries a list of replacements instead of one pair.
-  const replacements = Array.isArray(input.replacements)
-    ? input.replacements.flatMap((value) => {
-        const item = objectInput(value);
-        return item ? [diffLines(text(item.oldString), text(item.newString))] : [];
-      })
-    : [];
-  const changes =
-    kind === 'file' && /edit|replace|patch|diff/.test(name)
-      ? patch || diffLines(oldText, newText) || replacements.filter(Boolean).join('\n')
-      : '';
   const content = text(input.content ?? input.contents ?? input.code);
+  const isFileEditTool = kind === 'file' && /edit|replace|patch|diff/.test(name);
+  const isFileWriteTool =
+    kind === 'file' && /^(write|write_file|write_to_file|create_file|create_note)$/.test(name);
+  const isFileDeleteTool = kind === 'file' && name === 'delete_file';
+
+  let changes = '';
+  let diffStats: ToolDiffStats | null = null;
+  let usedEditsArray = false;
+  let usedFilesArray = false;
+
+  if (isFileEditTool) {
+    if (patch) {
+      changes = patch;
+      diffStats = parsePatchDiffStats(patch);
+    } else if (oldText || newText) {
+      const diff = computeLineDiff(oldText, newText);
+      changes = diff.text;
+      if (diff.added > 0 || diff.deleted > 0) {
+        diffStats = { added: diff.added, deleted: diff.deleted };
+      }
+    } else if (Array.isArray(input.replacements) || Array.isArray(input.edits) || Array.isArray(input.Edits)) {
+      const rawList = Array.isArray(input.replacements)
+        ? input.replacements
+        : Array.isArray(input.edits)
+          ? input.edits
+          : (input.Edits as unknown[]);
+      usedEditsArray = true;
+      const chunks: string[] = [];
+      let added = 0;
+      let deleted = 0;
+      for (const value of rawList) {
+        const item = objectInput(value);
+        if (!item) continue;
+        const { before, after } = editItemPair(item);
+        const diff = computeLineDiff(before, after);
+        if (diff.text) chunks.push(diff.text);
+        added += diff.added;
+        deleted += diff.deleted;
+      }
+      changes = chunks.join('\n');
+      if (added > 0 || deleted > 0) diffStats = { added, deleted };
+    } else if (Array.isArray(input.files)) {
+      // batch_edit: { files: [{ path, edits: [{ old_str, new_str }] }] }
+      usedFilesArray = true;
+      const fileChunks: string[] = [];
+      let added = 0;
+      let deleted = 0;
+      for (const fileEntry of input.files) {
+        const fileObj = objectInput(fileEntry);
+        if (!fileObj) continue;
+        const fileEdits = Array.isArray(fileObj.edits) ? fileObj.edits : [];
+        const hunkTexts: string[] = [];
+        for (const editEntry of fileEdits) {
+          const item = objectInput(editEntry);
+          if (!item) continue;
+          const { before, after } = editItemPair(item);
+          const diff = computeLineDiff(before, after);
+          if (diff.text) hunkTexts.push(diff.text);
+          added += diff.added;
+          deleted += diff.deleted;
+        }
+        if (hunkTexts.length) {
+          const filePath = text(fileObj.path);
+          fileChunks.push(filePath ? `--- ${filePath}\n${hunkTexts.join('\n')}` : hunkTexts.join('\n'));
+        }
+      }
+      changes = fileChunks.join('\n\n');
+      if (added > 0 || deleted > 0) diffStats = { added, deleted };
+    }
+  } else if (isFileWriteTool && content) {
+    const diff = computeLineDiff('', content);
+    changes = diff.text;
+    if (diff.added > 0) diffStats = { added: diff.added, deleted: 0 };
+  } else if (isFileDeleteTool) {
+    if (oldText) {
+      const diff = computeLineDiff(oldText, '');
+      changes = diff.text;
+      if (diff.deleted > 0) diffStats = { added: 0, deleted: diff.deleted };
+    }
+  }
   const output = text(result?.output) || (failed ? entry.text : '');
+  if (!diffStats && isFileWriteTool && output) {
+    const wroteMatch = output.match(/\bWrote\s+(\d+)\s+lines?\b/i);
+    if (wroteMatch) {
+      const count = Number.parseInt(wroteMatch[1], 10);
+      if (Number.isFinite(count) && count > 0) diffStats = { added: count, deleted: 0 };
+    }
+  }
   const hiddenKeys = new Set([
     'path',
     'file_path',
@@ -519,7 +1013,8 @@ export function toolPresentation(entry: FeedEntryLocal) {
     'newText',
     'new_text',
     'ReplacementContent',
-    ...(changes && replacements.length ? ['replacements'] : []),
+    ...(changes && usedEditsArray ? ['replacements', 'edits', 'Edits'] : []),
+    ...(changes && usedFilesArray ? ['files'] : []),
     'content',
     'contents',
     'code',
@@ -531,8 +1026,17 @@ export function toolPresentation(entry: FeedEntryLocal) {
   const additionalFields =
     failed && kind !== 'command' ? fields : fields.filter(([key]) => !primaryKeys.has(key));
   const workingDirectory = text(input.workdir ?? input.workingDirectory ?? input.cwd);
-  if (isMcp && kind === 'other' && !workspace && name !== 'critic_review' && !nativeActivity) {
-    target = mcpIdentity;
+  if (isMcp && kind === 'other' && !workspace && !nativeActivity && icon === 'tool') {
+    icon = 'mcp';
+    const integration = mcpIntegrationLabel(mcpServer);
+    action = complete
+      ? integration
+        ? `Used ${integration} integration`
+        : 'Used MCP tool'
+      : integration
+        ? `Using ${integration} integration`
+        : 'Using MCP tool';
+    target = name === 'call_mcp_tool' ? 'MCP tool · identity unavailable' : name;
   }
   return {
     name,
@@ -556,6 +1060,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
     commandIsLong,
     output,
     changes,
+    diffStats,
     content,
     fields,
     additionalFields,

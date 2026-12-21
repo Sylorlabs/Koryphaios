@@ -191,7 +191,7 @@ fn launch_agent(spec: &ServiceSpec) -> Result<String, String> {
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>5</integer>
-<key>ProcessType</key><string>Background</string>
+<key>ProcessType</key><string>Interactive</string>
 <key>StandardOutPath</key><string>{}</string>
 <key>StandardErrorPath</key><string>{}</string>
 </dict></plist>
@@ -610,6 +610,8 @@ mod tests {
         let plist = launch_agent(&spec()).unwrap();
         assert!(plist.contains("<key>RunAtLoad</key><true/>"));
         assert!(plist.contains("<key>KeepAlive</key><true/>"));
+        assert!(plist.contains("<key>ProcessType</key><string>Interactive</string>"));
+        assert!(!plist.contains("<key>ProcessType</key><string>Background</string>"));
         assert!(plist.contains("a&amp;&lt;&quot;%$"));
         assert!(!plist.contains("Koryphaios.app/Contents/MacOS"));
         let unit = user_unit(&spec()).unwrap();
@@ -876,7 +878,17 @@ const PATH_MARKER_END: &str = "__KORY_PATH_END_9F3A__";
 /// restarting the service when the launch context changes.
 #[cfg(unix)]
 pub(crate) fn service_path() -> Option<String> {
-    login_shell_path().or_else(fallback_service_path)
+    // Merge even a successful login-shell probe with the standard locations:
+    // a login shell that does not source the interactive rc file (where the
+    // OpenCode installer registers ~/.opencode/bin) would otherwise hand the
+    // service a PATH on which a working `opencode` install is invisible.
+    // Login-shell entries stay first, so user ordering still wins.
+    let probed = login_shell_path();
+    let home = std::env::var("HOME").unwrap_or_default();
+    match probed {
+        Some(path) => Some(merge_service_path(&path, &home)),
+        None => fallback_service_path(),
+    }
 }
 
 /// Windows passes the inherited PATH through unchanged: GUI apps inherit the
@@ -956,8 +968,15 @@ fn merge_service_path(inherited: &str, home: &str) -> String {
         "/opt/homebrew/sbin",
         "/usr/local/bin",
         "~/.local/bin",
+        "~/.opencode/bin",
         "~/.bun/bin",
         "~/.cargo/bin",
+        "~/Library/pnpm",
+        "~/.local/share/pnpm",
+        "~/.volta/bin",
+        "~/.local/share/mise/shims",
+        "~/.asdf/shims",
+        "~/.yarn/bin",
         "/usr/bin",
         "/bin",
         "/usr/sbin",
@@ -1040,7 +1059,9 @@ mod service_path_tests {
         assert_eq!(parts.iter().filter(|p| **p == "/usr/bin").count(), 1);
         assert!(parts.contains(&"/opt/homebrew/bin"));
         assert!(parts.contains(&"/home/u/.local/bin"));
+        assert!(parts.contains(&"/home/u/.opencode/bin"));
         assert!(parts.contains(&"/home/u/.bun/bin"));
+        assert!(parts.contains(&"/home/u/.volta/bin"));
         assert!(parts.contains(&"/home/u/.cargo/bin"));
         assert_eq!(parts.last(), Some(&"/sbin"));
     }

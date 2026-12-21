@@ -41,10 +41,10 @@ describe('Skills package-root terminology aliases', () => {
     expect(skills.errors).toEqual([]);
     expect(skillsV1.errors).toEqual([]);
     expect(skillsV5.errors).toEqual([]);
-    expect(canonical.packages).toHaveLength(182);
-    expect(skills.packages).toHaveLength(182);
-    expect(skillsV1.packages).toHaveLength(182);
-    expect(skillsV5.packages).toHaveLength(182);
+    expect(canonical.packages).toHaveLength(183);
+    expect(skills.packages).toHaveLength(183);
+    expect(skillsV1.packages).toHaveLength(183);
+    expect(skillsV5.packages).toHaveLength(183);
     expect(resolveSkillsPackageRoot('skills')).toBe(canonical.root);
     expect(resolveSkillsPackageRoot('skills-v1')).toBe(canonical.root);
     expect(resolveSkillsPackageRoot('skills-v5')).toBe(canonical.root);

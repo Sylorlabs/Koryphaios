@@ -559,11 +559,16 @@ export const workspaceRoutes = new Elysia({ prefix: '/api/workspace' })
     const files: string[] = [];
 
     const requestRoot = await getRequestWorkspaceRoot(request);
-    for await (const match of glob.scan({ cwd: requestRoot, onlyFiles: true })) {
-      if (shouldSkipPath(match)) continue;
-      if (search && !match.toLowerCase().includes(search)) continue;
-      files.push(match);
-      if (files.length >= 500) break;
+    try {
+      for await (const match of glob.scan({ cwd: requestRoot, onlyFiles: true })) {
+        if (shouldSkipPath(match)) continue;
+        if (search && !match.toLowerCase().includes(search)) continue;
+        files.push(match);
+        if (files.length >= 500) break;
+      }
+    } catch {
+      // An unreadable subtree (e.g. EACCES under a system root) degrades to
+      // the partial listing collected so far instead of failing the request.
     }
 
     files.sort((a, b) => a.localeCompare(b));

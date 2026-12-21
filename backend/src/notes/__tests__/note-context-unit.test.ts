@@ -27,7 +27,8 @@ beforeEach(() => {
   database = new Database(':memory:');
   database.exec(`
     CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT, content TEXT, tags TEXT DEFAULT '[]', revision INTEGER DEFAULT 1,
-      project_root TEXT, trashed_at INTEGER, pinned INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 1);
+      project_root TEXT, trashed_at INTEGER, pinned INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 1,
+      source_path TEXT);
     CREATE TABLE note_links (from_note_id TEXT, to_note_id TEXT);
     CREATE TABLE note_relationships (from_note_id TEXT, to_note_id TEXT, project_root TEXT,
       provenance TEXT DEFAULT 'user', evidence TEXT DEFAULT '', weight REAL DEFAULT 1, revision INTEGER DEFAULT 1,

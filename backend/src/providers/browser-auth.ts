@@ -18,6 +18,12 @@ import { getManagedCodexAppServer } from './codex-app-server';
 import { CODEX_MANAGED_AUTH_MARKER } from './codex-auth';
 import { clearKimiCodeAuthState, startKimiCodeDeviceAuth } from './kimicode-auth';
 import {
+  createManagedCliAccount,
+  getManagedCliAccount,
+  listManagedCliAccounts,
+} from './managed-cli-accounts';
+import { invalidateProviderAccountsCache } from './provider-accounts';
+import {
   detectClaudeCodeLogin,
   createClaudeCLIAuthMarker,
   clearCachedToken,
@@ -70,13 +76,19 @@ export interface AuthResult {
   pending?: boolean;
 }
 
+export interface BrowserAuthOptions {
+  addAccount?: boolean;
+  label?: string;
+  accountId?: string;
+}
+
 /**
  * A provider's browser-auth flow. `start` begins the flow (device code,
  * CLI-login probe); `complete` finalizes it after the user approves.
  */
 export interface BrowserAuthStrategy {
-  start(): Promise<AuthResult>;
-  complete(): Promise<AuthResult>;
+  start(options?: BrowserAuthOptions): Promise<AuthResult>;
+  complete(options?: BrowserAuthOptions): Promise<AuthResult>;
 }
 
 /** Sync the in-memory provider configs back to koryphaios.json (no-op in tests). */
@@ -87,9 +99,11 @@ function syncProviderConfigsSafely(): void {
 
 // ─── Codex managed-auth helpers ─────────────────────────────────────────────
 
-async function activateManagedCodexAuth(): Promise<AuthResult> {
+async function activateManagedCodexAuth(accountId?: string): Promise<AuthResult> {
   const { providers } = getContext();
-  const account = await getManagedCodexAppServer().account(true);
+  const managedAccount = accountId ? getManagedCliAccount(accountId) : null;
+  const appServer = getManagedCodexAppServer(managedAccount?.profileDir);
+  const account = await appServer.account(true);
   if (account.account?.type !== 'chatgpt') {
     return { ok: false, pending: true, error: 'ChatGPT sign-in is not complete yet.' };
   }
@@ -100,6 +114,11 @@ async function activateManagedCodexAuth(): Promise<AuthResult> {
   if (!result.success) {
     return { ok: false, error: result.error ?? 'Failed to activate OpenAI Codex' };
   }
+  if (managedAccount) {
+    const cfg = providers.getConfigs()['codex-auth'];
+    if (cfg) cfg.activeAccountId = managedAccount.id;
+    invalidateProviderAccountsCache('codex-auth');
+  }
   await providers.get('codex-auth')?.refreshModels?.(true);
   syncProviderConfigsSafely();
   return {
@@ -108,6 +127,7 @@ async function activateManagedCodexAuth(): Promise<AuthResult> {
       status: 'connected',
       provider: 'codex-auth',
       planType: account.account.planType ?? null,
+      ...(managedAccount ? { accountId: managedAccount.id, label: managedAccount.label } : {}),
     },
   };
 }
@@ -197,16 +217,25 @@ function cliLoginStrategy(opts: {
 
 const BROWSER_AUTH_STRATEGIES: Record<BrowserAuthProvider, BrowserAuthStrategy> = {
   copilot: {
-    async start(): Promise<AuthResult> {
+    async start(options?: BrowserAuthOptions): Promise<AuthResult> {
       const result = await startCopilotDeviceAuth();
       serverLog.info(
         {
           provider: 'copilot',
           verificationUri: result.verificationUri,
+          addAccount: options?.addAccount === true,
         },
         'Browser auth flow started',
       );
-      return { ok: true, data: { provider: 'copilot', ...result } };
+      return {
+        ok: true,
+        data: {
+          provider: 'copilot',
+          ...result,
+          ...(options?.addAccount ? { addAccount: true } : {}),
+          ...(options?.label ? { label: options.label } : {}),
+        },
+      };
     },
     async complete(): Promise<AuthResult> {
       return {
@@ -218,9 +247,18 @@ const BROWSER_AUTH_STRATEGIES: Record<BrowserAuthProvider, BrowserAuthStrategy> 
   },
 
   'codex-auth': {
-    async start(): Promise<AuthResult> {
-      const appServer = getManagedCodexAppServer();
+    async start(options?: BrowserAuthOptions): Promise<AuthResult> {
+      let targetAccount = options?.accountId ? getManagedCliAccount(options.accountId) : null;
+      if (options?.addAccount && !targetAccount) {
+        const existingCount = listManagedCliAccounts('codex-auth').length;
+        targetAccount = createManagedCliAccount({
+          provider: 'codex-auth',
+          label: options.label?.trim() || `Account ${existingCount + 2}`,
+        });
+      }
+      const appServer = getManagedCodexAppServer(targetAccount?.profileDir);
       const result = await appServer.startChatgptDeviceCodeLogin();
+      const targetAccountId = targetAccount?.id;
       void appServer
         .waitForLoginCompletion(result.loginId)
         .then(async (completion) => {
@@ -231,7 +269,7 @@ const BROWSER_AUTH_STRATEGIES: Record<BrowserAuthProvider, BrowserAuthStrategy> 
             );
             return;
           }
-          const activation = await activateManagedCodexAuth();
+          const activation = await activateManagedCodexAuth(targetAccountId);
           if (!activation.ok) {
             serverLog.error(
               { provider: 'codex-auth', error: activation.error },
@@ -240,7 +278,7 @@ const BROWSER_AUTH_STRATEGIES: Record<BrowserAuthProvider, BrowserAuthStrategy> 
             return;
           }
           serverLog.info(
-            { provider: 'codex-auth' },
+            { provider: 'codex-auth', accountId: targetAccountId },
             'OpenAI Codex signed in and activated automatically',
           );
         })
@@ -262,28 +300,57 @@ const BROWSER_AUTH_STRATEGIES: Record<BrowserAuthProvider, BrowserAuthStrategy> 
           deviceCode: result.loginId,
           userCode: result.userCode,
           verificationUri: result.verificationUrl,
+          ...(targetAccount
+            ? { accountId: targetAccount.id, label: targetAccount.label, addAccount: true }
+            : {}),
           message: 'Open the verification page, enter this code, then confirm the sign-in here.',
         },
       };
     },
-    async complete(): Promise<AuthResult> {
-      return activateManagedCodexAuth();
+    async complete(options?: BrowserAuthOptions): Promise<AuthResult> {
+      return activateManagedCodexAuth(options?.accountId);
     },
   },
 
   kimicode: {
-    async start(): Promise<AuthResult> {
-      clearKimiCodeAuthState();
-      const result = await startKimiCodeDeviceAuth();
+    async start(options?: BrowserAuthOptions): Promise<AuthResult> {
+      let targetAccount = options?.accountId ? getManagedCliAccount(options.accountId) : null;
+      if (options?.addAccount && !targetAccount) {
+        const existingCount = listManagedCliAccounts('kimicode').length;
+        targetAccount = createManagedCliAccount({
+          provider: 'kimicode',
+          label: options.label?.trim() || `Account ${existingCount + 2}`,
+        });
+      }
+      const profileDir = targetAccount?.profileDir;
+      if (!profileDir) {
+        clearKimiCodeAuthState();
+      }
+      const result = await startKimiCodeDeviceAuth(profileDir);
       serverLog.info(
         {
           provider: 'kimicode',
           userCode: result.userCode,
           verificationUri: result.verificationUri,
+          addAccount: options?.addAccount === true,
         },
         'Browser auth flow started',
       );
-      return { ok: true, data: { provider: 'kimicode', ...result } };
+      return {
+        ok: true,
+        data: {
+          provider: 'kimicode',
+          ...result,
+          ...(targetAccount
+            ? {
+                accountId: targetAccount.id,
+                profileDir: targetAccount.profileDir,
+                label: targetAccount.label,
+                addAccount: true,
+              }
+            : {}),
+        },
+      };
     },
     async complete(): Promise<AuthResult> {
       return {
@@ -362,9 +429,12 @@ const BROWSER_AUTH_STRATEGIES: Record<BrowserAuthProvider, BrowserAuthStrategy> 
 
 // ─── Public dispatchers ─────────────────────────────────────────────────────
 
-export async function startBrowserAuth(name: BrowserAuthProvider): Promise<AuthResult> {
+export async function startBrowserAuth(
+  name: BrowserAuthProvider,
+  options?: BrowserAuthOptions,
+): Promise<AuthResult> {
   try {
-    return await BROWSER_AUTH_STRATEGIES[name].start();
+    return await BROWSER_AUTH_STRATEGIES[name].start(options);
   } catch (error: unknown) {
     serverLog.error(
       { provider: name, error: error instanceof Error ? error.message : String(error) },
@@ -377,9 +447,12 @@ export async function startBrowserAuth(name: BrowserAuthProvider): Promise<AuthR
   }
 }
 
-export async function completeBrowserAuth(name: BrowserAuthProvider): Promise<AuthResult> {
+export async function completeBrowserAuth(
+  name: BrowserAuthProvider,
+  options?: BrowserAuthOptions,
+): Promise<AuthResult> {
   try {
-    return await BROWSER_AUTH_STRATEGIES[name].complete();
+    return await BROWSER_AUTH_STRATEGIES[name].complete(options);
   } catch (error: unknown) {
     serverLog.error(
       { provider: name, error: error instanceof Error ? error.message : String(error) },

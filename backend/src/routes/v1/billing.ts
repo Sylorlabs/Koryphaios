@@ -12,7 +12,7 @@ import {
   summarizeSessionCosts,
   summarizeUsageAnalytics,
 } from '../../billing/cost-summary';
-import type { SessionCostSummary } from '../../billing/cost-summary';
+import type { SessionCostSummary, UsageDateRange } from '../../billing/cost-summary';
 import type { UsageCostBreakdownRow } from '../../credit-accountant/db';
 import { getCliUsageReports } from '../../billing/cli-usage';
 import type { CliUsageReport } from '../../billing/cli-usage';
@@ -21,6 +21,7 @@ import type { ProviderBalance } from '../../billing/provider-balances';
 import { getContext } from '../../context';
 import { SUBSCRIPTION_PROVIDERS } from '../../pricing';
 import { refreshModelsDevCache } from '../../providers/models-dev';
+import { getOpenRouterPricingCatalog } from '../../providers/openrouter-pricing';
 import { discoverCliAccounts } from '../../providers/cli-accounts';
 import { requireLocalRouteAuth } from '../../auth/local-route-auth';
 import { createUserCredentialsService, type UserCredential } from '../../services';
@@ -177,11 +178,51 @@ function providerAllowed(provider: string, excluded: Set<string>): boolean {
 }
 
 /**
+ * Reads an arbitrary calendar range from `from`/`to` (epoch ms or an ISO
+ * date). Returns null when either bound is missing or unusable, so the
+ * endpoint falls back to the preset windows rather than guessing a range.
+ */
+function parseUsageDateRange(request: Request): UsageDateRange | null {
+  const params = new URL(request.url).searchParams;
+  const startTs = parseRangeBound(params.get('from'), 'start');
+  const endTs = parseRangeBound(params.get('to'), 'end');
+  if (startTs == null || endTs == null || endTs <= startTs) return null;
+  return { startTs, endTs };
+}
+
+function parseRangeBound(raw: string | null, edge: 'start' | 'end'): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Numeric input is epoch milliseconds.
+  const numeric = Number(trimmed);
+  if (Number.isFinite(numeric) && numeric > 0) return Math.floor(numeric);
+  // `YYYY-MM-DD` is a calendar day: the start is its local midnight, the end
+  // is the midnight after it so a single-day range still covers that day.
+  const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dayMatch) {
+    const date = new Date(Number(dayMatch[1]), Number(dayMatch[2]) - 1, Number(dayMatch[3]));
+    if (Number.isNaN(date.getTime())) return null;
+    return edge === 'start' ? date.getTime() : date.getTime() + 24 * 60 * 60 * 1_000;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
  * The dashboard headline is deliberately derived from the same live provider
  * probes shown below it. A failed refresh keeps the last known good values.
+ *
+ * Only the balances providers actually reported are summed, and the result says
+ * how complete that sum is: a provider that exposes no balance endpoint (or
+ * failed to answer) is listed in `unknownProviders`. The total is a KNOWN
+ * balance, never a claim about the whole account, so the UI cannot present a
+ * partial sum as real.
  */
-export function summarizeProviderBalances(balances: ProviderBalance[]) {
+export function summarizeProviderBalances(balances: ProviderBalance[], candidates: string[] = []) {
   const reported = balances.filter((balance) => balance.availableUsd != null);
+  const reportedNames = new Set(reported.map((balance) => balance.provider));
+  const allNames = new Set([...candidates, ...reportedNames]);
   return {
     availableCents: reported.length
       ? Math.max(
@@ -190,6 +231,13 @@ export function summarizeProviderBalances(balances: ProviderBalance[]) {
         )
       : null,
     providers: reported.map((balance) => balance.provider),
+    unknownProviders: [...allNames].filter((name) => !reportedNames.has(name)).sort(),
+    reportedCount: reported.length,
+    candidateCount: allNames.size,
+    // The oldest probe in the sum: the whole figure is no fresher than this.
+    oldestFetchedAt: reported.length
+      ? Math.min(...reported.map((balance) => balance.fetchedAt))
+      : null,
   };
 }
 
@@ -286,6 +334,9 @@ function refreshPricingCatalogInBackground(): void {
       .catch((err: unknown) => {
         serverLog.debug({ err }, 'Could not refresh models.dev pricing');
       });
+    void getOpenRouterPricingCatalog().catch((err: unknown) => {
+      serverLog.debug({ err }, 'Could not warm OpenRouter pricing catalog');
+    });
   } catch (err: unknown) {
     serverLog.debug({ err }, 'Could not schedule models.dev pricing refresh');
   }
@@ -337,16 +388,26 @@ async function buildBillingSummary(request: Request) {
   const spend = summarizeBillingSpend(visibleUsageRows);
 
   const now = Date.now();
-  const ninetyOneDaysAgo = now - 91 * 24 * 60 * 60 * 1_000;
+  // An arbitrary calendar range may start long before the default 91-day
+  // analytics horizon, so the event fetch widens to cover the requested range.
+  const requestedRange = parseUsageDateRange(request);
+  const eventHorizonStart = requestedRange
+    ? Math.min(now - 91 * 24 * 60 * 60 * 1_000, requestedRange.startTs)
+    : now - 91 * 24 * 60 * 60 * 1_000;
   const rawUsageEvents = await safeBillingResult(
     'usage-events-since',
-    () => getUsageEventsSince(ninetyOneDaysAgo),
+    () => getUsageEventsSince(eventHorizonStart),
     [],
   );
   const visibleUsageEvents = rawUsageEvents.filter((row) =>
     providerAllowed(row.provider, excluded),
   );
-  const analytics = summarizeUsageAnalytics(visibleUsageEvents, now);
+  const analytics = summarizeUsageAnalytics(
+    visibleUsageEvents,
+    now,
+    undefined,
+    requestedRange ?? undefined,
+  );
 
   const configs = await safeBillingResult(
     'providerConfig',
@@ -458,7 +519,12 @@ async function buildBillingLive(request: Request, forceRefresh: boolean) {
   const rawBalances = balancesResult.value;
   const cliUsage = rawCliUsage.filter((entry) => providerAllowed(entry.provider, excluded));
   const balances = rawBalances.filter((entry) => providerAllowed(entry.provider, excluded));
-  const providerBalance = summarizeProviderBalances(balances);
+  const providerBalance = summarizeProviderBalances(
+    balances,
+    // Every provider with a configured key is a candidate for a balance probe,
+    // so an unreported one is surfaced as unknown instead of silently absent.
+    Object.keys(keys).filter((name) => providerAllowed(name, excluded)),
+  );
 
   const availableBillingProviders = [
     ...new Set([
@@ -473,6 +539,12 @@ async function buildBillingLive(request: Request, forceRefresh: boolean) {
     ok: true,
     remainingCents: providerBalance.availableCents,
     balanceProviders: providerBalance.providers,
+    balanceCoverage: {
+      unknownProviders: providerBalance.unknownProviders,
+      reportedCount: providerBalance.reportedCount,
+      candidateCount: providerBalance.candidateCount,
+      oldestFetchedAt: providerBalance.oldestFetchedAt,
+    },
     cliUsage,
     balances,
     koryAccountUsage,

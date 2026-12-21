@@ -280,7 +280,7 @@ export class AskUserTool implements Tool {
   readonly name = 'ask_user';
   readonly role = 'manager' as const;
   readonly description =
-    "Ask the user a question and wait for their answer. Use it whenever you are unsure, the request is ambiguous, or a decision would materially change the result. Provide 2-4 short options with your recommendation first; the UI always offers a custom-answer box, so do not add an 'Other' option.";
+    "Ask the user a question and wait for their answer. Use it whenever you are unsure, the request is ambiguous, or a decision would materially change the result. Provide 2-4 short options with your recommendation first; the UI always offers a custom-answer box, so do not add an 'Other' option. The question and every option render as chat Markdown, so when the choice is visual (icons, colors, charts, layouts) show it inline: a fenced html block in the question for a sketch, [text]{color=accent} or ==highlights== in options, and a color or chart block for swatches and data. Always size visual html blocks to their actual rendered height with ```html height=<px> (80-1200, e.g. ```html height=240 flush) or <meta name=\"kory-height\" content=\"<px>\"> and use responsive widths (100% / grid / flex, balanced padding, no overflowing fixed widths) so the full visual fits cleanly without scrolling or clipped text. The answer you receive is the option's raw text.";
   readonly inputSchema = {
     type: 'object',
     properties: {

@@ -167,7 +167,7 @@ export async function verifyBearerGet(
 export async function verifyModelCatalog(
   url: string,
   init: RequestInit | undefined,
-  shape: 'openai' | 'gemini' | 'ollama',
+  shape: 'openai' | 'gemini' | 'ollama' | 'litellm',
 ): Promise<{ success: boolean; error?: string }> {
   const result = await verifyModelCatalogWithStatus(url, init, shape);
   return { success: result.success, error: result.error };
@@ -176,7 +176,7 @@ export async function verifyModelCatalog(
 export async function verifyModelCatalogWithStatus(
   url: string,
   init: RequestInit | undefined,
-  shape: 'openai' | 'gemini' | 'ollama',
+  shape: 'openai' | 'gemini' | 'ollama' | 'litellm',
 ): Promise<{ success: boolean; status?: number; error?: string }> {
   const timeoutMs = 5_000;
   const controller = new AbortController();
@@ -231,7 +231,7 @@ export async function verifyModelCatalogWithStatus(
 
 export function hasValidModelCatalogEntry(
   payload: unknown,
-  shape: 'openai' | 'gemini' | 'ollama',
+  shape: 'openai' | 'gemini' | 'ollama' | 'litellm',
 ): boolean {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
   const body = payload as Record<string, unknown>;
@@ -248,6 +248,23 @@ export function hasValidModelCatalogEntry(
           !Array.isArray(entry) &&
           validId((entry as Record<string, unknown>).id),
       )
+    );
+  }
+
+  if (shape === 'litellm') {
+    return (
+      Array.isArray(body.data) &&
+      body.data.some((entry) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+        const row = entry as Record<string, unknown>;
+        const info = row.model_info;
+        return (
+          validId(row.model_name) &&
+          !!info &&
+          typeof info === 'object' &&
+          !Array.isArray(info)
+        );
+      })
     );
   }
 

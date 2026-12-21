@@ -3,6 +3,14 @@ import {
   htmlSandboxPlaceholder,
   expandHtmlSandboxes,
   sandboxedHtml,
+  parseHtmlFenceInfo,
+  extractHtmlHeightHint,
+  resolveHtmlSandboxHeight,
+  estimateHtmlSandboxHeight,
+  DEFAULT_HTML_SANDBOX_HEIGHT,
+  FIT_HTML_SANDBOX_MIN_HEIGHT,
+  MIN_HTML_SANDBOX_HEIGHT,
+  MAX_HTML_SANDBOX_HEIGHT,
 } from './html-sandbox';
 
 describe('html-sandbox', () => {
@@ -92,6 +100,91 @@ describe('html-sandbox', () => {
     expect(expanded).toContain('first');
     expect(expanded).toContain('second');
     expect(expanded).toContain('<div>middle</div>');
+  });
+
+  it('parses height and flush options from fence info strings and clamps bounds', () => {
+    expect(parseHtmlFenceInfo('html')).toEqual({ isHtml: true });
+    expect(parseHtmlFenceInfo('html height=240')).toEqual({ isHtml: true, heightPx: 240 });
+    expect(parseHtmlFenceInfo('kory-html h=180px flush')).toEqual({
+      isHtml: true,
+      heightPx: 180,
+      flush: true,
+    });
+    expect(parseHtmlFenceInfo('html-sandbox height=20 borderless')).toEqual({
+      isHtml: true,
+      heightPx: MIN_HTML_SANDBOX_HEIGHT,
+      flush: true,
+    });
+    expect(parseHtmlFenceInfo('html height=9999')).toEqual({
+      isHtml: true,
+      heightPx: MAX_HTML_SANDBOX_HEIGHT,
+    });
+    expect(parseHtmlFenceInfo('typescript height=240')).toEqual({ isHtml: false });
+  });
+
+  it('extracts height hints from meta tags and comments, with fence info taking precedence', () => {
+    const withMeta = '<meta name="kory-height" content="260px"><div>card</div>';
+    expect(extractHtmlHeightHint(withMeta)).toBe(260);
+    expect(extractHtmlHeightHint('<!-- kory-height: 190 --><div>card</div>')).toBe(190);
+    expect(resolveHtmlSandboxHeight('html height=310', withMeta)).toBe(310);
+    expect(resolveHtmlSandboxHeight('html', withMeta)).toBe(260);
+  });
+
+  it('materializes declared height and flush class on the iframe while keeping placeholders sanitizer-safe', () => {
+    const placeholder = htmlSandboxPlaceholder('<div>card</div>', { heightPx: 220, flush: true });
+    expect(placeholder).not.toContain('style=');
+    expect(placeholder).toContain('data-height="220"');
+    expect(placeholder).toContain('data-flush="1"');
+
+    const expanded = expandHtmlSandboxes(placeholder);
+    expect(expanded).toContain('class="kory-html-frame kory-html-frame--flush"');
+    expect(expanded).toContain('style="height: 220px;"');
+    expect(expanded).toContain('sandbox=""');
+    expect(expanded).toContain('@layer kory-base');
+  });
+
+  it('expands placeholders even when a sanitizer reorders attributes', () => {
+    const placeholder = htmlSandboxPlaceholder('<b>ok</b>', { heightPx: 210 });
+    const contentMatch = /data-content="([^"]*)"/.exec(placeholder);
+    const reordered = `<div data-height="210" data-content="${contentMatch?.[1]}" class="kory-html-sandbox"></div>`;
+    const expanded = expandHtmlSandboxes(reordered);
+    expect(expanded).toContain('<iframe');
+    expect(expanded).toContain('style="height: 210px;"');
+  });
+
+  it('fits an undeclared block to its content instead of reserving a fixed box', () => {
+    // A tiny badge should not occupy the full default iframe height.
+    const tiny = estimateHtmlSandboxHeight(undefined, '<div class="chip">Ready</div>');
+    expect(tiny).toBeLessThan(DEFAULT_HTML_SANDBOX_HEIGHT);
+    expect(tiny).toBeGreaterThanOrEqual(FIT_HTML_SANDBOX_MIN_HEIGHT);
+
+    // A dense document may only grow up to the historical default, never past it.
+    const denseSource = Array.from(
+      { length: 400 },
+      (_, index) => `<p>Row ${index} with some descriptive text</p>`,
+    ).join('');
+    const dense = estimateHtmlSandboxHeight(undefined, denseSource);
+    expect(dense).toBeLessThanOrEqual(DEFAULT_HTML_SANDBOX_HEIGHT);
+
+    // More content never estimates smaller than less content.
+    const small = estimateHtmlSandboxHeight(undefined, '<p>one line</p>');
+    const larger = estimateHtmlSandboxHeight(undefined, '<p>one line</p>'.repeat(6));
+    expect(larger).toBeGreaterThanOrEqual(small);
+
+    // An explicit height still wins over the fit.
+    expect(estimateHtmlSandboxHeight('html height=520', '<p>x</p>')).toBe(520);
+  });
+
+  it('keeps style and script text out of the visible-content estimate', () => {
+    const styled = estimateHtmlSandboxHeight(
+      undefined,
+      '<style>.a{color:red}</style><div>Hi</div>',
+    );
+    const noisy = estimateHtmlSandboxHeight(
+      undefined,
+      `<style>${'.a{color:red}'.repeat(200)}</style><div>Hi</div>`,
+    );
+    expect(noisy).toBe(styled);
   });
 });
 

@@ -57,6 +57,7 @@ import {
   buildSkillEvaluationCard,
   CURRENT_SKILL_EVAL_CONTRACT_VERSION,
   evaluateSkillPromotion,
+  listSkillEvaluationRuns,
   recordSkillEvaluationRun,
   recordSkillEvaluationRuns,
 } from '../skill-evaluations';
@@ -186,10 +187,10 @@ describe('local Koryphaios skills', () => {
     expect(() => enforceSkillLearningPolicy('automatic', 'agent', 'activate', false)).toThrow();
     expect(() => enforceSkillLearningPolicy('automatic', 'agent', 'activate', true)).not.toThrow();
   });
-  test('seeds all 182 V5 packages plus exactly the two runtime critic controls', () => {
+  test('seeds all 183 V5 packages plus exactly the two runtime critic controls', () => {
     const packageNames = V5_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
-    expect(packageNames).toHaveLength(182);
-    expect(new Set(packageNames).size).toBe(182);
+    expect(packageNames).toHaveLength(183);
+    expect(new Set(packageNames).size).toBe(183);
     for (const name of RUNTIME_CONTROL_SKILL_NAMES) expect(packageNames).not.toContain(name);
 
     const active = listSkills(root).filter((skill) => skill.state === 'active');
@@ -315,22 +316,22 @@ Apply the ${name} procedure and report concise completion evidence.
     );
   });
 
-  test('audits 182 package definitions separately from the two runtime critic controls', () => {
+  test('audits 183 package definitions separately from the two runtime critic controls', () => {
     const packageNames = V5_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
-    expect(packageNames).toHaveLength(182);
+    expect(packageNames).toHaveLength(183);
     const packageNameSet = new Set(packageNames);
-    expect(packageNameSet.size).toBe(182);
+    expect(packageNameSet.size).toBe(183);
     const audit = auditBundledSkillDefinitions();
     expect(audit).toEqual({
       valid: true,
       errors: [],
-      definitionCount: 184,
-      baseCount: 37,
+      definitionCount: 185,
+      baseCount: 38,
       professionalCount: 47,
       specialistCount: 100,
     });
     const names = BUNDLED_SKILL_DEFINITIONS.map((definition) => definition.name);
-    expect(new Set(names).size).toBe(184);
+    expect(new Set(names).size).toBe(185);
     expect(names.filter((name) => packageNameSet.has(name)).sort()).toEqual(packageNames);
     expect(names.filter((name) => !packageNameSet.has(name)).sort()).toEqual(
       RUNTIME_CONTROL_SKILL_NAMES,
@@ -338,7 +339,7 @@ Apply the ${name} procedure and report concise completion evidence.
     // Preserve the original 35 + 47 + 100 package cohorts. Only the runtime
     // base inventory grows; qualification remains bound to the V5 catalog.
     const baseNames = names.slice(0, audit.baseCount);
-    expect(baseNames.filter((name) => packageNameSet.has(name))).toHaveLength(35);
+    expect(baseNames.filter((name) => packageNameSet.has(name))).toHaveLength(36);
     expect(baseNames.filter((name) => !packageNameSet.has(name)).sort()).toEqual(
       RUNTIME_CONTROL_SKILL_NAMES,
     );
@@ -633,7 +634,12 @@ Apply the ${name} procedure and report concise completion evidence.
 
   test('preserves historical playbooks without requiring one for a new V5 package', () => {
     expect(PROFESSIONAL_SKILL_DEFINITIONS).toHaveLength(47);
-    const packagesWithoutPlaybooks = ['plan-mode', 'dash-free-writing', 'response-style'];
+    const packagesWithoutPlaybooks = [
+      'plan-mode',
+      'dash-free-writing',
+      'response-style',
+      'rich-communication',
+    ];
     // These three package-backed skills use standalone guidance; the runtime
     // critic controls likewise have no historical playbooks. Compare exact names.
     const historicalNames = V5_SKILL_PACKAGE_CATALOG.packages
@@ -2354,15 +2360,12 @@ recordSkillEvaluationRun(projectRoot, {
     const stderr = await Promise.all(writers.map((writer) => new Response(writer.stderr).text()));
     expect(exitCodes, stderr.filter(Boolean).join('\n')).toEqual(writerIds.map(() => 0));
 
-    const ledger = JSON.parse(
-      readFileSync(join(root, '.koryphaios', 'skills', 'evaluations.json'), 'utf8'),
-    ) as Array<{ id?: unknown }>;
+    const ledger = listSkillEvaluationRuns(root);
+    expect(ledger.map((run) => run.id).sort()).toEqual([...writerIds].sort());
+    expect(existsSync(join(root, '.koryphaios', 'skills', 'evaluations.index.json'))).toBe(true);
     expect(
-      ledger
-        .map((run) => run.id)
-        .filter((id): id is string => typeof id === 'string')
-        .sort(),
-    ).toEqual([...writerIds].sort());
+      readdirSync(join(root, '.koryphaios', 'skills', 'evaluation-shards')).length,
+    ).toBeGreaterThan(0);
     expect(existsSync(join(root, '.koryphaios', 'skills', 'evaluations.json.lock'))).toBe(false);
   });
 

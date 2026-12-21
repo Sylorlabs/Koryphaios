@@ -37,11 +37,27 @@ export interface StoredProviderAccount {
   hasApiKey: boolean;
   hasAuthToken: boolean;
   hasBaseUrl: boolean;
-  source?: 'saved' | 'cli-autodetect';
+  source?: 'saved' | 'cli-autodetect' | 'cli-managed' | 'oauth';
+  active?: boolean;
   email?: string | null;
   plan?: string | null;
   health?: 'ready' | 'expired' | 'unknown';
   profileDir?: string;
+  launchCommand?: string;
+}
+
+export interface CliAccountLoginSession {
+  loginId: string;
+  provider: string;
+  accountId: string;
+  label: string;
+  profileDir: string;
+  status: 'pending' | 'completed' | 'failed' | 'cancelled';
+  verificationUrl?: string;
+  manualCommand: string;
+  message?: string;
+  error?: string;
+  startedAt: number;
 }
 
 export type SavedAccountSummary = {
@@ -101,6 +117,10 @@ export type DeviceAuthInfo = {
   verificationUriComplete?: string;
   expiresAt: number;
   intervalMs: number;
+  addAccount?: boolean;
+  label?: string;
+  accountId?: string;
+  profileDir?: string;
 };
 
 export type AwsCredentialScan = {
@@ -163,13 +183,44 @@ export const browserAuthProviders = new Set([
 // generic token entry. Cline is deliberately NOT in this set: it is a hosted
 // API-key provider, so Settings asks for a Cline API key like any other
 // gateway.
-export const localCliConnectProviders = new Set([
+export const PROMOTED_ACP_CLI_PROVIDERS = [
+  'kiro',
+  'junie',
+  'factory',
+  'goose',
+  'cortexcode',
+  'amp',
+  'auggie',
+  'autohand',
+  'corust',
+  'crow-cli',
+  'deepagents',
+  'dimcode',
+  'dirac',
+  'fast-agent',
+  'harn',
+  'kimchi',
+  'minion-code',
+  'muse-code',
+  'nova',
+  'pi-acp',
+  'poolside',
+  'sigit',
+  'stakpak',
+  'vtcode',
+] as const;
+
+export const localCliConnectProviders = new Set<string>([
   'codex',
   'cursor',
   'devin',
   'freebuff',
   'omnirush',
   'opencode',
+  'qoder',
+  'hermes',
+  'codebuddy',
+  ...PROMOTED_ACP_CLI_PROVIDERS,
   // WorkBuddy Desktop owns its auth: having the app installed is the whole
   // configuration. Connect must never ask for a token.
   'workbuddy-desktop',
@@ -177,7 +228,7 @@ export const localCliConnectProviders = new Set([
 
 // All provider entries backed by a coding CLI, including CLIs that bootstrap
 // or refresh their login through a browser flow.
-export const cliLoginProviders = new Set([
+export const cliLoginProviders = new Set<string>([
   'claude',
   'codex',
   'grok',
@@ -188,6 +239,10 @@ export const cliLoginProviders = new Set([
   'freebuff',
   'omnirush',
   'opencode',
+  'qoder',
+  'hermes',
+  'codebuddy',
+  ...PROMOTED_ACP_CLI_PROVIDERS,
 ]);
 
 // Provider display labels are sourced from the backend status response
@@ -208,12 +263,15 @@ const PROVIDER_LABEL_FALLBACK: Record<string, string> = {
   numes: 'Numes',
   ccode: 'CCode',
   infron: 'Infron',
+  hydralabs: 'HydraLabs',
   coarena: 'Coarena',
   crowllm: 'CrowLLM',
   radeon: 'AMD Radeon Cloud',
   runcrate: 'Runcrate',
   tokenharbor: 'Token Harbor',
-  logfare: 'Logfare',
+  inferhub: 'InferHub',
+  orcarouter: 'OrcaRouter',
+  bob: 'IBM Bob',
   apinex: 'APInex',
   gwarden: 'Gwarden AI',
   respan: 'Respan',
@@ -259,10 +317,13 @@ const TOKEN_PLACEHOLDERS: Record<string, string> = {
   numes: 'Numes API key (numes.ai)',
   ccode: 'CCode API key (app.ccode.si/keys)',
   infron: 'Infron API key (infron.ai → Dashboard → API Keys)',
+  hydralabs: 'HydraLabs API key (platform.hydralabs.ai/api-keys)',
   radeon: 'Radeon Cloud key (developer.amd.com.cn → Token Factory)',
   runcrate: 'Runcrate key (runcrate.ai → Dashboard → Keys)',
   tokenharbor: 'Token Harbor key (tokenharbor.ai/dashboard/api-keys)',
-  logfare: 'Logfare API key (logfare.ai/register)',
+  inferhub: 'InferHub API key (inferhub.sh/app/api-keys)',
+  orcarouter: 'OrcaRouter API key (orcarouter.ai/console → Keys)',
+  bob: 'IBM Bob API key (bob.ibm.com → API keys)',
   apinex: 'APInex API key (apinex.bond/login → API Keys)',
   gwarden: 'Gwarden AI API key (gwarden.su → dashboard)',
   respan: 'Respan API key (platform.respan.ai → Gateway → API keys)',
@@ -285,6 +346,9 @@ const API_KEY_PLACEHOLDERS: Record<string, string> = {
   numes: 'sk-numes-v1-a1b2c3d4…',
   ccode: 'sk-lg-a1b2c3d4…',
   infron: 'sk-a1b2c3d4…',
+  hydralabs: 'HydraLabs workspace API key',
+  orcarouter: 'sk-orca-a1b2c3d4…',
+  bob: 'IBM Bob API key',
   radeon: 'rc-a1b2c3d4e5f6…',
   runcrate: 'rc_live_a1b2c3d4…',
   tokenharbor: 'thk_live_a1b2c3d4…',
@@ -385,7 +449,11 @@ function createProvidersStore() {
   let accountKeyInputs = $state<Record<string, string>>({});
   let accountTokenInputs = $state<Record<string, string>>({});
   let accountUrlInputs = $state<Record<string, string>>({});
+  let cliAttachDirInputs = $state<Record<string, string>>({});
   let providerAccounts = $state<Record<string, StoredProviderAccount[]>>({});
+  let supportsCliLoginByProvider = $state<Record<string, boolean>>({});
+  let cliLoginSessions = $state<Record<string, CliAccountLoginSession | null>>({});
+  const cliLoginPollTimers = new Map<string, ReturnType<typeof setTimeout>>();
   let accountsLoading = $state<Record<string, boolean>>({});
   let accountBusy = $state<string | null>(null);
   let fallbackOrders = $state<Record<string, string[]>>({});
@@ -446,7 +514,9 @@ function createProvidersStore() {
       name === 'devin' ||
       name === 'freebuff' ||
       name === 'omnirush' ||
-      name === 'opencode'
+      name === 'opencode' ||
+      name === 'qoder' ||
+      name === 'hermes'
     ) {
       return 'auth_only';
     }
@@ -481,8 +551,10 @@ function createProvidersStore() {
         freebuff: 'Freebuff',
         omnirush: 'Omnirush',
         opencode: 'OpenCode',
+        qoder: 'Qoder',
+        hermes: 'Hermes Agent',
         'workbuddy-desktop': 'WorkBuddy Desktop',
-      }[name] ?? name;
+      }[name] ?? getProviderDisplayLabel(name);
     // The desktop app has no CLI login to check: installed means ready.
     if (name === 'workbuddy-desktop') return 'Check WorkBuddy Desktop Install';
     return `Check ${label} CLI Login`;
@@ -1095,7 +1167,8 @@ function createProvidersStore() {
 
   async function pollCodexAuth(): Promise<void> {
     clearCodexAuthPollTimer();
-    if (codexDeviceAuth && Date.now() > codexDeviceAuth.expiresAt) {
+    const activeFlow = codexDeviceAuth;
+    if (activeFlow && Date.now() > activeFlow.expiresAt) {
       browserAuthMessages['codex-auth'] = AUTH_EXPIRED_MESSAGE;
       browserAuthPending['codex-auth'] = false;
       codexDeviceAuth = null;
@@ -1103,14 +1176,37 @@ function createProvidersStore() {
       return;
     }
     try {
-      await loadProvidersFromApi();
-      if (getProviderStatus('codex-auth')?.authenticated) {
-        browserAuthPending['codex-auth'] = false;
-        browserAuthMessages['codex-auth'] = 'OpenAI Codex connected';
-        codexDeviceAuth = null;
-        clearPersistedDeviceAuth('codex-auth');
-        toastStore.success('OpenAI Codex connected');
-        return;
+      if (activeFlow?.addAccount && activeFlow.accountId) {
+        const res = await apiFetch(apiUrl('/api/providers/codex-auth/auth/complete'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            addAccount: true,
+            accountId: activeFlow.accountId,
+            label: activeFlow.label,
+          }),
+        });
+        const data = await parseJsonResponse<{ ok?: boolean; pending?: boolean }>(res);
+        if (data.ok) {
+          browserAuthPending['codex-auth'] = false;
+          browserAuthMessages['codex-auth'] = 'OpenAI Codex account added';
+          codexDeviceAuth = null;
+          clearPersistedDeviceAuth('codex-auth');
+          await loadProvidersFromApi();
+          await loadProviderAccounts('codex-auth', true);
+          toastStore.success('OpenAI Codex account added');
+          return;
+        }
+      } else {
+        await loadProvidersFromApi();
+        if (getProviderStatus('codex-auth')?.authenticated) {
+          browserAuthPending['codex-auth'] = false;
+          browserAuthMessages['codex-auth'] = 'OpenAI Codex connected';
+          codexDeviceAuth = null;
+          clearPersistedDeviceAuth('codex-auth');
+          toastStore.success('OpenAI Codex connected');
+          return;
+        }
       }
       browserAuthMessages['codex-auth'] =
         `Waiting for ChatGPT approval.${deviceAuthCountdown(codexDeviceAuth?.expiresAt)}`;
@@ -1136,10 +1232,15 @@ function createProvidersStore() {
       return;
     }
     try {
+      const activeFlow = copilotDeviceAuth;
       const res = await apiFetch(apiUrl('/api/providers/copilot/auth/poll'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceCode }),
+        body: JSON.stringify({
+          deviceCode,
+          ...(activeFlow?.addAccount ? { addAccount: true } : {}),
+          ...(activeFlow?.label ? { label: activeFlow.label } : {}),
+        }),
       });
       const data = await parseJsonResponse<{
         ok?: boolean;
@@ -1217,10 +1318,15 @@ function createProvidersStore() {
       return;
     }
     try {
+      const activeFlow = kimicodeDeviceAuth;
       const res = await apiFetch(apiUrl('/api/providers/kimicode/auth/poll'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceCode }),
+        body: JSON.stringify({
+          deviceCode,
+          ...(activeFlow?.accountId ? { accountId: activeFlow.accountId } : {}),
+          ...(activeFlow?.profileDir ? { profileDir: activeFlow.profileDir } : {}),
+        }),
       });
       const data = await parseJsonResponse<{
         ok?: boolean;
@@ -1295,6 +1401,7 @@ function createProvidersStore() {
       const data = await parseJsonResponse<{
         ok?: boolean;
         data?: StoredProviderAccount[];
+        supportsCliLogin?: boolean;
         fallbackOrder?: string[];
         accountSelectionConfigured?: boolean;
         fallbackEnabled?: boolean;
@@ -1302,6 +1409,9 @@ function createProvidersStore() {
       }>(res);
       if (data.ok && Array.isArray(data.data)) {
         providerAccounts[name] = data.data;
+        if (typeof data.supportsCliLogin === 'boolean') {
+          supportsCliLoginByProvider[name] = data.supportsCliLogin;
+        }
         if (data.fallbackOrder) {
           fallbackOrders[name] = data.fallbackOrder;
         }
@@ -1383,7 +1493,7 @@ function createProvidersStore() {
 
   function getOrderedFallbackAccounts(name: string): StoredProviderAccount[] {
     const accounts = (providerAccounts[name] ?? []).filter(
-      (account) => account.source === 'cli-autodetect',
+      (account) => account.source === 'cli-autodetect' || account.source === 'cli-managed',
     );
     if (accounts.length < 2) return [];
     const order = fallbackOrders[name] ?? [];
@@ -1432,7 +1542,7 @@ function createProvidersStore() {
     items: StoredProviderAccount[],
   ): StoredProviderAccount[] {
     const accounts = (providerAccounts[name] ?? []).filter(
-      (account) => account.source === 'cli-autodetect',
+      (account) => account.source === 'cli-autodetect' || account.source === 'cli-managed',
     );
     const known = new Map(accounts.map((account) => [account.id, account]));
     const normalized: StoredProviderAccount[] = [];
@@ -1565,14 +1675,20 @@ function createProvidersStore() {
 
   async function startBrowserAuthFlow(
     name: string,
-    options: { saveAccount?: boolean } = {},
+    options: { saveAccount?: boolean; addAccount?: boolean; label?: string } = {},
   ): Promise<BrowserAuthStartResult> {
-    void options;
+    const addAccount = options.addAccount === true || options.saveAccount === true;
+    const label = options.label?.trim() || undefined;
     browserAuthBusy = name;
     browserAuthMessages[name] = '';
     try {
       const res = await apiFetch(apiUrl(`/api/providers/${name}/auth/start`), {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(addAccount ? { addAccount: true } : {}),
+          ...(label ? { label } : {}),
+        }),
       });
       const data = await parseJsonResponse<{
         ok?: boolean;
@@ -1588,6 +1704,10 @@ function createProvidersStore() {
           verificationUriComplete?: string;
           interval?: number;
           expiresIn?: number;
+          addAccount?: boolean;
+          label?: string;
+          accountId?: string;
+          profileDir?: string;
         };
       }>(res);
 
@@ -1639,6 +1759,8 @@ function createProvidersStore() {
           verificationUriComplete: data.data.verificationUriComplete,
           expiresAt: Date.now() + (data.data.expiresIn ?? 900) * 1000,
           intervalMs: Math.max(1000, (data.data.interval ?? 5) * 1000),
+          ...(addAccount || data.data.addAccount ? { addAccount: true } : {}),
+          ...(label || data.data.label ? { label: label ?? data.data.label } : {}),
         };
         copilotAuthStatus = 'pending';
         copilotAuthMessage = 'Approve GitHub Copilot in the browser to finish connecting.';
@@ -1660,6 +1782,10 @@ function createProvidersStore() {
           verificationUriComplete: data.data.verificationUriComplete,
           expiresAt: Date.now() + (data.data.expiresIn ?? 900) * 1000,
           intervalMs: Math.max(1000, (data.data.interval ?? 5) * 1000),
+          ...(addAccount || data.data.addAccount ? { addAccount: true } : {}),
+          ...(label || data.data.label ? { label: label ?? data.data.label } : {}),
+          ...(data.data.accountId ? { accountId: data.data.accountId } : {}),
+          ...(data.data.profileDir ? { profileDir: data.data.profileDir } : {}),
         };
         kimicodeAuthStatus = 'pending';
         kimicodeAuthMessage = 'Approve Kimi Code in the browser to finish connecting.';
@@ -1681,6 +1807,9 @@ function createProvidersStore() {
           verificationUriComplete: data.data.verificationUriComplete,
           expiresAt: Date.now() + (data.data.expiresIn ?? 900) * 1000,
           intervalMs: Math.max(1000, (data.data.interval ?? 5) * 1000),
+          ...(addAccount || data.data.addAccount ? { addAccount: true } : {}),
+          ...(label || data.data.label ? { label: label ?? data.data.label } : {}),
+          ...(data.data.accountId ? { accountId: data.data.accountId } : {}),
         };
         browserAuthMessages[name] =
           'Enter the displayed code in ChatGPT. Koryphaios connects automatically after approval.';
@@ -1915,7 +2044,151 @@ function createProvidersStore() {
     }
   }
 
-  async function activateProviderAccount(name: string, accountId: string): Promise<void> {
+  function clearCliLoginPollTimer(provider: string): void {
+    const timer = cliLoginPollTimers.get(provider);
+    if (timer) {
+      clearTimeout(timer);
+      cliLoginPollTimers.delete(provider);
+    }
+  }
+
+  async function pollCliAccountLogin(provider: string, loginId: string): Promise<void> {
+    clearCliLoginPollTimer(provider);
+    try {
+      const res = await apiFetch(apiUrl(`/api/providers/${provider}/accounts/cli-login/${loginId}`));
+      const data = await parseJsonResponse<{
+        ok?: boolean;
+        data?: CliAccountLoginSession;
+        error?: string;
+      }>(res);
+      if (!data.ok || !data.data) {
+        return;
+      }
+      cliLoginSessions[provider] = data.data;
+      if (data.data.status === 'completed') {
+        await loadProviderAccounts(provider, true);
+        await loadProvidersFromApi();
+        toastStore.success(`${data.data.label} signed in and ready`);
+        return;
+      }
+      if (data.data.status === 'failed' || data.data.status === 'cancelled') {
+        if (data.data.error) toastStore.error(data.data.error);
+        return;
+      }
+      cliLoginPollTimers.set(
+        provider,
+        setTimeout(() => void pollCliAccountLogin(provider, loginId), 2_000),
+      );
+    } catch {
+      /* transient poll failure; user can click Check login */
+    }
+  }
+
+  async function startCliAccountLogin(
+    provider: string,
+    label?: string,
+    accountId?: string,
+  ): Promise<void> {
+    accountBusy = `${provider}:cli-login`;
+    try {
+      const res = await apiFetch(apiUrl(`/api/providers/${provider}/accounts/cli-login`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(label?.trim() ? { label: label.trim() } : {}),
+          ...(accountId ? { accountId } : {}),
+        }),
+      });
+      const data = await parseJsonResponse<{
+        ok?: boolean;
+        data?: CliAccountLoginSession;
+        error?: string;
+      }>(res);
+      if (!data.ok || !data.data) {
+        toastStore.error(data.error ?? 'Failed to start CLI account sign-in');
+        return;
+      }
+      cliLoginSessions[provider] = data.data;
+      accountLabelInputs[provider] = '';
+      await loadProviderAccounts(provider, true);
+      if (data.data.verificationUrl) {
+        await openAuthUrl(data.data.verificationUrl);
+      }
+      if (data.data.status === 'pending') {
+        cliLoginPollTimers.set(
+          provider,
+          setTimeout(() => void pollCliAccountLogin(provider, data.data!.loginId), 2_000),
+        );
+      }
+    } catch (err: unknown) {
+      toastStore.error(err instanceof Error ? err.message : 'Failed to start CLI account sign-in');
+    } finally {
+      accountBusy = null;
+    }
+  }
+
+  async function checkCliAccountLogin(provider: string): Promise<void> {
+    const active = cliLoginSessions[provider];
+    if (!active) {
+      await loadProviderAccounts(provider, true);
+      await loadProvidersFromApi();
+      return;
+    }
+    await pollCliAccountLogin(provider, active.loginId);
+  }
+
+  async function cancelCliAccountLogin(provider: string): Promise<void> {
+    clearCliLoginPollTimer(provider);
+    const active = cliLoginSessions[provider];
+    cliLoginSessions[provider] = null;
+    if (!active) return;
+    try {
+      await apiFetch(apiUrl(`/api/providers/${provider}/accounts/cli-login/${active.loginId}`), {
+        method: 'DELETE',
+      });
+    } catch {
+      /* best effort */
+    }
+  }
+
+  async function attachCliAccountDirectory(provider: string): Promise<boolean> {
+    const raw = cliAttachDirInputs[provider]?.trim();
+    if (!raw) {
+      toastStore.error('Enter a launch command (for example, agy1) or a profile folder path');
+      return false;
+    }
+    const label = accountLabelInputs[provider]?.trim();
+    accountBusy = `${provider}:cli-attach`;
+    try {
+      const res = await apiFetch(apiUrl(`/api/providers/${provider}/accounts/cli-attach`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ launchCommand: raw, ...(label ? { label } : {}) }),
+      });
+      const data = await parseJsonResponse<{ ok?: boolean; error?: string }>(res);
+      if (!data.ok) {
+        toastStore.error(data.error ?? 'Could not attach CLI profile');
+        return false;
+      }
+      cliAttachDirInputs[provider] = '';
+      accountLabelInputs[provider] = '';
+      await loadProviderAccounts(provider, true);
+      await loadProvidersFromApi();
+      toastStore.success('CLI account added');
+      return true;
+    } catch (err: unknown) {
+      toastStore.error(err instanceof Error ? err.message : 'Could not attach CLI profile');
+      return false;
+    } finally {
+      accountBusy = null;
+    }
+  }
+
+  async function activateProviderAccount(
+    name: string,
+    accountId: string,
+    options: { quiet?: boolean } = {},
+  ): Promise<boolean> {
     accountBusy = `${name}:activate:${accountId}`;
     try {
       const res = await apiFetch(apiUrl(`/api/providers/${name}/accounts/${accountId}/activate`), {
@@ -1925,13 +2198,15 @@ function createProvidersStore() {
       if (data.ok) {
         await loadProvidersFromApi();
         await loadProviderAccounts(name, true);
-        toastStore.success('Saved account activated');
-      } else {
-        toastStore.error(data.error ?? 'Failed to activate account');
+        if (!options.quiet) toastStore.success('Account activated');
+        return true;
       }
+      toastStore.error(data.error ?? 'Failed to activate account');
+      return false;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to activate account';
       toastStore.error(message);
+      return false;
     } finally {
       accountBusy = null;
     }
@@ -2239,6 +2514,15 @@ function createProvidersStore() {
     get accountUrlInputs() {
       return accountUrlInputs;
     },
+    get cliAttachDirInputs() {
+      return cliAttachDirInputs;
+    },
+    get supportsCliLoginByProvider() {
+      return supportsCliLoginByProvider;
+    },
+    get cliLoginSessions() {
+      return cliLoginSessions;
+    },
     set accountUrlInputs(v: Record<string, string>) {
       accountUrlInputs = v;
     },
@@ -2372,6 +2656,11 @@ function createProvidersStore() {
     saveProviderAccount,
     activateProviderAccount,
     deleteProviderAccount,
+    startCliAccountLogin,
+    checkCliAccountLogin,
+    cancelCliAccountLogin,
+    attachCliAccountDirectory,
+    openAuthUrl,
     addCustomProvider,
     deleteCustomProvider,
     saveCustomProviderIcon,

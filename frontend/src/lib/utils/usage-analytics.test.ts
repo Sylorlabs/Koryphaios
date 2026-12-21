@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUsageChartGeometry, deriveUsageWindowView } from './usage-analytics';
+import { buildUsageChartGeometry, deriveUsageWindowView, formatProbeAge } from './usage-analytics';
 
 describe('usage-analytics', () => {
   it('synthesizes T3-style usage analytics from legacy billingCredits and cliUsage', () => {
@@ -41,6 +41,7 @@ describe('usage-analytics', () => {
     const view = deriveUsageWindowView(credits, '24h', 'all', now);
 
     expect(view.totalSpendUsd).toBeCloseTo(2.13);
+    expect(view.totalApiEquivalentUsd).toBeCloseTo(2.13);
     expect(view.totals.processedTokens).toBe(708_600);
     expect(view.byProvider.map((p) => p.name)).toEqual(['openai', 'antigravity']);
     expect(view.byProvider[0]?.sharePercent).toBeCloseTo(100);
@@ -74,5 +75,63 @@ describe('usage-analytics', () => {
     expect(chart.linePath).toContain('M ');
     expect(chart.linePath).toContain(' C ');
     expect(chart.areaPath).toContain(' Z');
+  });
+
+  it('factors CLI subscription API equivalents into totalApiEquivalentUsd without adding to totalSpendUsd', () => {
+    const now = 1_760_000_000_000;
+    const view = deriveUsageWindowView(
+      {
+        byProvider: [
+          {
+            name: 'openai',
+            tokensIn: 100_000,
+            tokensOut: 50_000,
+            spendUsd: 1.5,
+            apiEquivalentUsd: 1.5,
+            subscription: false,
+            models: [],
+          },
+          {
+            name: 'custom:banjos',
+            tokensIn: 500_000,
+            tokensOut: 100_000,
+            spendUsd: 0,
+            apiEquivalentUsd: 120.5,
+            subscription: false,
+            models: [],
+          },
+        ],
+        cliUsage: [
+          {
+            provider: 'claude',
+            apiValueUsd: 500.25,
+            windows: [{ period: '24h', tokensIn: 1_000_000, tokensOut: 200_000 }],
+            byModel: [],
+          },
+        ],
+      },
+      '24h',
+      'all',
+      now,
+    );
+
+    expect(view.totalSpendUsd).toBeCloseTo(1.5);
+    expect(view.totalApiEquivalentUsd).toBeCloseTo(622.25);
+  });
+});
+
+describe('formatProbeAge', () => {
+  const now = 1_760_000_000_000;
+
+  it('never presents an unprobed figure as fresh', () => {
+    expect(formatProbeAge(null, now)).toBe('never probed');
+    expect(formatProbeAge(undefined, now)).toBe('never probed');
+  });
+
+  it('scales the age from seconds to days', () => {
+    expect(formatProbeAge(now - 5_000, now)).toBe('probed 5s ago');
+    expect(formatProbeAge(now - 3 * 60_000, now)).toBe('probed 3m ago');
+    expect(formatProbeAge(now - 5 * 3_600_000, now)).toBe('probed 5h ago');
+    expect(formatProbeAge(now - 3 * 86_400_000, now)).toBe('probed 3d ago');
   });
 });

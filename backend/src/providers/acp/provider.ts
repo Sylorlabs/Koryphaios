@@ -10,7 +10,6 @@
 //
 // The agent is selectable only after a stored probe verdict says ok.
 
-import { idleTurnTimeout, type TurnTimeout } from '../../runtime/user-wait';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,21 +37,14 @@ import {
   resolveKoryBridgeScript,
 } from '../kory-cli-mcp-config';
 import { KORY_HARNESS_NOTE } from '../cli-bridges';
-import {
-  codeModeToolDisplay,
-  recordedToolIdentity,
-  recordedToolName,
-  recordedToolOutput,
-} from '../recorded-tool';
 import { safeProviderDiagnostic, safeProviderFailureMessage } from '../provider-diagnostics';
 import { AcpClient } from './client';
 import { buildAcpChildEnv } from './env';
 import { loadAcpAgentEnv } from './agent-store';
-import type { AcpPromptBlock, AcpSessionEvent, AcpStdioMcpServer } from './protocol';
+import type { AcpStdioMcpServer } from './protocol';
 import { discardTree } from '../../runtime/discard-tree';
+import { streamAcpTurn } from './turn';
 
-/** No ACP event for this long ends a turn; any event restarts the clock. */
-const ACP_IDLE_TIMEOUT_MS = 300_000;
 /** The only model id an agent without a model catalog exposes. */
 export const ACP_DEFAULT_MODEL_ID = 'default';
 
@@ -133,7 +125,7 @@ export class AcpAgentProvider implements Provider {
     const nativeToolsDisabled = request.nativeToolsDisabled === true;
     const wireKoryMcp = !researchOnly && !nativeToolsDisabled;
     const includeHarnessNote = wireKoryMcp && !!request.sessionId;
-    const prompt = buildPrompt(request.systemPrompt, request.messages, includeHarnessNote);
+    const prompt = buildAcpPrompt(request.systemPrompt, request.messages, includeHarnessNote);
     if (!prompt.trim()) {
       yield { type: 'error', error: `${agent.label}: empty prompt` };
       return;
@@ -260,180 +252,25 @@ export class AcpAgentProvider implements Provider {
     }
 
     // ── Turn ────────────────────────────────────────────────────────────────
-    const queue: ProviderEvent[] = [];
-    let resolveWaiter: (() => void) | null = null;
-    const wake = () => {
-      resolveWaiter?.();
-      resolveWaiter = null;
-    };
-    const pendingToolCalls = new Map<
-      string,
-      { name: string; rawInput?: Record<string, unknown> }
-    >();
-    let sawContent = false;
-    let sawThinking = false;
-    let acpStopReason: string | undefined;
-    let promptError: string | undefined;
-    let promptDone = false;
-
-    let idleClock: TurnTimeout | undefined;
-
-    const onSessionEvent = (event: AcpSessionEvent) => {
-      idleClock?.reset();
-      switch (event.type) {
-        case 'agent_message_chunk':
-          sawContent = true;
-          queue.push({ type: 'content_delta', content: event.text });
-          break;
-        case 'agent_thought_chunk':
-          sawThinking = true;
-          queue.push({ type: 'thinking_delta', thinking: event.text });
-          break;
-        case 'tool_call':
-          // Reasoning has ended and a tool call started; the completed call is
-          // reported later, after the CLI has run it.
-          queue.push({ type: 'thinking_stop' });
-          pendingToolCalls.set(event.toolCallId, { name: event.name, rawInput: event.rawInput });
-          break;
-        case 'tool_call_update': {
-          const status = event.status ?? '';
-          const pending = pendingToolCalls.get(event.toolCallId);
-          const name = event.name ?? pending?.name ?? '';
-          // The completing update may omit arguments sent earlier.
-          const rawInput = event.rawInput ?? pending?.rawInput;
-          if (status !== 'completed' && status !== 'failed') {
-            if (pending) pendingToolCalls.set(event.toolCallId, { name, rawInput });
-            break;
-          }
-          pendingToolCalls.delete(event.toolCallId);
-          const unwrapped = codeModeToolDisplay(name, rawInput, event.rawOutput);
-          if (unwrapped) {
-            for (const shown of unwrapped) {
-              queue.push({
-                type: 'tool_executed',
-                toolCallId: `${event.toolCallId}:${shown.name}`,
-                toolName: shown.name,
-                toolInput: safeJson(shown.input),
-                toolOutput: (shown.output ?? recordedToolOutput(extractOutput(event))).slice(
-                  0,
-                  8_000,
-                ),
-                isError: status === 'failed' || shown.isError === true,
-              });
-            }
-            break;
-          }
-          const tool = recordedToolIdentity(recordedToolName({ name }) ?? name, rawInput ?? {});
-          queue.push({
-            type: 'tool_executed',
-            toolCallId: event.toolCallId,
-            toolName: tool.name,
-            toolInput: safeJson(tool.input),
-            toolOutput: recordedToolOutput(extractOutput(event)).slice(0, 8_000),
-            isError: status === 'failed',
-          });
-          break;
-        }
-        case 'usage_update':
-          queue.push({
-            type: 'usage_update',
-            tokensIn: event.used,
-            usagePrecision: 'provider-reported',
-            estimated: false,
-          });
-          break;
-        default:
-          break;
-      }
-      wake();
-    };
-
-    const promptBlocks: AcpPromptBlock[] = [{ type: 'text', text: prompt }];
-    const promptPromise = client
-      .prompt(sessionId, promptBlocks, onSessionEvent)
-      .then((result) => {
-        acpStopReason = result.stopReason;
-      })
-      .catch((err) => {
-        promptError = safeProviderFailureMessage(
-          this.name,
-          safeProviderDiagnostic(
-            this.name,
-            'stream',
-            err instanceof Error ? err.message : String(err),
-          ),
-        );
-      })
-      .finally(() => {
-        promptDone = true;
-        wake();
+    try {
+      yield* streamAcpTurn({
+        client,
+        sessionId,
+        promptBlocks: [{ type: 'text', text: prompt }],
+        korySessionId: request.sessionId,
+        signal: request.signal,
+        providerName: this.name,
+        label: agent.label,
       });
-
-    const onAbort = () => {
-      client.cancel(sessionId);
-      wake();
-    };
-    request.signal?.addEventListener('abort', onAbort, { once: true });
-
-    const endTurn = (reason: string) => {
-      providerLog.warn(
-        { provider: this.name, reason },
-        `${agent.label} turn timed out — cancelling`,
-      );
-      client.cancel(sessionId);
-      const killer = setTimeout(() => void client.disconnect(), 5_000);
-      killer.unref?.();
-      wake();
-    };
-    const timeout = idleTurnTimeout(request.sessionId, ACP_IDLE_TIMEOUT_MS, () => endTurn('idle'), {
-      deferWhile: () => pendingToolCalls.size > 0,
-    });
-    idleClock = timeout;
-
-    while (true) {
-      while (queue.length > 0) {
-        if (request.signal?.aborted) break;
-        yield queue.shift()!;
-      }
-      if (request.signal?.aborted) break;
-      if (promptDone && queue.length === 0) break;
-      await new Promise<void>((resolve) => {
-        resolveWaiter = resolve;
-        setTimeout(resolve, 100);
-      });
+    } finally {
+      await teardown();
     }
-    while (queue.length > 0) yield queue.shift()!;
-
-    timeout.clear();
-    request.signal?.removeEventListener('abort', onAbort);
-    await promptPromise;
-    await teardown();
-
-    if (request.signal?.aborted) return;
-
-    if (promptError) {
-      yield { type: 'error', error: promptError };
-      return;
-    }
-    if (!sawContent && !sawThinking) {
-      const diagnostic = safeProviderDiagnostic(
-        this.name,
-        'spawn',
-        `Turn ended with stopReason=${acpStopReason ?? 'unknown'} and no content`,
-      );
-      yield { type: 'error', error: safeProviderFailureMessage(this.name, diagnostic) };
-      return;
-    }
-    yield {
-      type: 'complete',
-      finishReason: acpStopReason === 'max_tokens' ? 'max_tokens' : 'end_turn',
-    };
   }
 }
 
 // ─── Prompt construction ─────────────────────────────────────────────────────
 
-function buildPrompt(
+export function buildAcpPrompt(
   systemPrompt: string | undefined,
   messages: ProviderMessage[],
   includeHarnessNote: boolean,
@@ -472,25 +309,3 @@ function flattenContent(content: string | ProviderContentBlock[]): string {
   return parts.join('\n');
 }
 
-function extractOutput(event: {
-  content?: Array<{ type: string; content?: { type: string; text?: string } }>;
-  rawOutput?: unknown;
-}): string {
-  const parts: string[] = [];
-  for (const entry of event.content ?? []) {
-    const text = entry.content?.text;
-    if (typeof text === 'string' && text) parts.push(text);
-  }
-  if (parts.length > 0) return parts.join('\n');
-  if (event.rawOutput === undefined) return '';
-  return typeof event.rawOutput === 'string' ? event.rawOutput : safeJson(event.rawOutput);
-}
-
-function safeJson(value: unknown): string {
-  if (value === undefined) return '{}';
-  try {
-    return JSON.stringify(value).slice(0, 32_000);
-  } catch {
-    return '{}';
-  }
-}

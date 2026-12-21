@@ -19,7 +19,9 @@ export type NativeCliProvider =
   | 'omnirush'
   | 'codebuddy'
   | 'workbuddy-desktop'
-  | 'opencode';
+  | 'opencode'
+  | 'qoder'
+  | 'hermes';
 
 const PROCESS_ENV_KEYS = [
   // Executable discovery and Windows process startup.
@@ -101,6 +103,8 @@ const PROVIDER_ENV_KEYS: Record<NativeCliProvider, readonly string[]> = {
     'CODEX_HOME',
   ],
   cursor: ['CURSOR_API_KEY', 'CURSOR_CONFIG_DIR'],
+  qoder: ['QODER_PERSONAL_ACCESS_TOKEN', 'QODER_CONFIG_DIR'],
+  hermes: ['HERMES_API_KEY', 'HERMES_INFERENCE_MODEL', 'HERMES_INFERENCE_PROVIDER'],
   devin: ['COGNITION_API_KEY', 'DEVIN_API_KEY', 'DEVIN_CONFIG_DIR', 'XDG_CONFIG_HOME'],
   antigravity: [
     'ANTIGRAVITY_API_KEY',
@@ -233,6 +237,8 @@ export const PROVIDER_CLI_SECRET_KEYS_FOR_TESTING = Object.freeze({
   claude: 'ANTHROPIC_API_KEY',
   codex: 'OPENAI_API_KEY',
   cursor: 'CURSOR_API_KEY',
+  qoder: 'QODER_PERSONAL_ACCESS_TOKEN',
+  hermes: 'HERMES_API_KEY',
   devin: 'COGNITION_API_KEY',
   antigravity: 'ANTIGRAVITY_API_KEY',
   grok: 'GROK_CODE_XAI_API_KEY',

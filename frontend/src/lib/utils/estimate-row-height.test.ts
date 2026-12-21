@@ -85,6 +85,46 @@ describe('estimateFeedHeight', () => {
     expect(large).toBeLessThanOrEqual(CLAMPED_PANEL_ROW);
   });
 
+  it('estimates a html sandbox block at the fixed iframe height, not from its content length', () => {
+    // A large html fenced block would estimate to thousands of pixels from
+    // character count alone. That inflated estimate causes the VirtualList to
+    // over-compensate scroll position on measurement, producing a stroboscopic
+    // flash. The fix strips the block and adds the known fixed iframe height.
+    const bigHtmlContent = '<!doctype html><html>' + 'x'.repeat(20_000) + '</html>';
+    const withBigHtml = estimateFeedHeight(
+      entry('content', `Some intro text.\n\`\`\`html\n${bigHtmlContent}\n\`\`\`\nEnd.`),
+    );
+    const withoutHtml = estimateFeedHeight(entry('content', 'Some intro text.\nEnd.'));
+    const pureHtml = estimateFeedHeight(entry('content', `\`\`\`html\n${bigHtmlContent}\n\`\`\``));
+
+    // The html block adds the iframe height, not thousands of pixels.
+    expect(withBigHtml).toBeGreaterThan(withoutHtml);
+    expect(withBigHtml).toBeLessThan(withoutHtml + 1000);
+
+    // A content row with only an html block should be near the iframe height.
+    expect(pureHtml).toBeLessThan(600);
+    expect(pureHtml).toBeGreaterThan(200);
+  });
+
+  it('accumulates multiple html blocks without inflating prose estimate', () => {
+    const block = '```html\n<b>hi</b>\n```';
+    const oneBlock = estimateFeedHeight(entry('content', block));
+    const twoBlocks = estimateFeedHeight(entry('content', `${block}\n\n${block}`));
+    const threeBlocks = estimateFeedHeight(entry('content', `${block}\n\n${block}\n\n${block}`));
+
+    expect(twoBlocks).toBeGreaterThan(oneBlock);
+    expect(threeBlocks).toBeGreaterThan(twoBlocks);
+    // Three iframes plus margin should still be under 1500px.
+    expect(threeBlocks).toBeLessThan(1500);
+  });
+
+  it('uses declared html fence height when estimating row height', () => {
+    const compact = estimateFeedHeight(entry('content', '```html height=140\n<div>a</div>\n```'));
+    const tall = estimateFeedHeight(entry('content', '```html height=720\n<div>a</div>\n```'));
+    expect(compact).toBeLessThan(260);
+    expect(tall).toBeGreaterThan(700);
+  });
+
   it('never returns a non-positive height', () => {
     for (const type of [
       'user_message',

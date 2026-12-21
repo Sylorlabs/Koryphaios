@@ -73,7 +73,7 @@ export function buildKoryRules(systemPrompt: string): string {
     '- Use kory__ MCP tools for ALL file, shell, web, and note operations.',
     '- Do NOT use native built-in tools (Read, Edit, Write, Bash, etc.) — they are disabled.',
     '- Every kory__ tool call goes through Koryphaios permission + sandbox policy.',
-    '- Use kory__delegate_to_worker for parallelization — never spawn subagents.',
+    '- Use kory__delegate_to_worker for parallelization — never spawn native subagents.',
     '',
     '## Orchestration',
     '',
@@ -250,5 +250,7 @@ export function writeAllCliRulesAndSkills(
   );
   // Grok: .grokrules
   writeRulesAndSkills(join(base, 'grok-home'), 'grok', systemPrompt, '.grokrules', null, base);
+  // Hermes Agent: AGENTS.md (its docs list AGENTS.md as an always-read rule file).
+  writeRulesAndSkills(join(base, 'hermes-home'), 'hermes', systemPrompt, 'AGENTS.md', null, base);
   return true;
 }

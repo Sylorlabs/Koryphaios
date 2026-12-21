@@ -371,6 +371,7 @@ export const messageRoutes = new Elysia({ prefix: '/api/messages' })
           sourceCommandId,
           userMessage: body.content,
           preferredModel: body.model,
+          ...(body.accountId ? { accountId: body.accountId } : {}),
           reasoningLevel: body.reasoningLevel,
           contextWindow: body.contextWindow,
           attachments: body.attachments,
@@ -382,6 +383,21 @@ export const messageRoutes = new Elysia({ prefix: '/api/messages' })
           imageInputMode: body.imageInputMode ?? 'reject',
         });
         if (submission.accepted === 'queued') {
+          if (body.steerNow === true) {
+            await kory.sendAgentSteeringNow(
+              body.sessionId,
+              'kory-manager',
+              submission.steeringCommandId,
+            );
+            return {
+              ok: true,
+              data: {
+                status: 'processing',
+                steeringCommandId: submission.steeringCommandId,
+                messageId: submission.userMessageId,
+              },
+            };
+          }
           // The session has a live run, so the send was parked behind it and
           // will be admitted as the next turn when the running stack yields at
           // a safe boundary. Its user message is already durable.
@@ -488,6 +504,7 @@ export const messageRoutes = new Elysia({ prefix: '/api/messages' })
           t.String({ minLength: 8, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }),
         ),
         model: t.Optional(t.String()),
+        accountId: t.Optional(t.String()),
         reasoningLevel: t.Optional(t.String()),
         contextWindow: t.Optional(t.Number()),
         fastMode: t.Optional(t.Boolean()),
@@ -503,6 +520,7 @@ export const messageRoutes = new Elysia({ prefix: '/api/messages' })
           }),
         ),
         interactionMode: t.Optional(t.Union([t.Literal('act'), t.Literal('plan')])),
+        steerNow: t.Optional(t.Boolean()),
         imageInputMode: t.Optional(
           t.Union([t.Literal('reject'), t.Literal('omit'), t.Literal('allow')]),
         ),
@@ -586,6 +604,81 @@ export const messageRoutes = new Elysia({ prefix: '/api/messages' })
         messageId: t.String(),
         expectedActiveMessageId: t.String(),
         expectedProviderConversationRevision: t.Integer({ minimum: 0 }),
+      }),
+    },
+  )
+  .post(
+    '/auto-reply',
+    async ({ request, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      const { kory, messages, sessions, wsManager } = getContext();
+      const session = await sessions.get(body.sessionId);
+      if (!session) {
+        set.status = 404;
+        return { ok: false, error: 'Session not found' };
+      }
+      if (session.archivedAt !== undefined) {
+        set.status = 409;
+        return { ok: false, error: 'Recover this archived chat before replying.' };
+      }
+      // No run is started: this records the agent's own pre-written answer.
+      // The mutation barrier keeps it from interleaving with a live turn.
+      const mutationLease = kory.tryAcquireSessionMutationBarrier(body.sessionId);
+      if (!mutationLease) {
+        throw new ConflictError('Wait for active session work before replying.');
+      }
+      try {
+        const messageId = nanoid(ID.SESSION_ID_LENGTH);
+        const createdAt = Date.now();
+        const parts: TranscriptPart[] = [
+          { kind: 'text', text: body.content, startedAt: createdAt },
+        ];
+        await messages.add(body.sessionId, {
+          id: messageId,
+          sessionId: body.sessionId,
+          role: 'assistant',
+          content: body.content,
+          parts,
+          model: body.model,
+          createdAt,
+        });
+        // Same shape a finished turn emits, so the row appears live and the
+        // pending next-step card retires exactly as it does after an answer.
+        wsManager.broadcastToSession(body.sessionId, {
+          type: 'stream.delta',
+          payload: {
+            agentId: 'manager',
+            content: body.content,
+            model: body.model,
+            messageId,
+            sessionId: body.sessionId,
+          },
+          timestamp: createdAt,
+          sessionId: body.sessionId,
+        });
+        wsManager.broadcastToSession(body.sessionId, {
+          type: 'stream.complete',
+          payload: {
+            agentId: 'manager',
+            model: body.model,
+            tokensIn: 0,
+            tokensOut: 0,
+            messageId,
+            sessionId: body.sessionId,
+          },
+          timestamp: createdAt,
+          sessionId: body.sessionId,
+        });
+        return { ok: true, data: { messageId } };
+      } finally {
+        mutationLease.release();
+      }
+    },
+    {
+      body: t.Object({
+        sessionId: t.String(),
+        content: t.String({ minLength: 1, maxLength: 4096 }),
+        model: t.String({ minLength: 1, maxLength: 200 }),
       }),
     },
   )

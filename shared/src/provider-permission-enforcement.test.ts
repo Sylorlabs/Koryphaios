@@ -4,7 +4,7 @@ import { providerPermissionEnforcement } from './provider-permission-enforcement
 describe('providerPermissionEnforcement', () => {
   test('API providers are enforced by Kory: every tool call is a Kory tool', () => {
     expect(providerPermissionEnforcement('openai').level).toBe('kory');
-    expect(providerPermissionEnforcement('logfare').level).toBe('kory');
+    expect(providerPermissionEnforcement('inferhub').level).toBe('kory');
   });
 
   test('verified CLI boundaries and hooks', () => {

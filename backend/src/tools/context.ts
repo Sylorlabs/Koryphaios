@@ -99,7 +99,8 @@ export class ManageContextTool implements Tool {
     'restore (bring a hidden output back), set_policy (set a per-tool mode: full, summary, hidden), ' +
     'compact (compact now instead of waiting for the automatic threshold). The full output always ' +
     'stays in the transcript and archive; this only changes what the model sees. A Manager controls ' +
-    'this chat; a Worker or Critic controls only its own private context.';
+    'this chat; a Worker or Critic controls only its own private context. After changing context, ' +
+    'tell the user what you cleaned up (tool names or archive ids).';
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -175,7 +176,7 @@ export class PruneContextTool implements Tool {
     'Free context-window space by pruning earlier tool outputs you no longer need (old file reads, ' +
     'terminal output, search results). Managers may pass archive ids. Workers and Critics may omit ids ' +
     'and prune their own older tool output context with keepRecent. Pruned content is replaced by a stub ' +
-    'and is not removed from the visible transcript.';
+    'and is not removed from the visible transcript. After pruning, tell the user which outputs you pruned.';
   readonly inputSchema = {
     type: 'object',
     properties: {

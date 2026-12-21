@@ -38,6 +38,10 @@ import {
   getFreebuffAccountSnapshot,
   type FreebuffAccountSnapshot,
 } from '../providers/freebuff-account';
+import {
+  getFreebuffModelDisplayName,
+  resolveFreebuffOpenRouterPricing,
+} from '../providers/freebuff-model-catalog';
 import { serverLog } from '../logger';
 import { detectFreebuffCLILogin, discoverFreebuffAccounts } from '../providers/auth-utils';
 import { fetchAntigravityQuotaGroups } from '../providers/antigravity-quota';
@@ -103,6 +107,7 @@ export interface CliUsageReport {
   quotas: QuotaWindow[];
   byModel: Array<{
     model: string;
+    displayName?: string;
     tokensIn: number;
     tokensOut: number;
     /** The raw inference API model ID this CLI model maps to (e.g. claude-sonnet-4-5-20250929). */
@@ -717,6 +722,24 @@ export function codexAttributionNote(
   return undefined;
 }
 
+/** Format a Codex quota window's human-readable label from its duration. */
+export function codexQuotaLabel(
+  windowMinutes: number | null | undefined,
+  fallback = 'quota',
+): string {
+  if (windowMinutes === 300) return '5-hour';
+  if (windowMinutes === 10080) return 'weekly';
+  if (windowMinutes != null && windowMinutes > 0) return `${Math.round(windowMinutes / 60)}h`;
+  return fallback;
+}
+
+/** Drop quota windows whose reset time has already passed so stale historical
+ *  snapshots (for example from an older session log) never report pre-reset
+ *  exhaustion as current usage. */
+export function filterActiveQuotas(quotas: QuotaWindow[], now: number): QuotaWindow[] {
+  return quotas.filter((q) => q.resetsAt == null || q.resetsAt > now);
+}
+
 async function readCodex(
   now: number,
   account?: DiscoveredCliAccount,
@@ -808,18 +831,12 @@ async function readCodex(
   const describe = (w?: { used_percent?: number; window_minutes?: number; resets_at?: number }) => {
     if (!w || typeof w.used_percent !== 'number') return;
     const mins = w.window_minutes ?? null;
-    const label =
-      mins === 300
-        ? '5-hour'
-        : mins === 10080
-          ? 'weekly'
-          : mins != null
-            ? `${Math.round(mins / 60)}h`
-            : 'quota';
+    const resetsAt = w.resets_at != null ? w.resets_at * 1000 : null;
+    if (resetsAt != null && resetsAt <= now) return;
     quotas.push({
-      label,
-      usedPercent: w.used_percent,
-      resetsAt: w.resets_at != null ? w.resets_at * 1000 : null,
+      label: codexQuotaLabel(mins),
+      usedPercent: Math.max(0, Math.min(100, w.used_percent)),
+      resetsAt,
       windowMinutes: mins,
     });
   };
@@ -862,13 +879,13 @@ async function readCodex(
   const attributedSamples = resolvedAttributionNote ? [] : samples;
   const liveQuotas: QuotaWindow[] = [];
   const appendLiveQuota = (
-    label: string,
+    fallbackLabel: string,
     window?: { usedPercent?: number; windowMinutes?: number; resetsAt?: number } | null,
   ) => {
     if (!window || typeof window.usedPercent !== 'number') return;
     liveQuotas.push({
-      label,
-      usedPercent: window.usedPercent,
+      label: codexQuotaLabel(window.windowMinutes, fallbackLabel),
+      usedPercent: Math.max(0, Math.min(100, window.usedPercent)),
       windowMinutes: window.windowMinutes ?? null,
       resetsAt: window.resetsAt != null ? window.resetsAt * 1000 : null,
     });
@@ -892,7 +909,7 @@ async function readCodex(
             ...(account.email ? { accountEmail: account.email } : {}),
           }
         : {}),
-      available: activityIsLive || hasReportedUsage(attributedSamples),
+      available: activityIsLive || hasReportedUsage(attributedSamples) || attributedQuotas.length > 0,
       attribution: resolvedAttributionNote && !activityIsLive ? 'unavailable' : 'account',
       ...(resolvedAttributionNote && !activityIsLive
         ? { attributionNote: resolvedAttributionNote }
@@ -900,6 +917,7 @@ async function readCodex(
       planType: liveSnapshot?.planType ?? account?.plan ?? latestLimits?.plan,
       creditBalance: liveSnapshot?.credits?.balance ?? null,
       usageSource: activityIsLive ? 'codex-app-server' : 'local-session-history',
+      ...(liveQuotas.length > 0 ? { quotaSource: 'live-cli-account' as const } : {}),
       windows: activityIsLive
         ? windowsFromDailyUsage(liveDaily, now)
         : windowsFromSamples(attributedSamples, now),
@@ -1067,14 +1085,22 @@ function readGrok(now: number): CliUsageReport {
 // ── Subscription quota fetchers (live, cached) ───────────────────────────────
 
 const quotaCache = new Map<string, { at: number; quotas: QuotaWindow[]; plan?: string }>();
-const QUOTA_TTL_MS = 5 * 60_000;
+export const CLI_QUOTA_TTL_MS = 60_000;
 const QUOTA_TIMEOUT_MS = 5_000;
+
+function isQuotaCacheFresh(
+  hit: { at: number; quotas: QuotaWindow[] } | undefined,
+  now: number,
+): boolean {
+  if (!hit || now - hit.at >= CLI_QUOTA_TTL_MS) return false;
+  return hit.quotas.every((q) => q.resetsAt == null || q.resetsAt > now);
+}
 
 /** Claude subscription quota via the CLI's own OAuth credential — the same
  *  data /usage shows (read-only status; no inference goes through this). */
-async function fetchClaudeQuota(): Promise<void> {
+async function fetchClaudeQuota(forceRefresh = false): Promise<void> {
   const hit = quotaCache.get('claude');
-  if (hit && Date.now() - hit.at < QUOTA_TTL_MS) return;
+  if (!forceRefresh && isQuotaCacheFresh(hit, Date.now())) return;
   try {
     const credPath = join(homedir(), '.claude', '.credentials.json');
     if (!existsSync(credPath)) return;
@@ -1098,10 +1124,10 @@ async function fetchClaudeQuota(): Promise<void> {
     const quotas: QuotaWindow[] = [];
     const add = (key: string, label: string, mins: number | null) => {
       const w = j[key];
-      if (w && typeof w.utilization === 'number') {
+      if (w && typeof w.utilization === 'number' && Number.isFinite(w.utilization)) {
         quotas.push({
           label,
-          usedPercent: w.utilization,
+          usedPercent: Math.max(0, Math.min(100, w.utilization)),
           resetsAt: w.resets_at ? Date.parse(w.resets_at) : null,
           windowMinutes: mins,
         });
@@ -1121,10 +1147,13 @@ async function fetchClaudeQuota(): Promise<void> {
 }
 
 /** Copilot monthly quota via copilot_internal/user (the CLI's own source). */
-async function fetchCopilotQuota(ghToken: string | undefined): Promise<void> {
+async function fetchCopilotQuota(
+  ghToken: string | undefined,
+  forceRefresh = false,
+): Promise<void> {
   if (!ghToken) return;
   const hit = quotaCache.get('copilot');
-  if (hit && Date.now() - hit.at < QUOTA_TTL_MS) return;
+  if (!forceRefresh && isQuotaCacheFresh(hit, Date.now())) return;
   try {
     const res = await fetch('https://api.github.com/copilot_internal/user', {
       headers: { Authorization: `Bearer ${ghToken}`, Accept: 'application/json' },
@@ -1337,11 +1366,15 @@ export function devinAtifFinalMetricsTokens(metrics: {
   };
 }
 
-async function readDevin(now: number, account?: DiscoveredCliAccount): Promise<CliUsageReport> {
+async function readDevin(
+  now: number,
+  account?: DiscoveredCliAccount,
+  forceRefresh = false,
+): Promise<CliUsageReport> {
   // Live plan/quota from the CLI's own GetUserStatus account RPC. Failure is
   // non-fatal: the transcript history below still reports, just without
   // limits or a plan label.
-  const accountStatus = await getDevinAccountSnapshot().catch(() => null);
+  const accountStatus = await getDevinAccountSnapshot(forceRefresh).catch(() => null);
   const quotas: QuotaWindow[] = [];
   if (accountStatus?.dailyQuota && !accountStatus.dailyQuota.hidden) {
     quotas.push({
@@ -1422,9 +1455,9 @@ async function readDevin(now: number, account?: DiscoveredCliAccount): Promise<C
             ...(account.email ? { accountEmail: account.email } : {}),
           }
         : {}),
-      available: hasReportedUsage(samples),
+      available: hasReportedUsage(samples) || quotas.length > 0,
       attribution: 'account',
-      usageSource: 'local-session-history',
+      ...(hasReportedUsage(samples) ? { usageSource: 'local-session-history' as const } : {}),
       ...(accountStatus?.planType ? { planType: accountStatus.planType } : {}),
       ...(quotas.length > 0 ? { quotaSource: 'live-cli-account' as const } : {}),
       windows: windowsFromSamples(samples, now),
@@ -1648,8 +1681,9 @@ async function readFreebuff(
       (model) => model.id === entry.model || model.apiModelId === entry.model,
     );
     const pickerModelId = catalogModel?.apiModelId ?? catalogModel?.id ?? entry.model;
+    const displayName = catalogModel?.name ?? getFreebuffModelDisplayName(entry.model);
     const official = pricingCatalog
-      ? resolveOpenRouterModelPricing(pricingCatalog, pickerModelId)
+      ? resolveFreebuffOpenRouterPricing(pricingCatalog, pickerModelId, displayName)
       : null;
     const requestTokens = samples
       .filter(
@@ -1659,6 +1693,7 @@ async function readFreebuff(
     const quote = official ? quoteOpenRouterInput(official, requestTokens) : null;
     return {
       ...entry,
+      ...(displayName ? { displayName } : {}),
       ...(quote ? { apiEquivalent: quote.officialModelId, apiProvider: 'openrouter' } : {}),
       ...(catalogModel?.contextVerified && catalogModel.contextWindow >= 1_024
         ? { contextWindow: catalogModel.contextWindow }
@@ -1697,7 +1732,9 @@ async function readFreebuff(
   for (const model of models) {
     const id = model.apiModelId ?? model.id;
     if (uniqueCatalog.has(id)) continue;
-    const official = pricingCatalog ? resolveOpenRouterModelPricing(pricingCatalog, id) : null;
+    const official = pricingCatalog
+      ? resolveFreebuffOpenRouterPricing(pricingCatalog, id, model.name)
+      : null;
     uniqueCatalog.set(id, {
       model: id,
       name: model.name,
@@ -1771,7 +1808,10 @@ async function collectCliUsageReports(opts?: {
   const now = Date.now();
 
   // Kick live quota fetches in parallel with the local log scans.
-  const quotaJobs = Promise.allSettled([fetchClaudeQuota(), fetchCopilotQuota(opts?.githubToken)]);
+  const quotaJobs = Promise.allSettled([
+    fetchClaudeQuota(opts?.forceRefresh),
+    fetchCopilotQuota(opts?.githubToken, opts?.forceRefresh),
+  ]);
 
   const reports: CliUsageReport[] = [];
   const allAccounts = discoverCliAccounts();
@@ -1797,7 +1837,7 @@ async function collectCliUsageReports(opts?: {
   // ── Devin: per-account readers (transcripts are shared across profiles) ────
   const devinAccounts = allAccounts.filter((account) => account.provider === 'devin');
   const devinReaders = (devinAccounts.length > 0 ? devinAccounts : [undefined]).map(
-    (account) => (at: number) => readDevin(at, account),
+    (account) => (at: number) => readDevin(at, account, opts?.forceRefresh),
   );
 
   // ── Kimi Code: per-account readers ─────────────────────────────────────────
@@ -1829,16 +1869,30 @@ async function collectCliUsageReports(opts?: {
       ),
     ),
   );
+  await quotaJobs;
   for (const result of results) {
+    if (result.status !== 'fulfilled' || !result.value) continue;
+    const report = result.value;
+    const cachedQuota = quotaCache.get(report.provider);
+    if (cachedQuota) {
+      const activeCached = filterActiveQuotas(cachedQuota.quotas, now);
+      if (activeCached.length > 0) {
+        report.quotas = [
+          ...activeCached,
+          ...report.quotas.filter((x) => !activeCached.some((y) => y.label === x.label)),
+        ];
+        report.quotaSource = 'live-cli-account';
+        report.available = true;
+      }
+      if (cachedQuota.plan && !report.planType) report.planType = cachedQuota.plan;
+    }
     if (
-      result.status === 'fulfilled' &&
-      result.value &&
-      (result.value.available ||
-        result.value.provider === 'freebuff' ||
-        result.value.quotas.length > 0 ||
-        result.value.attribution === 'unavailable')
+      report.available ||
+      report.provider === 'freebuff' ||
+      report.quotas.length > 0 ||
+      report.attribution === 'unavailable'
     ) {
-      reports.push(result.value);
+      reports.push(report);
     }
   }
   await Promise.allSettled(
@@ -1847,17 +1901,6 @@ async function collectCliUsageReports(opts?: {
       if (samples) await applyOpenRouterEquivalentPricing(report, samples, now);
     }),
   );
-  await quotaJobs;
-  for (const r of reports) {
-    const q = quotaCache.get(r.provider);
-    if (q) {
-      r.quotas = [
-        ...q.quotas,
-        ...r.quotas.filter((x) => !q.quotas.some((y) => y.label === x.label)),
-      ];
-      if (q.plan && !r.planType) r.planType = q.plan;
-    }
-  }
   cached = { at: now, reports };
   return reports;
 }

@@ -11,7 +11,7 @@ export function enforceChatProviderIsolation(
 ): StreamRequest {
   if (!request.workingDirectory || !sessionWorkspaceOwnership(request.workingDirectory))
     return request;
-  if (['codex', 'codex-auth', 'devin'].includes(provider)) {
+  if (['codex', 'codex-auth', 'devin', 'qoder', 'hermes'].includes(provider)) {
     throw new Error(
       `Provider ${provider} cannot enforce isolated-chat filesystem writes yet. Select an API provider or a confined CLI provider; unsafe native execution is disabled.`,
     );

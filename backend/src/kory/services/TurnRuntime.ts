@@ -154,6 +154,7 @@ export class TurnRuntime {
     const thinkingLoops = new OutputLoopDetector();
     let thinkingPhaseAnnounced = false;
     let streamingPhaseAnnounced = false;
+    let lastWaitingDetail: string | undefined;
     const stopLoop = (detection: OutputLoopDetection) => {
       assertActive();
       loopDetected = true;
@@ -203,6 +204,18 @@ export class TurnRuntime {
         // Any event means the producer is alive — push the idle deadline forward
         // so an actively-streaming model is never cut mid-generation.
         idle.reset();
+        if (event.type === 'attempt_reset') {
+          // The registry is retrying the same provider call after a transient
+          // mid-stream failure. Remove only the failed attempt's trailing
+          // reasoning/text so the retried response does not duplicate what the
+          // user already saw; completed tool activity stays in the transcript.
+          assertActive();
+          effects.emit('stream.clear_content', { agentId, scope: 'attempt' });
+          assistantContent = '';
+          reasoningContent = undefined;
+          pendingToolCalls.clear();
+          continue;
+        }
         if (event.type === 'retry_scheduled') {
           // Retries used to be silent: the registry swallowed the failed attempt,
           // slept, and only spoke again if the next attempt produced an event.
@@ -284,15 +297,20 @@ export class TurnRuntime {
         } else if (event.type === 'waiting') {
           const waitingReason = event.waitingReason?.trim() || 'Waiting for provider capacity';
           assertActive();
-          // This is an in-flight provider queue, not a terminal error and not
-          // the durable background-process wait. Keep the stream and run alive
-          // while exposing the provider's reason to the client.
-          effects.heartbeat('waiting');
-          effects.emit('agent.status', {
-            agentId,
-            status: 'waiting',
-            detail: waitingReason,
-          });
+          // Collapse consecutive identical waiting statuses into one durable row
+          // update: bounded recovery retries must not append a new row per cycle.
+          if (lastWaitingDetail !== waitingReason) {
+            lastWaitingDetail = waitingReason;
+            // This is an in-flight provider queue, not a terminal error and not
+            // the durable background-process wait. Keep the stream and run alive
+            // while exposing the provider's reason to the client.
+            effects.heartbeat('waiting');
+            effects.emit('agent.status', {
+              agentId,
+              status: 'waiting',
+              detail: waitingReason,
+            });
+          }
         } else if (event.type === 'file_edit') {
           // Agentic provider (claude-code) already wrote the file — surface it in the live
           // diff preview (it's done, not a tool for us to execute).
@@ -331,6 +349,15 @@ export class TurnRuntime {
             (event.toolName?.length ?? 0) +
             (event.toolInput?.length ?? 0) +
             (event.toolOutput?.length ?? 0);
+          const bridgeEcho = this.dependencies.consumeBridgeToolEcho?.(
+            sessionId,
+            event.toolName ?? '',
+          );
+          if (bridgeEcho?.emitted) {
+            // The MCP bridge already streamed live stream.tool_call and
+            // stream.tool_result (with host-measured durationMs) for this call.
+            continue;
+          }
           assertActive();
           await this.dependencies.lifecycle.phase(handle, 'tool_calling', 'provider_tool');
           assertActive();
@@ -397,6 +424,16 @@ export class TurnRuntime {
               input: safeParseJson(event.toolInput),
             },
           });
+          const resolvedDurationMs =
+            typeof event.durationMs === 'number' &&
+            Number.isFinite(event.durationMs) &&
+            event.durationMs > 0
+              ? Math.round(event.durationMs)
+              : typeof bridgeEcho?.durationMs === 'number' &&
+                  Number.isFinite(bridgeEcho.durationMs) &&
+                  bridgeEcho.durationMs > 0
+                ? Math.round(bridgeEcho.durationMs)
+                : 0;
           effects.heartbeat('tool_calling');
           effects.emit('stream.tool_result', {
             agentId,
@@ -406,7 +443,7 @@ export class TurnRuntime {
               name: event.toolName ?? '',
               output: event.toolOutput ?? '',
               isError: event.isError === true,
-              durationMs: 0,
+              durationMs: resolvedDurationMs,
               ...(agenticArchiveId ? { archiveId: agenticArchiveId } : {}),
             },
           });

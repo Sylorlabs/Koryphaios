@@ -61,7 +61,7 @@ const endStep = (
   },
 });
 
-function chatRoot(blocks: unknown[]) {
+function chatRoot(blocks: unknown[], options: { complete?: boolean } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'freebuff-chat-fixture-'));
   temporary.push(root);
   const chat = join(root, 'workspace', 'chats', '2026-12-08T18-33-14.977Z');
@@ -73,7 +73,13 @@ function chatRoot(blocks: unknown[]) {
       JSON.stringify([
         { id: 'divider', variant: 'ai', content: '', blocks: [{ type: 'mode-divider' }] },
         { id: 'prompt', variant: 'user', content: 'prompt' },
-        { id: 'answer', variant: 'ai', content: '', blocks: next },
+        {
+          id: 'answer',
+          variant: 'ai',
+          content: '',
+          blocks: next,
+          ...(options.complete ? { isComplete: true } : {}),
+        },
       ]),
     );
   save(blocks);
@@ -199,6 +205,62 @@ describe('Freebuff reasoning from chat-messages.json', () => {
     const thought = await tracker.step(endStep('', [readCall]));
     expect(waits).toBe(1);
     expect(thought.lead[0]).toEqual({ type: 'thinking_delta', thinking: 'Saved late.' });
+  });
+
+  it("streams a running step's text as the chat file grows, then settles the tail", async () => {
+    const { root, save } = chatRoot([reasoning('thinking-1', 'Working.'), text('Reading')]);
+    const tracker = trackerFor(root);
+    const live = async () =>
+      (await tracker.live()).map((event) =>
+        event.type === 'content_delta' ? `text:${event.content}` : event.type,
+      );
+
+    expect(await live()).toEqual(['thinking_delta', 'thinking_stop', 'text:Reading']);
+    // Unchanged file: nothing is emitted twice.
+    expect(await live()).toEqual([]);
+    save([reasoning('thinking-1', 'Working.'), text('Reading the file now.')]);
+    expect(await live()).toEqual(['text: the file now.']);
+    // The log row is authoritative and already covered by what streamed.
+    const settled = await tracker.step(endStep('Reading the file now.', ['Vu6a']));
+    expect(settled.text).toEqual([]);
+    // The settled step's later growth is not re-emitted.
+    save([reasoning('thinking-1', 'Working.'), text('Reading the file now. And more.')]);
+    expect(await live()).toEqual([]);
+  });
+
+  it('emits the log tail the live poll never saw', async () => {
+    const { root } = chatRoot([text('Half an answer')]);
+    const tracker = trackerFor(root);
+    expect((await tracker.live()).map((event) => event.content)).toEqual(['Half an answer']);
+    const settled = await tracker.step(endStep('Half an answer with an ending.', []));
+    expect(settled.text).toEqual([{ type: 'content_delta', content: ' with an ending.' }]);
+  });
+
+  it('never duplicates text when the chat file runs ahead of the log', async () => {
+    const { root } = chatRoot([text('Full answer already shown')]);
+    const tracker = trackerFor(root);
+    await tracker.live();
+    // The row is shorter than what was streamed: its covered part is settled,
+    // and nothing is re-emitted or dropped.
+    const settled = await tracker.step(endStep('Full answer', []));
+    expect(settled.text).toEqual([]);
+  });
+
+  it("never replays a resumed session's saved history as live text", async () => {
+    const { root } = chatRoot([text('Earlier answer')], { complete: true });
+    const tracker = trackerFor(root);
+    await tracker.baseline();
+    expect(await tracker.live()).toEqual([]);
+  });
+
+  it('keeps reasoning ahead of text within one live poll', async () => {
+    const { root } = chatRoot([reasoning('thinking-1', 'Plan.'), text('Doing it.')]);
+    const events = await trackerFor(root).live();
+    expect(events.map((event) => event.type)).toEqual([
+      'thinking_delta',
+      'thinking_stop',
+      'content_delta',
+    ]);
   });
 
   it('ignores nested agents, symlinked chats, unreadable files and read failures', async () => {

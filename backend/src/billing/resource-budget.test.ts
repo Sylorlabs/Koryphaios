@@ -25,7 +25,7 @@ describe('agent resource budget snapshot', () => {
         getSubscriptions: () => [],
         getRateLimits: () => [
           {
-            provider: 'logfare',
+            provider: 'inferhub',
             model: 'deepseek',
             capturedAt: 300,
             status: 'rate_limited',
@@ -39,7 +39,7 @@ describe('agent resource budget snapshot', () => {
       'exhausted',
     );
     expect(snapshot.rateLimits[0]).toMatchObject({
-      provider: 'logfare',
+      provider: 'inferhub',
       status: 'rate_limited',
       retryAfterSeconds: 43,
     });

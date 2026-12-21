@@ -69,12 +69,17 @@ import {
 import { writeManagedCliFile } from './managed-cli-storage';
 import { createCliAttachmentScope } from './cli-attachments';
 import { buildProviderCliEnv } from './cli-environment';
+import { resolveCliAccountById } from './cli-accounts';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
 import { discardTree } from '../runtime/discard-tree';
+import { buildDevinAcpPromptBlocks, runDevinAcpTurn, type DevinAcpTurnOutcome } from './devin-acp';
 
 const DEVIN_STREAM_TIMEOUT_MS = 300_000;
-const EXPORT_POLL_MS = 250;
+// Poll cadence for the live transcript tail. 100ms keeps tool and text
+// events feeling live, and it is the pacing beat for the tail's sliced
+// text release (one slice per poll).
+const EXPORT_POLL_MS = 100;
 
 /**
  * The silence deadline for a Devin turn. `devin -p` prints nothing until it
@@ -104,13 +109,55 @@ export function watchDevinTurn(
 }
 
 export function sanitizeDevinOutput(value: string): string {
-  return value
-    .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|[@-_])/g, '')
-    .replace(/[^\x09\x0a\x0d\x20-\x7e\u00a0-\uffff]/g, '')
-    .replace(
-      /^(?:Welcome to Devin CLI!|Logged in as .+\.|✓ Organization: .+|You're all set\. Run devin to get started\.)\r?\n?/gm,
-      '',
+  return (
+    value
+      .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|[@-_])/g, '')
+      .replace(/[^\x09\x0a\x0d\x20-\x7e\u00a0-\uffff]/g, '')
+      // Onboarding banner lines. Current CLI builds prefix each line with ✓
+      // (✓ Logged in as …, ✓ You're all set. …), which the old line patterns
+      // missed, leaking the banner into stdout fallbacks and error details.
+      // The logged-in sentence matches non-greedily to the first period
+      // followed by whitespace so an email domain dot does not end it early.
+      .replace(
+        /^(?:✓\s*)?(?:Welcome to Devin CLI!|Logged in as .+?\.(?=\s|$)|Organization: .+|You're all set\. Run devin to get started\.)[ \t]*\r?\n?/gm,
+        '',
+      )
+      // The same banner segments concatenated onto one line (stderr captured
+      // without newlines between segments) survive the line pass, so strip
+      // the exact onboarding phrases wherever they appear.
+      .replace(
+        /(?:✓\s*)?(?:Welcome to Devin CLI!|Logged in as .*?\.(?=\s|$)|Organization: \S+|You're all set\. Run devin to get started\.)[ \t]*/g,
+        '',
+      )
+  );
+}
+
+/**
+ * Devin's print mode ends a turn with "The model ended its turn without a
+ * response. Send a message to continue." when the model produced no final
+ * message. That is a request for another message, not a transport blip: the
+ * registry's same-model retry re-sends the identical prompt, which is not a
+ * continuation, so this adapter supplies the continuation inside the turn.
+ */
+export function isDevinEmptyTurnEnding(text: string): boolean {
+  return /ended its turn without (?:a )?(?:response|any response)/i.test(text);
+}
+
+/** One continuation per turn. The marker rides in the user message so a
+ *  recursive attempt (and any later replay) can tell it was already sent. */
+const DEVIN_CONTINUATION_MESSAGE =
+  '[Koryphaios] Continue the task from where you left off. If the work is complete, reply with a brief summary of what you did.';
+
+function isDevinContinuation(messages: ProviderMessage[]): boolean {
+  return messages.some((message) => {
+    if (message.role !== 'user') return false;
+    if (typeof message.content === 'string') {
+      return message.content.includes(DEVIN_CONTINUATION_MESSAGE);
+    }
+    return message.content.some(
+      (block) => block.type === 'text' && (block.text ?? '').includes(DEVIN_CONTINUATION_MESSAGE),
     );
+  });
 }
 
 export function selectDevinResponseEvents(
@@ -236,9 +283,20 @@ export function devinCliArgs(options: DevinCliArgsOptions): string[] {
   return args;
 }
 
+/** argv for the direct ACP transport. `in-process` is required rather than a
+ *  performance preference: a daemon-backed agent would execute outside the
+ *  per-turn OS jail Kory is about to report. */
+export function devinAcpCliArgs(options: { researchOnly: boolean; modelSlug?: string }): string[] {
+  const args = ['acp', '--process-model', 'in-process'];
+  if (!options.researchOnly && options.modelSlug) args.push('--model', options.modelSlug);
+  return args;
+}
+
 export class DevinProvider implements Provider {
-  /** Image input is delivered as a file: the prompt references the materialized
-   *  image with Devin's native `@path` mention. */
+  /** Print mode cannot accept pixels, so image input is staged as a private
+   * file and read back through the Kory bridge. Direct ACP may still promote
+   * valid blocks to native image content when the connected agent advertises
+   * that capability; this property records the guaranteed baseline transport. */
   readonly imageInputTransport = 'file' as const;
   readonly name = 'devin' as const;
 
@@ -262,6 +320,15 @@ export class DevinProvider implements Provider {
       name: m.name,
       provider: 'devin' as const,
       apiModelId: m.id,
+      // `devin models list` reports id, name, context and price only — it never
+      // states input modalities. A missing flag here is therefore a metadata
+      // gap, not proof the model is text-only, and it used to refuse a
+      // screenshot at admission (`swe-2-1` was blocked this way). Koryphaios
+      // delivers the image itself: staged to a private file and attached
+      // through `kory__view_image` (or as native ACP image blocks when the
+      // connected agent advertises them), so the image reaches the model.
+      vision: true,
+      supportsAttachments: true,
       contextWindow: m.contextWindow ?? 0,
       contextVerified: typeof m.contextWindow === 'number' && m.contextWindow >= 1024,
       maxOutputTokens: 0,
@@ -448,8 +515,8 @@ export class DevinProvider implements Provider {
     }
 
     // ── Wire MCP server (kory__ tools) ───────────────────────────────
-    // Write the kory MCP server to the isolated user config so the CLI discovers
-    // it on startup and gets access to all kory__ tools.
+    // Direct ACP receives this server in session/new; print mode discovers it
+    // from the isolated user config instead.
     const mcpConfigs = researchOnly ? null : bridge.buildMcpConfig(bridgeCtx);
     // Fail closed: a session-scoped non-research turn without the kory MCP
     // server would spawn the CLI with every native tool denied and no kory__
@@ -460,7 +527,22 @@ export class DevinProvider implements Provider {
       yield { type: 'error', error: koryBridgeUnavailableError('devin') };
       return;
     }
-    if (mcpConfigs && mcpConfigs.length > 0 && devinHome) {
+    const useDirectAcp =
+      caps.supportsAcpInProcess &&
+      // A future --agent-config-capable CLI still uses the validated print
+      // transport until an equivalent ACP configuration surface is proven.
+      !caps.supportsAgentConfig &&
+      !researchOnly &&
+      typeof request.sessionId === 'string' &&
+      request.sessionId.length > 0 &&
+      !!mcpConfigs &&
+      mcpConfigs.length > 0;
+    // Direct ACP receives the bridge in session/new. Writing the same server
+    // into mcp_config.json as well could start two copies of it in one agent.
+    // Print mode has no per-session MCP channel, so only that transport needs
+    // the config file; if ACP preflight falls back, it is written below before
+    // the print child starts.
+    if (mcpConfigs && mcpConfigs.length > 0 && devinHome && !useDirectAcp) {
       try {
         bridge.writeMcpConfig(mcpConfigs, devinHome);
       } catch (mcpErr) {
@@ -535,19 +617,6 @@ export class DevinProvider implements Provider {
     // and it applies to images replayed from earlier turns too.
     const attachmentScope = createCliAttachmentScope(request.sessionId);
     const renderContent: DevinContentRenderer = (content) => attachmentScope.renderContent(content);
-    const prompt = agentConfigPath
-      ? buildPromptBodyOnly(request.messages, renderContent)
-      : buildPrompt(request.systemPrompt, request.messages, renderContent);
-    if (!prompt.trim()) {
-      attachmentScope.cleanup();
-      agentConfigArtifact?.cleanup();
-      yield { type: 'error', error: 'Devin: empty prompt' };
-      return;
-    }
-
-    const promptArtifact = createPrivateCliTextArtifact('devin-prompt', prompt);
-    const exportArtifact = createPrivateCliTextArtifact('devin-export', '', 'json');
-    const exportPath = exportArtifact.path;
 
     // The composer's reasoning level resolves to the concrete effort slug
     // inside the selected family — Devin's --model IS the effort control.
@@ -558,22 +627,20 @@ export class DevinProvider implements Provider {
       request.fusion,
     );
     if (cliModel && 'error' in cliModel) {
-      promptArtifact.cleanup();
-      exportArtifact.cleanup();
       attachmentScope.cleanup();
+      agentConfigArtifact?.cleanup();
       yield { type: 'error', error: cliModel.error };
       return;
     }
 
-    const args = devinCliArgs({
-      promptPath: promptArtifact.path,
-      exportPath,
-      researchOnly,
-      supportsPermissionMode: caps.supportsPermissionMode,
-      agentConfigPath,
-      modelSlug: cliModel?.slug,
-    });
-
+    const selectedDevinAccount = resolveCliAccountById(
+      'devin',
+      request.accountId ?? this.config.activeAccountId,
+    );
+    const devinAccountDataHome =
+      selectedDevinAccount && selectedDevinAccount.source === 'cli-managed'
+        ? join(selectedDevinAccount.profileDir, '.local', 'share')
+        : undefined;
     const baseEnv = buildProviderCliEnv('devin', {
       ...(devinHome && !researchOnly
         ? {
@@ -583,6 +650,7 @@ export class DevinProvider implements Provider {
             USERPROFILE: devinHome,
           }
         : {}),
+      ...(devinAccountDataHome ? { XDG_DATA_HOME: devinAccountDataHome } : {}),
     });
     const jail =
       request.sandbox && !researchOnly
@@ -600,28 +668,140 @@ export class DevinProvider implements Provider {
             request.sessionId,
           )
         : null;
-    const wrapped =
+    // Per-transport wrapping: each transport's jail carries only the config
+    // directories that transport actually reads. Direct ACP never receives the
+    // print prompt/export artifact dirs, and print mode only gets them when it
+    // genuinely runs (legacy transport or pre-prompt ACP fallback).
+    const wrapForTransport = (transportArgs: string[], transportConfigDirs: string[] = []) =>
       request.sandbox && !researchOnly
-        ? wrapCommand(bin, args, {
+        ? wrapCommand(bin, transportArgs, {
             cwd,
             homeDir: devinHome ?? undefined,
             configDirs: [
               ...(devinHome ? [devinHome] : []),
               ...(bridgeGrantDirectory ? [bridgeGrantDirectory] : []),
-              promptArtifact.directory,
-              exportArtifact.directory,
               ...(agentConfigArtifact ? [agentConfigArtifact.directory] : []),
+              ...transportConfigDirs,
             ],
             readonlyConfigDirs: [join(homedir(), '.local', 'share', 'devin', 'credentials.toml')],
             // The CLI child is the inference transport — it must reach the
             // model endpoint. See inferenceSandboxPolicy.
             policy: inferenceSandboxPolicy(request.sandbox),
           })
-        : { command: bin, args };
-    assertPrivateValuesAbsentFromArgv(wrapped.args, [prompt, request.systemPrompt]);
+        : { command: bin, args: transportArgs };
     // Point the CLI at the isolated per-session home so our rules/skills/hooks
     // and session transcripts stay separate from the user's interactive runs.
     const env = buildDevinProcessEnv(baseEnv, jail?.env, devinHome);
+
+    if (useDirectAcp && devinHome && mcpConfigs) {
+      try {
+        bridge.removeMcpConfigServers(mcpConfigs.map((server) => server.name), devinHome);
+      } catch (mcpErr) {
+        providerLog.warn({ err: mcpErr }, 'Failed to remove stale file-based kory MCP config');
+      }
+    }
+
+    // Fast path: current Devin CLI builds expose standard ACP over stdio. Use
+    // it only for managed non-research turns with the kory bridge wired, and
+    // only in-process so the OS jail above still contains the agent. If the
+    // handshake/session negotiation fails before session/prompt is sent, the
+    // untouched print-mode path below remains a safe fallback.
+    if (useDirectAcp) {
+      const acpWrapped = wrapForTransport(
+        devinAcpCliArgs({ researchOnly, modelSlug: cliModel?.slug }),
+      );
+      assertPrivateValuesAbsentFromArgv(acpWrapped.args, [request.systemPrompt]);
+      let outcome: DevinAcpTurnOutcome = 'terminal';
+      try {
+        outcome = yield* runDevinAcpTurn({
+          command: acpWrapped.command,
+          args: acpWrapped.args,
+          cwd,
+          env,
+          buildPrompt: (initialize) =>
+            buildDevinAcpPromptBlocks({
+              messages: request.messages,
+              renderContent,
+              nativeImages: initialize.agentCapabilities?.promptCapabilities?.image === true,
+            }),
+          systemPrompt: request.systemPrompt,
+          mcpServers: mcpConfigs,
+          korySessionId: request.sessionId,
+          signal: request.signal,
+          onTurnComplete: () => bridgeGrantLease?.cleanup(),
+        });
+      } catch (acpErr) {
+        const diagnostic = safeProviderDiagnostic(
+          'devin',
+          'stream',
+          acpErr instanceof Error ? acpErr.message : String(acpErr),
+        );
+        yield { type: 'error', error: safeProviderFailureMessage('devin', diagnostic) };
+        outcome = 'terminal';
+      }
+      if (outcome === 'terminal') {
+        attachmentScope.cleanup();
+        agentConfigArtifact?.cleanup();
+        jail?.cleanup();
+        if (researchRoot) discardTree(researchRoot);
+        return;
+      }
+      providerLog.info(
+        { provider: 'devin' },
+        'Devin ACP preflight did not complete — using print-mode fallback',
+      );
+      if (mcpConfigs && devinHome) {
+        try {
+          bridge.writeMcpConfig(mcpConfigs, devinHome);
+        } catch (mcpErr) {
+          providerLog.warn({ err: mcpErr }, 'Failed to write kory MCP config for Devin fallback');
+          agentConfigArtifact?.cleanup();
+          attachmentScope.cleanup();
+          bridgeGrantLease?.cleanup();
+          jail?.cleanup();
+          if (researchRoot) discardTree(researchRoot);
+          yield {
+            type: 'error',
+            error:
+              'Devin: could not write the kory MCP configuration — refusing to run without tools.',
+          };
+          return;
+        }
+      }
+    }
+
+    // ── Print-mode preparation (legacy transport or pre-prompt ACP fallback) ──
+    // Deferred until here so the direct ACP fast path never pays the print
+    // path's prompt serialization or file-fallback image rendering. When a
+    // fallback does happen the ACP attempt ended before session/prompt, so no
+    // agent work is duplicated by rendering again.
+    const prompt = agentConfigPath
+      ? buildPromptBodyOnly(request.messages, renderContent)
+      : buildPrompt(request.systemPrompt, request.messages, renderContent);
+    if (!prompt.trim()) {
+      attachmentScope.cleanup();
+      agentConfigArtifact?.cleanup();
+      bridgeGrantLease?.cleanup();
+      jail?.cleanup();
+      if (researchRoot) discardTree(researchRoot);
+      yield { type: 'error', error: 'Devin: empty prompt' };
+      return;
+    }
+
+    const promptArtifact = createPrivateCliTextArtifact('devin-prompt', prompt);
+    const exportArtifact = createPrivateCliTextArtifact('devin-export', '', 'json');
+    const exportPath = exportArtifact.path;
+    const args = devinCliArgs({
+      promptPath: promptArtifact.path,
+      exportPath,
+      researchOnly,
+      supportsPermissionMode: caps.supportsPermissionMode,
+      agentConfigPath,
+      modelSlug: cliModel?.slug,
+    });
+    const wrapped = wrapForTransport(args, [promptArtifact.directory, exportArtifact.directory]);
+    assertPrivateValuesAbsentFromArgv(wrapped.args, [prompt, request.systemPrompt]);
+
     // Live transcript tail: the CLI persists each step to its sessions.db as
     // it runs. Without this, reasoning, text and tool calls only reached the
     // transcript after process exit — a long turn looked dead the whole time.
@@ -734,15 +914,62 @@ export class DevinProvider implements Provider {
           exportEvents.some((event) => event.type === 'content_delta' && event.content?.trim()) ||
           liveTail?.emittedAnyContent === true;
         if (settled.code !== 0 && !hasAgentContent) {
-          const diagnostic = safeProviderDiagnostic('devin', 'stderr', stderr, {
+          // stderr carries the same onboarding banner as stdout but never
+          // passed through sanitizeDevinOutput, so the login chatter (ANSI
+          // codes included) ate the bounded upstream detail and hid the real
+          // reason behind "✓ Logged in as …". Sanitize before diagnosing.
+          const sanitizedStderr = sanitizeDevinOutput(stderr);
+          const emptyTurn = isDevinEmptyTurnEnding(sanitizedStderr);
+          if (!request.signal?.aborted && emptyTurn) {
+            if (!isDevinContinuation(request.messages)) {
+              // The CLI is asking for another message, and an identical retry
+              // is not one. Ask Devin to continue in the same turn; its tool
+              // work is already in the workspace and in the transcript.
+              providerLog.info(
+                { provider: 'devin' },
+                'Devin ended the turn without a response — sending one continuation',
+              );
+              exportArtifact.cleanup();
+              yield* this.streamResponse({
+                ...request,
+                messages: [
+                  ...request.messages,
+                  { role: 'user', content: DEVIN_CONTINUATION_MESSAGE },
+                ],
+              });
+              return;
+            }
+            // Two empty turns in a row: repeating the prompt cannot help, and
+            // this is not an upstream outage. The user's next message is the
+            // continuation the CLI asks for.
+            providerLog.warn(
+              { provider: 'devin', exitCode: settled.code },
+              'Devin ended two turns without a response',
+            );
+            yield {
+              type: 'error',
+              error:
+                'Devin ended the turn without a response. Any work it already did is in the transcript — send a message to continue, or retry the turn.',
+              errorTransient: false,
+            };
+            exportArtifact.cleanup();
+            return;
+          }
+          const diagnostic = safeProviderDiagnostic('devin', 'stderr', sanitizedStderr, {
             exitCode: settled.code,
           });
           providerLog.warn(diagnostic, 'Devin CLI exited unsuccessfully');
           yield {
             type: 'error',
-            error: safeProviderFailureMessage('devin', diagnostic, {
-              authenticationAction: 'Run "devin auth login", then reconnect.',
-            }),
+            // A retryable failure is suppressed by the registry and reported
+            // once its budget is spent, so hand it the provider's own reason
+            // instead of a full banner the registry would then wrap again.
+            error: diagnostic.transient
+              ? `Devin exited unsuccessfully${diagnostic.upstreamDetail ? ` — provider said: "${diagnostic.upstreamDetail}"` : ''}.`
+              : safeProviderFailureMessage('devin', diagnostic, {
+                  authenticationAction: 'Run "devin auth login", then reconnect.',
+                }),
+            errorTransient: diagnostic.transient,
           };
           exportArtifact.cleanup();
           return;

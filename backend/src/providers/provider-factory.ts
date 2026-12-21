@@ -40,6 +40,12 @@ import { OpenCodeCliProvider } from './opencode-cli';
 import { CodebuffProvider } from './codebuff';
 import { AntigravityProvider } from './antigravity';
 import { CursorProvider } from './cursor';
+import { QoderCliProvider } from './qoder-cli';
+import { HermesCliProvider } from './hermes-cli';
+import {
+  BUILTIN_ACP_CLI_SPECS,
+  BuiltinAcpCliProvider,
+} from './acp/builtin-cli-provider';
 import { DevinProvider } from './devin';
 import { ClineProvider } from './cline';
 import { HundredMillionSeekProvider } from './hundredmillionseek';
@@ -49,6 +55,10 @@ import { CrowLLMProvider } from './crowllm';
 import { RadeonProvider } from './radeon';
 import { RuncrateProvider } from './runcrate';
 import { InfronProvider } from './infron';
+import { HydraLabsProvider } from './hydralabs';
+import { InferHubProvider } from './inferhub';
+import { OrcaRouterProvider } from './orcarouter';
+import { BobProvider } from './bob';
 import { TokenHarborProvider } from './tokenharbor';
 import { CCodeProvider } from './ccode';
 import { KiloCodeProvider } from './kilo-cli';
@@ -130,6 +140,18 @@ const PROVIDER_FACTORIES: Partial<Record<ProviderName, ProviderFactory>> = {
   antigravity: (c) => new AntigravityProvider(c),
   // Cursor subscription — runs the official `cursor-agent` CLI harness (no API key).
   cursor: (c) => new CursorProvider(c),
+  // Qoder subscription — runs the official `qodercli` harness in headless
+  // stream-json mode (PAT or local /login session, no generic API key).
+  qoder: (c) => new QoderCliProvider(c),
+  // Hermes Agent — runs Nous Research's `hermes` harness in stream-json mode.
+  hermes: (c) => new HermesCliProvider(c),
+  // Promoted ACP-native CLI coding agents (shared ACP v1 harness).
+  ...Object.fromEntries(
+    BUILTIN_ACP_CLI_SPECS.map((spec) => [
+      spec.provider,
+      (c: ProviderConfig) => new BuiltinAcpCliProvider(c, spec),
+    ]),
+  ),
   // Devin subscription — runs Cognition's official `devin` CLI harness (no API key).
   devin: (c) => new DevinProvider(c),
   // Cline's hosted API — OpenAI-compatible Chat Completions on one API key.
@@ -150,6 +172,18 @@ const PROVIDER_FACTORIES: Partial<Record<ProviderName, ProviderFactory>> = {
   runcrate: (c) => (c.apiKey || c.authToken ? new RuncrateProvider(c) : null),
   // Infron — OpenAI-compatible gateway; its catalog owns limits, tiers and prices.
   infron: (c) => (c.apiKey || c.authToken ? new InfronProvider(c) : null),
+  // HydraLabs — OpenAI-compatible gateway; its catalog owns limits,
+  // modalities and reasoning metadata.
+  hydralabs: (c) => (c.apiKey || c.authToken ? new HydraLabsProvider(c) : null),
+  // InferHub — OpenAI-compatible multi-model gateway; its public catalog owns
+  // the fleet list and the labs' metadata fills limits and reasoning ladders.
+  inferhub: (c) => (c.apiKey || c.authToken ? new InferHubProvider(c) : null),
+  // OrcaRouter — zero-markup OpenAI-compatible gateway; its public catalog
+  // owns limits, modalities, supported parameters and USD prices.
+  orcarouter: (c) => (c.apiKey || c.authToken ? new OrcaRouterProvider(c) : null),
+  // IBM Bob — OpenAI-compatible inference API; /model/info owns the exposed
+  // model catalog, limits and pricing.
+  bob: (c) => (c.apiKey || c.authToken ? new BobProvider(c) : null),
   // Token Harbor — OpenAI-compatible gateway; its catalog owns USD prices,
   // context limits and the reasoning_effort ladder.
   tokenharbor: (c) => (c.apiKey || c.authToken ? new TokenHarborProvider(c) : null),
@@ -328,7 +362,13 @@ export function buildProviderConfig(
   // backed by an agent CLI the user has installed + logged in, which we treat as intent and
   // auto-enable (Claude Code, Codex, Grok Build). Opt out with KORY_DISABLE_CLI_AUTODETECT=1.
   const defaultDisabled = true;
-  const autoCli = userConfig?.disabled === true ? null : cliAutoEnableCreds(name);
+  // `disabled: true` alone is not user intent: koryphaios.json carries that
+  // flag for every provider the user never configured, because a config sync
+  // writes the whole runtime map. Only an explicit Disconnect sets
+  // `disabledByUser`, so a default entry must not block CLI auto-enable —
+  // that is what kept a logged-in Freebuff out of the model composer.
+  const disabledByUser = userConfig?.disabledByUser === true;
+  const autoCli = disabledByUser ? null : cliAutoEnableCreds(name);
   const hasStoredCredential = !!(
     userConfig?.apiKey?.trim() ||
     userConfig?.authToken?.trim() ||
@@ -337,8 +377,13 @@ export function buildProviderConfig(
     userConfig?.awsRegion?.trim() ||
     userConfig?.lastVerifiedAt
   );
-  const isDisabled =
-    userConfig?.disabled ?? (hasStoredCredential ? false : autoCli ? false : defaultDisabled);
+  const isDisabled = disabledByUser
+    ? true
+    : userConfig?.disabled === true
+      ? !autoCli // A detected CLI login outvotes only the default entry, never a Disconnect.
+      : userConfig?.disabled === false
+        ? false
+        : !(hasStoredCredential || autoCli) && defaultDisabled;
   // Retired TokenRouter hosts (the dead .me domain and the wrong .io default
   // older versions may have persisted) count as "no explicit override" so the
   // canonical default applies. Explicit user URLs on live hosts still win.
@@ -377,6 +422,7 @@ export function buildProviderConfig(
     lastVerificationScope: userConfig?.lastVerificationScope,
     lastVerificationState: userConfig?.lastVerificationState,
     disabled: isDisabled,
+    ...(disabledByUser && { disabledByUser: true }),
     headers: userConfig?.headers,
     // Preserve custom-provider metadata so BYO providers survive restarts.
     ...(userConfig?.custom && {

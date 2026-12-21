@@ -123,18 +123,34 @@ describe('composer speed-tier control', () => {
     await waitFor(() => expect(screen.queryByTestId('composer-fast-control')).toBeNull());
   });
 
-  it('selects a tier directly from the menu and persists it per provider:model', async () => {
+  it('with one tier, shows no dropdown and just toggles on and off', async () => {
+    composer();
+    await screen.findByLabelText('Fast: off');
+    // Off plus Fast is only two options, so there is no chevron or menu.
+    expect(screen.queryByLabelText('Fast options')).toBeNull();
+    expect(screen.queryByRole('menu')).toBeNull();
+    await fireEvent.click(screen.getByLabelText('Fast: off'));
+    expect(screen.getByLabelText('Fast: on')).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText('Fast: on'));
+    expect(screen.getByLabelText('Fast: off')).toBeTruthy();
+  });
+
+  it('with more than two options, selects a tier directly from the menu and persists it per provider:model', async () => {
+    catalog.speedTiers = [
+      { id: 'fast', label: 'Fast', description: 'Test fast tier.' },
+      { id: 'ultra', label: 'Ultra Fast', description: 'Test ultra tier.' },
+    ];
     composer();
     await screen.findByLabelText('Fast: off');
     // The chevron opens the menu; the body does not.
     await fireEvent.click(screen.getByLabelText('Fast options'));
     const menu = await screen.findByRole('menu');
-    expect(menu.textContent).toContain('Test fast tier.');
-    await fireEvent.click(screen.getByRole('menuitemradio', { name: /Fast/ }));
-    await waitFor(() => expect(loadComposerPreference(model).speedTier).toBe('fast'));
-    expect(screen.getByLabelText('Fast: on')).toBeTruthy();
+    expect(menu.textContent).toContain('Test ultra tier.');
+    await fireEvent.click(screen.getByRole('menuitemradio', { name: /Ultra Fast/ }));
+    await waitFor(() => expect(loadComposerPreference(model).speedTier).toBe('ultra'));
+    expect(screen.getByLabelText('Ultra Fast: on')).toBeTruthy();
     // Selecting Off from the menu stores an explicit off choice.
-    await fireEvent.click(screen.getByLabelText('Fast options'));
+    await fireEvent.click(screen.getByLabelText('Ultra Fast options'));
     await fireEvent.click(screen.getByRole('menuitemradio', { name: 'Off' }));
     await waitFor(() => expect(loadComposerPreference(model).speedTier).toBeNull());
     expect(screen.getByLabelText('Fast: off')).toBeTruthy();

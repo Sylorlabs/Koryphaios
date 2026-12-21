@@ -8,8 +8,8 @@
  */
 
 import { providerCapabilityKinds, type ProviderCapabilityKind } from '@koryphaios/shared';
-import { providersStore } from '$lib/stores/providers.svelte';
-import { formatContextWindowOption } from '$lib/utils/context-window';
+import { cliLoginProviders, providersStore } from '$lib/stores/providers.svelte';
+import { CONTEXT_WINDOW_LADDER, formatContextWindowOption } from '$lib/utils/context-window';
 
 /**
  * Where a non-chat provider is actually used. These providers have no
@@ -51,18 +51,7 @@ const AUTH_PROVIDER_KEYS = new Set(['codex-auth']);
 // Categorization is based on the provider being used, not incidental CLI
 // detection. For example, installing `claude` must not reclassify the
 // direct `anthropic` API provider as a subscription.
-const CLI_SUBSCRIPTION_PROVIDER_KEYS = new Set([
-  'claude',
-  'codex',
-  'grok',
-  'antigravity',
-  'kimicode',
-  'cursor',
-  'devin',
-  'freebuff',
-  'omnirush',
-  'opencode',
-]);
+const CLI_SUBSCRIPTION_PROVIDER_KEYS = cliLoginProviders;
 const LOCAL_ENDPOINT_PROVIDER_KEYS = new Set(['local', 'ollama', 'lmstudio', 'llamacpp']);
 export const isCliExecutionProvider = (providerKey: string): boolean =>
   CLI_SUBSCRIPTION_PROVIDER_KEYS.has(providerKey) && !LOCAL_ENDPOINT_PROVIDER_KEYS.has(providerKey);
@@ -209,16 +198,76 @@ export function contextWindowSelectOptions(status: any) {
   }));
 }
 
+export interface ProviderContextWindowRange {
+  min: number;
+  max: number;
+  step?: number;
+  description?: string;
+}
+
+/** Providers that accept a free-form context-window override advertise the
+ *  valid token bounds. Providers with discrete vendor tiers use
+ *  `contextWindowOptionsFor` instead. */
+export function contextWindowRangeFor(status: any): ProviderContextWindowRange | null {
+  const range = status?.contextWindowRange;
+  if (!range || typeof range !== 'object') return null;
+  const { min, max } = range as Record<string, unknown>;
+  if (typeof min !== 'number' || !Number.isSafeInteger(min) || min <= 0) return null;
+  if (typeof max !== 'number' || !Number.isSafeInteger(max) || max < min) return null;
+  const step = (range as Record<string, unknown>).step;
+  const description = (range as Record<string, unknown>).description;
+  return {
+    min,
+    max,
+    ...(typeof step === 'number' && Number.isSafeInteger(step) && step > 0 ? { step } : {}),
+    ...(typeof description === 'string' && description ? { description } : {}),
+  };
+}
+
+export function contextWindowRangeValueFor(status: any): string {
+  const configured = status?.contextWindow;
+  return typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0
+    ? String(configured)
+    : '';
+}
+
+export function contextWindowRangeSelectOptions(status: any) {
+  const range = contextWindowRangeFor(status);
+  if (!range) return [];
+  const values = new Set<number>();
+  for (const tokens of CONTEXT_WINDOW_LADDER) {
+    if (tokens >= range.min && tokens <= range.max) values.add(tokens);
+  }
+  values.add(range.max);
+  const configured = status?.contextWindow;
+  if (typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0) {
+    values.add(configured);
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return [
+    {
+      value: '',
+      label: 'Provider default',
+      description: range.description ?? 'Use each model\u2019s own built-in context window.',
+    },
+    ...sorted.map((tokens) => ({
+      value: String(tokens),
+      label: formatContextWindowOption(tokens),
+      description: `${formatContextWindowOption(tokens)} token context window`,
+    })),
+  ];
+}
+
 export function modelSelectorTarget(status: any) {
   const accounts = providersStore
     .getProviderAccounts(status.name)
-    .filter((account) => account.source === 'cli-autodetect');
+    .filter((account) => account.source === 'cli-autodetect' || account.source === 'cli-managed');
   if (accounts.length < 2) return status;
   const fallback = providersStore.fallbackOrders[status.name];
   if (fallback === undefined) return status;
   const enabledAccounts = new Set(fallback);
-  const models = (status.allAvailableModels ?? []).filter((model: any) =>
-    enabledAccounts.has(model.accountId),
+  const models = (status.allAvailableModels ?? []).filter(
+    (model: any) => !model.accountId || enabledAccounts.has(model.accountId),
   );
   return {
     ...status,
@@ -243,7 +292,7 @@ export function isAccountSelected(provider: string, accountId: string): boolean 
 export function getCliProfileAccounts(provider: string) {
   return providersStore
     .getProviderAccounts(provider)
-    .filter((account) => account.source === 'cli-autodetect');
+    .filter((account) => account.source === 'cli-autodetect' || account.source === 'cli-managed');
 }
 
 export function hasMultipleCliProfiles(provider: string): boolean {

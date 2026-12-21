@@ -283,6 +283,7 @@ export const READ_ONLY_TOOLS = new Set([
   'fetch_context',
   'list_sessions',
   'read_session',
+  'read_session_events',
   'search_chats',
   'wait_for_chat',
   'read_terminal',

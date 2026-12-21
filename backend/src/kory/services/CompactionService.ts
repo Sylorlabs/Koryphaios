@@ -454,6 +454,7 @@ export class CompactionService {
           // the agent held is gone from the live context, so the feeder may
           // re-feed those skills from the next turn onward.
           r.skillDetailInContext.clear();
+          r.skillsFullInPrompt.clear();
           r.emittedSkillSetKey = undefined;
         }
       }

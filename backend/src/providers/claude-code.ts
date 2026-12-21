@@ -28,6 +28,7 @@ import {
 import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
+import { resolveCliAccountById } from './cli-accounts';
 import { whichBinary } from './cli-detection';
 import { getCliBridge } from './cli-bridges';
 import { koryBridgeUnavailableError, resolveKoryBridgeScript } from './kory-cli-mcp-config';
@@ -809,9 +810,10 @@ export function getKoryphaiosClaudeConfigDir(homeDir: string = homedir()): strin
 }
 
 const HARNESS_SYSTEM_NOTE =
-  'You are running inside the Koryphaios orchestrator. Never spawn sub-agents or delegate ' +
-  'with native Task/Agent tools (they are disabled); if work should be parallelized or ' +
-  'delegated, say so in your response and Koryphaios will dispatch its own worker agents.';
+  'You are running inside the Koryphaios orchestrator. Never spawn native sub-agents or ' +
+  'delegate with native Task/Agent tools (they are disabled). To delegate or parallelize ' +
+  "work, use Koryphaios's kory__delegate_to_worker MCP tool when your role exposes it; " +
+  'otherwise return the need to the manager.';
 
 interface ClaudeToolUseBlock {
   type: string; // 'text' | 'tool_use' | 'tool_result'
@@ -1096,11 +1098,18 @@ export class ClaudeCodeProvider implements Provider {
     // back to the MAX_THINKING_TOKENS env var for levels the flag can't express
     // ('none', numeric budgets) or for older CLIs without --effort.
     // Isolate Koryphaios's claude sessions from the user's interactive ones.
-    const claudeConfigDir = researchOnly
-      ? join(getKoryphaiosClaudeConfigDir(), 'research-only')
-      : getKoryphaiosClaudeConfigDir();
-    // A remote guest turn never touches the host user's config directory.
-    const userLogin = !sandbox && usesUserClaudeLogin();
+    const effectiveAccountId = request.accountId ?? this.config.activeAccountId;
+    const selectedAccount = resolveCliAccountById('claude', effectiveAccountId);
+    const usesIsolatedAccount =
+      selectedAccount !== null &&
+      selectedAccount.configDir !== join(homedir(), '.claude');
+    const claudeConfigDir = usesIsolatedAccount
+      ? selectedAccount.configDir
+      : researchOnly
+        ? join(getKoryphaiosClaudeConfigDir(), 'research-only')
+        : getKoryphaiosClaudeConfigDir();
+    // A remote guest turn or an explicit isolated account never touches the default user login.
+    const userLogin = !sandbox && !usesIsolatedAccount && usesUserClaudeLogin();
     if (userLogin) {
       args.push(...CLAUDE_USER_LOGIN_ARGS);
       if (!researchOnly) args.push('--strict-mcp-config');
@@ -1356,7 +1365,10 @@ export class ClaudeCodeProvider implements Provider {
     let sawContent = false;
     let emittedComplete = false;
     // Correlate tool_use (assistant msg) → tool_result (user msg) for non-file tools.
-    const pendingTools = new Map<string, { name: string; input: Record<string, unknown> }>();
+    const pendingTools = new Map<
+      string,
+      { name: string; input: Record<string, unknown>; startedAt: number }
+    >();
     // Indices of thinking blocks currently open in the raw stream. A
     // `content_block_stop` for one of them is the reasoning's real end; the
     // CLI's tool_use is reported only after it has run.
@@ -1448,7 +1460,7 @@ export class ClaudeCodeProvider implements Provider {
 
   private *mapEnvelope(
     envelope: ClaudeStreamEnvelope,
-    pendingTools: Map<string, { name: string; input: Record<string, unknown> }>,
+    pendingTools: Map<string, { name: string; input: Record<string, unknown>; startedAt: number }>,
     thinkingBlocks: Set<number>,
   ): Generator<ProviderEvent> {
     switch (envelope.type) {
@@ -1526,6 +1538,7 @@ export class ClaudeCodeProvider implements Provider {
             toolInput: JSON.stringify(pending.input),
             toolOutput: flattenToolResult(block.content),
             isError: block.is_error === true,
+            durationMs: Math.max(1, Date.now() - pending.startedAt),
           };
         }
         return;
@@ -1598,7 +1611,7 @@ export class ClaudeCodeProvider implements Provider {
     id: string,
     name: string,
     input: Record<string, unknown>,
-    pendingTools: Map<string, { name: string; input: Record<string, unknown> }>,
+    pendingTools: Map<string, { name: string; input: Record<string, unknown>; startedAt: number }>,
   ): Generator<ProviderEvent> {
     const filePath = typeof input.file_path === 'string' ? input.file_path : undefined;
     if (name === 'Write' && filePath) {
@@ -1633,7 +1646,7 @@ export class ClaudeCodeProvider implements Provider {
       return;
     }
     // Non-file tool (Bash, Read, Grep, …): surface it once its result arrives.
-    if (id) pendingTools.set(id, { name, input });
+    if (id) pendingTools.set(id, { name, input, startedAt: Date.now() });
   }
 }
 

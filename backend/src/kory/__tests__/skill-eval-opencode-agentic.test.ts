@@ -4,22 +4,22 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { osSandboxAvailable } from '../../security/os-sandbox';
 import {
-  createOpenCodeLogfareAgenticExecutor,
+  createOpenCodeInferHubAgenticExecutor,
   minimalOpenCodeConfig,
   opencodeAgenticPrompt,
   preflightProviderAccess,
-  readLogfareDeclaredModels,
+  readInferHubDeclaredModels,
   readProviderFromOperatorConfig,
-  readLogfareProviderFromOperatorConfig,
-  type OpenCodeLogfareModel,
+  readInferHubProviderFromOperatorConfig,
+  type OpenCodeInferHubModel,
 } from '../../eval/skills/skill-eval-opencode-agentic';
 
-const model: OpenCodeLogfareModel = {
+const model: OpenCodeInferHubModel = {
   model: 'auto',
-  baseUrl: 'https://logfare.ai/v1',
+  baseUrl: 'https://api.inferhub.sh/v1',
   apiKey: 'lf_test_key',
   npm: '@ai-sdk/openai-compatible',
-  providerName: 'Logfare',
+  providerName: 'InferHub',
 };
 
 function operatorConfig(extra: Record<string, unknown> = {}): string {
@@ -34,11 +34,11 @@ function operatorConfig(extra: Record<string, unknown> = {}): string {
       permission: 'allow',
       agent: { helper: { prompt: 'contaminated prompt' } },
       provider: {
-        logfare: {
+        inferhub: {
           npm: '@ai-sdk/openai-compatible',
-          name: 'Logfare',
-          options: { apiKey: 'lf_operator', baseURL: 'https://logfare.ai/v1' },
-          models: { auto: { id: 'logfare/auto' }, 'glm-5.3': { id: 'logfare/glm-5.3' } },
+          name: 'InferHub',
+          options: { apiKey: 'lf_operator', baseURL: 'https://api.inferhub.sh/v1' },
+          models: { auto: { id: 'inferhub/auto' }, 'glm-5.3': { id: 'inferhub/glm-5.3' } },
         },
       },
       ...extra,
@@ -48,7 +48,7 @@ function operatorConfig(extra: Record<string, unknown> = {}): string {
 }
 
 describe('provider preflight', () => {
-  const provider: OpenCodeLogfareModel = {
+  const provider: OpenCodeInferHubModel = {
     model: 'glm-5.3-flash',
     baseUrl: 'https://vyceai.com/v1',
     apiKey: 'vyce_synthetic',
@@ -101,10 +101,10 @@ describe('provider preflight', () => {
   });
 });
 
-describe('opencode logfare agentic executor', () => {
+describe('opencode inferhub agentic executor', () => {
   test('reads only reach transport fields from the operator config', () => {
     const path = operatorConfig();
-    const read = readLogfareProviderFromOperatorConfig(path);
+    const read = readInferHubProviderFromOperatorConfig(path);
     expect(read).not.toBeNull();
     expect(Object.keys(read!).sort()).toEqual([
       'apiKey',
@@ -125,8 +125,8 @@ describe('opencode logfare agentic executor', () => {
       path,
       JSON.stringify({
         provider: {
-          logfare: {
-            options: { apiKey: 'lf_operator', baseURL: 'https://logfare.ai/v1' },
+          inferhub: {
+            options: { apiKey: 'lf_operator', baseURL: 'https://api.inferhub.sh/v1' },
             models: { auto: {} },
           },
           vyceai: {
@@ -172,44 +172,44 @@ describe('opencode logfare agentic executor', () => {
     expect(readProviderFromOperatorConfig(path, 'glm-5.3-flash', 'vyceai')).toBeNull();
   });
 
-  test('refuses a config with no logfare provider', () => {
+  test('refuses a config with no inferhub provider', () => {
     const dir = mkdtempSync(join(tmpdir(), 'oc-config-'));
     const path = join(dir, 'opencode.json');
     writeFileSync(path, JSON.stringify({ provider: { openrouter: { options: { apiKey: 'x' } } } }));
-    expect(readLogfareProviderFromOperatorConfig(path)).toBeNull();
+    expect(readInferHubProviderFromOperatorConfig(path)).toBeNull();
   });
 
   test('refuses a missing config instead of inventing a provider', () => {
     expect(
-      readLogfareProviderFromOperatorConfig(join(tmpdir(), 'definitely-absent-opencode.json')),
+      readInferHubProviderFromOperatorConfig(join(tmpdir(), 'definitely-absent-opencode.json')),
     ).toBeNull();
   });
 
   test('a requested model wins, a stale one falls back to the routing alias', () => {
     const path = operatorConfig();
-    expect(readLogfareProviderFromOperatorConfig(path, 'glm-5.3')?.model).toBe('glm-5.3');
+    expect(readInferHubProviderFromOperatorConfig(path, 'glm-5.3')?.model).toBe('glm-5.3');
     // A model the provider no longer declares must not be requested blindly: the CLI
     // rejects it in about a second and the arm looks like a candidate failure.
-    expect(readLogfareProviderFromOperatorConfig(path, 'retired-model')?.model).toBe('auto');
+    expect(readInferHubProviderFromOperatorConfig(path, 'retired-model')?.model).toBe('auto');
   });
 
   test('the declared catalog is read without the rest of the config', () => {
-    expect(readLogfareDeclaredModels(operatorConfig())).toEqual(['auto', 'glm-5.3']);
-    expect(readLogfareDeclaredModels(join(tmpdir(), 'absent-opencode.json'))).toEqual([]);
+    expect(readInferHubDeclaredModels(operatorConfig())).toEqual(['auto', 'glm-5.3']);
+    expect(readInferHubDeclaredModels(join(tmpdir(), 'absent-opencode.json'))).toEqual([]);
   });
 
   test('defaults to the routing alias even when another model is declared', () => {
-    expect(readLogfareProviderFromOperatorConfig(operatorConfig())?.model).toBe('auto');
+    expect(readInferHubProviderFromOperatorConfig(operatorConfig())?.model).toBe('auto');
   });
 
   test('refuses an undeclared model instead of spending a doomed run', () => {
     expect(() =>
-      createOpenCodeLogfareAgenticExecutor({
+      createOpenCodeInferHubAgenticExecutor({
         model: { ...model, model: 'retired-model' },
         declaredModels: ['auto', 'glm-5.3'],
         wallClockMs: 1_000,
       }),
-    ).toThrow(/is not declared by the operator's logfare provider/u);
+    ).toThrow(/is not declared by the operator's inferhub provider/u);
   });
 
   test('the generated jail config carries no operator mcp, plugin or agent', () => {
@@ -218,18 +218,18 @@ describe('opencode logfare agentic executor', () => {
     expect(JSON.stringify(config)).not.toContain('mcp');
     expect(JSON.stringify(config)).not.toContain('playwright');
     expect(JSON.stringify(config)).not.toContain('contaminated prompt');
-    const provider = (config.provider as Record<string, { options: { apiKey: string } }>).logfare;
+    const provider = (config.provider as Record<string, { options: { apiKey: string } }>).inferhub;
     expect(provider.options.apiKey).toBe('lf_test_key');
   });
 
   test('the jail config declares the provider id without a provider prefix', () => {
     const config = minimalOpenCodeConfig(model) as Record<string, unknown>;
     const provider = (config.provider as Record<string, { models: Record<string, { id: string }> }>)
-      .logfare;
-    // The id is what the CLI posts upstream. `logfare/glm-5.3` is not a model the endpoint
+      .inferhub;
+    // The id is what the CLI posts upstream. `inferhub/glm-5.3` is not a model the endpoint
     // serves, so repeating the provider prefix here makes every named model unresolvable.
     for (const [key, entry] of Object.entries(provider.models)) expect(entry.id).toBe(key);
-    expect(JSON.stringify(config)).not.toContain('"id": "logfare/');
+    expect(JSON.stringify(config)).not.toContain('"id": "inferhub/');
   });
 
   test('the candidate prompt forbids the sealed evaluation directory', () => {
@@ -251,13 +251,13 @@ describe('opencode logfare agentic executor', () => {
         '#!/bin/sh\nprintf "written by candidate\\n" > "$PWD/candidate.txt"\n',
       );
       chmodSync(fakeCli, 0o755);
-      const executor = createOpenCodeLogfareAgenticExecutor({
+      const executor = createOpenCodeInferHubAgenticExecutor({
         model,
         binary: fakeCli,
         wallClockMs: 30_000,
         preflight: null,
       });
-      expect(executor.provider).toBe('logfare');
+      expect(executor.provider).toBe('inferhub');
       const observation = await executor.execute({
         experiment: {} as never,
         scenario: { id: 'scenario', skill: 'skill' } as never,
@@ -288,7 +288,7 @@ describe('opencode logfare agentic executor', () => {
         '#!/bin/sh\nprintf "RUSTUP=%s CARGO=%s HOME=%s\\n" "$RUSTUP_HOME" "$CARGO_HOME" "$HOME" > "$PWD/env.txt"\n',
       );
       chmodSync(fakeCli, 0o755);
-      const executor = createOpenCodeLogfareAgenticExecutor({
+      const executor = createOpenCodeInferHubAgenticExecutor({
         model,
         binary: fakeCli,
         wallClockMs: 30_000,
@@ -328,7 +328,7 @@ describe('opencode logfare agentic executor', () => {
     const fakeCli = join(mkdtempSync(join(tmpdir(), 'oc-fake-')), 'opencode');
     writeFileSync(fakeCli, '#!/bin/sh\nexit 0\n');
     chmodSync(fakeCli, 0o755);
-    const executor = createOpenCodeLogfareAgenticExecutor({
+    const executor = createOpenCodeInferHubAgenticExecutor({
       model,
       binary: fakeCli,
       wallClockMs: 30_000,
@@ -354,7 +354,7 @@ describe('opencode logfare agentic executor', () => {
         '#!/bin/sh\necho "Error: The Unix socket path exceeds macOS 104 byte limit" >&2\nexit 1\n',
       );
       chmodSync(fakeCli, 0o755);
-      const executor = createOpenCodeLogfareAgenticExecutor({
+      const executor = createOpenCodeInferHubAgenticExecutor({
         model,
         binary: fakeCli,
         wallClockMs: 30_000,
@@ -381,7 +381,7 @@ describe('opencode logfare agentic executor', () => {
       const fakeCli = join(mkdtempSync(join(tmpdir(), 'oc-fake-')), 'opencode');
       writeFileSync(fakeCli, `#!/bin/sh\nprintf escape > ${outside} 2>/dev/null || true\nexit 0\n`);
       chmodSync(fakeCli, 0o755);
-      const executor = createOpenCodeLogfareAgenticExecutor({
+      const executor = createOpenCodeInferHubAgenticExecutor({
         model,
         binary: fakeCli,
         wallClockMs: 30_000,
@@ -414,7 +414,7 @@ describe('provider outage classification', () => {
       const fakeCli = join(mkdtempSync(join(tmpdir(), 'oc-fake-')), 'opencode');
       writeFileSync(fakeCli, '#!/bin/sh\necho "Error: provider became unavailable" >&2\nexit 1\n');
       chmodSync(fakeCli, 0o755);
-      const executor = createOpenCodeLogfareAgenticExecutor({
+      const executor = createOpenCodeInferHubAgenticExecutor({
         model,
         binary: fakeCli,
         wallClockMs: 30_000,
@@ -450,7 +450,7 @@ describe('provider abort watchdog', () => {
           'echo "429 free model request limit reached" >&2\nsleep 600\n',
       );
       chmodSync(fakeCli, 0o755);
-      const executor = createOpenCodeLogfareAgenticExecutor({
+      const executor = createOpenCodeInferHubAgenticExecutor({
         model,
         binary: fakeCli,
         wallClockMs: 60_000,
@@ -484,7 +484,7 @@ describe('provider heartbeat', () => {
       writeFileSync(fakeCli, '#!/bin/sh\nsleep 600\n');
       chmodSync(fakeCli, 0o755);
       let probes = 0;
-      const executor = createOpenCodeLogfareAgenticExecutor({
+      const executor = createOpenCodeInferHubAgenticExecutor({
         model,
         binary: fakeCli,
         wallClockMs: 120_000,
@@ -525,9 +525,9 @@ describe('provider heartbeat', () => {
 describe('provider heartbeat stall gate', () => {
   const model = {
     model: 'glm-5.3',
-    baseUrl: 'https://logfare.ai/v1',
+    baseUrl: 'https://api.inferhub.sh/v1',
     apiKey: 'k',
-    providerId: 'logfare',
+    providerId: 'inferhub',
   } as never;
 
   test('a refused probe does not end an arm whose CLI is still producing output', async () => {
@@ -540,7 +540,7 @@ describe('provider heartbeat stall gate', () => {
     );
     chmodSync(fakeCli, 0o755);
     let probes = 0;
-    const executor = createOpenCodeLogfareAgenticExecutor({
+    const executor = createOpenCodeInferHubAgenticExecutor({
       model,
       binary: fakeCli,
       wallClockMs: 30_000,
@@ -554,7 +554,7 @@ describe('provider heartbeat stall gate', () => {
           : {
               kind: 'budget',
               retryable: true,
-              detail: 'logfare refused glm-5.3: Service temporarily unavailable',
+              detail: 'inferhub refused glm-5.3: Service temporarily unavailable',
             };
       },
     });
@@ -573,9 +573,9 @@ describe('provider heartbeat stall gate', () => {
 describe('provider preflight retry', () => {
   const model = {
     model: 'glm-5.3',
-    baseUrl: 'https://logfare.ai/v1',
+    baseUrl: 'https://api.inferhub.sh/v1',
     apiKey: 'k',
-    providerId: 'logfare',
+    providerId: 'inferhub',
   } as never;
   const sleeps: number[] = [];
   const noSleep = async (ms: number) => {

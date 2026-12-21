@@ -84,6 +84,7 @@ export class OpenAIProvider implements Provider {
       // placeholder into a real Authorization header. Keyless local/custom
       // endpoints must receive no fabricated credential at all.
       if (!apiKey && this.config.custom) defaultHeaders.Authorization = null;
+      const maxRetries = this.sdkMaxRetries();
       this._client = new OpenAI({
         apiKey: apiKey || 'placeholder',
         // Selected provider config owns auth/account scope, never SDK env defaults.
@@ -93,6 +94,7 @@ export class OpenAIProvider implements Provider {
         defaultHeaders,
         fetch: createUsageInterceptingFetch(this.requestFetch()),
         timeout: 1_800_000,
+        ...(maxRetries !== undefined ? { maxRetries } : {}),
       });
     }
     return this._client;
@@ -100,6 +102,11 @@ export class OpenAIProvider implements Provider {
 
   protected requestFetch(): typeof fetch {
     return globalThis.fetch;
+  }
+
+  /** Providers whose contract forbids automatic SDK retries override this. */
+  protected sdkMaxRetries(): number | undefined {
+    return undefined;
   }
 
   protected modelDiscoveryAuthenticationAction(): string {

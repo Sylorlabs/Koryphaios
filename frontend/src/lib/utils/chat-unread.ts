@@ -1,8 +1,10 @@
 import type { AgentStatus } from '@koryphaios/shared';
 
 // Sidebar "new activity" marker: a chat whose manager turn finished (or
-// failed) while another chat was open. It is view state only — nothing is
-// persisted, and opening the chat clears it.
+// failed) while another chat was open, or one the user marked unread from
+// the chat actions menu. It is view state only, nothing is persisted, and
+// opening the chat clears the automatic marker. A manual mark stays until
+// the user marks it read or opens the chat again through its row.
 
 const SETTLED: ReadonlySet<AgentStatus> = new Set<AgentStatus>(['idle', 'done', 'error']);
 
@@ -17,6 +19,7 @@ export function isSettledStatus(status: AgentStatus | null | undefined): boolean
  */
 export class ChatUnreadTracker {
   private readonly lastStatus = new Map<string, AgentStatus>();
+  private readonly manual = new Set<string>();
   readonly unread = new Set<string>();
 
   /**
@@ -27,7 +30,9 @@ export class ChatUnreadTracker {
   observe(sessionId: string, status: AgentStatus, isOpen: boolean): boolean {
     const previous = this.lastStatus.get(sessionId);
     this.lastStatus.set(sessionId, status);
-    if (isOpen) return this.clear(sessionId);
+    // A manual mark-as-unread survives the chat being open. That is the
+    // point of the menu action: the dot is the reminder after reading.
+    if (isOpen && !this.manual.has(sessionId)) return this.clear(sessionId);
     if (previous !== undefined && !isSettledStatus(previous) && isSettledStatus(status)) {
       if (this.unread.has(sessionId)) return false;
       this.unread.add(sessionId);
@@ -37,7 +42,21 @@ export class ChatUnreadTracker {
   }
 
   clear(sessionId: string): boolean {
+    this.manual.delete(sessionId);
     return this.unread.delete(sessionId);
+  }
+
+  /**
+   * Mark a chat unread by hand, the way the actions menu does. Returns true
+   * when the unread set changed. The manual mark is not cleared by the
+   * passive open-chat observation in observe(); clear() (marking read, or
+   * opening the chat through its row) is what removes it.
+   */
+  markUnread(sessionId: string): boolean {
+    this.manual.add(sessionId);
+    if (this.unread.has(sessionId)) return false;
+    this.unread.add(sessionId);
+    return true;
   }
 
   /** Drop state for sessions that no longer exist (deleted or archived). */
@@ -47,6 +66,13 @@ export class ChatUnreadTracker {
     for (const id of [...this.lastStatus.keys()]) {
       if (!keep.has(id)) {
         this.lastStatus.delete(id);
+        this.manual.delete(id);
+        if (this.unread.delete(id)) changed = true;
+      }
+    }
+    for (const id of [...this.manual]) {
+      if (!keep.has(id)) {
+        this.manual.delete(id);
         if (this.unread.delete(id)) changed = true;
       }
     }

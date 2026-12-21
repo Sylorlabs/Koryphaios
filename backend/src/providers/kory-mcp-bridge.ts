@@ -605,8 +605,14 @@ export const KORY_TOOLS: KoryToolDef[] = [
   {
     name: 'kory__fetch_context',
     description:
-      'Fetch the current context composition (system prompt, files, notes) and token estimates.',
-    inputSchema: { type: 'object', properties: {} },
+      'Recall past activity from this session. With no arguments, lists recent actions with archive ids and timestamps. Pass an id to retrieve its bounded, redacted durable preview, or a query to search previews.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        query: { type: 'string' },
+      },
+    },
     role: 'any',
   },
   {
@@ -637,7 +643,15 @@ export const KORY_TOOLS: KoryToolDef[] = [
         tool: { type: 'string' },
         mode: { type: 'string', enum: ['full', 'summary', 'hidden'] },
         summary: { type: 'string' },
-        keepRecent: { type: 'number', minimum: 2, maximum: 100 },
+        summaries: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { id: { type: 'string' }, summary: { type: 'string' } },
+            required: ['id', 'summary'],
+          },
+        },
+        reason: { type: 'string' },
       },
       required: ['action'],
     },
@@ -748,17 +762,35 @@ export const KORY_TOOLS: KoryToolDef[] = [
   {
     name: 'kory__suggest_next_step',
     description:
-      'Offer the user their next decision as buttons under your reply, without waiting. Call it just before your final answer whenever the work leaves a choice to the user (apply a fix, pick an approach, continue, commit). A click sends that label back as their next message. Put your recommendation first. Use kory__ask_user instead only when you cannot continue without the answer.',
+      'Offer the user their next decision as buttons under your reply, without waiting. Call it just before your final answer whenever the work leaves a choice to the user (apply a fix, pick an approach, continue, commit). A click sends that label back as their next message, unless the option carries an autoReply: then your text is recorded immediately with no new turn, so write it as a complete answer. Use autoReply for acknowledgements and dismissals ("Not now", "Sounds good") where waiting on a turn adds nothing. Put your recommendation first. Use kory__ask_user instead only when you cannot continue without the answer.',
     inputSchema: {
       type: 'object',
       properties: {
         question: { type: 'string', maxLength: 140 },
         options: {
           type: 'array',
-          items: { type: 'string', maxLength: 40 },
+          items: {
+            oneOf: [
+              { type: 'string', maxLength: 40 },
+              {
+                type: 'object',
+                properties: {
+                  label: { type: 'string', maxLength: 40 },
+                  autoReply: {
+                    type: 'string',
+                    maxLength: 280,
+                    description:
+                      'What is recorded when the user clicks, with no model call. Omit for a normal button that starts a turn.',
+                  },
+                },
+                required: ['label'],
+              },
+            ],
+          },
           minItems: 1,
           maxItems: 3,
-          description: "1-3 short button labels in the user's voice, recommended first",
+          description:
+            "1-3 short button labels in the user's voice, recommended first. Add autoReply for buttons that should answer instantly.",
         },
       },
       required: ['question', 'options'],
@@ -878,7 +910,7 @@ export const KORY_TOOLS: KoryToolDef[] = [
   {
     name: 'kory__list_sessions',
     description:
-      'List open chats (id, title, folder, isolated copy, runtime state, message count, last update). Use a chat id with kory__send_agent_message (toSessionId) or kory__read_session.',
+      'List open chats (id, title, folder, isolated copy, runtime state, message count, last update). Use a chat id with kory__send_agent_message (toSessionId), kory__read_session (finished transcript) or kory__read_session_events (live work).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -904,9 +936,26 @@ export const KORY_TOOLS: KoryToolDef[] = [
     role: 'any',
   },
   {
+    name: 'kory__read_session_events',
+    description:
+      "Follow a chat's work as it streams: reasoning and text deltas, tool calls and results, file edits, worker spawns and status, and turn completion, each with a sequence number. Omit afterSequence for a tail of recent work, then pass the returned nextAfter and epoch back in to continue. waitSec holds the call until new work arrives, so one call can watch a running agent instead of polling.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string' },
+        afterSequence: { type: 'number' },
+        epoch: { type: 'number' },
+        limit: { type: 'number' },
+        waitSec: { type: 'number' },
+        include: { type: 'string', enum: ['work', 'all'] },
+      },
+    },
+    role: 'any',
+  },
+  {
     name: 'kory__read_session',
     description:
-      "Read a chat's transcript by id, including archived chats. Returns the newest page of the active conversation; page older messages with the 'before' cursor.",
+      "Read a chat's finished transcript by id, including archived chats. Returns the newest page of the active conversation; page older messages with the 'before' cursor. For work that is still running, use kory__read_session_events.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -933,7 +982,7 @@ export const KORY_TOOLS: KoryToolDef[] = [
   {
     name: 'kory__merge_chat_back',
     description:
-      'Merge the work this chat did in its own copy back into the project folder and run there again. Only for chats isolated via kory__isolate_chat. Requires user approval outside YOLO mode; conflicts abort and keep the chat isolated.',
+      'Merge the work this chat did in its own copy back into the project folder, delete the temporary copy, and run there again. Only for chats isolated via kory__isolate_chat. Always call when done so temporary copies do not consume disk space. Requires user approval outside YOLO mode; conflicts abort, keep the chat isolated, and preserve the copy for recovery.',
     inputSchema: {
       type: 'object',
       properties: { message: { type: 'string' } },
@@ -971,7 +1020,7 @@ export const KORY_TOOLS: KoryToolDef[] = [
   {
     name: 'kory__wait_for_chat',
     description:
-      'Wait for a run in another chat in this project to settle, up to timeoutSec (default 300, max 1800). Returns the final state and the last assistant reply.',
+      'Wait for a run in another chat in this project to settle, up to timeoutSec (default 300, max 1800). Returns the final state and the last assistant reply. To watch that chat while it still runs, use kory__read_session_events with waitSec instead.',
     inputSchema: {
       type: 'object',
       properties: {

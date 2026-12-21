@@ -7,6 +7,7 @@ import type {
   FusionSelection,
   ModelParameterValues,
   ProviderConfig,
+  ProviderContextWindowControl,
   ProviderName,
 } from '@koryphaios/shared';
 
@@ -35,6 +36,9 @@ export type ProviderEventType =
   | 'waiting'
   /** A transient attempt failed and the registry is backing off before retrying it. */
   | 'retry_scheduled'
+  /** Discard the failed attempt's trailing reasoning/text before the retry
+   *  streams. Completed tool activity from before the failure is kept. */
+  | 'attempt_reset'
   // Emitted by AGENTIC providers (CLI harnesses like claude-code) that execute their own
   // tools internally. Unlike tool_use_*, these are already-done actions to DISPLAY, not to
   // execute — the manager surfaces them (live file preview / tool feed) without re-running.
@@ -133,6 +137,8 @@ export interface ProviderEvent {
   // tool_executed (agentic providers): a non-file tool the agent already ran.
   toolOutput?: string;
   isError?: boolean;
+  /** Wall-clock execution duration in milliseconds when measured or reported by the provider. */
+  durationMs?: number;
   /** Commands discovered from a native CLI session initialization event. */
   cliCommands?: CliCommand[];
 }
@@ -192,6 +198,8 @@ export interface StreamRequest {
    * with different credentials or native tool authority when availability changes. */
   requiredProvider?: string;
   model: string;
+  /** Optional provider account ID when multiple accounts exist for the provider. */
+  accountId?: string;
   messages: ProviderMessage[];
   systemPrompt: string;
   tools?: ProviderToolDef[];
@@ -379,6 +387,10 @@ export interface Provider {
    * implementations must stay coalesced and rate-limited. */
   refreshAvailability?: () => Promise<boolean>;
 
+  /** Plain-language explanation when an enabled adapter is temporarily offline
+   * (e.g. local isolation runtime stopped or still checking). */
+  getOfflineReason?: () => string | undefined;
+
   /** List models available for this provider. */
   listModels(): ModelDef[];
 
@@ -398,6 +410,12 @@ export interface Provider {
   /** The request-parameter keys this adapter actually forwards. Absent means
    * none — the composer then hides model settings for every model here. */
   forwardedModelParameters?: () => ReadonlySet<ModelParameterKey>;
+
+  /** Free-form context-window override contract when this adapter accepts a
+   *  token budget beyond discrete vendor tiers. Adapters must apply the
+   *  saved `config.contextWindow` themselves (for example by forwarding
+   *  Codex's `model_context_window`). */
+  contextWindowControl?: () => ProviderContextWindowControl | undefined;
 
   /** Native CLI commands exposed by this provider when available. */
   getCliCommands?: () => CliCommand[];

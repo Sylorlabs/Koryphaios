@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { normalizeDuplicateKeys, strictJson, validateAdjudication } from './reviewer-json';
 
-const DEFAULT_MODEL = 'logfare/deepseek-v4.1-flash-1017';
+const DEFAULT_MODEL = 'inferhub/deepseek-v4.1-flash-1017';
 const REVIEWER_NAME = 'kory-cli-stateless';
 const MAX_PROMPT_BYTES = 512_000;
 const MAX_RESPONSE_BYTES = 4_194_304;

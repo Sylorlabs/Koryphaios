@@ -73,6 +73,8 @@ export interface BuiltinAgentTool {
   installed: boolean;
   binaryPath?: string;
   registryIds: string[];
+  /** Reachable through an API key even when the CLI binary is not installed. */
+  apiProvider?: boolean;
 }
 
 export interface AgentRegistryListing {
@@ -107,6 +109,105 @@ export interface AgentRegistryPartition {
 }
 
 export const ACP_PROVIDER_PREFIX = 'acp:';
+
+/** Brand colors for registry agents whose SVGs paint with `currentColor`.
+ *  Every color is a saturated mid-tone so icon tiles stay legible on both
+ *  light and dark surfaces (never near-white or near-black). */
+const AGENT_BRAND_COLORS: Readonly<Record<string, string>> = {
+  'agoragentic-acp': '#8b5cf6',
+  'amp-acp': '#f97316',
+  'antigravity-acp': '#4285f4',
+  auggie: '#0ea5a4',
+  autohand: '#16a34a',
+  bob: '#0f62fe',
+  'claude-acp': '#d97757',
+  cline: '#00a8e8',
+  'codebuddy-code': '#7c5cff',
+  'codex-acp': '#5b7cfa',
+  'cortex-code': '#29b5e8',
+  'corust-agent': '#f97316',
+  'crow-cli': '#e11d48',
+  cursor: '#5b6cf9',
+  deepagents: '#10b981',
+  devin: '#0284c7',
+  dimcode: '#a855f7',
+  dirac: '#0891b2',
+  'factory-droid': '#ff5a1f',
+  'fast-agent': '#ca8a04',
+  gemini: '#4285f4',
+  'github-copilot-cli': '#8957e5',
+  'gitlab-duo': '#fc6d26',
+  'glm-acp-agent': '#4f6bed',
+  goose: '#d97706',
+  'grok-build': '#5b7399',
+  harn: '#0d9488',
+  junie: '#16a34a',
+  kilo: '#f97316',
+  kimchi: '#ef4444',
+  kimi: '#0284c7',
+  'kimi-code': '#0284c7',
+  kiro: '#7c3aed',
+  'minimax-code': '#f43f5e',
+  'minion-code': '#ca8a04',
+  'mistral-vibe': '#fa520f',
+  'muse-code': '#0081fb',
+  nova: '#3b82f6',
+  opencode: '#0d9488',
+  'opencode-v2': '#0d9488',
+  'pi-acp': '#ec4899',
+  poolside: '#6366f1',
+  qoder: '#2563eb',
+  'qwen-code': '#615ced',
+  sigit: '#16a34a',
+  stakpak: '#f97316',
+  vtcode: '#0284c7',
+  // Provider names used by PATH candidates and built-in entries.
+  claude: '#d97757',
+  codex: '#5b7cfa',
+  antigravity: '#4285f4',
+  codebuddy: '#7c5cff',
+  grok: '#5b7399',
+  kimicode: '#0284c7',
+  hermes: '#d97706',
+  freebuff: '#16a34a',
+  omnirush: '#8b5cf6',
+  factory: '#ff5a1f',
+  cortexcode: '#29b5e8',
+  amp: '#f97316',
+  aistudio: '#4285f4',
+  copilot: '#8957e5',
+  gitlab: '#fc6d26',
+  kilocode: '#f97316',
+  minimax: '#f43f5e',
+  mistral: '#fa520f',
+  qwen: '#615ced',
+  zai: '#4f6bed',
+};
+
+function fallbackAgentHue(seed: string): number {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return hash % 360;
+}
+
+/** A stable accent color for an agent icon. Semantically distinct agents get
+ *  distinct colors even when the registry publishes a monochrome SVG. */
+export function agentIconColor(agent: {
+  id?: string;
+  name?: string;
+  registryId?: string;
+  builtinProvider?: string;
+}): string {
+  const candidates = [agent.registryId, agent.id, agent.builtinProvider, agent.name]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.toLowerCase());
+  for (const key of candidates) {
+    const mapped = AGENT_BRAND_COLORS[key];
+    if (mapped) return mapped;
+  }
+  const seed = candidates[0] ?? 'agent';
+  return `hsl(${fallbackAgentHue(seed)} 68% 48%)`;
+}
 
 /** Display name for an `acp:<id>` provider: the user's own label when the
  *  listing is loaded, otherwise the id marked as an agent. */
@@ -147,6 +248,7 @@ export function builtinStatusBadge(
 ): { label: string; tone: StatusTone } {
   if (provider?.enabled && (provider.adapterAvailable ?? provider.authenticated))
     return { label: 'Connected', tone: 'success' };
+  if (tool?.apiProvider) return { label: 'Not connected', tone: 'muted' };
   if (!tool?.installed) return { label: 'Not installed', tone: 'muted' };
   return { label: 'Installed, not connected', tone: 'warning' };
 }

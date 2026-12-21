@@ -364,7 +364,11 @@ export function renderAsyncChildEnvelope(records: readonly AsyncChildRecord[]): 
         `\nCall request_critic_review with compareGroupId "${groupId}" if the choice between these attempts needs an independent ranking.`,
     );
   }
-  return [...header, ...sections].join('\n\n');
+  const anyFailed = records.some((record) => record.status === 'failed');
+  const guidance = anyFailed
+    ? 'Some workers failed. Do not simply respawn the same work on the same model: continue yourself, delegate with a different explicit model, or report what is blocked. The host refuses further delegations to a provider route after repeated worker failures in this chat.'
+    : undefined;
+  return [...header, ...(guidance ? [guidance] : []), ...sections].join('\n\n');
 }
 
 function renderRecord(record: AsyncChildRecord): string {

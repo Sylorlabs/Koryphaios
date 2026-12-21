@@ -78,9 +78,63 @@ export function resolveGateStrictness(
   return configured;
 }
 
+/**
+ * Extract plain text from a provider message content payload.
+ */
+function extractTextFromMessageContent(content: InternalMessage['content']): string {
+  if (typeof content === 'string') return content.trim();
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((block) => block.type === 'text' && typeof block.text === 'string')
+    .map((block) => block.text ?? '')
+    .join('\n')
+    .trim();
+}
+
+/**
+ * Extract the worker's final assistant response text from its turn messages.
+ * Prefers the last assistant message without tool calls, falling back to any
+ * assistant message carrying text.
+ */
+export function extractWorkerOutput(messages?: readonly InternalMessage[]): string | undefined {
+  if (!messages || messages.length === 0) return undefined;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (!msg || msg.role !== 'assistant' || msg.tool_calls?.length) continue;
+    const text = extractTextFromMessageContent(msg.content);
+    if (text) return text;
+  }
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (!msg || msg.role !== 'assistant') continue;
+    const text = extractTextFromMessageContent(msg.content);
+    if (text) return text;
+  }
+  return undefined;
+}
+
+/**
+ * Format the manager-facing outcome text for a completed worker pipeline run.
+ * Combines the worker's own answer with any review feedback or unverified
+ * notices so skipped Critic gates never hide the worker's output.
+ */
+function formatPipelineOutcomeText(result: WorkerPipelineResult): string {
+  if (!result.success) {
+    return result.workerTranscript
+      ? `Worker did not pass review. ${result.criticFeedback ?? ''}`
+      : (result.criticFeedback ?? 'Worker failed.');
+  }
+  const parts = [result.workerOutput?.trim(), result.criticFeedback?.trim()].filter(
+    (part): part is string => Boolean(part),
+  );
+  if (parts.length > 0) return parts.join('\n\n');
+  return result.workerTranscript ? 'Worker completed. See transcript.' : 'Done.';
+}
+
 interface WorkerPipelineResult {
   success: boolean;
   verification?: 'verified' | 'unverified';
+  workerOutput?: string;
   workerTranscript?: string;
   criticFeedback?: string;
   provider?: string;
@@ -556,12 +610,6 @@ export class WorkerPipelineService {
     worktreeOverride?: boolean,
     fallbackChain?: readonly AgentFallbackStep[],
   ): Promise<WorkerPipelineOutcome> {
-    this.host.emitThought(
-      sessionId,
-      'executing',
-      'Running delegated work inside the configured project jail.',
-    );
-
     await this.host.updateWorkflowState(sessionId, 'executing');
 
     let project: ProjectExecutionResources;
@@ -758,10 +806,11 @@ export class WorkerPipelineService {
       );
     }
 
+    const outcomeText = formatPipelineOutcomeText(result);
     if (this.tasks) {
       await this.tasks.update(taskId, {
         status: result.success ? 'done' : 'failed',
-        result: result.success ? result.criticFeedback || 'Done' : undefined,
+        result: result.success ? outcomeText : undefined,
         error: !result.success ? result.criticFeedback || 'Worker failed' : undefined,
       });
     }
@@ -773,12 +822,7 @@ export class WorkerPipelineService {
       success: result.success,
       model: result.model,
       verification: result.verification,
-      text: result.success
-        ? (result.criticFeedback ??
-          (result.workerTranscript ? 'Worker completed. See transcript.' : 'Done.'))
-        : result.workerTranscript
-          ? `Worker did not pass review. ${result.criticFeedback ?? ''}`
-          : (result.criticFeedback ?? 'Worker failed.'),
+      text: outcomeText,
     };
   }
 
@@ -821,10 +865,11 @@ export class WorkerPipelineService {
     taskId: string,
     result: WorkerPipelineResult,
   ): Promise<WorkerPipelineOutcome> {
+    const outcomeText = formatPipelineOutcomeText(result);
     if (this.tasks) {
       await this.tasks.update(taskId, {
         status: result.success ? 'done' : 'failed',
-        result: result.success ? result.criticFeedback || 'Done' : undefined,
+        result: result.success ? outcomeText : undefined,
         error: !result.success ? result.criticFeedback || 'Worker failed' : undefined,
       });
     }
@@ -834,11 +879,7 @@ export class WorkerPipelineService {
       success: result.success,
       model: result.model,
       verification: result.verification,
-      text: result.success
-        ? (result.criticFeedback ?? 'Done.')
-        : result.workerTranscript
-          ? `Worker did not pass review. ${result.criticFeedback ?? ''}`
-          : (result.criticFeedback ?? 'Worker failed.'),
+      text: outcomeText,
     };
   }
 
@@ -965,6 +1006,7 @@ export class WorkerPipelineService {
     // whenever no fallback route was configured — the common long-horizon case.
     const maxSameRouteRetries = 2;
     let sameRouteRetries = 0;
+    let lastFailure: WorkerPipelineResult | undefined;
     while (attempts < maxAttempts) {
       if (worktreeIsolated) {
         try {
@@ -1005,95 +1047,15 @@ export class WorkerPipelineService {
       );
       const provider = this.providers.getAvailable().find((p) => p.name === routing.provider);
       if (!provider) {
-        const alt = this.providers.getAvailable()[0];
-        if (!alt) return { success: false };
-        const res = await this.host.executeWithProvider(
-          sessionId,
-          alt,
-          routing.model,
-          workerTask,
-          domain,
-          requestedReasoning,
-          true,
-          effectivePaths,
-          isSandboxed,
-          immutableContract,
-        );
-        if (res.success) {
-          if (gateStrictness === 'off') {
-            return {
-              success: true,
-              provider: alt.name,
-              model: routing.model,
-              tokensIn: res.usage?.tokensIn,
-              tokensOut: res.usage?.tokensOut,
-              verification: 'unverified',
-              workerTranscript: formatMessagesForCritic(res.workerMessages ?? []),
-              criticFeedback: 'UNVERIFIED: Quality gates were disabled for this run.',
-            };
-          }
-          const criticResult = await this.host.runCriticGate(
-            sessionId,
-            res.workerMessages,
-            preferredModel,
-            userMessage,
-            effectivePaths[0],
-            { provider: alt.name, model: routing.model },
-            res.skillReviewContext ?? { taskContract: immutableContract },
-          );
-          if (criticResult.criticUnavailable) {
-            // The Critic could not run; this is not a review verdict, so the
-            // worker output ships as unverified and is never re-run on crash text.
-            return {
-              success: true,
-              provider: alt.name,
-              model: routing.model,
-              tokensIn: res.usage?.tokensIn,
-              tokensOut: res.usage?.tokensOut,
-              verification: 'unverified',
-              workerTranscript: formatMessagesForCritic(res.workerMessages ?? []),
-              criticFeedback: `UNVERIFIED: Critic could not run:\n${criticResult.feedback ?? ''}`,
-            };
-          }
-          if (criticResult.passed) {
-            const harness = getProviderHarnessCapabilities(alt.name);
-            return {
-              success: true,
-              provider: alt.name,
-              model: routing.model,
-              tokensIn: res.usage?.tokensIn,
-              tokensOut: res.usage?.tokensOut,
-              verification:
-                harness.verificationEligible &&
-                !criticResult.skipped &&
-                criticResult.independent !== false
-                  ? 'verified'
-                  : 'unverified',
-              workerTranscript: formatMessagesForCritic(res.workerMessages ?? []),
-              criticFeedback: harness.verificationEligible
-                ? criticResult.feedback
-                : `UNVERIFIED: ${alt.name} completed the worker role without OS filesystem isolation.\n${criticResult.feedback ?? ''}`,
-            };
-          }
-          failedReviews += 1;
-          if (
-            resolveGateStrictness(taskKind, configuredPolicy.gateStrictness, failedReviews) ===
-            'advisory'
-          ) {
-            return {
-              success: true,
-              provider: alt.name,
-              model: routing.model,
-              tokensIn: res.usage?.tokensIn,
-              tokensOut: res.usage?.tokensOut,
-              verification: 'unverified',
-              workerTranscript: formatMessagesForCritic(res.workerMessages ?? []),
-              criticFeedback: `UNVERIFIED: Advisory gate findings:\n${criticResult.feedback ?? 'Review failed without structured findings.'}`,
-            };
-          }
-          workerTask = `${immutableObjective}\n\nREVIEW FINDINGS FROM ATTEMPT ${attempts}:\n${criticResult.feedback ?? 'Critic rejected the attempt without valid findings.'}\n\nAddress the findings without changing or narrowing the original objective.`;
-        } else return { success: false };
-        continue;
+        // Never substitute another provider for the routed model: a foreign
+        // provider either rejects the model id or, worse, silently answers
+        // with its own first model. Name the unavailable route and fail the
+        // attempt; the fallback chain handles what runs next.
+        return {
+          success: false,
+          verification: 'unverified',
+          criticFeedback: `Routed worker provider ${routing.provider ?? 'unknown'} is unavailable for model ${routing.model}. No substitute provider was used.`,
+        };
       }
 
       const result = await this.host.executeWithProvider(
@@ -1109,6 +1071,8 @@ export class WorkerPipelineService {
         immutableContract,
       );
       if (result.success) {
+        const workerOutput = extractWorkerOutput(result.workerMessages);
+        const workerTranscript = formatMessagesForCritic(result.workerMessages ?? []);
         if (gateStrictness === 'off') {
           return {
             success: true,
@@ -1117,7 +1081,8 @@ export class WorkerPipelineService {
             tokensIn: result.usage?.tokensIn,
             tokensOut: result.usage?.tokensOut,
             verification: 'unverified',
-            workerTranscript: formatMessagesForCritic(result.workerMessages ?? []),
+            workerOutput,
+            workerTranscript,
             criticFeedback: 'UNVERIFIED: Quality gates were disabled for this run.',
           };
         }
@@ -1138,12 +1103,20 @@ export class WorkerPipelineService {
             tokensIn: result.usage?.tokensIn,
             tokensOut: result.usage?.tokensOut,
             verification: 'unverified',
-            workerTranscript: formatMessagesForCritic(result.workerMessages ?? []),
+            workerOutput,
+            workerTranscript,
             criticFeedback: `UNVERIFIED: Critic could not run:\n${criticResult.feedback ?? ''}`,
           };
         }
         if (criticResult.passed) {
           const harness = getProviderHarnessCapabilities(provider.name);
+          const criticFeedback = criticResult.skipped
+            ? harness.verificationEligible
+              ? undefined
+              : `UNVERIFIED: ${provider.name} completed the worker role without OS filesystem isolation.`
+            : harness.verificationEligible
+              ? criticResult.feedback
+              : `UNVERIFIED: ${provider.name} completed the worker role without OS filesystem isolation.\n${criticResult.feedback ?? ''}`;
           return {
             success: true,
             provider: provider.name,
@@ -1156,10 +1129,9 @@ export class WorkerPipelineService {
               criticResult.independent !== false
                 ? 'verified'
                 : 'unverified',
-            workerTranscript: formatMessagesForCritic(result.workerMessages ?? []),
-            criticFeedback: harness.verificationEligible
-              ? criticResult.feedback
-              : `UNVERIFIED: ${provider.name} completed the worker role without OS filesystem isolation.\n${criticResult.feedback ?? ''}`,
+            workerOutput,
+            workerTranscript,
+            criticFeedback,
           };
         }
         failedReviews += 1;
@@ -1174,13 +1146,33 @@ export class WorkerPipelineService {
             tokensIn: result.usage?.tokensIn,
             tokensOut: result.usage?.tokensOut,
             verification: 'unverified',
-            workerTranscript: formatMessagesForCritic(result.workerMessages ?? []),
+            workerOutput,
+            workerTranscript,
             criticFeedback: `UNVERIFIED: Advisory gate findings:\n${criticResult.feedback ?? 'Review failed without structured findings.'}`,
           };
         }
+        lastFailure = {
+          success: false,
+          provider: provider.name,
+          model: routing.model,
+          tokensIn: result.usage?.tokensIn,
+          tokensOut: result.usage?.tokensOut,
+          verification: 'unverified',
+          workerTranscript: formatMessagesForCritic(result.workerMessages ?? []),
+          criticFeedback:
+            criticResult.feedback ?? 'Critic rejected the attempt without valid findings.',
+        };
         workerTask = `${immutableObjective}\n\nREVIEW FINDINGS FROM ATTEMPT ${attempts}:\n${criticResult.feedback ?? 'Critic rejected the attempt without valid findings.'}\n\nAddress the findings without changing or narrowing the original objective.`;
         continue;
       }
+      const failureResult: WorkerPipelineResult = {
+        success: false,
+        provider: provider.name,
+        model: routing.model,
+        verification: 'unverified',
+        ...(result.error ? { criticFeedback: result.error } : {}),
+      };
+      lastFailure = failureResult;
       const quota = this.providers.isQuotaError(result.error);
       const retriable =
         typeof (this.providers as { isRetriableProviderError?: (e: unknown) => boolean })
@@ -1189,13 +1181,26 @@ export class WorkerPipelineService {
               this.providers as { isRetriableProviderError: (e: unknown) => boolean }
             ).isRetriableProviderError(result.error)
           : false;
-      if (!quota && !retriable) return { success: false };
+      if (!quota && !retriable) {
+        koryLog.warn(
+          { sessionId, provider: provider.name, model: routing.model, error: result.error },
+          'Worker route failed',
+        );
+        return failureResult;
+      }
       // Quota exhaustion does not improve by waiting on the same account, so
       // only a transient failure (5xx/timeout/stream drop) earns a retry here.
-      if (!quota && sameRouteRetries < maxSameRouteRetries) {
+      if (!quota && sameRouteRetries < maxSameRouteRetries && attempts < maxAttempts) {
         sameRouteRetries += 1;
         koryLog.warn(
-          { sessionId, attempt: attempts, retry: sameRouteRetries },
+          {
+            sessionId,
+            provider: provider.name,
+            model: routing.model,
+            attempt: attempts,
+            retry: sameRouteRetries,
+            error: result.error,
+          },
           'Worker attempt failed transiently — retrying the same route',
         );
         await waitForProviderRetry(sameRouteRetries);
@@ -1203,9 +1208,15 @@ export class WorkerPipelineService {
       }
       if (usingFallback) fallbackIndex += 1;
       else usingFallback = true;
-      if (!fallbackChain || fallbackIndex >= fallbackChain.length) return { success: false };
+      if (!fallbackChain || fallbackIndex >= fallbackChain.length) {
+        koryLog.warn(
+          { sessionId, provider: provider.name, model: routing.model, error: result.error },
+          'Worker route failed with no remaining fallback',
+        );
+        return failureResult;
+      }
     }
-    return { success: false };
+    return lastFailure ?? { success: false };
   }
 
   private classifyDomainLLM(message: string): WorkerDomain {

@@ -40,6 +40,14 @@ function eventTargetKey(range: EventRange): string {
   return `event:${range.epoch}:${range.start}:${range.end}`;
 }
 
+function isToolEntry(candidate: FeedEntry): boolean {
+  return (
+    candidate.type === 'tool_call' ||
+    candidate.type === 'tool_result' ||
+    candidate.type === 'tool_group'
+  );
+}
+
 function parseEventTargetKey(targetKey: string): EventRange | null {
   const match = /^event:([1-9]\d*):([1-9]\d*):([1-9]\d*)$/.exec(targetKey);
   if (!match) return null;
@@ -63,12 +71,24 @@ export function feedTargetKeysForEntry(entry: FeedEntry): string[] {
   const visit = (candidate: FeedEntry) => {
     const metadata = candidate.metadata;
     const messageId = stringValue(metadata?.messageId);
-    if (messageId) keys.add(`message:${messageId}`);
+    // A tool row's message id belongs to its parent turn; hiding the row must
+    // never tombstone the whole assistant message.
+    if (messageId && !isToolEntry(candidate)) keys.add(`message:${messageId}`);
 
     const archiveId = stringValue(
       (metadata?.toolResult as { archiveId?: unknown } | undefined)?.archiveId,
     );
     if (archiveId) keys.add(`archive:${archiveId}`);
+
+    const turnMessageId = stringValue(metadata?.turnMessageId);
+    const toolCallId = stringValue(
+      (metadata?.toolCall as { id?: unknown } | undefined)?.id ??
+        (metadata?.toolResult as { callId?: unknown } | undefined)?.callId,
+    );
+    if (turnMessageId && toolCallId) {
+      const toolKey = `tool:${turnMessageId}_${toolCallId}`;
+      if (toolKey.length <= 512) keys.add(toolKey);
+    }
 
     const threadEntryId = stringValue(metadata?.threadEntryId);
     if (threadEntryId) keys.add(`thread:${threadEntryId}`);

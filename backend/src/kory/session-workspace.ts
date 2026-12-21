@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, realpath, writeFile, rename } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readFile, realpath, writeFile, rename } from 'node:fs/promises';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
@@ -92,6 +92,46 @@ export function sessionWorkspaceOwnership(directory: string): WorkspaceOwnership
 
 export function sessionSettingsRoot(directory: string): string {
   return sessionWorkspaceOwnership(directory)?.sourceRoot ?? directory;
+}
+
+/** Keep Koryphaios' own runtime state out of the isolated copy's Git view.
+ *  The copy's local exclude is written, never a tracked .gitignore: skill
+ *  loading writes `.koryphaios/skills/usage.json` during the turn, and an
+ *  unexcluded state file gets swept into merge_chat_back's `git add -A` commit
+ *  and then collides with the untracked copy in the source folder. Repositories
+ *  that already track files under `.koryphaios/` keep those files tracked. */
+export async function avoidCommittingKoryState(checkout: string): Promise<void> {
+  const infoDir = join(checkout, '.git', 'info');
+  const excludePath = join(infoDir, 'exclude');
+  await mkdir(infoDir, { recursive: true });
+  let existing = '';
+  try {
+    existing = await readFile(excludePath, 'utf8');
+  } catch {
+    /* New repository without an exclude file yet. */
+  }
+  if (
+    existing
+      .split(/\r?\n/)
+      .some((line) => line.trim() === '.koryphaios/' || line.trim() === '.koryphaios')
+  ) {
+    return;
+  }
+  const separator = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
+  await appendFile(excludePath, `${separator}.koryphaios/\n`, 'utf8');
+}
+
+/** Drop the cached ownership entry for a checkout that is being discarded. */
+export function releaseSessionWorkspaceOwnership(checkout: string): void {
+  const candidates = [checkout, resolve(checkout)];
+  try {
+    candidates.push(realpathSync(checkout));
+  } catch {
+    /* Path may already be gone. */
+  }
+  for (const path of candidates) {
+    owners.delete(path);
+  }
 }
 
 /** Existing chats cannot silently abandon unfinished source work. Dirty Git
@@ -233,6 +273,7 @@ export async function createSessionWorkspace(
           : 'koryphaios@localhost';
     await run(git, ['config', '--local', key, value]);
   }
+  await avoidCommittingKoryState(checkout);
   const baseCommit = await run(git, ['rev-parse', 'HEAD']);
   const path = join(checkout, subdirectory);
   if (!existsSync(path))

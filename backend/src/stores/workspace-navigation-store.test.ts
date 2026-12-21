@@ -26,6 +26,8 @@ function createStore(): { database: Database; store: WorkspaceNavigationStore } 
       selected_project TEXT,
       unavailable_workspace TEXT,
       unavailable_project TEXT,
+      hidden_projects TEXT,
+      opened_projects TEXT,
       updated_at INTEGER NOT NULL
     );
   `);
@@ -177,21 +179,34 @@ describe('WorkspaceNavigationStore', () => {
     database.close();
   });
 
-  test('closing a workspace child clears only the selection and keeps the folder listed', () => {
+  test('closing a workspace child removes it from the listing until it is reopened', () => {
     const rawRoot = join(tmpdir(), `kory-workspace-${crypto.randomUUID()}`);
     roots.push(rawRoot);
     mkdirSync(join(rawRoot, 'alpha'), { recursive: true });
     mkdirSync(join(rawRoot, 'beta'), { recursive: true });
     const root = canonicalRoot(rawRoot);
+    const project = join(root, 'alpha');
     const { database, store } = createStore();
     store.openWorkspace(root);
-    store.selectProject(join(root, 'alpha'));
+    store.selectProject(project);
 
-    const closed = store.closeProject(join(root, 'alpha'));
+    const closed = store.closeProject(project);
     expect(closed.selectedProject).toBeNull();
     expect(closed.workspaceRoot).toBe(root);
-    // Children come from the filesystem, so the folder stays in the workspace.
-    expect(closed.projects.map((entry) => entry.name)).toEqual(['alpha', 'beta']);
+    // Children come from the filesystem, so the close has to be recorded for
+    // the folder to stay gone on the next snapshot and after a restart.
+    expect(closed.projects.map((entry) => entry.name)).toEqual(['beta']);
+    expect(closed.hiddenProjects).toEqual([project]);
+    expect(
+      new WorkspaceNavigationStore(database)
+        .snapshot()
+        .projects.map((entry) => entry.name),
+    ).toEqual(['beta']);
+
+    const reopened = store.selectProject(project);
+    expect(reopened.projects.map((entry) => entry.name)).toEqual(['alpha', 'beta']);
+    expect(reopened.hiddenProjects).toEqual([]);
+    expect(reopened.openedProjects).toContain(project);
     database.close();
   });
 
@@ -231,14 +246,15 @@ describe('WorkspaceNavigationStore', () => {
     database.close();
   });
 
-  test('treats an empty or unknown project path as a successful no-op', () => {
+  test('treats an empty project path as a no-op and still hides a vanished folder', () => {
     const { database, store } = createStore();
     const before = store.snapshot();
 
     expect(store.closeProject('').revision).toBe(before.revision);
-    expect(store.closeProject(join(tmpdir(), 'never-existed-project')).revision).toBe(
-      before.revision,
-    );
+    // A project the sidebar still lists from its chats can outlive its folder;
+    // closing it is the only way to remove that entry.
+    const vanished = join(canonicalRoot(tmpdir()), 'never-existed-project');
+    expect(store.closeProject(vanished).hiddenProjects).toEqual([vanished]);
     database.close();
   });
 

@@ -18,12 +18,14 @@ import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
 import { settingsShell } from '../settings-shell-state.svelte';
 import type { CustomProviderIconSelection } from '../custom-provider-icon';
 import {
+  contextWindowRangeFor,
   modelSelectorTarget,
   parseCustomHeaders,
   providerCategoryFor,
   providerIconMenuId,
   type ProviderCategory,
 } from './provider-pane-utils';
+import { formatContextWindowOption } from '$lib/utils/context-window';
 
 export interface ProviderIconContextMenuState {
   id: string;
@@ -440,8 +442,23 @@ function createProvidersPaneState() {
   }
 
   async function handleContextWindowChange(name: string, value: string) {
-    const tokens = Number(value);
-    if (!Number.isSafeInteger(tokens) || tokens <= 0) return;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === '0') {
+      await providersStore.saveContextWindow(name, 0);
+      return;
+    }
+    const tokens = Number(trimmed);
+    if (!Number.isSafeInteger(tokens) || tokens <= 0) {
+      toastStore.error('Enter a whole number of tokens.');
+      return;
+    }
+    const range = contextWindowRangeFor(providersStore.getProviderStatus(name));
+    if (range && (tokens < range.min || tokens > range.max)) {
+      toastStore.error(
+        `Context window must be between ${formatContextWindowOption(range.min)} and ${formatContextWindowOption(range.max)} tokens.`,
+      );
+      return;
+    }
     await providersStore.saveContextWindow(name, tokens);
   }
 

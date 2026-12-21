@@ -35,7 +35,15 @@ const toolResult = (
   timestamp: number,
   isError = false,
   name = 'bash',
-): TurnEvent => ({ type: 'tool_result', callId, name, output, isError, durationMs: 5, timestamp });
+): Extract<TurnEvent, { type: 'tool_result' }> => ({
+  type: 'tool_result',
+  callId,
+  name,
+  output,
+  isError,
+  durationMs: 5,
+  timestamp,
+});
 
 function deepFreeze<T>(value: T): T {
   if (value && typeof value === 'object') {
@@ -48,7 +56,7 @@ function deepFreeze<T>(value: T): T {
 describe('reduceTurnParts reasoning', () => {
   test('appends deltas to an open reasoning part', () => {
     const parts = reduceTurnEvents([reasoning('a', 1), reasoning('b', 2)]);
-    expect(parts).toEqual([{ kind: 'reasoning', text: 'ab', startedAt: 1 }]);
+    expect(parts).toEqual([{ kind: 'reasoning', text: 'ab', startedAt: 1, lastTokenAt: 2 }]);
   });
 
   test('keeps the maximum thinkingTokens across deltas', () => {
@@ -57,7 +65,9 @@ describe('reduceTurnParts reasoning', () => {
       reasoning('x', 2, 4),
       reasoning('y', 3, 25),
     ]);
-    expect(parts).toEqual([{ kind: 'reasoning', text: 'xy', startedAt: 1, thinkingTokens: 25 }]);
+    expect(parts).toEqual([
+      { kind: 'reasoning', text: 'xy', startedAt: 1, thinkingTokens: 25, lastTokenAt: 3 },
+    ]);
   });
 
   test('empty text without thinkingTokens is a no-op', () => {
@@ -69,9 +79,9 @@ describe('reduceTurnParts reasoning', () => {
   test('a closed reasoning part is not extended by new reasoning', () => {
     const parts = reduceTurnEvents([reasoning('a', 1), text('t', 2), reasoning('b', 3)]);
     expect(parts).toEqual([
-      { kind: 'reasoning', text: 'a', startedAt: 1, endedAt: 2 },
+      { kind: 'reasoning', text: 'a', startedAt: 1, endedAt: 1 },
       { kind: 'text', text: 't', startedAt: 2 },
-      { kind: 'reasoning', text: 'b', startedAt: 3 },
+      { kind: 'reasoning', text: 'b', startedAt: 3, lastTokenAt: 3 },
     ]);
   });
 });
@@ -87,6 +97,22 @@ describe('reduceTurnParts reasoning stop', () => {
       { kind: 'reasoning', text: 'plan', startedAt: 1, endedAt: 4 },
       { kind: 'tool', callId: 'c1', name: 'bash', input: { cmd: 'ls' }, startedAt: 10 },
     ]);
+  });
+
+  test('a late action ends reasoning at its last token, not when the action is reported', () => {
+    // A CLI harness runs the tool first and reports the call afterwards; the
+    // stopwatch must not bill the tool's runtime to the reasoning.
+    const parts = reduceTurnEvents([
+      reasoning('plan', 1_000),
+      reasoning(' a bit more', 2_500),
+      toolCall('c1', 'bash', { cmd: 'ls' }, 42_000),
+    ]);
+    expect(parts[0]).toEqual({
+      kind: 'reasoning',
+      text: 'plan a bit more',
+      startedAt: 1_000,
+      endedAt: 2_500,
+    });
   });
 
   test('a stop that cannot measure the reasoning marks it time-unknown', () => {
@@ -109,14 +135,14 @@ describe('reduceTurnParts text', () => {
   test('closes open reasoning and appends to a trailing text part', () => {
     const parts = reduceTurnEvents([reasoning('think', 1), text('He', 2), text('llo', 3)]);
     expect(parts).toEqual([
-      { kind: 'reasoning', text: 'think', startedAt: 1, endedAt: 2 },
+      { kind: 'reasoning', text: 'think', startedAt: 1, endedAt: 1 },
       { kind: 'text', text: 'Hello', startedAt: 2 },
     ]);
   });
 
   test('empty text is a no-op and does not close reasoning', () => {
     const parts = reduceTurnEvents([reasoning('think', 1), text('', 2)]);
-    expect(parts).toEqual([{ kind: 'reasoning', text: 'think', startedAt: 1 }]);
+    expect(parts).toEqual([{ kind: 'reasoning', text: 'think', startedAt: 1, lastTokenAt: 1 }]);
   });
 });
 
@@ -127,7 +153,7 @@ describe('reduceTurnParts tool calls', () => {
       toolCall('c1', 'bash', { cmd: 'ls' }, 2),
     ]);
     expect(parts).toEqual([
-      { kind: 'reasoning', text: 'plan', startedAt: 1, endedAt: 2 },
+      { kind: 'reasoning', text: 'plan', startedAt: 1, endedAt: 1 },
       { kind: 'tool', callId: 'c1', name: 'bash', input: { cmd: 'ls' }, startedAt: 2 },
     ]);
   });
@@ -168,6 +194,14 @@ describe('reduceTurnParts tool calls', () => {
     ]);
   });
 
+  test('tool_result carries the archive id onto the tool part', () => {
+    const parts = reduceTurnEvents([
+      toolCall('c1', 'bash', {}, 1),
+      { ...toolResult('c1', 'out', 4), archiveId: 'cx_9' },
+    ]);
+    expect(parts[0]).toMatchObject({ kind: 'tool', callId: 'c1', archiveId: 'cx_9' });
+  });
+
   test('an orphan tool_result pushes a tool part with empty input', () => {
     const parts = reduceTurnEvents([toolResult('ghost', 'out', 7)]);
     expect(parts).toEqual([
@@ -184,6 +218,28 @@ describe('reduceTurnParts tool calls', () => {
       },
     ]);
   });
+
+  test('collapses a permission-gate-blocked native tool call into the following kory bridge retry', () => {
+    const parts = reduceTurnEvents([
+      toolCall('c1', 'view_file', { path: 'a.ts' }, 10),
+      toolResult('c1', 'Refused: denied by the Kory permission gate', 11, true, 'view_file'),
+      toolCall(
+        'c2',
+        'call_mcp_tool',
+        { ServerName: 'kory', ToolName: 'kory__read_file', Arguments: { path: 'a.ts' } },
+        12,
+      ),
+      toolResult('c2', 'file contents', 15),
+    ]);
+    expect(parts).toHaveLength(1);
+    expect(parts[0]).toMatchObject({
+      kind: 'tool',
+      callId: 'c2',
+      name: 'call_mcp_tool',
+      output: 'file contents',
+      isError: false,
+    });
+  });
 });
 
 describe('ordering guarantee', () => {
@@ -197,8 +253,8 @@ describe('ordering guarantee', () => {
       { type: 'complete', timestamp: 6 },
     ]);
     expect(parts.map((p) => p.kind)).toEqual(['reasoning', 'tool', 'reasoning', 'text']);
-    expect(parts[0]).toEqual({ kind: 'reasoning', text: 'first', startedAt: 1, endedAt: 2 });
-    expect(parts[2]).toEqual({ kind: 'reasoning', text: 'second', startedAt: 4, endedAt: 5 });
+    expect(parts[0]).toEqual({ kind: 'reasoning', text: 'first', startedAt: 1, endedAt: 1 });
+    expect(parts[2]).toEqual({ kind: 'reasoning', text: 'second', startedAt: 4, endedAt: 4 });
     expect(parts[3]).toEqual({ kind: 'text', text: 'answer', startedAt: 5 });
   });
 
@@ -219,9 +275,38 @@ describe('clear_text and complete', () => {
     expect(parts.map((p) => p.kind)).toEqual(['reasoning', 'tool']);
   });
 
-  test('complete closes open reasoning and leaves closed parts alone', () => {
+  test('clear_text scope final removes only the final answer draft, preserving narration', () => {
+    const parts = reduceTurnEvents([
+      reasoning('r', 1),
+      text('Reading first.', 2),
+      toolCall('c', 'x', {}, 3),
+      text('Draft answer.', 4),
+      { type: 'clear_text', scope: 'final', timestamp: 5 },
+      text('Corrected answer.', 6),
+    ]);
+    expect(parts.map((p) => p.kind)).toEqual(['reasoning', 'text', 'tool', 'text']);
+    expect(parts[1]).toMatchObject({ text: 'Reading first.' });
+    expect(parts[3]).toMatchObject({ text: 'Corrected answer.' });
+  });
+
+  test('clear_text scope attempt removes trailing reasoning and text but keeps completed tools', () => {
+    const parts = reduceTurnEvents([
+      reasoning('r', 1),
+      text('Reading first.', 2),
+      toolCall('c', 'x', {}, 3),
+      reasoning('retry why', 4),
+      text('partial draft', 5),
+      { type: 'clear_text', scope: 'attempt', timestamp: 6 },
+      text('retried full answer', 7),
+    ]);
+    expect(parts.map((p) => p.kind)).toEqual(['reasoning', 'text', 'tool', 'text']);
+    expect(parts[1]).toMatchObject({ text: 'Reading first.' });
+    expect(parts[3]).toMatchObject({ text: 'retried full answer' });
+  });
+
+  test('complete closes open reasoning at its last token and leaves closed parts alone', () => {
     const parts = reduceTurnEvents([reasoning('r', 1), { type: 'complete', timestamp: 9 }]);
-    expect(parts).toEqual([{ kind: 'reasoning', text: 'r', startedAt: 1, endedAt: 9 }]);
+    expect(parts).toEqual([{ kind: 'reasoning', text: 'r', startedAt: 1, endedAt: 1 }]);
   });
 });
 
@@ -359,7 +444,36 @@ describe('turnEventFromWSMessage', () => {
     });
   });
 
-  test('stream.clear_content maps to clear_text', () => {
+  test('stream.tool_result preserves the archive id', () => {
+    expect(
+      turnEventFromWSMessage({
+        type: 'stream.tool_result',
+        payload: {
+          agentId: 'a',
+          toolResult: {
+            callId: 'c1',
+            name: 'bash',
+            output: 'ok',
+            isError: false,
+            durationMs: 12,
+            archiveId: 'cx_9',
+          },
+        },
+        timestamp: ts,
+      }),
+    ).toEqual({
+      type: 'tool_result',
+      callId: 'c1',
+      name: 'bash',
+      output: 'ok',
+      isError: false,
+      durationMs: 12,
+      archiveId: 'cx_9',
+      timestamp: ts,
+    });
+  });
+
+  test('stream.clear_content maps to clear_text with an optional scope', () => {
     expect(
       turnEventFromWSMessage({
         type: 'stream.clear_content',
@@ -370,6 +484,31 @@ describe('turnEventFromWSMessage', () => {
       type: 'clear_text',
       timestamp: ts,
     });
+    expect(
+      turnEventFromWSMessage({
+        type: 'stream.clear_content',
+        payload: { agentId: 'a', scope: 'final' },
+        timestamp: ts,
+      }),
+    ).toEqual({
+      type: 'clear_text',
+      timestamp: ts,
+      scope: 'final',
+    });
+    expect(
+      turnEventFromWSMessage({
+        type: 'stream.clear_content',
+        payload: { agentId: 'a', scope: 'attempt' },
+        timestamp: ts,
+      }),
+    ).toEqual({ type: 'clear_text', timestamp: ts, scope: 'attempt' });
+    expect(
+      turnEventFromWSMessage({
+        type: 'stream.clear_content',
+        payload: { agentId: 'a', scope: 'bogus' },
+        timestamp: ts,
+      }),
+    ).toEqual({ type: 'clear_text', timestamp: ts });
   });
 
   test('stream.complete maps to complete', () => {

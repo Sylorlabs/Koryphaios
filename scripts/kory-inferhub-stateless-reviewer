@@ -1,0 +1,2 @@
+#!/usr/bin/env bun
+import "./kory-inferhub-stateless-reviewer.ts";

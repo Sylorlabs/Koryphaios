@@ -4,7 +4,8 @@ import {
   SUBSCRIPTION_PROVIDERS,
   type ResolvedPricing,
 } from '../pricing';
-import type { CreditUsageEventRow, UsageCostBreakdownRow } from '../credit-accountant/db';
+import type { CostSource, CreditUsageEventRow, UsageCostBreakdownRow } from '../credit-accountant/db';
+import { getFreebuffModelDisplayName } from '../providers/freebuff-model-catalog';
 
 type PricingResolver = (provider: string, model: string) => ResolvedPricing | null;
 
@@ -27,6 +28,7 @@ export function createMemoizedPricing(resolve: PricingResolver = resolvePricing)
 
 export interface BillingModelCostSummary {
   model: string;
+  displayName?: string;
   spendUsd: number | null;
   spendCents: number | null;
   tokensIn: number;
@@ -73,6 +75,8 @@ export interface BillingSpendSummary {
 export interface SessionCostSummary {
   spendUsd: number;
   spendCents: number;
+  apiEquivalentUsd: number;
+  hasApiEquivalent: boolean;
   hasKnownCost: boolean;
   pricingIncomplete: boolean;
   hasMeteredUsage: boolean;
@@ -81,6 +85,15 @@ export interface SessionCostSummary {
 }
 
 export type UsageWindowKey = '24h' | '7d' | '30d' | '90d';
+
+/** A preset window key, or `custom` for an arbitrary calendar range. */
+export type UsageRangeKey = UsageWindowKey | 'custom';
+
+/** An arbitrary half-open calendar range: `[startTs, endTs)` in epoch ms. */
+export interface UsageDateRange {
+  startTs: number;
+  endTs: number;
+}
 
 export interface UsageAnalyticsSeriesBucket {
   ts: number;
@@ -112,6 +125,7 @@ export interface UsageAnalyticsProviderRow {
 
 export interface UsageAnalyticsModelRow {
   model: string;
+  displayName?: string;
   provider: string;
   spendUsd: number | null;
   apiEquivalentUsd: number | null;
@@ -127,7 +141,7 @@ export interface UsageAnalyticsModelRow {
 }
 
 export interface UsageWindowAnalytics {
-  window: UsageWindowKey;
+  window: UsageRangeKey;
   granularity: 'hour' | 'day';
   startTs: number;
   endTs: number;
@@ -157,6 +171,8 @@ export interface UsageWindowAnalytics {
 export interface UsageAnalyticsSummary {
   generatedAt: number;
   windows: Record<UsageWindowKey, UsageWindowAnalytics>;
+  /** Present only when the caller asked for an arbitrary range. */
+  range?: UsageWindowAnalytics;
 }
 
 function cents(usd: number): number {
@@ -174,6 +190,7 @@ function inferApiProvider(subscriptionProvider: string, model: string): string |
   if (subscriptionProvider === 'claude') return 'anthropic';
   if (subscriptionProvider === 'codex') return 'openai';
   if (subscriptionProvider === 'grok') return 'xai';
+  if (subscriptionProvider === 'freebuff') return 'openrouter';
   return null;
 }
 
@@ -188,6 +205,36 @@ function sortedModels<T extends BillingModelCostSummary>(
   });
 }
 
+/**
+ * Whether a usage row's stored cost represents actual recorded spend from the
+ * provider (provider-reported turn cost, provider-published catalog rate, or
+ * direct first-party provider pricing) versus an API-equivalent estimate
+ * (subscription CLI harnesses or cross-provider OpenRouter equivalents).
+ */
+export function isActualRecordedCost(
+  provider: string,
+  model: string,
+  costSource: CostSource | undefined,
+  pricing: PricingResolver,
+): boolean {
+  if (SUBSCRIPTION_PROVIDERS.has(provider)) return false;
+  if (
+    costSource === 'provider-reported' ||
+    costSource === 'provider-rate' ||
+    costSource === 'models.dev'
+  ) {
+    return true;
+  }
+  if (costSource === 'openrouter-equivalent' || costSource === 'subscription') {
+    return false;
+  }
+  const resolved = pricing(provider, model);
+  if (provider.startsWith('custom:')) {
+    return resolved?.source === 'provider-rate';
+  }
+  return resolved?.source !== 'openrouter-equivalent';
+}
+
 function providerSummaries(
   rows: UsageCostBreakdownRow[],
   pricing: PricingResolver = createMemoizedPricing(),
@@ -195,10 +242,14 @@ function providerSummaries(
   type ModelWorking = BillingModelCostSummary & {
     knownSpendUsd: number;
     knownEquivalentUsd: number;
+    hasKnownEquivalent: boolean;
+    hasActualRow: boolean;
   };
   type ProviderWorking = BillingProviderCostSummary & {
     knownSpendUsd: number;
     knownEquivalentUsd: number;
+    hasKnownEquivalent: boolean;
+    hasActualRow: boolean;
     modelMap: Map<string, ModelWorking>;
   };
   const providers = new Map<string, ProviderWorking>();
@@ -206,6 +257,7 @@ function providerSummaries(
   for (const row of rows) {
     if (row.provider === 'gemini') continue;
     const subscription = SUBSCRIPTION_PROVIDERS.has(row.provider);
+    const actualRecorded = isActualRecordedCost(row.provider, row.model, row.costSource, pricing);
     let provider = providers.get(row.provider);
     if (!provider) {
       provider = {
@@ -217,11 +269,13 @@ function providerSummaries(
         hasKnownCost: false,
         pricingIncomplete: false,
         subscription,
-        apiEquivalentUsd: subscription ? 0 : undefined,
-        apiEquivalentPricingIncomplete: subscription ? false : undefined,
+        apiEquivalentUsd: null,
+        apiEquivalentPricingIncomplete: false,
         models: [],
         knownSpendUsd: 0,
         knownEquivalentUsd: 0,
+        hasKnownEquivalent: false,
+        hasActualRow: false,
         modelMap: new Map(),
       };
       providers.set(row.provider, provider);
@@ -229,7 +283,8 @@ function providerSummaries(
 
     provider.tokensIn += row.tokensIn;
     provider.tokensOut += row.tokensOut;
-    if (!subscription) {
+    if (actualRecorded) {
+      provider.hasActualRow = true;
       provider.knownSpendUsd += row.knownCostUsd;
       provider.hasKnownCost ||= row.knownRows > 0;
       provider.pricingIncomplete ||= row.unknownRows > 0;
@@ -237,8 +292,11 @@ function providerSummaries(
 
     let model = provider.modelMap.get(row.model);
     if (!model) {
+      const displayName =
+        row.provider === 'freebuff' ? getFreebuffModelDisplayName(row.model) : undefined;
       model = {
         model: row.model,
+        ...(displayName ? { displayName } : {}),
         spendUsd: subscription ? null : 0,
         spendCents: subscription ? null : 0,
         tokensIn: 0,
@@ -246,20 +304,61 @@ function providerSummaries(
         hasKnownCost: false,
         pricingIncomplete: false,
         subscription,
-        apiEquivalentUsd: subscription ? 0 : undefined,
-        apiEquivalentPricingIncomplete: subscription ? false : undefined,
+        apiEquivalentUsd: null,
+        apiEquivalentPricingIncomplete: false,
         knownSpendUsd: 0,
         knownEquivalentUsd: 0,
+        hasKnownEquivalent: false,
+        hasActualRow: false,
       };
       provider.modelMap.set(row.model, model);
     }
     model.tokensIn += row.tokensIn;
     model.tokensOut += row.tokensOut;
 
-    if (!subscription) {
+    if (actualRecorded) {
+      model.hasActualRow = true;
       model.knownSpendUsd += row.knownCostUsd;
       model.hasKnownCost ||= row.knownRows > 0;
       model.pricingIncomplete ||= row.unknownRows > 0;
+      if (row.knownRows > 0) {
+        model.knownEquivalentUsd += row.knownCostUsd;
+        model.hasKnownEquivalent = true;
+        provider.knownEquivalentUsd += row.knownCostUsd;
+        provider.hasKnownEquivalent = true;
+      } else {
+        model.apiEquivalentPricingIncomplete = true;
+        provider.apiEquivalentPricingIncomplete = true;
+      }
+      continue;
+    }
+
+    // Equivalent-only metered/custom row (e.g. openrouter-equivalent fallback):
+    // does not count as actual provider-recorded spend, only API equivalent.
+    if (!subscription) {
+      if (row.knownRows > 0) {
+        model.knownEquivalentUsd += row.knownCostUsd;
+        model.hasKnownEquivalent = true;
+        provider.knownEquivalentUsd += row.knownCostUsd;
+        provider.hasKnownEquivalent = true;
+      } else {
+        const resolved = pricing(row.provider, row.model);
+        const equivalent = resolved
+          ? costFromPricing(resolved, row.tokensIn, row.tokensOut, {
+              cacheReadTokens: row.cacheReadTokens,
+              cacheWriteTokens: row.cacheWriteTokens,
+            })
+          : null;
+        if (equivalent) {
+          model.knownEquivalentUsd += equivalent.costUsd;
+          model.hasKnownEquivalent = true;
+          provider.knownEquivalentUsd += equivalent.costUsd;
+          provider.hasKnownEquivalent = true;
+        } else {
+          model.apiEquivalentPricingIncomplete = true;
+          provider.apiEquivalentPricingIncomplete = true;
+        }
+      }
       continue;
     }
 
@@ -274,7 +373,9 @@ function providerSummaries(
     if (equivalent) {
       model.apiProvider = apiProvider ?? undefined;
       model.knownEquivalentUsd += equivalent.costUsd;
+      model.hasKnownEquivalent = true;
       provider.knownEquivalentUsd += equivalent.costUsd;
+      provider.hasKnownEquivalent = true;
     } else {
       model.apiEquivalentPricingIncomplete = true;
       provider.apiEquivalentPricingIncomplete = true;
@@ -284,15 +385,19 @@ function providerSummaries(
   return [...providers.values()]
     .map((provider) => {
       for (const model of provider.modelMap.values()) {
+        model.apiEquivalentUsd = model.hasKnownEquivalent ? model.knownEquivalentUsd : null;
         if (model.subscription) {
-          model.apiEquivalentUsd = model.knownEquivalentUsd;
+          model.spendUsd = null;
+          model.spendCents = null;
         } else {
           model.spendUsd = model.knownSpendUsd;
           model.spendCents = cents(model.knownSpendUsd);
         }
       }
+      provider.apiEquivalentUsd = provider.hasKnownEquivalent ? provider.knownEquivalentUsd : null;
       if (provider.subscription) {
-        provider.apiEquivalentUsd = provider.knownEquivalentUsd;
+        provider.spendUsd = null;
+        provider.spendCents = null;
       } else {
         provider.spendUsd = provider.knownSpendUsd;
         provider.spendCents = cents(provider.knownSpendUsd);
@@ -301,6 +406,8 @@ function providerSummaries(
       const {
         knownSpendUsd: _knownSpendUsd,
         knownEquivalentUsd: _knownEquivalentUsd,
+        hasKnownEquivalent: _hasKnownEquivalent,
+        hasActualRow: _hasActualRow,
         modelMap: _modelMap,
         ...publicProvider
       } = provider;
@@ -308,6 +415,8 @@ function providerSummaries(
         const {
           knownSpendUsd: _modelKnownSpendUsd,
           knownEquivalentUsd: _modelKnownEquivalentUsd,
+          hasKnownEquivalent: _modelHasKnownEquivalent,
+          hasActualRow: _modelHasActualRow,
           ...publicModel
         } = model as ModelWorking;
         return publicModel;
@@ -316,9 +425,12 @@ function providerSummaries(
     })
     .sort((a, b) => {
       if (a.subscription !== b.subscription) return a.subscription ? 1 : -1;
-      const aSpend = a.spendUsd ?? a.apiEquivalentUsd ?? -1;
-      const bSpend = b.spendUsd ?? b.apiEquivalentUsd ?? -1;
+      const aSpend = a.spendUsd ?? -1;
+      const bSpend = b.spendUsd ?? -1;
       if (aSpend !== bSpend) return bSpend - aSpend;
+      const aEq = a.apiEquivalentUsd ?? -1;
+      const bEq = b.apiEquivalentUsd ?? -1;
+      if (aEq !== bEq) return bEq - aEq;
       return a.name.localeCompare(b.name);
     });
 }
@@ -396,11 +508,20 @@ export function summarizeSessionCosts(
   const pricing = createMemoizedPricing();
   for (const [sessionId, sessionRows] of bySession) {
     const providers = providerSummaries(sessionRows, pricing);
-    const metered = providers.filter((provider) => !provider.subscription);
+    const metered = providers.filter(
+      (provider) => !provider.subscription && (provider.hasKnownCost || provider.pricingIncomplete),
+    );
     const spendUsd = metered.reduce((sum, provider) => sum + (provider.spendUsd ?? 0), 0);
+    const apiEquivalentUsd = providers.reduce(
+      (sum, provider) => sum + (provider.apiEquivalentUsd ?? 0),
+      0,
+    );
+    const hasApiEquivalent = providers.some((provider) => provider.apiEquivalentUsd != null);
     result[sessionId] = {
       spendUsd,
       spendCents: cents(spendUsd),
+      apiEquivalentUsd,
+      hasApiEquivalent,
       hasKnownCost: metered.some((provider) => provider.hasKnownCost),
       pricingIncomplete: metered.some((provider) => provider.pricingIncomplete),
       hasMeteredUsage: metered.length > 0,
@@ -413,6 +534,8 @@ export function summarizeSessionCosts(
 
 const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
+/** Bounds the series length for an arbitrary range so a decade stays cheap. */
+const MAX_RANGE_BUCKETS = 400;
 
 const WINDOW_CONFIGS: Array<{
   key: UsageWindowKey;
@@ -429,13 +552,13 @@ const WINDOW_CONFIGS: Array<{
 function apportionEventCostByType(
   event: CreditUsageEventRow,
   resolvePrice: PricingResolver,
+  actualRecorded: boolean,
 ): {
   inputUsd: number;
   cacheReadUsd: number;
   outputUsd: number;
 } {
-  const totalCost =
-    event.costKnown && !SUBSCRIPTION_PROVIDERS.has(event.provider) ? event.costUsd : 0;
+  const totalCost = actualRecorded && event.costKnown ? Math.max(0, event.costUsd) : 0;
   if (totalCost <= 0) return { inputUsd: 0, cacheReadUsd: 0, outputUsd: 0 };
 
   const pricing = resolvePrice(event.provider, event.model);
@@ -476,17 +599,27 @@ function apportionEventCostByType(
   };
 }
 
+type WindowConfig = {
+  key: UsageRangeKey;
+  granularity: 'hour' | 'day';
+  bucketCount: number;
+  bucketMs: number;
+  /** When set, the window spans exactly this range instead of ending at `now`. */
+  range?: UsageDateRange;
+};
+
 function buildWindowAnalytics(
-  config: (typeof WINDOW_CONFIGS)[number],
+  config: WindowConfig,
   events: CreditUsageEventRow[],
   now: number,
   pricing: PricingResolver,
 ): UsageWindowAnalytics {
-  const alignedEnd =
-    config.granularity === 'hour'
+  const alignedEnd = config.range
+    ? config.range.endTs
+    : config.granularity === 'hour'
       ? Math.floor(now / HOUR_MS) * HOUR_MS + HOUR_MS
       : Math.floor(now / DAY_MS) * DAY_MS + DAY_MS;
-  const startTs = alignedEnd - config.bucketCount * config.bucketMs;
+  const startTs = config.range ? config.range.startTs : alignedEnd - config.bucketCount * config.bucketMs;
 
   const buckets: Array<
     UsageAnalyticsSeriesBucket & {
@@ -557,10 +690,16 @@ function buildWindowAnalytics(
 
   for (const event of events) {
     if (event.provider === 'gemini') continue;
-    if (event.ts < startTs || event.ts > now + config.bucketMs) continue;
+    if (event.ts < startTs || event.ts >= alignedEnd) continue;
 
     const subscription = SUBSCRIPTION_PROVIDERS.has(event.provider);
-    const meteredCost = !subscription && event.costKnown ? Math.max(0, event.costUsd) : 0;
+    const actualRecorded = isActualRecordedCost(
+      event.provider,
+      event.model,
+      event.costSource,
+      pricing,
+    );
+    const meteredCost = actualRecorded && event.costKnown ? Math.max(0, event.costUsd) : 0;
     const sessionKey = event.sessionId?.trim() || `turn-${event.ts}`;
     windowSessions.add(sessionKey);
 
@@ -575,11 +714,26 @@ function buildWindowAnalytics(
           })
         : null;
       if (eq) equivalentCost = eq.costUsd;
+    } else if (!actualRecorded) {
+      if (event.costKnown) {
+        equivalentCost = Math.max(0, event.costUsd);
+      } else {
+        const resolvedPricing = pricing(event.provider, event.model);
+        const eq = resolvedPricing
+          ? costFromPricing(resolvedPricing, event.tokensIn, event.tokensOut, {
+              cacheReadTokens: event.cacheReadTokens,
+              cacheWriteTokens: event.cacheWriteTokens,
+            })
+          : null;
+        if (eq) equivalentCost = eq.costUsd;
+      }
+    } else {
+      equivalentCost = meteredCost;
     }
 
     totalSpendUsd += meteredCost;
     totalApiEquivalentUsd += equivalentCost;
-    if (!subscription) {
+    if (actualRecorded) {
       if (event.costKnown) hasKnownSpend = true;
       else pricingIncomplete = true;
     }
@@ -597,7 +751,7 @@ function buildWindowAnalytics(
     outputTokens += evTokensOut;
     cacheSavingsUsd += Math.max(0, event.cacheSavingsUsd ?? 0);
 
-    const split = apportionEventCostByType(event, pricing);
+    const split = apportionEventCostByType(event, pricing, actualRecorded);
     inputUsd += split.inputUsd;
     cacheReadUsd += split.cacheReadUsd;
     outputUsd += split.outputUsd;
@@ -639,7 +793,7 @@ function buildWindowAnalytics(
     prov.tokensIn += evTokensIn;
     prov.tokensOut += evTokensOut;
     prov.cacheReadTokens += evCacheRead;
-    if (!subscription) {
+    if (actualRecorded) {
       if (event.costKnown) prov.hasKnownCost = true;
       else prov.pricingIncomplete = true;
     }
@@ -666,7 +820,7 @@ function buildWindowAnalytics(
     mod.tokensIn += evTokensIn;
     mod.tokensOut += evTokensOut;
     mod.cacheReadTokens += evCacheRead;
-    if (!subscription) {
+    if (actualRecorded) {
       if (event.costKnown) mod.hasKnownCost = true;
       else mod.pricingIncomplete = true;
     }
@@ -679,7 +833,7 @@ function buildWindowAnalytics(
         name: p.name,
         sessionCount: p.sessions.size,
         spendUsd: p.spendUsd,
-        apiEquivalentUsd: p.subscription ? p.apiEquivalentUsd : null,
+        apiEquivalentUsd: p.apiEquivalentUsd > 0 ? p.apiEquivalentUsd : p.subscription ? 0 : null,
         sharePercent: totalSpendUsd > 0 ? (p.spendUsd / totalSpendUsd) * 100 : 0,
         tokenSharePercent: processedTokens > 0 ? (tokens / processedTokens) * 100 : 0,
         tokens,
@@ -691,17 +845,26 @@ function buildWindowAnalytics(
         subscription: p.subscription,
       };
     })
-    .sort((a, b) => b.spendUsd - a.spendUsd || b.tokens - a.tokens || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        b.spendUsd - a.spendUsd ||
+        (b.apiEquivalentUsd ?? 0) - (a.apiEquivalentUsd ?? 0) ||
+        b.tokens - a.tokens ||
+        a.name.localeCompare(b.name),
+    );
 
   const byModel: UsageAnalyticsModelRow[] = [...modelMap.values()]
     .map((m) => {
       const tokens = m.tokensIn + m.tokensOut;
       const priced = !m.subscription && m.hasKnownCost;
+      const displayName =
+        m.provider === 'freebuff' ? getFreebuffModelDisplayName(m.model) : undefined;
       return {
         model: m.model,
+        ...(displayName ? { displayName } : {}),
         provider: m.provider,
         spendUsd: priced ? m.spendUsd : null,
-        apiEquivalentUsd: m.subscription && m.apiEquivalentUsd > 0 ? m.apiEquivalentUsd : null,
+        apiEquivalentUsd: m.apiEquivalentUsd > 0 ? m.apiEquivalentUsd : null,
         sharePercent: priced && totalSpendUsd > 0 ? (m.spendUsd / totalSpendUsd) * 100 : 0,
         tokenSharePercent: processedTokens > 0 ? (tokens / processedTokens) * 100 : 0,
         tokens,
@@ -716,6 +879,7 @@ function buildWindowAnalytics(
     .sort(
       (a, b) =>
         (b.spendUsd ?? -1) - (a.spendUsd ?? -1) ||
+        (b.apiEquivalentUsd ?? -1) - (a.apiEquivalentUsd ?? -1) ||
         b.tokens - a.tokens ||
         a.model.localeCompare(b.model),
     );
@@ -724,7 +888,7 @@ function buildWindowAnalytics(
     window: config.key,
     granularity: config.granularity,
     startTs,
-    endTs: now,
+    endTs: config.range ? alignedEnd : now,
     totalSpendUsd,
     totalApiEquivalentUsd,
     hasKnownSpend,
@@ -756,6 +920,7 @@ export function summarizeUsageAnalytics(
   events: CreditUsageEventRow[],
   now = Date.now(),
   pricing: PricingResolver = createMemoizedPricing(),
+  range?: UsageDateRange,
 ): UsageAnalyticsSummary {
   const windows = Object.fromEntries(
     WINDOW_CONFIGS.map((config) => [
@@ -767,5 +932,33 @@ export function summarizeUsageAnalytics(
   return {
     generatedAt: now,
     windows,
+    ...(range ? { range: buildRangeAnalytics(range, events, pricing) } : {}),
   };
+}
+
+/** How a range is bucketed: hourly up to two days, then daily, then coarser. */
+export function planRangeGranularity(
+  range: UsageDateRange,
+): { granularity: 'hour' | 'day'; bucketCount: number; bucketMs: number } {
+  const spanMs = Math.max(DAY_MS, range.endTs - range.startTs);
+  if (spanMs <= 2 * DAY_MS) {
+    return { granularity: 'hour', bucketCount: Math.min(MAX_RANGE_BUCKETS, Math.ceil(spanMs / HOUR_MS)), bucketMs: HOUR_MS };
+  }
+  const days = Math.ceil(spanMs / DAY_MS);
+  const bucketMs = days <= MAX_RANGE_BUCKETS ? DAY_MS : DAY_MS * Math.ceil(days / MAX_RANGE_BUCKETS);
+  return { granularity: 'day', bucketCount: Math.min(MAX_RANGE_BUCKETS, Math.ceil(spanMs / bucketMs)), bucketMs };
+}
+
+/** Analytics for one arbitrary calendar range, shaped exactly like a preset window. */
+export function buildRangeAnalytics(
+  range: UsageDateRange,
+  events: CreditUsageEventRow[],
+  pricing: PricingResolver = createMemoizedPricing(),
+): UsageWindowAnalytics {
+  return buildWindowAnalytics(
+    { key: 'custom', range, ...planRangeGranularity(range) },
+    events,
+    range.endTs,
+    pricing,
+  );
 }

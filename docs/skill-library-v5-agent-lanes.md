@@ -24,7 +24,7 @@ exactly one body owner and exactly one routing owner.
 
 Tier 1, fixable on this machine (no VM): `angular-engineering`, `vue-engineering`
 (warm the pinned Bun cache), `visual-verification` (Inter font),
-`image-generation-practice` and `video-production` (`KORY_SKILL_EVAL_LOGFARE_API_KEY`),
+`image-generation-practice` and `video-production` (`KORY_SKILL_EVAL_INFERHUB_API_KEY`),
 `c-cpp-systems-engineering` and `swift-engineering` (CommandLineTools SDK/toolchain
 mismatch; installing a toolchain needs the owner's approval).
 
@@ -231,7 +231,7 @@ technical-communication, threat-modeling-practice, user-research,
 visual-interface-design, visual-verification, vue-engineering, webhook-integration
 
 Two notes: vue-engineering and user-research are in lane 4 routing scope, so
-evidence only. image-generation-practice needs KORY_SKILL_EVAL_LOGFARE_API_KEY
+evidence only. image-generation-practice needs KORY_SKILL_EVAL_INFERHUB_API_KEY
 (env tier 1) — record review-only if lane 1 has not fixed it.
 
 C. FRESHNESS. 22 packages carry stale sources under their own staleAfterDays.

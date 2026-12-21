@@ -16,6 +16,13 @@ export interface AcpStdioMcpServer {
 export type AcpPromptBlock =
   { type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string };
 
+/** System instructions supplied at session creation when the agent advertises
+ *  sessionCapabilities.systemPrompt. ACP v1 accepts text blocks only. */
+export interface AcpSystemPrompt {
+  mode: 'append' | 'override';
+  content: Array<{ type: 'text'; text: string }>;
+}
+
 export interface AcpConfigOption {
   id: string;
   name: string;
@@ -83,6 +90,10 @@ export type AcpSessionEvent =
       used?: number;
       size?: number;
       cost?: { amount?: number; currency?: string };
+      /** Per-inference-request token evidence agents may publish in `_meta`
+       * (Devin: `cognition.ai/inputTokens` / `cognition.ai/outputTokens`). */
+      inputTokens?: number;
+      outputTokens?: number;
     }
   | { type: 'available_commands_update' }
   | { type: 'unknown'; sessionUpdate: string };
@@ -130,9 +141,43 @@ export function decideAcpPermission(
   request: AcpPermissionRequest,
   profile: AcpPermissionProfile = 'bridge-only',
 ): AcpPermissionDecision {
+  // The Kory MCP bridge is itself the enforcement boundary. Devin reports its
+  // dispatcher as kind=execute even when the destination is kory__bash; rejecting
+  // on that kind would disable the very tools the bridge-only profile exists to
+  // allow. Native execute/edit calls still fail closed below.
+  if (profile === 'bridge-only' && isKoryBridgeToolCall(request)) return { action: 'allow' };
   const kind = (request.toolCall?.kind ?? 'other').toLowerCase();
   const allowed = profile === 'read-only' ? READ_ONLY_KINDS : BRIDGE_ONLY_KINDS;
   return allowed.has(kind) ? { action: 'allow' } : { action: 'reject' };
+}
+
+function isKoryBridgeToolName(name: string | undefined): boolean {
+  if (!name) return false;
+  const normalized = name.toLowerCase();
+  return normalized.startsWith('kory__') || normalized.includes('mcp__kory__');
+}
+
+function isKoryBridgeToolCall(request: AcpPermissionRequest): boolean {
+  const toolCall = request.toolCall as Record<string, unknown> | undefined;
+  if (!toolCall) return false;
+  const rawInput = isRecord(toolCall.rawInput) ? toolCall.rawInput : undefined;
+  if (
+    rawInput?.server_name === 'kory' ||
+    isKoryBridgeToolName(typeof rawInput?.tool_name === 'string' ? rawInput.tool_name : undefined)
+  ) {
+    return true;
+  }
+  const meta = isRecord(toolCall._meta) ? toolCall._meta : undefined;
+  const names = [
+    typeof toolCall.name === 'string' ? toolCall.name : undefined,
+    typeof meta?.['cognition.ai/toolName'] === 'string'
+      ? (meta['cognition.ai/toolName'] as string)
+      : undefined,
+    typeof meta?.['codebuddy.ai/toolName'] === 'string'
+      ? (meta['codebuddy.ai/toolName'] as string)
+      : undefined,
+  ];
+  return names.some(isKoryBridgeToolName);
 }
 
 /** Pick the option id the client should answer with for a decision. */
@@ -153,11 +198,53 @@ export function pickAcpPermissionOption(
 
 // ─── session/update mapping ──────────────────────────────────────────────────
 
-/** ACP has no tool-name field of its own; CodeBuddy publishes it in `_meta`. */
+/** ACP has no portable tool-name field of its own. CodeBuddy and Devin publish
+ *  the destination in `_meta`; Devin also records its MCP dispatcher separately
+ *  as cognition.ai/inferenceToolName. Prefer that dispatcher when the raw input
+ *  carries server_name/tool_name so recordedToolIdentity can unwrap the real
+ *  destination exactly like the print-mode transcript does. */
 function toolNameOf(record: Record<string, unknown>): string | undefined {
   if (typeof record.name === 'string') return record.name;
-  const meta = isRecord(record._meta) ? record._meta['codebuddy.ai/toolName'] : undefined;
-  return typeof meta === 'string' ? meta : undefined;
+  const meta = isRecord(record._meta) ? record._meta : undefined;
+  const rawInput = isRecord(record.rawInput) ? record.rawInput : undefined;
+  const inference = meta?.['cognition.ai/inferenceToolName'];
+  if (
+    inference === 'mcp_call_tool' &&
+    typeof rawInput?.tool_name === 'string' &&
+    typeof rawInput?.server_name === 'string'
+  ) {
+    return inference;
+  }
+  for (const key of ['cognition.ai/toolName', 'codebuddy.ai/toolName']) {
+    const value = meta?.[key];
+    if (typeof value === 'string') return value;
+  }
+  // Devin's non-dispatcher inference tools (mcp_list_tools, exec, grep, …)
+  // carry no destination meta and no portable name; the inference name is the
+  // most accurate identity available. Dispatcher calls without their rawInput
+  // destination still degrade to 'mcp_call_tool' rather than vanishing.
+  if (typeof inference === 'string' && inference) return inference;
+  return undefined;
+}
+
+/** Conservative probe for the optional systemPrompt capability. The stable
+ *  schema is still rolling out across agents, so accept the plain advertised
+ *  shapes and otherwise leave the instructions in the prompt body. */
+export function acpSystemPromptModeSupported(
+  init: AcpInitializeResult,
+  mode: 'append' | 'override',
+): boolean {
+  const capabilities = init.agentCapabilities?.sessionCapabilities;
+  const systemPrompt = isRecord(capabilities?.systemPrompt) ? capabilities.systemPrompt : undefined;
+  if (!systemPrompt) return false;
+  if (systemPrompt[mode] === true) return true;
+  const modes = systemPrompt.modes ?? systemPrompt.mode;
+  if (Array.isArray(modes)) return modes.includes(mode);
+  if (isRecord(modes)) {
+    const entry = modes[mode];
+    return entry === true || isRecord(entry);
+  }
+  return false;
 }
 
 /** Translate one `session/update` into a typed event. Returns null for kinds the
@@ -208,6 +295,7 @@ export function mapSessionUpdate(update: Record<string, unknown>): AcpSessionEve
     }
     case 'usage_update': {
       const cost = isRecord(record.cost) ? record.cost : undefined;
+      const meta = isRecord(record._meta) ? record._meta : undefined;
       return {
         type: 'usage_update',
         used: typeof record.used === 'number' ? record.used : undefined,
@@ -218,6 +306,14 @@ export function mapSessionUpdate(update: Record<string, unknown>): AcpSessionEve
               currency: typeof cost.currency === 'string' ? cost.currency : undefined,
             }
           : undefined,
+        inputTokens:
+          typeof meta?.['cognition.ai/inputTokens'] === 'number'
+            ? (meta['cognition.ai/inputTokens'] as number)
+            : undefined,
+        outputTokens:
+          typeof meta?.['cognition.ai/outputTokens'] === 'number'
+            ? (meta['cognition.ai/outputTokens'] as number)
+            : undefined,
       };
     }
     case 'available_commands_update':

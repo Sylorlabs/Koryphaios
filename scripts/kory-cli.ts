@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
 let BASE = `http://${process.env.KORYPHAIOS_HOST ?? '127.0.0.1'}:${process.env.KORYPHAIOS_PORT ?? 3001}`;
-const DEFAULT_MODEL = process.env.KORY_MODEL ?? 'logfare/deepseek-v4.1-flash-1017';
+const DEFAULT_MODEL = process.env.KORY_MODEL ?? 'inferhub/deepseek-v4.1-flash-1017';
 const DEFAULT_REASONING = process.env.KORY_REASONING ?? 'high';
 
 type Flags = Record<string, string | boolean>;
@@ -79,7 +79,7 @@ Environment:
 
 Plan file for dispatch:
   {
-    "model": "logfare/deepseek-v4.1-flash-1017",
+    "model": "inferhub/deepseek-v4.1-flash-1017",
     "reasoning": "high",
     "agents": [
       { "id": "P01", "cwd": "/path/to/worktree", "title": "P01",

@@ -117,12 +117,14 @@ export function finalizeParts(
   createdAt: number,
 ): TranscriptPart[] {
   // A persisted turn is over: reasoning a cancelled or failed turn left open
-  // (no complete event) ends at persistence time, never renders as live.
-  const closed = parts.map((part) =>
-    part.kind === 'reasoning' && part.endedAt === undefined
-      ? { ...part, endedAt: createdAt }
-      : part,
-  );
+  // (no complete event) never renders as live. It ends at its last reasoning
+  // token, falling back to persistence time only when no token was recorded.
+  const closed = parts.map((part) => {
+    if (part.kind !== 'reasoning') return part;
+    const { lastTokenAt, ...rest } = part;
+    if (rest.endedAt !== undefined) return rest;
+    return { ...rest, endedAt: Math.max(rest.startedAt, lastTokenAt ?? createdAt) };
+  });
   const textOf = (list: readonly TranscriptPart[]) =>
     list.map((part) => (part.kind === 'text' ? part.text : '')).join('');
   if (toPersist !== '' && textOf(closed) === toPersist) return closed;

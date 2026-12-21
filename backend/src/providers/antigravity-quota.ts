@@ -60,11 +60,49 @@ interface AgyUsageResponse {
           name?: string;
           window?: string;
           remaining_fraction?: number;
+          remainingFraction?: number;
           reset_time?: string;
+          resetTime?: string;
         }>;
       }>;
     };
   };
+}
+
+/** Parse the JSON output of `agy --print "/usage" --output-format json`.
+ *  Buckets without a finite remaining fraction are skipped rather than
+ *  fabricated as 0% remaining. */
+export function parseAntigravityUsageResponse(raw: unknown): AntigravityQuotaGroup[] | null {
+  const parsed = raw as AgyUsageResponse | null | undefined;
+  const groups = parsed?.command?.data?.groups;
+  if (!Array.isArray(groups) || groups.length === 0) return null;
+  const mapped: AntigravityQuotaGroup[] = [];
+  for (const g of groups) {
+    const buckets: AntigravityQuotaGroup['buckets'] = [];
+    for (const b of g.buckets ?? []) {
+      const fraction =
+        typeof b.remaining_fraction === 'number' && Number.isFinite(b.remaining_fraction)
+          ? b.remaining_fraction
+          : typeof b.remainingFraction === 'number' && Number.isFinite(b.remainingFraction)
+            ? b.remainingFraction
+            : null;
+      if (fraction === null) continue;
+      buckets.push({
+        id: b.id ?? '',
+        name: b.name ?? '',
+        window: b.window ?? '',
+        remainingFraction: Math.max(0, Math.min(1, fraction)),
+        resetTime: b.reset_time ?? b.resetTime ?? '',
+      });
+    }
+    if (buckets.length === 0) continue;
+    mapped.push({
+      name: g.name ?? '',
+      description: g.description ?? '',
+      buckets,
+    });
+  }
+  return mapped.length > 0 ? mapped : null;
 }
 
 /** Fetch quota groups from `agy --print "/usage" --output-format json`.
@@ -127,24 +165,12 @@ export async function fetchAntigravityQuotaGroups(
         markAntigravityProbeAuthBlocked(options.home);
       }
       try {
-        const parsed = JSON.parse(out) as AgyUsageResponse;
-        const groups = parsed.command?.data?.groups;
-        if (!groups || groups.length === 0) {
+        const mapped = parseAntigravityUsageResponse(JSON.parse(out));
+        if (!mapped) {
           providerLog.debug('antigravity-quota: /usage returned no groups');
           finish(null);
           return;
         }
-        const mapped: AntigravityQuotaGroup[] = groups.map((g) => ({
-          name: g.name ?? '',
-          description: g.description ?? '',
-          buckets: (g.buckets ?? []).map((b) => ({
-            id: b.id ?? '',
-            name: b.name ?? '',
-            window: b.window ?? '',
-            remainingFraction: b.remaining_fraction ?? 0,
-            resetTime: b.reset_time ?? '',
-          })),
-        }));
         providerLog.debug(
           { groups: mapped.map((g) => g.name) },
           'antigravity-quota: fetched live quota groups',

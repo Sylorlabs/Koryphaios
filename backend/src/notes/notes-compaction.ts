@@ -32,6 +32,7 @@ import {
   isIgnoredDocumentPath,
   projectDocumentIdentity,
   readNoteBody,
+  resolveNoteSourceFile,
   resolveProjectDocument,
   storedNoteContent,
   noteContentFields,
@@ -285,20 +286,36 @@ async function backfillNotes(
   report: NotesCompactionReport,
 ): Promise<'done' | 'yield'> {
   const rows = db
-    .query<{ id: string; title: string; content: string; tags: string }, [string, number]>(
-      `SELECT id, title, content, tags FROM notes WHERE id > ? ORDER BY id LIMIT ?`,
+    .query<
+      {
+        id: string;
+        title: string;
+        content: string;
+        tags: string;
+        source_path: string | null;
+        project_root: string | null;
+      },
+      [string, number]
+    >(
+      `SELECT id, title, content, tags, source_path, project_root FROM notes WHERE id > ? ORDER BY id LIMIT ?`,
     )
     .all(state.cursor, BATCH_NOTES);
   if (rows.length === 0) return 'done';
 
   db.transaction(() => {
     for (const row of rows) {
-      const body = readNoteBody(row);
+      const sourceRow = {
+        id: row.id,
+        content: row.content,
+        sourcePath: row.source_path,
+        projectRoot: row.project_root,
+      };
+      const body = readNoteBody(sourceRow);
       const fields = noteContentFields(body);
       db.run(
         `UPDATE notes SET content = ?, content_hash = ?, content_bytes = ?, aliases = ?, has_refs = ? WHERE id = ?`,
         [
-          storedNoteContent(row.id, body),
+          storedNoteContent(row.id, body, resolveNoteSourceFile(sourceRow)),
           fields.contentHash,
           fields.contentBytes,
           fields.aliases,

@@ -30,6 +30,7 @@ import { providerLog, serverLog } from '../../logger';
 import type { ToolContext } from '../../tools/registry';
 import { waitForToolApproval } from '../../tools/approval-queue';
 import { loadAgentSettingsForSession } from '../../agent-settings';
+import { shouldExposeWebSearchTool } from '../../providers/cli-research';
 import { withSessionProviderExecutionScope } from '../../providers/execution-scope';
 import { cliPrivateTmpRootsFor } from '../../collaboration/sandbox-runner';
 import {
@@ -403,21 +404,23 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
         throw new AuthorizationError('The CLI capability is not scoped to this session and role');
       }
       requireLocalMcpTarget(auth, target);
-      const { tools } = getContext();
+      const { tools, providers } = getContext();
       const session = await requireActiveBridgeSession(sessionId);
       const root = mcpProjectScope(
         session.gitWorkspace?.repositoryPath ?? session.workingDirectory ?? process.cwd(),
       );
       await ensureProjectMcpServers(root);
+      const bridgeSettings = loadAgentSettingsForSession(root, sessionId);
+      const exposeWebSearch = shouldExposeWebSearchTool(bridgeSettings.localWebSearch, providers);
 
       return {
         ok: true,
-        tools: filterToolDefsForNotesPermissions(tools.getToolDefsForRole(role, root), root).map(
-          (tool) => ({
+        tools: filterToolDefsForNotesPermissions(tools.getToolDefsForRole(role, root), root)
+          .filter((tool) => exposeWebSearch || tool.name !== 'web_search')
+          .map((tool) => ({
             ...tool,
             name: `kory__${tool.name}`,
-          }),
-        ),
+          })),
       };
     },
     {
@@ -604,6 +607,7 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
             ? kory.bridgeSkillContext?.(sessionId, normalizedRole, auth.grant.signal, root)
             : {}),
           noteWorkspaceMutation: () => kory.markWorkspaceMutatedThisTurn(sessionId),
+          ...(kory.bridgeContextTools?.(sessionId, normalizedRole) ?? {}),
           ...(normalizedRole === 'manager'
             ? {
                 renameSession: (title: string) => kory.renameSession(sessionId, title),
@@ -636,13 +640,38 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
             kory.recordChange?.(sessionId, change);
           },
         };
-        const result = await withSessionProviderExecutionScope(sessionId, () =>
-          tools.execute(ctx, {
-            id: `mcp-bridge-${Date.now()}`,
-            name: toolName,
-            input,
-          }),
-        );
+        const liveBridgeCallId =
+          normalizedRole === 'manager' && toolName !== NEXT_STEP_TOOL
+            ? kory.beginBridgeToolCall?.(sessionId, toolName, input)
+            : undefined;
+        let result: Awaited<ReturnType<typeof tools.execute>>;
+        try {
+          result = await withSessionProviderExecutionScope(sessionId, () =>
+            tools.execute(ctx, {
+              id: liveBridgeCallId ?? `mcp-bridge-${Date.now()}`,
+              name: toolName,
+              input,
+            }),
+          );
+        } catch (err) {
+          if (liveBridgeCallId) {
+            await kory.finishBridgeToolCall?.(sessionId, liveBridgeCallId, toolName, input, {
+              callId: liveBridgeCallId,
+              name: toolName,
+              output: err instanceof Error ? err.message : String(err),
+              isError: true,
+              durationMs: 1,
+            });
+          }
+          throw err;
+        }
+        const measuredDurationMs =
+          typeof result.durationMs === 'number' && Number.isFinite(result.durationMs)
+            ? Math.max(1, Math.round(result.durationMs))
+            : 1;
+        if (liveBridgeCallId) {
+          await kory.finishBridgeToolCall?.(sessionId, liveBridgeCallId, toolName, input, result);
+        }
         // The host sees every bridge execution even when the CLI's own
         // transcript shows only a dispatcher (execute / mcp_call_tool); the
         // ledger is what critics verify against.
@@ -651,6 +680,8 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
           input: redactSecretsInText(JSON.stringify(input), 300),
           output: redactSecretsInText(result.output, 300),
           isError: result.isError,
+          durationMs: measuredDurationMs,
+          emitted: Boolean(liveBridgeCallId),
           at: Date.now(),
         });
         if (toolName === NEXT_STEP_TOOL && normalizedRole === 'manager' && !result.isError) {

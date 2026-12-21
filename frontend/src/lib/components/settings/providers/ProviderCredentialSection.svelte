@@ -14,6 +14,9 @@
   import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
   import Key from 'lucide-svelte/icons/key';
   import Copy from 'lucide-svelte/icons/copy';
+  import Check from 'lucide-svelte/icons/check';
+  import ExternalLink from 'lucide-svelte/icons/external-link';
+  import Terminal from 'lucide-svelte/icons/terminal';
   import Trash2 from 'lucide-svelte/icons/trash-2';
 
   interface Props {
@@ -24,6 +27,27 @@
 
   let { prov, status, caps }: Props = $props();
   const { copyToClipboard } = providersStore;
+
+  let copiedInstallCmd = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function copyInstallCommand(command: string) {
+    try {
+      await navigator.clipboard.writeText(command);
+      copiedInstallCmd = true;
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        copiedInstallCmd = false;
+        copyTimer = null;
+      }, 2000);
+    } catch {
+      // Clipboard unavailable (e.g. non-secure context or test env).
+    }
+  }
+
+  const showCliInstallBox = $derived(
+    isCliExecutionProvider(prov.key) && Boolean(status?.installCommand || status?.credentialUrl),
+  );
 </script>
 
 <div class="space-y-2">
@@ -273,6 +297,55 @@
           </button>
         {/if}
       </div>
+    </div>
+  {/if}
+  {#if showCliInstallBox}
+    <div
+      class="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-0)]/80 p-2.5 space-y-2"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span
+          class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
+        >
+          <Terminal size={11} class="shrink-0 opacity-75" />
+          Install CLI
+        </span>
+        {#if status?.credentialUrl}
+          <a
+            href={status.credentialUrl}
+            target="_blank"
+            rel="noreferrer"
+            class="inline-flex items-center gap-1 text-[11px] text-[var(--color-accent)] hover:underline"
+          >
+            {status?.installCommand ? 'Docs' : 'Download CLI'}
+            <ExternalLink size={10} class="shrink-0" />
+          </a>
+        {/if}
+      </div>
+      {#if status?.installCommand}
+        <div
+          class="flex items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-1)] px-2.5 py-1.5"
+        >
+          <code
+            class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[11px] text-[var(--color-text-primary)] select-all"
+            >{status.installCommand}</code
+          >
+          <button
+            type="button"
+            onclick={() => copyInstallCommand(status.installCommand!)}
+            class="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--color-border)] bg-[var(--color-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-3)]"
+            title="Copy install command"
+          >
+            {#if copiedInstallCmd}
+              <Check size={11} class="text-[var(--color-success)]" />
+              Copied
+            {:else}
+              <Copy size={11} />
+              Copy install command
+            {/if}
+          </button>
+        </div>
+      {/if}
     </div>
   {/if}
   {#if providersStore.usesLocalCliConnection(prov.key) && prov.key === 'freebuff'}

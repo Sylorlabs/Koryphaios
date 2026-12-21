@@ -224,6 +224,31 @@ describe('TurnRuntime provider stream', () => {
     expect(f.emit).not.toHaveBeenCalledWith('system.error', expect.anything());
   });
 
+  test('discards a failed attempt draft on attempt_reset before the retried text', async () => {
+    const f = await fixture([
+      { type: 'thinking_delta', thinking: 'first try' },
+      { type: 'content_delta', content: 'partial ' },
+      { type: 'attempt_reset' },
+      { type: 'content_delta', content: 'complete answer' },
+      { type: 'complete', finishReason: 'stop' },
+    ]);
+
+    const result = await f.runtime.stream(f.input);
+
+    expect(result.content).toBe('complete answer');
+    expect(result.reasoningContent).toBeUndefined();
+    const types = f.emit.mock.calls.map(([type]) => type);
+    expect(types).toContain('stream.clear_content');
+    expect(f.emit).toHaveBeenCalledWith('stream.clear_content', {
+      agentId: 'kory-manager',
+      scope: 'attempt',
+    });
+    const deltas = f.emit.mock.calls
+      .filter(([type]) => type === 'stream.delta')
+      .map(([, payload]) => (payload as { content?: string }).content);
+    expect(deltas).toEqual(['partial ', 'complete answer']);
+  });
+
   test('publishes durable streaming phase once, not once per provider chunk', async () => {
     const f = await fixture([
       { type: 'content_delta', content: 'One' },
@@ -451,6 +476,40 @@ describe('TurnRuntime provider stream', () => {
         toolResult: expect.objectContaining({ name: '', output: 'contents' }),
       }),
     );
+  });
+
+  test('forwards provider-measured durationMs on tool_executed and suppresses already-emitted bridge echoes', async () => {
+    const f = await fixture([
+      {
+        type: 'tool_executed',
+        toolName: 'edit_file',
+        toolInput: '{"path":"a.ts"}',
+        toolOutput: 'Edited a.ts',
+        durationMs: 4120,
+      },
+      {
+        type: 'tool_executed',
+        toolName: 'mcp__kory__kory__bash',
+        toolInput: '{"command":"bun test"}',
+        toolOutput: 'ok',
+        durationMs: 900,
+      },
+    ]);
+    f.dependencies.consumeBridgeToolEcho = (_sessionId, name) =>
+      name.includes('bash') ? { emitted: true, durationMs: 900 } : { emitted: false };
+
+    await f.runtime.stream(f.input);
+
+    const emittedResults = (f.input.effects.emit as ReturnType<typeof mock>).mock.calls.filter(
+      (call) => call[0] === 'stream.tool_result',
+    );
+    expect(emittedResults).toHaveLength(1);
+    expect(emittedResults[0]?.[1]).toMatchObject({
+      toolResult: expect.objectContaining({
+        name: 'edit_file',
+        durationMs: 4120,
+      }),
+    });
   });
 
   test('late events retain their old handle and cannot transition a replacement durable run', async () => {

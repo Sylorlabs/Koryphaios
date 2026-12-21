@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { existsSync } from 'node:fs';
 import {
   buildCodexPrompt,
+  codexContextWindowArgs,
   codexImageArgs,
   codexJsonEvents,
   codexReasoningArgs,
@@ -56,6 +57,16 @@ describe('Codex CLI Kory control-plane bridge', () => {
     for (const provider of ['codex', 'claude', 'grok', 'antigravity', 'cursor', 'devin', 'cline']) {
       expect(supportsKoryControlPlaneTools(provider)).toBe(true);
     }
+  });
+
+  it('forwards the provider context-window override to model_context_window', () => {
+    expect(codexContextWindowArgs(872_000)).toEqual([
+      '--config',
+      'model_context_window=872000',
+    ]);
+    expect(codexContextWindowArgs(undefined)).toEqual([]);
+    expect(codexContextWindowArgs(8_000)).toEqual([]);
+    expect(codexContextWindowArgs(100_000.5)).toEqual([]);
   });
 
   it('requests and surfaces the official Codex reasoning summary', () => {
@@ -315,6 +326,18 @@ describe('Codex transient ChatGPT disconnect classification', () => {
     expect(err).toBeDefined();
     expect(err?.error).toContain('transient ChatGPT disconnect');
     expect(err?.error).not.toContain('Reconnecting');
+  });
+
+  it('keeps interim Reconnecting events non-terminal while the CLI retries', () => {
+    for (const message of [
+      'Reconnecting... 2/5 (stream disconnected before completion: Connection refused (os error 61))',
+      'Reconnecting... waiting for network (Connection failed: error sending request)',
+      'stream disconnected - retrying sampling request (2/5)',
+    ]) {
+      const { events, completed } = codexJsonEvents({ type: 'error', message }, []);
+      expect(completed).toBe(false);
+      expect(events).toEqual([]);
+    }
   });
 });
 

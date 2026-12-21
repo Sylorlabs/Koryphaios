@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  applyCodexContextWindowOverride,
+  codexContextWindowControl,
   parseCodexCliModelsCache,
   enrichCodexModelsWithCliCache,
+  readAllCodexModelsCaches,
   readCodexModelsCacheFromProfile,
+  resolveCodexContextWindowOverride,
   type CodexCliModelMeta,
 } from '../codex-models-cache';
+import { getKoryCodexHome } from '../auth-utils';
 
 describe('parseCodexCliModelsCache', () => {
   it('parses the real cache shape and stamps context_window with contextVerified', () => {
@@ -196,6 +204,70 @@ describe('enrichCodexModelsWithCliCache', () => {
   });
 });
 
+describe('Codex context-window override', () => {
+  const cache = new Map<string, CodexCliModelMeta>([
+    [
+      'gpt-6-luna',
+      {
+        slug: 'gpt-6-luna',
+        contextWindow: 258_400,
+        maxContextWindow: 872_000,
+        effectiveContextWindowPercent: 95,
+        visible: true,
+      },
+    ],
+    [
+      'chatgpt-web/light',
+      {
+        slug: 'chatgpt-web/light',
+        contextWindow: 285_000,
+        maxContextWindow: 333_579,
+        autoCompactTokenLimit: 285_000,
+        effectiveContextWindowPercent: 85,
+        visible: true,
+      },
+    ],
+  ]);
+  const baseModel = (slug: string) => ({
+    id: slug,
+    apiModelId: slug,
+    name: slug,
+    provider: 'codex' as const,
+    contextWindow: 258_400,
+    contextVerified: true,
+    maxOutputTokens: 0,
+  });
+
+  it('raises the effective window up to the model maximum and clamps above it', () => {
+    expect(resolveCodexContextWindowOverride(872_000, cache.get('gpt-6-luna'))).toBe(828_400);
+    expect(resolveCodexContextWindowOverride(1_000_000, cache.get('gpt-6-luna'))).toBe(828_400);
+    expect(resolveCodexContextWindowOverride(500_000, cache.get('gpt-6-luna'))).toBe(475_000);
+  });
+
+  it('honours an explicit auto-compact limit and ignores invalid overrides', () => {
+    expect(resolveCodexContextWindowOverride(872_000, cache.get('chatgpt-web/light'))).toBe(
+      285_000,
+    );
+    expect(resolveCodexContextWindowOverride(undefined, cache.get('gpt-6-luna'))).toBeUndefined();
+    expect(resolveCodexContextWindowOverride(8_000, cache.get('gpt-6-luna'))).toBeUndefined();
+    expect(resolveCodexContextWindowOverride(100_000.5, cache.get('gpt-6-luna'))).toBeUndefined();
+  });
+
+  it('applies the save override to discovered models and clears it when unset', () => {
+    const models = [baseModel('gpt-6-luna')];
+    expect(applyCodexContextWindowOverride(models, 872_000, cache)[0].contextWindow).toBe(
+      828_400,
+    );
+    expect(applyCodexContextWindowOverride(models, undefined, cache)).toBe(models);
+  });
+
+  it('reports a bounded free-form Settings control from the model cache', () => {
+    const control = codexContextWindowControl(cache, [baseModel('gpt-6-luna')]);
+    expect(control).toMatchObject({ min: 16_000, max: 872_000, step: 16_000 });
+    expect(codexContextWindowControl(cache, [])).toBeUndefined();
+  });
+});
+
 describe('readCodexModelsCacheFromProfile', () => {
   it('returns null when the profile dir is missing the cache file', () => {
     expect(readCodexModelsCacheFromProfile('/nonexistent/path')).toBeNull();
@@ -203,5 +275,76 @@ describe('readCodexModelsCacheFromProfile', () => {
 
   it('returns null for an empty profileDir', () => {
     expect(readCodexModelsCacheFromProfile('')).toBeNull();
+  });
+});
+
+describe('readAllCodexModelsCaches', () => {
+  it('merges profile homes and lets the freshest cache win for a shared slug', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kory-codex-cache-'));
+    try {
+      const older = join(root, 'older');
+      const newer = join(root, 'newer');
+      mkdirSync(older);
+      mkdirSync(newer);
+      const olderPath = join(older, 'models_cache.json');
+      const newerPath = join(newer, 'models_cache.json');
+      writeFileSync(
+        olderPath,
+        JSON.stringify({
+          models: [{ slug: 'shared', context_window: 272_000, visibility: 'list' }],
+        }),
+      );
+      writeFileSync(
+        newerPath,
+        JSON.stringify({
+          models: [{ slug: 'shared', context_window: 500_000, visibility: 'list' }],
+        }),
+      );
+      utimesSync(olderPath, new Date(1_000_000), new Date(1_000_000));
+      utimesSync(newerPath, new Date(2_000_000), new Date(2_000_000));
+      const merged = readAllCodexModelsCaches([older, newer]);
+      expect(merged.get('shared')?.contextWindow).toBe(500_000);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('always includes the managed app-server home used by codex-auth', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kory-codex-cache-'));
+    try {
+      const managed = getKoryCodexHome();
+      // The managed cache reader must see the same CODEX_HOME the app-server
+      // and codex-auth turns use, even when no profile dirs are supplied.
+      const fs = require('node:fs') as typeof import('node:fs');
+      fs.mkdirSync(managed, { recursive: true });
+      const previous = join(managed, 'models_cache.json');
+      const hadPrevious = fs.existsSync(previous);
+      const backup = hadPrevious ? fs.readFileSync(previous, 'utf8') : null;
+      try {
+        fs.writeFileSync(
+          previous,
+          JSON.stringify({
+            models: [
+              {
+                slug: 'kory-managed-cache-probe',
+                context_window: 500_000,
+                effective_context_window_percent: 95,
+                visibility: 'list',
+              },
+            ],
+          }),
+        );
+        const future = new Date(Date.now() + 60_000);
+        fs.utimesSync(previous, future, future);
+        expect(readAllCodexModelsCaches().get('kory-managed-cache-probe')?.contextWindow).toBe(
+          475_000,
+        );
+      } finally {
+        if (hadPrevious && backup !== null) fs.writeFileSync(previous, backup);
+        else fs.rmSync(previous, { force: true });
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

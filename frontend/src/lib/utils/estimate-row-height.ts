@@ -1,4 +1,8 @@
 import type { FeedEntryLocal } from '$lib/types';
+import {
+  estimateHtmlSandboxHeight,
+  resolveHtmlSandboxHeight,
+} from './html-sandbox';
 
 // Row height estimates for the chat transcripts.
 //
@@ -40,6 +44,40 @@ const AGENT_GROUP_MAX = 288;
 /** Nothing in a transcript row is taller than this; a clamp beats a wild guess. */
 const ROW_MAX = 4000;
 
+/**
+ * Vertical margin + border overhead around one sandboxed HTML iframe
+ * (.kory-html-frame) on top of its CSS height (24px vertical margin + 2px
+ * border + small buffer).
+ *
+ * HTML fenced blocks contain arbitrarily large source strings but render at
+ * either their declared height (```html height=240 or <meta name="kory-height">)
+ * or DEFAULT_HTML_SANDBOX_HEIGHT. Estimating from character count inflates the
+ * row estimate by thousands of pixels, causing the VirtualList to jump.
+ */
+const HTML_SANDBOX_CHROME_HEIGHT = 34;
+
+/**
+ * Matches a complete ```html / ```kory-html / ```html-sandbox fenced block so
+ * its content can be excluded from the prose character count and accounted for
+ * with its rendered iframe height.
+ */
+const HTML_FENCE_RE =
+  /^```[ \t]*((?:html|kory-html|html-sandbox)\b[^\n]*)\n([\s\S]*?)^```[ \t]*$/gm;
+
+/**
+ * Remove html sandbox fenced blocks from raw markdown text and return both the
+ * stripped text and the summed rendered iframe height for all removed blocks.
+ */
+function stripHtmlBlocks(text: string): { stripped: string; heightPx: number } {
+  let heightPx = 0;
+  const stripped = text.replace(HTML_FENCE_RE, (_match, info: string, body: string) => {
+    const resolved = estimateHtmlSandboxHeight(info, body);
+    heightPx += resolved + HTML_SANDBOX_CHROME_HEIGHT;
+    return '';
+  });
+  return { stripped, heightPx };
+}
+
 function textLines(length: number, charsPerLine = CHARS_PER_LINE): number {
   return Math.ceil(length / charsPerLine);
 }
@@ -67,6 +105,18 @@ function countEntries(entry: FeedEntryLocal): number {
 }
 
 /**
+ * Memoized content-row estimates keyed by the entry object.
+ *
+ * VirtualList's layout calls the estimator for every unmeasured row on every
+ * measurement batch, which happens on each frame of a scroll. The content
+ * branch strips HTML fences with a global regex, so redoing that for unchanged
+ * text is wasted work on the scroll path. A WeakMap lets entries leave the
+ * cache when the feed drops them, and the stored `rawText` is compared because
+ * streaming mutates an entry's text in place.
+ */
+const contentEstimateCache = new WeakMap<FeedEntryLocal, { rawText: string; height: number }>();
+
+/**
  * Estimated rendered height of one transcript row, in CSS pixels.
  *
  * Shared by the manager feed and the per-agent threads so both transcripts
@@ -81,10 +131,29 @@ export function estimateFeedHeight(entry: FeedEntryLocal): number {
 
     case 'content':
     case 'error':
-    case 'system':
+    case 'system': {
       // Prose and code: paragraphs, lists and fenced blocks all wrap, and a
       // code block's lines are set a little tighter than prose.
-      return clamp(32 + textLines(contentLength(entry)) * LINE_HEIGHT);
+      //
+      // HTML sandbox fenced blocks always render as a fixed-height iframe
+      // (HTML_SANDBOX_HEIGHT px). Estimating them from their source character
+      // count inflates the row estimate by thousands of pixels, which the
+      // VirtualList scroll-compensation then fights on every measurement pass,
+      // causing the transcript to strobe up and down. Strip them out first and
+      // account for each one with the known rendered height instead.
+      const rawText = typeof entry.text === 'string' ? entry.text : '';
+      const cached = contentEstimateCache.get(entry);
+      if (cached && cached.rawText === rawText) return cached.height;
+      const { stripped, heightPx: htmlHeightPx } = stripHtmlBlocks(rawText);
+      // Use stripped.length directly — when every character was inside an html
+      // block, stripped is empty and proseLength is 0, which is correct. Never
+      // fall back to contentLength here: that would re-introduce the full raw
+      // length (including the html source) and undo the fix.
+      const proseLength = stripped.length;
+      const height = clamp(32 + textLines(proseLength) * LINE_HEIGHT + htmlHeightPx);
+      contentEstimateCache.set(entry, { rawText, height });
+      return height;
+    }
 
     case 'thought':
     case 'thinking':

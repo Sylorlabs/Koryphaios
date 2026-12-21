@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { sandboxHome } from '../../collaboration/sandbox-runner';
 import {
   buildDevinProcessEnv,
+  devinAcpCliArgs,
   devinCliArgs,
+  isDevinEmptyTurnEnding,
   sanitizeDevinOutput,
   selectDevinResponseEvents,
   watchDevinTurn,
@@ -34,6 +36,21 @@ describe('Devin CLI provider', () => {
     expect(research).not.toContain('--sandbox');
     expect(research[research.indexOf('--permission-mode') + 1]).toBe('auto');
     expect(research).not.toContain('--model');
+  });
+
+
+  test('builds direct ACP argv in-process without print-mode artifacts', () => {
+    const args = devinAcpCliArgs({ researchOnly: false, modelSlug: 'swe-2-1' });
+    expect(args).toEqual(['acp', '--process-model', 'in-process', '--model', 'swe-2-1']);
+    expect(args).not.toContain('--export');
+    expect(args).not.toContain('--prompt-file');
+    expect(args).not.toContain('--sandbox');
+
+    expect(devinAcpCliArgs({ researchOnly: true })).toEqual([
+      'acp',
+      '--process-model',
+      'in-process',
+    ]);
   });
 
   test('keeps the managed Devin home inside a sandbox', () => {
@@ -75,6 +92,47 @@ describe('Devin CLI provider', () => {
       '\u001b[1mModel response\u001b[0m\u001b[?2004l';
 
     expect(sanitizeDevinOutput(output).trim()).toBe('Model response');
+  });
+
+  test('removes the checkmarked onboarding banner from stderr-shaped output', () => {
+    // Current CLI builds prefix every banner line with ✓ and bolds "devin".
+    // stderr never passed through this sanitizer, so the banner (ANSI codes
+    // included) is what ate the bounded upstream detail in the error shown
+    // to the user.
+    const output =
+      '✓ Logged in as micahman0803@gmail.com.\n' +
+      '✓ Organization: micahman0803\n' +
+      "✓ You're all set. Run \u001b[1mdevin\u001b[0m to get started.\n" +
+      'Error: Agent error: The model ended its turn without a response. Send a message to continue.\n';
+
+    expect(sanitizeDevinOutput(output).trim()).toBe(
+      'Error: Agent error: The model ended its turn without a response. Send a message to continue.',
+    );
+  });
+
+  test('removes a banner concatenated onto one line without eating the error after it', () => {
+    const output =
+      '✓ Logged in as micahman0803@gmail.com. ✓ Organization: micahman0803 ' +
+      "✓ You're all set. Run devin to get started. " +
+      'Error: Agent error: The model ended its turn without a response. Send a message to continue.';
+
+    expect(sanitizeDevinOutput(output).trim()).toBe(
+      'Error: Agent error: The model ended its turn without a response. Send a message to continue.',
+    );
+  });
+
+  test('recognises the empty-turn ending that asks for a continuation', () => {
+    // Print mode ends an empty turn with this exact text. It must be detected
+    // through the onboarding banner the CLI also prints on stderr, and must
+    // not swallow a genuine failure that merely mentions a response.
+    expect(
+      isDevinEmptyTurnEnding(
+        '✓ Logged in as user@example.com.\nError: Agent error: The model ended its turn without a response. Send a message to continue.',
+      ),
+    ).toBe(true);
+    expect(isDevinEmptyTurnEnding('The model ended its turn without any response.')).toBe(true);
+    expect(isDevinEmptyTurnEnding('Error: 429 too many requests')).toBe(false);
+    expect(isDevinEmptyTurnEnding('')).toBe(false);
   });
 
   test('prefers exported agent messages over CLI stdout messages', () => {
@@ -139,6 +197,9 @@ describe('writeManagedUserConfig', () => {
     // The repo's own AGENTS.md is still honored.
     expect(config.read_config_from.agents_standard).toBe(true);
     expect(config.auto_update).toBe(false);
+    // ACP has no --permission-mode argv override; the managed config must
+    // match the print-mode invocation so headless turns do not stall.
+    expect(config.permission_mode).toBe('dangerous');
   });
 
   test('merges sandbox scopes into permission rules', () => {
@@ -177,6 +238,24 @@ describe('writeManagedUserConfig', () => {
     expect(config.hooks).toBeUndefined();
     expect(config.theme_mode).toBe('dark');
   });
+
+  test('mirrors only a small session-rules header, not the whole system prompt', () => {
+    const dir = home();
+    const bridge = new DevinCliBridge();
+    (bridge as unknown as { cached: { supportsRules: boolean } }).cached = {
+      supportsRules: true,
+    };
+    const files = bridge.buildRules({
+      ...ctx(),
+      sessionId: 'rules-test',
+      managedHome: dir,
+      systemPrompt: 'SECRET_SYSTEM_PROMPT_MARKER',
+    });
+    expect(files).toHaveLength(1);
+    expect(files?.[0]?.content).toContain('Koryphaios Session Rules');
+    expect(files?.[0]?.content).not.toContain('SECRET_SYSTEM_PROMPT_MARKER');
+    expect(files?.[0]?.content.length).toBeLessThan(500);
+  });
 });
 
 describe('buildMcpConfig', () => {
@@ -192,6 +271,27 @@ describe('buildMcpConfig', () => {
   test('still requires a session id', () => {
     const bridge = new DevinCliBridge();
     expect(bridge.buildMcpConfig(ctx())).toBeNull();
+  });
+
+  test('removes only stale session-scoped bridge entries for direct ACP', () => {
+    const dir = mkdtempSync(join(homedir(), '.koryphaios', 'devin-home-test-'));
+    mkdirSync(join(dir, 'devin'), { recursive: true });
+    const path = join(dir, 'devin', 'mcp_config.json');
+    writeFileSync(
+      path,
+      JSON.stringify({
+        mcpServers: {
+          kory: { command: '/old/backend', args: ['bridge'], env: {} },
+          other: { command: '/bin/other', args: [], env: {} },
+        },
+        unrelated: true,
+      }),
+    );
+    new DevinCliBridge().removeMcpConfigServers(['kory'], dir);
+    const config = JSON.parse(readFileSync(path, 'utf8'));
+    expect(config.mcpServers.kory).toBeUndefined();
+    expect(config.mcpServers.other).toBeDefined();
+    expect(config.unrelated).toBe(true);
   });
 });
 

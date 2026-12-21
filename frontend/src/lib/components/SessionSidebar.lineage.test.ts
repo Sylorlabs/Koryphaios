@@ -53,6 +53,14 @@ const mocks = vi.hoisted(() => ({
     scope: 'project' as const,
     workspaceRoot: null as string | null,
     workspaceProjects: [] as Array<{ path: string; name: string; modifiedAt: number }>,
+    hiddenProjects: [] as string[],
+    openedProjects: [] as string[],
+    isProjectHidden(path: string) {
+      return this.hiddenProjects.includes(path);
+    },
+    isProjectOpened(path: string) {
+      return this.openedProjects.includes(path);
+    },
     setScope: vi.fn(),
   },
   projectIdentityProjection: (entry: { path: string; name: string; modifiedAt: number }) => ({

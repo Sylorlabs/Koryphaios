@@ -94,6 +94,7 @@ import { errorHandlingMiddleware, errorHandler } from './middleware/error-handli
 import { laneInterval, laneRun } from './runtime/lanes';
 import { startSelfWatchdog } from './runtime/self-watchdog';
 import { startLoopLagMonitor } from './runtime/loop-lag';
+import { startHostClock } from './runtime/host-clock';
 import { bindWithPortFallback } from './runtime/port-binding';
 
 // Define base Elysia App for export
@@ -557,6 +558,10 @@ async function main() {
   // resource, and starting at ready-time keeps migration/startup cost out of
   // the steady-state windows (the watchdog has its own grace window for that).
   startLoopLagMonitor();
+  // Host stall evidence. The 1 s heartbeat is the only measurement that says
+  // "this process did not run", and it is what turn deadlines subtract so a
+  // frozen Mac cannot spend a turn's budget. Started with the lane monitor.
+  startHostClock();
 
   // The wedged-backend escape hatch: an external watchdog child now owns
   // kill-on-sustained-unresponsiveness. It is deliberately started only after

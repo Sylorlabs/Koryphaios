@@ -113,7 +113,27 @@
       return sum;
     }, 0);
   });
-  const durationLabel = $derived(groupDurationMs > 0 ? formatDuration(groupDurationMs) : '');
+  const isLiveDuration = $derived(
+    !toolComplete &&
+      (!grouped
+        ? !durationUnknown
+        : steps.some((step) => step.type === 'tool_call' && !isDurationUnknown(step))),
+  );
+  const durationLabel = $derived(
+    isLiveDuration
+      ? formatDuration(groupDurationMs, true)
+      : groupDurationMs > 0
+        ? formatDuration(groupDurationMs, false)
+        : '',
+  );
+  const diffStatsLabel = $derived.by(() => {
+    const stats = tool.diffStats;
+    if (!stats) return '';
+    const parts: string[] = [];
+    if (stats.added > 0) parts.push(`${stats.added} lines added`);
+    if (stats.deleted > 0) parts.push(`${stats.deleted} lines deleted`);
+    return parts.join(', ');
+  });
   const failureTarget = $derived(
     tool.target !== tool.toolName &&
     tool.target !== tool.displayName &&
@@ -138,7 +158,15 @@
     if (!tool.workspace || !body.trim().match(/^[{[]/)) return body;
     try { return JSON.stringify(JSON.parse(body), null, 2); } catch { return body; }
   });
-  const preview = $derived(displayBody.length > 4_000 ? `${displayBody.slice(0, 4_000)}\n\n…output clipped` : displayBody);
+  const BODY_PREVIEW_LIMIT = 4_000;
+  let bodyExpanded = $state(false);
+  const bodyClipped = $derived(displayBody.length > BODY_PREVIEW_LIMIT);
+  const bodyLineCount = $derived(displayBody ? displayBody.split('\n').length : 0);
+  const preview = $derived(
+    bodyClipped && !bodyExpanded
+      ? `${displayBody.slice(0, BODY_PREVIEW_LIMIT)}\n\n…output clipped`
+      : displayBody,
+  );
   const commandSummary = $derived(
     tool.kind === 'command' && tool.commandIsLong && !tool.failed
       ? tool.complete
@@ -146,6 +174,39 @@
         : 'Executing command'
       : null,
   );
+  // A command can be a whole heredoc script. One line of it may size the row,
+  // the hover hint and the panel, and the rest stays behind an explicit
+  // "Show full command" control so a collapsed command never looks complete.
+  const COMMAND_LINE_LIMIT = 90;
+  const COMMAND_CLAMP_LINES = 6;
+  const TOOLTIP_LIMIT = 160;
+  const commandLines = $derived(tool.command ? tool.command.split('\n').length : 0);
+  const commandPreview = $derived.by(() => {
+    const raw = tool.command.trim();
+    if (!raw) return '';
+    const first = raw.split('\n').find((line) => line.trim()) ?? '';
+    if (raw === first && first.length <= COMMAND_LINE_LIMIT) return first;
+    return `${first.slice(0, COMMAND_LINE_LIMIT).trimEnd()}…`;
+  });
+  const commandClampable = $derived(
+    tool.command.length > COMMAND_LINE_LIMIT || commandLines > COMMAND_CLAMP_LINES,
+  );
+  let commandExpanded = $state(false);
+  const summaryTarget = $derived(
+    tool.kind === 'command' && commandPreview
+      ? commandPreview
+      : tool.failed
+        ? failureTarget
+        : tool.target,
+  );
+  const summaryTitle = $derived.by(() => {
+    if (criticAgentId) return 'Open Critic evaluation chat';
+    if (spawnedAgentId) return 'Open delegated agent chat';
+    if (grouped) return 'View explored files and searches';
+    const subject = tool.paths.join(', ') || commandPreview || tool.target;
+    const full = `View details · ${toolIdentity || tool.action} · ${subject}`;
+    return full.length > TOOLTIP_LIMIT ? `${full.slice(0, TOOLTIP_LIMIT).trimEnd()}…` : full;
+  });
   const computerReceipt = $derived(tool.computerUse);
   let screenshotUrl = $state('');
   let screenshotState = $state<'loading' | 'ready' | 'unavailable'>('loading');
@@ -192,10 +253,9 @@
     return value;
   }
 
-  function formatDuration(ms: number): string {
+  function formatDuration(ms: number, live = false): string {
     if (!Number.isFinite(ms) || ms < 0) return '';
-    if (ms < 1000) return `${Math.round(ms)} ms`;
-    const s = ms / 1000;
+    const s = live ? ms / 1000 : Math.max(0.1, ms / 1000);
     if (s < 60) return `${s.toFixed(1)} s`;
     const m = Math.floor(s / 60);
     const remS = Math.round(s % 60);
@@ -247,6 +307,19 @@
   }
 </script>
 
+{#snippet commandToggle()}
+  <button
+    type="button"
+    class="command-more"
+    aria-expanded={commandExpanded}
+    onclick={() => (commandExpanded = !commandExpanded)}
+  >
+    {commandExpanded
+      ? 'Show less'
+      : `Show full command · ${commandLines > 1 ? `${commandLines} lines` : `${tool.command.length} characters`}`}
+  </button>
+{/snippet}
+
 {#snippet inputFields(fields: [string, unknown][])}
   <dl class="input-fields">
     {#each fields as [key, value]}
@@ -267,10 +340,11 @@
     aria-controls={open ? id : undefined}
     aria-describedby={[
       !grouped && transcript === undefined && toolIdentity && tool.target !== toolIdentity && (!tool.failed || tool.mcpIdentity) ? `${id}-name` : '',
+      !grouped && tool.diffStats && !tool.failed ? `${id}-diff` : '',
       durationLabel ? `${id}-duration` : '',
     ].filter(Boolean).join(' ') || undefined}
     onclick={toggle}
-    title={criticAgentId ? 'Open Critic evaluation chat' : spawnedAgentId ? 'Open delegated agent chat' : grouped ? 'View explored files and searches' : `View details · ${toolIdentity || tool.action} · ${tool.paths.join(', ') || tool.command || tool.target}`}
+    title={summaryTitle}
   >
     {#if showIcon}<ToolActivityIcon {entry} />{/if}
     {#if criticAgentId}
@@ -291,9 +365,6 @@
     {:else if spawnedAgentId}
       <span class="action">{tool.action}</span>
       <span class="target">Open {tool.target} chat</span>
-      {#if delegatedStatus}
-        <span class="delegated-status" data-tone={delegatedTone} data-testid="delegated-status">{delegatedStatus}</span>
-      {/if}
     {:else if transcript !== undefined}
       <span class="action">Completed</span><span class="target">background task</span>
     {:else if grouped && groupNarration}
@@ -305,15 +376,21 @@
     {:else}
       <span class="action">{tool.failed ? tool.failureLabel : commandSummary ?? tool.action}</span>
       {#if !commandSummary && (!tool.failed || failureTarget)}
-        <span class="target" class:mono={tool.kind === 'file' || tool.kind === 'command'}>{tool.failed ? failureTarget : tool.target}</span>
+        <span class="target" class:mono={tool.kind === 'file' || tool.kind === 'command'} class:command={tool.kind === 'command'}>{summaryTarget}</span>
       {/if}
       {#if toolIdentity && tool.target !== toolIdentity && (!tool.failed || tool.mcpIdentity)}
         <span id={`${id}-name`} class="tool-name" aria-hidden="true">{toolIdentity}</span>
       {/if}
+      {#if tool.diffStats && !tool.failed}
+        <span id={`${id}-diff`} class="diff-stats tabular-nums" aria-hidden="true" title={diffStatsLabel}>
+          {#if tool.diffStats.added > 0}<span class="diff-added">+{tool.diffStats.added}</span>{/if}
+          {#if tool.diffStats.deleted > 0}<span class="diff-deleted">-{tool.diffStats.deleted}</span>{/if}
+        </span>
+      {/if}
     {/if}
     {#if durationLabel}
       <!-- Keep the ticking duration available as a description, not part of the action name. -->
-      <span id={`${id}-duration`} class="tool-duration tabular-nums" aria-hidden="true">{durationLabel}</span>
+      <span id={`${id}-duration`} class="tool-duration tabular-nums" class:live={isLiveDuration} aria-hidden="true">{durationLabel}</span>
     {/if}
     <ChevronRight size={12} class={`disclosure ${open ? 'expanded' : ''}`} />
   </button>
@@ -326,6 +403,15 @@
     <section id={id} class="tool-detail" aria-label="Tool details" aria-hidden={!open} inert={!open} transition:detailTransition>
        <header>
         <span class="detail-title">{computerReceipt ? 'Computer-use receipt' : transcript !== undefined ? 'Background task' : grouped ? 'Files & searches' : tool.failed ? 'Error' : tool.changes ? 'Changes' : tool.command ? 'Command' : tool.content ? 'Contents' : tool.complete ? 'Output' : 'Input'}</span>
+        {#if tool.diffStats && !tool.failed && !grouped}
+          <span class="diff-stats tabular-nums" aria-label={diffStatsLabel}>
+            {#if tool.diffStats.added > 0}<span class="diff-added">+{tool.diffStats.added}</span>{/if}
+            {#if tool.diffStats.deleted > 0}<span class="diff-deleted">-{tool.diffStats.deleted}</span>{/if}
+          </span>
+        {/if}
+        {#if durationLabel && !separatedDetails && !computerReceipt}
+          <span class="detail-meta tabular-nums">{durationLabel}</span>
+        {/if}
         <div class="detail-actions">
           {#if !separatedDetails && (body || tool.command)}
             <button type="button" onclick={copyOutput} aria-label="Copy output" title="Copy output">
@@ -366,7 +452,8 @@
             {/if}
             {#if tool.command}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-              <div class="command panel-body" role="region" aria-label="Command" tabindex="0"><span aria-hidden="true">{'$ '}</span>{tool.command}</div>
+              <div class="command panel-body" class:clamped={commandClampable && !commandExpanded} role="region" aria-label="Command" tabindex="0"><span aria-hidden="true">{'$ '}</span>{tool.command}</div>
+              {#if commandClampable}{@render commandToggle()}{/if}
             {:else if inputPreview}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <pre class="panel-body" tabindex="0" aria-label="Recorded input">{inputPreview}</pre>
@@ -432,12 +519,28 @@
         {#if tool.command}
           <div class="detail-label">Command</div>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <div class="command" role="region" aria-label="Command" tabindex="0"><span aria-hidden="true">{'$ '}</span>{tool.command}</div>
+          <div class="command" class:clamped={commandClampable && !commandExpanded} role="region" aria-label="Command" tabindex="0"><span aria-hidden="true">{'$ '}</span>{tool.command}</div>
+          {#if commandClampable}{@render commandToggle()}{/if}
         {/if}
         {#if body}
           {#if tool.command}<div class="detail-label output-label">Output</div>{/if}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <pre class="tool-output-pre max-h-80 overflow-auto" class:diff={!!tool.changes && !tool.failed} tabindex="0" aria-label={tool.changes && !tool.failed ? 'File changes' : 'Tool output'}>{#if tool.changes && !tool.failed}{#each preview.split('\n') as line}<span class="diff-line" class:added={line.startsWith('+') && !line.startsWith('+++')} class:removed={line.startsWith('-') && !line.startsWith('---')}>{line}{'\n'}</span>{/each}{:else}{preview}{/if}</pre>
+          {#if bodyClipped}
+            <button
+              type="button"
+              class="command-more"
+              aria-expanded={bodyExpanded}
+              onclick={(event) => {
+                event.stopPropagation();
+                bodyExpanded = !bodyExpanded;
+              }}
+            >
+              {bodyExpanded
+                ? 'Show less'
+                : `Show full ${tool.changes && !tool.failed ? 'changes' : 'output'} · ${bodyLineCount} lines`}
+            </button>
+          {/if}
         {:else if !tool.command && !tool.complete && tool.fields.length}
           {@render inputFields(tool.fields)}
         {:else if tool.command}
@@ -471,7 +574,12 @@
   /* One line: the newest clauses are already kept by the narrator. */
   .narration { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
   .tool-name { min-width: 0; font: 11px/1.6 var(--font-mono); color: var(--color-text-muted); overflow-wrap: anywhere; }
+  .diff-stats { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font: 11px/1.4 var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .diff-added { color: var(--color-success); }
+  .diff-deleted { color: var(--color-error); }
   .tool-duration { flex-shrink: 0; font-size: 11px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+  .tool-duration.live { color: var(--color-text-secondary); }
+  .detail-meta { font-size: 11px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
   .mcp-identity { margin: 0 0 10px; font: 11px/1.6 var(--font-mono); color: var(--color-text-muted); overflow-wrap: anywhere; }
   .tool-summary:hover .target, .tool-summary:focus-visible .target { color: var(--color-accent); text-decoration-color: currentColor; }
   .failed .action { color: var(--color-error); }
@@ -494,6 +602,22 @@
   .command, pre { margin: 0; padding: 0; font: 12px/1.65 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text-secondary); scrollbar-width: thin; }
   .command { max-height: 10rem; overflow: auto; color: var(--color-text-primary); }
   .command span { color: var(--color-text-muted); }
+  /* A long command opens collapsed to 6 lines. The fade and the labelled button
+     make the cut visible, and the rest is one click away. */
+  .command.clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    max-height: none;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+    mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  }
+  .command-more { margin-top: 6px; padding: 2px 0; font-size: 11px; font-weight: 500; color: var(--color-text-secondary); }
+  .command-more:hover { color: var(--color-accent); }
+  .command-panel .command-more { margin: 4px 12px 12px; }
+  /* A command row is one line. The full text lives in the details panel. */
+  .target.command { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .detail-label { margin: 0 0 4px; font-size: 11px; font-weight: 500; color: var(--color-text-muted); }
   .output-label { margin-top: 14px; }
   .command + .detail-label { margin-top: 14px; }

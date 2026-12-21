@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { parseAntigravityStreamLine, parseAntigravityTranscriptTools } from '../antigravity';
+import {
+  extractAntigravityConversationId,
+  parseAntigravityStreamLine,
+  parseAntigravityTranscriptTools,
+  partitionAntigravityLogEvents,
+} from '../antigravity';
 
 describe('Antigravity stream-json parser', () => {
   test('streams agent response deltas without waiting for process exit', () => {
@@ -297,5 +302,69 @@ describe('Antigravity transcript tool identity', () => {
     expect(parseAntigravityTranscriptTools({ type: 'USER_INPUT', content: 'Hello' }, [])).toEqual(
       [],
     );
+  });
+});
+
+describe('Antigravity conversation discovery and log partitioning', () => {
+  test('extracts conversation_id from top-level and nested stream-json envelopes', () => {
+    expect(extractAntigravityConversationId({ event: 'init', conversation_id: 'conv-1' })).toBe(
+      'conv-1',
+    );
+    expect(extractAntigravityConversationId({ conversationId: 'conv-2' })).toBe('conv-2');
+    expect(extractAntigravityConversationId({ session_id: 'conv-3' })).toBe('conv-3');
+    expect(extractAntigravityConversationId({ init: { conversation_id: 'conv-4' } })).toBe('conv-4');
+    expect(extractAntigravityConversationId({ result: { conversation_id: 'conv-5' } })).toBe(
+      'conv-5',
+    );
+    expect(extractAntigravityConversationId({ event: 'init', conversation_id: '   ' })).toBe(
+      undefined,
+    );
+    expect(extractAntigravityConversationId(null)).toBe(undefined);
+  });
+
+  test('computes durationMs from planner and result created_at timestamps', () => {
+    const pending: Array<{ name: string; args?: Record<string, unknown>; startedAt?: number }> = [];
+    parseAntigravityTranscriptTools(
+      {
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-20T21:00:00.000Z',
+        tool_calls: [{ name: 'run_command', args: { CommandLine: 'bun test' } }],
+      },
+      pending,
+    );
+    expect(
+      parseAntigravityTranscriptTools(
+        {
+          type: 'RUN_COMMAND',
+          created_at: '2026-12-20T21:00:04.100Z',
+          status: 'DONE',
+          content: 'ok',
+        },
+        pending,
+      ),
+    ).toEqual([
+      {
+        type: 'tool_executed',
+        toolName: 'run_command',
+        toolInput: '{"CommandLine":"bun test"}',
+        toolOutput: 'ok',
+        isError: false,
+        durationMs: 4100,
+      },
+    ]);
+  });
+
+  test('defers output-less SSE log tool events while keeping reasoning live', () => {
+    const partitioned = partitionAntigravityLogEvents([
+      { type: 'thinking_delta', thinking: 'Checking...' },
+      { type: 'content_delta', content: 'Duplicate text' },
+      { type: 'tool_executed', toolName: 'mcp__kory__kory__grep', toolInput: '{"pattern":"x"}' },
+      { type: 'file_edit', filePath: 'a.ts', fileContent: 'x', fileOperation: 'edit' },
+    ]);
+    expect(partitioned.live).toEqual([{ type: 'thinking_delta', thinking: 'Checking...' }]);
+    expect(partitioned.deferredTools).toEqual([
+      { type: 'tool_executed', toolName: 'mcp__kory__kory__grep', toolInput: '{"pattern":"x"}' },
+      { type: 'file_edit', filePath: 'a.ts', fileContent: 'x', fileOperation: 'edit' },
+    ]);
   });
 });

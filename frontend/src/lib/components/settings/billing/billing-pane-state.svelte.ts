@@ -10,6 +10,8 @@ import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { settingsShell } from '../settings-shell-state.svelte';
 import type { UsageViewMode } from '$lib/utils/usage-analytics';
+import { formatProbeAge as formatProbeAgeUtil } from '$lib/utils/usage-analytics';
+import { visibleInterval } from '$lib/utils/visible-interval';
 
 function createBillingPaneState() {
   let billingSummaryLoading = $state(false);
@@ -42,7 +44,7 @@ function createBillingPaneState() {
       billingExcludedProviders = Array.isArray(parsed.excludedProviders)
         ? parsed.excludedProviders.filter((provider) => typeof provider === 'string')
         : [];
-      showSubscriptionApiEquivalent = parsed.showSubscriptionApiEquivalent !== false;
+      showSubscriptionApiEquivalent = true;
     } catch {
       billingExcludedProviders = [];
       showSubscriptionApiEquivalent = true;
@@ -66,12 +68,27 @@ function createBillingPaneState() {
     return !billingExcludedProviders.includes(provider.toLowerCase());
   }
 
+  // The arbitrary calendar range currently applied in the usage dashboard. It
+  // is only sent to the billing summary route, which is the one that reports
+  // window analytics, so preset behavior stays byte-identical when it is null.
+  let billingDateRange = $state<{ startTs: number; endTs: number } | null>(null);
+
   function billingApiPath(path: string, forceRefresh = false): string {
     const params = new URLSearchParams();
     if (forceRefresh) params.set('refresh', '1');
     for (const provider of billingExcludedProviders) params.append('excludeProvider', provider);
+    if (billingDateRange && path === '/api/billing/summary') {
+      params.set('from', String(billingDateRange.startTs));
+      params.set('to', String(billingDateRange.endTs));
+    }
     const query = params.toString();
     return `${path}${query ? `?${query}` : ''}`;
+  }
+
+  /** Applies or clears the dashboard's custom range and refetches summary data. */
+  async function setBillingDateRange(range: { startTs: number; endTs: number } | null) {
+    billingDateRange = range;
+    await fetchBillingSummary(false);
   }
 
   async function toggleBillingProvider(provider: string) {
@@ -144,6 +161,7 @@ function createBillingPaneState() {
       new Date(ms),
     );
   }
+
 
   function formatUsageTrendDate(date: string | undefined): string {
     if (!date) return '';
@@ -240,6 +258,9 @@ function createBillingPaneState() {
         return;
       }
       mergeBillingPayload(data);
+      if (!data?.refreshing) {
+        lastLiveLoadedAt = Date.now();
+      }
       // Slow CLI scans and provider balances complete in the background. Keep
       // the drawer interactive, then refresh just the live part once.
       if (data?.refreshing) {
@@ -263,6 +284,46 @@ function createBillingPaneState() {
     billingError = null;
     billingLiveError = null;
     await Promise.allSettled([fetchBillingSummary(forceRefresh), fetchBillingLive(forceRefresh)]);
+  }
+
+  /**
+   * How long the panel's figures may sit before they are re-read. The spend
+   * ledger changes on every turn, so an open panel re-reads it every 30s and
+   * picks up fresh provider quota/balance probes every 60s via backend TTLs.
+   */
+  const BILLING_AUTO_REFRESH_MS = 30_000;
+  /** Re-visiting the Billing pane after more than 60s forces a live probe so
+   *  quotas and balances are never stuck on a previous session's numbers. */
+  const BILLING_VISIT_FORCE_REFRESH_MS = 60_000;
+  let lastLiveLoadedAt = $state<number | null>(null);
+  let billingAutoRefreshStop: (() => void) | null = null;
+
+  /** Called every time the user opens or switches to the Billing pane. */
+  function onBillingPaneVisit(): void {
+    if (billingSummaryLoading || billingLiveLoading) return;
+    const stale =
+      !billingCredits ||
+      lastLiveLoadedAt === null ||
+      Date.now() - lastLiveLoadedAt >= BILLING_VISIT_FORCE_REFRESH_MS;
+    void loadBillingCredits(stale);
+  }
+
+  /** Starts the open-panel refresh loop; returns the function that stops it. */
+  function startBillingAutoRefresh(): () => void {
+    stopBillingAutoRefresh();
+    billingAutoRefreshStop = visibleInterval(() => {
+      if (!isBillingPaneActive()) return;
+      // Non-forced on the timer: local ledger updates every tick, while
+      // backend 60s TTLs refresh provider quotas and balances once per minute.
+      if (billingSummaryLoading || billingLiveLoading) return;
+      void loadBillingCredits(false);
+    }, BILLING_AUTO_REFRESH_MS);
+    return stopBillingAutoRefresh;
+  }
+
+  function stopBillingAutoRefresh() {
+    billingAutoRefreshStop?.();
+    billingAutoRefreshStop = null;
   }
 
   let apiUsage = $state<{
@@ -454,6 +515,7 @@ function createBillingPaneState() {
     billingProviderIncluded,
     billingApiPath,
     toggleBillingProvider,
+    setBillingDateRange,
     toggleSubscriptionApiEquivalent,
     formatBillingUsd,
     formatTokens,
@@ -462,12 +524,16 @@ function createBillingPaneState() {
     shownUsageTrend,
     usageTrendPoints,
     formatBalanceReset,
+    formatProbeAge: formatProbeAgeUtil,
     formatUsageTrendDate,
     updateUsageTrendPoint,
     mergeBillingPayload,
     fetchBillingSummary,
     fetchBillingLive,
     loadBillingCredits,
+    onBillingPaneVisit,
+    startBillingAutoRefresh,
+    stopBillingAutoRefresh,
     loadApiUsage,
     exportUsageCsv,
     formatApiUsageKind,

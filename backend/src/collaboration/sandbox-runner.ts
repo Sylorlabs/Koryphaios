@@ -103,6 +103,11 @@ export interface WrapOptions {
    *  service, so this is the narrowest hole that still lets keyring-backed
    *  CLIs sign in. */
   sockets?: string[];
+  /** macOS Seatbelt-only: absolute helper executables the child must not spawn.
+   *  Use this when launching the helper is known to escape the sandbox's silent
+   *  failure mode, for example by opening a GUI credential prompt. bubblewrap
+   *  cannot express a per-executable exec ACL, so the option is ignored there. */
+  seatbeltDeniedExecutables?: string[];
   policy: SandboxPolicy;
 }
 
@@ -303,6 +308,11 @@ export function buildSeatbeltProfile(opts: WrapOptions): string {
     '(version 1)',
     '(allow default)',
     opts.policy.allowNetwork ? '' : '(deny network*)',
+    ...(opts.seatbeltDeniedExecutables ?? [])
+      .filter((executable) => executable.startsWith('/'))
+      .map(
+        (executable) => `(deny process-exec (literal ${JSON.stringify(seatbeltPath(executable))}))`,
+      ),
     '(deny file-write*)',
     `(allow file-write* ${writable})`,
     '(deny file-read*',

@@ -42,7 +42,12 @@ import {
   FREEBUFF_CLI_DEFAULT_MODEL_ID,
   type FreebuffBundledCatalog,
 } from './freebuff-bundled-catalog';
-import { getFreebuffModelCatalog } from './freebuff-model-catalog';
+import {
+  freebuffLegacyModelDigest,
+  getFreebuffModelCatalog,
+  recordFreebuffCatalogMetadata,
+} from './freebuff-model-catalog';
+export { freebuffLegacyModelDigest };
 import {
   getFreebuffAccountSnapshot,
   peekFreebuffAccountSnapshot,
@@ -58,6 +63,7 @@ import {
 } from './freebuff-session-slots';
 import type { Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
 import { userConfirmedImageInput } from './attachment-admission';
+import { activeElapsedMs, stallCompensationNote } from '../runtime/host-clock';
 import { codebuffToolResult } from './codebuff-tool-result';
 import { recordedToolIdentity, recordedToolInput, recordedToolName } from './recorded-tool';
 import { FreebuffReasoningTracker, readFreebuffChatBlocks } from './freebuff-reasoning';
@@ -70,11 +76,32 @@ const ACCOUNT_PREFIX = 'freebuff-account:';
 const UNBOUNDED_SLOT_WAIT_MS = 2_000_000_000;
 /** Restarts in a row that may end without any output before giving up. */
 const MAX_BARREN_SESSION_RESTARTS = 3;
+/** Hard ceiling on combined session-restart + connection-retry attempts per turn.
+ *  Prevents an infinite loop when partial output keeps resetting the barren
+ *  counter while the upstream connection stays unstable. */
+const MAX_TOTAL_RECOVERY_ATTEMPTS = 5;
 /** Fresh attempts after the CLI exhausts its own retries on a dropped stream. */
 const MAX_CONNECTION_RETRIES = 2;
+/** How often the running step's chat file is polled for live text. The CLI
+ *  saves it every few seconds; reading faster only repeats the same content. */
+const FREEBUFF_LIVE_POLL_MS = 700;
 const FREEBUFF_CONNECTION_LOST =
   /could not confirm that the provider finished|connection-level error/i;
 const FREEBUFF_CONTINUATION_CHARS = 60_000;
+/** Chars assumed per token when estimating a prompt against a model window.
+ *  Deliberately conservative (4, like the Antigravity budget): prose averages
+ *  ~4 chars/token and code is denser, so underestimating is the safe side. */
+const FREEBUFF_PROMPT_CHARS_PER_TOKEN = 4;
+/** Standing-overhead reserve, mirroring the Antigravity contract: the CLI's
+ *  own system prompt and tool surface occupy part of the window before
+ *  Koryphaios's prompt is added. */
+const FREEBUFF_STANDING_OVERHEAD_RATIO = 0.25;
+const FREEBUFF_STANDING_OVERHEAD_FLOOR_TOKENS = 8_000;
+const FREEBUFF_STANDING_OVERHEAD_CEILING_TOKENS = 48_000;
+const FREEBUFF_OUTPUT_RESERVE_TOKENS = 8_192;
+const FREEBUFF_MIN_BUDGETABLE_WINDOW_TOKENS = 16_000;
+const FREEBUFF_MIN_TRUNCATED_BLOCK_CHARS = 512;
+const FREEBUFF_BUDGET_LABEL = '[Koryphaios]';
 
 export const FREEBUFF_PTY_UNAVAILABLE_ERROR =
   'Freebuff requires its logged-in CLI and a verified Linux bubblewrap runtime (native Linux or the pinned Docker runtime). Run "freebuff login", configure the runtime, and reconnect.';
@@ -154,6 +181,90 @@ function parseModelSelection(model: string): { profileDir?: string; modelId: str
   }
 }
 
+/** Rendered size of one history block plus the separator that joins it. */
+function freebuffBlockCost(block: string): number {
+  return block.length + 2;
+}
+
+function truncateFreebuffBlock(block: string, maxChars: number): string {
+  if (block.length <= maxChars) return block;
+  const marker = '\n\n[… truncated by Koryphaios to fit the Freebuff context window …]\n\n';
+  const room = maxChars - marker.length;
+  if (room <= 0) return '';
+  const head = Math.floor(room * 0.6);
+  const tail = room - head;
+  return `${block.slice(0, head)}${marker}${block.slice(block.length - tail)}`;
+}
+
+/** Safety net under the manager's verified-window projection: when the target
+ *  window is known but the canonical history still cannot fit (an unknown
+ *  window upstream, a worker/critic turn that bypasses projection, or a
+ *  single oversized latest message), keep the newest turns that fit, mark how
+ *  many older ones were elided, and never return an empty prompt for a
+ *  non-empty history. The system prompt is instructions, not history — it is
+ *  never trimmed; if it alone cannot fit there is nothing honest to send, so
+ *  the full prompt is returned and the CLI reports the overflow. */
+export function fitFreebuffPrompt(
+  systemPrompt: string,
+  blocks: readonly string[],
+  contextWindow?: number,
+): string {
+  const trimmedSystem = systemPrompt.trim();
+  if (
+    !contextWindow ||
+    !Number.isFinite(contextWindow) ||
+    contextWindow < FREEBUFF_MIN_BUDGETABLE_WINDOW_TOKENS
+  ) {
+    return [trimmedSystem, ...blocks].filter(Boolean).join('\n\n');
+  }
+  const standingOverheadTokens = Math.min(
+    FREEBUFF_STANDING_OVERHEAD_CEILING_TOKENS,
+    Math.max(
+      FREEBUFF_STANDING_OVERHEAD_FLOOR_TOKENS,
+      Math.floor(contextWindow * FREEBUFF_STANDING_OVERHEAD_RATIO),
+    ),
+  );
+  const inputBudgetTokens = Math.max(
+    2_000,
+    contextWindow - standingOverheadTokens - FREEBUFF_OUTPUT_RESERVE_TOKENS,
+  );
+  const inputBudgetChars = inputBudgetTokens * FREEBUFF_PROMPT_CHARS_PER_TOKEN;
+  if (trimmedSystem.length >= inputBudgetChars) {
+    providerLog.warn(
+      { provider: 'freebuff', headerChars: trimmedSystem.length, inputBudgetChars, contextWindow },
+      'Freebuff system prompt alone exceeds the model window; history omitted',
+    );
+    return trimmedSystem;
+  }
+  let remaining = inputBudgetChars - trimmedSystem.length;
+  const kept: string[] = [];
+  for (let index = blocks.length - 1; index >= 0; index -= 1) {
+    const block = blocks[index]!;
+    const cost = freebuffBlockCost(block);
+    if (cost <= remaining) {
+      kept.unshift(block);
+      remaining -= cost;
+      continue;
+    }
+    if (kept.length === 0 && remaining > FREEBUFF_MIN_TRUNCATED_BLOCK_CHARS) {
+      const shortened = truncateFreebuffBlock(block, remaining);
+      if (shortened) kept.unshift(shortened);
+    }
+    break;
+  }
+  const elided = blocks.length - kept.length;
+  if (elided === 0) return [trimmedSystem, ...kept].filter(Boolean).join('\n\n');
+  const marker =
+    `${FREEBUFF_BUDGET_LABEL} ${elided} earlier message${elided === 1 ? '' : 's'} omitted to fit ` +
+    'the Freebuff CLI context window. Ask for a specific earlier detail if you need it again.';
+  const prompt = [trimmedSystem, marker, ...kept].filter(Boolean).join('\n\n');
+  providerLog.warn(
+    { provider: 'freebuff', elided, kept: kept.length, contextWindow },
+    'Freebuff prompt exceeded the model window; oldest turns elided',
+  );
+  return prompt;
+}
+
 /**
  * Keep text and image extraction in one pass so a future refactor cannot
  * advertise image support while silently flattening image blocks again.
@@ -161,6 +272,7 @@ function parseModelSelection(model: string): { profileDir?: string; modelId: str
 export function buildFreebuffPtyTurn(
   systemPrompt: string,
   messages: ProviderMessage[],
+  contextWindow?: number,
 ): FreebuffPtyTurn {
   const images: FreebuffPtyImage[] = [];
   const history = messages
@@ -190,8 +302,9 @@ export function buildFreebuffPtyTurn(
     })
     .filter(Boolean)
     .join('\n\n');
+  const blocks = history ? history.split('\n\n') : [];
   return {
-    prompt: [systemPrompt.trim(), history].filter(Boolean).join('\n\n'),
+    prompt: fitFreebuffPrompt(systemPrompt, blocks, contextWindow),
     images,
   };
 }
@@ -583,12 +696,27 @@ export async function waitForFreebuffStartup(
   signal?: AbortSignal,
   timeoutMs = 45_000,
 ): Promise<void> {
-  const startedAt = Date.now();
-  let dismissedWelcome = false;
-  while (Date.now() - startedAt < timeoutMs) {
+  let startedAt = Date.now();
+  let lastWelcomeEnterAt = 0;
+  // Active time, not wall time: a frozen host must not spend this deadline.
+  while (activeElapsedMs(startedAt) < timeoutMs) {
     checkAbort(signal);
     const pane = await retryOnceOnExec137(() => tmux(['capture-pane', '-p', '-J', '-t', session]));
     checkAbort(signal);
+    // Same fail-fast pane verdicts as the bridge-readiness loop below: a
+    // retired runtime, a foreign live session, or an account limit must not
+    // burn the whole startup deadline before being named.
+    if (freebuffUpdateRequiredPane(pane))
+      throw new FreebuffUpdateRequiredError('Freebuff reported its runtime as retired');
+    if (freebuffTakeoverPrompt(pane))
+      throw Object.assign(new FreebuffSessionSlotBusyError(FREEBUFF_SESSION_SLOT_BUSY), {
+        transient: true,
+      });
+    const accountLimit = freebuffAccountLimitError(pane);
+    if (accountLimit) throw new FreebuffPtyError(accountLimit);
+    // The waiting room is server-side admission, not a stuck TUI: queued time
+    // does not spend the startup deadline, mirroring the bridge loop.
+    if (freebuffSessionQueued(pane)) startedAt = Date.now();
     switch (freebuffStartupState(pane)) {
       case 'ready':
         return;
@@ -601,15 +729,23 @@ export async function waitForFreebuffStartup(
           'Freebuff CLI login is required; run "freebuff login" and reconnect',
         );
       case 'welcome':
-        if (!dismissedWelcome) {
+        // A busy TUI can swallow this Enter (the same dropped-keystroke class
+        // as the submission Enter the bridge loop resends). Resend while the
+        // captured pane still shows the welcome gate, at most every 2 s.
+        if (Date.now() - lastWelcomeEnterAt >= 2_000) {
           await tmux(['send-keys', '-t', session, 'Enter']);
-          dismissedWelcome = true;
+          lastWelcomeEnterAt = Date.now();
         }
         break;
     }
     await waitForFreebuffPoll(250, signal);
   }
-  throw new FreebuffPtyError('Freebuff TUI did not reach its input-ready state');
+  // Before any submission, so a fresh attempt is safe and usually warm: the
+  // registry's bounded same-model retry owns the recovery, like bridge
+  // readiness. A permanent failure still surfaces after the retry budget.
+  throw Object.assign(new FreebuffPtyError('Freebuff TUI did not reach its input-ready state'), {
+    transient: true,
+  });
 }
 
 /** OpenTUI processes bracketed paste asynchronously. Enter sent immediately
@@ -617,18 +753,53 @@ export async function waitForFreebuffStartup(
  * Long pastes become native text attachments; short ones populate the composer.
  * Wait for the CLI's own receipt evidence before sending the submission key.
  */
-export function freebuffPromptReady(pane: string, prompt: string): boolean {
+/** Long pastes in the OpenTUI become native text attachments. Koryphaios
+ *  measures prompts in UTF-16 code units (`string.length`), but the TUI counts
+ *  characters of its own — including any line endings it normalizes — and the
+ *  receipt may show thousands separators or a compact suffix ("12k chars")
+ *  rather than the exact integer. Trust the fast path only when the displayed
+ *  count is unambiguous: an exact integer match, or a compact form that
+ *  resolves to this prompt's length within rounding. A displayed count that
+ *  disagrees is never trusted — that is the stale-receipt case Enter must not
+ *  submit blindly. */
+export function freebuffPromptReceiptMatches(pane: string, promptLength: number): boolean {
+  const stripped = pane.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  const compact = stripped.replace(/[,\s]/g, '');
+  if (new RegExp(`(?:^|\\D)${promptLength}chars(?:$|\\D)`).test(compact)) return true;
+  const compactMatch = /(?:^|\D)((?:\d+(?:\.\d+)?)k)chars(?:$|\D)/i.exec(compact);
+  if (!compactMatch) return false;
+  const shown = Number.parseFloat(compactMatch[1]!);
+  if (!Number.isFinite(shown)) return false;
+  // "12k" denotes a rounded value in [11.5k, 12.5k); allow a one-char
+  // tolerance for the TUI's own rounding/normalization.
+  const centre = shown * 1_000;
+  return promptLength >= centre - 500 && promptLength <= centre + 500;
+}
+
+/** The last meaningful characters of the prompt, compacted so bordered
+ *  wrapping cannot hide them. Used to confirm a short paste populated the
+ *  composer verbatim, and as a secondary receipt for a long paste whose count
+ *  the pane no longer shows distinctly. */
+function freebuffPromptSuffix(pane: string, prompt: string): boolean {
   const screen = pane.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  const compactScreen = (value: string) => value.replace(/[\s\u2500-\u257f]/g, '');
+  const suffix = compactScreen(prompt.trim().slice(-32));
+  return suffix.length > 0 && compactScreen(screen).includes(suffix);
+}
+
+export function freebuffPromptReady(pane: string, prompt: string): boolean {
   if (prompt.length > 2_000) {
     // The toast can expire or sit above a clipped footer. The persistent
     // native text card also renders the exact count followed by "chars".
-    return new RegExp(`(?:^|\\D)${prompt.length}chars(?:$|\\D)`).test(screen.replace(/[,\s]/g, ''));
+    // If the count is not distinctly visible (compact rounding, clipped
+    // footer), fall back to the composer's own verbatim tail: the TUI
+    // renders the attachment's trailing text, and a fresh paste is the only
+    // way that exact suffix appears.
+    return freebuffPromptReceiptMatches(pane, prompt.length) || freebuffPromptSuffix(pane, prompt);
   }
   // OpenTUI wraps inside a bordered composer rather than terminal autowrap,
   // so capture-pane -J retains the border between pieces of the same word.
-  const compact = (value: string) => value.replace(/[\s\u2500-\u257f]/g, '');
-  const suffix = compact(prompt.trim().slice(-32));
-  return suffix.length > 0 && compact(screen).includes(suffix);
+  return freebuffPromptSuffix(pane, prompt);
 }
 
 export async function waitForFreebuffPromptReady(
@@ -636,10 +807,11 @@ export async function waitForFreebuffPromptReady(
   session: string,
   prompt: string,
   signal?: AbortSignal,
-  timeoutMs = 15_000,
+  timeoutMs = 45_000,
 ): Promise<void> {
   const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
+  // Active time, not wall time: a frozen host must not spend this deadline.
+  while (activeElapsedMs(startedAt) < timeoutMs) {
     checkAbort(signal);
     const pane = await retryOnceOnExec137(() => tmux(['capture-pane', '-p', '-J', '-t', session]));
     if (freebuffPromptReady(pane, prompt)) return;
@@ -648,7 +820,40 @@ export async function waitForFreebuffPromptReady(
     }
     await waitForFreebuffPoll(100, signal);
   }
-  throw new FreebuffPtyError('Freebuff TUI did not acknowledge the pasted prompt');
+  // Still before Enter: nothing was submitted, so a fresh attempt is safe.
+  throw Object.assign(new FreebuffPtyError('Freebuff TUI did not acknowledge the pasted prompt'), {
+    transient: true,
+  });
+}
+
+/** One paste, one receipt wait, one re-paste if the first went unacknowledged.
+ *  A bracketed-paste frame dropped by a busy TUI (a slow first paint after
+ *  session admission, a rendering stall) leaves the composer empty or with a
+ *  stale card; re-sending the identical buffer is idempotent before Enter has
+ *  been pressed, and far cheaper than failing a whole handoff turn. Enter is
+ *  never sent twice — if the re-paste still goes unacknowledged the turn fails
+ *  here, before any submission, with the adapter's own message. */
+export async function pasteAndConfirmFreebuffPrompt(
+  tmux: FreebuffTmux,
+  session: string,
+  buffer: string,
+  promptPath: string,
+  transportPrompt: string,
+  signal?: AbortSignal,
+  receiptTimeoutMs?: number,
+): Promise<void> {
+  const pasteOnce = async () => {
+    await tmux(['load-buffer', '-b', buffer, promptPath]);
+    await pasteFreebuffBuffer(tmux, session, buffer);
+  };
+  await pasteOnce();
+  try {
+    await waitForFreebuffPromptReady(tmux, session, transportPrompt, signal, receiptTimeoutMs);
+  } catch (error) {
+    if (!(error instanceof FreebuffPtyError) || signal?.aborted) throw error;
+    await pasteOnce();
+    await waitForFreebuffPromptReady(tmux, session, transportPrompt, signal, receiptTimeoutMs);
+  }
 }
 
 async function waitForFreebuffImageReady(
@@ -658,7 +863,7 @@ async function waitForFreebuffImageReady(
   signal?: AbortSignal,
 ): Promise<void> {
   const startedAt = Date.now();
-  while (Date.now() - startedAt < 30_000) {
+  while (activeElapsedMs(startedAt) < 30_000) {
     checkAbort(signal);
     const pane = await retryOnceOnExec137(() => tmux(['capture-pane', '-p', '-J', '-t', session]));
     const filenameIndex = pane.indexOf(filename);
@@ -673,7 +878,10 @@ async function waitForFreebuffImageReady(
     }
     await waitForFreebuffPoll(250, signal);
   }
-  throw new FreebuffPtyError('Freebuff TUI did not finish attaching an image');
+  // Still before submission, so a fresh attempt is safe.
+  throw Object.assign(new FreebuffPtyError('Freebuff TUI did not finish attaching an image'), {
+    transient: true,
+  });
 }
 
 function freebuffRecord(value: unknown): value is Record<string, unknown> {
@@ -845,7 +1053,12 @@ export function accountCatalogModels(
   // catalog row's `legacyDigests` — digesting every price key once gives the
   // authoritative row→price join the picker itself uses.
   const priceByDigest = prices
-    ? new Map(Object.entries(prices).map(([key, value]) => [freebuffLegacyModelDigest(key), value]))
+    ? new Map(
+        Object.entries(prices).map(([key, value]) => [
+          freebuffLegacyModelDigest(key),
+          { key, value },
+        ]),
+      )
     : undefined;
   // The live limit table is keyed by the same legacy upstream ids as the price
   // table, so the same digest join resolves a catalog row to its limit row.
@@ -853,6 +1066,9 @@ export function accountCatalogModels(
     ? new Map(
         Object.entries(rateLimits).map(([key, limit]) => [freebuffLegacyModelDigest(key), limit]),
       )
+    : undefined;
+  const limitKeyByDigest = rateLimits
+    ? new Map(Object.keys(rateLimits).map((key) => [freebuffLegacyModelDigest(key), key]))
     : undefined;
   return catalog.models.map((catalogModel) => {
     const { id, name, multimodal, contextWindow, reasoningLevels } = catalogModel;
@@ -866,19 +1082,36 @@ export function accountCatalogModels(
     // catalog key, full routed id, or the opaque upstream handle. The handle
     // stays backend-only: it resolves a price row and is never serialized.
     const handle = (catalogModel as { handle?: string }).handle;
+    const legacyDigests = (catalogModel as { legacyDigests?: string[] }).legacyDigests;
+    let matchedLegacyId: string | undefined;
     let freebuckCost =
       prices?.[id] ??
       prices?.[id.replace(/^freebuff\/catalog-/, '')] ??
       (typeof handle === 'string' ? prices?.[handle] : undefined);
-    if (typeof freebuckCost !== 'number' && priceByDigest) {
-      for (const digest of (catalogModel as { legacyDigests?: string[] }).legacyDigests ?? []) {
+    if (priceByDigest) {
+      for (const digest of legacyDigests ?? []) {
         const hit = priceByDigest.get(digest);
         if (hit !== undefined) {
-          freebuckCost = hit;
+          matchedLegacyId ??= hit.key;
+          if (typeof freebuckCost !== 'number') freebuckCost = hit.value;
           break;
         }
       }
     }
+    if (!matchedLegacyId && limitKeyByDigest) {
+      for (const digest of legacyDigests ?? []) {
+        const key = limitKeyByDigest.get(digest);
+        if (key) {
+          matchedLegacyId = key;
+          break;
+        }
+      }
+    }
+    recordFreebuffCatalogMetadata(id, {
+      displayName: name,
+      ...(legacyDigests?.length ? { legacyDigests } : {}),
+      ...(matchedLegacyId ? { legacyId: matchedLegacyId } : {}),
+    });
     if (typeof freebuckCost !== 'number' && prices && typeof name === 'string' && name.length > 0) {
       freebuckCost = matchPriceByName(name, prices);
     }
@@ -906,23 +1139,6 @@ export function accountCatalogModels(
     }
     return model;
   });
-}
-
-/** The CLI's own catalog-row↔legacy-id join, ported from the bundled client:
- * dual FNV-1a-32 digests of `freebuff-legacy-model:<legacyId>`, high lane
- * (16777619) then low lane (1540483477), each hex-padded to 8 chars. Catalog
- * `legacyDigests` entries are exactly this digest, so hashing each price-key
- * yields the authoritative row→price mapping the picker uses. */
-export function freebuffLegacyModelDigest(legacyId: string): string {
-  let hi = 2_166_136_261;
-  let lo = 1_523_705_862;
-  const input = `freebuff-legacy-model:${legacyId}`;
-  for (let i = 0; i < input.length; i++) {
-    const code = input.charCodeAt(i);
-    hi = Math.imul(hi ^ code, 16_777_619) >>> 0;
-    lo = Math.imul(lo ^ code, 1_540_483_477) >>> 0;
-  }
-  return hi.toString(16).padStart(8, '0') + lo.toString(16).padStart(8, '0');
 }
 
 /** Tokens of a display name or price-key tail: alphabetic tokens in a set,
@@ -1229,6 +1445,34 @@ export class FreebuffProvider implements Provider {
     return this.isAvailable();
   }
 
+  getOfflineReason(): string | undefined {
+    if (this.config.disabled || this.isAvailable()) return undefined;
+    const accounts = this.deps.discoverAccounts();
+    if (accounts.length === 0) {
+      return 'Freebuff is signed out. Run "freebuff login" in your terminal to reconnect.';
+    }
+    const hasExecutableAndCreds = accounts.some(
+      (account) =>
+        existsSync(join(account.profileDir, 'credentials.json')) &&
+        this.deps.findBinary(account.profileDir) !== null,
+    );
+    if (!hasExecutableAndCreds) {
+      return 'Freebuff CLI binary or login file was not found. Reinstall Freebuff or run "freebuff login".';
+    }
+    const runtime = this.deps.runtimeStatus();
+    if (!runtime.available) {
+      const reason = runtime.reason ?? '';
+      if (/has not been checked yet/i.test(reason)) {
+        return 'Freebuff runtime is starting up…';
+      }
+      if (/docker|colima|daemon|cannot connect/i.test(reason)) {
+        return 'Freebuff is offline — Docker isn’t running. Start Docker or Colima to use Freebuff.';
+      }
+      return reason || 'Freebuff isolated runtime is offline.';
+    }
+    return undefined;
+  }
+
   listModels(): ModelDef[] {
     const accounts = this.deps.discoverAccounts();
     const capability = capabilityRevision(accounts, this.deps.findBinary);
@@ -1523,6 +1767,7 @@ export class FreebuffProvider implements Provider {
     let retried = false;
     let barrenRestarts = 0;
     let connectionRetries = 0;
+    let totalRecoveryAttempts = 0;
     let current = request;
     const progress: string[] = [];
     for (;;) {
@@ -1542,12 +1787,21 @@ export class FreebuffProvider implements Provider {
         yield event;
       }
       if (state.sessionExpired) {
+        totalRecoveryAttempts += 1;
+        // A session that emitted partial output resets the barren counter, but
+        // it still consumes from the shared total budget — the per-turn ceiling
+        // prevents the partial-output feedback loop from running indefinitely.
         barrenRestarts = progress.length > before ? 0 : barrenRestarts + 1;
-        if (barrenRestarts >= MAX_BARREN_SESSION_RESTARTS) {
-          yield {
-            type: 'error',
-            error: `Freebuff ended ${barrenRestarts} sessions in a row before doing any work. Check the account's Freebucks, then retry.`,
-          };
+        if (
+          barrenRestarts >= MAX_BARREN_SESSION_RESTARTS ||
+          totalRecoveryAttempts >= MAX_TOTAL_RECOVERY_ATTEMPTS
+        ) {
+          const reason =
+            totalRecoveryAttempts >= MAX_TOTAL_RECOVERY_ATTEMPTS &&
+            barrenRestarts < MAX_BARREN_SESSION_RESTARTS
+              ? `Freebuff kept losing its session after partial output (${totalRecoveryAttempts} recoveries). The upstream connection may be unstable; retry the turn.`
+              : `Freebuff ended ${barrenRestarts} sessions in a row before doing any work. Check the account's Freebucks, then retry.`;
+          yield { type: 'error', error: reason };
           return;
         }
         yield {
@@ -1558,7 +1812,11 @@ export class FreebuffProvider implements Provider {
         continue;
       }
       if (state.connectionLost) {
-        if (connectionRetries >= MAX_CONNECTION_RETRIES) {
+        totalRecoveryAttempts += 1;
+        if (
+          connectionRetries >= MAX_CONNECTION_RETRIES ||
+          totalRecoveryAttempts >= MAX_TOTAL_RECOVERY_ATTEMPTS
+        ) {
           // Not transient: an outer same-model retry would restart from the
           // original request and repeat tool work that already happened.
           yield { type: 'error', error: state.connectionLost, errorTransient: false };
@@ -1659,7 +1917,21 @@ export class FreebuffProvider implements Provider {
     const runtimeMs =
       Number.isFinite(requestedLimit) && requestedLimit > 0 ? requestedLimit * 1000 : undefined;
     const attemptStartedAt = Date.now();
-    const timer = runtimeMs ? setTimeout(() => timeout.abort(), runtimeMs) : undefined;
+    // The turn's runtime limit is active time, not wall time. A Mac that stops
+    // scheduling this process for minutes froze the TUI poll loop; charging
+    // that gap to the turn killed turns that had done nothing wrong. Each fire
+    // re-arms with the stall time subtracted, so only real work spends it.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const armTurnDeadline = () => {
+      if (!runtimeMs) return;
+      const remaining = runtimeMs - activeElapsedMs(attemptStartedAt);
+      if (remaining <= 0) {
+        timeout.abort();
+        return;
+      }
+      timer = setTimeout(armTurnDeadline, Math.min(remaining, 30_000));
+    };
+    armTurnDeadline();
     // Shared with the finally path: the graceful exit runs at most once.
     let gracefulExit: Promise<void> | undefined;
     const releaseSession = (timeoutMs = 3_000) =>
@@ -1697,20 +1969,24 @@ export class FreebuffProvider implements Provider {
       // accounts whose catalogs were discovered before the async probe finished.
       const availableModels = await this.refreshModels(true);
       const requestedSelection = parseModelSelection(request.model);
+      const effectiveAccountId = request.accountId ?? this.config.activeAccountId;
       const accounts = this.deps.discoverAccounts();
-      // A profile-pinned selection is bound to that account; otherwise every
-      // account offering the model is a live-session candidate.
+      // A profile-pinned selection or explicit accountId is bound to that
+      // account; otherwise every account offering the model is a live candidate.
       let candidates = requestedSelection.profileDir
         ? accounts.filter(
             (candidate) =>
               resolve(candidate.profileDir) === resolve(requestedSelection.profileDir!),
           )
-        : accounts.filter((candidate) =>
-            availableModels.some(
-              (model) =>
-                model.apiModelId === requestedSelection.modelId && model.accountId === candidate.id,
-            ),
-          );
+        : effectiveAccountId && accounts.some((candidate) => candidate.id === effectiveAccountId)
+          ? accounts.filter((candidate) => candidate.id === effectiveAccountId)
+          : accounts.filter((candidate) =>
+              availableModels.some(
+                (model) =>
+                  model.apiModelId === requestedSelection.modelId &&
+                  model.accountId === candidate.id,
+              ),
+            );
       const modelOffered = candidates.some((candidate) =>
         availableModels.some(
           (model) =>
@@ -1864,9 +2140,17 @@ export class FreebuffProvider implements Provider {
         deadlineAt: runtimeMs ? attemptStartedAt + runtimeMs : Number.MAX_SAFE_INTEGER,
       });
 
+      // The turn's own verified window is the budget authority: the manager's
+      // projection already sized the canonical history to it, and this adapter
+      // is the last defense for turns that bypassed projection (workers,
+      // critics, unknown-window routes).
+      const turnWindow = availableModels.find(
+        (model) =>
+          model.apiModelId === requestedSelection.modelId && model.accountId === account.id,
+      )?.contextWindow;
       let turn: FreebuffPtyTurn;
       try {
-        turn = buildFreebuffPtyTurn(request.systemPrompt, request.messages);
+        turn = buildFreebuffPtyTurn(request.systemPrompt, request.messages, turnWindow);
       } catch {
         yield {
           type: 'error',
@@ -2048,9 +2332,18 @@ export class FreebuffProvider implements Provider {
       phase = 'bridge catalog readiness';
       // The signed catalog prefetch is idempotent; the intermittent in-container
       // exec SIGKILL (137) gets exactly one retry.
-      await retryOnceOnExec137(() =>
-        runtime!.exec(runtime!.bunBinary, prepared!.probeArgs, { timeout: 35_000 }),
-      );
+      try {
+        await retryOnceOnExec137(() =>
+          runtime!.exec(runtime!.bunBinary, prepared!.probeArgs, { timeout: 35_000 }),
+        );
+      } catch (error) {
+        // A cold in-container exec can time out or be SIGKILLed (137) before
+        // anything was submitted; a fresh attempt runs warm. Other catalog
+        // failures keep the generic phase error and stay fail-closed here.
+        const code = (error as { code?: unknown }).code;
+        if (code === 'TIMEOUT' || code === 137) Object.assign(error as object, { transient: true });
+        throw error;
+      }
       checkAbort(signal);
       phase = 'TUI startup';
       await runtime.start(freebuffPrivateCliArgs(runRoot, workspace));
@@ -2072,9 +2365,14 @@ export class FreebuffProvider implements Provider {
         const filename = basename(imagePath);
         await waitForFreebuffImageReady(tmux, session, filename, signal);
       }
-      await tmux(['load-buffer', '-b', buffer, promptPath]);
-      await pasteFreebuffBuffer(tmux, session, buffer);
-      await waitForFreebuffPromptReady(tmux, session, transportPrompt, signal);
+      await pasteAndConfirmFreebuffPrompt(
+        tmux,
+        session,
+        buffer,
+        promptPath,
+        transportPrompt,
+        signal,
+      );
       await tmux(['send-keys', '-t', session, 'Enter']);
 
       const logsRoot = join(runHome, '.config', 'manicode', 'projects');
@@ -2102,6 +2400,9 @@ export class FreebuffProvider implements Provider {
         (seen) => retryOnceOnExec137(() => self.deps.readChatBlocks(runtime!, logsRoot, seen)),
         (ms) => waitForFreebuffPoll(ms, signal),
       );
+      // Anything already saved in the chat predates this turn (a resumed
+      // session), so it is history rather than live text.
+      await reasoning.baseline();
       const processRows = async function* (
         rows: Record<string, unknown>[],
       ): AsyncGenerator<ProviderEvent> {
@@ -2173,11 +2474,21 @@ export class FreebuffProvider implements Provider {
             if (contentBlockCount === imagePaths.length) verifiedImageCount = true;
           }
           // log.jsonl has no reasoning; it precedes this step's text and tools.
-          const thought = await reasoning.step(row);
-          yield* thought.lead;
           const isRootResponse = rootModel !== null || data.agentId === 'main-agent';
           const response = isRootResponse ? freebuffResponseFromLogRow(row) : null;
-          if (response?.trim()) {
+          // The live poll may already have streamed this step's text from the
+          // chat file. The log row is authoritative, so `thought.text` carries
+          // only its unseen tail instead of duplicating the answer.
+          const thought = await reasoning.step(row, isRootResponse ? response : null);
+          yield* thought.lead;
+          // For a step row, `thought.text` owns the root answer entirely: the
+          // whole response when nothing streamed live, else only its unseen
+          // tail. Other rows (queued acks, retries) still publish their text.
+          for (const event of thought.text) {
+            emittedContent = true;
+            yield event;
+          }
+          if (response?.trim() && !thought.settled) {
             emittedContent = true;
             yield { type: 'content_delta', content: response };
           }
@@ -2256,7 +2567,7 @@ export class FreebuffProvider implements Provider {
       let queuedAnnounced = false;
       while (!existsSync(prepared.readyPath)) {
         checkAbort(signal);
-        if (Date.now() - bridgeStartedAt > 90_000) {
+        if (activeElapsedMs(bridgeStartedAt) > 90_000) {
           throw Object.assign(
             new FreebuffPtyError('Freebuff TUI did not load the Kory MCP bridge'),
             { transient: true },
@@ -2320,7 +2631,7 @@ export class FreebuffProvider implements Provider {
         // submission proof; the composer still holding the prompt is the
         // resubmit precondition — a cleared composer means Enter landed even
         // if the row has not flushed yet.
-        if (sessionConfirmationSent || Date.now() - bridgeStartedAt > 15_000) {
+        if (sessionConfirmationSent || activeElapsedMs(bridgeStartedAt) > 15_000) {
           const pendingRows = await retryOnceOnExec137(() =>
             this.deps.readLogRows(runtime!, logsRoot, offsets),
           ).catch(() => [] as Record<string, unknown>[]);
@@ -2347,7 +2658,7 @@ export class FreebuffProvider implements Provider {
                 )
               )
                 sessionLostAt = Date.now();
-              if (sessionLostAt && Date.now() - sessionLostAt > this.deps.sessionLostGraceMs)
+              if (sessionLostAt && activeElapsedMs(sessionLostAt) > this.deps.sessionLostGraceMs)
                 throw Object.assign(
                   new FreebuffPtyError(
                     'Freebuff session ended before the Kory MCP bridge reported ready',
@@ -2371,6 +2682,7 @@ export class FreebuffProvider implements Provider {
 
       phase = 'turn completion';
       let lastSessionCheck = 0;
+      let lastLiveReadAt = 0;
 
       while (!complete) {
         checkAbort(signal);
@@ -2412,6 +2724,13 @@ export class FreebuffProvider implements Provider {
         }
         checkAbort(signal);
         yield* processRows(rows);
+        // The CLI writes text into its chat file while a step runs but only logs
+        // the step when it ends, so poll that file on a throttle to stream the
+        // answer as it is written instead of dumping it at step end.
+        if (!complete && Date.now() - lastLiveReadAt >= FREEBUFF_LIVE_POLL_MS) {
+          lastLiveReadAt = Date.now();
+          yield* await reasoning.live();
+        }
         if (!complete) await waitForFreebuffPoll(250, signal);
       }
       checkAbort(signal);
@@ -2467,16 +2786,23 @@ export class FreebuffProvider implements Provider {
         return;
       }
       const aborted = signal.aborted || (err instanceof Error && err.name === 'AbortError');
+      // Name the real cause when the host froze the process: without this the
+      // user sees "the provider kept interrupting the request" for a Mac that
+      // simply did not run the backend.
+      const hostNote = aborted ? '' : stallCompensationNote(attemptStartedAt);
+      const withHostNote = (text: string) => (hostNote ? `${text} ${hostNote}` : text);
       yield {
         type: 'error',
         error:
           timeout.signal.aborted && !request.signal?.aborted
-            ? 'Freebuff PTY turn exceeded its runtime limit.'
+            ? withHostNote('Freebuff PTY turn exceeded its runtime limit.')
             : aborted
               ? 'Freebuff PTY turn cancelled.'
               : err instanceof FreebuffPtyError
-                ? err.message
-                : `Freebuff PTY failed during ${phase}. No private diagnostic output was retained.`,
+                ? withHostNote(err.message)
+                : withHostNote(
+                    `Freebuff PTY failed during ${phase}. No private diagnostic output was retained.`,
+                  ),
         errorTransient:
           !aborted &&
           ((err as { transient?: boolean }).transient === true || isTransientStreamErrorText(err)),

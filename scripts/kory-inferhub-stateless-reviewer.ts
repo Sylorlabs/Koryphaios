@@ -11,10 +11,10 @@ import { normalizeDuplicateKeys, strictJson, validateAdjudication } from './revi
 // The reviewer must not be the candidate. Candidate arms run on the pinned deepseek
 // model, so adjudication runs on glm-5.3: a reviewer sharing the candidate's weights
 // can reward its own characteristic style instead of the behaviour under test.
-export const REVIEWER_MODEL = process.env.KORY_LOGFARE_REVIEWER_MODEL?.trim() || 'glm-5.3';
+export const REVIEWER_MODEL = process.env.KORY_INFERHUB_REVIEWER_MODEL?.trim() || 'glm-5.3';
 // Provider-neutral: the adapter speaks the OpenAI shape, so the operator's endpoint and
 // label are configuration, never a hardcoded channel name.
-export const REVIEWER_PROVIDER = process.env.KORY_REVIEWER_PROVIDER?.trim() || 'logfare';
+export const REVIEWER_PROVIDER = process.env.KORY_REVIEWER_PROVIDER?.trim() || 'inferhub';
 // The cap is a runaway guard, not a model limit. A native-runtime scenario carries its whole
 // artifact diff, and angular-engineering's sealed prompt measures 282-285 KB, so a 256 KB cap
 // refused dispatch with "exceeds the byte limit" and the skill could never earn a blind review.
@@ -23,11 +23,11 @@ export const REVIEWER_PROVIDER = process.env.KORY_REVIEWER_PROVIDER?.trim() || '
 // completion budget (see the note below).
 const MAX_REQUEST_BYTES = 512_000;
 const MAX_RESPONSE_BYTES = 1_048_576;
-const DEFAULT_BASE_URL = process.env.KORY_REVIEWER_BASE_URL?.trim() || 'https://logfare.ai/v1';
+const DEFAULT_BASE_URL = process.env.KORY_REVIEWER_BASE_URL?.trim() || 'https://api.inferhub.sh/v1';
 // A sealed assignment can be a full source tree, and a free or slower endpoint needs longer
 // than the metered default to answer one. Operators raise it per run; the shape is unchanged.
 const DEADLINE_MS =
-  Number(process.env.KORY_REVIEWER_DEADLINE_MS ?? process.env.KORY_LOGFARE_DEADLINE_MS ?? '') ||
+  Number(process.env.KORY_REVIEWER_DEADLINE_MS ?? process.env.KORY_INFERHUB_DEADLINE_MS ?? '') ||
   420_000;
 // Sealed assignments above roughly 20 KB make this model spend the whole
 // completion budget on hidden reasoning and return finish_reason=length with an
@@ -40,7 +40,7 @@ const DEADLINE_MS =
 // that accepts the hint keeps the measured default.
 const REVIEWER_REASONING_EFFORT =
   process.env.KORY_REVIEWER_REASONING_EFFORT?.trim() ||
-  process.env.KORY_LOGFARE_REASONING_EFFORT?.trim() ||
+  process.env.KORY_INFERHUB_REASONING_EFFORT?.trim() ||
   'none';
 // No artificial completion cap. A sealed assignment carries both candidate
 // artifacts, so a fixed ceiling truncated real adjudications as
@@ -48,7 +48,7 @@ const REVIEWER_REASONING_EFFORT =
 // and returned nothing. An operator may still pin a value, but the default is to
 // send no max_tokens at all and let the provider apply its own model limit.
 const REVIEWER_MAX_TOKENS = (() => {
-  const raw = Number(process.env.KORY_LOGFARE_REVIEWER_MAX_TOKENS ?? '');
+  const raw = Number(process.env.KORY_INFERHUB_REVIEWER_MAX_TOKENS ?? '');
   return Number.isFinite(raw) && raw > 0 ? raw : null;
 })();
 
@@ -67,24 +67,24 @@ function fail(message: string): never {
 
 // Opt-in stage trace. It never prints prompt or payload bytes.
 function trace(detail: string): void {
-  if (process.env.KORY_LOGFARE_DEBUG === '1') process.stderr.write(`stage=${stage} ${detail}\n`);
+  if (process.env.KORY_INFERHUB_DEBUG === '1') process.stderr.write(`stage=${stage} ${detail}\n`);
 }
 
 function resolveApiKey(): string {
   const explicit = process.env.KORY_REVIEWER_API_KEY?.trim();
   if (explicit) return explicit;
-  const fromEnvironment = process.env.KORY_LOGFARE_API_KEY?.trim();
+  const fromEnvironment = process.env.KORY_INFERHUB_API_KEY?.trim();
   if (fromEnvironment) return fromEnvironment;
   const configPath =
-    process.env.KORY_LOGFARE_CONFIG?.trim() ||
+    process.env.KORY_INFERHUB_CONFIG?.trim() ||
     // The campaign runs this adapter from a private review directory, so the
     // project config is resolved from this module rather than the caller cwd.
     resolve(import.meta.dir, '..', 'config.json');
   try {
     const config = JSON.parse(readFileSync(configPath, 'utf8')) as {
-      provider?: { logfare?: { options?: { apiKey?: unknown } } };
+      provider?: { inferhub?: { options?: { apiKey?: unknown } } };
     };
-    const apiKey = config.provider?.logfare?.options?.apiKey;
+    const apiKey = config.provider?.inferhub?.options?.apiKey;
     if (typeof apiKey === 'string' && apiKey.trim()) return apiKey.trim();
   } catch {
     // Fall through to the explicit failure below.
@@ -93,7 +93,7 @@ function resolveApiKey(): string {
 }
 
 function resolveBaseUrl(): string {
-  const value = process.env.KORY_LOGFARE_BASE_URL?.trim() || DEFAULT_BASE_URL;
+  const value = process.env.KORY_INFERHUB_BASE_URL?.trim() || DEFAULT_BASE_URL;
   const url = new URL(value);
   if (url.protocol !== 'https:') fail(`${REVIEWER_PROVIDER} reviewer requires an https endpoint.`);
   return url.href.replace(/\/$/u, '');
@@ -176,7 +176,7 @@ async function requestCompletion(
       if (attempt < 3) await pause(Math.min(2_000, attempt * 750));
       continue;
     }
-    if (!response.ok) fail(`Logfare reviewer returned status ${response.status}.`);
+    if (!response.ok) fail(`InferHub reviewer returned status ${response.status}.`);
     const body = await response.text();
     if (Buffer.byteLength(body, 'utf8') > MAX_RESPONSE_BYTES) {
       fail('Reviewer response exceeded the byte limit.');
@@ -206,8 +206,8 @@ async function main(): Promise<void> {
   const prompt = await readStdin();
   const apiKey = resolveApiKey();
   const baseUrl = resolveBaseUrl();
-  const model = process.env.KORY_LOGFARE_REVIEWER_MODEL?.trim() || REVIEWER_MODEL;
-  const reviewerId = `logfare-stateless-${randomUUID()}`;
+  const model = process.env.KORY_INFERHUB_REVIEWER_MODEL?.trim() || REVIEWER_MODEL;
+  const reviewerId = `inferhub-stateless-${randomUUID()}`;
 
   // A gateway roll occasionally emits an adjudication that is not the strict
   // grammar: prose wrapped around the JSON, a repeated key with a contradicting
@@ -275,13 +275,13 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   // Prompts and model payloads may contain private artifact data.
-  if (process.env.KORY_LOGFARE_DEBUG === '1') {
+  if (process.env.KORY_INFERHUB_DEBUG === '1') {
     process.stderr.write(
       `stage=${stage} failure=${error instanceof Error ? error.message : 'unknown'}\n`,
     );
   }
   process.stderr.write(
-    'kory-logfare-stateless-reviewer: failed; diagnostics redacted. No completed review emitted.\n',
+    'kory-inferhub-stateless-reviewer: failed; diagnostics redacted. No completed review emitted.\n',
   );
   process.exitCode = 1;
 });

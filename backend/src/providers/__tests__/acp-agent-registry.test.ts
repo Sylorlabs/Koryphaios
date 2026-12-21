@@ -69,7 +69,15 @@ const REGISTRY_PAYLOAD = {
     {
       id: 'binary-agent',
       name: 'Binary Agent',
-      distribution: { binary: { 'darwin-aarch64': { cmd: './agent' } } },
+      distribution: {
+        binary: {
+          'darwin-aarch64': { cmd: './agent', args: ['acp'] },
+          'darwin-x86_64': { cmd: './agent', args: ['acp'] },
+          'linux-aarch64': { cmd: './agent', args: ['acp'] },
+          'linux-x86_64': { cmd: './agent', args: ['acp'] },
+          'windows-x86_64': { cmd: '.\\agent.exe', args: ['acp'] },
+        },
+      },
     },
     { id: 'bad id with spaces', name: 'Bad' },
     { name: 'No id' },
@@ -110,7 +118,8 @@ describe('official registry fetch', () => {
     expect(npx.install.args).toEqual(['-y', 'agoragentic-mcp@1.3.0', '--acp']);
     expect(snapshot.entries[1]!.install.kind).toBe('uvx');
     expect(snapshot.entries[2]!.install.kind).toBe('binary');
-    expect(snapshot.entries[2]!.install.command).toBeUndefined();
+    expect(snapshot.entries[2]!.install.command).toMatch(/^agent(\.exe)?$/);
+    expect(snapshot.entries[2]!.install.args).toEqual(['acp']);
   });
 
   it('reports a network failure without throwing and keeps no fake entries', async () => {

@@ -15,6 +15,11 @@ const listen = vi.hoisted(() => vi.fn());
 const open = vi.hoisted(() => vi.fn());
 const fetchMock = vi.hoisted(() => vi.fn());
 
+// `afterEach` calls unstubAllGlobals(), which drops the shared localStorage stub
+// that test-setup.ts installs. Capture it at file load so every test still gets
+// a browser-style store, the way the desktop webview does.
+const storage = localStorage;
+
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen }));
 vi.mock('@tauri-apps/plugin-shell', () => ({ open }));
@@ -81,6 +86,9 @@ function tauriWouldOfferUpdate(releaseVersion: string, currentVersion: string): 
 }
 
 beforeEach(() => {
+  // The launch auto-install marker is per installation; each test starts fresh.
+  vi.stubGlobal('localStorage', storage);
+  storage.clear();
   invoke.mockReset();
   listen.mockReset().mockResolvedValue(() => {});
   open.mockReset().mockResolvedValue(undefined);
@@ -158,6 +166,63 @@ describe('update simulation: manifest to user-visible state', () => {
     expect(invoke).toHaveBeenCalledWith('should_auto_update_at_launch');
     expect(invoke).toHaveBeenCalledWith('install_update');
     expect(updater.launchInstalling).toBe(true);
+  });
+
+  it('never repeats a launch auto-install for a version it already installed', async () => {
+    launchAutoUpdate = true;
+    mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
+    const first = await loadStore();
+    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(first.updater.launchInstalling).toBe(true);
+
+    // The relaunch still finds v0.6.0 available (the installed bundle did not
+    // advance). It must not silently download and reinstall it forever.
+    invoke.mockClear();
+    const second = await loadStore();
+    expect(invoke).toHaveBeenCalledWith('check_for_updates');
+    expect(invoke).not.toHaveBeenCalledWith('install_update');
+    expect(second.updater.launchInstalling).toBe(false);
+    // The ordinary offer stands, so the pill can install it deliberately.
+    expect(second.updater.updateAvailable).toBe(true);
+  });
+
+  it('still auto-installs a newer release than the one it already tried', async () => {
+    launchAutoUpdate = true;
+    mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
+    await loadStore();
+
+    invoke.mockClear();
+    mockCheck({ available: true, version: '0.7.0', notes: 'x', pub_date: null });
+    const next = await loadStore();
+
+    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(next.updater.launchInstalling).toBe(true);
+  });
+
+  it('retries a launch auto-install that failed instead of remembering it', async () => {
+    launchAutoUpdate = true;
+    let failInstall = true;
+    invoke.mockImplementation(async (command: string) => {
+      if (command === 'should_auto_update_at_launch') return launchAutoUpdate;
+      if (command === 'check_for_updates')
+        return { available: true, version: '0.6.0', notes: 'x', pub_date: null };
+      if (command === 'install_update') {
+        if (failInstall) throw new Error('download stalled');
+        return undefined;
+      }
+      return undefined;
+    });
+
+    const failed = await loadStore();
+    expect(failed.updater.error).toBe('download stalled');
+    expect(failed.updater.launchInstalling).toBe(false);
+
+    // Nothing was installed, so the next launch is allowed to try again.
+    failInstall = false;
+    invoke.mockClear();
+    const retried = await loadStore();
+    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(retried.updater.launchInstalling).toBe(true);
   });
 
   it('surfaces a GitHub Actions release that is still building', async () => {

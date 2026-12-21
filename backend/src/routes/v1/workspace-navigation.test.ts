@@ -25,6 +25,7 @@ const { buildLocalBearerToken } = await import('../../auth/local-route-auth');
 const { localAuth } = await import('../../auth/local-auth');
 const { errorHandler } = await import('../../middleware/error-handling');
 const { workspaceRoutes } = await import('./workspace');
+const { isWindows } = await import('../../runtime/platform');
 
 const app = new Elysia().onError(errorHandler).use(workspaceRoutes);
 const workspaceRoot = join(isolatedRoot, 'workspace');
@@ -181,6 +182,29 @@ describe('workspace navigation routes', () => {
     );
     expect(response.status).toBe(200);
     expect((await response.json()) as unknown).toEqual({ ok: true, data: ['only-here.txt'] });
+  });
+
+  test('returns a partial listing when a subtree is unreadable', async () => {
+    if (isWindows()) return;
+    const project = join(workspaceRoot, 'beta');
+    const locked = join(project, 'locked');
+    mkdirSync(locked, { recursive: true });
+    writeFileSync(join(locked, 'secret.txt'), 'secret');
+    writeFileSync(join(project, 'visible.txt'), 'visible');
+    chmodSync(locked, 0o000);
+    try {
+      const response = await app.handle(
+        request('/api/workspace/files', {
+          headers: { 'x-koryphaios-project': project },
+        }),
+      );
+      expect(response.status).toBe(200);
+      const files = ((await response.json()) as { data: string[] }).data;
+      expect(Array.isArray(files)).toBe(true);
+      expect(files.some((f) => f.includes('secret.txt'))).toBe(false);
+    } finally {
+      chmodSync(locked, 0o755);
+    }
   });
 
   test('allocates explicit source-control roots and preserves non-Git state', async () => {

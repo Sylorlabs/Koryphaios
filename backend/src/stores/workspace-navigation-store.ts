@@ -15,8 +15,29 @@ type NavigationRow = {
   selected_project: string | null;
   unavailable_workspace: string | null;
   unavailable_project: string | null;
+  hidden_projects: string | null;
+  opened_projects: string | null;
   updated_at: number;
 };
+
+/** Path lists are stored as JSON so one row can carry both sets. A malformed
+ *  or absent value means "no entries" — navigation must never fail to load
+ *  because a list is unreadable. */
+function parsePathList(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '');
+  } catch {
+    return [];
+  }
+}
+
+function serializePathList(paths: string[]): string | null {
+  const unique = [...new Set(paths.filter((path) => path.trim() !== ''))];
+  return unique.length ? JSON.stringify(unique) : null;
+}
 
 export interface WorkspaceProjectEntry {
   path: string;
@@ -32,6 +53,11 @@ export interface WorkspaceNavigationSnapshot {
   revision: string;
   unavailableWorkspace: string | null;
   unavailableProject: string | null;
+  /** Projects the reader closed. They stay out of the listing until reopened. */
+  hiddenProjects: string[];
+  /** Projects the reader opened. An opened project keeps its sidebar entry
+   *  even when it has no chats left. */
+  openedProjects: string[];
   /** Monotonic write sequence — clients discard snapshots older than the last applied one. */
   seq: number;
   projectIdentities?: Record<string, ProjectIdentity>;
@@ -140,6 +166,8 @@ function snapshotRevision(
   projects: WorkspaceProjectEntry[],
   unavailableWorkspace: string | null,
   unavailableProject: string | null,
+  hiddenProjects: string[],
+  openedProjects: string[],
 ): string {
   return createHash('sha256')
     .update(
@@ -149,6 +177,8 @@ function snapshotRevision(
         projects,
         unavailableWorkspace,
         unavailableProject,
+        hiddenProjects: [...hiddenProjects].sort(),
+        openedProjects: [...openedProjects].sort(),
       }),
     )
     .digest('hex')
@@ -166,7 +196,8 @@ export class WorkspaceNavigationStore {
     return (
       this.database
         .query<NavigationRow, [string]>(
-          `SELECT workspace_root, selected_project, unavailable_workspace, unavailable_project, updated_at
+          `SELECT workspace_root, selected_project, unavailable_workspace, unavailable_project,
+                  hidden_projects, opened_projects, updated_at
            FROM workspace_navigation WHERE id = ?`,
         )
         .get(NAVIGATION_ID) ?? {
@@ -174,6 +205,8 @@ export class WorkspaceNavigationStore {
         selected_project: null,
         unavailable_workspace: null,
         unavailable_project: null,
+        hidden_projects: null,
+        opened_projects: null,
         updated_at: 0,
       }
     );
@@ -184,19 +217,25 @@ export class WorkspaceNavigationStore {
     selectedProject: string | null,
     unavailableWorkspace: string | null = null,
     unavailableProject: string | null = null,
+    hiddenProjects?: string[],
+    openedProjects?: string[],
   ): void {
+    const current = this.readRow();
     // Monotonic sequence: equal-millisecond writes still advance, so clients
     // can discard stale snapshots that arrive after newer ones.
-    const seq = Math.max(Date.now(), this.readRow().updated_at + 1);
+    const seq = Math.max(Date.now(), current.updated_at + 1);
     this.database.run(
       `INSERT INTO workspace_navigation (
-         id, workspace_root, selected_project, unavailable_workspace, unavailable_project, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?)
+         id, workspace_root, selected_project, unavailable_workspace, unavailable_project,
+         hidden_projects, opened_projects, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          workspace_root = excluded.workspace_root,
          selected_project = excluded.selected_project,
          unavailable_workspace = excluded.unavailable_workspace,
          unavailable_project = excluded.unavailable_project,
+         hidden_projects = excluded.hidden_projects,
+         opened_projects = excluded.opened_projects,
          updated_at = excluded.updated_at`,
       [
         NAVIGATION_ID,
@@ -204,6 +243,8 @@ export class WorkspaceNavigationStore {
         selectedProject,
         unavailableWorkspace,
         unavailableProject,
+        serializePathList(hiddenProjects ?? parsePathList(current.hidden_projects)),
+        serializePathList(openedProjects ?? parsePathList(current.opened_projects)),
         seq,
       ],
     );
@@ -211,7 +252,15 @@ export class WorkspaceNavigationStore {
 
   openWorkspace(path: string): WorkspaceNavigationSnapshot {
     const root = validateWorkspaceRoot(path);
-    this.write(root, null);
+    const current = this.readRow();
+    this.write(
+      root,
+      null,
+      null,
+      null,
+      parsePathList(current.hidden_projects).filter((entry) => entry !== root),
+      [...parsePathList(current.opened_projects), root],
+    );
     return this.snapshot();
   }
 
@@ -237,7 +286,16 @@ export class WorkspaceNavigationStore {
       if (registeredRoot && dirname(project) === registeredRoot) workspaceRoot = registeredRoot;
     }
 
-    this.write(workspaceRoot, project);
+    // Opening a project is the one action that reverses a close, so it always
+    // clears the hidden entry and records the project as opened.
+    this.write(
+      workspaceRoot,
+      project,
+      null,
+      null,
+      parsePathList(current.hidden_projects).filter((entry) => entry !== project),
+      [...parsePathList(current.opened_projects), project],
+    );
     return this.snapshot();
   }
 
@@ -249,18 +307,15 @@ export class WorkspaceNavigationStore {
 
   /** Close a project.
    *
-   *  Navigation persists only a workspace root and one selection, so a project
-   *  opened on its own is closed by clearing that selection — the snapshot then
-   *  reports no projects. Closing the workspace root closes the workspace. A
-   *  workspace child is discovered from the filesystem on every snapshot and
-   *  has no persisted entry to delete, so closing one clears the selection and
-   *  leaves the folder where it is.
+   *  Closing is a durable navigation change: the project is recorded in the
+   *  hidden list, so it leaves the listing, and stays out even though a
+   *  workspace child is otherwise rediscovered from the filesystem on every
+   *  snapshot. Selecting it again is the one action that brings it back.
    *
-   *  The sidebar lists projects from chats as well as from the workspace, so it
-   *  can offer a project whose folder is already gone. That is exactly when the
-   *  stale entry needs removing, so a path that no longer resolves is matched
-   *  best-effort and never rejected; a request that identifies nothing (empty
-   *  or root path) is a successful no-op. */
+   *  Closing the workspace root closes the workspace itself. A project whose
+   *  folder is already gone still needs removing, so a path that no longer
+   *  resolves is matched best-effort and never rejected; a request that
+   *  identifies nothing (empty or root path) is a successful no-op. */
   closeProject(path: string): WorkspaceNavigationSnapshot {
     const target = closeTarget(path);
     const current = this.readRow();
@@ -276,10 +331,15 @@ export class WorkspaceNavigationStore {
       }
     };
 
+    const hidden = [...parsePathList(current.hidden_projects), target];
+    // A closed project is no longer opened; the flag exists to keep an empty
+    // project visible, and a closed project must not come back that way.
+    const opened = parsePathList(current.opened_projects).filter((entry) => entry !== target);
+
     // A workspace root that has vanished from disk still identifies itself by
     // its recorded path, so this check cannot depend on validateWorkspaceRoot.
     if (matches(current.workspace_root)) {
-      this.write(null, null);
+      this.write(null, null, null, null, hidden, opened);
       return this.snapshot();
     }
 
@@ -294,17 +354,16 @@ export class WorkspaceNavigationStore {
     }
 
     // A vanished selection was already rolled back into unavailable_project by
-    // the snapshot; closing it dismisses that recovery notice.
-    if (matches(current.selected_project) || matches(current.unavailable_project)) {
-      this.write(workspaceRoot, null, current.unavailable_workspace, null);
-      return this.snapshot();
-    }
-
-    if (matches(current.unavailable_workspace)) {
-      this.write(workspaceRoot, null, null, current.unavailable_project);
-      return this.snapshot();
-    }
-
+    // the snapshot; closing it dismisses that recovery notice. Closing anything
+    // else still hides the project, so its chats stop listing beside it.
+    this.write(
+      workspaceRoot,
+      matches(current.selected_project) ? null : current.selected_project,
+      matches(current.unavailable_workspace) ? null : current.unavailable_workspace,
+      matches(current.unavailable_project) ? null : current.unavailable_project,
+      hidden,
+      opened,
+    );
     return this.snapshot();
   }
 
@@ -315,12 +374,15 @@ export class WorkspaceNavigationStore {
   }
 
   clear(): WorkspaceNavigationSnapshot {
-    this.write(null, null);
+    this.write(null, null, null, null, [], []);
     return this.snapshot();
   }
 
   snapshot(): WorkspaceNavigationSnapshot {
     const row = this.readRow();
+    const hiddenProjects = parsePathList(row.hidden_projects);
+    const openedProjects = parsePathList(row.opened_projects);
+    const hidden = new Set(hiddenProjects);
     let workspaceRoot = row.workspace_root;
     let selectedProject = row.selected_project;
     let unavailableWorkspace = row.unavailable_workspace;
@@ -330,7 +392,11 @@ export class WorkspaceNavigationStore {
     if (workspaceRoot) {
       try {
         workspaceRoot = canonicalDirectory(workspaceRoot, 'Workspace root');
-        projects = listImmediateProjects(workspaceRoot);
+        // Children are rediscovered from disk, so a closed project has to be
+        // filtered here: it has no persisted entry to delete.
+        projects = listImmediateProjects(workspaceRoot).filter(
+          (project) => !hidden.has(project.path),
+        );
       } catch {
         unavailableWorkspace = workspaceRoot;
         if (selectedProject) unavailableProject = selectedProject;
@@ -358,6 +424,10 @@ export class WorkspaceNavigationStore {
         selectedProject = null;
       }
     }
+
+    // A closed project must never stay selected, or the closed entry would
+    // reappear as the current project instead of leaving the listing.
+    if (selectedProject && hidden.has(selectedProject)) selectedProject = null;
 
     if (!workspaceRoot && selectedProject) {
       projects = [
@@ -408,9 +478,13 @@ export class WorkspaceNavigationStore {
         projects,
         unavailableWorkspace,
         unavailableProject,
+        hiddenProjects,
+        openedProjects,
       ),
       unavailableWorkspace,
       unavailableProject,
+      hiddenProjects,
+      openedProjects,
       seq: this.readRow().updated_at,
       projectIdentities,
     };

@@ -35,6 +35,8 @@ export const NATIVE_CLI_PROVIDERS = new Set([
   'devin',
   'grok',
   'cursor',
+  'qoder',
+  'hermes',
   'antigravity',
   'kimicode',
   'omnirush',

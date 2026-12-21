@@ -116,7 +116,13 @@ export function isRetriableProviderFailure(error: unknown): boolean {
   }
 
   if (status === 500 || status === 502 || status === 503 || status === 504) return true;
-  if (code === 'ETIMEDOUT' || code === 'ECONNRESET' || code === 'ECONNABORTED') return true;
+  if (
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNRESET' ||
+    code === 'ECONNABORTED' ||
+    code === 'UND_ERR_SOCKET'
+  )
+    return true;
   if (
     msg.includes('502') ||
     msg.includes('503') ||
@@ -133,6 +139,8 @@ export function isRetriableProviderFailure(error: unknown): boolean {
     msg.includes('internal server error') ||
     msg.includes('gateway timeout') ||
     msg.includes('socket hang up') ||
+    msg.includes('socket connection was closed unexpectedly') ||
+    msg.includes('socket connection was closed') ||
     msg.includes('temporarily unavailable') ||
     msg.includes('econnreset') ||
     msg.includes('econnaborted')

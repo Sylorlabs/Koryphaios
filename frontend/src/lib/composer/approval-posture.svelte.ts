@@ -12,7 +12,6 @@
 import type { SessionAgentOverrides, CriticMode } from '@koryphaios/shared';
 import { CRITIC_MODE_OPTIONS, resolveCriticMode } from '@koryphaios/shared';
 import { providerPermissionEnforcement } from '@koryphaios/shared';
-import { isGuidedDemo } from '$lib/demo-flags';
 import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
 import { sessionStore } from '$lib/stores/sessions.svelte';
 import {
@@ -215,7 +214,6 @@ export function createApprovalPosture(deps: ApprovalPostureDeps) {
       // Also becomes the project default; setChatAgentOverrides does both.
       setChatAgentOverrides({ permissionMode: next });
     }
-    if (next === 'custom' && !isGuidedDemo) deps.openPermissionSettings?.();
   }
 
   // ─── Agent execution mode ─────────────────────────────────────────────────

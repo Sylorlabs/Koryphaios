@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "librarySize": 184,
-  "generatedAt": "2026-12-07T05:58:44.625Z",
+  "librarySize": 185,
+  "generatedAt": "2026-12-16T20:10:17.906Z",
   "records": [
     {
       "skill": "computer-use",
@@ -98,7 +98,7 @@
         "executive-communication",
         "instructional-communication",
         "reference-communication",
-        "response-style",
+        "rich-communication",
         "technical-communication"
       ],
       "sources": [
@@ -140,21 +140,21 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4097222222222222,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.4652777777777778,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "8b6410092aa399cac72124918f6bc48a60d61a5a49837375f63adf468ba196c6",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-14T02:06:12.291Z"
     },
     {
-      "skill": "response-style",
+      "skill": "rich-communication",
       "cohort": "base",
-      "v5Status": "qualified",
-      "steward": "ChatGPT web — response-style",
+      "v5Status": "blocked",
+      "steward": "ChatGPT web — rich-communication",
       "adjacentSkills": [
         "dash-free-writing",
         "documents-communication",
@@ -163,6 +163,61 @@
         "reference-communication",
         "technical-communication"
       ],
+      "sources": [
+        {
+          "url": "https://github.github.com/gfm/",
+          "sourceType": "spec",
+          "versionScope": "GitHub Flavored Markdown specification as available 2026-12-13",
+          "verifiedAt": "2026-12-13",
+          "staleAfterDays": 180,
+          "notes": "Baseline syntax (tables, task lists, fenced code) every chat surface is expected to render."
+        },
+        {
+          "url": "https://katex.org/docs/supported.html",
+          "sourceType": "official-docs",
+          "versionScope": "KaTeX supported functions as available 2026-12-13",
+          "verifiedAt": "2026-12-13",
+          "staleAfterDays": 180,
+          "notes": "Bounds which TeX source renders; unsupported commands must be avoided or given a text fallback."
+        },
+        {
+          "url": "https://agentskills.io/specification",
+          "sourceType": "spec",
+          "versionScope": "Agent Skills package and progressive disclosure specification as available 2026-12-13",
+          "verifiedAt": "2026-12-13",
+          "staleAfterDays": 90,
+          "notes": "Portable package structure and progressive disclosure boundary."
+        }
+      ],
+      "routing": {
+        "positive": 5,
+        "negative": 5,
+        "ambiguous": 3,
+        "adversarial": 3
+      },
+      "taskMaturity": {
+        "individual": 2,
+        "scaffold": 0
+      },
+      "fullTaskEvals": 2,
+      "openRegressions": 0,
+      "uplift": {
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.45370370370370366,
+        "verificationDelta": 0.05555555555555555
+      },
+      "freshness": "fresh",
+      "packageVersion": "5.0.0",
+      "packageFingerprint": "a32f53ab8ea31ce00ffb22e42aac988c7358218a3e40ee93cab9af9f328fd392",
+      "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
+      "updatedAt": "2026-12-16T20:10:17.906Z"
+    },
+    {
+      "skill": "response-style",
+      "cohort": "base",
+      "v5Status": "blocked",
+      "steward": "ChatGPT web — response-style",
+      "adjacentSkills": [],
       "sources": [
         {
           "url": "https://www.plainlanguage.gov/guidelines/",
@@ -207,18 +262,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.3939393939393939,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
-      "packageFingerprint": "d359d6b9b6a088a32ccc54d996bf39465de2b694e0c345b59d66ec2139099dcf",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "packageFingerprint": "dd7404900d490f4534f453c5dee61cf50f2e894fa6f1cde4dd8597854f021865",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "task-routing",
@@ -275,15 +330,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.7777777777777778,
-        "qualityDelta": 0.7777777777777778,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "f28eeadd03b98b38fdc9645722b2a470a30d417ec2313d4fceef845292bc8f11",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "repository-environment-discovery",
@@ -338,15 +393,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.6666666666666666,
-        "qualityDelta": 0.6666666666666666,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "99fd9defc5f9c534490b1e7a0940068204bdb5f8b03ff72c156e0d26b4902a87",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:58:44.625Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "research",
@@ -439,15 +494,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.5,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9444444444444444,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
       "packageFingerprint": "d6dd6df5f85c2146887f641574eb719c4e74410b9ba3b90f12189b3dc76fa6a9",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-01T11:44:25.596Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "planning",
@@ -567,15 +622,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5555555555555556,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
       "packageFingerprint": "f1aa6abbb93b7c7cf6b5d98c802d52cf3e6eb9f5f0d3dbff67fd7f79c25074f5",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:58:44.625Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "implementation",
@@ -639,15 +694,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.7777777777777778,
-        "qualityDelta": 0.7777777777777778,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "c68c73acc8efaa04bdcb2fb92095a356086a8bbf2418ca4bb7eff3ff8ddea1af",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "debugging",
@@ -692,15 +747,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8333333333333334,
-        "qualityDelta": 0.8333333333333334,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "439c65559f6d1118807a531c434fb8e67435a02a469af285d37bae2ff0b0c31a",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "verification",
@@ -1115,15 +1170,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.911111111111111,
+        "passRateDelta": 1,
+        "qualityDelta": 0.9666666666666666,
         "verificationDelta": 0.07777777777777778
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
       "packageFingerprint": "b6f79369a8564e9a44d03be83f55386a383f8b36a0660fc9d96c74b06eeb68ce",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "web-interface",
@@ -1205,15 +1260,15 @@
       "fullTaskEvals": 1,
       "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.8823529411764706,
-        "qualityDelta": 0.8627450980392157,
+        "passRateDelta": 0.9411764705882353,
+        "qualityDelta": 0.9215686274509804,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.7",
       "packageFingerprint": "bd2b3ebc1dff427416e63a497323ec4cf5c902efd6cfc24f00190bd80420d6a7",
       "nextAction": "At least one recent run recorded an integrity failure.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "native-interface",
@@ -1282,15 +1337,15 @@
       "fullTaskEvals": 1,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.9411764705882353,
-        "qualityDelta": 0.8907563025210083,
+        "passRateDelta": 1,
+        "qualityDelta": 0.9495798319327731,
         "verificationDelta": 0.01176470588235294
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "174924abadbab4c5f1b64a5feea2481c150a0656fed1f62d9f18d6e63453d7c1",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "terminal-interface",
@@ -1965,15 +2020,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9166666666666666,
+        "passRateDelta": 1,
+        "qualityDelta": 0.9722222222222222,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
       "packageFingerprint": "392dceae5f86a890b3023d8d6936b110fc8d95f822dca3dbd28cc7a19551f972",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "compiler-runtime-backend",
@@ -2109,15 +2164,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8333333333333334,
-        "qualityDelta": 0.8194444444444444,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9305555555555556,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "556bbd224a58ac1386d80a003daca03a4ba9d56a24c97d662ab97b96c8d3e34d",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "deterministic-contract-testing",
@@ -2471,15 +2526,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4277777777777778,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.4833333333333333,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "22dd0d85b9b1d331e124f6ec63bc9eda2f716fde0514e13efcc1517b648e3917",
       "nextAction": "2 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "performance-testing",
@@ -2552,15 +2607,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9444444444444444,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "e43a8309d2dac7ee7f426d6c341cf691bf80f5f8f94d0539a19e823fd635a61e",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "simulation-device-testing",
@@ -2684,15 +2739,15 @@
       "fullTaskEvals": 0,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.75,
-        "qualityDelta": 0.75,
+        "passRateDelta": 1,
+        "qualityDelta": 1,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "761a5fe4127175df14481b56f75dd26db57891e608461d70395856ca9823f810",
       "nextAction": "Every full-task scenario is a registered evaluator environment boundary, so it cannot be executed here: Requires the declared Zephyr/STM32 or PX4 HITL/SITL-class simulator/device environment and injected fault evidence; no faithful target simulator is registered.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "data-analysis",
@@ -2764,7 +2819,7 @@
         "executive-communication",
         "instructional-communication",
         "reference-communication",
-        "response-style",
+        "rich-communication",
         "technical-communication"
       ],
       "sources": [
@@ -2846,15 +2901,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.7777777777777778,
-        "qualityDelta": 0.6880952380952381,
+        "passRateDelta": 1,
+        "qualityDelta": 0.9103174603174603,
         "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
       "packageFingerprint": "9658dc540d667126c0ea2f17f8af3f5b530dbead57f1659c951b29eacd9c4a83",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-14T02:06:12.291Z"
     },
     {
       "skill": "skill-authoring-evaluation",
@@ -2964,15 +3019,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.1111111111111111,
-        "qualityDelta": 0.1111111111111111,
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5555555555555556,
         "verificationDelta": 0.1111111111111111
       },
       "freshness": "stale",
       "packageVersion": "5.2.6",
       "packageFingerprint": "9780e7dc0856133664d9743be79c69ef127db9ca0b93d3362a65c15d6af149fb",
-      "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:58:44.625Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "human-experience",
@@ -3050,20 +3105,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8388888888888889,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.8944444444444445,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "a3759b867cc2d4a3ee294a48eb977157348510bcd8d7606f545e006041814b6c",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "user-research",
       "cohort": "professional",
-      "v5Status": "evaluating",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — user-research",
       "adjacentSkills": [
         "accessibility-practice",
@@ -3135,15 +3190,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.16666666666666666,
-        "qualityDelta": 0.16666666666666666,
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "2f5fe0d935c9a8bf2a6a6cee83ee62be27c9f6e4f602e34b3c1d50facb11c30c",
-      "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "interaction-design",
@@ -3286,15 +3341,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4277777777777778,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.4833333333333333,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
       "packageFingerprint": "53c29fa3dd3f8eb59ce78db0beca7415cb27ee5f2475a69d9e16c6654ae27337",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "visual-interface-design",
@@ -3631,15 +3686,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8611111111111112,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9166666666666666,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.3",
       "packageFingerprint": "69d2226e3afdb6a0f5bc27a718a0b7fc361cf58b0614a0c724cee8b2d53fd9ac",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "developer-experience",
@@ -3733,15 +3788,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8333333333333334,
-        "qualityDelta": 0.8472222222222222,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.9027777777777778,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "4bc3a6c92609c0febfc5a547fadb6be2ef4fe04ccd5ba7044a0dba837635753c",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "architecture-planning",
@@ -4195,15 +4250,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3888888888888889,
-        "qualityDelta": 0.3888888888888889,
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
       "packageFingerprint": "e463dc0857c7fb04f91357e0eddc59cfd95215f18f4b305a1477431f5dff78e2",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "concurrency-debugging",
@@ -4257,15 +4312,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3888888888888889,
-        "qualityDelta": 0.3888888888888889,
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
       "packageFingerprint": "538d8cc543cd5545bb897fd006afa96d7b2dac6c9f9db68eba186c69e2816b05",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "distributed-debugging",
@@ -4310,15 +4365,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4166666666666667,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.4722222222222222,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "0bc3676898cb408c4339f16dde9694f954ecede17d9de1ec1a7f20951b5657a8",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "performance-debugging",
@@ -4366,15 +4421,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.7777777777777778,
-        "qualityDelta": 0.7777777777777778,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "b601d16d58eeca8d132a52657f5f0d0deb6e0b18256c57a9ff1e03098d1736ac",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "hardware-runtime-debugging",
@@ -4444,15 +4499,15 @@
       "fullTaskEvals": 0,
       "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.375,
-        "qualityDelta": 0.375,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
       "packageFingerprint": "5b788c78842e00f044795080796406127392ec5b2c934bd102f8c3c1b79537f2",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-07T05:58:44.625Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "functional-verification",
@@ -4614,15 +4669,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8412698412698413,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.8968253968253967,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "cc388bee81045f7e1e09540bed8bccf669dc23f5a344357ba9bbddbbb0a0616c",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "accessibility-verification",
@@ -4798,15 +4853,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8333333333333334,
-        "qualityDelta": 0.7916666666666666,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9027777777777778,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "155894940417b4c1116ddf15eff8f0871542d10a7ee31a75ffd798885af3af53",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:58:44.625Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "security-verification",
@@ -4893,15 +4948,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8472222222222222,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9027777777777778,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "3cba09d6f3b0d0bacf80213f965b803ec28a4033ab38641b54ee5a807c8b2f7c",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "performance-verification",
@@ -4970,15 +5025,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9444444444444444,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
       "packageFingerprint": "1f1436b6b505c804e57f1fb0f1868f17e4b70291a94e27de5ba5b05120e71f26",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "technical-communication",
@@ -4991,7 +5046,7 @@
         "executive-communication",
         "instructional-communication",
         "reference-communication",
-        "response-style",
+        "rich-communication",
         "sales-engineering"
       ],
       "sources": [
@@ -5057,15 +5112,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.7222222222222222,
-        "qualityDelta": 0.6875,
+        "passRateDelta": 0.9444444444444444,
+        "qualityDelta": 0.9097222222222222,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
       "packageFingerprint": "f5074496a9e82bff69053e43547e4fa2711f0f5e28e8029965ba97eebbf4bb36",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-14T02:06:12.291Z"
     },
     {
       "skill": "executive-communication",
@@ -5077,7 +5132,7 @@
         "documents-communication",
         "instructional-communication",
         "reference-communication",
-        "response-style",
+        "rich-communication",
         "technical-communication"
       ],
       "sources": [
@@ -5143,7 +5198,7 @@
       "packageVersion": "5.1.1",
       "packageFingerprint": "a3070c225185ee921babbabf3d61b3e34c0ee57f498f55cb8595b79f704442aa",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "updatedAt": "2026-12-14T02:06:12.291Z"
     },
     {
       "skill": "instructional-communication",
@@ -5155,7 +5210,7 @@
         "documents-communication",
         "executive-communication",
         "reference-communication",
-        "response-style",
+        "rich-communication",
         "technical-communication"
       ],
       "sources": [
@@ -5245,7 +5300,7 @@
       "packageVersion": "5.1.3",
       "packageFingerprint": "20ffb536193c52c44ce4d3bdbf7027c21cb3abb4cfc55c21beaed682236dc650",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-14T02:06:12.291Z"
     },
     {
       "skill": "reference-communication",
@@ -5258,7 +5313,7 @@
         "documents-communication",
         "executive-communication",
         "instructional-communication",
-        "response-style",
+        "rich-communication",
         "technical-communication"
       ],
       "sources": [
@@ -5332,15 +5387,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.7777777777777778,
-        "qualityDelta": 0.7777777777777778,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "e610f48f4ac5b0553f9b2d32dec37e1542c2bb10a7fcc0e2f25391e1f4de4404",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-14T02:06:12.291Z"
     },
     {
       "skill": "application-security",
@@ -5440,20 +5495,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.95,
-        "qualityDelta": 0.9125,
+        "passRateDelta": 1,
+        "qualityDelta": 0.9625,
         "verificationDelta": 0.05
       },
       "freshness": "fresh",
       "packageVersion": "5.3.0",
       "packageFingerprint": "4c493bafa1aa6a1f83c74881a94fdabd2b232722ba01d408ae9fd2aeee8287a0",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "infrastructure-security",
       "cohort": "professional",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — infrastructure-security",
       "adjacentSkills": [
         "ai-safety-evaluation",
@@ -5567,16 +5622,16 @@
         "qualityDelta": 0.9444444444444444,
         "verificationDelta": 0.05555555555555555
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.4",
       "packageFingerprint": "f88160989c475dc3f8c67953e2f790e1ee05a5bd505d491350fe907182c84258",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-16T19:19:54.418Z"
     },
     {
       "skill": "authorization-security",
       "cohort": "professional",
-      "v5Status": "candidate",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — authorization-security",
       "adjacentSkills": [
         "agentic-systems",
@@ -5630,13 +5685,17 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 0,
-      "uplift": null,
+      "openRegressions": 1,
+      "uplift": {
+        "passRateDelta": 1,
+        "qualityDelta": 1,
+        "verificationDelta": 0
+      },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
       "packageFingerprint": "d6131d4565c6816f00b0163925266bdf708e797007e7b55934b0994677e11c73",
-      "nextAction": "run held-out routing and paired full-task V5 evaluation suite",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "supply-chain-security",
@@ -5950,15 +6009,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3888888888888889,
-        "qualityDelta": 0.3888888888888889,
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.9",
       "packageFingerprint": "3c41884c5e9e6268272900f26f60919e620eb2b058dddaa476318a56c1d1ecea",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "exploratory-data-analysis",
@@ -6480,15 +6539,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.05555555555555555,
-        "qualityDelta": 0.0042735042735042705,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.4487179487179487,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "stale",
       "packageVersion": "5.6.0",
       "packageFingerprint": "60d1887d806adbceffd78d24dad8fef036679311e63caf3486d4400f4d43e271",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:58:44.625Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "literature-research",
@@ -6596,15 +6655,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.1111111111111111,
-        "qualityDelta": 0.00888888888888889,
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.45333333333333337,
         "verificationDelta": 0.1111111111111111
       },
       "freshness": "stale",
       "packageVersion": "5.11.0",
       "packageFingerprint": "db1105b789e756befdd3bd703d5f398504d05bb42411f597730c35725b0a1727",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:58:44.625Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "market-competitive-research",
@@ -6676,15 +6735,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.16666666666666666,
-        "qualityDelta": 0.16666666666666666,
+        "passRateDelta": 0.8888888888888888,
+        "qualityDelta": 0.8888888888888888,
         "verificationDelta": 0
       },
       "freshness": "stale",
       "packageVersion": "5.1.1",
       "packageFingerprint": "49a68f58f693666fa9e092ec7bc7c8784da5a8ed35f0949c3ef64486449b2d8e",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-12-07T05:55:12.395Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "repository-research",
@@ -6761,15 +6820,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.1111111111111111,
-        "qualityDelta": 0.05555555555555555,
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "7b9c4d08abe13f6a9cb3b22514ec860d332fc200a8709d9e0d7716f05150c3bc",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "typescript-javascript-engineering",
@@ -7157,15 +7216,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.5,
+        "passRateDelta": 0.5384615384615384,
+        "qualityDelta": 0.5384615384615384,
         "verificationDelta": 0.038461538461538464
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
       "packageFingerprint": "892bbc4936b2b073359bd2f73b0ea66e51b8376e11ea51926a4646e8bb382eb2",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "java-jvm-engineering",
@@ -7542,7 +7601,7 @@
     {
       "skill": "csharp-dotnet-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — csharp-dotnet-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -7674,15 +7733,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0.05555555555555555
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.5",
       "packageFingerprint": "dec60537e309a703968835ed6006ad8303f37e98d36b6cf6d9d8d68ee046afb7",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-16T19:19:54.418Z"
     },
     {
       "skill": "ruby-engineering",
@@ -9344,7 +9403,7 @@
     {
       "skill": "data-pipeline-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — data-pipeline-engineering",
       "adjacentSkills": [
         "analytics-engineering",
@@ -9411,11 +9470,11 @@
         "qualityDelta": 0.5454545454545454,
         "verificationDelta": 0
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.3",
       "packageFingerprint": "27f18252ff0a02d4bbadc4023de61566eeb9268e37421f8c781d4a18633f093c",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T13:26:40.474Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-16T19:19:54.418Z"
     },
     {
       "skill": "stream-processing",
@@ -9635,20 +9694,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.42857142857142855,
-        "qualityDelta": 0.44047619047619047,
+        "passRateDelta": 0.47619047619047616,
+        "qualityDelta": 0.4880952380952381,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
       "packageFingerprint": "d0c66b3c65909f802c6f36b48b8de0e4ef0c270076f9ce7241d1ee1852c58096",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "aws-cloud",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — aws-cloud",
       "adjacentSkills": [
         "architecture-planning",
@@ -9831,11 +9890,11 @@
         "qualityDelta": 0.42105263157894735,
         "verificationDelta": 0
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.2",
       "packageFingerprint": "b2184f01ed63da7ebdaefe8c46b0e12dca446a9ac1650b53a034f9d64bafbc4d",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "gcp-cloud",
@@ -10063,7 +10122,7 @@
     {
       "skill": "container-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "candidate",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — container-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -10156,13 +10215,17 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 0,
-      "uplift": null,
+      "openRegressions": 5,
+      "uplift": {
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
+      },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
       "packageFingerprint": "0479861f22ccb9176bc396e344f8d940ac3e84f9ce6946f76f316fc8b21da561",
-      "nextAction": "run held-out routing and paired full-task V5 evaluation suite",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "terraform-iac",
@@ -10724,7 +10787,7 @@
     {
       "skill": "serverless-platforms",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — serverless-platforms",
       "adjacentSkills": [
         "edge-cdn",
@@ -10817,11 +10880,11 @@
         "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.2",
       "packageFingerprint": "88d49caef55d19ea2e232c1a19d390c1ecd5ea41c8b5d6c3a62f2aeec70e126a",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-14T02:07:10.048Z"
     },
     {
       "skill": "llm-application-engineering",
@@ -11166,7 +11229,7 @@
     {
       "skill": "llm-evaluation",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — llm-evaluation",
       "adjacentSkills": [
         "agentic-systems",
@@ -11284,16 +11347,16 @@
         "qualityDelta": 0.9444444444444444,
         "verificationDelta": 0.05555555555555555
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.5",
       "packageFingerprint": "24e3dda9ea611450d9e29a3ee8f3c9bac540dbd196478b38f6c4102a728aee42",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-14T02:07:10.048Z"
     },
     {
       "skill": "fine-tuning-training",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — fine-tuning-training",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -11418,20 +11481,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.462962962962963,
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5185185185185186,
         "verificationDelta": 0.1111111111111111
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.1",
       "packageFingerprint": "cd1d83a18575a5e3142646116190a595c56ea90aee6e2997e81fdd6acdfacae0",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "embedding-systems",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — embedding-systems",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -11527,11 +11590,11 @@
         "qualityDelta": 0.5,
         "verificationDelta": 0.1111111111111111
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.3",
       "packageFingerprint": "a2b55d529cbc14620611c1fcc97db32114fcabd0932c444b6fa3da384bea9bc2",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "computer-vision",
@@ -11747,11 +11810,11 @@
         "qualityDelta": 0.47058823529411764,
         "verificationDelta": 0
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.1",
       "packageFingerprint": "2d9d469ccce65a8a3310cb3121fd7ee5214ef632a70896d00e4e0540581bff09",
       "nextAction": "1 active provenanced blind review(s) passed but scored below the 0.9 quality bar; rework the skill rather than re-grading the pair.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:22:44.400Z"
     },
     {
       "skill": "recommendation-ranking",
@@ -11925,7 +11988,7 @@
     {
       "skill": "ai-safety-evaluation",
       "cohort": "specialist-v4",
-      "v5Status": "evaluating",
+      "v5Status": "qualified",
       "steward": "ChatGPT web — ai-safety-evaluation",
       "adjacentSkills": [
         "application-security",
@@ -12025,15 +12088,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3333333333333333,
-        "qualityDelta": 0.3333333333333333,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
       "packageFingerprint": "011adb9359a6ccd62fdb38554d82d46aa8a9fb2c356c5523a995cc09ffa58122",
-      "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "api-contract-design",
@@ -12183,7 +12246,7 @@
     {
       "skill": "graphql-engineering",
       "cohort": "specialist-v4",
-      "v5Status": "candidate",
+      "v5Status": "blocked",
       "steward": "ChatGPT web — graphql-engineering",
       "adjacentSkills": [
         "api-contract-design",
@@ -12245,18 +12308,22 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 0,
-      "uplift": null,
+      "openRegressions": 3,
+      "uplift": {
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
+      },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
       "packageFingerprint": "c2124056ba31256e19d7d3ce7e37efe4695770a879bbf1ebc7f5a0e419c8d0f6",
-      "nextAction": "run held-out routing and paired full-task V5 evaluation suite",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "grpc-protobuf",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — grpc-protobuf",
       "adjacentSkills": [
         "api-contract-design",
@@ -12404,11 +12471,11 @@
         "qualityDelta": 0.5,
         "verificationDelta": 0.05555555555555555
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.2.0",
       "packageFingerprint": "48f01976d708f2c5350f7b95b6e3a4e267ccb43942b2a2294d6b4a7e5d560230",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-11-24T08:28:12.726Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-16T19:19:54.418Z"
     },
     {
       "skill": "event-driven-architecture",
@@ -13456,15 +13523,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3888888888888889,
-        "qualityDelta": 0.3888888888888889,
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "bb97010384a4e2e6e42a756766de2de1e9280f8fc3a2674f9b1928a86c47b4bc",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "market-strategy",
@@ -13508,15 +13575,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.1111111111111111,
-        "qualityDelta": 0.08888888888888889,
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.5333333333333334,
         "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "edca35233c59db77481f051201dffe957eb8e2610684ea913a86bf61f6acaf47",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "pricing-monetization",
@@ -13568,15 +13635,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.1111111111111111,
-        "qualityDelta": 0.04444444444444444,
+        "passRateDelta": 0.5555555555555556,
+        "qualityDelta": 0.48888888888888893,
         "verificationDelta": 0.1111111111111111
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "1688ca5b1c52f03a81f3ae1ac0866c64cf2bce3876ab9adf861c8509254b8ba6",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "startup-operations",
@@ -13786,20 +13853,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.3888888888888889,
-        "qualityDelta": 0.3888888888888889,
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
       "packageFingerprint": "6ce65f7ee05955671ee20dcb761608a850562c5fc560cbb2662c76b1217e019d",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "finops-cloud-cost",
       "cohort": "specialist-v4",
-      "v5Status": "qualified",
+      "v5Status": "evaluating",
       "steward": "ChatGPT web — finops-cloud-cost",
       "adjacentSkills": ["data-analysis", "operational-data-analysis"],
       "sources": [
@@ -13877,11 +13944,11 @@
         "qualityDelta": 0.44722222222222224,
         "verificationDelta": 0.05555555555555555
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.1.1",
       "packageFingerprint": "152a14fcf5dffd73e6d1c85e8fac78b7b866c135f2be8693047de2df6a0cf4f0",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-07T05:56:29.871Z"
+      "nextAction": "refresh authoritative sources before qualification",
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "image-generation-practice",
@@ -14728,15 +14795,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.05555555555555555,
-        "qualityDelta": 0.03888888888888889,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.4833333333333333,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "stale",
       "packageVersion": "5.1.1",
       "packageFingerprint": "0fd11f8ee8dd880cbbda72e6b27d3337bc5d05a10b1b8db0366e4b1619f81c5e",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-07T05:55:12.395Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     },
     {
       "skill": "procurement-vendor-evaluation",
@@ -14788,15 +14855,15 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.05555555555555555,
-        "qualityDelta": 0.03888888888888889,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.4833333333333333,
         "verificationDelta": 0.05555555555555555
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "2f75257e6ab7dcf21528fbdd62c0dd7237e0dbeed014be6fc95a34bc0b08cbdb",
       "nextAction": "Observed pass rate is below 80%.",
-      "updatedAt": "2026-12-01T10:30:33.027Z"
+      "updatedAt": "2026-12-11T02:23:23.396Z"
     }
   ]
 }

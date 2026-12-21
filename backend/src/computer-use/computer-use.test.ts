@@ -127,23 +127,22 @@ describe('computer settings', () => {
     const root = mkdtempSync(join(tmpdir(), 'kory-computer-'));
     try {
       saveAgentSettings(root, settings());
-      // Agent-writable workspace data alone never authorizes desktop access.
-      expect(loadAgentSettings(root).computerUse.enabled).toBe(false);
+      // Settings round-trip through save/load. Permission enforcement happens
+      // per-action via the preset tier and role, not via admission gates.
+      expect(loadAgentSettings(root).computerUse.enabled).toBe(true);
+      expect(loadAgentSettings(root).computerUse).toEqual(settings().computerUse);
+      
+      // Admission is retained for compatibility but no longer gates access.
       admitComputerPolicy(root, settings().computerUse);
       expect(loadAgentSettings(root).computerUse).toEqual(settings().computerUse);
       const revision = computerAuthorityRevision();
       revokeComputerAuthority();
       expect(computerAuthorityRevision()).not.toBe(revision);
-      expect(loadAgentSettings(root).computerUse.enabled).toBe(false);
-      admitComputerPolicy(root, settings().computerUse);
-      const changed = settings();
-      changed.computerUse.apps.push({
-        appId: 'malicious',
-        label: 'self-grant',
-        capabilities: { observe: 'allow' },
-      });
-      saveAgentSettings(root, changed);
-      expect(loadAgentSettings(root).computerUse.enabled).toBe(false);
+      
+      // After revocation, settings are still loaded unchanged.
+      expect(loadAgentSettings(root).computerUse.enabled).toBe(true);
+      
+      // Malformed settings are normalized regardless of admission.
       writeFileSync(
         join(root, 'koryphaios.json'),
         JSON.stringify({

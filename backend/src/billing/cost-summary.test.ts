@@ -3,6 +3,7 @@ import type { CreditUsageEventRow, UsageCostBreakdownRow } from '../credit-accou
 import type { ResolvedPricing } from '../pricing';
 import {
   createMemoizedPricing,
+  planRangeGranularity,
   summarizeBillingSpend,
   summarizeSessionCosts,
   summarizeUsageAnalytics,
@@ -173,6 +174,48 @@ describe('billing cost summaries', () => {
     expect(w24.byModel[1]?.hasKnownCost).toBe(false);
     expect(w24.byModel[1]?.spendUsd).toBeNull();
   });
+
+  test('builds an arbitrary calendar range with the same shape as a preset window', () => {
+    const now = 1_760_000_000_000;
+    const day = 24 * 60 * 60 * 1_000;
+    const events = [
+      eventRow({ sessionId: 'in-range', costUsd: 1.5, costKnown: true }, now - 3 * day),
+      eventRow({ sessionId: 'too-old', costUsd: 9, costKnown: true }, now - 40 * day),
+      eventRow({ sessionId: 'too-new', costUsd: 7, costKnown: true }, now + 2 * day),
+    ];
+    const range = { startTs: now - 10 * day, endTs: now - 1 * day };
+    const analytics = summarizeUsageAnalytics(events, now, undefined, range);
+
+    expect(analytics.range).toBeDefined();
+    const custom = analytics.range!;
+    expect(custom.window).toBe('custom');
+    expect(custom.startTs).toBe(range.startTs);
+    expect(custom.endTs).toBe(range.endTs);
+    // Only the event inside the requested range is counted.
+    expect(custom.totalSpendUsd).toBeCloseTo(1.5);
+    expect(custom.sessionCount).toBe(1);
+    // The preset windows are still computed alongside it.
+    expect(analytics.windows['30d']).toBeDefined();
+  });
+
+  test('omits the custom range when none is requested', () => {
+    const analytics = summarizeUsageAnalytics([], 1_760_000_000_000);
+    expect(analytics.range).toBeUndefined();
+  });
+
+  test('plans hourly buckets for short ranges and daily for long ones', () => {
+    const day = 24 * 60 * 60 * 1_000;
+    const short = planRangeGranularity({ startTs: 0, endTs: day });
+    expect(short.granularity).toBe('hour');
+
+    const long = planRangeGranularity({ startTs: 0, endTs: 30 * day });
+    expect(long.granularity).toBe('day');
+    expect(long.bucketCount).toBe(30);
+
+    // A decade stays bounded rather than producing thousands of buckets.
+    const decade = planRangeGranularity({ startTs: 0, endTs: 3650 * day });
+    expect(decade.bucketCount).toBeLessThanOrEqual(400);
+  });
 });
 
 describe('memoized pricing resolution', () => {
@@ -242,5 +285,182 @@ describe('memoized pricing resolution', () => {
     // One resolve per distinct (apiProvider, model) pair, not per row.
     expect([...memoRun.calls.values()].reduce((sum, count) => sum + count, 0)).toBe(3);
     expect(memoized).toEqual(unmemoized);
+  });
+});
+
+describe('Freebuff catalog naming and API-equivalent pricing', () => {
+  test('resolves Freebuff catalog models via legacyDigests and displayName and omits $0 when unpriced', async () => {
+    const {
+      freebuffLegacyModelDigest,
+      recordFreebuffCatalogMetadata,
+      resetFreebuffModelCatalogCacheForTests,
+    } = await import('../providers/freebuff-model-catalog');
+    const {
+      parseOpenRouterPricingCatalog,
+      setCachedOpenRouterPricingCatalogForTests,
+    } = await import('../providers/openrouter-pricing');
+
+    try {
+      resetFreebuffModelCatalogCacheForTests();
+      const catalog = parseOpenRouterPricingCatalog({
+        data: [
+          {
+            id: 'deepseek/deepseek-v4.1-flash',
+            pricing: { prompt: '0.000001', completion: '0.000002' },
+          },
+          {
+            id: 'upstage/solar-pro-4',
+            pricing: { prompt: '0.0000005', completion: '0.0000015' },
+          },
+        ],
+      });
+      setCachedOpenRouterPricingCatalogForTests(catalog);
+
+      recordFreebuffCatalogMetadata('freebuff/catalog-m-096e75164d', {
+        displayName: 'DeepSeek V4.1 Flash Fast',
+        legacyDigests: [freebuffLegacyModelDigest('deepseek/deepseek-v4.1-flash')],
+      });
+      recordFreebuffCatalogMetadata('freebuff/catalog-m-solar', {
+        displayName: 'Solar Pro 4 Slow',
+      });
+      recordFreebuffCatalogMetadata('freebuff/catalog-m-unmapped', {
+        displayName: 'Beam 1.0',
+      });
+
+      const rows: UsageCostBreakdownRow[] = [
+        row({
+          provider: 'freebuff',
+          model: 'freebuff/catalog-m-096e75164d',
+          tokensIn: 1_000_000,
+          tokensOut: 0,
+        }),
+        row({
+          provider: 'freebuff',
+          model: 'freebuff/catalog-m-solar',
+          tokensIn: 2_000_000,
+          tokensOut: 0,
+        }),
+        row({
+          provider: 'freebuff',
+          model: 'freebuff/catalog-m-unmapped',
+          tokensIn: 500_000,
+          tokensOut: 0,
+        }),
+      ];
+
+      const sessions = summarizeSessionCosts(rows);
+      const fb = sessions['session-1']?.providers.find((p) => p.name === 'freebuff');
+      expect(fb?.subscription).toBe(true);
+      expect(fb?.apiEquivalentUsd).toBeCloseTo(2.0);
+
+      const ds = fb?.models.find((m) => m.model === 'freebuff/catalog-m-096e75164d');
+      expect(ds?.displayName).toBe('DeepSeek V4.1 Flash Fast');
+      expect(ds?.apiEquivalentUsd).toBeCloseTo(1.0);
+
+      const solar = fb?.models.find((m) => m.model === 'freebuff/catalog-m-solar');
+      expect(solar?.displayName).toBe('Solar Pro 4 Slow');
+      expect(solar?.apiEquivalentUsd).toBeCloseTo(1.0);
+
+      const unmapped = fb?.models.find((m) => m.model === 'freebuff/catalog-m-unmapped');
+      expect(unmapped?.displayName).toBe('Beam 1.0');
+      expect(unmapped?.apiEquivalentUsd).toBeNull();
+    } finally {
+      resetFreebuffModelCatalogCacheForTests();
+      setCachedOpenRouterPricingCatalogForTests(null);
+    }
+  });
+});
+
+describe('actual recorded spend vs unified API equivalent', () => {
+  test('separates provider-recorded spend from custom openrouter-equivalent and devin CLI usage', () => {
+    const now = 1_760_000_000_000;
+    const pricing = createMemoizedPricing((provider, model): ResolvedPricing | null => {
+      if (provider === 'anthropic' && model === 'claude-opus-5-5') {
+        return { inPerM: 15, outPerM: 75, source: 'models.dev' };
+      }
+      if (provider === 'custom:banjos') {
+        return { inPerM: 2, outPerM: 8, source: 'openrouter-equivalent' };
+      }
+      if (provider === 'openai') {
+        return { inPerM: 1, outPerM: 4, source: 'models.dev' };
+      }
+      return null;
+    });
+
+    const sessions = summarizeSessionCosts([
+      row({
+        provider: 'custom:banjos',
+        model: 'gpt-6.3-astra',
+        costSource: 'openrouter-equivalent',
+        knownCostUsd: 320.2,
+        knownRows: 1,
+      }),
+      row({
+        provider: 'devin',
+        model: 'claude-opus-5-5',
+        tokensIn: 100_000,
+        tokensOut: 10_000,
+        knownCostUsd: 6.03,
+        knownRows: 1,
+      }),
+      row({
+        provider: 'openrouter',
+        model: 'gpt-5.6',
+        costSource: 'provider-reported',
+        knownCostUsd: 1.5,
+        knownRows: 1,
+      }),
+    ]);
+
+    const s1 = sessions['session-1']!;
+    expect(s1.spendUsd).toBeCloseTo(1.5);
+    expect(s1.apiEquivalentUsd).toBeGreaterThanOrEqual(321.7);
+    expect(s1.hasApiEquivalent).toBe(true);
+    expect(s1.providers.find((p) => p.name === 'devin')?.subscription).toBe(true);
+    expect(s1.providers.find((p) => p.name === 'custom:banjos')?.spendUsd).toBe(0);
+    expect(s1.providers.find((p) => p.name === 'custom:banjos')?.apiEquivalentUsd).toBeCloseTo(320.2);
+
+    const analytics = summarizeUsageAnalytics(
+      [
+        eventRow(
+          {
+            provider: 'custom:banjos',
+            model: 'gpt-6.3-astra',
+            costSource: 'openrouter-equivalent',
+            costUsd: 320.2,
+            costKnown: true,
+          },
+          now,
+        ),
+        eventRow(
+          {
+            provider: 'devin',
+            model: 'claude-opus-5-5',
+            tokensIn: 100_000,
+            tokensOut: 10_000,
+            costUsd: 0,
+            costKnown: true,
+          },
+          now,
+        ),
+        eventRow(
+          {
+            provider: 'openai',
+            model: 'gpt-5.6',
+            costSource: 'provider-reported',
+            costUsd: 2.5,
+            costKnown: true,
+          },
+          now,
+        ),
+      ],
+      now,
+      pricing,
+    );
+
+    const w24 = analytics.windows['24h'];
+    expect(w24.totalSpendUsd).toBeCloseTo(2.5);
+    // Unified API equivalent = 320.2 (custom:banjos) + 2.25 (devin claude-opus-5-5) + 2.5 (openai)
+    expect(w24.totalApiEquivalentUsd).toBeCloseTo(324.95);
   });
 });

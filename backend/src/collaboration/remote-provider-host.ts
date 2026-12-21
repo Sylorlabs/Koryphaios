@@ -50,6 +50,8 @@ const AGENTIC_PROVIDERS = new Set([
   'freebuff',
   'codebuff',
   'opencode',
+  'qoder',
+  'hermes',
 ]);
 
 export function isAgenticProvider(name: string): boolean {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { createCliAttachmentScope } from '../cli-attachments';
 import { codexJsonEvents, isTransientCodexFailure } from '../codex-cli';
-import { getKoryphaiosCodexHome } from '../cli-bridges';
+import { getKoryCodexHome } from '../auth-utils';
 
 // Codex auth tests involve provider instantiation that can be slow under
 // parallel test load.
@@ -219,7 +219,7 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
       expect(argv).toContain('--ask-for-approval');
       expect(argv).not.toContain('mcp_servers={}');
 
-      const codexHome = getKoryphaiosCodexHome();
+      const codexHome = getKoryCodexHome();
       const profilePath = join(codexHome, 'kory.config.toml');
       expect(existsSync(profilePath)).toBe(true);
       expect(readFileSync(profilePath, 'utf8')).toContain('[mcp_servers.kory]');
@@ -227,7 +227,7 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
       process.env.PATH = originalPath;
       rmSync(fakeDir, { recursive: true, force: true });
       try {
-        const codexHome = getKoryphaiosCodexHome();
+        const codexHome = getKoryCodexHome();
         rmSync(join(codexHome, 'kory.config.toml'), { force: true });
       } catch {
         /* best-effort cleanup */
@@ -279,6 +279,59 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
     }
   });
 
+  it('forwards the saved context-window override to Codex as model_context_window', async () => {
+    const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
+    const originalPath = process.env.PATH ?? '';
+    try {
+      const fakeBin = join(fakeDir, 'codex');
+      writeFileSync(
+        fakeBin,
+        [
+          '#!/bin/sh',
+          'dir="$(dirname "$0")"',
+          'printf \'%s\\n\' "$@" > "$dir/args.txt"',
+          'cat > /dev/null',
+          'printf \'%s\\n\' \'{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\'',
+          'printf \'%s\\n\' \'{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}\'',
+          'exit 0',
+          '',
+        ].join('\n'),
+      );
+      chmodSync(fakeBin, 0o755);
+      process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
+
+      const registry = new ProviderRegistry(config());
+      const result = await registry.setCredentials('codex-auth', {
+        authToken: CODEX_MANAGED_AUTH_MARKER,
+        contextWindow: 500_000,
+      });
+      expect(result).toEqual({ success: true });
+      const provider = registry.get('codex-auth');
+      expect(provider).toBeDefined();
+
+      for await (const _event of provider!.streamResponse({
+        model: 'gpt-5.6-sol',
+        systemPrompt: 'Be helpful.',
+        messages: [{ role: 'user', content: 'Hi.' }],
+        sessionId: 'test-session-codex-auth-context-window',
+      } as never)) {
+        /* drive the turn to completion */
+      }
+      const argv = readFileSync(join(fakeDir, 'args.txt'), 'utf8');
+      expect(argv).toContain('--config');
+      expect(argv).toContain('model_context_window=500000');
+    } finally {
+      process.env.PATH = originalPath;
+      rmSync(fakeDir, { recursive: true, force: true });
+      try {
+        const codexHome = getKoryCodexHome();
+        rmSync(join(codexHome, 'kory.config.toml'), { force: true });
+      } catch {
+        /* best-effort cleanup */
+      }
+    }
+  });
+
   it('surfaces turn.failed from the managed-auth child as an error event', async () => {
     const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
     const originalPath = process.env.PATH ?? '';
@@ -322,7 +375,7 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
       process.env.PATH = originalPath;
       rmSync(fakeDir, { recursive: true, force: true });
       try {
-        const codexHome = getKoryphaiosCodexHome();
+        const codexHome = getKoryCodexHome();
         rmSync(join(codexHome, 'kory.config.toml'), { force: true });
       } catch {
         /* best-effort cleanup */

@@ -53,11 +53,13 @@ import { healManagedCliFile, writeManagedCliFile } from './managed-cli-storage';
 import { appendBoundedProviderFrames } from './bounded-provider-stream';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
+import { createHash } from 'node:crypto';
 import {
   CODEBUDDY_ROUTING_ENV_KEYS,
   codeBuddyProductFileForEnvironment,
   prepareCodeBuddyCliEnvironment,
 } from './codebuddy-environment';
+import { resolveCliAccountById } from './cli-accounts';
 import { productModelCreditLabel, productModelDisplayNames } from './product-model-names';
 import {
   resolveProductContextBudget,
@@ -430,9 +432,10 @@ const DISALLOWED_TOOLS = [
 ].join(',');
 const ALLOWED_TOOLS = ['TodoWrite'].join(',');
 const HARNESS_SYSTEM_NOTE =
-  'You are running inside the Koryphaios orchestrator. Never spawn sub-agents or delegate ' +
-  'with native Task/Agent tools (they are disabled); if work should be parallelized or ' +
-  'delegated, say so in your response and Koryphaios will dispatch its own worker agents.';
+  'You are running inside the Koryphaios orchestrator. Never spawn native sub-agents or ' +
+  'delegate with native Task/Agent tools (they are disabled). To delegate or parallelize ' +
+  "work, use Koryphaios's kory__delegate_to_worker MCP tool when your role exposes it; " +
+  'otherwise return the need to the manager.';
 
 /** CodeBuddy accepts file-backed system prompts through this flag. */
 export function codeBuddySystemPromptArgs(systemPromptPath: string): string[] {
@@ -545,7 +548,16 @@ export class CodeBuddyProvider implements Provider {
     // env, or the CLI's own login state on this machine.
     const connected = !!this.config.authToken;
     const envKey = !!process.env.CODEBUDDY_API_KEY?.trim();
-    const loggedIn = existsSync(codebuddyStateHome());
+    // A bare state directory is not a login: the managed home pre-creates it
+    // on every turn, so counting its existence made an expired or never
+    // completed login look available to Auto routing. Mirror
+    // detectCodeBuddyCLILogin (settings/auth/user-state signals) under the
+    // configured state home instead.
+    const stateHome = codebuddyStateHome();
+    const loggedIn =
+      existsSync(join(stateHome, 'settings.json')) ||
+      existsSync(join(stateHome, 'auth.json')) ||
+      existsSync(join(stateHome, 'user-state.json'));
     const result = connected || envKey || loggedIn;
     if (result && Date.now() - cachedModelsAt > MODELS_CACHE_TTL_MS) {
       refreshModelsInBackground();
@@ -620,11 +632,24 @@ export class CodeBuddyProvider implements Provider {
 
     let cliEnvironment: ReturnType<typeof prepareCodeBuddyCliEnvironment>;
     let codeBuddyHome: string;
+    const effectiveAccountId = request.accountId ?? this.config.activeAccountId;
+    const selectedAccount = resolveCliAccountById('codebuddy', effectiveAccountId);
     try {
       const baseHome = getKoryphaiosCodeBuddyHome();
-      codeBuddyHome = researchOnly ? join(baseHome, 'research-only') : baseHome;
+      const accountHome = selectedAccount?.profileDir
+        ? join(
+            baseHome,
+            'accounts',
+            createHash('sha256')
+              .update(selectedAccount.id || selectedAccount.profileDir)
+              .digest('hex')
+              .slice(0, 12),
+          )
+        : baseHome;
+      codeBuddyHome = researchOnly ? join(accountHome, 'research-only') : accountHome;
       cliEnvironment = prepareCodeBuddyCliEnvironment(codeBuddyHome, {
         filesystemIsolation: request.sandbox?.filesystemIsolation,
+        ...(selectedAccount?.profileDir ? { sourceHome: selectedAccount.profileDir } : {}),
       });
     } catch (err) {
       attachmentScope.cleanup();

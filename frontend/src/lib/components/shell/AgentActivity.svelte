@@ -18,6 +18,7 @@
     type AgentStatusGroup,
     type LineageNode,
   } from '$lib/utils/agent-presentation';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
 
   let { rail, expanded = false }: { rail: AgentRailState; expanded?: boolean } = $props();
   const id = $props.id();
@@ -194,7 +195,12 @@
         <span class="line sub">
           <span class="status-text" data-tone={status.tone}>{activityLine(agent)}</span>
         </span>
-        <span class="metadata">{providerLabel(agent.identity.provider)} · {agent.identity.model}</span>
+        <span class="metadata"
+          >{providerLabel(agent.identity.provider)} · {formatModelDisplayName(
+            agent.identity.model,
+            { provider: agent.identity.provider },
+          )}</span
+        >
         {#if agent.task && !rowOpen}<span class="task">{agent.task}</span>{/if}
         {#if summaryText && !rowOpen}<span class="result">{summaryText}</span>{/if}
       </button>
@@ -241,7 +247,7 @@
     {#if counts.needsYou || counts.failed}
       <!-- Words, not a coloured dot: the one thing in the strip that asks for
            the user should say so. -->
-      <span class="trigger-flag" data-tone={counts.needsYou ? 'attention' : 'error'} aria-hidden="true">
+      <span class="trigger-flag" data-tone={counts.needsYou ? 'attention' : 'muted'} aria-hidden="true">
         {counts.needsYou ? `${counts.needsYou} needs you` : `${counts.failed} failed`}
       </span>
     {:else if counts.running}

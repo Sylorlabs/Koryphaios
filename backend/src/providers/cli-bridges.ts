@@ -22,7 +22,9 @@
 import { BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
 import type { ProviderName } from '@koryphaios/shared';
 import { basename, dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
+import { resolveCliAccountConfigDir } from './managed-cli-accounts';
 import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, symlinkSync, rmSync, lstatSync, statSync } from 'node:fs';
 import { serverLog } from '../logger';
@@ -95,9 +97,10 @@ export const FREEBUFF_HARNESS_NOTE =
   'list_directory, glob, code_search, read_files) are intercepted and routed ' +
   "through Koryphaios's permission, sandbox, and approval system. Use them " +
   'normally; they will be gated automatically. Your native web tools ' +
-  '(web_search, read_url) remain available for research. Never spawn ' +
-  'subagents or delegate to other agents yourself; ask the user to delegate ' +
-  'via Koryphaios if you need a worker agent.';
+  '(web_search, read_url) remain available for research. Never spawn native ' +
+  'subagents or use native delegation tools; use Koryphaios\'s ' +
+  'kory__delegate_to_worker tool when your role exposes it, or return the need ' +
+  'to the manager.';
 
 export const FREEBUFF_PTY_HARNESS_NOTE =
   'You are the real Freebuff CLI running inside a Koryphaios-owned disposable transport ' +
@@ -272,14 +275,13 @@ export function hasAntigravityPortableLogin(home: string = antigravityRealHome()
   if (ANTIGRAVITY_CREDENTIAL_FILES.some((file) => existsSync(join(home, '.gemini', file)))) {
     return true;
   }
-  // Modern agy stores the OAuth credential ONLY in the OS credential store —
-  // the on-disk token files above are legacy markers it never writes. On macOS
-  // the login keychain item (service "gemini", account "antigravity") is the
-  // credential, so a keychain-only login must count as login material or the
-  // catalog probe is skipped forever despite a healthy `agy models` in the
-  // user's terminal. The keychain is user-scoped, not home-scoped, so it is
-  // only consulted for the real user home — a staged or test home must keep
-  // relying on its own copied marker files.
+  // agy can store the OAuth credential only in the OS credential store. On
+  // macOS the login keychain item (service "gemini", account "antigravity")
+  // is the credential in that configuration, so a keychain-only login must
+  // count as login material or the catalog probe is skipped forever despite a
+  // healthy `agy models` in the user's terminal. The keychain is user-scoped,
+  // not home-scoped, so it is only consulted for the real user home — a staged
+  // or test home must keep relying on its own copied marker files.
   if (home === antigravityRealHome() && hasAntigravityKeychainLogin()) {
     return true;
   }
@@ -439,21 +441,40 @@ export function markAntigravityProbeAuthBlocked(home: string = antigravityRealHo
   agyProbeAuthBlockedStamp = antigravityCredentialStamp(home);
 }
 
-export function getKoryphaiosAntigravityHome(subscope?: string): string {
+export function getKoryphaiosAntigravityHome(
+  subscope?: string,
+  accountContext?: { accountId?: string; profileDir?: string },
+): string {
   const staged = currentProviderExecutionScope()?.antigravityHome;
   const safeSubscope = subscope?.trim().replace(/[^a-z0-9._-]/gi, '-') || '';
   if (staged && !safeSubscope) return staged;
+  const accountProfileDir = !staged ? accountContext?.profileDir : undefined;
+  const accountDirName = accountProfileDir
+    ? join(
+        'antigravity-home',
+        'accounts',
+        createHash('sha256')
+          .update(accountContext?.accountId || accountProfileDir)
+          .digest('hex')
+          .slice(0, 12),
+      )
+    : 'antigravity-home';
   const baseDir =
-    staged ?? makeIsolatedHome('antigravity-home', join(homedir(), '.antigravity'), []);
+    staged ?? makeIsolatedHome(accountDirName, join(homedir(), '.antigravity'), []);
   const dir = safeSubscope ? join(baseDir, safeSubscope) : baseDir;
   // agy authenticates via ~/.gemini OAuth material, but the child runs with
   // HOME/ANTIGRAVITY_HOME pointed at this isolated dir. Link the credentials
-  // in so the jailed child signs in as the user (read-only by convention —
-  // agy only reads these). The sandbox mounts the real ~/.gemini read-only so
-  // the links resolve inside the jail too.
+  // in so the jailed child signs in as the selected account (read-only by
+  // convention — agy only reads these). The sandbox mounts the source .gemini
+  // dir read-only so the links resolve inside the jail too.
   try {
     ensureManagedCliDirectory(dir);
-    const geminiDir = staged ? join(staged, '.gemini') : join(homedir(), '.gemini');
+    const defaultGeminiDir = join(homedir(), '.gemini');
+    const geminiDir = staged
+      ? join(staged, '.gemini')
+      : accountProfileDir
+        ? resolveCliAccountConfigDir('antigravity', accountProfileDir)
+        : defaultGeminiDir;
     const isolatedGemini = join(dir, '.gemini');
     ensureManagedCliDirectory(isolatedGemini);
     for (const file of ANTIGRAVITY_CREDENTIAL_FILES) {
@@ -470,12 +491,11 @@ export function getKoryphaiosAntigravityHome(subscope?: string): string {
         serverLog.debug({}, 'cli-bridges: antigravity credential link best-effort failed');
       }
     }
-    // On macOS the actual OAuth credential is the login keychain item, and the
-    // keyring resolves it through $HOME/Library/Keychains — the .gemini token
-    // file is only a marker. Without the link a jailed turn sees "unknown
-    // auth method", hits silent-auth failure, and agy opens its interactive
-    // OAuth flow (a browser popup from a headless turn).
-    if (isMac()) {
+    // Older agy builds stored the OAuth credential only in the login keychain,
+    // resolved through $HOME/Library/Keychains. Keep the link for non-Seatbelt
+    // fallback environments ONLY for the default account — isolated accounts
+    // must never inherit the shared host login keychain.
+    if (isMac() && (!accountProfileDir || geminiDir === defaultGeminiDir)) {
       const realKeychains = join(homedir(), 'Library', 'Keychains');
       const jailKeychains = join(dir, 'Library', 'Keychains');
       if (existsSync(realKeychains)) {

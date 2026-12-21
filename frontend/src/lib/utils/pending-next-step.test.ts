@@ -28,7 +28,12 @@ describe('pendingNextStep', () => {
       row('tool_result', { toolCall: call, toolResult: { callId: 'call-1', isError: false } }),
       row('content'),
     ];
-    expect(pendingNextStep(feed)).toEqual({ key: 'call-1', step: call.input });
+    // Options are normalized to { label, mode, reply }, so compare against the
+    // parsed step rather than the raw tool input.
+    const step = pendingNextStep(feed);
+    expect(step?.key).toBe('call-1');
+    expect(step?.step.question).toBe('Apply the fix?');
+    expect(step?.step.options.map((option) => option.label)).toEqual(['Yes', 'Not now']);
   });
 
   it('retires them once the user has sent anything', () => {

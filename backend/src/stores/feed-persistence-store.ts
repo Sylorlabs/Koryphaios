@@ -23,7 +23,8 @@ export interface DurableFeedState {
   tombstones: DurableFeedTombstone[];
 }
 
-const SIMPLE_TARGET_KEY = /^(?:message|archive|thread|client):[A-Za-z0-9_-]{1,256}$/;
+const SIMPLE_TARGET_KEY =
+  /^(?:message|archive|thread|client):[A-Za-z0-9_-]{1,256}$|^tool:[A-Za-z0-9_-]{1,512}$/;
 const EVENT_TARGET_KEY = /^event:([1-9]\d{0,9}):([1-9]\d{0,11}):([1-9]\d{0,11})$/;
 const CLIENT_ENTRY_ID = /^[A-Za-z0-9_-]{1,256}$/;
 

@@ -4,7 +4,10 @@
   import Copy from 'lucide-svelte/icons/copy';
   import Pencil from 'lucide-svelte/icons/pencil';
   import Trash2 from 'lucide-svelte/icons/trash-2';
+  import Mail from 'lucide-svelte/icons/mail';
+  import MailOpen from 'lucide-svelte/icons/mail-open';
   import { portalToBody } from '$lib/utils/portal';
+  import { formatShortcut } from '$lib/utils/platform';
 
   interface Props {
     id: string;
@@ -12,6 +15,12 @@
     x: number;
     y: number;
     archiving?: boolean;
+    /** Whether the chat currently carries the unread dot. The menu offers the
+     *  opposite action, the way the system mail and messages menus do. */
+    unread?: boolean;
+    /** Label for the archive chord, rendered through the platform formatter
+     *  by the caller when a custom binding should be shown. */
+    archiveShortcutLabel?: string;
     returnFocus?: HTMLElement | null;
     onaction: (action: string) => void;
     onclose: () => void;
@@ -23,6 +32,8 @@
     x,
     y,
     archiving = false,
+    unread = false,
+    archiveShortcutLabel = formatShortcut('Mod+Shift+A'),
     returnFocus = null,
     onaction,
     onclose,
@@ -105,6 +116,18 @@
     <span><strong>Rename</strong></span>
   </button>
   <div class="menu-separator" role="separator"></div>
+  {#if unread}
+    <button type="button" role="menuitem" onclick={() => choose('mark_read')}>
+      <MailOpen size={14} />
+      <span><strong>Mark as read</strong></span>
+    </button>
+  {:else}
+    <button type="button" role="menuitem" onclick={() => choose('mark_unread')}>
+      <Mail size={14} />
+      <span><strong>Mark as unread</strong></span>
+    </button>
+  {/if}
+  <div class="menu-separator" role="separator"></div>
   <button type="button" role="menuitem" onclick={() => choose('copy_id')}>
     <Copy size={14} />
     <span><strong>Copy chat ID</strong></span>
@@ -118,6 +141,7 @@
   >
     <Archive size={14} />
     <span><strong>Archive</strong></span>
+    <span class="menu-shortcut" aria-hidden="true">{archiveShortcutLabel}</span>
   </button>
   <button type="button" role="menuitem" class="menu-danger" onclick={() => choose('delete')}>
     <Trash2 size={14} />
@@ -157,6 +181,12 @@
   button:hover:not(:disabled),
   button:focus-visible {
     background: var(--color-surface-3);
+  }
+
+  .menu-shortcut {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--color-text-muted);
   }
 
   button:disabled {

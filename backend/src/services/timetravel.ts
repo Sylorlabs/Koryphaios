@@ -135,8 +135,15 @@ export class TimeTravelService {
   async checkpoint(
     description: string,
     metadata: Omit<GhostCommitMetadata, 'id' | 'timestamp' | 'sequence'>,
+    options?: { signal?: AbortSignal },
   ): Promise<{ success: boolean; hash?: string; message: string }> {
+    if (options?.signal?.aborted) {
+      return { success: false, message: 'Checkpoint aborted before starting' };
+    }
     if (metadata.agentId) await this.ensureRecoveryReconciled(metadata.agentId);
+    if (options?.signal?.aborted) {
+      return { success: false, message: 'Checkpoint aborted during recovery reconciliation' };
+    }
     // Only checkpoint if there are actual changes OR it's a final response point.
     // A folder inside a container repository (home directory, filesystem root)
     // is not a project repo: `git status` there would scan the whole container.
@@ -161,7 +168,7 @@ export class TimeTravelService {
       };
     }
 
-    const hash = await this.shadowLogger.createGhostCommit(description, metadata);
+    const hash = await this.shadowLogger.createGhostCommit(description, metadata, options);
 
     if (hash) {
       serverLog.info(

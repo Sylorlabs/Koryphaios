@@ -18,15 +18,10 @@
     forceHidden?: boolean;
   } = $props();
 
-  let autoRevealed = $state(false);
-  let seenAgentIds = new Set<string>();
   // The rail is a sub-agent surface: with no agents in this session there is
   // nothing to show, so it stays fully out of the layout instead of rendering
   // an empty shell.
   let hasAgents = $derived(rail.sessionAgentChats.length > 0);
-  let hasActiveAgents = $derived(
-    rail.sessionAgentChats.some((agent) => !['done', 'idle', 'error'].includes(agent.status)),
-  );
   // The strip holds what still needs attention: live and parked workers,
   // failed ones until the user dismisses them, and the finished worker whose
   // transcript is open. A failure that vanished from the strip the moment it
@@ -37,15 +32,9 @@
         !['done', 'idle'].includes(agent.status) || agent.identity.id === rail.selectedAgentId,
     ),
   );
+  let hasStripAgents = $derived(activeAgentChats.length > 0);
   const motion = (duration: number) => (prefersReducedMotion.current ? 0 : duration);
   let selectedId = $derived(rail.selectedAgentId ?? '__main');
-
-  $effect(() => {
-    const ids = new Set(rail.sessionAgentChats.map((agent) => agent.identity.id));
-    if ([...ids].some((id) => !seenAgentIds.has(id))) autoRevealed = true;
-    if (ids.size === 0) autoRevealed = false;
-    seenAgentIds = ids;
-  });
 
   // Sliding selection highlight: measured from the selected segment's live
   // geometry so it follows name truncation, queue badges and scrolling.
@@ -148,74 +137,76 @@
   }
 </script>
 
-{#if hasAgents && !forceHidden && (visible || autoRevealed || hasActiveAgents)}
+{#if hasAgents && !forceHidden && (visible || hasStripAgents)}
   <div
     class="relative px-3 py-2 border-b shrink-0"
     style="border-color: var(--color-border); background: var(--color-surface-1);"
     aria-label="Activity"
   >
-    <div class="flex min-h-7 min-w-0 items-center gap-2">
-      <!-- One continuous segmented strip: Main chat + one tab per active
-           agent, with the selection highlight sliding between segments. -->
-      <div
-        class="agent-strip"
-        role="tablist"
-        tabindex={-1}
-        aria-label="Chats and active sub-agents"
-        data-testid="active-agent-tabs"
-        bind:this={stripEl}
-        onkeydown={onStripKeydown}
-        onscroll={syncOverflow}
-        data-overflow-left={overflowLeft || undefined}
-        data-overflow-right={overflowRight || undefined}
-      >
-        <div class="seg-highlight" style={hlStyle} aria-hidden="true"></div>
-        <button
-          type="button"
-          class="agent-seg main-seg"
-          class:selected={!rail.selectedAgentId}
-          data-seg-main
-          role="tab"
-          aria-selected={!rail.selectedAgentId}
-          tabindex={rail.selectedAgentId ? -1 : 0}
-          onclick={() => rail.clearSelection()}
-          title="Return to the manager chat and review the full session"
-          aria-label="Main chat"
-          in:fly={{ x: -28, duration: motion(380), easing: cubicOut }}
+    <div class="flex min-h-7 min-w-0 items-center gap-2" class:justify-end={!hasStripAgents}>
+      {#if hasStripAgents}
+        <!-- One continuous segmented strip: Main chat + one tab per active
+             agent, with the selection highlight sliding between segments. -->
+        <div
+          class="agent-strip"
+          role="tablist"
+          tabindex={-1}
+          aria-label="Chats and active sub-agents"
+          data-testid="active-agent-tabs"
+          bind:this={stripEl}
+          onkeydown={onStripKeydown}
+          onscroll={syncOverflow}
+          data-overflow-left={overflowLeft || undefined}
+          data-overflow-right={overflowRight || undefined}
         >
-          <span class="seg-name">Main chat</span>
-        </button>
-
-        {#each activeAgentChats as agent, i (agent.identity.id)}
-          <!-- The divider travels with its segment: left outside, it stayed
-               behind as an orphan bar while the segment flew out. -->
-          <div
-            class="contents-fly flex shrink-0 h-full items-center"
-            in:fly={{ x: -28, duration: motion(280), delay: motion(Math.min(i, 5) * 60), easing: cubicOut }}
-            out:fly={{ x: -12, duration: motion(180), easing: cubicOut }}
+          <div class="seg-highlight" style={hlStyle} aria-hidden="true"></div>
+          <button
+            type="button"
+            class="agent-seg main-seg"
+            class:selected={!rail.selectedAgentId}
+            data-seg-main
+            role="tab"
+            aria-selected={!rail.selectedAgentId}
+            tabindex={rail.selectedAgentId ? -1 : 0}
+            onclick={() => rail.clearSelection()}
+            title="Return to the manager chat and review the full session"
+            aria-label="Main chat"
+            in:fly={{ x: -28, duration: motion(380), easing: cubicOut }}
           >
-            <span class="seg-divider" aria-hidden="true"></span>
-            <WorkerCard
-              {agent}
-              status={agent.status}
-              selected={rail.selectedAgentId === agent.identity.id}
-              closing={rail.closingAgentIds.has(agent.identity.id)}
-              tabindex={rail.selectedAgentId === agent.identity.id ? 0 : -1}
-              onSelect={() => rail.selectAgent(agent.identity.id)}
-              onClose={() => void rail.closeAgent(agent.identity.id)}
-            />
-          </div>
-        {/each}
-      </div>
+            <span class="seg-name">Main chat</span>
+          </button>
 
-      {#if hiddenRight > 0}
-        <button
-          type="button"
-          class="more-tabs tabular-nums"
-          onclick={revealHidden}
-          aria-label={`Scroll to ${hiddenRight} more ${hiddenRight === 1 ? 'agent' : 'agents'}`}
-          title={`${hiddenRight} more ${hiddenRight === 1 ? 'agent' : 'agents'}`}
-        >+{hiddenRight}</button>
+          {#each activeAgentChats as agent, i (agent.identity.id)}
+            <!-- The divider travels with its segment: left outside, it stayed
+                 behind as an orphan bar while the segment flew out. -->
+            <div
+              class="contents-fly flex shrink-0 h-full items-center"
+              in:fly={{ x: -28, duration: motion(280), delay: motion(Math.min(i, 5) * 60), easing: cubicOut }}
+              out:fly={{ x: -12, duration: motion(180), easing: cubicOut }}
+            >
+              <span class="seg-divider" aria-hidden="true"></span>
+              <WorkerCard
+                {agent}
+                status={agent.status}
+                selected={rail.selectedAgentId === agent.identity.id}
+                closing={rail.closingAgentIds.has(agent.identity.id)}
+                tabindex={rail.selectedAgentId === agent.identity.id ? 0 : -1}
+                onSelect={() => rail.selectAgent(agent.identity.id)}
+                onClose={() => void rail.closeAgent(agent.identity.id)}
+              />
+            </div>
+          {/each}
+        </div>
+
+        {#if hiddenRight > 0}
+          <button
+            type="button"
+            class="more-tabs tabular-nums"
+            onclick={revealHidden}
+            aria-label={`Scroll to ${hiddenRight} more ${hiddenRight === 1 ? 'agent' : 'agents'}`}
+            title={`${hiddenRight} more ${hiddenRight === 1 ? 'agent' : 'agents'}`}
+          >+{hiddenRight}</button>
+        {/if}
       {/if}
       <AgentActivity {rail} expanded={visible} />
     </div>

@@ -30,6 +30,7 @@ interface StoredNoteRow {
   revision: number;
   format: 'markdown' | 'html';
   project_root: string | null;
+  source_path: string | null;
 }
 
 interface ProjectionDocumentRow {
@@ -188,14 +189,24 @@ function storedNote(database: Database, noteId: string, projectRoot: string): St
   const scope = noteScopeSql(projectRoot);
   const row = database
     .query<StoredNoteRow, [string, string]>(
-      `SELECT n.id, n.content, n.revision, n.format, n.project_root
+      `SELECT n.id, n.content, n.revision, n.format, n.project_root, n.source_path
        FROM notes AS n
        WHERE n.id = ? AND ${scope.sql}`,
     )
     .get(noteId, scope.values[0]!) as StoredNoteRow | null;
   // Properties project the resolved body — the stored column is '' for
   // file-backed project documents.
-  return row ? { ...row, content: readNoteBody({ id: row.id, content: row.content }) } : null;
+  return row
+    ? {
+        ...row,
+        content: readNoteBody({
+          id: row.id,
+          content: row.content,
+          sourcePath: row.source_path,
+          projectRoot: row.project_root,
+        }),
+      }
+    : null;
 }
 
 function writeProjection(database: Database, row: StoredNoteRow, projectRoot: string): void {

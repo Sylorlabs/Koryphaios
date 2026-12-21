@@ -96,6 +96,8 @@ const AVAILABLE_DEMO_PROVIDERS = [
   ['antigravity', 'Antigravity', 'auth_only'],
   ['opencode', 'OpenCode', 'auth_only'],
   ['cursor', 'Cursor', 'auth_only'],
+  ['qoder', 'Qoder', 'auth_only'],
+  ['hermes', 'Hermes Agent', 'auth_only'],
   ['devin', 'Devin', 'auth_only'],
   ['cline', 'Cline', 'api_key'],
   ['azure', 'Azure OpenAI', 'api_key_or_auth'],

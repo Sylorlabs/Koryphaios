@@ -42,7 +42,7 @@ const EXPOSURE_HINTS: Readonly<Record<string, string>> = Object.freeze({
   ask_user:
     'Ask the human whenever you are unsure; waits for the answer. params: question, options (2-4 short strings; a custom-answer box is always shown)',
   suggest_next_step:
-    'End your turn with buttons for the pending decision (does not wait). params: question, options (1-3 short button labels, recommended first)',
+    'End your turn with buttons for the pending decision (does not wait). params: question, options (1-3 labels or {label, autoReply}, recommended first; autoReply records your text instantly with no new turn)',
   rename_session: 'Rename this chat as its topic evolves. params: title (3-6 descriptive words)',
   fork_chat:
     'Fork a chat into a new one from a finished point (default: latest). Original is unchanged. params: sessionId, messageId, title',
@@ -54,6 +54,8 @@ const EXPOSURE_HINTS: Readonly<Record<string, string>> = Object.freeze({
     'Control what tool output stays in your context, or compact early. params: action, ids, tool, mode',
   manage_skill_feeding:
     'Control which skills the feeder injects each turn: report, block, unblock. params: action, skills, reason',
+  read_session_events:
+    'Follow a chat live as it works; feed the returned nextAfter back in. params: sessionId, afterSequence, epoch, waitSec',
   read_note: 'Return the text content of a note. params: title, id',
   render_note: 'Render a note into another format. params: id, mode',
   get_note_properties: 'Read one property on a note. params: noteId',
@@ -252,12 +254,21 @@ export async function validateToolInputAgainstSchema(
       return { valid: false, error: 'Tool input schema could not be validated.' };
     }
   };
-  const direct = await validateOnce(input);
+  // Strip the host-only `_call` metadata key before any validation pass. It
+  // is injected by the harness as a reasoning annotation and is never part of
+  // any tool's real schema, but strict `additionalProperties: false` schemas
+  // reject it, causing a one-shot failure on every first attempt.
+  const stripped =
+    input && typeof input === 'object' && !Array.isArray(input) && '_call' in input
+      ? (({ _call: _stripped, ...rest }) => rest)(input as Record<string, unknown>)
+      : input;
+
+  const direct = await validateOnce(stripped);
   if (direct.valid) return direct;
   // One rescue pass for stringified array parameters; if the coerced form
   // still fails, report the original error so the guidance stays truthful.
-  if (input && typeof input === 'object' && !Array.isArray(input)) {
-    const coerced = coerceStringifiedArrayInputs(schema, input as Record<string, unknown>);
+  if (stripped && typeof stripped === 'object' && !Array.isArray(stripped)) {
+    const coerced = coerceStringifiedArrayInputs(schema, stripped as Record<string, unknown>);
     if (coerced) {
       const retried = await validateOnce(coerced);
       if (retried.valid) return retried;

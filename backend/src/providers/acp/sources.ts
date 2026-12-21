@@ -8,7 +8,7 @@
 //                            Their argument sets are unverified until a probe succeeds.
 //   (c) manual / custom    — handled by the agent store (see agent-store.ts).
 
-import { findExecutableOnPath } from '../../runtime/platform';
+import { acpRegistryPlatformKey, findExecutableOnPath } from '../../runtime/platform';
 import { serverLog } from '../../logger';
 
 export const OFFICIAL_ACP_REGISTRY_URL =
@@ -61,6 +61,13 @@ function strArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
+function binaryCommandName(cmd: string): string | undefined {
+  const cleaned = cmd.trim().replace(/^\.\/+/, '');
+  if (!cleaned) return undefined;
+  const parts = cleaned.split(/[\\/]/).filter(Boolean);
+  return parts.at(-1);
+}
+
 function parseInstall(distribution: unknown): AcpRegistryInstall {
   if (!distribution || typeof distribution !== 'object') {
     return { kind: 'unknown', instructions: 'No install information published.' };
@@ -89,6 +96,24 @@ function parseInstall(distribution: unknown): AcpRegistryInstall {
     };
   }
   if (dist.binary && typeof dist.binary === 'object') {
+    const platformKey = acpRegistryPlatformKey();
+    const platformEntry = platformKey
+      ? (dist.binary as Record<string, unknown>)[platformKey]
+      : undefined;
+    const entry =
+      platformEntry && typeof platformEntry === 'object'
+        ? (platformEntry as Record<string, unknown>)
+        : undefined;
+    const command = entry ? binaryCommandName(str(entry.cmd) ?? '') : undefined;
+    if (command) {
+      return {
+        kind: 'binary',
+        command,
+        args: strArray(entry?.args),
+        instructions:
+          'Published as a platform binary. Install it yourself, then add it as a custom agent.',
+      };
+    }
     return {
       kind: 'binary',
       instructions:
@@ -253,7 +278,13 @@ export interface AutodetectCandidate {
 /** Known ACP-capable agent CLIs that are not already a built-in Kory provider.
  *  Argument sets are candidates; a successful probe is the only verdict. */
 export const AUTODETECT_CANDIDATES: readonly AutodetectCandidate[] = [
-  { id: 'goose', label: 'Goose', binary: 'goose', args: ['acp'], argsVerified: false },
+  {
+    id: 'gemini',
+    label: 'Gemini CLI',
+    binary: 'gemini',
+    args: ['--acp'],
+    argsVerified: false,
+  },
   {
     id: 'copilot',
     label: 'GitHub Copilot CLI',

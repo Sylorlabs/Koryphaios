@@ -303,6 +303,17 @@ describe('macOS Seatbelt profile', () => {
     expect(readonly).toContain('/Users/me/.claude');
     expect(readonly).not.toContain('/Users/me/.cline-account');
   });
+
+  test('denies provider-nominated helper executables without weakening file confinement', () => {
+    const profile = buildSeatbeltProfile({
+      cwd: '/Users/me/proj',
+      seatbeltDeniedExecutables: ['/usr/bin/security', 'security'],
+      policy: { ...SANDBOX_PRESETS.balanced },
+    });
+    expect(profile).toContain('(deny process-exec (literal "/usr/bin/security"))');
+    expect(profile).not.toContain('(deny process-exec (literal "security"))');
+    expect(profile).toContain('(deny file-write*)');
+  });
 });
 
 // A spawned CLI child IS the model transport: cutting its network kills every

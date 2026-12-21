@@ -104,6 +104,12 @@ const defaultShortcuts: Shortcut[] = [
     description: 'Show or hide the terminal panel',
   },
   { id: 'close', keys: ['Esc'], action: 'Close dialogs', description: 'Back' },
+  {
+    id: 'archive_session',
+    keys: ['Mod', 'Shift', 'A'],
+    action: 'Archive chat',
+    description: 'Archive the selected chat',
+  },
 ];
 
 export { defaultShortcuts };

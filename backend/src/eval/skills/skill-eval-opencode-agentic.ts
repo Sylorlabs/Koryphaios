@@ -17,15 +17,16 @@ import { OPENCODE_DEFAULT_BASE_URL } from '../../providers/constants';
 import { buildSoftJail } from '../../collaboration/sandbox-runner';
 import { spawnSandboxed } from '../../security/os-sandbox';
 import { findExecutableOnPath, isWindows } from '../../runtime/platform';
+import { whichBinary } from '../../providers/cli-detection';
 import type { SkillEvalExecutionObservation, SkillEvalExecutor } from './skill-eval-execution';
 import type { SkillInfrastructureFailure } from '../../kory/skill-evaluations';
 
 /**
- * Agentic candidate executor: the OpenCode CLI driving a Logfare model.
+ * Agentic candidate executor: the OpenCode CLI driving a InferHub model.
  *
  * The accepted evidence family is the Codex CLI, so a spent Codex credential stops
  * every native and device scenario at once. This executor removes that dependency
- * without weakening isolation, which the text-patch Logfare adapter cannot do: a
+ * without weakening isolation, which the text-patch InferHub adapter cannot do: a
  * text-only patch has no tools, so a device fixture can never be exercised by it and
  * the campaign refuses those environments outright.
  *
@@ -36,7 +37,7 @@ import type { SkillInfrastructureFailure } from '../../kory/skill-evaluations';
  *    fixture workspace and a throwaway jail HOME. Everything else on the host is
  *    read-only or invisible.
  * 2. The child never inherits the user's OpenCode configuration. A minimal config is
- *    generated in the jail from the user's Logfare provider block alone, so no MCP
+ *    generated in the jail from the user's InferHub provider block alone, so no MCP
  *    server, plugin, agent prompt or `AGENTS.md` from the operator's own setup can
  *    enter the candidate's context. That inheritance is why the text-patch OpenCode
  *    mode is quarantined, and it is the reason this one is not.
@@ -54,16 +55,16 @@ const SKIPPED_DIRECTORIES = new Set(['.git', 'node_modules', '.kory-tmp', '.buil
 /** Directories inside the jail HOME the CLI owns and may write. */
 const JAIL_WRITABLE = ['.config', '.local', '.cache'];
 
-export const OPENCODE_AGENTIC_MODE = 'opencode-logfare-agentic';
+export const OPENCODE_AGENTIC_MODE = 'opencode-inferhub-agentic';
 
-export interface OpenCodeLogfareModel {
+export interface OpenCodeInferHubModel {
   /** Bare model id inside the provider, e.g. `auto` or `glm-5.3-flash`. */
   readonly model: string;
   readonly baseUrl: string;
   readonly apiKey: string;
   readonly npm: string;
   readonly providerName: string;
-  /** Operator config key the block came from, e.g. `logfare` or `vyceai`. */
+  /** Operator config key the block came from, e.g. `inferhub` or `vyceai`. */
   readonly providerId?: string;
 }
 
@@ -71,7 +72,7 @@ export interface OpenCodeLogfareModel {
 export const OPENCODE_PROVIDER_ENV = 'KORY_SKILL_EVAL_OPENCODE_PROVIDER';
 
 export function operatorProviderKey(): string {
-  return process.env[OPENCODE_PROVIDER_ENV]?.trim() || 'logfare';
+  return process.env[OPENCODE_PROVIDER_ENV]?.trim() || 'inferhub';
 }
 
 interface OperatorOpenCodeConfig {
@@ -88,39 +89,39 @@ interface OperatorOpenCodeConfig {
 }
 
 /**
- * Read the operator's Logfare provider block from their own OpenCode config.
+ * Read the operator's InferHub provider block from their own OpenCode config.
  *
  * The credential is read, never invented or re-typed into a file, and only the keys
- * that describe *how to reach Logfare* survive. `mcp`, `plugin`, `agent` and
+ * that describe *how to reach InferHub* survive. `mcp`, `plugin`, `agent` and
  * `permission` are dropped by construction because this function returns a shape
  * that has no field for them.
  */
-export function readLogfareProviderFromOperatorConfig(
+export function readInferHubProviderFromOperatorConfig(
   configPath = join(homedir(), '.config/opencode/opencode.json'),
   modelName?: string,
-  providerKey = 'logfare',
-): OpenCodeLogfareModel | null {
+  providerKey = 'inferhub',
+): OpenCodeInferHubModel | null {
   let parsed: OperatorOpenCodeConfig;
   try {
     parsed = JSON.parse(readFileSync(configPath, 'utf8')) as OperatorOpenCodeConfig;
   } catch {
     return null;
   }
-  const logfare = parsed.provider?.[providerKey];
+  const inferhub = parsed.provider?.[providerKey];
   // Koryphaios already resolves provider keys from the environment, so an operator who has the
   // key exported does not also have to duplicate it into the CLI's config file.
   const envKey = process.env[`${providerKey.toUpperCase()}_API_KEY`]?.trim();
-  const apiKey = logfare?.options?.apiKey?.trim() || envKey;
-  const baseUrl = logfare?.options?.baseURL?.trim() || OPENCODE_DEFAULT_BASE_URL[providerKey];
+  const apiKey = inferhub?.options?.apiKey?.trim() || envKey;
+  const baseUrl = inferhub?.options?.baseURL?.trim() || OPENCODE_DEFAULT_BASE_URL[providerKey];
   if (!apiKey || !baseUrl) return null;
-  const declared = Object.keys(logfare?.models ?? {});
+  const declared = Object.keys(inferhub?.models ?? {});
   // Resolution order is deliberate. A caller override and the environment variable win,
   // then the provider's own routing alias. Taking `declared[0]` alone made the model
   // depend on the key order of a config file the operator's tools rewrite, so a run
   // could silently ask for a model that is no longer declared and fail auth-style.
-  // Only the Logfare block carries the shared routing alias, so a provider whose catalog is
+  // Only the InferHub block carries the shared routing alias, so a provider whose catalog is
   // known only to the operator must be named explicitly rather than defaulted to `auto`.
-  const requested = modelName?.trim() || process.env.KORY_SKILL_EVAL_LOGFARE_MODEL?.trim();
+  const requested = modelName?.trim() || process.env.KORY_SKILL_EVAL_INFERHUB_MODEL?.trim();
   const model =
     requested && (declared.includes(requested) || declared.length === 0)
       ? requested
@@ -132,19 +133,19 @@ export function readLogfareProviderFromOperatorConfig(
     model,
     baseUrl,
     apiKey,
-    npm: logfare?.npm?.trim() || '@ai-sdk/openai-compatible',
-    providerName: logfare?.name?.trim() || (providerKey === 'logfare' ? 'Logfare' : providerKey),
+    npm: inferhub?.npm?.trim() || '@ai-sdk/openai-compatible',
+    providerName: inferhub?.name?.trim() || (providerKey === 'inferhub' ? 'InferHub' : providerKey),
     providerId: providerKey,
   };
 }
 
-/** Read whichever provider block the operator selected, defaulting to Logfare. */
+/** Read whichever provider block the operator selected, defaulting to InferHub. */
 export function readProviderFromOperatorConfig(
   configPath = join(homedir(), '.config/opencode/opencode.json'),
   modelName?: string,
   providerKey = operatorProviderKey(),
-): OpenCodeLogfareModel | null {
-  return readLogfareProviderFromOperatorConfig(configPath, modelName, providerKey);
+): OpenCodeInferHubModel | null {
+  return readInferHubProviderFromOperatorConfig(configPath, modelName, providerKey);
 }
 
 /**
@@ -155,14 +156,14 @@ export function readProviderFromOperatorConfig(
  * inherited MCP server or plugin prompt is contamination the scorer cannot see.
  */
 export function minimalOpenCodeConfig(
-  model: OpenCodeLogfareModel,
+  model: OpenCodeInferHubModel,
   schema?: string,
 ): Record<string, unknown> {
   return {
     ...(schema ? { $schema: schema } : {}),
     permission: 'allow',
     provider: {
-      [model.providerId ?? 'logfare']: {
+      [model.providerId ?? 'inferhub']: {
         npm: model.npm,
         name: model.providerName,
         options: { apiKey: model.apiKey, baseURL: model.baseUrl },
@@ -170,9 +171,9 @@ export function minimalOpenCodeConfig(
           [model.model]: {
             // The id is what the CLI sends upstream as the request model, so it must be the
             // provider's own id and not a provider-prefixed one. The operator's config carries
-            // ids like `logfare/glm-5.3`, and repeating that prefix here makes the CLI post
-            // `logfare/glm-5.3` to an endpoint that only serves `glm-5.3`; the router alias
-            // `auto` masks the bug because the server does serve `logfare/auto`.
+            // ids like `inferhub/glm-5.3`, and repeating that prefix here makes the CLI post
+            // `inferhub/glm-5.3` to an endpoint that only serves `glm-5.3`; the router alias
+            // `auto` masks the bug because the server does serve `inferhub/auto`.
             id: model.model,
             name: `${model.providerName} ${model.model}`,
             tool_call: true,
@@ -185,9 +186,9 @@ export function minimalOpenCodeConfig(
 }
 
 /** Model ids the operator's configured OpenCode provider actually declares. */
-export function readLogfareDeclaredModels(
+export function readInferHubDeclaredModels(
   configPath = join(homedir(), '.config/opencode/opencode.json'),
-  providerKey = 'logfare',
+  providerKey = 'inferhub',
 ): string[] {
   try {
     const parsed = JSON.parse(readFileSync(configPath, 'utf8')) as OperatorOpenCodeConfig;
@@ -202,7 +203,7 @@ export function readDeclaredModelsFromProvider(
   configPath = join(homedir(), '.config/opencode/opencode.json'),
   providerKey = operatorProviderKey(),
 ): string[] {
-  return readLogfareDeclaredModels(configPath, providerKey);
+  return readInferHubDeclaredModels(configPath, providerKey);
 }
 
 export interface ProviderPreflightFailure {
@@ -226,7 +227,7 @@ const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 const PREFLIGHT_BACKOFF_MS = [0, 5_000, 15_000, 45_000, 60_000];
 
 export async function preflightProviderAccess(
-  model: OpenCodeLogfareModel,
+  model: OpenCodeInferHubModel,
   fetchImpl: typeof fetch = fetch,
   backoff: readonly number[] = PREFLIGHT_BACKOFF_MS,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -245,7 +246,7 @@ export async function preflightProviderAccess(
 }
 
 async function preflightOnce(
-  model: OpenCodeLogfareModel,
+  model: OpenCodeInferHubModel,
   fetchImpl: typeof fetch,
 ): Promise<(ProviderPreflightFailure & { transient?: boolean }) | null> {
   let response: Response;
@@ -285,7 +286,7 @@ async function preflightOnce(
   };
 }
 
-function writeJailConfig(jailHome: string, model: OpenCodeLogfareModel, schema?: string): void {
+function writeJailConfig(jailHome: string, model: OpenCodeInferHubModel, schema?: string): void {
   const configDir = join(jailHome, CONFIG_DIR_NAME);
   mkdirSync(configDir, { recursive: true });
   const operatorModules = join(homedir(), '.config/opencode/node_modules');
@@ -373,9 +374,9 @@ export function opencodeAgenticPrompt(taskPrompt: string, skillContext: string |
   ].join('\n');
 }
 
-export interface OpenCodeLogfareAgenticOptions {
+export interface OpenCodeInferHubAgenticOptions {
   /** Fully resolved provider model, used by tests. */
-  model?: OpenCodeLogfareModel;
+  model?: OpenCodeInferHubModel;
   /** Requested model name, resolved against the operator's declared catalog. */
   modelName?: string;
   /** Declared model ids injected by tests; defaults to the operator's config file. */
@@ -383,7 +384,7 @@ export interface OpenCodeLogfareAgenticOptions {
   wallClockMs?: number;
   binary?: string;
   /** Provider check injected by tests; `null` skips it for sandbox-only cases. */
-  preflight?: ((model: OpenCodeLogfareModel) => Promise<ProviderPreflightFailure | null>) | null;
+  preflight?: ((model: OpenCodeInferHubModel) => Promise<ProviderPreflightFailure | null>) | null;
   /**
    * How often to re-ask the provider while the CLI is running. OpenCode swallows a 429 and keeps
    * retrying with no output, so the CLI stream never reveals it and the arm dies on the wall clock.
@@ -401,11 +402,11 @@ export interface OpenCodeLogfareAgenticOptions {
 export function opencodeBinary(): string | null {
   const override = process.env.KORY_SKILL_EVAL_OPENCODE_BINARY?.trim();
   if (override) return override;
-  return findExecutableOnPath('opencode', process.env.PATH ?? '');
+  return findExecutableOnPath('opencode', process.env.PATH ?? '') ?? whichBinary('opencode');
 }
 
-export function createOpenCodeLogfareAgenticExecutor(
-  options: OpenCodeLogfareAgenticOptions = {},
+export function createOpenCodeInferHubAgenticExecutor(
+  options: OpenCodeInferHubAgenticOptions = {},
 ): SkillEvalExecutor {
   const providerKey = operatorProviderKey();
   const model =
@@ -417,7 +418,7 @@ export function createOpenCodeLogfareAgenticExecutor(
         ' provider is configured for the OpenCode CLI.',
     );
   }
-  const declared = options.declaredModels ?? readLogfareDeclaredModels(undefined, providerKey);
+  const declared = options.declaredModels ?? readInferHubDeclaredModels(undefined, providerKey);
   if (declared.length && !declared.includes(model.model)) {
     throw new Error(
       `OpenCode agentic executor is unavailable: the resolved model ${model.model} is not declared by the operator's ${providerKey} provider.`,
@@ -425,11 +426,11 @@ export function createOpenCodeLogfareAgenticExecutor(
   }
   const wallClockMs = options.wallClockMs ?? DEFAULT_WALL_CLOCK_MS;
   return {
-    id: `opencode-logfare:${model.model}:agentic`,
+    id: `opencode-inferhub:${model.model}:agentic`,
     subject: 'other',
-    provider: model.providerId ?? 'logfare',
+    provider: model.providerId ?? 'inferhub',
     model: model.model,
-    runtimeIdentity: `opencode-cli:${model.providerId ?? 'logfare'}/${model.model}:agentic-sandboxed`,
+    runtimeIdentity: `opencode-cli:${model.providerId ?? 'inferhub'}/${model.model}:agentic-sandboxed`,
     tools: ['read', 'write', 'exec'],
     budget: { wallClockMs },
     execute: async (input) => {
@@ -537,7 +538,7 @@ export function createOpenCodeLogfareAgenticExecutor(
             '-m',
             // The provider prefix must be the block the CLI was actually given, otherwise the
             // CLI looks up a provider that does not exist in the staged config.
-            `${model.providerId ?? 'logfare'}/${model.model}`,
+            `${model.providerId ?? 'inferhub'}/${model.model}`,
             readFileSync(promptPath, 'utf8'),
           ],
           {
@@ -740,8 +741,8 @@ export function createOpenCodeLogfareAgenticExecutor(
         const infrastructureFailure: SkillInfrastructureFailure = {
           kind: 'provider',
           retryable: false,
-          evidence: [`Logfare rejected the candidate run: ${diagnostic.slice(-300)}`],
-          detail: 'Logfare rejected the candidate run',
+          evidence: [`InferHub rejected the candidate run: ${diagnostic.slice(-300)}`],
+          detail: 'InferHub rejected the candidate run',
         };
         return { output, evidence, artifacts: [], durationMs, infrastructureFailure };
       }

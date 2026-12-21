@@ -272,6 +272,35 @@ describe('ACP permission decisions', () => {
 });
 
 describe('mapSessionUpdate', () => {
+  it('uses the inference tool name when no mediated destination exists', () => {
+    // Real Devin rows: mcp_list_tools carries only server_name in rawInput and
+    // cognition.ai/inferenceToolName in _meta. Without the fallback the feed
+    // showed an empty tool name.
+    expect(
+      mapSessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'mcp_list_tools:0#abc',
+        title: 'Listed MCP tools for kory',
+        rawInput: { server_name: 'kory' },
+        _meta: { 'cognition.ai/inferenceToolName': 'mcp_list_tools' },
+      }),
+    ).toMatchObject({ type: 'tool_call', name: 'mcp_list_tools' });
+  });
+
+  it('keeps the dispatcher identity so downstream unwrap recovers the destination', () => {
+    expect(
+      mapSessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-1',
+        rawInput: { server_name: 'kory', tool_name: 'kory__bash', arguments: {} },
+        _meta: {
+          'cognition.ai/inferenceToolName': 'mcp_call_tool',
+          'cognition.ai/toolName': 'mcp__kory__kory__bash',
+        },
+      }),
+    ).toMatchObject({ name: 'mcp_call_tool' });
+  });
+
   it('maps message and thought chunks', () => {
     expect(
       mapSessionUpdate({

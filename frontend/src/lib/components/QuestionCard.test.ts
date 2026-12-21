@@ -108,4 +108,24 @@ describe('QuestionCard', () => {
 
     await screen.findByPlaceholderText('Type your own answer...');
   });
+
+  it('tracks expanded vs minimized state on the card and preserves declared html visual heights', async () => {
+    mocks.pendingQuestion = {
+      question:
+        'Pick a layout:\n\n```html height=240 flush\n<div>Preview A | Preview B</div>\n```',
+      options: ['Layout A (Recommended)', 'Layout B'],
+      allowOther: true,
+    };
+    render(QuestionCard);
+
+    const card = screen.getByTestId('question-card');
+    expect(card.getAttribute('data-collapsed')).toBe('false');
+    const frame = card.querySelector('iframe.kory-html-frame');
+    expect(frame).not.toBeNull();
+    expect(frame?.getAttribute('style')).toContain('height: 240px');
+    expect(frame?.classList.contains('kory-html-frame--flush')).toBe(true);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Minimize question' }));
+    expect(card.getAttribute('data-collapsed')).toBe('true');
+  });
 });

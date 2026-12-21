@@ -16,6 +16,10 @@ import {
   RESPONSE_STYLE_SKILL_EVAL_MATERIALIZERS,
   RESPONSE_STYLE_SKILL_EVAL_SCORERS,
 } from './skill-eval-response-style-fixtures';
+import {
+  RICH_COMMUNICATION_SKILL_EVAL_MATERIALIZERS,
+  RICH_COMMUNICATION_SKILL_EVAL_SCORERS,
+} from './skill-eval-rich-communication-fixtures';
 import type {
   SkillEvalDeterministicScorer,
   SkillEvalFixtureMaterializer,
@@ -650,6 +654,7 @@ export const BUILTIN_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterial
   ...WRITING_STYLE_SKILL_EVAL_MATERIALIZERS,
   ...COMMUNICATION_SKILL_EVAL_MATERIALIZERS,
   ...RESPONSE_STYLE_SKILL_EVAL_MATERIALIZERS,
+  ...RICH_COMMUNICATION_SKILL_EVAL_MATERIALIZERS,
   // Real evaluators must precede the external-environment gates: matching is first-wins, and the
   // gates intentionally trail so a faithful harness supersedes the gate without deleting history.
   ...V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS,
@@ -747,6 +752,7 @@ export const BUILTIN_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[]
   ...WRITING_STYLE_SKILL_EVAL_SCORERS,
   ...COMMUNICATION_SKILL_EVAL_SCORERS,
   ...RESPONSE_STYLE_SKILL_EVAL_SCORERS,
+  ...RICH_COMMUNICATION_SKILL_EVAL_SCORERS,
   ...V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS,
   ...V5_KOTLIN_HOST_SKILL_EVAL_SCORERS,
   ...V5_PROPERTY_FUZZ_HOST_SKILL_EVAL_SCORERS,

@@ -37,6 +37,8 @@
     noMatch?: Snippet<[string]>;
     /** Rendered under a provider's header row, expanded or not (e.g. an account balance). */
     groupDetail?: Snippet<[string]>;
+    /** Rendered inside an expanded provider group just above its models (e.g. multi-account picker). */
+    groupExpandedHeader?: Snippet<[string]>;
     rowDetail?: Snippet<[ModelPickerOption]>;
     rowTrailing?: Snippet<[ModelPickerOption]>;
     /** Show the catalog price per 1M tokens, or "price unknown". Freebuff
@@ -59,6 +61,7 @@
     empty,
     noMatch,
     groupDetail,
+    groupExpandedHeader,
     rowDetail,
     rowTrailing,
     showPrices = true,
@@ -159,6 +162,7 @@
           </button>
           {#if groupDetail}{@render groupDetail(group.provider)}{/if}
           {#if searching || expanded.has(group.provider)}
+            {#if groupExpandedHeader}{@render groupExpandedHeader(group.provider)}{/if}
             <div class="pb-1">
               {#each group.models as model (model.value)}
                 <button

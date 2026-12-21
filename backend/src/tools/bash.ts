@@ -57,7 +57,6 @@ const NETWORK_CMD_BLACKLIST = new Set([
 ]);
 
 const CATASTROPHIC_COMMAND_PATTERNS = [
-  /\brm\s+[^\n]*(?:-[a-z]*r[a-z]*f|-rf|-fr)[^\n]*(?:\s\/\s*$|\s\/\*|\s~(?:\/|\s|$)|\$HOME|\/home\/[^/\s]+\/?\s*$)/i,
   /\bmkfs(?:\.[a-z0-9]+)?\b/i,
   /\bdd\s+[^\n]*\bof=\/dev\/(?:sd|hd|nvme|vd)[a-z0-9]*/i,
   /(?:^|\s)>\s*\/dev\/(?:sd|hd|nvme|vd)[a-z0-9]*/i,
@@ -66,8 +65,49 @@ const CATASTROPHIC_COMMAND_PATTERNS = [
   /:\(\)\s*\{\s*:\|:&\s*;\s*\}\s*;/,
 ];
 
+// A recursive `rm` is catastrophic only when an operand names the whole home
+// directory or the filesystem root. `rm -rf ~/proj/dist` is ordinary cleanup
+// and must not trip the approval floor that YOLO also cannot waive.
+const RM_FLAG = /^-[a-zA-Z]+$/;
+const RM_SEGMENT_SPLIT = /(?:&&|\|\||[;\n|])/;
+
+function isBroadRemovalTarget(raw: string): boolean {
+  const target = raw
+    .replace(/^["']/, '')
+    .replace(/["']$/, '')
+    .replace(/\/+$/, '');
+  return (
+    target === '' || // `/`, `//`
+    target === '/*' ||
+    target === '~' ||
+    target === '~/*' ||
+    target === '$HOME' ||
+    target === '$HOME/*' ||
+    target === '${HOME}' ||
+    target === '${HOME}/*' ||
+    /^\/home\/[^/\s]+$/.test(target) ||
+    /^\/Users\/[^/\s]+$/.test(target)
+  );
+}
+
+function isBroadRemovalCommand(command: string): boolean {
+  for (const segment of command.split(RM_SEGMENT_SPLIT)) {
+    const tokens = segment.trim().split(/\s+/).filter(Boolean);
+    const rmAt = tokens.findIndex((token) => token === 'rm' || token.endsWith('/rm'));
+    if (rmAt === -1) continue;
+    const args = tokens.slice(rmAt + 1);
+    const flags = args.filter((token) => RM_FLAG.test(token)).join('');
+    if (!flags.includes('r') || !flags.includes('f')) continue;
+    if (args.some((token) => !RM_FLAG.test(token) && isBroadRemovalTarget(token))) return true;
+  }
+  return false;
+}
+
 export function isCatastrophicBashCommand(command: string): boolean {
-  return CATASTROPHIC_COMMAND_PATTERNS.some((pattern) => pattern.test(command));
+  return (
+    isBroadRemovalCommand(command) ||
+    CATASTROPHIC_COMMAND_PATTERNS.some((pattern) => pattern.test(command))
+  );
 }
 
 function isWithinRoot(root: string, target: string): boolean {

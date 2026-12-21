@@ -130,6 +130,7 @@ describe('tool activity presentation', () => {
     );
     expect(toolPresentation(item)).toMatchObject({
       action: 'Clicked',
+      icon: 'computer',
       target: 'Editor · com.example.Editor',
       computerUse: { elementId: 'save-1', status: 'completed' },
     });
@@ -351,7 +352,9 @@ describe('tool activity presentation', () => {
     ).toMatchObject({
       name: 'list_issues',
       mcpServer: 'github',
-      target: 'github MCP · list_issues',
+      action: 'Used GitHub integration',
+      icon: 'mcp',
+      target: 'list_issues',
       input: { repo: 'app' },
     });
   });
@@ -415,6 +418,8 @@ describe('tool activity presentation', () => {
   it('makes a missing server/tool identity explicit without inventing a destination', () => {
     expect(toolPresentation(entry('call_mcp_tool', {}, 'output saved'))).toMatchObject({
       mcpServer: '',
+      action: 'Used MCP tool',
+      icon: 'mcp',
       target: 'MCP tool · identity unavailable',
     });
   });
@@ -451,7 +456,9 @@ describe('tool activity presentation', () => {
     expect(toolPresentation(item)).toMatchObject({
       name: 'lookup_topic',
       mcpServer: 'Research_team',
-      target: 'Research_team MCP · lookup_topic',
+      action: 'Used Research Team integration',
+      icon: 'mcp',
+      target: 'lookup_topic',
     });
     notifySessionRemoved('registry-chat');
   });
@@ -525,8 +532,8 @@ describe('tool activity presentation', () => {
     ).toMatchObject({ icon: 'git', complete: true });
   });
 
-  it('keeps all 26 activity glyphs on smooth cubic-bezier curves with refined icon geometry', () => {
-    expect(activityGlyphOrder).toHaveLength(26);
+  it('keeps all 39 activity glyphs on smooth cubic-bezier curves with refined icon geometry', () => {
+    expect(activityGlyphOrder).toHaveLength(39);
     const css = readFileSync(resolve(__dirname, '../components/activity-glyphs.css'), 'utf8');
     expect(css).not.toContain('steps(');
     expect(activityGlyphs['file-edit'].svg.match(/class="agi-ink"/g)).toHaveLength(1);
@@ -534,10 +541,128 @@ describe('tool activity presentation', () => {
     expect(activityGlyphs['file-move'].svg).toContain('agi-move-left');
     expect(activityGlyphs.folder.svg).not.toContain('agi-dim');
     expect(activityGlyphs.web.svg).not.toContain('agi-land');
-    expect(activityGlyphs.fetch.svg).toContain('agi-fetch-stream');
+    expect(activityGlyphs.fetch.svg).toContain('agi-incoming');
+    expect(activityGlyphs.fetch.svg).not.toContain('agi-fetch-stream');
     expect(activityGlyphs.attachment.svg).toContain('agi-attach-photo');
     expect(activityGlyphs.attachment.svg).toContain('agi-clip');
     expect(activityGlyphs.git.svg).toContain('agi-git-flow');
+    expect(activityGlyphs.computer.svg).toContain('agi-cursor');
+    expect(activityGlyphs.device.svg).toContain('agi-dev-left');
+    expect(activityGlyphs.video.svg).toContain('agi-runner');
+    expect(activityGlyphs.archive.svg).toContain('agi-archive-card');
+    expect(activityGlyphs.monitor.svg).toContain('agi-monitor-hand');
+    expect(activityGlyphs.goal.svg).toContain('agi-goal-arrow');
+    expect(activityGlyphs.mcp.svg).toContain('agi-mcp-plug');
+  });
+
+  it('does not leave a Kory bridge tool on the generic gear icon', () => {
+    const koryTools = [
+      'add_checklist_item',
+      'analyze-error',
+      'archive_chat',
+      'ask_manager',
+      'ask_user',
+      'bash',
+      'batch_edit',
+      'check_checklist_item',
+      'commit_and_create_pr',
+      'control_linked_device',
+      'create_chat',
+      'create_checklist',
+      'create_goal',
+      'create_note',
+      'create_workflow_draft',
+      'delegate_to_worker',
+      'delete_checklist',
+      'delete_file',
+      'delete_note',
+      'detect-errors',
+      'diff',
+      'edit_file',
+      'edit_goal_checklist',
+      'fetch_context',
+      'forget',
+      'fork_chat',
+      'generate_video',
+      'get_model_pricing',
+      'get_note_backlinks',
+      'get_note_graph_summary',
+      'get_note_properties',
+      'get_resource_budget',
+      'get_usage_summary',
+      'ghost_commit',
+      'git_inspect',
+      'git_switch',
+      'glob',
+      'grep',
+      'interrupt_chat',
+      'invoke_mcp_tool',
+      'isolate_chat',
+      'link_notes',
+      'list_agent_messages',
+      'list_checklists',
+      'list_linked_devices',
+      'list_mcp_tools',
+      'list_notes',
+      'list_sessions',
+      'list_workflows',
+      'load_skill_detail',
+      'ls',
+      'manage_agents',
+      'manage_context',
+      'manage_mcp_server',
+      'manage_review_agents',
+      'manage_skill_feeding',
+      'merge_chat_back',
+      'move_file',
+      'patch',
+      'propose_note_relationship',
+      'prune_context',
+      'query_note_base',
+      'read_checklist',
+      'read_file',
+      'read_note',
+      'read_session',
+      'read_session_events',
+      'read_terminal',
+      'recall',
+      'recall_notes',
+      'record_work_note',
+      'remember',
+      'rename_session',
+      'render_note',
+      'request_critic_review',
+      'request_manager_relay',
+      'retrieve_note_context',
+      'review_note_relationship',
+      'schedule_monitor',
+      'search_chats',
+      'search_notes',
+      'send_agent_message',
+      'send_to_chat',
+      'set_chat_mode',
+      'set_note_property',
+      'shell_manage',
+      'start_workflow',
+      'suggest-fixes',
+      'suggest_next_step',
+      'transfer_session',
+      'unlink_notes',
+      'update_checklist',
+      'update_goal',
+      'update_note',
+      'update_workflow',
+      'view_image',
+      'wait_for_agents',
+      'wait_for_chat',
+      'web_fetch',
+      'web_search',
+      'write_file',
+    ];
+    for (const name of koryTools) {
+      expect(toolPresentation(entry(name, {})).icon, name).not.toBe('tool');
+      expect(toolPresentation(entry(name, {}, 'ok')).icon, name).not.toBe('tool');
+    }
   });
 
   it('gives a skill its own mark instead of a file, note or generic tool icon', () => {
@@ -594,6 +719,61 @@ describe('tool activity presentation', () => {
     expect(stylesheet).not.toMatch(/agi-wrench|agi-wall|agi-impact/);
     expect(stylesheet).not.toMatch(/\bwrench\b/i);
     expect(stylesheet).toContain('agi-cog-turn');
+  });
+
+  it('computes accurate line diff stats for writes, edits, patches, and batch edits', () => {
+    const fiveHundredLines = Array.from({ length: 500 }, (_, i) => `line ${i + 1}`).join('\n');
+    const wrote = toolPresentation(
+      entry('write_file', { path: 'src/big.ts', content: fiveHundredLines }, 'Wrote 500 lines'),
+    );
+    expect(wrote.diffStats).toEqual({ added: 500, deleted: 0 });
+    expect(wrote.changes.split('\n')).toHaveLength(500);
+    expect(wrote.changes.startsWith('+ line 1')).toBe(true);
+
+    // Unchanged context lines must not be counted as additions or deletions.
+    const addedOnly = toolPresentation(
+      entry(
+        'edit_file',
+        {
+          path: 'src/app.ts',
+          old_str: 'const a = 1;\nconst b = 2;',
+          new_str: 'const a = 1;\nconst extra = 99;\nconst b = 2;',
+        },
+        'Edited',
+      ),
+    );
+    expect(addedOnly.diffStats).toEqual({ added: 1, deleted: 0 });
+    expect(addedOnly.changes).toContain('+ const extra = 99;');
+    expect(addedOnly.changes).not.toContain('- const a = 1;');
+
+    const deletedOnly = toolPresentation(
+      entry(
+        'edit_file',
+        {
+          path: 'src/app.ts',
+          old_str: 'keep\nremove1\nremove2\nend',
+          new_str: 'keep\nend',
+        },
+        'Edited',
+      ),
+    );
+    expect(deletedOnly.diffStats).toEqual({ added: 0, deleted: 2 });
+
+    const batch = toolPresentation(
+      entry(
+        'batch_edit',
+        {
+          files: [
+            { path: 'a.ts', edits: [{ old_str: 'oldA', new_str: 'newA1\nnewA2' }] },
+            { path: 'b.ts', edits: [{ old_str: 'x\ny', new_str: 'x' }] },
+          ],
+        },
+        'Edited 2 files',
+      ),
+    );
+    expect(batch.diffStats).toEqual({ added: 2, deleted: 2 });
+    expect(batch.changes).toContain('--- a.ts');
+    expect(batch.changes).toContain('--- b.ts');
   });
 });
 

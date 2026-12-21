@@ -1,15 +1,25 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
+import type {
+  ModelDef,
+  ProviderConfig,
+  ProviderContextWindowControl,
+} from '@koryphaios/shared';
 import { whichBinary } from './cli-detection';
 import { getManagedCodexAppServer, type CodexAppServerModel } from './codex-app-server';
+import { resolveCliAccountById } from './cli-accounts';
+import { getKoryCodexHome } from './auth-utils';
 import {
-  readCodexModelsCacheFromProfile,
+  applyCodexContextWindowOverride,
+  codexContextWindowControl,
+  readAllCodexModelsCaches,
   enrichCodexModelsWithCliCache,
+  type CodexCliModelMeta,
 } from './codex-models-cache';
+import { applyModelsDevMetadata, refreshModelsDevCache } from './models-dev';
 import type { Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
 import { providerLog } from '../logger';
-import { getCliBridge, getKoryphaiosCodexHome, serializeCodexMcpProfile } from './cli-bridges';
+import { getCliBridge, serializeCodexMcpProfile } from './cli-bridges';
 import { koryBridgeUnavailableError, resolveKoryBridgeScript } from './kory-cli-mcp-config';
 import {
   appendPrivateDiagnostic,
@@ -26,11 +36,13 @@ import { buildProviderCliEnv } from './cli-environment';
 import { createCliAttachmentScope, type CliAttachmentScope } from './cli-attachments';
 import {
   buildCodexPrompt,
+  codexContextWindowArgs,
   codexImageArgs,
   codexJsonEvents,
   codexReasoningArgs,
   codexSpeedTierArgs,
   codexTransientFailureMessage,
+  isCodexReconnectProgress,
   isTransientCodexFailure,
 } from './codex-cli';
 import { SPEED_TIER_FAST_CODEX } from './speed-tiers';
@@ -49,10 +61,18 @@ export function buildCodexAuthPrompt(
   attachments: Pick<CliAttachmentScope, 'renderContent'>,
   tools?: StreamRequest['tools'],
   harnessRole?: StreamRequest['harnessRole'],
+  contextWindow?: number,
 ): string {
   // Parity with the CLI-backed `codex` provider: the same harness note and
   // <KORY_TOOL_CALL> envelope protocol so Kory control-plane tools work here.
-  return buildCodexPrompt(systemPrompt, messages, tools, harnessRole, attachments);
+  return buildCodexPrompt(
+    systemPrompt,
+    messages,
+    tools,
+    harnessRole,
+    attachments,
+    contextWindow,
+  );
 }
 
 function modelDefinition(model: CodexAppServerModel): ModelDef | null {
@@ -96,6 +116,7 @@ export class CodexAuthProvider implements Provider {
   private account: Awaited<
     ReturnType<ReturnType<typeof getManagedCodexAppServer>['account']>
   > | null = null;
+  private cliCache: Map<string, CodexCliModelMeta> | null = null;
 
   constructor(readonly config: ProviderConfig) {}
 
@@ -104,7 +125,11 @@ export class CodexAuthProvider implements Provider {
   }
 
   listModels(): ModelDef[] {
-    return this.models;
+    return applyCodexContextWindowOverride(this.models, this.config.contextWindow, this.cliCache);
+  }
+
+  contextWindowControl(): ProviderContextWindowControl | undefined {
+    return codexContextWindowControl(this.cliCache, this.models);
   }
 
   async refreshModels(): Promise<void> {
@@ -113,18 +138,24 @@ export class CodexAuthProvider implements Provider {
     this.account = await server.account(false);
     if (this.account.account?.type !== 'chatgpt') {
       this.models = [];
+      this.cliCache = null;
       return;
     }
     const discovered = (await server.listModels())
       .map(modelDefinition)
       .filter((model): model is ModelDef => !!model);
     // The Codex app-server's `model/list` JSON-RPC response omits the context
-    // window on purpose; the running CLI's own on-disk cache
-    // (`<CODEX_HOME>/models_cache.json`) is the authoritative source. Read it
-    // synchronously and stamp the real context limit + max-output tokens onto
-    // each model — the same enrichment the CLI-backed `codex` provider uses.
-    const cliCache = readCodexModelsCacheFromProfile(getKoryphaiosCodexHome());
-    this.models = enrichCodexModelsWithCliCache(discovered, cliCache);
+    // window on purpose; the managed app-server's own on-disk cache
+    // (`<CODEX_HOME>/models_cache.json`) is the authoritative source. Read the
+    // freshest known cache and stamp the real context limit + max-output
+    // tokens onto each model — the same enrichment the CLI-backed `codex`
+    // provider uses. This MUST read the managed home (`getKoryCodexHome()`),
+    // not the CLI's isolated home, or it sees the wrong account's stale cache.
+    refreshModelsDevCache();
+    const cliCache = readAllCodexModelsCaches([getKoryCodexHome()]);
+    const enriched = enrichCodexModelsWithCliCache(discovered, cliCache);
+    this.cliCache = cliCache;
+    this.models = applyModelsDevMetadata('codex-auth', enriched);
   }
 
   async *streamResponse(request: StreamRequest): AsyncGenerator<ProviderEvent> {
@@ -150,12 +181,15 @@ export class CodexAuthProvider implements Provider {
     }
     const hasTools = (request.tools?.length ?? 0) > 0;
     const attachmentScope = createCliAttachmentScope(request.sessionId);
+    const effectiveModels = this.listModels();
     const privatePrompt = buildCodexAuthPrompt(
       request.systemPrompt,
       request.messages,
       attachmentScope,
       request.tools,
       request.harnessRole,
+      effectiveModels.find((m) => m.id === request.model || m.apiModelId === request.model)
+        ?.contextWindow,
     );
 
     // ── Wire rules (AGENTS.md) into the isolated codex home ────────────────
@@ -191,7 +225,13 @@ export class CodexAuthProvider implements Provider {
         );
       }
 
-    const codexHome = getKoryphaiosCodexHome();
+    // Managed-auth turns MUST run in the managed app-server home, where the
+    // verified ChatGPT login and fresh models cache live. Using the generic
+    // CLI isolated home (`~/.koryphaios/codex-home`) silently borrowed
+    // `~/.codex/auth.json` and inherited its local-bridge config.toml.
+    const effectiveAccountId = request.accountId ?? this.config.activeAccountId;
+    const selectedAccount = resolveCliAccountById('codex-auth', effectiveAccountId);
+    const codexHome = selectedAccount?.profileDir ?? getKoryCodexHome();
 
     // ── Mount the kory MCP server through a per-turn profile ────────────────
     // `codex --profile kory` layers <codexHome>/kory.config.toml on top of the
@@ -245,6 +285,7 @@ export class CodexAuthProvider implements Provider {
       request.model,
       ...codexSpeedTierArgs(request.speedTier),
       ...codexReasoningArgs(request.reasoningLevel),
+      ...codexContextWindowArgs(this.config.contextWindow),
       ...codexImageArgs(attachmentScope),
       '-',
     ];
@@ -274,6 +315,7 @@ export class CodexAuthProvider implements Provider {
     let stderr = '';
     let buffer = '';
     let completed = false;
+    let reconnectProgress: string | undefined;
     let streamFrameFailure: unknown;
     const events: ProviderEvent[] = [];
     let resolveWaiter: (() => void) | null = null;
@@ -288,6 +330,13 @@ export class CodexAuthProvider implements Provider {
       if (!line.trim()) return;
       try {
         const event = JSON.parse(line) as Record<string, unknown>;
+        if (
+          event.type === 'error' &&
+          typeof event.message === 'string' &&
+          isCodexReconnectProgress(event.message)
+        ) {
+          reconnectProgress = event.message;
+        }
         const translated = codexJsonEvents(event, allowedToolNames);
         events.push(...translated.events);
         if (translated.completed) completed = true;
@@ -321,59 +370,70 @@ export class CodexAuthProvider implements Provider {
       CODEX_TIMEOUT_MS,
     );
     timeout.unref?.();
-    child.once('error', () => {
-      exitCode = -1;
-      exited = true;
-      wake();
-    });
-    child.once('close', (code) => {
-      exitCode = code ?? 0;
-      exited = true;
-      wake();
-    });
-
-    // The managed-auth path uses the same Codex JSONL protocol as the CLI
-    // provider. Stream the safe reasoning summary and answer as frames arrive
-    // rather than retroactively flushing them after process exit.
-    while (!exited || events.length > 0) {
-      if (events.length > 0) {
-        yield events.shift()!;
-        continue;
-      }
-      await new Promise<void>((resolve) => {
-        if (events.length > 0 || exited) {
-          resolve();
-          return;
-        }
-        resolveWaiter = resolve;
-        if (events.length > 0 || exited) wake();
+    try {
+      child.once('error', () => {
+        exitCode = -1;
+        exited = true;
+        wake();
       });
-    }
-    clearTimeout(timeout);
-    request.signal?.removeEventListener('abort', onAbort);
-    if (streamFrameFailure) {
-      const diagnostic = safeProviderDiagnostic(this.name, 'stdout', streamFrameFailure);
-      providerLog.warn(diagnostic, 'OpenAI Codex stream exceeded the structural limit');
-      yield { type: 'error', error: safeProviderFailureMessage(this.name, diagnostic) };
-      return;
-    }
-    consume(buffer);
-    while (events.length) yield events.shift()!;
-    if (request.signal?.aborted) return;
-    if (exitCode !== 0) {
-      const diagnostic = safeProviderDiagnostic(this.name, 'stderr', stderr, { exitCode });
-      providerLog.warn(diagnostic, 'OpenAI Codex CLI request failed');
-      if (isTransientCodexFailure(stderr)) {
-        // Same binary, same transient ChatGPT-side blips as the CLI-backed
-        // provider: honest banner, raw stderr stays in server logs only.
-        yield { type: 'error', error: codexTransientFailureMessage() };
+      child.once('close', (code) => {
+        exitCode = code ?? 0;
+        exited = true;
+        wake();
+      });
+
+      // The managed-auth path uses the same Codex JSONL protocol as the CLI
+      // provider. Stream the safe reasoning summary and answer as frames arrive
+      // rather than retroactively flushing them after process exit.
+      while (!exited || events.length > 0) {
+        if (events.length > 0) {
+          yield events.shift()!;
+          continue;
+        }
+        await new Promise<void>((resolve) => {
+          if (events.length > 0 || exited) {
+            resolve();
+            return;
+          }
+          resolveWaiter = resolve;
+          if (events.length > 0 || exited) wake();
+        });
+      }
+      clearTimeout(timeout);
+      request.signal?.removeEventListener('abort', onAbort);
+      if (streamFrameFailure) {
+        const diagnostic = safeProviderDiagnostic(this.name, 'stdout', streamFrameFailure);
+        providerLog.warn(diagnostic, 'OpenAI Codex stream exceeded the structural limit');
+        yield { type: 'error', error: safeProviderFailureMessage(this.name, diagnostic) };
         return;
       }
-      yield { type: 'error', error: safeProviderFailureMessage(this.name, diagnostic) };
-      return;
+      consume(buffer);
+      while (events.length) yield events.shift()!;
+      if (request.signal?.aborted) return;
+      if (exitCode !== 0) {
+        const diagnostic = safeProviderDiagnostic(this.name, 'stderr', stderr, { exitCode });
+        providerLog.warn(diagnostic, 'OpenAI Codex CLI request failed');
+        if (
+          isTransientCodexFailure(stderr) ||
+          (reconnectProgress !== undefined && isTransientCodexFailure(reconnectProgress))
+        ) {
+          // Same binary, same transient ChatGPT-side blips as the CLI-backed
+          // provider: honest banner, raw stderr stays in server logs only.
+          yield { type: 'error', error: codexTransientFailureMessage() };
+          return;
+        }
+        yield { type: 'error', error: safeProviderFailureMessage(this.name, diagnostic) };
+        return;
+      }
+      if (!completed)
+        providerLog.warn({ provider: this.name }, 'Codex auth turn exited without turn.completed');
+      yield { type: 'complete', finishReason: 'end_turn' };
+    } finally {
+      clearTimeout(timeout);
+      request.signal?.removeEventListener('abort', onAbort);
+      // An early consumer stop (same-model retry, abort) must not leave the
+      // CLI and its MCP children alive to keep consuming the bridge.
+      if (!exited) void terminateChildProcess(child, { label: 'codex' });
     }
-    if (!completed)
-      providerLog.warn({ provider: this.name }, 'Codex auth turn exited without turn.completed');
-    yield { type: 'complete', finishReason: 'end_turn' };
   }
 }

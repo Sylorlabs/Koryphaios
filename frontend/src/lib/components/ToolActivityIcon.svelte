@@ -52,6 +52,10 @@
     'canvas': '#5eead4', 'properties': '#f472b6', 'history': '#fb923c', 'draft': '#a3e635',
     'attachment': '#94a3b8', 'critic': '#34d399', 'agent': '#e879f9', 'session': '#93c5fd',
     'git': '#f87171', 'context': '#67e8f9', 'skill': '#a78bfa', 'tool': '#f97316',
+    'computer': '#7dd3fc', 'ask': '#fde047', 'relay': '#f0abfc', 'memory': '#fda4af',
+    'mcp': '#c4b5fd', 'goal': '#facc15', 'workflow': '#2dd4bf', 'monitor': '#fb7185',
+    'device': '#5eead4', 'budget': '#a3e635', 'archive': '#94a3b8', 'image': '#fdba74',
+    'video': '#f472b6',
   };
   const glyphColor = $derived(glyphColors[icon]);
   const Badge = $derived(failed ? AlertTriangle : tool.workspace ? badges[tool.intent] : undefined);

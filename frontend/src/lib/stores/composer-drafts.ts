@@ -56,6 +56,10 @@ let attachmentStore: DraftAttachmentStore | null | undefined;
 // The attachment array last written per draft key, so unchanged payloads are
 // not rewritten on every keystroke.
 const lastPayloadWrite = new Map<string, readonly ComposerDraftAttachment[]>();
+// Incremented each time a key is cleared. A saveComposerDraft call captures
+// the generation at entry; if the generation has advanced by the time it would
+// write, the clear has already run and this in-flight save must be abandoned.
+const clearGeneration = new Map<string, number>();
 
 /** The payload store for this runtime. Injectable so both the disk-backed and
  *  the localStorage-only paths are testable. */
@@ -230,6 +234,13 @@ export async function saveComposerDraft(
 ): Promise<boolean> {
   const drafts = parseStoredDrafts(storage);
   const normalizedKey = safeKey(key);
+  // Capture the clear generation at call time. If clearComposerDraft runs for
+  // this key while this async function is in flight, any pending write is stale
+  // and must be abandoned so the cleared state is not overwritten.
+  const generation = clearGeneration.get(normalizedKey) ?? 0;
+  function isStale(): boolean {
+    return (clearGeneration.get(normalizedKey) ?? 0) !== generation;
+  }
   const clippedText = text.slice(0, MAX_TEXT_CHARS);
   const attachments = value
     .filter((item) => item.type === 'image' || item.type === 'file')
@@ -248,7 +259,9 @@ export async function saveComposerDraft(
   if (!clippedText && keptAttachments.length === 0) {
     // The user removed the text and every attachment themselves.
     delete drafts[normalizedKey];
+    if (isStale()) return false;
     const persisted = writeDrafts(drafts, storage);
+    lastPayloadWrite.delete(normalizedKey);
     if (store) await store.remove(normalizedKey);
     return persisted;
   }
@@ -258,6 +271,7 @@ export async function saveComposerDraft(
     ...(store ? {} : { attachments: keptAttachments }),
     updatedAt: Date.now(),
   };
+  if (isStale()) return false;
   const persisted = writeDrafts(drafts, storage);
 
   if (store) {
@@ -282,6 +296,9 @@ export async function saveComposerDraft(
 export function clearComposerDraft(key?: string, storage?: Storage): void {
   const drafts = parseStoredDrafts(storage);
   const normalizedKey = safeKey(key);
+  // Advance the generation so any saveComposerDraft call already in flight for
+  // this key detects that it is stale and does not overwrite the cleared state.
+  clearGeneration.set(normalizedKey, (clearGeneration.get(normalizedKey) ?? 0) + 1);
   delete drafts[normalizedKey];
   writeDrafts(drafts, storage);
   lastPayloadWrite.delete(normalizedKey);

@@ -17,6 +17,7 @@
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { runStateStore } from '$lib/stores/run-state.svelte';
   import { formatUsd } from '$lib/utils/usd';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
 
   type TimelineEntry = {
     hash: string;
@@ -366,7 +367,9 @@
                     >
                       <span>{formatTimestamp(entry.timestamp)}</span><span>{source.label}</span
                       ><span>{checkpointLabel(entry.checkpointType)}</span>
-                      {#if entry.model}<span class="font-mono">{entry.model}</span>{/if}
+                      {#if entry.model}<span class="font-mono"
+                          >{formatModelDisplayName(entry.model)}</span
+                        >{/if}
                       {#if entry.cost !== undefined}<span class="font-mono"
                           >{formatUsd(entry.cost)}</span
                         >{/if}

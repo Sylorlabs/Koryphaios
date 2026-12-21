@@ -434,35 +434,53 @@
         if (containerEl) rememberScrollState(transcriptId, containerEl.scrollTop, follow);
     });
 
+    // Row identity maps exist so the measurement pass can answer "which row is
+    // this, and is it above the viewport?" without scanning the transcript —
+    // the scan ran once per changed row, on every frame of a scroll. They are
+    // derived from the items alone: height batches arrive on every frame of a
+    // scroll, and keeping these transcript-sized Maps out of `layout` stops
+    // each batch from rebuilding them.
+    let rowIdentity = $derived.by(() => {
+        const indexById = new Map<string, number>();
+        const itemById = new Map<string, T>();
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            indexById.set(item.id, i);
+            itemById.set(item.id, item);
+        }
+        return { indexById, itemById };
+    });
+    let indexById = $derived(rowIdentity.indexById);
+    let itemById = $derived(rowIdentity.itemById);
+
     // Computed layout: where every row sits and how tall the transcript is.
-    // Rebuilt when the items change or a row is measured. The id→index maps
-    // exist so the measurement pass can answer "which row is this, and is it
-    // above the viewport?" without scanning the transcript — the scan ran once
-    // per changed row, on every frame of a scroll.
+    // Rebuilt when the items change or a row is measured.
+    let auditedItems: T[] | null = null;
     let layout = $derived.by(() => {
         void heightsVersion;
         const rows: { id: string; item: T; index: number; top: number; height: number }[] = [];
-        const indexById = new Map<string, number>();
-        const itemById = new Map<string, T>();
         let top = 0;
 
         for (let i = 0; i < items.length; i++) {
             const item = items[i];
             const height = heightCache.get(item.id) ?? estimateHeight(item);
-            indexById.set(item.id, i);
-            itemById.set(item.id, item);
             rows.push({ id: item.id, item, index: i, top, height });
             top += height;
         }
 
-        if (import.meta.env.DEV) auditItemKeys(rows);
+        // The audit runs while the each block is still evaluating its array —
+        // strictly before Svelte's own key validation throws — but only when
+        // the items themselves change: height batches rebuild this layout on
+        // every frame of a scroll and cannot introduce a duplicate key.
+        if (import.meta.env.DEV && auditedItems !== items) {
+            auditedItems = items;
+            auditItemKeys(rows);
+        }
 
-        return { rows, indexById, itemById, totalHeight: top };
+        return { rows, totalHeight: top };
     });
 
     let positions = $derived(layout.rows);
-    let indexById = $derived(layout.indexById);
-    let itemById = $derived(layout.itemById);
     let totalHeight = $derived(layout.totalHeight);
 
     // Dev-only identity audit. A duplicated item.id crashes the keyed {#each}
@@ -531,9 +549,14 @@
         follow ? (followBottom ?? Math.max(0, totalHeight - clientHeight)) : scrollTop
     );
     
-    // Find visible range using binary search
+    // Find visible range using binary search. A scroll event fires even when
+    // the rendered window did not move, so an unchanged range returns the same
+    // object: keeping the downstream slice and keyed rows untouched is the
+    // difference between a cheap scroll event and a full window reconcile.
+    const EMPTY_RANGE = { start: 0, end: -1 };
+    let lastVisibleRange: { start: number; end: number } = EMPTY_RANGE;
     let visibleRange = $derived.by(() => {
-        if (items.length === 0) return { start: 0, end: -1 };
+        if (items.length === 0) return EMPTY_RANGE;
         
         let start = 0;
         let end = items.length - 1;
@@ -574,17 +597,48 @@
             }
         }
         end = Math.min(items.length - 1, end + overscan);
-        
-        return { start, end };
+
+        if (lastVisibleRange.start === start && lastVisibleRange.end === end) {
+            return lastVisibleRange;
+        }
+        lastVisibleRange = { start, end };
+        return lastVisibleRange;
     });
     
+    // The rendered window, reused while the row set is unchanged.
+    //
+    // A measurement batch rebuilds `positions` and `visibleItems` together. When
+    // the visible range did not move, handing the keyed each block a fresh
+    // array of records made it reconcile every visible row for a layout change
+    // that happened above the viewport. Caching the slice by range identity
+    // keeps the array reference stable; the window's own top is read from
+    // `positions` below, so a shift above the viewport still moves it.
+    let visibleSlice: { items: T[]; range: { start: number; end: number }; rows: typeof positions } | null = null;
     let visibleItems = $derived.by(() => {
-        if (visibleRange.end < visibleRange.start) return [];
-        
+        const range = visibleRange;
+        if (range.end < range.start) return [];
+
+        const first = positions[range.start];
+        const last = positions[range.end];
+        if (
+            visibleSlice &&
+            visibleSlice.items === items &&
+            visibleSlice.range === range &&
+            first &&
+            last &&
+            visibleSlice.rows[0]?.id === first.id &&
+            visibleSlice.rows[visibleSlice.rows.length - 1]?.id === last.id &&
+            visibleSlice.rows[0]?.item === first.item
+        ) {
+            return visibleSlice.rows;
+        }
+
         // Reuse the layout records while scrolling over measured rows. Fresh
         // wrappers here invalidate every retained keyed row on every scroll,
         // even though its item, transcript index and position are unchanged.
-        return positions.slice(visibleRange.start, visibleRange.end + 1);
+        const rows = positions.slice(range.start, range.end + 1);
+        visibleSlice = { items, range, rows };
+        return rows;
     });
     
     // Handle scroll
@@ -697,9 +751,15 @@
                 const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
                 if (height <= 0) continue;
                 const item = itemById.get(currentId);
-                const previous = heightCache.get(currentId) ?? (item ? estimateHeight(item) : height);
-                if (previous === height && heightCache.has(currentId)) continue;
+                const cached = heightCache.get(currentId);
+                if (cached === height) continue;
+                const previous = cached ?? (item ? estimateHeight(item) : height);
+                // Record the measurement even when it matches the estimate so a
+                // remount does not recompute it, but only a real change is a
+                // delta: a batch of unchanged rows must not bump heightsVersion
+                // and rebuild the layout on the scroll path.
                 heightCache.set(currentId, height);
+                if (previous === height) continue;
                 pendingDeltas.push({ id: currentId, amount: height - previous });
             }
         };
@@ -880,7 +940,7 @@
              flow, so an animated row's neighbors move with it in the same
              layout pass, rather than overlapping until ResizeObserver's next
              measurement frame updates a separate absolute top for each row. -->
-        <div class="virtual-list-window" style="top: {visibleItems[0]?.top ?? 0}px;">
+        <div class="virtual-list-window" style="top: {positions[visibleRange.start]?.top ?? 0}px;">
             {#each visibleItems as { item, index } (item.id)}
                 <div class="virtual-list-item" use:measureItem={item.id}>
                     {@render row?.(item, index)}
@@ -917,5 +977,10 @@
     .virtual-list-item {
         display: flow-root;
         min-width: 0;
+        /* Rows are isolated layout/style scopes: a row's internals and counter
+           state stay inside it, so an update within one row cannot force
+           style or layout recalculation of its siblings during a scroll. */
+        contain: layout;
+        contain: layout style;
     }
 </style>

@@ -11,6 +11,7 @@
   import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
   import { apiUrl } from '$lib/utils/api-url';
   import { formatAgo } from '$lib/utils/relative-time';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import {
     buildCostOverview,
     describeQuota,
@@ -199,7 +200,12 @@
                     </div>
                     {#each provider.models.slice(0, 5) as model (model.model)}
                       <div class="flex items-baseline justify-between gap-2 pl-3 text-[11px] text-[var(--color-text-muted)]">
-                        <span class="truncate">{model.model}</span>
+                        <span class="truncate"
+                          >{formatModelDisplayName(model.model, {
+                            provider: provider.name,
+                            displayName: (model as { displayName?: string }).displayName,
+                          })}</span
+                        >
                         <span class="shrink-0"
                           >{formatSpend({ totalUsd: model.spendUsd, pricingIncomplete: model.pricingIncomplete, subscription: model.subscription })}</span
                         >

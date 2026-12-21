@@ -4,6 +4,7 @@ import {
   IMAGE_INPUT_TRUST_STORAGE_KEY,
   forgetTrustedImageModel,
   hasTrustedImageModel,
+  imageCapabilityIsUnproven,
   modelHasVerifiedImageInput,
   needsImageInputChoice,
   readRememberedImageInputMode,
@@ -34,6 +35,22 @@ describe('image input fallback preference', () => {
     expect(needsImageInputChoice(1, { supportsAttachments: false }, true)).toBe(false);
     expect(needsImageInputChoice(1, { supportsAttachments: true }, false)).toBe(false);
     expect(needsImageInputChoice(0, undefined, false)).toBe(false);
+  });
+
+  it('treats an unlisted model as unknown until the provider catalog is proven', () => {
+    // Fresh reload: no status at all, then a catalog still in flight.
+    expect(imageCapabilityIsUnproven(undefined, undefined)).toBe(true);
+    expect(
+      imageCapabilityIsUnproven(undefined, { models: [], modelCatalogAuthoritative: false }),
+    ).toBe(true);
+    expect(imageCapabilityIsUnproven(undefined, { models: [] })).toBe(true);
+    // A catalog that loaded and simply does not contain this model is a verdict.
+    expect(imageCapabilityIsUnproven(undefined, { models: ['other'] })).toBe(false);
+    expect(
+      imageCapabilityIsUnproven(undefined, { models: [], modelCatalogAuthoritative: true }),
+    ).toBe(false);
+    // Known metadata always decides for itself.
+    expect(imageCapabilityIsUnproven({ supportsAttachments: false }, { models: [] })).toBe(false);
   });
 
   it('persists only the versioned explicit omit choice and fails closed otherwise', () => {

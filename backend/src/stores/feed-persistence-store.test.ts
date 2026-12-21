@@ -72,6 +72,7 @@ describe('FeedPersistenceStore', () => {
     expect(isValidFeedTargetKey('event:1:2:4098')).toBe(true);
     expect(isValidFeedTargetKey('event:1:2:*')).toBe(false);
     expect(isValidFeedTargetKey('thread:worker_1')).toBe(true);
+    expect(isValidFeedTargetKey('tool:turn_1_call_1')).toBe(true);
     expect(normalizeClientFeedErrorText('  useful failure\r\n  ')).toBe('useful failure');
     expect(() => normalizeClientFeedErrorText('\u0000')).toThrow('unsupported control');
   });

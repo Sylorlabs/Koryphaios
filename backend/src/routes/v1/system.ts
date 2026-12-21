@@ -5,6 +5,7 @@ import { PROJECT_ROOT } from '../../runtime/paths';
 import { resolveBundleHash, isBundleHashEnforced } from '../../config/compat';
 import { getLaneSummary, getLaneReport } from '../../runtime/lanes';
 import { getLoopLagReport } from '../../runtime/loop-lag';
+import { getHostClockReport } from '../../runtime/host-clock';
 import { getFaultNetStats } from '../../runtime/fault-net';
 
 const SERVER_STARTED_AT = Date.now();
@@ -71,6 +72,11 @@ export const systemRoutes = new Elysia()
       // in, so a one-off multi-second stall stays visible instead of being
       // averaged away. Additive diagnostics, never a liveness input.
       eventLoop: getLoopLagReport(),
+      // Host stall evidence: time this backend did not run at all (a Mac under
+      // memory pressure can freeze the process for minutes). Additive, and the
+      // frontend uses it to explain an outage with the real cause instead of a
+      // generic "backend unreachable".
+      host: getHostClockReport(),
       faultNet: getFaultNetStats(),
     },
   }))

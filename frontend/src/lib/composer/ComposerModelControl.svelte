@@ -9,6 +9,7 @@
   import ProviderIcon from '$lib/components/icons/ProviderIcon.svelte';
   import FreebuffBalance from '$lib/components/FreebuffBalance.svelte';
   import ModelPickerMenu from '$lib/components/ModelPickerMenu.svelte';
+  import { wsStore } from '$lib/stores/websocket.svelte';
   import type { ModelPickerOption } from '$lib/utils/model-picker-options';
   import type { ModelSelection } from './model-selection.svelte';
   import type { FusionState } from './fusion.svelte';
@@ -19,6 +20,9 @@
     selectedModel,
     selectedModelLabel,
     selectedModelShortLabel,
+    activeAccountLabel,
+    selectedAccounts = {},
+    onSelectAccount,
     currentProvider,
     options,
     catalogSize,
@@ -31,6 +35,11 @@
     selectedModel: string;
     selectedModelLabel: string;
     selectedModelShortLabel: string;
+    /** Present only when the active provider has more than one account; shown strictly on hover, never on surface level. */
+    activeAccountLabel?: string;
+    /** Currently selected account id per provider (falls back to provider.activeAccountId). */
+    selectedAccounts?: Record<string, string>;
+    onSelectAccount?: (provider: string, accountId: string) => void;
     currentProvider: string;
     options: ModelPickerOption[];
     catalogSize: number;
@@ -39,6 +48,14 @@
     fusion: FusionState;
     onOpenSettings?: () => void;
   } = $props();
+
+  const modelTooltip = $derived(
+    selectedModel
+      ? activeAccountLabel
+        ? `${activeAccountLabel} · Model: ${selectedModelLabel}`
+        : `Model: ${selectedModelLabel}`
+      : 'Select model',
+  );
 </script>
 
 <!-- Model selector -->
@@ -47,8 +64,8 @@
     type="button"
     class="model-picker-trigger flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors hover:brightness-110"
     aria-expanded={modelSel.pickerOpen}
-    aria-label={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
-    title={selectedModel ? `Model: ${selectedModelLabel}` : 'Select model'}
+    aria-label={modelTooltip}
+    title={modelTooltip}
     style="background: var(--color-surface-2); color: {selectedModel
       ? 'var(--color-text-primary)'
       : 'var(--color-text-muted)'}; border: 1px solid var(--color-border);"
@@ -132,9 +149,63 @@
           {/if}
         {/snippet}
         {#snippet groupDetail(provider)}
-          {#if provider === 'freebuff' && freebuff.accountRows[0]?.snapshot}
+          {@const providerInfo = wsStore.providers.find((entry) => entry.name === provider)}
+          {#if providerInfo?.offlineReason}
+            <div
+              class="mx-3 mb-1.5 ml-10 rounded-md border border-[var(--color-warning)]/30 bg-[var(--color-warning-bg)] px-2 py-1 text-[11px] leading-snug text-[var(--color-warning)]"
+              data-testid="provider-offline-notice"
+            >
+              <span class="font-medium">Offline:</span>
+              {providerInfo.offlineReason} Showing cached models.
+            </div>
+          {:else if provider === 'freebuff' && freebuff.accountRows[0]?.snapshot}
             <div class="px-3 pb-1.5 pl-10">
               <FreebuffBalance account={freebuff.accountRows[0].snapshot} variant="compact" />
+            </div>
+          {/if}
+        {/snippet}
+        {#snippet groupExpandedHeader(provider)}
+          {@const providerInfo = wsStore.providers.find((entry) => entry.name === provider)}
+          {@const accounts = providerInfo?.accounts ?? []}
+          {#if accounts.length > 1}
+            {@const activeId =
+              selectedAccounts[provider] &&
+              accounts.some((account) => account.id === selectedAccounts[provider])
+                ? selectedAccounts[provider]
+                : (providerInfo?.activeAccountId &&
+                    accounts.some((account) => account.id === providerInfo.activeAccountId)
+                    ? providerInfo.activeAccountId
+                    : accounts[0]?.id)}
+            <div
+              class="pl-10 pr-3 pb-2 pt-0.5"
+              data-testid={`provider-account-picker-${provider}`}
+            >
+              <div
+                class="flex flex-wrap items-center gap-1"
+                role="radiogroup"
+                aria-label={`${providerLabel(provider)} account`}
+              >
+                {#each accounts as account (account.id)}
+                  {@const isSelected = account.id === activeId}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    class="max-w-full truncate rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors {isSelected
+                      ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-accent)]'
+                      : 'border-[var(--color-border)] bg-[var(--color-surface-1)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)]'}"
+                    title={account.launchCommand
+                      ? `${account.label} (${account.launchCommand})`
+                      : account.label}
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      onSelectAccount?.(provider, account.id);
+                    }}
+                  >
+                    {account.label}
+                  </button>
+                {/each}
+              </div>
             </div>
           {/if}
         {/snippet}

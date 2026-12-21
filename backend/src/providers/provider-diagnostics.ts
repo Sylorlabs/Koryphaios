@@ -68,6 +68,9 @@ export function safeUpstreamDetail(value: unknown, maxChars = UPSTREAM_DETAIL_MA
   let text = rawDiagnosticText(value);
   // This is SDK-generated fallback text, not a statement from the provider.
   if (/^(?:[a-z]*Error:)?\d{3} status code \(no body\)$/i.test(text.trim())) return '';
+  // CLI color/bold codes around words (the Devin onboarding banner bolds
+  // "devin") otherwise leak into the user message as literal "[1m" fragments.
+  text = text.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|[@-_])/g, '');
   for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, '[redacted]');
   text = text.replace(/\s+/g, ' ').trim();
   if (!text) return '';
@@ -242,6 +245,17 @@ const TRANSIENT_STREAM_ERROR_PHRASES = [
   'please try again later',
   'please retry in a moment',
   'try this request again',
+  // Bun's fetch runtime reports a dropped/reused keep-alive connection this
+  // way. Gateway sockets drop randomly mid-stream; the same request succeeds
+  // on a fresh connection, so this is a transient transport failure.
+  'socket connection was closed unexpectedly',
+  'socket connection was closed',
+  // Deliberately absent: an empty-turn ending ("The model ended its turn
+  // without a response. Send a message to continue."). The CLI is asking for
+  // another MESSAGE, so an identical re-send is not the continuation it asks
+  // for — it just spends the retry budget three times and ends with a banner
+  // that calls an empty turn an upstream outage. Devin's adapter supplies one
+  // continuation inside the turn and then reports the empty turn honestly.
 ];
 
 /**
@@ -385,10 +399,7 @@ export function classifyProviderDiagnostic(
   // retrying the same model cannot recover it. Without this the user was sent
   // to Settings with "request failed" for an account that needs a top-up.
   if (status === 402) return 'usage_limit';
-  if (
-    status === 429 ||
-    /\b(?:rate limit(?:ed)?|too many requests|quota exceeded)\b/.test(text)
-  )
+  if (status === 429 || /\b(?:rate limit(?:ed)?|too many requests|quota exceeded)\b/.test(text))
     return 'rate_limit';
   if (status === 408 || /\b(?:timed? out|timeout|deadline exceeded)\b/.test(text)) return 'timeout';
   if (/\b(?:aborterror|aborted|cancelled|canceled)\b/.test(text)) return 'cancelled';
@@ -475,6 +486,10 @@ function providerLabel(provider: string): string {
     deepseek: 'DeepSeek',
     groq: 'Groq',
     infron: 'Infron',
+    hydralabs: 'HydraLabs',
+    inferhub: 'InferHub',
+    orcarouter: 'OrcaRouter',
+    bob: 'IBM Bob',
     togetherai: 'Together AI',
     zai: 'Z.ai',
     workbuddy: 'WorkBuddy',

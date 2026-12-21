@@ -1,7 +1,12 @@
 // WebSocket Message Payloads
 // Domain: Payload structures for all WebSocket event types
 
-import type { ProviderName, ModelDef, CustomProviderIconConfig } from '../providers/ModelDefs';
+import type {
+  ProviderName,
+  ModelDef,
+  CustomProviderIconConfig,
+  ProviderContextWindowControl,
+} from '../providers/ModelDefs';
 import type { AgentRole, AgentStatus, WorkerDomain } from '../types/AgentTypes';
 
 // Re-export these types to avoid circular dependency
@@ -171,6 +176,9 @@ export interface StreamDeltaPayload {
 
 export interface StreamClearContentPayload {
   agentId: string;
+  /** `final` clears only the final answer draft (preserving tool narration);
+   *  `attempt` clears a retried provider attempt's reasoning and text. */
+  scope?: 'final' | 'attempt';
   /** Id of the assistant message this event belongs to. Allocated when the manager turn starts;
    *  the frontend replaces a live turn with persisted history by this id, never by text.
    *  See docs/architecture/transcript-integrity.md. */
@@ -449,6 +457,8 @@ export interface KorySkillUse {
   representation: 'full' | 'compact' | 'minimal';
   reason?: string;
   source?: string;
+  /** Exact guidance text injected into the prompt for this skill this turn. */
+  content?: string;
 }
 
 /** The skills a turn actually injected into its compiled prompt. */
@@ -505,6 +515,10 @@ export interface ProviderInfo {
   verificationScope?: 'credential' | 'account' | 'endpoint' | 'catalog' | 'runtime';
   /** Last probe failure. Never contains raw credential material. */
   verificationError?: string;
+  /** Plain-language explanation when an enabled provider is temporarily offline
+   *  (e.g. local runtime stopped or still starting), so the UI can keep showing
+   *  cached models and tell the user why rather than vanishing silently. */
+  offlineReason?: string;
   /** Where auto-detected connection material came from (e.g. `OPENAI_API_KEY`,
    *  `AWS credentials`, `Local server · http://localhost:11434`). */
   autoDetectedSource?: string;
@@ -521,6 +535,12 @@ export interface ProviderInfo {
   modelCatalogAuthoritative?: boolean;
   selectedModels: string[];
   hideModelSelector: boolean;
+  /** Saved provider-level context-window override, when configured. */
+  contextWindow?: number;
+  /** Real selectable tiers reported by the provider's own catalog. */
+  contextWindowOptions?: number[];
+  /** Free-form override editor contract for providers that accept one. */
+  contextWindowRange?: ProviderContextWindowControl;
   authMode:
     | string
     | {
@@ -553,8 +573,10 @@ export interface ProviderInfo {
   deployment?: 'cloud' | 'api' | 'local' | 'hybrid';
   /** Short UI description of provider behavior */
   description?: string;
-  /** Official page where this provider issues the expected credential. */
+  /** Official page where this provider issues the expected credential or hosts CLI downloads. */
   credentialUrl?: string;
+  /** Copyable shell command to install a CLI-backed provider. */
+  installCommand?: string;
   /** True for a REMOTE provider served by another machine (id `remote-*`). */
   remote?: boolean;
   /** Remote CLI harness: using it copies the client's project to the host and
@@ -562,6 +584,10 @@ export interface ProviderInfo {
   remoteAgentic?: boolean;
   /** Display name of the host serving this remote provider. */
   remoteHostName?: string;
+  /** Accounts available for this provider (saved, OAuth, or CLI profiles). */
+  accounts?: import('../providers/ModelDefs').ProviderAccountSummary[];
+  /** Currently active/default account ID for this provider, if any. */
+  activeAccountId?: string;
 }
 
 export interface ProviderStatusPayload {

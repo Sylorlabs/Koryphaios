@@ -47,16 +47,9 @@ import {
 } from '@koryphaios/shared';
 
 import { AGENT } from '../../constants';
-import {
-  ProviderRegistry,
-  applyContextWindowOverride,
-  type Provider,
-} from '../../providers';
+import { ProviderRegistry, applyContextWindowOverride, type Provider } from '../../providers';
 import type { ProviderMessage } from '../../providers/types';
-import {
-  attachmentInputBlocks,
-  mediaInputAdmissionError,
-} from '../../providers/media-input';
+import { attachmentInputBlocks, mediaInputAdmissionError } from '../../providers/media-input';
 import {
   imageAttachmentAdmissionError,
   loadImageInputCapability,
@@ -67,6 +60,7 @@ import { createPromptCachePlan } from '../../providers/prompt-cache';
 import { normalizeSpeedTier } from '../../providers/speed-tiers';
 import { collectProviderEvents } from '../../providers/provider-retry';
 import { supportsKoryControlPlaneTools } from '../../providers/provider-harness';
+import { shouldExposeWebSearchTool } from '../../providers/cli-research';
 import { isContextLimitFailureMessage } from '../../providers/provider-diagnostics';
 import { getCliConversationRevision } from '../../providers/cli-session-state';
 import { usageLimitHintsFromError } from '../../providers/usage-limit-reset';
@@ -97,10 +91,7 @@ import {
   syncSessionAgentOverrides,
 } from '../../stores/session-agent-overrides';
 import type { ISessionStore } from '../../stores/session-store';
-import type {
-  IMessageStore,
-  RegenerationBranchReservation,
-} from '../../stores/message-store';
+import type { IMessageStore, RegenerationBranchReservation } from '../../stores/message-store';
 import type { ITaskStore } from '../../stores/task-store';
 import type { TimeTravelService } from '../../services';
 import { agentSteeringStore } from '../../stores/agent-steering-store';
@@ -152,6 +143,7 @@ import {
   MANAGER_OUTPUT_TOKEN_LIMIT,
   TOKEN_CHARS,
   compilePrompt,
+  PromptContextWindowExceededError,
   createTaskContract,
   estimateOccupiedContextTokenUpperBound,
   nonSkillTokensForCompaction,
@@ -170,10 +162,7 @@ import { requestedSkillContextBudget } from '../skill-context-budget';
 import { recordSkillUsage } from '../skill-usage';
 import type { SkillAssignment } from '../skill-assignment';
 import { decideCriticReview, isConsequentialCriticTool } from '../critic-policy';
-import {
-  fallbackChainExhausted,
-  onFallbackChainExhausted,
-} from '../fallback-chain';
+import { fallbackChainExhausted, onFallbackChainExhausted } from '../fallback-chain';
 import { normalizeFallbackStepsInput } from '../fallback-chain-input';
 import {
   TOOL_CONTEXT_SUMMARY_MAX_CHARS,
@@ -336,6 +325,10 @@ export interface ManagerTurnHost {
   /* Run claims and lifecycle. */
   requireRunHandle(sessionId: string): ManagerRunHandle;
   assertRunHandleActive(handle: ManagerRunHandle): void;
+  consumeBridgeToolEcho?(
+    sessionId: string,
+    toolName: string,
+  ): { emitted: boolean; durationMs?: number };
   tryBeginSessionRun(sessionId: string): boolean;
   endSessionRun(sessionId: string): void;
   hasDurableSessionRun(sessionId: string): boolean;
@@ -348,8 +341,7 @@ export interface ManagerTurnHost {
     input: SessionTurnCommandInput,
     identity: ReturnType<typeof deriveSessionTurnCommandIdentity>,
     commandAttachments:
-      | Array<{ type: 'image' | 'file'; data: string; name: string; mimeType?: string }>
-      | undefined,
+      Array<{ type: 'image' | 'file'; data: string; name: string; mimeType?: string }> | undefined,
   ): Promise<{ steeringCommandId: string; userMessageId: string } | 'steered' | false>;
   rejectSessionTurn(admission: SessionTurnAdmission, reason: string): Promise<void>;
   dispatchAdmittedTask(
@@ -414,11 +406,7 @@ export interface ManagerTurnHost {
   /* Events, status and workflow projection. */
   emitWSMessage(sessionId: string, type: string, payload: WSMessage['payload']): void;
   emitError(sessionId: string, error: string): void;
-  emitNotification(
-    sessionId: string,
-    type: 'info' | 'warning' | 'success',
-    message: string,
-  ): void;
+  emitNotification(sessionId: string, type: 'info' | 'warning' | 'success', message: string): void;
   emitThought(sessionId: string, phase: string, thought: string): void;
   emitCompilationWarnings(
     sessionId: string,
@@ -497,18 +485,12 @@ export interface ManagerTurnHost {
     options: string[],
     opts?: { allowOther?: boolean; allowKeepChatting?: boolean },
   ): Promise<string>;
-  delegateWorkerForCaller(
-    sessionId: string,
-    request: DelegatedWorkerRequest,
-  ): Promise<string>;
+  delegateWorkerForCaller(sessionId: string, request: DelegatedWorkerRequest): Promise<string>;
   waitForAsyncChildren(
     sessionId: string,
     input: { agentIds?: string[]; timeoutSec?: number; signal?: AbortSignal },
   ): Promise<string>;
-  manageAgentsForSession(
-    sessionId: string,
-    input: Record<string, unknown>,
-  ): Promise<string>;
+  manageAgentsForSession(sessionId: string, input: Record<string, unknown>): Promise<string>;
   markWorkspaceMutatedThisTurn(sessionId: string): void;
   renameSession(sessionId: string, title: string): Promise<string>;
   setChatMode(sessionId: string, request: ChatModeRequest): Promise<string>;
@@ -605,6 +587,7 @@ export interface ManagerTurnHost {
     tokensIn?: number,
     tokensOut?: number,
     changedFiles?: Array<{ path: string; operation: 'create' | 'edit' | 'delete' }>,
+    signal?: AbortSignal,
   ): Promise<void>;
   processManagerTurn(
     sessionId: string,
@@ -694,16 +677,13 @@ export interface ManagerTurnHost {
   contextSizeLabel(chars: number): string;
   blockedSkillsFor(sessionId: string, runtime?: SessionRuntime): string[];
   persistSkillFeedBlocks(sessionId: string, runtime: SessionRuntime): Promise<void>;
-  manageSessionSkillFeeding(
-    sessionId: string,
-    request: Record<string, unknown>,
-  ): Promise<string>;
+  manageSessionSkillFeeding(sessionId: string, request: Record<string, unknown>): Promise<string>;
   manageSessionContext(input: {
     sessionId: string;
     messages: InternalMessage[];
     request: Record<string, unknown>;
     workingDirectory: string;
-    provider: Provider;
+    provider?: Provider;
     model: string;
     reasoningLevel?: string;
     signal: AbortSignal;
@@ -764,7 +744,8 @@ export class ManagerTurnService {
     input: SessionTurnCommandInput,
     allowRecoveryRetry = true,
   ): Promise<SessionTurnSubmission> {
-    if (!this.deps.messageStore()!) throw new Error('Message store unavailable for session turn submission');
+    if (!this.deps.messageStore()!)
+      throw new Error('Message store unavailable for session turn submission');
     if (input.source === 'user') {
       // A new user send ends a Stop's hold on finished worker results.
       const held = this.deps.runtimes.peek(input.sessionId);
@@ -808,6 +789,7 @@ export class ManagerTurnService {
       speedTier: input.speedTier,
       modelParameters: input.modelParameters,
       fusion: input.fusion,
+      ...(input.accountId ? { accountId: input.accountId } : {}),
       imageInputMode: input.imageInputMode ?? 'reject',
       regenerationBranch: input.regenerationBranch ?? null,
       // Absent for ordinary turns, so their canonical hash (and idempotent
@@ -1009,7 +991,9 @@ export class ManagerTurnService {
             : 'internal_turn';
     if (!this.host.tryBeginSessionRun(input.sessionId)) {
       if (allowRecoveryRetry) {
-        if (await this.host.recoverStaleAbortedClaim(input.sessionId, 'stale_aborted_run_recovered')) {
+        if (
+          await this.host.recoverStaleAbortedClaim(input.sessionId, 'stale_aborted_run_recovered')
+        ) {
           return this.host.startSessionTurn(input, false);
         }
         // A user send steers rather than bouncing off a "wait for it to
@@ -1133,8 +1117,8 @@ export class ManagerTurnService {
             const r = this.deps.runtimes.peek(input.sessionId);
             if (r) r.abort = undefined;
           }
+          this.host.endSessionRun(input.sessionId);
         }
-        this.host.endSessionRun(input.sessionId);
       }
     }
 
@@ -1210,6 +1194,7 @@ export class ManagerTurnService {
         this.deps.runControllerByHandle.set(handle, intentAbort);
       }
       settleTerminal = this.deps.runLifecycle.deferTerminal(handle);
+      this.deps.runtimes.get(sessionId).selectedAccountId = input.accountId;
       await this.deps.runContext.run(handle, () =>
         this.host.processTaskWithClaim(
           sessionId,
@@ -1238,9 +1223,13 @@ export class ManagerTurnService {
       // Ownership loss means a newer run already owns this session; a
       // superseded stack may neither publish a terminal decision nor surface
       // its rejection as a user-facing failure.
-      const superseded = error instanceof TurnOwnershipLostError;
-      this.host.stopHeartbeat(sessionId);
-      this.host.setProcessing(false);
+      const superseded =
+        error instanceof TurnOwnershipLostError ||
+        this.deps.runtimes.peek(sessionId)?.abort !== intentAbort;
+      if (!superseded) {
+        this.host.stopHeartbeat(sessionId);
+        this.host.setProcessing(false);
+      }
       let terminalError: unknown;
       try {
         if (handle && !superseded) {
@@ -1254,10 +1243,10 @@ export class ManagerTurnService {
       } catch (finishError) {
         terminalError = finishError;
       }
-      if (aborted) {
-        this.host.emitWSMessage(sessionId, 'system.info', { message: 'Stopped by user.' });
-      } else if (superseded) {
+      if (superseded) {
         koryLog.info({ sessionId }, 'Manager turn superseded by a newer session run');
+      } else if (aborted) {
+        this.host.emitWSMessage(sessionId, 'system.info', { message: 'Stopped by user.' });
       } else {
         koryLog.error({ sessionId, error }, 'Manager run failed before provider execution');
         this.host.emitError(sessionId, error instanceof Error ? error.message : String(error));
@@ -1269,8 +1258,8 @@ export class ManagerTurnService {
           const r = this.deps.runtimes.peek(sessionId);
           if (r) r.abort = undefined;
         }
+        this.host.endSessionRun(sessionId);
       }
-      this.host.endSessionRun(sessionId);
       // Nothing owned by this turn may mutate session state after publication:
       // a client can reserve the next turn as soon as its terminal is visible.
       settledSnapshot = await settleTerminal?.();
@@ -1507,9 +1496,18 @@ export class ManagerTurnService {
 
       koryLog.debug({ sessionId }, 'handleDirectly completed');
 
-      await this.host.updateWorkflowState(sessionId, 'idle');
+      if (this.deps.runtimes.peek(sessionId)?.abort === intentAbort) {
+        await this.host.updateWorkflowState(sessionId, 'idle');
+      }
       // File edits are applied directly; no pending change review is published.
     } catch (err) {
+      const ownsSession = this.deps.runtimes.peek(sessionId)?.abort === intentAbort;
+      // A superseded turn no longer owns the session: rethrow TurnOwnershipLostError
+      // so executeClaimedTask drops it silently without clobbering the newer run or
+      // surfacing a false user-facing error.
+      if (err instanceof TurnOwnershipLostError || !ownsSession) {
+        throw err instanceof TurnOwnershipLostError ? err : new TurnOwnershipLostError();
+      }
       const errDetail =
         err instanceof Error
           ? { message: err.message, name: err.name, stack: err.stack, cause: err.cause }
@@ -1553,21 +1551,23 @@ export class ManagerTurnService {
         }
       }
     } finally {
-      {
-        const r = this.deps.runtimes.peek(sessionId);
-        if (r) r.providerPreflight = undefined;
+      if (this.deps.runtimes.peek(sessionId)?.abort === intentAbort) {
+        {
+          const r = this.deps.runtimes.peek(sessionId);
+          if (r) r.providerPreflight = undefined;
+        }
+        if (collaborationToolPolicy) clearCollaborationToolPolicy(sessionId);
+        {
+          const r = this.deps.runtimes.peek(sessionId);
+          if (r) r.skillCollisionChoices = undefined;
+        }
+        {
+          const r = this.deps.runtimes.peek(sessionId);
+          if (r) r.goalContext = undefined;
+        }
+        this.host.stopHeartbeat(sessionId);
+        this.host.setProcessing(false);
       }
-      if (collaborationToolPolicy) clearCollaborationToolPolicy(sessionId);
-      {
-        const r = this.deps.runtimes.peek(sessionId);
-        if (r) r.skillCollisionChoices = undefined;
-      }
-      {
-        const r = this.deps.runtimes.peek(sessionId);
-        if (r) r.goalContext = undefined;
-      }
-      this.host.stopHeartbeat(sessionId);
-      this.host.setProcessing(false);
     }
   }
   /** Manager handles simple tasks directly with full tool access (unsandboxed). Asks user before first tool run unless YOLO. Manager never uses legacy models. */
@@ -1634,7 +1634,9 @@ export class ManagerTurnService {
     // pinned by the user on this request still wins, so a control change can
     // never silently override an explicit selection.
     await this.host.ensureSessionAgentOverrides(sessionId);
-    const managerControl = this.deps.runtimes.peek(sessionId)?.managerControls.get(this.deps.managerIdentity().id);
+    const managerControl = this.deps.runtimes
+      .peek(sessionId)
+      ?.managerControls.get(this.deps.managerIdentity().id);
     let managerControlApplied = false;
     if (managerControl && (!preferredModel || preferredModel === 'auto')) {
       const controlled = await this.deps.providers.resolveProvider(
@@ -1726,8 +1728,11 @@ export class ManagerTurnService {
       };
     }
 
-    const abort = this.deps.runtimes.peek(sessionId)?.abort ?? new AbortController();
+    const existingAbort = this.deps.runtimes.peek(sessionId)?.abort;
+    const abort = existingAbort ?? new AbortController();
+    const createdAbort = existingAbort === undefined;
     this.deps.runtimes.get(sessionId).abort = abort;
+    const ownsSession = (): boolean => this.deps.runtimes.peek(sessionId)?.abort === abort;
     this.host.assertRunHandleActive(handle);
     // The assistant message id is the turn's identity from its first event. Every
     // manager stream event is stamped with it by the emitter (Invariant 2).
@@ -1839,7 +1844,10 @@ export class ManagerTurnService {
           opts?: { allowOther?: boolean; allowKeepChatting?: boolean },
         ) => this.host.waitForUserInputInternal(sessionId, question, options, opts),
         emitFileEdit: (e) =>
-          this.host.emitWSMessage(sessionId, 'stream.file_delta', { agentId: this.deps.managerIdentity().id, ...e }),
+          this.host.emitWSMessage(sessionId, 'stream.file_delta', {
+            agentId: this.deps.managerIdentity().id,
+            ...e,
+          }),
         emitFileComplete: (e) =>
           this.host.emitWSMessage(sessionId, 'stream.file_complete', {
             agentId: this.deps.managerIdentity().id,
@@ -1937,7 +1945,8 @@ export class ManagerTurnService {
       const history = await this.host.loadHistory(sessionId, regenerationBranch?.promptMessageId);
       koryLog.debug({ historyCount: history.length }, 'Loaded history');
 
-      let finalContent: string | import('../../providers/types').ProviderContentBlock[] = userMessage;
+      let finalContent: string | import('../../providers/types').ProviderContentBlock[] =
+        userMessage;
       const mediaBlocks = attachmentInputBlocks(attachments);
       if (mediaBlocks.length > 0)
         finalContent = [{ type: 'text', text: userMessage }, ...mediaBlocks];
@@ -1965,17 +1974,19 @@ export class ManagerTurnService {
       // Naming is metadata, not a prerequisite for the provider request. A
       // title probe used to sit directly on every first-turn critical path,
       // adding a second provider request before the user could see a reply.
-      void this.host.generateSessionTitle(
-        sessionId,
-        userMessage,
-        `${providerName}:${routing.model}`,
-        abort.signal,
-      ).catch((error) => {
-        koryLog.debug(
-          { sessionId, error: error instanceof Error ? error.message : String(error) },
-          'Background session title generation failed',
-        );
-      });
+      void this.host
+        .generateSessionTitle(
+          sessionId,
+          userMessage,
+          `${providerName}:${routing.model}`,
+          abort.signal,
+        )
+        .catch((error) => {
+          koryLog.debug(
+            { sessionId, error: error instanceof Error ? error.message : String(error) },
+            'Background session title generation failed',
+          );
+        });
       this.host.assertRunHandleActive(handle);
       abort.signal.throwIfAborted();
       messages = await this.host.projectMessagesForTargetWindow({
@@ -2047,7 +2058,10 @@ export class ManagerTurnService {
       const workerStartBaseline = this.deps.runtimes.peek(sessionId)?.workerStartCount ?? 0;
       // Clamped: an erasure mid-turn disposes the runtime and resets the count.
       const bridgeDelegationsThisRun = () =>
-        Math.max(0, (this.deps.runtimes.peek(sessionId)?.workerStartCount ?? 0) - workerStartBaseline);
+        Math.max(
+          0,
+          (this.deps.runtimes.peek(sessionId)?.workerStartCount ?? 0) - workerStartBaseline,
+        );
       let failedCriticEvidenceTool = false;
       let consequentialCriticTool = false;
       let multiModeRetryIssued = false;
@@ -2105,6 +2119,9 @@ export class ManagerTurnService {
             'Turn completed',
           );
         } catch (err: unknown) {
+          if (err instanceof TurnOwnershipLostError) {
+            throw err;
+          }
           const errDetail =
             err instanceof Error
               ? { message: err.message, name: err.name, stack: err.stack, cause: err.cause }
@@ -2330,7 +2347,8 @@ export class ManagerTurnService {
       // of silently marking done and forcing a manual "continue".
       // The 25-turn cap is an autonomy limit. When the user has limits off
       // (autonomyLimitsEnabled === false), do not stop agents at 25 turns.
-      const autonomyLimitsOn = this.host.settingsForSession(sessionId).autonomyLimitsEnabled === true;
+      const autonomyLimitsOn =
+        this.host.settingsForSession(sessionId).autonomyLimitsEnabled === true;
       // With limits off (the default) there is no turn ceiling. A repeated
       // no-progress cycle is caught by loop detection, not a fixed budget.
       const turnCapThreshold = autonomyLimitsOn ? 25 : Number.MAX_SAFE_INTEGER;
@@ -2521,7 +2539,8 @@ export class ManagerTurnService {
         consequentialToolActivity: consequentialCriticTool,
         managerRequestedReview: !!criticRequest,
         managerReviewReason: criticRequest?.reason,
-        purpose: this.deps.runtimes.peek(sessionId)?.goalContext !== undefined ? 'goal' : 'response',
+        purpose:
+          this.deps.runtimes.peek(sessionId)?.goalContext !== undefined ? 'goal' : 'response',
       });
       // Critic Auto stays silent when it skips: no message when no review runs.
       // Only announce when a review is actually required and will run below.
@@ -2645,7 +2664,10 @@ export class ManagerTurnService {
               const archiveId = await this.host.archiveToolResult(sessionId, tc, result);
               this.host.emitWSMessage(sessionId, 'stream.tool_result', {
                 agentId: this.deps.managerIdentity().id,
-                toolResult: withoutToolImages(result),
+                toolResult: {
+                  ...withoutToolImages(result),
+                  ...(archiveId ? { archiveId } : {}),
+                },
               });
               messages.push(await buildContextualToolMessage(tc, result, archiveId, ++turnCount));
               const image = this.host.buildViewImageMessage(result);
@@ -2704,6 +2726,37 @@ export class ManagerTurnService {
           : 'The response was withheld because its generation or review did not complete.';
       }
       const toPersist = stoppedByUser || turnFailure ? content : content;
+      // Text streams live even while the critic gate is enabled (deferResponse).
+      // The draft the user already saw may differ from the authoritative answer
+      // (critic repair, an unverified/withheld notice, a lifecycle-hook
+      // rejection, or a stop). Reconcile only the final answer tail before
+      // persisting: prior narration and tool activity stay, the live transcript
+      // and the persisted parts match exactly, and a critic retry never
+      // duplicates the previous draft.
+      if (this.deps.events.transcript.currentMessageId(sessionId) === turnMessageId) {
+        const liveParts = this.deps.events.transcript.snapshotParts(sessionId);
+        let lastNonText = -1;
+        liveParts.forEach((part, index) => {
+          if (part.kind !== 'text') lastNonText = index;
+        });
+        const liveFinalText = liveParts
+          .slice(lastNonText + 1)
+          .map((part) => (part.kind === 'text' ? part.text : ''))
+          .join('');
+        if (liveFinalText !== toPersist) {
+          this.host.emitWSMessage(sessionId, 'stream.clear_content', {
+            agentId: this.deps.managerIdentity().id,
+            scope: 'final',
+          });
+          if (toPersist) {
+            this.host.emitWSMessage(sessionId, 'stream.delta', {
+              agentId: this.deps.managerIdentity().id,
+              content: toPersist,
+              model: routing.model,
+            });
+          }
+        }
+      }
       // Conversation text belongs in the message store, not in operational logs. Keep only
       // non-content metadata here so a long response, prompt excerpt, or credential echoed by
       // a provider cannot be copied into stdout or launcher/watchdog log files.
@@ -2760,7 +2813,9 @@ export class ManagerTurnService {
           createdAt,
         } as const;
         if (regenerationBranch) {
-          await this.deps.messageStore()!.commitRegeneratedResponse(regenerationBranch, persistedAssistant);
+          await this.deps
+            .messageStore()!
+            .commitRegeneratedResponse(regenerationBranch, persistedAssistant);
         } else if (responseMessageId) {
           await this.deps.messageStore()!.addIdempotent(sessionId, persistedAssistant);
         } else {
@@ -2783,13 +2838,6 @@ export class ManagerTurnService {
         }
       }
       observeCancellation();
-      if (managerCtx.deferResponse && toPersist && !turnFailure && (!stoppedByUser || hitTimeLimit)) {
-        this.host.emitWSMessage(sessionId, 'stream.delta', {
-          agentId: this.deps.managerIdentity().id,
-          content: toPersist,
-          model: routing.model,
-        });
-      }
       if (turnFailure && !stoppedByUser) {
         // The turn is over with no fallback that succeeded. A usage limit is
         // temporary, so the chat pauses and retries on its own instead of
@@ -2845,7 +2893,12 @@ export class ManagerTurnService {
       // terminal commit until its awaited cleanup and admission release finish.
       // Skip only when there's no message AND no changes (nothing to checkpoint).
       const turnChanges = this.deps.state.getChanges(sessionId);
-      if (finalMessageId || turnChanges.length > 0) {
+      if (
+        (finalMessageId || turnChanges.length > 0) &&
+        !(stoppedByUser && turnChanges.length === 0) &&
+        ownsSession()
+      ) {
+        const checkpointSignal = AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]);
         await this.host.createRewindCheckpoint(
           sessionId,
           providerName,
@@ -2855,11 +2908,17 @@ export class ManagerTurnService {
           tokensIn,
           tokensOut,
           turnChanges,
+          checkpointSignal,
         );
       }
 
       observeCancellation();
-      if (this.deps.messageStore()! && stoppedByUser && stillOwner && (!regenerationBranch || finalMessageId)) {
+      if (
+        this.deps.messageStore()! &&
+        stoppedByUser &&
+        stillOwner &&
+        (!regenerationBranch || finalMessageId)
+      ) {
         try {
           await this.deps.messageStore()!.add(sessionId, {
             id: nanoid(12),
@@ -2918,6 +2977,11 @@ export class ManagerTurnService {
           koryLog.warn({ error, sessionId }, 'Failed to persist turn-cap continuation note');
         }
       }
+
+      // A force-released or superseded turn no longer owns the session: exit
+      // without publishing a terminal decision, stopping the new run's
+      // heartbeat, or scheduling follow-up work.
+      if (!ownsSession()) return;
 
       // This check and the following lifecycle call fix the terminal decision. No
       // await may be inserted between them: cancellation observed before the
@@ -2979,30 +3043,32 @@ export class ManagerTurnService {
         const followupParams = modelParameters;
         const followupFusion = fusion;
         setTimeout(() => {
-          void this.host.submitSessionTurn({
-            sessionId,
-            source: 'internal',
-            sourceCommandId: crypto.randomUUID(),
-            userMessage: followupMessage,
-            preferredModel: followupModel,
-            reasoningLevel: followupReasoning,
-            interactionMode: followupMode,
-            fastMode: followupFast,
-            speedTier: followupSpeed,
-            modelParameters: followupParams,
-            fusion: followupFusion,
-          }).catch((error) => {
-            {
-              const r = this.deps.runtimes.peek(sessionId);
-              if (r) r.autoContinuationIssued = false;
-            }
-            const msg = error instanceof Error ? error.message : String(error);
-            koryLog.warn({ error, sessionId }, 'Automatic turn-cap continuation failed');
-            this.host.emitError(
+          void this.host
+            .submitSessionTurn({
               sessionId,
-              `Automatic continuation failed (${msg}). Say "continue" to resume manually.`,
-            );
-          });
+              source: 'internal',
+              sourceCommandId: crypto.randomUUID(),
+              userMessage: followupMessage,
+              preferredModel: followupModel,
+              reasoningLevel: followupReasoning,
+              interactionMode: followupMode,
+              fastMode: followupFast,
+              speedTier: followupSpeed,
+              modelParameters: followupParams,
+              fusion: followupFusion,
+            })
+            .catch((error) => {
+              {
+                const r = this.deps.runtimes.peek(sessionId);
+                if (r) r.autoContinuationIssued = false;
+              }
+              const msg = error instanceof Error ? error.message : String(error);
+              koryLog.warn({ error, sessionId }, 'Automatic turn-cap continuation failed');
+              this.host.emitError(
+                sessionId,
+                `Automatic continuation failed (${msg}). Say "continue" to resume manually.`,
+              );
+            });
         }, 0);
       } else {
         this.host.emitWSMessage(sessionId, 'agent.status', {
@@ -3060,24 +3126,34 @@ export class ManagerTurnService {
           { sessionId, ...pressure, agentRequested: agentRequestedCompaction?.reason },
           'Automatic compaction context-pressure decision',
         );
-        this.host.scheduleAutoCompaction(sessionId, `${providerName}:${routing.model}`, reasoningLevel);
+        this.host.scheduleAutoCompaction(
+          sessionId,
+          `${providerName}:${routing.model}`,
+          reasoningLevel,
+        );
       }
     } finally {
+      const stillOwnsSession = ownsSession();
       // Covers turns that ended before the final provider call completed (a thrown
-      // provider error, an erasure, or a stop before the gate).
-      signalProviderCompleted();
+      // provider error, an erasure, or a stop before the gate). A superseded turn
+      // must not emit a late provider-completed event or wipe the newer run's state.
+      if (stillOwnsSession) {
+        signalProviderCompleted();
+      }
       // After the deferred stream.delta above, so that delta is stamped too.
       this.deps.events.transcript.endTurn(sessionId, turnMessageId);
-      {
-        const r = this.deps.runtimes.peek(sessionId);
-        if (r) r.abort = undefined;
+      if (stillOwnsSession) {
+        if (createdAbort) {
+          const r = this.deps.runtimes.peek(sessionId);
+          if (r && r.abort === abort) r.abort = undefined;
+        }
+        {
+          const r = this.deps.runtimes.peek(sessionId);
+          if (r) r.managerRouting = undefined;
+        }
+        await this.host.updateWorkflowState(sessionId, 'idle');
+        this.deps.processCompletionCoordinator.notifySessionIdle(sessionId);
       }
-      {
-        const r = this.deps.runtimes.peek(sessionId);
-        if (r) r.managerRouting = undefined;
-      }
-      await this.host.updateWorkflowState(sessionId, 'idle');
-      this.deps.processCompletionCoordinator.notifySessionIdle(sessionId);
     }
   }
 
@@ -3090,8 +3166,10 @@ export class ManagerTurnService {
     tokensIn = 0,
     tokensOut = 0,
     changedFiles: Array<{ path: string; operation: 'create' | 'edit' | 'delete' }> = [],
+    signal?: AbortSignal,
   ) {
     try {
+      if (signal?.aborted) return;
       // Gather turn-scoped instrumentation for rich metadata.
       const toolCalls = this.deps.state.getToolCalls(sessionId);
       const commands = this.deps.state.getCommands(sessionId);
@@ -3133,16 +3211,19 @@ export class ManagerTurnService {
         hasRichMetadata,
       };
       const checkpointDirectory = await this.host.resolveSessionWorkingDirectory(sessionId);
+      if (signal?.aborted) return;
       if (this.deps.timeTravelService()!) {
-        const result = await this.deps.timeTravelService()!
+        const result = await this.deps
+          .timeTravelService()!
           .forWorkingDirectory(checkpointDirectory)
-          .checkpoint(prompt.slice(0, 72), metadata);
+          .checkpoint(prompt.slice(0, 72), metadata, { signal });
         if (!result.success) throw new Error(result.message);
       } else {
         const { CheckpointStore } = await import('../checkpoint-store');
         const hash = await new CheckpointStore(checkpointDirectory).createGhostCommit(
           prompt.slice(0, 72),
           metadata,
+          { signal },
         );
         if (!hash) throw new Error('Checkpoint publication failed');
       }
@@ -3233,6 +3314,19 @@ export class ManagerTurnService {
       memorySupplementalContext +=
         '\n\n[Memory and Notes context reduced for this small context window. Full memory files and the note network remain available through memory and notes tools.]';
     }
+    let promptSessionBranch: string | undefined;
+    try {
+      const { execSync } = await import('node:child_process');
+      const branchOut = execSync('git rev-parse --abbrev-ref HEAD', {
+        cwd: promptRoot,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 2000,
+      });
+      const parsed = branchOut.toString().trim();
+      if (parsed && parsed !== 'HEAD') promptSessionBranch = parsed;
+    } catch {
+      // git unavailable or not a git repo — omit branch line
+    }
     if (shrink < 2) {
       const notesEntries = Object.entries(settings.managerNotes ?? {}).filter(([, v]) => v?.trim());
       if (notesEntries.length > 0) {
@@ -3261,6 +3355,19 @@ export class ManagerTurnService {
       // Worktree Auto awareness: an in-place folder chat sees its sibling
       // chats each turn so the manager can decide to isolate before edits
       // collide. Dropped with memory context at shrink level 2.
+      let promptSessionBranch: string | undefined;
+      try {
+        const { execSync } = await import('node:child_process');
+        const branchOut = execSync('git rev-parse --abbrev-ref HEAD', {
+          cwd: promptRoot,
+          stdio: ['ignore', 'pipe', 'ignore'],
+          timeout: 2000,
+        });
+        const parsed = branchOut.toString().trim();
+        if (parsed && parsed !== 'HEAD') promptSessionBranch = parsed;
+      } catch {
+        // git unavailable or not a git repo — omit branch line
+      }
       try {
         const promptSession = await this.deps.sessionStore()?.get(sessionId);
         if (promptSession && this.deps.sessionStore()!) {
@@ -3289,67 +3396,119 @@ export class ManagerTurnService {
         : settings.multiSourceResearch
           ? '\n\n• DEEP RESEARCH: When researching complex topics, do not rely on a single source. Use the web_search tool to find multiple perspectives and fetch/read at least 3-5 different pages to verify information and identify consensus or contradictions.'
           : '';
-    const managerCompilation = compilePrompt({
-      role: 'manager',
-      provider: provider.name,
-      model: modelId,
-      occupiedContextTokenUpperBound:
-        estimateOccupiedContextTokenUpperBound(messages) +
-        textTokenUpperBound(memorySupplementalContext) +
-        textTokenUpperBound(researchSupplementalContext),
-      reservedOutputTokens: reservedOutputByShrink[shrink] ?? 2048,
-      requireVerifiedContextWindow: true,
-      // The composer's context-window budget scales skill budgeting and the
-      // capacity warnings; compilePrompt clamps it against the verified window.
-      contextWindowOverride: this.deps.runtimes.peek(sessionId)?.contextWindowOverride,
-      workingDirectory: promptRoot,
-      sessionTitle: (await this.host.getActiveSession(sessionId))?.title,
-      taskContract: createTaskContract(taskGoal, {
-        goalContext: this.deps.runtimes.peek(sessionId)?.goalContext,
-      }),
-      contextPaths: this.host.contextPaths(),
-      delegation: buildDelegationPromptContext({
-        managerModelAccess: settings.managerModelAccess,
-        agentExecutionMode: settings.agentExecutionMode,
+    let managerCompilation: ReturnType<typeof compilePrompt>;
+    try {
+      managerCompilation = compilePrompt({
+        role: 'manager',
+        provider: provider.name,
+        model: modelId,
+        ...(reasoningLevel ? { reasoningLevel } : {}),
+        ...(speedTier ? { speedTier } : {}),
+        occupiedContextTokenUpperBound:
+          estimateOccupiedContextTokenUpperBound(messages) +
+          textTokenUpperBound(memorySupplementalContext) +
+          textTokenUpperBound(researchSupplementalContext),
+        reservedOutputTokens: reservedOutputByShrink[shrink] ?? 2048,
+        requireVerifiedContextWindow: true,
+        // The composer's context-window budget scales skill budgeting and the
+        // capacity warnings; compilePrompt clamps it against the verified window.
+        contextWindowOverride: this.deps.runtimes.peek(sessionId)?.contextWindowOverride,
+        workingDirectory: promptRoot,
+        taskContract: createTaskContract(taskGoal, {
+          goalContext: this.deps.runtimes.peek(sessionId)?.goalContext,
+        }),
+        contextPaths: this.host.contextPaths(),
+        delegation: buildDelegationPromptContext({
+          managerModelAccess: settings.managerModelAccess,
+          agentExecutionMode: settings.agentExecutionMode,
+          interactionMode,
+          providerStatuses: this.deps.providers.getStatus(),
+          worktreeMode: settings.worktreeMode,
+        }),
         interactionMode,
-        providerStatuses: this.deps.providers.getStatus(),
+        permissionMode: settings.permissionMode,
         worktreeMode: settings.worktreeMode,
-      }),
-      skillSelection: {
-        collisionChoices: this.deps.runtimes.peek(sessionId)?.skillCollisionChoices,
-        pins: [
-          ...(shrink >= 3 ? [] : alwaysPinnedSkills(interactionMode)),
-          ...(shrink < 3 && settings.criticGateEnabled && resolveCriticMode(settings) === 'auto'
-            ? ['critic-auto-selection']
-            : []),
-        ],
-        // The agent's own feeder controls (manage_skill_feeding). A block
-        // holds until the agent unblocks it or this chat is deleted/erased;
-        // it survives idle-runtime disposal via the durable override.
-        agentBlocked: this.host.blockedSkillsFor(sessionId),
-        // Skills whose full text the agent already holds in its live context
-        // are fed as minimal pointers only. A context shrink or a fresh
-        // conversation defers earlier tool results out of the window, so the
-        // tracking is dropped and the feeder may re-feed them.
-        ...(shrink === 0 && !forceFreshConversation
-          ? {
-              detailAlreadyInContext: [
-                ...(this.deps.runtimes.peek(sessionId)?.skillDetailInContext ?? []),
-              ]
-                // History drops tool results between turns; only count a
-                // loaded skill while its text is still in these messages.
-                .filter(([, detail]) => toolResultsContain(messages, detail))
-                .map(([name]) => name),
-            }
-          : {}),
-        // No skill budget is forced by default. An absent value lets the compiler
-        // derive the allowance from the verified model window, which tightens on
-        // its own as the conversation grows; only an explicit user setting caps it.
-        ...(requestedSkillContextBudget(settings) !== undefined
-          ? { contextBudget: requestedSkillContextBudget(settings) }
-          : {}),
-      },
-    });
+        criticMode: settings.criticGateEnabled ? resolveCriticMode(settings) : 'off',
+        gitBranch: promptSessionBranch,
+        skillSelection: {
+          collisionChoices: this.deps.runtimes.peek(sessionId)?.skillCollisionChoices,
+          pins: [
+            ...(shrink >= 3 ? [] : alwaysPinnedSkills(interactionMode)),
+            ...(shrink < 3 && settings.criticGateEnabled && resolveCriticMode(settings) === 'auto'
+              ? ['critic-auto-selection']
+              : []),
+          ],
+          // The agent's own feeder controls (manage_skill_feeding). A block
+          // holds until the agent unblocks it or this chat is deleted/erased;
+          // it survives idle-runtime disposal via the durable override.
+          agentBlocked: this.host.blockedSkillsFor(sessionId),
+          // Skills whose full text the agent already holds in its live context
+          // are fed as minimal pointers only. A context shrink or a fresh
+          // conversation defers earlier tool results out of the window, so the
+          // tracking is dropped and the feeder may re-feed them.
+          ...(shrink === 0 && !forceFreshConversation
+            ? {
+                detailAlreadyInContext: [
+                  ...(this.deps.runtimes.peek(sessionId)?.skillDetailInContext ?? []),
+                ]
+                  // History drops tool results between turns; only count a
+                  // loaded skill while its text is still in these messages.
+                  .filter(([, detail]) => toolResultsContain(messages, detail))
+                  .map(([name]) => name),
+              }
+            : {}),
+          // No skill budget is forced by default. An absent value lets the compiler
+          // derive the allowance from the verified model window, which tightens on
+          // its own as the conversation grows; only an explicit user setting caps it.
+          ...(requestedSkillContextBudget(settings) !== undefined
+            ? { contextBudget: requestedSkillContextBudget(settings) }
+            : {}),
+        },
+      });
+    } catch (compileError) {
+      if (
+        compileError instanceof PromptContextWindowExceededError &&
+        shrink < 3 &&
+        !signal?.aborted
+      ) {
+        koryLog.warn(
+          {
+            sessionId,
+            provider: provider.name,
+            model: modelId,
+            shrink,
+            estimatedTokens: compileError.estimatedTokens,
+            contextWindow: compileError.contextWindow,
+          },
+          'Compiled prompt exceeded verified context window — auto-shrinking and retrying',
+        );
+        const retried = await this.host.processManagerTurn(
+          sessionId,
+          modelId,
+          provider,
+          messages,
+          ctx,
+          signal,
+          reasoningLevel,
+          interactionMode,
+          fastMode,
+          speedTier,
+          modelParameters,
+          fusion,
+          providerConversationRevision,
+          forceFreshConversation,
+          shrink + 1,
+          imageInputMode,
+        );
+        if (retried.success) {
+          const hints = this.deps.runtimes.get(sessionId).contextShrinkHints;
+          const current = hints.get(shrinkHintKey) ?? 0;
+          if (shrink + 1 > current) hints.set(shrinkHintKey, shrink + 1);
+        }
+        return retried;
+      }
+      throw compileError;
+    }
     {
       // Context changes invalidate what the agent still holds: after a shrink
       // or a fresh conversation the earlier load_skill_detail results are no
@@ -3364,7 +3523,12 @@ export class ManagerTurnService {
         .filter((skill) => skill.representation === 'full')
         .map((skill) => skill.name),
     );
-    this.host.emitCompilationWarnings(sessionId, managerCompilation.warnings, provider.name, modelId);
+    this.host.emitCompilationWarnings(
+      sessionId,
+      managerCompilation.warnings,
+      provider.name,
+      modelId,
+    );
     try {
       recordSkillUsage(
         promptRoot,
@@ -3384,8 +3548,17 @@ export class ManagerTurnService {
       // if the feeder were stuffing the agent with skills it already ate.
       // Context-limit retries recompile the same turn, so only the first
       // compilation emits.
+      const skillContentByName = new Map(
+        managerCompilation.skillDelivery.skills.map((skill) => [skill.name, skill.promptText]),
+      );
       const fedSkills = managerCompilation.manifest.skills.map(
-        ({ name, representation, reason, source }) => ({ name, representation, reason, source }),
+        ({ name, representation, reason, source }) => ({
+          name,
+          representation,
+          reason,
+          source,
+          ...(skillContentByName.has(name) ? { content: skillContentByName.get(name) } : {}),
+        }),
       );
       const fedKey = fedSkills
         .map((skill) => `${skill.name}@${skill.source}:${skill.representation}`)
@@ -3403,22 +3576,34 @@ export class ManagerTurnService {
     // A chat that isolated itself keeps the merge-back instruction every turn:
     // the prompt is its durable reminder that the work must return to the folder.
     try {
-      const autoIsolated = (await this.deps.sessionStore()?.get(sessionId))?.gitWorkspace?.autoIsolated;
+      const autoIsolated = (await this.deps.sessionStore()?.get(sessionId))?.gitWorkspace
+        ?.autoIsolated;
       if (autoIsolated) {
         systemPrompt += `\n\n${buildAutoIsolatedPromptSection(autoIsolated)}`;
       }
     } catch {
       /* The reminder is guidance, never a turn blocker. */
     }
-    if (settings.criticGateEnabled && resolveCriticMode(settings) === 'auto') {
+    // The Critic model list is the manager's critic control surface, so it is
+    // present in every mode that can run a review — not only Auto. Always mode
+    // still lets the manager choose which enabled Critic reviews, and without
+    // the list it could only guess a name.
+    const criticMode = resolveCriticMode(settings);
+    if (settings.criticGateEnabled && criticMode !== 'off') {
       const criticModels = this.host.criticModelChoices(promptRoot);
+      const criticPolicy =
+        criticMode === 'auto'
+          ? 'A Critic runs only if you invoke it with request_critic_review; Koryphaios never starts one or asks you afterwards. If you decide a review is warranted, call request_critic_review before ending your turn — never mention the need in your response text, suggest the user request one, or defer it, because none of that triggers a review. Recommended: invoke it when there is material factual uncertainty, high-impact advice, risky or unverified changes, or a claim whose correctness is not clear from your evidence. Skip it for readiness checks, acknowledgements, and routine low-risk replies.'
+          : 'A Critic review runs when your turn ends even without an invocation. Call request_critic_review with a model only when you want a specific enabled Critic to review.';
       systemPrompt +=
-        '\n\n## Critic Auto\nA Critic runs only if you invoke it with request_critic_review; Koryphaios never starts one or asks you afterwards. Recommended: invoke it when there is material factual uncertainty, high-impact advice, risky or unverified changes, or a claim whose correctness is not clear from your evidence. Skip it for readiness checks, acknowledgements and routine low-risk replies. The review runs when your turn ends. When the user names a Critic, pass that provider:model. Otherwise prefer a model different from your own and your builders. ' +
+        `\n\n## Critic ${criticMode === 'auto' ? 'Auto' : 'models'}\n${criticPolicy} The review runs when your turn ends. When the user names a Critic, pass that provider:model. Otherwise prefer a model different from your own and your builders. ` +
         (criticModels.length
           ? `Enabled Critic models (${criticModels.length}): ${criticModels.slice(0, 40).join(', ')}${criticModels.length > 40 ? ', and more; any enabled provider:model is accepted' : ''}.`
           : 'No Critic model is listed; omit model.');
     }
-    if (this.deps.runtimes.peek(sessionId)?.promptManifestHash !== managerCompilation.manifest.hash) {
+    if (
+      this.deps.runtimes.peek(sessionId)?.promptManifestHash !== managerCompilation.manifest.hash
+    ) {
       this.deps.runtimes.get(sessionId).promptManifestHash = managerCompilation.manifest.hash;
       const manifest = managerCompilation.manifest;
       // Manifest provenance is operational diagnostics, not conversation. Keep
@@ -3448,7 +3633,7 @@ export class ManagerTurnService {
     await ensureProjectMcpServers(promptRoot);
     const declaredManagerTools = this.deps.tools.getToolDefsForRole('manager', promptRoot);
     let allowedManagerTools = filterToolDefsForNotesPermissions(declaredManagerTools, promptRoot);
-    if (settings.localWebSearch === 'off') {
+    if (!shouldExposeWebSearchTool(settings.localWebSearch, this.deps.providers)) {
       allowedManagerTools = allowedManagerTools.filter((t) => t.name !== 'web_search');
     }
     // The strict read-only catalog is reserved for internal anchored turns
@@ -3699,7 +3884,13 @@ export class ManagerTurnService {
         `manage_context is the full control — report, hide a result (name/time/size only), summarize one ` +
         `with your own text or a model-written summary, restore it, set a per-tool mode for this chat, ` +
         `or compact now instead of waiting for the automatic threshold; ` +
-        `prune_context drops outputs you no longer need (always recoverable)` +
+        `prune_context drops outputs you no longer need (always recoverable). ` +
+        `Use these controls proactively on bulky or no-longer-needed tool output instead of waiting ` +
+        `for the window to fill. Whenever you hide, summarize, prune or compact anything, say what ` +
+        `you cleaned up (tool names or archive ids) in your next user-facing update so the cleanup ` +
+        `is visible in the chat. Old or oversized tool outputs can also be stubbed automatically ` +
+        `between requests, so a falling token count is normally this harness reclaiming space, not ` +
+        `a provider or metering fault` +
         (pct !== null && pct >= 70
           ? `. Note: your context is filling up. It's your call — prune or hide bulky outputs, summarize what you still need, compact early with manage_context, or keep going if you're nearly done.`
           : `.`);
@@ -3738,6 +3929,8 @@ export class ManagerTurnService {
       },
       archive: getContextArchive(),
       processes: processSupervisor,
+      consumeBridgeToolEcho: (sid, name) =>
+        this.host.consumeBridgeToolEcho?.(sid, name) ?? { emitted: false },
     });
     let failure: Error | undefined;
     const result = await runtime
@@ -3747,7 +3940,10 @@ export class ManagerTurnService {
         provider: provider.name,
         effects: {
           emit: (type, payload) => {
-            if (type === 'stream.delta' && ctx.deferResponse) return;
+            // Stream drafts live even under the critic gate; the turn
+            // reconciles the final text tail (clear + replacement) once the
+            // critic decision is final. Holding text here made every response
+            // look like it dumped at the end and hid inter-tool narration.
             this.host.emitWSMessage(sessionId, type, payload);
           },
           heartbeat: (phase) => this.host.setHeartbeatPhase(sessionId, phase),
@@ -3771,7 +3967,8 @@ export class ManagerTurnService {
               usage.cacheWriteInputTokens,
             ),
           loopDetected: (detection: OutputLoopDetection) => {
-            void this.host.getActiveSession(sessionId)
+            void this.host
+              .getActiveSession(sessionId)
               .then((session) => {
                 const sessionName = session?.title?.trim() || 'Untitled conversation';
                 this.deps.events.emitNotification(
@@ -3804,6 +4001,9 @@ export class ManagerTurnService {
         },
         request: {
           model: modelId,
+          ...(this.deps.runtimes.peek(sessionId)?.selectedAccountId
+            ? { accountId: this.deps.runtimes.peek(sessionId)!.selectedAccountId }
+            : {}),
           systemPrompt,
           messages: providerMessages,
           tools,
@@ -4506,12 +4706,19 @@ export class ManagerTurnService {
     if (blocked.length > 0) overrides.blockedSkillFeeds = blocked;
     else delete overrides.blockedSkillFeeds;
     if (this.deps.sessionStore()!) {
-      const current = await this.deps.sessionStore()!.get(sessionId).catch(() => undefined);
+      const current = await this.deps
+        .sessionStore()!
+        .get(sessionId)
+        .catch(() => undefined);
       if (!current) return; // Chat vanished mid-call; nothing durable to update.
       const updated =
         typeof this.deps.sessionStore()!.updateWithCurrentVersion === 'function'
-          ? await this.deps.sessionStore()!.updateWithCurrentVersion(sessionId, { agentOverrides: overrides })
-          : await this.deps.sessionStore()!.update(sessionId, { agentOverrides: overrides }, current.version);
+          ? await this.deps
+              .sessionStore()!
+              .updateWithCurrentVersion(sessionId, { agentOverrides: overrides })
+          : await this.deps
+              .sessionStore()!
+              .update(sessionId, { agentOverrides: overrides }, current.version);
       if (!updated) throw new ConflictError('Skill feed blocks changed concurrently; retry');
     }
     syncSessionAgentOverrides(sessionId, overrides);
@@ -4626,7 +4833,7 @@ export class ManagerTurnService {
     messages: InternalMessage[];
     request: Record<string, unknown>;
     workingDirectory: string;
-    provider: Provider;
+    provider?: Provider;
     model: string;
     reasoningLevel?: string;
     signal: AbortSignal;
@@ -4709,7 +4916,12 @@ export class ManagerTurnService {
         const entry = await archive.get(input.sessionId, id);
         if (!entry) continue;
         let summary = agentSummaries.get(id);
-        if (!summary && modelCalls < 3 && isSummaryWorthwhile(entry.content.length)) {
+        if (
+          !summary &&
+          input.provider &&
+          modelCalls < 3 &&
+          isSummaryWorthwhile(entry.content.length)
+        ) {
           modelCalls++;
           summary =
             (await this.host.summarizeToolOutputForContext({
@@ -4827,7 +5039,9 @@ export class ManagerTurnService {
       );
       return (
         `Compaction is queued for the end of this turn (${reason}). ` +
-        `Meanwhile ${reclaimed} older tool output(s) were reclaimed from the live context. ` +
+        (reclaimed > 0
+          ? `Meanwhile ${reclaimed} older tool output(s) were reclaimed from the live context. `
+          : '') +
         `Keep working; the compacted checkpoint replaces the history after the turn.`
       );
     }
@@ -4875,7 +5089,11 @@ export class ManagerTurnService {
     }
     const gated = await this.host.gateNoteToolCall(sessionId, tc, ctx);
     if (gated) return gated;
-    const result = await this.deps.tools.execute(ctx, { id: tc.id, name: tc.name, input: tc.input });
+    const result = await this.deps.tools.execute(ctx, {
+      id: tc.id,
+      name: tc.name,
+      input: tc.input,
+    });
     await this.deps.events.runWorkflowHooks('after-tool', sessionId, {
       role: 'manager',
       tool: tc.name,

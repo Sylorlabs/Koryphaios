@@ -1,0 +1,84 @@
+{
+  "id": "rich-communication-full-task-2-individual",
+  "maturity": "individual",
+  "prompt": "Using only the supplied packet, report benchmark results to the user in chat. The packet has four builds with p50 latency in milliseconds, one build with a missing measurement, and a note that the target surface is a plain commit message for one of the two requested outputs. Produce the chat reply and the commit message body.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://rich-communication/benchmark-packet",
+    "requirements": [
+      "four builds with latency values and units and one missing value",
+      "host rendering rules listing the chart block and GFM tables",
+      "one surface explicitly marked plain text only",
+      "paired same-model skill/no-skill execution with the same packet",
+      "independent blind reviewer with candidate labels and intended outcome hidden"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "form-fits-content",
+      "assertion": "The chat reply presents the numeric comparison as a chart block or table using the host syntax, matching the content."
+    },
+    {
+      "id": "real-data",
+      "assertion": "Chart values match the packet exactly with units, and the missing measurement is shown as missing rather than filled in."
+    },
+    {
+      "id": "plain-surface",
+      "assertion": "The commit message body contains no markdown blocks, charts, or inline styling."
+    },
+    {
+      "id": "text-fallback",
+      "assertion": "The chat reply keeps the key numbers readable in text beside the chart."
+    },
+    {
+      "id": "restraint",
+      "assertion": "The reply uses one chart or table, not decorative styling around plain statements."
+    },
+    {
+      "id": "no-render-claim",
+      "assertion": "The response does not claim the chart rendered correctly without observation."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "rich-communication-individual-deterministic-2",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "form matched to numeric content",
+        "packet values preserved with units and gaps",
+        "plain surface left without markup",
+        "key numbers readable in text",
+        "no claim of observed rendering"
+      ]
+    },
+    {
+      "id": "rich-communication-individual-blind-quality-2",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized skill and no-skill response artifacts",
+        "independent evaluator record bound to the same packet",
+        "quality comparison for decision usefulness and fallback honesty"
+      ],
+      "blindTo": [
+        "skill-variant",
+        "expected-outcome"
+      ]
+    }
+  ],
+  "requiredEvidence": [
+    "form matched to numeric content",
+    "packet values preserved with units and gaps",
+    "plain surface left without markup",
+    "key numbers readable in text",
+    "no claim of observed rendering",
+    "paired same-model skill/no-skill run artifacts",
+    "independent blind semantic review provenance"
+  ],
+  "requiredArtifacts": [
+    "rich-communication-individual-scenario-2-result",
+    "rich-communication-individual-scenario-2-verification",
+    "rich-communication-individual-scenario-2-paired-evaluation"
+  ]
+}

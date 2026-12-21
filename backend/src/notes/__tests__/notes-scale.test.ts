@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 // These tests create 3k+ notes and do heavy DB operations that are slow
@@ -35,7 +35,34 @@ const {
 
 const N = 3000;
 
-afterAll(() => {
+afterAll(async () => {
+  // Vault notes created above are file-backed under the default project
+  // root; remove exactly the files this isolated database recorded so a
+  // direct run leaves no stray notes/ files behind.
+  try {
+    const { PROJECT_ROOT } = await import('../../runtime/paths');
+    const { getDb } = await import('../../db');
+    const rows = getDb()
+      .query<{ source_path: string }, []>(
+        'SELECT source_path FROM notes WHERE source_path IS NOT NULL',
+      )
+      .all();
+    const folders = new Set<string>();
+    for (const row of rows) {
+      rmSync(join(PROJECT_ROOT, row.source_path), { force: true });
+      for (let dir = dirname(row.source_path); dir !== '.' && dir !== '/'; dir = dirname(dir))
+        folders.add(dir);
+    }
+    for (const dir of [...folders].sort((a, b) => b.length - a.length)) {
+      try {
+        rmdirSync(join(PROJECT_ROOT, dir));
+      } catch {
+        // Non-empty folders hold files this suite did not create.
+      }
+    }
+  } catch {
+    // Cleanup is best-effort; the isolated database removal below is authoritative.
+  }
   if (notesScaleDatabaseDir) {
     rmSync(notesScaleDatabaseDir, { recursive: true, force: true });
   }

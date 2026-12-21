@@ -24,6 +24,10 @@ export interface WorkspaceNavigationSnapshot {
   revision: string;
   unavailableWorkspace: string | null;
   unavailableProject: string | null;
+  /** Projects the reader closed. They stay out of every listing until reopened. */
+  hiddenProjects?: string[];
+  /** Projects the reader opened. They keep a sidebar entry with no chats left. */
+  openedProjects?: string[];
   /** Monotonic write sequence from the backend — stale snapshots are discarded. */
   seq?: number;
   projectIdentities?: Record<string, ProjectIdentity>;
@@ -81,6 +85,10 @@ let openProjects = $state<string[]>([]);
 let workspaceProjects = $state<WorkspaceProjectEntry[]>([]);
 let workspaceRoot = $state<string | null>(null);
 let unavailablePath = $state<string | null>(null);
+// Closed and opened projects come from the same authenticated snapshot as the
+// selection, so a restart lists exactly what the backend recorded.
+let hiddenProjects = $state<string[]>([]);
+let openedProjects = $state<string[]>([]);
 let revision = $state('');
 // This is a preference only, not workspace navigation. The selected project
 // still comes exclusively from an authenticated backend snapshot.
@@ -124,6 +132,20 @@ export const projectStore = {
   get revision() {
     return revision;
   },
+  get hiddenProjects() {
+    return hiddenProjects;
+  },
+  get openedProjects() {
+    return openedProjects;
+  },
+  /** True when the reader closed this project and has not reopened it. */
+  isProjectHidden(path: string) {
+    return hiddenProjects.includes(path);
+  },
+  /** True when the project was opened and must keep its sidebar entry. */
+  isProjectOpened(path: string) {
+    return openedProjects.includes(path);
+  },
   get scope(): SessionScope {
     return currentPath ? scope : 'all';
   },
@@ -144,6 +166,10 @@ export const projectStore = {
   removeProject(path: string) {
     openProjects = openProjects.filter((item) => item !== path);
     workspaceProjects = workspaceProjects.filter((item) => item.path !== path);
+    // Drop it from view at once; the backend snapshot that follows makes the
+    // hidden entry durable.
+    hiddenProjects = [...new Set([...hiddenProjects, path])];
+    openedProjects = openedProjects.filter((item) => item !== path);
     if (currentPath === path) currentPath = null;
   },
   reconcile(snapshot: WorkspaceNavigationSnapshot): WorkspaceReconciliation {
@@ -166,6 +192,8 @@ export const projectStore = {
     workspaceRoot = snapshot.workspaceRoot;
     workspaceProjects = snapshot.projects;
     openProjects = uniquePaths(nextProjects);
+    hiddenProjects = snapshot.hiddenProjects ?? [];
+    openedProjects = snapshot.openedProjects ?? [];
     currentPath = snapshot.selectedProject;
     unavailablePath = snapshot.selectedProject
       ? null
@@ -204,6 +232,8 @@ export const projectStore = {
     workspaceProjects = [];
     workspaceRoot = null;
     unavailablePath = null;
+    hiddenProjects = [];
+    openedProjects = [];
     revision = '';
     lastAppliedSeq = 0;
   },

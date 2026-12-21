@@ -25,7 +25,7 @@
 import { koryLog, serverLog } from '../logger';
 import { AsyncMutex } from './git-mutex';
 import { GitExecutor } from './git-executor';
-import { ShadowRepo } from './shadow-repo';
+import { ShadowRepo, ShadowRepoError } from './shadow-repo';
 import {
   existsSync,
   lstatSync,
@@ -400,17 +400,25 @@ export class CheckpointStore {
   async createGhostCommit(
     message: string,
     metadata?: Omit<GhostCommitMetadata, 'id' | 'timestamp' | 'sequence'>,
+    options?: { signal?: AbortSignal },
   ): Promise<string | null> {
+    if (options?.signal?.aborted) {
+      throw new ShadowRepoError('Aborted checkpoint publication before lock acquisition');
+    }
     const agentId = this.validateAgentId(metadata?.agentId ?? 'unscoped') ?? 'unscoped';
     const session = this.sessionRefKey(agentId);
 
     const release = await this.acquireSessionLock(session);
     try {
+      if (options?.signal?.aborted) {
+        throw new ShadowRepoError('Aborted checkpoint publication before shadow preparation');
+      }
       await this.ensureShadowReady();
       return await ShadowRepo.withExclusiveLock(
         this.workingDirectory,
         () => this.createGhostCommitLocked(message, metadata, agentId, session, 'checkpoint'),
         `checkpoint publication for ${session}`,
+        options?.signal,
       );
     } finally {
       release();

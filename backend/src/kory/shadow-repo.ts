@@ -300,7 +300,11 @@ export class ShadowRepo {
     workingDirectory: string,
     action: () => Promise<T>,
     purpose = 'checkpoint transaction',
+    signal?: AbortSignal,
   ): Promise<T> {
+    if (signal?.aborted) {
+      throw new ShadowRepoError(`Aborted waiting for shadow repository lock for ${purpose}`);
+    }
     const context = this.repositoryContext(workingDirectory);
     if (!context) {
       throw new ShadowRepoError(`No Git repository found at ${workingDirectory}`);
@@ -317,7 +321,7 @@ export class ShadowRepo {
       throw new ShadowRepoError(`Unsafe checkpoint lock directory: ${lockRoot}`);
     }
     const lockPath = join(lockRoot, LOCK_NAME);
-    const release = await this.acquireDirectoryLock(lockPath, purpose);
+    const release = await this.acquireDirectoryLock(lockPath, purpose, signal);
     try {
       return await action();
     } finally {
@@ -935,11 +939,20 @@ export class ShadowRepo {
   private static async acquireDirectoryLock(
     lockPath: string,
     purpose: string,
+    signal?: AbortSignal,
   ): Promise<() => void> {
     const owner = this.createLockOwner(purpose);
     const startedAt = Date.now();
 
     while (true) {
+      if (signal?.aborted) {
+        const currentOwner = this.readLockOwner(lockPath);
+        throw new ShadowRepoError(
+          currentOwner
+            ? `Aborted waiting for shadow repository lock held by PID ${currentOwner.pid} on ${currentOwner.hostname} for ${currentOwner.purpose} since ${new Date(currentOwner.createdAt).toISOString()}`
+            : `Aborted waiting for shadow repository lock for ${purpose}`,
+        );
+      }
       let created = false;
       try {
         mkdirSync(lockPath);
@@ -972,7 +985,7 @@ export class ShadowRepo {
             : 'Timed out waiting for shadow repository lock with unreadable owner metadata',
         );
       }
-      await sleep(LOCK_RETRY_MS + Math.floor(Math.random() * LOCK_RETRY_MS));
+      await sleep(LOCK_RETRY_MS + Math.floor(Math.random() * LOCK_RETRY_MS), signal);
     }
   }
 
@@ -1180,6 +1193,20 @@ export class ShadowRepoError extends Error {
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) {
+    return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+  }
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolveSleep) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolveSleep();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolveSleep();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }

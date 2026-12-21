@@ -26,6 +26,35 @@ const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000;
 // Release-activity poll: 5 minutes, so a newly triggered GitHub Actions run
 // shows up promptly without re-downloading the signed manifest every time.
 const RELEASE_ACTIVITY_INTERVAL = 5 * 60 * 1000;
+// A launch install that resolved but did not restart the app is treated as a
+// failed relaunch after this grace period so the blocking overlay cannot stay.
+const LAUNCH_INSTALL_RESTART_GRACE_MS = 60 * 1000;
+// Persisted per-installation memory of the release version whose launch
+// auto-install already ran, so one release can never be installed on every
+// launch in a row.
+const AUTO_INSTALL_VERSION_KEY = 'koryphaios.updater.autoInstallAttemptedVersion';
+
+/** Read a persisted updater marker. Storage can be unavailable (private
+ *  windows, embedded webviews), so a miss is only a lost optimization. */
+function readStoredVersion(): string | null {
+  try {
+    return typeof localStorage === 'undefined'
+      ? null
+      : localStorage.getItem(AUTO_INSTALL_VERSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredVersion(version: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (version) localStorage.setItem(AUTO_INSTALL_VERSION_KEY, version);
+    else localStorage.removeItem(AUTO_INSTALL_VERSION_KEY);
+  } catch {
+    // Storage is unavailable; the in-memory guard for this launch still holds.
+  }
+}
 
 // Create updater store using Svelte 5 runes
 function createUpdaterStore() {
@@ -347,10 +376,30 @@ function createUpdaterStore() {
       }
 
       const info = await checkForUpdates(true);
-      if (autoUpdateAtLaunch && info?.available) {
+      const offeredVersion = info?.version ?? null;
+      // A launch-time auto-install runs at most once per offered version. If the
+      // installed build does not advance (the bundle was replaced but the
+      // relaunch came from a stale copy, or the install reported success without
+      // taking effect), repeating it would download and reinstall the same
+      // release on every launch forever. The title-bar pill still offers that
+      // release, so the user can install it deliberately.
+      const alreadyAttempted = offeredVersion !== null && readStoredVersion() === offeredVersion;
+      if (autoUpdateAtLaunch && info?.available && offeredVersion && !alreadyAttempted) {
+        writeStoredVersion(offeredVersion);
         launchInstalling = true;
         const installed = await installUpdateAndRestart();
-        if (!installed) launchInstalling = false;
+        if (installed) {
+          // The Rust side requests the restart itself. If this document is still
+          // alive after the grace period, the relaunch never happened; release
+          // the blocking overlay instead of leaving it up forever.
+          setTimeout(() => {
+            launchInstalling = false;
+          }, LAUNCH_INSTALL_RESTART_GRACE_MS);
+        } else {
+          // Nothing was installed, so a later launch may try this version again.
+          launchInstalling = false;
+          writeStoredVersion(null);
+        }
       }
 
       // In-session checks only notify; they never install.

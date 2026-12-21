@@ -137,7 +137,7 @@ Workers and critics cannot use these tools.
 ```sh
 koryphaios targets
 koryphaios run --device "Build server" --policy return \
-  --prompt-file task.md --model logfare/deepseek-v4.1-flash-1017
+  --prompt-file task.md --model inferhub/deepseek-v4.1-flash-1017
 koryphaios collect <target-session-id> --device "Build server" --out ./returned
 ```
 
@@ -190,7 +190,7 @@ run. `collect` refuses a `stay` chat unless `--force` is explicit.
   materialized one file locally; the bundle reports `placement: return`,
   `commit: none`, and nothing was applied, committed or pushed.
 - **Manager fan-out + return.** After pinning the target's `general` assignment
-  to a chat-capable Logfare model, the manager created `Fanout A`
+  to a chat-capable InferHub model, the manager created `Fanout A`
   (`xu6Lil7kzxCC`) and `Fanout B` (`xKpd0MUuL8hw`) on the VPS. The children wrote
   `fanout/a.md` (remote kernel + UTC timestamp) and `fanout/b.md` (Xeon CPU
   model + `df -h` output). Both chats were collected (three files each) and the
@@ -199,7 +199,7 @@ run. `collect` refuses a `stay` chat unless `--force` is explicit.
   string containing `:`, so `custom:<slug>/<model>` was sent with a slash and
   parsed as provider `custom`; every such turn ended
   `terminal/provider_unavailable`. It now converts the slash after the provider
-  head, and the VPS turn above ran with `custom:logfare-shared:<model>`.
+  head, and the VPS turn above ran with `custom:inferhub-shared:<model>`.
 - **Target auto-routing gap reproduced.** With no pinned assignment, a
   delegated child selected `phoenix-1.0` (an image model) from the custom
   catalog and failed with `404 … does not support the chat/completions
@@ -236,5 +236,5 @@ endpoint`. Pinning `assignments.general` fixed this host; the routing gap is
 - **Computer use is only display-ready.** Xvfb and input tools are installed,
   but Kory's computer-use loop was not exercised against the virtual display.
 - Returning binary files is metadata-only; text and the git patch are carried.
-- The temporary Logfare provider used for the test was removed from both hosts
+- The temporary InferHub provider used for the test was removed from both hosts
   after collection.

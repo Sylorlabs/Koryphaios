@@ -56,6 +56,7 @@ const PROVIDER_KEY: Record<string, string> = {
   // as a fallback when the cache is empty (e.g. first-time discovery before
   // the CLI has refreshed its own cache).
   codex: 'openai',
+  'codex-auth': 'openai',
   // OpenCode providers — /models returns bare ids only
   opencodezen: 'opencode',
   opencodego: 'opencode-go',
@@ -172,11 +173,14 @@ const GATEWAY_FALLBACK_PROVIDERS = new Set([
   'unorouter',
   // Respan is an OpenAI-compatible gateway with no models.dev key of its own.
   'respan',
-  // Token Harbor, Logfare and APInex resell upstream labs under upstream
+  // Token Harbor, InferHub and APInex resell upstream labs under upstream
   // model ids and publish no models.dev catalog of their own, so their
   // reasoning ladders and limits resolve through the cross-lab fallback.
+  'hydralabs',
   'tokenharbor',
-  'logfare',
+  'inferhub',
+  'orcarouter',
+  'bob',
   'apinex',
   'gwarden',
   // Cline resells Anthropic/OpenAI/Google/xAI/DeepSeek/Mistral/Qwen models
@@ -272,10 +276,18 @@ let fetchedAt = 0;
 let inflight = false;
 let inflightPromise: Promise<void> | null = null;
 
+interface ProviderPricingIndex {
+  byLowerId: Map<string, ModelsDevEntry>;
+  /** For OpenRouter: bare model name (lowercase) -> unique entry, or null if ambiguous. */
+  bySuffix?: Map<string, ModelsDevEntry | null>;
+}
+const pricingIndexCache = new Map<string, ProviderPricingIndex>();
+
 /** Reset the models.dev cache. Test-only — prevents state leakage between
  *  test files that mock globalThis.fetch with different catalog payloads. */
 export function __resetModelsDevCacheForTesting(): void {
   cache = null;
+  pricingIndexCache.clear();
   fetchedAt = 0;
   inflight = false;
   inflightPromise = null;
@@ -315,6 +327,7 @@ function kickRefresh(force = false): void {
     .then(async (res) => {
       if (!res.ok) throw new Error(`models.dev ${res.status}`);
       cache = (await res.json()) as typeof cache;
+      pricingIndexCache.clear();
       fetchedAt = Date.now();
       providerLog.debug(
         { providers: Object.keys(cache ?? {}).length },
@@ -691,6 +704,54 @@ export interface ModelsDevPricing {
   cacheWritePerM?: number;
 }
 
+function getProviderPricingIndex(
+  key: string,
+  entries: Record<string, ModelsDevEntry>,
+): ProviderPricingIndex {
+  const existing = pricingIndexCache.get(key);
+  if (existing) return existing;
+  const byLowerId = new Map<string, ModelsDevEntry>();
+  const bySuffix = key === 'openrouter' ? new Map<string, ModelsDevEntry | null>() : undefined;
+  for (const entry of Object.values(entries)) {
+    const low = entry.id?.toLowerCase();
+    if (!low) continue;
+    if (!byLowerId.has(low)) byLowerId.set(low, entry);
+    if (bySuffix) {
+      const slash = low.lastIndexOf('/');
+      if (slash >= 0) {
+        const bare = low.slice(slash + 1);
+        if (bare) {
+          bySuffix.set(bare, bySuffix.has(bare) ? null : entry);
+        }
+      }
+    }
+  }
+  const index: ProviderPricingIndex = { byLowerId, bySuffix };
+  pricingIndexCache.set(key, index);
+  return index;
+}
+
+function extractValidPricing(entry?: ModelsDevEntry): ModelsDevPricing | null {
+  const c = entry?.cost;
+  if (
+    c &&
+    typeof c.input === 'number' &&
+    Number.isFinite(c.input) &&
+    c.input >= 0 &&
+    typeof c.output === 'number' &&
+    Number.isFinite(c.output) &&
+    c.output >= 0
+  ) {
+    return {
+      inPerM: c.input,
+      outPerM: c.output,
+      cacheReadPerM: c.cache_read,
+      cacheWritePerM: c.cache_write,
+    };
+  }
+  return null;
+}
+
 /** Live per-token pricing from models.dev for any known provider/model.
  *  Synchronous against the cached catalog (kicks a refresh); null when the
  *  catalog has no verified price — callers must NOT invent one. */
@@ -700,47 +761,25 @@ export function getModelsDevPricing(
 ): ModelsDevPricing | null {
   kickRefresh();
   if (!cache) return null;
+  const key = PRICING_PROVIDER_KEY[providerName] ?? providerName;
+  const entries = cache[key]?.models;
+  if (!entries) return null;
+
   // Gateways expose upstream ids like "anthropic/claude-sonnet-4-6".
   const candidates = [modelId, modelId.includes('/') ? modelId.split('/').pop()! : ''].filter(
     Boolean,
   );
-  const tryEntries = (entries?: Record<string, ModelsDevEntry>): ModelsDevPricing | null => {
-    if (!entries) return null;
-    for (const cand of candidates) {
-      const low = cand.toLowerCase();
-      const entry =
-        entries[cand] ?? Object.values(entries).find((e) => e.id?.toLowerCase() === low);
-      const c = entry?.cost;
-      if (
-        c &&
-        typeof c.input === 'number' &&
-        Number.isFinite(c.input) &&
-        c.input >= 0 &&
-        typeof c.output === 'number' &&
-        Number.isFinite(c.output) &&
-        c.output >= 0
-      ) {
-        return {
-          inPerM: c.input,
-          outPerM: c.output,
-          cacheReadPerM: c.cache_read,
-          cacheWritePerM: c.cache_write,
-        };
-      }
-    }
-    return null;
-  };
-  const key = PRICING_PROVIDER_KEY[providerName] ?? providerName;
-  const entries = cache[key]?.models;
-  const direct = tryEntries(entries);
-  if (direct) return direct;
+  const index = getProviderPricingIndex(key, entries);
+  for (const cand of candidates) {
+    const entry = entries[cand] ?? index.byLowerId.get(cand.toLowerCase());
+    const pricing = extractValidPricing(entry);
+    if (pricing) return pricing;
+  }
   // OpenRouter namespaces bare upstream IDs. Only accept an unambiguous
   // suffix match, never another provider's rate for a similarly named model.
-  if (key === 'openrouter' && !modelId.includes('/') && entries) {
-    const matches = Object.values(entries).filter((entry) =>
-      entry.id?.toLowerCase().endsWith(`/${modelId.toLowerCase()}`),
-    );
-    if (matches.length === 1) return tryEntries({ [modelId]: matches[0] });
+  if (key === 'openrouter' && !modelId.includes('/') && index.bySuffix) {
+    const unique = index.bySuffix.get(modelId.toLowerCase());
+    if (unique) return extractValidPricing(unique);
   }
   return null;
 }

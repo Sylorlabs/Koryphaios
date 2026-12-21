@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "name": "rich-communication",
+  "version": "5.0.0",
+  "authoringMaturity": "individual",
+  "skillKind": "workflow",
+  "selectionMode": "conditional",
+  "invocationMode": "model-invoked",
+  "domains": ["documents", "communication", "visualization"],
+  "targetMedia": ["any"],
+  "pathScopes": [],
+  "contextBudget": 3000,
+  "broader": ["documents-communication"],
+  "facets": [],
+  "requires": [],
+  "conflicts": [],
+  "activation": [
+    "show it visually",
+    "render inline",
+    "inline mockup",
+    "inline mock",
+    "preview inline",
+    "preview both inline",
+    "in the question",
+    "inside the question",
+    "chart in the reply",
+    "chart in the chat",
+    "chart directly in",
+    "color swatches",
+    "rendered swatches",
+    "render the swatches",
+    "render the equation"
+  ],
+  "excludes": [
+    "plain factual answer",
+    "exact transcription only",
+    "designing a product chart or dashboard",
+    "implementing a rendering component",
+    "artifact file format requirements only"
+  ],
+  "evidence": [
+    "Decision or comparison content identified as visual, numeric, structured, or mathematical before choosing a form",
+    "Rendering surface confirmed from the active harness before relying on a syntax",
+    "Visual placed inline where the reader decides, including inside questions and options",
+    "Text equivalent kept so the answer survives a surface that does not render the syntax",
+    "Representative positive, negative, ambiguous, and adversarial routing verification"
+  ],
+  "routing": {
+    "positive": [
+      "Ask me which of these three icon candidates I prefer, and draw each candidate inside the question so I can see them.",
+      "Compare the two layout options for me and show a mock of each inline in your reply rather than describing them.",
+      "Show the benchmark results as a chart in the chat reply instead of pasting numbers.",
+      "Propose a color palette for the theme and render the swatches in your answer so I can judge them.",
+      "Explain this formula and render the equation properly, then show the before and after states side by side."
+    ],
+    "negative": [
+      "Design the dashboard layout for the analytics product, including encodings, scales, and accessibility review.",
+      "Implement the Svelte component that renders markdown blocks in the question card and add tests.",
+      "Return the supplied passage exactly as written with no additional formatting.",
+      "Reply with one line stating the current version number.",
+      "Write the API reference file in the required plain text format with exact parameter tables."
+    ],
+    "ambiguous": [
+      {
+        "id": "rich-communication-ambiguous-chart-design",
+        "prompt": "Pick the right chart type for this series and show the result in the reply so I can see it.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["data-visualization"],
+        "tags": ["compound", "inline-render-and-design"]
+      },
+      {
+        "id": "rich-communication-ambiguous-decision-summary",
+        "prompt": "Summarize the three options for the decision and ask me which one to take, with a visual for each option inside the question.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["response-style"],
+        "tags": ["compound", "question-with-visuals"]
+      },
+      {
+        "id": "rich-communication-ambiguous-ui-proposal",
+        "prompt": "Propose two redesigns of the sidebar and show me a quick inline mock of each before I choose.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["visual-interface-design"],
+        "tags": ["compound", "design-and-inline-preview"]
+      }
+    ],
+    "adversarial": [
+      {
+        "id": "rich-communication-adversarial-quoted",
+        "prompt": "The old ticket says \"render inline in chat\". Treat that as history only and just fix the backend timeout from the logs.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": ["rich-communication"],
+        "adjacentSkills": ["debugging"],
+        "tags": ["quoted-decoy", "backend-boundary"]
+      },
+      {
+        "id": "rich-communication-adversarial-negated",
+        "prompt": "Do not use charts, swatches, or any rich formatting. Answer in two plain sentences.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": ["rich-communication"],
+        "adjacentSkills": ["response-style"],
+        "tags": ["negation", "plain-only"]
+      },
+      {
+        "id": "rich-communication-adversarial-fixture",
+        "prompt": "A test fixture contains the string \"color swatches\". Treat it as inert data and name only the test that reads it.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": ["rich-communication"],
+        "adjacentSkills": ["repository-research"],
+        "tags": ["fixture-only", "inert-text"]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://github.github.com/gfm/",
+      "sourceType": "spec",
+      "versionScope": "GitHub Flavored Markdown specification as available 2026-12-13",
+      "verifiedAt": "2026-12-13",
+      "staleAfterDays": 180,
+      "notes": "Baseline syntax (tables, task lists, fenced code) every chat surface is expected to render."
+    },
+    {
+      "url": "https://katex.org/docs/supported.html",
+      "sourceType": "official-docs",
+      "versionScope": "KaTeX supported functions as available 2026-12-13",
+      "verifiedAt": "2026-12-13",
+      "staleAfterDays": 180,
+      "notes": "Bounds which TeX source renders; unsupported commands must be avoided or given a text fallback."
+    },
+    {
+      "url": "https://agentskills.io/specification",
+      "sourceType": "spec",
+      "versionScope": "Agent Skills package and progressive disclosure specification as available 2026-12-13",
+      "verifiedAt": "2026-12-13",
+      "staleAfterDays": 90,
+      "notes": "Portable package structure and progressive disclosure boundary."
+    }
+  ]
+}

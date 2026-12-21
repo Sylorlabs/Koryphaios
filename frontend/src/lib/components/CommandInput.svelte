@@ -1,8 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import { unresolvedModelLabel } from '$lib/utils/unresolved-model-label';
+  import {
+    isAccountScopedModelId,
+    isFreebuffCatalogModelId,
+    unresolvedModelLabel,
+  } from '$lib/utils/unresolved-model-label';
   import { clipboardMarkdown } from '$lib/utils/rich-paste';
   import Send from 'lucide-svelte/icons/send';
+  import Zap from 'lucide-svelte/icons/zap';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import Square from 'lucide-svelte/icons/square';
   import PauseCircle from 'lucide-svelte/icons/pause-circle';
@@ -11,6 +16,7 @@
   import Mic from 'lucide-svelte/icons/mic';
   import Workflow from 'lucide-svelte/icons/workflow';
   import { wsStore } from '$lib/stores/websocket.svelte';
+  import { providersStore } from '$lib/stores/providers.svelte';
   import { shortcutStore } from '$lib/stores/shortcuts.svelte';
   import { formatShortcut } from '$lib/utils/platform';
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
@@ -22,6 +28,7 @@
   import { buildModelPickerOptions, providerDisplayLabel } from '$lib/utils/model-picker-options';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
+    imageCapabilityIsUnproven,
     modelHasVerifiedImageInput,
     needsImageInputChoice,
     type ImageInputMode,
@@ -119,6 +126,7 @@
       imageInputMode?: ImageInputMode,
       modelParameters?: ModelParameterValues,
       fusion?: FusionSelection,
+      accountId?: string,
     ) => Promise<boolean> | boolean;
     /** Submit an instruction to the active run. The parent cancels the current
      * provider turn and starts the continuation only after cancellation settles. */
@@ -131,6 +139,7 @@
       imageInputMode?: ImageInputMode,
       modelParameters?: ModelParameterValues,
       fusion?: FusionSelection,
+      accountId?: string,
     ) => Promise<boolean> | boolean;
     onExecuteCommand?: (command: string) => Promise<boolean> | boolean;
     /** When true, the primary action is Steer when the composer has input and
@@ -274,7 +283,7 @@
     if (hydratedDraftKey === nextKey) return;
     const previousKey = hydratedDraftKey;
     hydratedDraftKey = nextKey;
-    if (previousKey !== null) {
+    if (previousKey !== null && draftPayloadsReady) {
       void saveComposerDraft(previousKey, value, media.items as ComposerDraftAttachment[]);
     }
     const recovered = loadComposerDraft(nextKey);
@@ -286,7 +295,12 @@
     media.items = recovered.attachments as Attachment[];
     void loadComposerDraftAttachments(nextKey).then((stored) => {
       if (composerUnmounted || hydratedDraftKey !== nextKey) return;
-      if (stored.length > 0) media.items = stored as Attachment[];
+      if (stored.length > 0) {
+        media.items =
+          media.items.length > 0
+            ? [...(stored as Attachment[]), ...media.items]
+            : (stored as Attachment[]);
+      }
       draftPayloadsReady = true;
     });
     // Controls (model, effort, fast mode) are chat-scoped too: restore the
@@ -426,6 +440,9 @@
   const voice = createVoiceCapture({
     appendTranscription,
     inputBlocked: () => disabled || image.pending || !!configurationWarning,
+    // Voice mode follows the caret. This textarea is the fallback target, not a
+    // forced one: the field the user is typing in takes the transcript instead.
+    composerElement: () => inputRef ?? null,
     admissionPending: () => image.pending,
     draftContext: () => `${sessionStore.activeSessionId}|${draftKey}`,
     hasAttachment: (attachment) => media.items.includes(attachment as Attachment),
@@ -700,6 +717,7 @@
     const target = providers.find((p) => p.name === provider);
     // Provider list incomplete or catalog still in flight: preserve selection.
     if (!target) return;
+    if (target.enabled && target.offlineReason) return;
     if (target.connectionState === 'detected' || target.connectionState === 'unknown') return;
     if (
       target.modelCatalogAuthoritative !== true &&
@@ -729,6 +747,65 @@
     if (modelDef?.name) return `(${providerLabel(parsed.provider)}) ${modelDef.name}`;
     return unresolvedModelLabel(providerLabel(parsed.provider), parsed.model);
   });
+  const ACCOUNT_STORAGE_KEY = 'koryphaios-selected-accounts';
+  function loadStoredAccounts(): Record<string, string> {
+    if (typeof localStorage === 'undefined') return {};
+    try {
+      const parsed = JSON.parse(localStorage.getItem(ACCOUNT_STORAGE_KEY) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return Object.fromEntries(
+          Object.entries(parsed).filter(
+            (entry): entry is [string, string] =>
+              typeof entry[0] === 'string' && typeof entry[1] === 'string' && entry[1].length > 0,
+          ),
+        );
+      }
+    } catch {
+      /* ignore corrupt storage */
+    }
+    return {};
+  }
+  let selectedAccountsByProvider = $state<Record<string, string>>(loadStoredAccounts());
+
+  function handleSelectAccount(provider: string, accountId: string) {
+    selectedAccountsByProvider = { ...selectedAccountsByProvider, [provider]: accountId };
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(selectedAccountsByProvider));
+      } catch {
+        /* ignore storage quota errors */
+      }
+    }
+    void providersStore.activateProviderAccount(provider, accountId, { quiet: true });
+  }
+
+  let currentProviderAccounts = $derived(
+    currentProvider
+      ? (wsStore.providers.find((entry) => entry.name === currentProvider)?.accounts ?? [])
+      : [],
+  );
+  let activeAccountId = $derived.by(() => {
+    if (!currentProvider || currentProviderAccounts.length === 0) return undefined;
+    const picked = selectedAccountsByProvider[currentProvider];
+    if (picked && currentProviderAccounts.some((account) => account.id === picked)) return picked;
+    const providerActive = wsStore.providers.find(
+      (entry) => entry.name === currentProvider,
+    )?.activeAccountId;
+    if (
+      providerActive &&
+      currentProviderAccounts.some((account) => account.id === providerActive)
+    ) {
+      return providerActive;
+    }
+    return currentProviderAccounts[0]?.id;
+  });
+  /** Shown strictly on the hover tooltip when a provider has more than one account,
+   *  never on the surface-level pill. */
+  let activeAccountLabel = $derived.by(() => {
+    if (currentProviderAccounts.length <= 1 || !activeAccountId) return undefined;
+    return currentProviderAccounts.find((account) => account.id === activeAccountId)?.label;
+  });
+
   /** The composer button sits next to the provider's icon, so it names only the
    *  model; the tooltip and announcements keep the provider-qualified label. */
   let selectedModelShortLabel = $derived.by(() => {
@@ -941,6 +1018,7 @@
         'reject',
         Object.keys(params.sanitized).length > 0 ? params.sanitized : undefined,
         fusion.catalog && fusion.selection ? fusion.selection : undefined,
+        activeAccountId,
       )) !== false
     );
   }
@@ -949,6 +1027,7 @@
     trimmed: string,
     imageInputMode: ImageInputMode = 'reject',
     historicalImageCount = contextImageCount(),
+    steerNow = false,
   ) {
     const now = Date.now();
     if (now - lastSendAt < SEND_COOLDOWN_MS) return;
@@ -962,7 +1041,7 @@
     contextPreview.invalidate();
     let accepted = false;
     try {
-      const submit = isRunning && canSend && onSteer ? onSteer : onSend;
+      const submit = steerNow && isRunning && canSend && onSteer ? onSteer : onSend;
       accepted =
         (await submit(
           trimmed,
@@ -973,6 +1052,7 @@
           imageInputMode,
           Object.keys(params.sanitized).length > 0 ? params.sanitized : undefined,
           fusion.catalog && fusion.selection ? fusion.selection : undefined,
+          activeAccountId,
         )) !== false;
     } catch (error) {
       toastStore.error(error instanceof Error ? error.message : 'Could not send message');
@@ -995,7 +1075,7 @@
     clearCurrentDraft();
   }
 
-  async function send() {
+  async function send(steerNow = false) {
     if (disabled || voice.isTranscribing) return;
     // Local slash commands control Koryphaios itself and must remain usable
     // before a provider/model is selected (Goal Mode, Settings, Time Travel,
@@ -1042,7 +1122,17 @@
       const model = findModelDef(currentProvider, currentModel);
       const hasOmitConsent = image.hasOmitConsent(selectedModel);
       const hasAllowConsent = image.hasAllowConsent(selectedModel);
-      if (needsImageInputChoice(totalImages, model, hasOmitConsent || hasAllowConsent)) {
+      // A catalog that has not loaded yet cannot prove the model lacks image
+      // support. Such a send proceeds normally and the backend re-probes at
+      // admission; only a proven catalog may ask the user to correct capability.
+      const capabilityUnproven = imageCapabilityIsUnproven(
+        model,
+        wsStore.providers.find((provider) => provider.name === currentProvider),
+      );
+      if (
+        !capabilityUnproven &&
+        needsImageInputChoice(totalImages, model, hasOmitConsent || hasAllowConsent)
+      ) {
         image.fallbackWarning = {
           sessionId: sendSessionId,
           mode: 'send',
@@ -1055,14 +1145,14 @@
         return;
       }
       if (totalImages > 0 && hasAllowConsent) {
-        await dispatchSend(trimmed, 'allow', historicalImages);
+        await dispatchSend(trimmed, 'allow', historicalImages, steerNow);
         return;
       }
       if (totalImages > 0 && !modelHasVerifiedImageInput(model) && hasOmitConsent) {
-        await dispatchSend(trimmed, 'omit', historicalImages);
+        await dispatchSend(trimmed, 'omit', historicalImages, steerNow);
         return;
       }
-      await dispatchSend(trimmed, 'reject', historicalImages);
+      await dispatchSend(trimmed, 'reject', historicalImages, steerNow);
     } finally {
       image.pending = false;
     }
@@ -1208,6 +1298,9 @@
     if (!modelId) return currentProvider.charAt(0).toUpperCase() + currentProvider.slice(1);
     const modelDef = findModelDef(currentProvider, modelId);
     if (modelDef?.name) return modelDef.name;
+    if (isAccountScopedModelId(modelId) || isFreebuffCatalogModelId(modelId)) {
+      return unresolvedModelLabel(providerLabel(currentProvider), modelId);
+    }
     return modelId
       .split('-')
       .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -1434,6 +1527,9 @@
         {selectedModel}
         {selectedModelLabel}
         {selectedModelShortLabel}
+        {activeAccountLabel}
+        selectedAccounts={selectedAccountsByProvider}
+        onSelectAccount={handleSelectAccount}
         {currentProvider}
         options={pickerOptions}
         catalogSize={availableModels.length}
@@ -1442,19 +1538,6 @@
         {fusion}
         onOpenSettings={onOpenSettings ? () => onOpenSettings() : undefined}
       />
-
-      <!-- Fallback chain: what runs after this model runs out or errors -->
-      <FallbackChainButton
-        sessionId={sessionStore.activeSessionId}
-        primaryValue={selectedModel}
-        primaryLabel={selectedModel ? selectedModelShortLabel : ''}
-        primaryProvider={selectedModel ? currentProvider : ''}
-        options={availableModels}
-        {providerLabel}
-      />
-
-      <!-- Devin Fusion: one model, two editable slots -->
-      <FusionSlotPickers {fusion} />
 
       <!-- Reasoning toggle - shows/hides based on provider+model -->
       {#if reasoningSupported && reasoningConfig && !fusion.catalog}
@@ -1468,6 +1551,19 @@
           onSelect={selectReasoning}
         />
       {/if}
+
+      <!-- Devin Fusion: one model, two editable slots -->
+      <FusionSlotPickers {fusion} />
+
+      <!-- Fallback chain: what runs after this model runs out or errors -->
+      <FallbackChainButton
+        sessionId={sessionStore.activeSessionId}
+        primaryValue={selectedModel}
+        primaryLabel={selectedModel ? selectedModelShortLabel : ''}
+        primaryProvider={selectedModel ? currentProvider : ''}
+        options={availableModels}
+        {providerLabel}
+      />
 
       {#if speed.tiers.length > 0 && !fusion.catalog}
         <SpeedTierMenu {speed} {modelDisplayName} />
@@ -1641,6 +1737,24 @@
           >
         {/if}
 
+        {#if isRunning && canSend && !isStopping && onSteer}
+          <button
+            type="button"
+            data-testid="composer-steer-now"
+            onclick={() => void send(true)}
+            disabled={disabled || image.pending}
+            class="btn steer-btn flex shrink-0 items-center justify-center gap-1.5"
+            style="height: 36px; padding: 0 12px; font-size: 13px; {disabled || image.pending
+              ? 'opacity: 0.5; cursor: not-allowed;'
+              : ''}"
+            aria-label="Interrupt current turn and steer immediately"
+            title="Interrupt the running turn and send this message right away"
+          >
+            <Zap size={15} aria-hidden="true" />
+            <span data-collapse-rank="4">Steer</span>
+          </button>
+        {/if}
+
         <button
           type="button"
           data-testid="composer-primary-action"
@@ -1652,7 +1766,7 @@
           class="btn flex shrink-0 items-center justify-center gap-2 {isStopping ||
           ((isRunning || isWaiting) && !canSend)
             ? 'stop-btn'
-            : (isRunning || isWaiting) && canSend
+            : isWaiting && canSend
               ? 'steer-btn'
               : isWaiting
                 ? 'waiting-btn'
@@ -1668,7 +1782,7 @@
             : image.pending
               ? 'Checking image input support'
               : isRunning && canSend
-                ? 'Steer the running model at its next safe point'
+                ? 'Add message to the queue'
                 : isFinalizing
                   ? 'Answer complete, finishing follow-up work. Stop'
                   : isRunning
@@ -1683,7 +1797,7 @@
             : image.pending
               ? 'Checking active image context before sending'
               : isRunning && canSend
-                ? 'Queue this message. The running turn finishes its current step, then your message takes over. Stop cancels immediately'
+                ? 'Queue this message to run next (Enter). Use Steer to interrupt now'
                 : isFinalizing
                   ? 'The answer is complete; Kory is finishing follow-up work such as review and checkpoints. Click to stop (Esc)'
                   : isRunning
@@ -1706,8 +1820,8 @@
             </span>
             <span>Stopping…</span>
           {:else if isRunning && canSend}
-            <Send size={18} aria-hidden="true" />
-            <span data-collapse-rank="4">Steer</span>
+            <Send size={16} aria-hidden="true" />
+            <span data-collapse-rank="4">Queue</span>
           {:else if isFinalizing}
             <Square size={10} fill="currentColor" strokeWidth={0} aria-hidden="true" />
             <span>Finalizing</span>
@@ -1718,7 +1832,7 @@
             <span>Stop</span>
           {:else if isWaiting && canSend}
             <Send size={18} aria-hidden="true" />
-            <span data-collapse-rank="4">Steer</span>
+            <span data-collapse-rank="4">Send</span>
           {:else if isWaiting}
             <PauseCircle size={18} class="animate-pulse" aria-hidden="true" />
             <span>{waitingLabel || 'Waiting…'}</span>

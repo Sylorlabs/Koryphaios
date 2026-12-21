@@ -74,3 +74,87 @@ test('open project activity tracks live outcomes and cross-window chat membershi
   await request.delete(`${E2E_BACKEND_URL}/api/sessions/${second}`, { headers });
   expect(errors).toEqual([]);
 });
+
+test('unread activity dot stays fixed when row actions open', async ({ page, request }) => {
+  const auth = await createAuthSession(request);
+  const headers = { Authorization: auth.bearerToken };
+  const create = async (title: string) => {
+    const response = await request.post(`${E2E_BACKEND_URL}/api/sessions`, {
+      headers,
+      data: { title, workingDirectory: '/synthetic-chart-project' },
+    });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).data.id as string;
+  };
+  const suffix = Date.now();
+  const openTitle = `Hover open ${suffix}`;
+  const unreadTitle = `Hover unread ${suffix}`;
+  await create(openTitle);
+  const unreadId = await create(unreadTitle);
+  let push!: (message: string) => void;
+  await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => {
+    push = (message) => socket.send(message);
+    const server = socket.connectToServer();
+    server.onMessage((message) => socket.send(message));
+  });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await injectAuthIntoPage(page, auth.bearerToken);
+  await page.goto('/');
+
+  const openRow = page.locator('.session-row').filter({ hasText: openTitle }).first();
+  const unreadRow = page.locator('.session-row').filter({ hasText: unreadTitle }).first();
+  await expect(openRow).toBeVisible();
+  await expect(unreadRow).toBeVisible();
+  await openRow.locator('button').first().click();
+  await expect(openRow).toHaveClass(/active-session/);
+  await expect.poll(() => Boolean(push)).toBe(true);
+
+  const runState = (phase: 'streaming' | 'done', revision: number) =>
+    push(
+      JSON.stringify({
+        type: 'run.state',
+        sessionId: unreadId,
+        timestamp: Date.now(),
+        payload: {
+          snapshot: {
+            ...createIdleSessionRun(unreadId),
+            runId: `fixture-${unreadId}`,
+            revision,
+            phase,
+            status: phase === 'streaming' ? 'active' : 'terminal',
+            activeAgentIds: phase === 'streaming' ? ['kory-manager'] : [],
+            startedAt: Date.now(),
+            updatedAt: Date.now(),
+            finishedAt: phase === 'done' ? Date.now() : null,
+          },
+          transition: null,
+        },
+      }),
+    );
+
+  runState('streaming', 200);
+  await expect(unreadRow.locator('.status-cell')).toHaveClass(/is-running/);
+  runState('done', 201);
+
+  const dot = unreadRow.locator('.session-unread-dot');
+  await expect(dot).toBeVisible();
+  await expect(unreadRow).toHaveClass(/has-unread/);
+  const before = await dot.boundingBox();
+  expect(before).not.toBeNull();
+
+  const actions = unreadRow.locator('.session-actions');
+  await unreadRow.hover();
+  await page.waitForTimeout(300);
+  await expect(actions).toHaveCSS('opacity', '1');
+  const after = await dot.boundingBox();
+  const actionsBox = await actions.boundingBox();
+  expect(after).not.toBeNull();
+  expect(actionsBox).not.toBeNull();
+  expect(Math.abs(after!.x - before!.x)).toBeLessThan(0.01);
+  expect(Math.abs(after!.y - before!.y)).toBeLessThan(0.01);
+  expect(after!.width).toBe(before!.width);
+  expect(after!.height).toBe(before!.height);
+  expect(actionsBox!.x + actionsBox!.width).toBeLessThanOrEqual(after!.x);
+  expect(errors).toEqual([]);
+});

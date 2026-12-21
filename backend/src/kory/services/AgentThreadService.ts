@@ -72,7 +72,8 @@ import {
 } from '../../stores/session-agent-overrides';
 import type { ISessionStore } from '../../stores/session-store';
 import type { SessionRunCoordinator } from '../../runs/session-run-coordinator';
-import type { AgentSettings } from '../../agent-settings';
+import { loadAgentSettingsForSession, type AgentSettings } from '../../agent-settings';
+import { shouldExposeWebSearchTool } from '../../providers/cli-research';
 import { runAtDelegationDepth } from '../delegation-depth';
 import { getContextArchive } from '../context-archive';
 import { createCriticWorkspace } from '../critic-workspace';
@@ -260,6 +261,12 @@ export interface AgentThreadHost {
   ): void;
   scheduleAsyncChildDelivery(sessionId: string): Promise<void>;
   hostBatchTurnInput(sessionId: string, batchId: string): SessionTurnCommandInput | undefined;
+  /** Recover persisted user-message attachments when a queued steer drains
+   *  after a backend restart and its in-memory parked input is gone. */
+  loadPersistedSteerAttachments?(
+    sessionId: string,
+    sourceCommandId: string,
+  ): Promise<SessionTurnCommandInput['attachments']>;
   /** Prompt-compiler instruction roots (config.contextPaths), read at call
    *  time so a config swap is honored. */
   contextPaths(): string[] | undefined;
@@ -727,18 +734,32 @@ export class AgentThreadService {
           return null;
         }
         const parked = runtime?.pendingSteerInputs.get(command.id);
-        const input: SessionTurnCommandInput = hostInput ??
-          parked ?? {
+        let input: SessionTurnCommandInput;
+        if (hostInput) {
+          input = hostInput;
+        } else if (parked) {
+          input = parked;
+        } else {
+          const usrPrefix = `usrsteer_${sessionId}_`;
+          const sourceCommandId = command.id.startsWith(usrPrefix)
+            ? command.id.slice(usrPrefix.length)
+            : crypto.randomUUID();
+          const persistedAttachments = command.id.startsWith(usrPrefix)
+            ? await this.host
+                .loadPersistedSteerAttachments?.(sessionId, sourceCommandId)
+                .catch(() => undefined)
+            : undefined;
+          input = {
             sessionId,
             source: 'user',
-            sourceCommandId: command.id.startsWith(`usrsteer_${sessionId}_`)
-              ? command.id.slice(`usrsteer_${sessionId}_`.length)
-              : crypto.randomUUID(),
+            sourceCommandId,
             userMessage: command.content,
             preferredModel: command.model,
             reasoningLevel: command.reasoningLevel,
+            ...(persistedAttachments?.length ? { attachments: persistedAttachments } : {}),
             inputAlreadyPersisted: true,
           };
+        }
         const submission = await this.host.startSessionTurn(input);
         if (submission.accepted === true) {
           runtime?.pendingSteerInputs.delete(command.id);
@@ -1842,20 +1863,25 @@ export class AgentThreadService {
     const idle = createIdleAbortSignal(AGENT.LLM_STREAM_TIMEOUT_MS);
     const streamSignal = mergeAbortSignals(thread.ctx.signal, idle.signal);
     const { ensureProjectMcpServers } = await import('../../mcp/server-service');
-    await ensureProjectMcpServers(thread.ctx.settingsRoot ?? thread.ctx.workingDirectory);
+    const threadSettingsRoot = thread.ctx.settingsRoot ?? thread.ctx.workingDirectory;
+    await ensureProjectMcpServers(threadSettingsRoot);
+    const threadSettings = loadAgentSettingsForSession(threadSettingsRoot, thread.sessionId);
+    const exposeWebSearch = shouldExposeWebSearchTool(
+      threadSettings.localWebSearch,
+      this.deps.providers,
+    );
     const stream = this.deps.providers.executeWithRetry(
       {
         model: thread.modelId,
         systemPrompt: thread.systemPrompt,
         messages: this.host.toProviderMessages(thread.messages),
         tools: filterToolDefsForNotesPermissions(
-          this.deps.tools.getToolDefsForRole(
-            thread.toolRole,
-            thread.ctx.settingsRoot ?? thread.ctx.workingDirectory,
-          ),
-          thread.ctx.settingsRoot ?? thread.ctx.workingDirectory,
+          this.deps.tools.getToolDefsForRole(thread.toolRole, threadSettingsRoot),
+          threadSettingsRoot,
         ).filter(
-          (tool) => !thread.ctx.allowedToolNames || thread.ctx.allowedToolNames.has(tool.name),
+          (tool) =>
+            (exposeWebSearch || tool.name !== 'web_search') &&
+            (!thread.ctx.allowedToolNames || thread.ctx.allowedToolNames.has(tool.name)),
         ),
         maxTokens: thread.maxTokens,
         signal: streamSignal,
@@ -1987,7 +2013,12 @@ export class AgentThreadService {
               name,
               output: event.toolOutput ?? '',
               isError: event.isError === true,
-              durationMs: 0,
+              durationMs:
+                typeof event.durationMs === 'number' &&
+                Number.isFinite(event.durationMs) &&
+                event.durationMs > 0
+                  ? Math.round(event.durationMs)
+                  : 0,
             },
           });
         } else if (event.type === 'tool_use_start') {

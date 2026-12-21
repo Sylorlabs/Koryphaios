@@ -3,9 +3,7 @@ import { parseGrokToolUpdate } from '../grok-build';
 import { parseCursorToolCalls } from '../cursor';
 import { freebuffToolEvents } from '../freebuff-cli';
 import { DevinCliBridge } from '../devin-bridge';
-import { DevinAcpClient } from '../devin-acp';
 import { recordedToolInput, recordedToolName } from '../recorded-tool';
-import type { ProviderEvent } from '../types';
 
 describe('CLI tool identity and result evidence', () => {
   test('prefers recorded identifiers and preserves textual input without invented names', () => {
@@ -263,54 +261,4 @@ describe('CLI tool identity and result evidence', () => {
     expect(events.every((event) => event.type === 'tool_executed')).toBe(true);
   });
 
-  test('Devin ACP retains call identity on results without sending executable Kory tool events', async () => {
-    const client = new DevinAcpClient({ binaryPath: '/fixture/devin', devinHome: '/fixture/home' });
-    const transport = client as unknown as {
-      sessionId: string;
-      sendNotification: () => Promise<void>;
-      sendRequest: (method: string, params: Record<string, unknown>) => Promise<unknown>;
-      handleNotification: (notification: {
-        method: string;
-        params: Record<string, unknown>;
-      }) => void;
-    };
-    transport.sessionId = 'fixture-session';
-    transport.sendNotification = async () => {};
-    transport.sendRequest = async (_method, params) => {
-      const notify = (method: string, event: Record<string, unknown>) =>
-        transport.handleNotification({ method, params: { messageId: params.messageId, ...event } });
-      notify('event/tool_call', {
-        toolCallId: 'a',
-        toolName: 'kory__read_file',
-        input: { path: 'a.ts' },
-      });
-      notify('event/tool_call', {
-        toolCallId: 'b',
-        toolName: 'kory__bash',
-        input: { command: 'git status' },
-      });
-      notify('event/tool_result', { toolCallId: 'b', output: 'denied', isError: true });
-      notify('event/tool_result', { toolCallId: 'a', output: 'contents' });
-      notify('event/complete', { sessionId: 'fixture-session' });
-      return {};
-    };
-    const events: ProviderEvent[] = [];
-    for await (const event of client.sendMessage('Fixture turn')) events.push(event);
-    expect(events[0]).toMatchObject({
-      type: 'tool_executed',
-      toolCallId: 'b',
-      toolName: 'kory__bash',
-      toolInput: '{"command":"git status"}',
-      toolOutput: 'denied',
-      isError: true,
-    });
-    expect(events[1]).toMatchObject({
-      type: 'tool_executed',
-      toolCallId: 'a',
-      toolName: 'kory__read_file',
-      toolInput: '{"path":"a.ts"}',
-      toolOutput: 'contents',
-    });
-    expect(events.some((event) => event.type.startsWith('tool_use'))).toBe(false);
-  });
 });

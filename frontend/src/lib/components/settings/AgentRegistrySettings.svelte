@@ -33,6 +33,7 @@
   import { copyText } from '$lib/utils/clipboard';
   import { formatAgo } from '$lib/utils/relative-time';
   import {
+    agentIconColor,
     agentStatusBadge,
     builtinStatusBadge,
     groupRegistryAgents,
@@ -380,7 +381,8 @@
       <div class="agent-grid">
         {#each shownBuiltins as tool (tool.provider)}
           {@const badge = builtinStatusBadge(tool, providerStates.get(tool.provider))}
-          <div class="agent-card" data-testid={`builtin-agent-${tool.provider}`}>
+          {@const color = agentIconColor({ builtinProvider: tool.provider, name: tool.name })}
+          <div class="agent-card" style={`--agent-color: ${color}`} data-testid={`builtin-agent-${tool.provider}`}>
             <div class="agent-card-head">
               <span class="agent-card-icon"><ProviderIcon provider={tool.provider} size={20} /></span>
               <div class="min-w-0 flex-1">
@@ -398,7 +400,8 @@
         {/each}
         {#each shownCandidates as agent (agent.id)}
           {@const badge = agentStatusBadge(agent.status)}
-          <div class="agent-card">
+          {@const color = agentIconColor(agent)}
+          <div class="agent-card" style={`--agent-color: ${color}`}>
             <div class="agent-card-head">
               <span class="agent-card-icon"><AgentIcon name={agent.name} icon={agent.iconData} /></span>
               <div class="min-w-0 flex-1">
@@ -449,9 +452,16 @@
                   ? builtinStatusBadge(tool, providerStates.get(agent.builtinProvider ?? ''))
                   : agentStatusBadge(agent.status)}
               {@const installLine = formatCommandLine(agent.install?.command, agent.install?.args ?? [])}
-              <article class="agent-card">
+              {@const color = agentIconColor(agent)}
+              <article class="agent-card" style={`--agent-color: ${color}`}>
                 <div class="agent-card-head">
-                  <span class="agent-card-icon"><AgentIcon name={agent.name} icon={agent.iconData} /></span>
+                  <span class="agent-card-icon">
+                    {#if agent.builtinProvider}
+                      <ProviderIcon provider={agent.builtinProvider} size={20} />
+                    {:else}
+                      <AgentIcon name={agent.name} icon={agent.iconData} />
+                    {/if}
+                  </span>
                   <div class="min-w-0 flex-1">
                     <div class="flex min-w-0 items-baseline gap-1.5">
                       <span class="truncate text-sm font-medium text-[var(--color-text-primary)]" title={agent.name}>{agent.name}</span>
@@ -479,9 +489,11 @@
                   <p class="text-[11px] text-[var(--color-text-muted)]">
                     {badge.tone === 'success'
                       ? 'Nothing to add. Use it from the model picker.'
-                      : tool?.installed
-                        ? 'Nothing to add. Connect it in the provider list above.'
-                        : 'Supported natively. Install its CLI, then connect it in the provider list above.'}
+                      : tool?.apiProvider
+                        ? 'Supported natively. Connect it in the provider list above.'
+                        : tool?.installed
+                          ? 'Nothing to add. Connect it in the provider list above.'
+                          : 'Supported natively. Install its CLI, then connect it in the provider list above.'}
                   </p>
                 {:else if section.key === 'added'}
                   <p class="text-[11px] text-[var(--color-text-muted)]">Provider {agent.providerName}</p>
@@ -536,7 +548,9 @@
         {#each shownCustom as agent (agent.id)}
           {@const badge = agentStatusBadge(agent.status)}
           {@const probing = agentRegistryStore.isProbing(agent.id)}
-          <div class="agent-row items-start" data-testid={`custom-agent-${agent.id}`}>
+          {@const color = agentIconColor(agent)}
+          <div class="agent-row items-start" style={`--agent-color: ${color}`} data-testid={`custom-agent-${agent.id}`}>
+            <span class="agent-card-icon"><AgentIcon name={agent.name} icon={agent.iconData} /></span>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-medium text-[var(--color-text-primary)]">{agent.name}</span>
@@ -774,7 +788,16 @@
     border: 1px solid var(--color-border);
     border-radius: 0.75rem;
     background: var(--color-surface-2);
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--agent-color, transparent) 5%, var(--color-surface-2)) 0%,
+      var(--color-surface-2) 55%
+    );
     padding: 0.65rem 0.75rem;
+    transition: border-color 150ms ease-out;
+  }
+  .agent-row:hover {
+    border-color: color-mix(in srgb, var(--agent-color, var(--color-accent)) 45%, var(--color-border));
   }
   .agent-row.items-start {
     align-items: flex-start;
@@ -793,7 +816,16 @@
     border: 1px solid var(--color-border);
     border-radius: 0.75rem;
     background: var(--color-surface-2);
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--agent-color, transparent) 6%, var(--color-surface-2)) 0%,
+      var(--color-surface-2) 55%
+    );
     padding: 0.75rem;
+    transition: border-color 150ms ease-out;
+  }
+  .agent-card:hover {
+    border-color: color-mix(in srgb, var(--agent-color, var(--color-accent)) 45%, var(--color-border));
   }
   .agent-card-head {
     display: flex;
@@ -808,8 +840,10 @@
     align-items: center;
     justify-content: center;
     border-radius: 0.55rem;
+    border: 1px solid color-mix(in srgb, var(--agent-color, var(--color-border)) 26%, var(--color-border));
     background: var(--color-surface-3);
-    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--agent-color, var(--color-accent)) 14%, var(--color-surface-3));
+    color: var(--agent-color, var(--color-text-primary));
   }
   .section-title {
     margin-bottom: 0.45rem;

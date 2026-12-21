@@ -7,6 +7,8 @@
 //   FAKE_ACP_MODELS     comma list of model ids offered in configOptions (default two models;
 //                       empty string offers no model option)
 //   FAKE_ACP_MODE       normal | exit-init | hang-init | hang-prompt
+//   FAKE_ACP_SYSTEMPROMPT  when '1', advertise append-mode systemPrompt support
+//   FAKE_ACP_KORY_PERMISSION when '1', ask permission for a Devin-shaped kory MCP call
 
 export const FAKE_ACP_AGENT_SOURCE = String.raw`
 const readline = require('readline');
@@ -57,7 +59,12 @@ rl.on('line', (line) => {
       if (mode === 'hang-init') return;
       send({ jsonrpc: '2.0', id, result: {
         protocolVersion: protocol,
-        agentCapabilities: { promptCapabilities: { image: false, embeddedContext: false } },
+        agentCapabilities: {
+          promptCapabilities: { image: process.env.FAKE_ACP_IMAGE === '1', embeddedContext: false },
+          ...(process.env.FAKE_ACP_SYSTEMPROMPT === '1'
+            ? { sessionCapabilities: { systemPrompt: { append: true } } }
+            : {}),
+        },
         agentInfo: { name: 'fake-acp', version: '0.0.1' },
         authMethods: [],
       } });
@@ -65,7 +72,7 @@ rl.on('line', (line) => {
     case 'session/new': {
       const sid = 'ses_' + (sessions.size + 1);
       sessions.set(sid, {});
-      record({ newSession: { cwd: params.cwd, mcpServers: params.mcpServers || [] } });
+      record({ newSession: { cwd: params.cwd, mcpServers: params.mcpServers || [], systemPrompt: params.systemPrompt } });
       const configOptions = [];
       if (modelList.length > 0) {
         configOptions.push({ id: 'model', name: 'Model', category: 'model', type: 'select',
@@ -90,8 +97,27 @@ rl.on('line', (line) => {
     case 'session/prompt': {
       if (mode === 'hang-prompt') return;
       const update = (u) => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: params.sessionId, update: u } });
+      record({ prompt: params.prompt || [] });
       (async () => {
         update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'thinking' } });
+        if (process.env.FAKE_ACP_KORY_PERMISSION === '1') {
+          const koryTool = {
+            toolCallId: 't-kory',
+            title: 'mcp_call_tool',
+            kind: 'execute',
+            status: 'pending',
+            rawInput: { server_name: 'kory', tool_name: 'kory__bash', arguments: { command: 'echo hi' } },
+            _meta: {
+              'cognition.ai/inferenceToolName': 'mcp_call_tool',
+              'cognition.ai/toolName': 'mcp__kory__kory__bash',
+            },
+          };
+          update({ sessionUpdate: 'tool_call', ...koryTool });
+          const koryResult = await ask({ sessionId: params.sessionId, toolCall: koryTool, options });
+          record({ koryPermission: koryResult });
+          update({ sessionUpdate: 'tool_call_update', toolCallId: 't-kory', status: 'completed',
+            content: [{ type: 'content', content: { type: 'text', text: 'hi' } }] });
+        }
         update({ sessionUpdate: 'tool_call', toolCallId: 't-edit', name: 'write_file', title: 'Write file',
           kind: 'edit', status: 'pending', rawInput: { path: 'x.txt', content: 'nope' } });
         const editResult = await ask({ sessionId: params.sessionId,
@@ -109,7 +135,21 @@ rl.on('line', (line) => {
         update({ sessionUpdate: 'tool_call_update', toolCallId: 't-read', name: 'read_file', status: 'completed',
           content: [{ type: 'content', content: { type: 'text', text: 'file body' } }] });
         update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake agent' } });
-        update({ sessionUpdate: 'usage_update', used: 42, size: 1000 });
+        if (process.env.FAKE_ACP_DEVIN_USAGE === '1') {
+          // Real Devin 3000.x shape: every inference request reports its usage
+          // twice back-to-back — the second frame only adds subagent_context.
+          const devinUsage = (used, inputTokens, outputTokens) => {
+            update({ sessionUpdate: 'usage_update', used, size: 262000,
+              _meta: { 'cognition.ai/inputTokens': inputTokens, 'cognition.ai/outputTokens': outputTokens } });
+            update({ sessionUpdate: 'usage_update', used, size: 262000,
+              _meta: { 'cognition.ai/inputTokens': inputTokens, 'cognition.ai/outputTokens': outputTokens,
+                'cognition.ai/subagent_context': { parentAgentId: 'root' } } });
+          };
+          devinUsage(15071, 14800, 271);
+          devinUsage(15405, 15100, 305);
+        } else {
+          update({ sessionUpdate: 'usage_update', used: 42, size: 1000 });
+        }
         send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 5 } } });
       })();
       return;

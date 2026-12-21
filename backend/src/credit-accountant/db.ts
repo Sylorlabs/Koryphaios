@@ -10,7 +10,13 @@ import { ensureSecureDir, hardenFilePermissions } from '../security/fs-permissio
 import type { RunRevisionRef } from '@koryphaios/shared';
 
 export type CostSource =
-  'legacy' | 'provider-rate' | 'openrouter-equivalent' | 'models.dev' | (string & {});
+  | 'legacy'
+  | 'provider-reported'
+  | 'provider-rate'
+  | 'openrouter-equivalent'
+  | 'models.dev'
+  | 'subscription'
+  | (string & {});
 
 let db: Database | null = null;
 let databasePath: string | null = null;
@@ -125,6 +131,7 @@ export function recordUsage(
   attribution?: { accountId?: string; sessionId?: string; runRef?: RunRevisionRef },
   cacheUsage?: {
     costKnown?: boolean;
+    costSource?: CostSource;
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
     cacheSavingsUsd?: number;
@@ -137,8 +144,8 @@ export function recordUsage(
     `INSERT INTO credit_usage (
       ts, model, provider, account_id, session_id, run_id, run_revision, tokens_in, tokens_out,
       cache_read_tokens, cache_write_tokens, cache_savings_usd, ttft_ms, latency_ms, cost_usd,
-      cost_known
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      cost_known, cost_source
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       Date.now(),
       model,
@@ -156,6 +163,7 @@ export function recordUsage(
       Number.isFinite(cacheUsage?.latencyMs) ? Math.max(0, cacheUsage?.latencyMs ?? 0) : null,
       costUsd,
       (cacheUsage?.costKnown ?? costUsd !== 0) ? 1 : 0,
+      cacheUsage?.costSource ?? 'legacy',
     ],
   );
 }
@@ -164,6 +172,7 @@ export interface UsageCostBreakdownRow {
   sessionId: string | null;
   provider: string;
   model: string;
+  costSource?: CostSource;
   tokensIn: number;
   tokensOut: number;
   cacheReadTokens: number;
@@ -177,6 +186,7 @@ type UsageCostBreakdownDbRow = {
   session_id: string | null;
   provider: string;
   model: string;
+  cost_source: CostSource;
   tokens_in: number;
   tokens_out: number;
   cache_read_tokens: number;
@@ -192,7 +202,7 @@ type UsageCostBreakdownDbRow = {
  */
 export function getUsageCostBreakdown(sessionId?: string, sinceMs = 0): UsageCostBreakdownRow[] {
   const d = getCreditDb();
-  const projection = `SELECT session_id, provider, model,
+  const projection = `SELECT session_id, provider, model, cost_source,
       SUM(tokens_in) AS tokens_in,
       SUM(tokens_out) AS tokens_out,
       SUM(cache_read_tokens) AS cache_read_tokens,
@@ -202,7 +212,7 @@ export function getUsageCostBreakdown(sessionId?: string, sinceMs = 0): UsageCos
       SUM(CASE WHEN cost_known = 0 THEN 1 ELSE 0 END) AS unknown_rows
     FROM credit_usage`;
   const suffix = `AND (tokens_in > 0 OR tokens_out > 0)
-    GROUP BY session_id, provider, model
+    GROUP BY session_id, provider, model, cost_source
     ORDER BY known_cost_usd DESC, provider, model`;
   const conditions: string[] = ['1 = 1'];
   const params: Array<string | number> = [];
@@ -224,6 +234,7 @@ export function getUsageCostBreakdown(sessionId?: string, sinceMs = 0): UsageCos
     sessionId: row.session_id,
     provider: row.provider,
     model: row.model,
+    costSource: row.cost_source ?? 'legacy',
     tokensIn: row.tokens_in ?? 0,
     tokensOut: row.tokens_out ?? 0,
     cacheReadTokens: row.cache_read_tokens ?? 0,
@@ -275,7 +286,7 @@ export function getUsageEventsSince(since = 0): CreditUsageEventRow[] {
     >(
       `SELECT ts, session_id, provider, model, tokens_in, tokens_out,
                cache_read_tokens, cache_write_tokens, cache_savings_usd, cost_usd, cost_known,
-               run_id, run_revision
+               cost_source, run_id, run_revision
        FROM credit_usage
        WHERE ts >= ? AND (tokens_in > 0 OR tokens_out > 0)
        ORDER BY ts ASC`,
@@ -293,6 +304,7 @@ export function getUsageEventsSince(since = 0): CreditUsageEventRow[] {
       cacheSavingsUsd: row.cache_savings_usd ?? 0,
       costUsd: row.cost_usd ?? 0,
       costKnown: (row.cost_known ?? 0) === 1,
+      costSource: row.cost_source ?? 'legacy',
       ...(row.run_id && row.session_id && Number.isSafeInteger(row.run_revision)
         ? {
             runRef: {
@@ -358,6 +370,27 @@ export function setUsageKnownCost(
     `UPDATE credit_usage SET cost_usd = ?, cost_known = 1, cache_savings_usd = ?, cost_source = ? WHERE id = ?`,
     [costUsd, cacheSavingsUsd, costSource, id],
   );
+}
+
+export function setUsageKnownCostsBatch(
+  updates: Array<{
+    id: number;
+    costUsd: number;
+    cacheSavingsUsd: number;
+    costSource?: CostSource;
+  }>,
+): void {
+  if (updates.length === 0) return;
+  const d = getCreditDb();
+  const stmt = d.prepare(
+    `UPDATE credit_usage SET cost_usd = ?, cost_known = 1, cache_savings_usd = ?, cost_source = ? WHERE id = ?`,
+  );
+  const apply = d.transaction((rows: typeof updates) => {
+    for (const row of rows) {
+      stmt.run(row.costUsd, row.cacheSavingsUsd, row.costSource ?? 'provider-rate', row.id);
+    }
+  });
+  apply(updates);
 }
 
 export interface PromptCacheUsageSummary {

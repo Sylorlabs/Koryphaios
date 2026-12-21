@@ -63,8 +63,10 @@ describe('TurnTranscriptRecorder', () => {
     );
     observe(recorder, 'stream.thinking', { agentId: MANAGER, thinking: 'more' }, 40);
     observe(recorder, 'stream.delta', { agentId: MANAGER, content: 'Done' }, 50);
+    // Reasoning ends at its last token, not at the action the CLI reports
+    // after running it (the tool call at 20 and the answer at 50).
     expect(recorder.snapshotParts(SESSION)).toEqual([
-      { kind: 'reasoning', text: 'plan', startedAt: 10, endedAt: 20 },
+      { kind: 'reasoning', text: 'plan', startedAt: 10, endedAt: 10 },
       {
         kind: 'tool',
         callId: 'c1',
@@ -76,7 +78,7 @@ describe('TurnTranscriptRecorder', () => {
         durationMs: 5,
         endedAt: 30,
       },
-      { kind: 'reasoning', text: 'more', startedAt: 40, endedAt: 50 },
+      { kind: 'reasoning', text: 'more', startedAt: 40, endedAt: 40 },
       { kind: 'text', text: 'Done', startedAt: 50 },
     ]);
   });

@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'bun:test';
+import { homedir } from 'node:os';
 import {
   OpenCodeCliProvider,
   opencodeCapabilityBoundary,
+  opencodeCatalogEnv,
   parseModelCatalogJson,
   parseOpenCodeModelsOutput,
   withoutNativeSubagents,
@@ -41,7 +43,7 @@ const CATALOG_JSON = JSON.stringify({
     {
       id: 'glm-5',
       modelID: 'glm-5',
-      providerID: 'logfare',
+      providerID: 'inferhub',
       name: 'GLM 5',
       capabilities: { tools: true, input: ['text'], output: ['text'] },
       variants: [],
@@ -130,7 +132,7 @@ describe('OpenCode model catalog parsing', () => {
     expect(tiered.costPerMInputCached).toBe(0.5);
     expect(tiered.reasoningLevels).toEqual(['max']);
 
-    const glm = byId.get('logfare/glm-5')!;
+    const glm = byId.get('inferhub/glm-5')!;
     expect(glm.costPerMInputTokens).toBe(3);
     expect(glm.costPerMOutputTokens).toBe(9);
     expect(glm.contextWindow).toBe(200000);
@@ -154,7 +156,7 @@ describe('OpenCode model catalog parsing', () => {
   it('parses bare catalog id output as a last resort without inventing limits', () => {
     const raw = [
       'opencode/pulse-alpha-free',
-      'logfare/auto',
+      'inferhub/auto',
       'openrouter/~anthropic/claude-opus-latest',
       'not a model',
       'has space/model',
@@ -164,7 +166,7 @@ describe('OpenCode model catalog parsing', () => {
     const models = parseOpenCodeModelsOutput(raw);
     const ids = models.map((m) => m.id);
     expect(ids).toContain('opencode/pulse-alpha-free');
-    expect(ids).toContain('logfare/auto');
+    expect(ids).toContain('inferhub/auto');
     expect(ids).toContain('openrouter/~anthropic/claude-opus-latest');
     expect(ids).not.toContain('not a model');
     expect(new Set(ids).size).toBe(ids.length);
@@ -172,6 +174,29 @@ describe('OpenCode model catalog parsing', () => {
       expect(model.contextWindow).toBe(0);
       expect(model.provider).toBe('opencode');
     }
+  });
+});
+
+describe('OpenCode catalog environment', () => {
+  it('matches the ACP child environment instead of inheriting ambient XDG profiles', () => {
+    const env = opencodeCatalogEnv('/opt/opencode/bin/opencode', {
+      PATH: '/usr/bin',
+      HOME: '/Users/someone',
+      USERPROFILE: '/Users/someone',
+      XDG_CONFIG_HOME: '/tmp/isolated/config',
+      XDG_DATA_HOME: '/tmp/isolated/data',
+      FREECODE_CLIENT: '1',
+      OPENCODE_SESSION_ID: 'session',
+      ANTHROPIC_API_KEY: 'secret',
+    });
+    expect(env.HOME).toBe(homedir());
+    expect(env.USERPROFILE).toBe(homedir());
+    expect(env.PATH).toBe(`/opt/opencode/bin${process.platform === 'win32' ? ';' : ':'}/usr/bin`);
+    expect(env.XDG_CONFIG_HOME).toBeUndefined();
+    expect(env.XDG_DATA_HOME).toBeUndefined();
+    expect(env.FREECODE_CLIENT).toBeUndefined();
+    expect(env.OPENCODE_SESSION_ID).toBeUndefined();
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
   });
 });
 

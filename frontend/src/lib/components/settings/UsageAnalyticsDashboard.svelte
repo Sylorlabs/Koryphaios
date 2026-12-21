@@ -5,13 +5,18 @@
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
   import Shield from 'lucide-svelte/icons/shield';
   import ProviderIcon from '../icons/ProviderIcon.svelte';
+  import DateRangePicker from './DateRangePicker.svelte';
   import { SETTINGS_CATALOG } from '$lib/utils/settings-catalog';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import { deviceStore } from '$lib/stores/devices.svelte';
   import {
     buildUsageChartGeometry,
     deriveUsageWindowView,
     formatBucketDetailLabel,
+    formatProbeAge,
     type UsageBreakdownTab,
+    type UsageDateRange,
+    type UsageRangeKey,
     type UsageViewMode,
     type UsageWindowKey,
   } from '$lib/utils/usage-analytics';
@@ -24,6 +29,8 @@
     viewMode?: UsageViewMode;
     getProviderDisplayLabel: (provider: string) => string;
     onRefresh: () => void;
+    /** Called when a custom calendar range is applied so the parent can refetch. */
+    onRangeChange?: (range: UsageDateRange | null) => void;
     onOpenSafetyLimits?: () => void;
   }
 
@@ -35,6 +42,7 @@
     viewMode = $bindable<UsageViewMode>('cost'),
     getProviderDisplayLabel,
     onRefresh,
+    onRangeChange,
     onOpenSafetyLimits,
   }: Props = $props();
 
@@ -44,7 +52,9 @@
   const uid = $props.id();
   const headingId = `usage-billing-${uid}`;
 
-  let timeWindow = $state<UsageWindowKey>('24h');
+  let timeWindow = $state<UsageRangeKey>('24h');
+  let customRange = $state<UsageDateRange | null>(null);
+  let customRangeLabel = $state('');
   let breakdownTab = $state<UsageBreakdownTab>('model');
   let providerFilter = $state<string>('all');
   let openHeaderDropdown = $state<'environment' | 'provider' | null>(null);
@@ -56,6 +66,22 @@
     { id: '30d', label: '30 days' },
     { id: '90d', label: '90 days' },
   ];
+
+  function applyCustomRange(range: UsageDateRange, label: string) {
+    customRange = range;
+    customRangeLabel = label;
+    timeWindow = 'custom';
+    hoveredBucketIndex = null;
+    onRangeChange?.(range);
+  }
+
+  function clearCustomRange() {
+    customRange = null;
+    customRangeLabel = '';
+    timeWindow = '30d';
+    hoveredBucketIndex = null;
+    onRangeChange?.(null);
+  }
 
   const VIEW_MODES: Array<{ id: UsageViewMode; label: string }> = [
     { id: 'cost', label: 'Cost' },
@@ -108,6 +134,27 @@
   );
 
   const chartMode = $derived<'cost' | 'tokens'>(viewMode === 'tokens' ? 'tokens' : 'cost');
+
+  /**
+   * Explains a provider-reported balance total: which providers it covers, which
+   * report nothing, and how old the probes are. A partial sum must never read as
+   * the whole account.
+   */
+  function balanceCoverageTitle(credits: any): string {
+    const coverage = credits?.balanceCoverage;
+    const parts: string[] = [];
+    const reported: string[] = credits?.balanceProviders ?? [];
+    parts.push(
+      reported.length ? `Reported by ${reported.join(', ')}` : 'No provider reported a balance',
+    );
+    const unknown: string[] = coverage?.unknownProviders ?? [];
+    if (unknown.length) parts.push(`not reported by ${unknown.join(', ')}`);
+    if (coverage?.oldestFetchedAt) {
+      parts.push(`oldest probe ${formatProbeAge(coverage.oldestFetchedAt)}`);
+    }
+    parts.push('a known balance, not your total spend');
+    return parts.join(' · ');
+  }
 
   const chartGeometry = $derived(
     buildUsageChartGeometry(usageView.series, chartMode, 420, 148, 8, 6),
@@ -199,7 +246,7 @@
   <!-- Top T3-Style Usage Filter & Mode Bar -->
   <div
     data-usage-filter-bar
-    class="sticky top-0 z-20 flex w-full flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-0)]/95 py-2.5 backdrop-blur-sm"
+    class="sticky top-0 z-20 flex w-full flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-1)]/95 py-2.5 backdrop-blur-sm"
   >
     <!-- Breadcrumb + Inline Selectors + Date Range -->
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -226,7 +273,7 @@
           <div
             role="listbox"
             aria-label="Filter usage by environment"
-            class="absolute left-0 top-full z-50 mt-1.5 min-w-[200px] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-0)] p-1 shadow-xl"
+            class="absolute left-0 top-full z-50 mt-1.5 min-w-[200px] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-1 shadow-xl"
           >
             {#each environmentOptions as env (env.id)}
               <button
@@ -273,7 +320,7 @@
           <div
             role="listbox"
             aria-label="Filter usage by provider"
-            class="absolute left-0 top-full z-50 mt-1.5 max-h-72 min-w-[210px] overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-0)] p-1 shadow-xl"
+            class="absolute left-0 top-full z-50 mt-1.5 max-h-72 min-w-[210px] overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] p-1 shadow-xl"
           >
             <button
               type="button"
@@ -338,7 +385,7 @@
             onclick={() => (viewMode = mode.id)}
             class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60 {viewMode ===
             mode.id
-              ? 'bg-[var(--color-surface-0)] text-[var(--color-text-primary)] shadow-xs'
+              ? 'bg-[var(--color-surface-3)] text-[var(--color-text-primary)] shadow-xs'
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'}"
           >
             {mode.label}
@@ -361,13 +408,20 @@
             }}
             class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60 {timeWindow ===
             win.id
-              ? 'bg-[var(--color-surface-0)] text-[var(--color-text-primary)] shadow-xs'
+              ? 'bg-[var(--color-surface-3)] text-[var(--color-text-primary)] shadow-xs'
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'}"
           >
             {win.label}
           </button>
         {/each}
       </div>
+
+      <DateRangePicker
+        value={customRange}
+        label={timeWindow === 'custom' ? customRangeLabel : ''}
+        onApply={applyCustomRange}
+        onClear={clearCustomRange}
+      />
 
       <button
         type="button"
@@ -389,65 +443,81 @@
       <!-- Left Column: Hero Figure & Provider List -->
       <div class="lg:col-span-5 space-y-4">
         <div>
-          <div class="flex items-baseline gap-2.5">
-            {#if billingLoading && !billingCredits}
-              <div class="h-10 w-28 rounded-lg bg-[var(--color-surface-3)] animate-pulse"></div>
-            {:else if viewMode === 'tokens'}
+          {#if billingLoading && !billingCredits}
+            <div class="h-10 w-28 rounded-lg bg-[var(--color-surface-3)] animate-pulse"></div>
+          {:else if viewMode === 'tokens'}
+            <div class="flex items-baseline gap-2.5">
               <span
                 class="text-4xl font-semibold tracking-tight tabular-nums text-[var(--color-text-primary)]"
               >
                 {formatCompactTokens(usageView.totals.processedTokens)}
               </span>
               <span class="text-xs font-medium text-[var(--color-text-muted)]">tokens</span>
-            {:else if viewMode === 'limits'}
+            </div>
+          {:else if viewMode === 'limits'}
+            <div class="flex items-baseline gap-2.5">
               <span
                 class="text-4xl font-semibold tracking-tight tabular-nums text-[var(--color-text-primary)]"
+                title={balanceCoverageTitle(billingCredits)}
               >
                 {typeof billingCredits?.remainingCents === 'number'
-                  ? `$${(billingCredits.remainingCents / 100).toFixed(2)}`
+                  ? `${(billingCredits.remainingCents / 100).toFixed(2)}`
                   : `${billingCredits?.cliUsage?.length ?? 0} active`}
               </span>
               <span class="text-xs font-medium text-[var(--color-text-muted)]">
                 {typeof billingCredits?.remainingCents === 'number'
-                  ? 'live balance'
+                  ? 'known balance'
                   : 'CLI quotas'}
               </span>
-            {:else}
-              <span
-                class="text-4xl font-semibold tracking-tight tabular-nums text-[var(--color-text-primary)]"
-              >
-                {formatUsdClean(usageView.totalSpendUsd)}
-              </span>
-              {#if showSubscriptionApiEquivalent && usageView.totalApiEquivalentUsd > 0}
-                <span
-                  class="rounded-full bg-[var(--color-accent)]/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--color-accent)]"
-                  title="Estimated raw API equivalent value of flat-rate CLI subscription tokens"
+            </div>
+          {:else}
+            <div class="grid grid-cols-2 gap-4">
+              <div class="min-w-0">
+                <div
+                  class="text-[11px] font-medium text-[var(--color-text-muted)]"
+                  title="Actual spend recorded from metered providers (provider-reported costs and published provider rates)"
                 >
-                  +{formatUsdClean(usageView.totalApiEquivalentUsd)} CLI equiv.
-                </span>
-              {/if}
-            {/if}
-          </div>
+                  Actual recorded cost
+                </div>
+                <div
+                  class="mt-0.5 text-3xl font-semibold tracking-tight tabular-nums text-[var(--color-text-primary)] sm:text-4xl"
+                >
+                  {formatUsdClean(usageView.totalSpendUsd)}
+                </div>
+              </div>
+              <div class="min-w-0 border-l border-[var(--color-border)]/70 pl-4">
+                <div
+                  class="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-muted)]"
+                  title="Unified API equivalent value across all providers, including CLI subscriptions and custom endpoints"
+                >
+                  <span>API equivalent</span>
+                  <Info size={11} class="text-[var(--color-text-muted)]/80" />
+                </div>
+                <div
+                  class="mt-0.5 text-3xl font-semibold tracking-tight tabular-nums text-[var(--color-accent)] sm:text-4xl"
+                >
+                  {formatUsdClean(usageView.totalApiEquivalentUsd)}
+                </div>
+              </div>
+            </div>
+          {/if}
 
           <div
-            class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]"
+            class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]"
           >
             <span class="tabular-nums">
               {usageView.sessionCount}
               {usageView.sessionCount === 1 ? 'session' : 'sessions'}
             </span>
             <span>·</span>
-            <span
-              class="inline-flex items-center gap-1"
-              title="Computed locally from recorded model tokens against verified models.dev & OpenRouter pricing"
-            >
-              API estimate
-              <Info size={11} class="text-[var(--color-text-muted)]/80" />
-            </span>
+            <span>API equivalent includes CLIs</span>
             {#if typeof billingCredits?.remainingCents === 'number' && viewMode !== 'limits'}
               <span>·</span>
-              <span class="font-medium text-[var(--color-success)] tabular-nums">
-                ${(billingCredits.remainingCents / 100).toFixed(2)} balance
+              <span
+                class="font-medium text-[var(--color-success)] tabular-nums"
+                title={balanceCoverageTitle(billingCredits)}
+              >
+                ${(billingCredits.remainingCents / 100).toFixed(2)} known balance
               </span>
             {/if}
           </div>
@@ -455,40 +525,83 @@
 
         <!-- Provider Breakdown List -->
         {#if usageView.byProvider.length > 0}
-          <div class="space-y-3 pt-1">
+          <div class="space-y-2.5 pt-1">
+            {#if viewMode !== 'tokens'}
+              <div
+                class="grid grid-cols-[minmax(0,1fr)_4.75rem_5.25rem] items-center gap-2 border-b border-[var(--color-border)]/60 pb-1 text-[10px] font-medium text-[var(--color-text-muted)]"
+              >
+                <span>Provider</span>
+                <span class="text-right">Recorded</span>
+                <span class="text-right">API equiv.</span>
+              </div>
+            {/if}
             {#each usageView.byProvider as prov, idx (prov.name)}
               <div class="space-y-0.5">
-                <div class="flex items-center gap-2 text-xs">
-                  <span
-                    class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style="background: {idx === 0
-                      ? 'var(--color-accent)'
-                      : prov.subscription
-                        ? 'var(--color-warning)'
-                        : 'var(--color-text-secondary)'};"
-                  ></span>
-                  <ProviderIcon provider={prov.name} size={14} class="shrink-0" />
-                  <span class="font-medium text-[var(--color-text-primary)] truncate">
-                    {getProviderDisplayLabel(prov.name)}
-                  </span>
-                  <span class="text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                    {prov.sessionCount}
-                    {prov.sessionCount === 1 ? 'session' : 'sessions'}
-                  </span>
-                  <span
-                    class="ml-auto font-mono text-xs font-semibold tabular-nums text-[var(--color-text-primary)]"
-                  >
-                    {viewMode === 'tokens'
-                      ? formatCompactTokens(prov.tokens)
-                      : formatUsdClean(prov.spendUsd)}
-                  </span>
-                </div>
-                <div class="pl-5 text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                  {prov.sharePercent.toFixed(1)}% of cost · {formatCompactTokens(prov.tokens)} tokens
-                  {#if prov.subscription && showSubscriptionApiEquivalent && prov.apiEquivalentUsd != null && prov.apiEquivalentUsd > 0}
-                    <span class="text-[var(--color-accent)]/85">
-                      · ~{formatUsdClean(prov.apiEquivalentUsd)} API eq.
+                {#if viewMode === 'tokens'}
+                  <div class="flex items-center gap-2 text-xs">
+                    <span
+                      class="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style="background: {idx === 0
+                        ? 'var(--color-accent)'
+                        : prov.subscription
+                          ? 'var(--color-warning)'
+                          : 'var(--color-text-secondary)'};"
+                    ></span>
+                    <ProviderIcon provider={prov.name} size={14} class="shrink-0" />
+                    <span class="font-medium text-[var(--color-text-primary)] truncate">
+                      {getProviderDisplayLabel(prov.name)}
                     </span>
+                    <span class="text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                      {prov.sessionCount}
+                      {prov.sessionCount === 1 ? 'session' : 'sessions'}
+                    </span>
+                    <span
+                      class="ml-auto font-mono text-xs font-semibold tabular-nums text-[var(--color-text-primary)]"
+                    >
+                      {formatCompactTokens(prov.tokens)}
+                    </span>
+                  </div>
+                {:else}
+                  <div
+                    class="grid grid-cols-[minmax(0,1fr)_4.75rem_5.25rem] items-center gap-2 text-xs"
+                  >
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span
+                        class="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style="background: {idx === 0
+                          ? 'var(--color-accent)'
+                          : prov.subscription
+                            ? 'var(--color-warning)'
+                            : 'var(--color-text-secondary)'};"
+                      ></span>
+                      <ProviderIcon provider={prov.name} size={14} class="shrink-0" />
+                      <span class="font-medium text-[var(--color-text-primary)] truncate">
+                        {getProviderDisplayLabel(prov.name)}
+                      </span>
+                      <span class="shrink-0 text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                        {prov.sessionCount}
+                        {prov.sessionCount === 1 ? 'session' : 'sessions'}
+                      </span>
+                    </div>
+                    <span
+                      class="text-right font-mono text-xs font-semibold tabular-nums text-[var(--color-text-primary)]"
+                    >
+                      {formatUsdClean(prov.spendUsd)}
+                    </span>
+                    <span
+                      class="text-right font-mono text-xs tabular-nums text-[var(--color-text-secondary)]"
+                    >
+                      {prov.apiEquivalentUsd != null
+                        ? formatUsdClean(prov.apiEquivalentUsd)
+                        : formatUsdClean(prov.spendUsd)}
+                    </span>
+                  </div>
+                {/if}
+                <div class="pl-5 text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                  {#if viewMode === 'tokens' || (prov.subscription && prov.spendUsd === 0)}
+                    {prov.tokenSharePercent.toFixed(1)}% of tokens · {formatCompactTokens(prov.tokens)} tokens
+                  {:else}
+                    {prov.sharePercent.toFixed(1)}% of recorded · {formatCompactTokens(prov.tokens)} tokens
                   {/if}
                 </div>
               </div>
@@ -725,7 +838,7 @@
             onclick={() => (breakdownTab = 'model')}
             class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-all {breakdownTab ===
             'model'
-              ? 'bg-[var(--color-surface-0)] text-[var(--color-text-primary)] shadow-xs'
+              ? 'bg-[var(--color-surface-3)] text-[var(--color-text-primary)] shadow-xs'
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'}"
           >
             Model
@@ -736,7 +849,7 @@
             onclick={() => (breakdownTab = 'time')}
             class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-all {breakdownTab ===
             'time'
-              ? 'bg-[var(--color-surface-0)] text-[var(--color-text-primary)] shadow-xs'
+              ? 'bg-[var(--color-surface-3)] text-[var(--color-text-primary)] shadow-xs'
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'}"
           >
             {usageView.granularity === 'hour' ? 'Hour' : 'Day'}
@@ -758,7 +871,10 @@
                     ? 'Hour'
                     : 'Day'}
               </th>
-              <th class="py-2 text-right font-normal">Cost</th>
+              <th class="py-2 text-right font-normal">Recorded</th>
+              {#if breakdownTab === 'model'}
+                <th class="w-24 py-2 text-right font-normal">API equiv.</th>
+              {/if}
               <th class="w-20 py-2 text-right font-normal">Share</th>
               <th class="w-24 py-2 text-right font-normal">Tokens</th>
             </tr>
@@ -778,7 +894,10 @@
                         <div class="flex items-center gap-2">
                           <ProviderIcon provider={row.provider} size={14} class="shrink-0" />
                           <span class="font-medium text-[var(--color-text-primary)] truncate">
-                            {row.model}
+                            {formatModelDisplayName(row.model, {
+                              provider: row.provider,
+                              displayName: row.displayName,
+                            })}
                           </span>
                         </div>
                         {#if barShare > 0}
@@ -798,15 +917,25 @@
                         <span class="font-semibold text-[var(--color-text-primary)]">
                           {formatUsdClean(row.spendUsd, true)}
                         </span>
+                      {:else if row.subscription || row.apiEquivalentUsd != null}
+                        <span class="text-[var(--color-text-muted)]">$0.00</span>
                       {:else}
                         <span class="font-sans text-[11px] text-[var(--color-text-muted)]">
                           Unpriced
                         </span>
-                        {#if showSubscriptionApiEquivalent && row.apiEquivalentUsd != null && row.apiEquivalentUsd > 0}
-                          <span class="block text-[11px] text-[var(--color-accent)]/85">
-                            ~{formatUsdClean(row.apiEquivalentUsd)} eq.
-                          </span>
-                        {/if}
+                      {/if}
+                    </td>
+                    <td class="py-3 text-right font-mono tabular-nums">
+                      {#if row.apiEquivalentUsd != null}
+                        <span class="text-[var(--color-text-secondary)]">
+                          {formatUsdClean(row.apiEquivalentUsd, true)}
+                        </span>
+                      {:else if row.hasKnownCost && row.spendUsd != null}
+                        <span class="text-[var(--color-text-secondary)]">
+                          {formatUsdClean(row.spendUsd, true)}
+                        </span>
+                      {:else}
+                        <span class="text-[var(--color-text-muted)]">—</span>
                       {/if}
                     </td>
                     <td
@@ -827,7 +956,7 @@
                 {/each}
               {:else}
                 <tr>
-                  <td colspan="5" class="py-8 text-center text-xs text-[var(--color-text-muted)]">
+                  <td colspan="6" class="py-8 text-center text-xs text-[var(--color-text-muted)]">
                     No model activity recorded in this window.
                   </td>
                 </tr>
@@ -898,7 +1027,7 @@
         <button
           type="button"
           onclick={onOpenSafetyLimits}
-          class="shrink-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-0)] px-3 py-1.5 text-[11px] font-semibold text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-accent)]"
+          class="shrink-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-1)] px-3 py-1.5 text-[11px] font-semibold text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-accent)]"
         >
           Open safety limits
         </button>

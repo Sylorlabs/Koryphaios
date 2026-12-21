@@ -25,12 +25,17 @@ import {
   PROVIDER_BASE_URLS,
 } from './api-endpoints';
 import { exchangeGitHubTokenForCopilotAsync } from './copilot';
+import {
+  BUILTIN_ACP_CLI_BY_PROVIDER,
+  BuiltinAcpCliProvider,
+} from './acp/builtin-cli-provider';
 import { getManagedCodexAppServer } from './codex-app-server';
 import {
   locateWorkBuddyDesktopApp,
   resolveWorkBuddyDesktopRuntime,
 } from './workbuddy-desktop-runtime';
 import { FreebuffProvider } from './freebuff-cli';
+import { BOB_BASE_URL, bobVerificationHeaders } from './bob';
 import { ensureFreebuffRuntimeReady } from './freebuff-runtime';
 import { BedrockProvider } from './bedrock';
 import { verifyGitLabDuoAccess } from './gitlab';
@@ -45,6 +50,8 @@ import {
   detectCodeBuddyCLILogin,
   detectAntigravityCLILogin,
   detectCursorCLILogin,
+  detectQoderCliLogin,
+  detectHermesCliLogin,
   detectDevinCLILogin,
   detectOmnirushCLILogin,
   detectOpenCodeCLILogin,
@@ -286,6 +293,21 @@ export async function probeProviderConnection(
         ? { success: true, state: 'detected', scope: 'catalog' }
         : { success: false, error: probe.error };
     }
+    const builtinAcpSpec = BUILTIN_ACP_CLI_BY_PROVIDER.get(name);
+    if (builtinAcpSpec) {
+      const adapter = new BuiltinAcpCliProvider(
+        { name, baseUrl: '', authToken: authToken || `cli:${name}:detected`, disabled: false },
+        builtinAcpSpec,
+      );
+      const verdict = await adapter.verifyConnection();
+      if (!verdict.ok) {
+        return {
+          success: false,
+          error: verdict.error ?? `${builtinAcpSpec.label} verification failed.`,
+        };
+      }
+      return { success: true, state: 'verified' };
+    }
     switch (name) {
       case 'claude': {
         // Claude Code subscription is verified by confirming the official CLI is
@@ -441,6 +463,58 @@ export async function probeProviderConnection(
         }
         return { success: true, state: 'verified' };
       }
+      case 'qoder': {
+        // CLI harness — no API key; qodercli's PAT or /login session authenticates.
+        const qoderBin = whichBinary('qodercli');
+        if (!qoderBin) {
+          return {
+            success: false,
+            error: 'Qoder CLI (qodercli) was not found on PATH. Install it, then reconnect.',
+          };
+        }
+        if (!detectQoderCliLogin()) {
+          return {
+            success: false,
+            error:
+              'No Qoder login material was detected. Run "qodercli" then /login, or set QODER_PERSONAL_ACCESS_TOKEN, then check again.',
+          };
+        }
+        if (!(await probeCliConnection(qoderBin, 'qoder'))) {
+          return {
+            success: true,
+            state: 'detected',
+            error:
+              'Qoder CLI was found on PATH with login material but did not pass its connection probe. The local login may be expired, unavailable, or the CLI installation may be broken.',
+          };
+        }
+        return { success: true, state: 'verified' };
+      }
+      case 'hermes': {
+        // CLI harness — the local ~/.hermes profile owns the login and keys.
+        const hermesBin = whichBinary('hermes');
+        if (!hermesBin) {
+          return {
+            success: false,
+            error: 'Hermes Agent CLI (hermes) was not found on PATH. Install it, then reconnect.',
+          };
+        }
+        if (!detectHermesCliLogin()) {
+          return {
+            success: false,
+            error:
+              'No Hermes setup material was detected. Run "hermes setup --portal", or configure ~/.hermes/config.yaml, then check again.',
+          };
+        }
+        if (!(await probeCliConnection(hermesBin, 'hermes'))) {
+          return {
+            success: true,
+            state: 'detected',
+            error:
+              'Hermes Agent CLI was found on PATH with setup material but did not pass its connection probe. The local profile may be incomplete, or the CLI installation may be broken.',
+          };
+        }
+        return { success: true, state: 'verified' };
+      }
       case 'devin': {
         const devinBin = whichBinary('devin');
         if (!devinBin) {
@@ -546,7 +620,7 @@ export async function probeProviderConnection(
           return {
             success: false,
             error:
-              'OpenCode CLI (opencode) was not found on PATH. Install it from https://opencode.ai, then reconnect.',
+              'OpenCode CLI (opencode) was not found on PATH or in ~/.opencode/bin. Install it from https://opencode.ai, then reconnect.',
           };
         }
         if (!detectOpenCodeCLILogin()) {
@@ -620,6 +694,28 @@ export async function probeProviderConnection(
       }
       case 'openai':
         return verifyBearerGet('https://api.openai.com/v1/models', apiKey);
+      case 'bob': {
+        const token = apiKey?.trim() || authToken?.trim();
+        if (!token) {
+          return {
+            success: false,
+            error: 'Missing IBM Bob API key. Create one at https://bob.ibm.com/.',
+          };
+        }
+        const base = baseUrl?.trim() || providerDefaultBaseUrl('bob') || BOB_BASE_URL;
+        const url = `${base.replace(/\/?$/, '')}/model/info`;
+        const headers = await bobVerificationHeaders(token, base, existing?.headers);
+        const res = await verifyModelCatalogWithStatus(url, { method: 'GET', headers }, 'litellm');
+        if (res.success) return { success: true, state: 'verified', scope: 'catalog' };
+        if (res.status === 402) {
+          return {
+            success: false,
+            error:
+              'IBM Bob rejected the request (HTTP 402). A General API key needs a team ID: Kory reads it from /admin/v1/profile, or set BOB_TEAM_ID (or x-team-id in the provider headers), or create an Inference key at https://bob.ibm.com/.',
+          };
+        }
+        return { success: false, error: res.error ?? 'IBM Bob verification failed.' };
+      }
       case 'codex-auth': {
         try {
           // This runs while connecting, before the provider instance exists.

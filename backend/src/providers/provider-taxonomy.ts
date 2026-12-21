@@ -9,6 +9,7 @@
 // `shared/src/providers/ProviderManifest.ts`.
 
 import type { ProviderAuthMode, ProviderName } from '@koryphaios/shared';
+import { BUILTIN_ACP_CLI_PROVIDER_NAMES } from './acp/builtin-cli-provider';
 import type { ProviderDeployment } from './provider-display';
 
 export const CLI_HARNESS_PROVIDERS = new Set<ProviderName>([
@@ -22,6 +23,9 @@ export const CLI_HARNESS_PROVIDERS = new Set<ProviderName>([
   'freebuff',
   'omnirush',
   'opencode',
+  'qoder',
+  'hermes',
+  ...BUILTIN_ACP_CLI_PROVIDER_NAMES,
 ]);
 
 // CLI harness providers that use a managed app-server instead of a CLI binary
@@ -219,6 +223,10 @@ export function generateProviderLabel(name: string): string {
     numes: 'Numes',
     ccode: 'CCode',
     infron: 'Infron',
+    hydralabs: 'HydraLabs',
+    inferhub: 'InferHub',
+    orcarouter: 'OrcaRouter',
+    bob: 'IBM Bob',
     crowllm: 'CrowLLM',
     radeon: 'AMD Radeon Cloud',
     runcrate: 'Runcrate',
@@ -233,6 +241,15 @@ export function generateProviderLabel(name: string): string {
     llamacpp: 'Llama.cpp',
     deepseek: 'DeepSeek',
     claude: 'Claude Code',
+    qoder: 'Qoder',
+    hermes: 'Hermes Agent',
+    kiro: 'Kiro CLI',
+    junie: 'Junie',
+    factory: 'Factory Droid',
+    goose: 'Goose',
+    cortexcode: 'Cortex Code',
+    amp: 'Amp',
+    auggie: 'Auggie CLI',
     hoplite: 'Hoplite',
     azurecognitive: 'Azure Cognitive',
     sapai: 'SAP AI',

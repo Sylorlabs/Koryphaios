@@ -458,7 +458,7 @@ export class WaitForChatTool implements Tool {
   readonly name = 'wait_for_chat';
   readonly role = 'any' as const;
   readonly description =
-    'Wait for a run in another chat in this project to settle, up to timeoutSec (default 300, max 1800). Returns whether it settled, its state, and the last assistant reply. A chat that is waiting for input does not settle. Read-only.';
+    'Wait for a run in another chat in this project to settle, up to timeoutSec (default 300, max 1800). Returns whether it settled, its state, and the last assistant reply. To watch that chat while it still runs, use read_session_events with waitSec. A chat that is waiting for input does not settle. Read-only.';
   readonly inputSchema = {
     type: 'object',
     properties: {

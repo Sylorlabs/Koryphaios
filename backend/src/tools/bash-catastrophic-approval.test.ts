@@ -82,6 +82,25 @@ describe('catastrophic Bash approval floor', () => {
     expect(result.output).toContain('safe');
   });
 
+  test('a recursive removal of one directory below home stays above no floor', () => {
+    expect(
+      isCatastrophicBashCommand(
+        'rm -rf ~/.koryphaios/skills/rich-communication && bun scripts/run-skill-v5-routing-evidence.ts --dry-run',
+      ),
+    ).toBe(false);
+    expect(isCatastrophicBashCommand('rm -rf ~/proj/dist')).toBe(false);
+    expect(isCatastrophicBashCommand('rm -rf node_modules')).toBe(false);
+  });
+
+  test('the whole home directory and the filesystem root keep the floor', () => {
+    expect(isCatastrophicBashCommand('rm -rf ~')).toBe(true);
+    expect(isCatastrophicBashCommand('rm -rf ~/')).toBe(true);
+    expect(isCatastrophicBashCommand('rm -rf ~/*')).toBe(true);
+    expect(isCatastrophicBashCommand('rm -rf /')).toBe(true);
+    expect(isCatastrophicBashCommand('rm -rf /*')).toBe(true);
+    expect(isCatastrophicBashCommand('sudo rm -rf /Users/me')).toBe(true);
+  });
+
   test('the central registry discards stale approval when a call ID is reused', async () => {
     const registry = new ToolRegistry();
     registry.register(new BashTool());

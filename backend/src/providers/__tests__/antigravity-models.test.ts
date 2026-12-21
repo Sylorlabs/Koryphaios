@@ -7,6 +7,9 @@ import {
   matchAgyModel,
   modelDefFromCliName,
   resolveAgyVariant,
+  resolveAgyFallbackModel,
+  splitAgyModelSlug,
+  agyEffortTokenFor,
 } from '../antigravity';
 
 const tierRows = [
@@ -153,6 +156,47 @@ describe('Antigravity reasoning-tier collapse', () => {
       'antigravity-gemini-3-8-flash',
     );
     expect(matchAgyModel(catalog, 'antigravity-nope')).toBeUndefined();
+  });
+});
+
+describe('Antigravity stale model ids after a slug-family collapse', () => {
+  // agy now lists base slugs only; sessions saved on per-effort variant ids
+  // must still resolve to a spawnable slug plus an effort token.
+  const baseOnly = collapseAgyReasoningTiers(
+    ['gemini-4-neon\tGemini 4 Neon', 'claude-sonnet-4-6\tClaude Sonnet 4.6'].map(
+      modelDefFromCliName,
+    ),
+  );
+
+  it('lands an unmatched per-effort id on its own family base row', () => {
+    expect(resolveAgyFallbackModel(baseOnly, 'antigravity-gemini-4-neon-medium')?.apiModelId).toBe(
+      'gemini-4-neon',
+    );
+    expect(resolveAgyFallbackModel(baseOnly, 'gemini-4-neon-medium')?.apiModelId).toBe(
+      'gemini-4-neon',
+    );
+    expect(
+      resolveAgyFallbackModel(baseOnly, 'antigravity-gemini-4-neon-medium')?.apiModelId,
+    ).not.toBe('claude-sonnet-4-6');
+    expect(resolveAgyFallbackModel([], 'antigravity-gemini-4-neon-medium')).toBeUndefined();
+  });
+
+  it('keeps the tier as an effort token when the suffix slug is dead', () => {
+    expect(splitAgyModelSlug('gemini-4-neon-medium')).toEqual({
+      base: 'gemini-4-neon',
+      effort: 'medium',
+    });
+    expect(agyEffortTokenFor('antigravity-gemini-4-neon-medium')).toBe('medium');
+    expect(agyEffortTokenFor('antigravity-gemini-4-neon-medium', 'high')).toBe('high');
+    expect(agyEffortTokenFor('antigravity-gemini-4-neon', 'auto')).toBeUndefined();
+    expect(agyEffortTokenFor('antigravity-gemini-4-neon', 'xhigh')).toBe('xhigh');
+    expect(agyEffortTokenFor('antigravity-gemini-4-neon')).toBeUndefined();
+  });
+
+  it('resolves a collapsed family to its base slug, never a variant slug', () => {
+    const base = baseOnly.find((m) => m.apiModelId === 'gemini-4-neon');
+    expect(resolveAgyVariant(base, 'medium')).toBeUndefined();
+    expect(base?.apiModelId).toBe('gemini-4-neon');
   });
 });
 

@@ -22,6 +22,9 @@ import {
   freebuffAccountLimitError,
   freebuffNeedsSessionConfirmation,
   freebuffPromptReady,
+  freebuffPromptReceiptMatches,
+  fitFreebuffPrompt,
+  pasteAndConfirmFreebuffPrompt,
   waitForFreebuffPromptReady,
   readFreebuffLogRows,
   waitForFreebuffPoll,
@@ -391,6 +394,26 @@ describe('Freebuff native TUI evidence', () => {
     ).toBe(true);
     expect(freebuffPromptReady(`📄 ${prompt.length.toLocaleString()} chars`, prompt)).toBe(true);
     expect(freebuffPromptReady('Pasted text (1,000 chars)', prompt)).toBe(false);
+    // A stale card for a different paste must never read as this prompt's receipt.
+    expect(freebuffPromptReady('Pasted text (1,000 chars)', 'x'.repeat(3_000))).toBe(false);
+    // Compact/thousands receipts for very large handoffs.
+    const big = 'synthetic text '.repeat(500); // 7,500 chars
+    expect(freebuffPromptReceiptMatches('Pasted text (7,500 chars)', big.length)).toBe(true);
+    expect(freebuffPromptReceiptMatches('📄 7.5k chars', big.length)).toBe(true);
+    expect(freebuffPromptReceiptMatches('📄 12k chars', big.length)).toBe(false);
+    // A compact count for a *different* size must not acknowledge this prompt;
+    // the pane below shows only a clipped footer, no tail text.
+    expect(freebuffPromptReady('📄 12k chars\n│enter a coding task or / for commands │', big)).toBe(
+      false,
+    );
+    // Suffix fallback: the count is no longer distinctly shown (clipped
+    // footer), but the composer's verbatim tail is present.
+    expect(
+      freebuffPromptReady(
+        `│${prompt.trim().slice(-32)} │\n│enter a coding task or / for commands │`,
+        prompt,
+      ),
+    ).toBe(true);
     expect(freebuffPromptReady('Hello fixture', 'Hello fixture')).toBe(true);
     expect(
       freebuffPromptReady(
@@ -406,11 +429,101 @@ describe('Freebuff native TUI evidence', () => {
     expect(polls).toBe(2);
     expect(tmux.mock.calls.map(([args]) => args[0])).toEqual(['capture-pane', 'capture-pane']);
   });
+  it('acknowledges the live 0.2.38 handoff receipt: exact count for an emoji/CRLF prompt', () => {
+    // Observed live (scripts/smoke-freebuff-handoff-live.ts, 0.2.38): a
+    // 22,056-char multi-turn handoff with emoji/surrogate pairs and CRLF
+    // lines was acknowledged on the first receipt poll; the pane showed the
+    // exact UTF-16 length with thousands separators, plus the paste toast.
+    const crlf = 'prior turn note 🚀✨🇯🇵 café\r\n'.repeat(900); // >20k chars
+    expect(crlf.length).toBeGreaterThan(20_000);
+    const pane = `Pasted text (${crlf.length.toLocaleString()} chars)`;
+    expect(freebuffPromptReceiptMatches(pane, crlf.length)).toBe(true);
+    expect(freebuffPromptReady(pane, crlf)).toBe(true);
+    // The pre-paste ready pane alone must never acknowledge it.
+    expect(freebuffPromptReady(READY, crlf)).toBe(false);
+  });
   it('requires the actual composer placeholder, not a banner or long arbitrary pane', () => {
     expect(freebuffStartupState(READY)).toBe('ready');
     expect(freebuffStartupState('Freebuff\n' + 'continue '.repeat(100))).toBe('waiting');
     expect(freebuffStartupState('Load and run these? [y/N]')).toBe('trust');
     expect(freebuffStartupState('Please log in')).toBe('login');
+  });
+
+  it('re-pastes once when the first paste goes unacknowledged, then accepts the receipt', async () => {
+    const prompt = 'synthetic text '.repeat(200);
+    let pastes = 0;
+    let captures = 0;
+    const tmux = mock(async (args: string[]) => {
+      if (args[0] === 'paste-buffer') pastes += 1;
+      if (args[0] !== 'capture-pane') return '';
+      captures += 1;
+      // The first receipt wait polls an empty composer and times out; only
+      // the re-paste lands, so the receipt appears after the second paste.
+      if (pastes < 2) return READY;
+      return `Pasted text (${prompt.length.toLocaleString()} chars)`;
+    });
+    await pasteAndConfirmFreebuffPrompt(
+      tmux,
+      'private',
+      'buf',
+      '/private/prompt.txt',
+      prompt,
+      undefined,
+      300,
+    );
+    expect(pastes).toBe(2);
+    expect(tmux.mock.calls.filter(([args]) => args[0] === 'load-buffer')).toHaveLength(2);
+    expect(captures).toBeGreaterThan(1);
+  });
+
+  it('fails before Enter when neither paste is acknowledged, and never submits twice', async () => {
+    const prompt = 'synthetic text '.repeat(200);
+    let pastes = 0;
+    const tmux = mock(async (args: string[]) => {
+      if (args[0] === 'paste-buffer') pastes += 1;
+      if (args[0] === 'capture-pane') return READY;
+      return '';
+    });
+    await expect(
+      pasteAndConfirmFreebuffPrompt(
+        tmux,
+        'private',
+        'buf',
+        '/private/prompt.txt',
+        prompt,
+        undefined,
+        300,
+      ),
+    ).rejects.toThrow('Freebuff TUI did not acknowledge the pasted prompt');
+    expect(pastes).toBe(2);
+    expect(tmux.mock.calls.some((args) => args[0] === 'send-keys' && args.at(-1) === 'Enter')).toBe(
+      false,
+    );
+  });
+
+  it('fits an oversized handoff to the verified window, newest first, with an elision marker', () => {
+    const blocks = Array.from({ length: 20 }, (_v, i) => `block-${i} ${'x '.repeat(500)}`);
+    const prompt = fitFreebuffPrompt('system instructions', blocks, 32_000);
+    // 20 blocks * ~1,012 chars = ~20k chars; a 32k-token window budgets
+    // ~16k tokens * 4 chars/token = ~64k chars, so nothing is elided. Shrink
+    // the window until the budget actually bites: 18k tokens -> ~2.9k tokens
+    // of input * 4 = ~11.6k chars ~= 11 blocks.
+    const squeezed = fitFreebuffPrompt('system instructions', blocks, 18_000);
+    expect(squeezed).toContain('system instructions');
+    expect(squeezed).toContain('[Koryphaios]');
+    expect(squeezed).toContain('block-19');
+    expect(squeezed).not.toContain('block-0');
+    expect(squeezed.length).toBeLessThanOrEqual(blocks.join('\n\n').length);
+    expect(prompt).toBe(['system instructions', ...blocks].join('\n\n'));
+    // Unknown window: send everything (the manager's projection owns sizing).
+    expect(fitFreebuffPrompt('sys', blocks, undefined)).toContain('block-0');
+    expect(fitFreebuffPrompt('sys', blocks, undefined)).toBe(['sys', ...blocks].join('\n\n'));
+    // A single oversized newest message is head/tail clipped, never dropped.
+    // (20k-token window budgets ~(20000-8000-8192)*4 = ~15k chars.)
+    const huge = `head ${'y'.repeat(60_000)} tail-marker`;
+    const clipped = fitFreebuffPrompt('sys', [`USER: ${huge}`], 20_000);
+    expect(clipped).toContain('tail-marker');
+    expect(clipped).toContain('truncated by Koryphaios');
   });
 
   it('reports an account Freebuck limit instead of misclassifying it as bridge startup failure', () => {
@@ -449,6 +562,62 @@ describe('Freebuff native TUI evidence', () => {
     expect(calls.filter((args) => args[0] === 'send-keys')).toEqual([
       ['send-keys', '-t', 'private', 'Enter'],
     ]);
+  });
+
+  it('classifies a startup timeout as transient so the registry retries it warm', async () => {
+    const tmux = mock(async () => 'loading the model session');
+    const error = await waitForFreebuffStartup(tmux, 'private', undefined, 300).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('Freebuff TUI did not reach its input-ready state');
+    expect((error as { transient?: unknown }).transient).toBe(true);
+  });
+
+  it('classifies a paste receipt timeout as transient, before any submission', async () => {
+    const prompt = 'synthetic text '.repeat(50);
+    const tmux = mock(async () => READY);
+    const error = await waitForFreebuffPromptReady(tmux, 'private', prompt, undefined, 300).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('Freebuff TUI did not acknowledge the pasted prompt');
+    expect((error as { transient?: unknown }).transient).toBe(true);
+  });
+
+  it('does not spend the startup deadline while the session is queued', async () => {
+    let captures = 0;
+    await waitForFreebuffStartup(
+      async (args) => {
+        if (args[0] !== 'capture-pane') return '';
+        captures += 1;
+        return captures <= 6 ? 'You are in line, starting soon' : READY;
+      },
+      'private',
+      undefined,
+      800,
+    );
+    expect(captures).toBeGreaterThan(6);
+  });
+
+  it('resends the welcome Enter when the gate is still showing seconds later', async () => {
+    const calls: string[][] = [];
+    let captures = 0;
+    await waitForFreebuffStartup(async (args) => {
+      calls.push(args);
+      if (args[0] !== 'capture-pane') return '';
+      return ++captures <= 10 ? 'Press Enter to continue' : READY;
+    }, 'private');
+    const enters = calls.filter((args) => args[0] === 'send-keys' && args.at(-1) === 'Enter');
+    expect(enters.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('fails startup fast on the native out-of-date screen instead of timing out', async () => {
+    const tmux = mock(async () => 'This version of Freebuff is out of date. Update to continue.');
+    await expect(waitForFreebuffStartup(tmux, 'private')).rejects.toThrow(
+      'Freebuff reported its runtime as retired',
+    );
+    expect(tmux.mock.calls).toHaveLength(1);
   });
 
   it('restricts --trust-agents to the private generated workspace', () => {
@@ -1123,7 +1292,9 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
         },
       },
     };
-    const fixture = harness({ rows: Array.from({ length: 3 }, () => [dropped, finished('error')]) });
+    const fixture = harness({
+      rows: Array.from({ length: 3 }, () => [dropped, finished('error')]),
+    });
     const events = await fixture.collect();
     expect(fixture.calls.filter((call) => call === 'runtime')).toHaveLength(3);
     expect(events.filter((event) => event.type === 'waiting')).toHaveLength(2);
@@ -1374,11 +1545,90 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
     expect(events.some((event) => event.type === 'complete')).toBe(false);
   });
 
+  it('stops the partial-output session loop even though each attempt emits content', async () => {
+    // Regression: every attempt emits one content delta before the session dies,
+    // which used to reset the barren counter and loop forever.
+    const partial = { msg: 'step', data: { agentId: 'main-agent', fullResponse: 'Half done' } };
+    const fixture = harness({
+      rows: Array.from({ length: 12 }, () => [partial, expired]),
+    });
+    const events = await fixture.collect();
+    expect(events.find((event) => event.type === 'error')?.error).toContain(
+      'kept losing its session after partial output',
+    );
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
+    const restarts = events.filter(
+      (event) => event.type === 'waiting' && event.waitingReason?.includes('session ended'),
+    );
+    expect(restarts.length).toBeLessThanOrEqual(4);
+  });
+
+  it('shares one recovery budget across session restarts and connection retries', async () => {
+    const dropped = {
+      msg: 'Error in AI SDK stream',
+      data: {
+        error: {
+          statusCode: 500,
+          responseBody:
+            'Freebuff could not confirm that the provider finished its response after several retries.',
+        },
+      },
+    };
+    const rows: Record<string, unknown>[][] = [
+      [expired],
+      [dropped, finished('error')],
+      [expired],
+      [dropped, finished('error')],
+      [expired],
+      [dropped, finished('error')],
+      [rootRow(), finished()],
+    ];
+    const fixture = harness({ rows });
+    const events = await fixture.collect();
+    expect(events.find((event) => event.type === 'error')).toBeTruthy();
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
+    const recoveries = events.filter(
+      (event) =>
+        event.type === 'waiting' &&
+        (event.waitingReason?.includes('session ended') ||
+          event.waitingReason?.includes('lost its connection')),
+    );
+    expect(recoveries.length).toBeLessThanOrEqual(4);
+  });
+
   it('retries a killed bridge catalog probe exec once', async () => {
     const fixture = harness({ probeFailOnce137: true });
     const events = await fixture.collect();
     expect(events.some((event) => event.type === 'complete')).toBe(true);
     expect(fixture.calls.filter((call) => call === 'probe')).toHaveLength(2);
+  });
+
+  it("streams a running step's text between log rows instead of dumping it at step end", async () => {
+    // The first row read is empty and slow: the answer text can only reach the
+    // caller from the live chat-file poll, which runs while the step is open.
+    let reads = 0;
+    let chat = 'Partial answer';
+    const fixture = harness({
+      readLogRows: async () => {
+        reads += 1;
+        if (reads === 1) {
+          await Bun.sleep(1_200);
+          return [];
+        }
+        return [rootRow('Partial answer, finished.'), finished()];
+      },
+      readChatBlocks: async () => [
+        { kind: 'text', key: 'answer', from: 0, text: chat, tail: chat },
+      ],
+    });
+    const events = await fixture.collect();
+    const texts = events.flatMap((event) =>
+      event.type === 'content_delta' ? [event.content] : [],
+    );
+    // Live text arrived before the step's log row, and the row only added its tail.
+    expect(texts[0]).toBe('Partial answer');
+    expect(texts.join('')).toBe('Partial answer, finished.');
+    expect(events.at(-1)?.type).toBe('complete');
   });
 
   it('retries a killed log-reader exec once and still completes', async () => {

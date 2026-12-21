@@ -114,7 +114,9 @@ export type {
   ModelDef,
   ModelSpeedTier,
   ModelQuota,
+  ProviderAccountSummary,
   ProviderConfig,
+  ProviderContextWindowControl,
   ProviderStatus,
   AcpAgentProviderConfig,
 } from './providers/ModelDefs';

@@ -33,6 +33,20 @@ export {
   TOKEN_CHARS,
 };
 
+export class PromptContextWindowExceededError extends Error {
+  readonly estimatedTokens: number;
+  readonly contextWindow: number;
+
+  constructor(estimatedTokens: number, contextWindow: number) {
+    super(
+      `Skill resolution blocked before work starts: estimated provider-rendered context requires ~${estimatedTokens} tokens by the chars/4 planning estimate, exceeding the verified ${contextWindow}-token window`,
+    );
+    this.name = 'PromptContextWindowExceededError';
+    this.estimatedTokens = estimatedTokens;
+    this.contextWindow = contextWindow;
+  }
+}
+
 export const PROMPT_VERSION = 'kory-workflow-v7-hierarchical-cache';
 
 export type TaskKind =
@@ -373,7 +387,7 @@ const UNIVERSAL_CORE = `## Non-negotiable execution contract
 - Publishing is separate from implementation. Do not commit, push, or open a pull request unless the user or an explicit workspace policy requested it.
 - Notice when the work would benefit from durable Goal Mode or a reusable workflow. Suggest Goal Mode for long-running, multi-session, dependency-heavy, or evidence-tracked outcomes. Suggest a workflow when the same ordered procedure is likely to recur. Make the suggestion briefly and at a natural boundary; do not interrupt active work, repeatedly ask, or suggest either for ordinary questions, one-off fixes, or small edits. Never create a goal or workflow without the user's explicit approval.
 - Work autonomously inside the granted project jail. Never ask permission for routine edits, shell commands, tests, installs, network access, or delegation. Ask before catastrophic broad destruction such as recursively deleting a home/root directory, formatting a disk, destructive raw-device writes, or powering down the host.
-- Asking permission and asking for clarification are different. When you are confused, the request is ambiguous or underspecified, or a choice would materially change the result and the repository cannot settle it, ask instead of guessing: a manager calls ask_user, a worker calls ask_manager, and a critic names the ambiguity in its verdict. Inspect first so the question is specific to what you found, ask one decision per call, and offer 2-4 short concrete options with your recommendation first. Never ask what you can find out yourself.`;
+- Asking permission and asking for clarification are different. When you are confused, the request is ambiguous or underspecified, or a choice would materially change the result and the repository cannot settle it, ask instead of guessing: a manager calls ask_user, a worker calls ask_manager, and a critic names the ambiguity in its verdict. Inspect first so the question is specific to what you found, ask one decision per call, and offer 2-4 short concrete options with your recommendation first. When the decision is visual (an icon, color, chart or layout), put the visual inside the question itself, such as an html block drawing each candidate icon, so the user chooses by looking, not by imagining. Size html blocks to fit cleanly without scrolling, clipping, or dead space by setting \`\`\`html height=<px> (80-1200px) or <meta name="kory-height" content="<px>">, using responsive widths (width: 100%, flex/grid, balanced padding, no overflowing fixed widths), and adding flush when a borderless frame fits better. Questions and options render as chat Markdown. Never ask what you can find out yourself.`;
 
 const COMPUTE_DELEGATION = `## Linked computers and compute delegation
 A linked computer can be used for the work itself or for its compute. The difference must be explicit, because the user's files should not be flooded and their public repository should not receive unreviewed work.
@@ -402,9 +416,10 @@ export const WORKER_OUTPUT_TOKEN_LIMIT = 16_384;
 export const CRITIC_OUTPUT_TOKEN_LIMIT = 2_048;
 
 const SESSION_NAMING = `## Session naming
-Koryphaios assigns a concise, specific fallback title from the first user message without delaying the first response, then may refine it in the background.
-Session naming and renaming apply in every interaction, permission, and agent mode. You can call rename_session (kory__rename_session through the MCP bridge) at any time to improve the title when the conversation topic evolves or the user requests a rename.
-Use 3-6 descriptive words; never use New Session or generic filler. Preserve an explicitly user-chosen title unless the user asks to change it. Do not ask for approval or announce routine title changes.`;
+Call rename_session with a title on your very first turn — always, unless the user already set a custom title. Do this even when the first turn is a question or a greeting: use the topic the user raised.
+The tool name is rename_session. It takes one argument: title (a string of 3-6 descriptive words). Example call: rename_session({ title: "Fix login redirect loop" }).
+You can call rename_session again at any time when the topic changes materially or the user asks for a rename.
+Never use "New Session", "New chat", or any generic filler. Never ask for approval or announce routine renames.`;
 
 /**
  * Chat-response formatting available to user-facing text. This is a stable
@@ -420,7 +435,7 @@ export const RESPONSE_FORMATTING = `## Response formatting (chat text only, neve
 - ==highlight== and ++underline++ are available. A safe <span style="color:...; font-size:..."> subset (color, background-color, font-size, font-weight, font-style, text-decoration) is also honored.
 - Links: [label](https://example.com) render with the site's icon and open externally. Use descriptive labels, never bare URLs for important links.
 - File and symbol navigation: Create clickable links for files and code symbols using [filename.ts](file:///absolute/path/to/filename.ts#L10-L20) or [\`SymbolName\`](file:///absolute/path/to/file.ts#L10-L20), and link sessions as [title](kory-session://<sessionId>). Link Notes with [label](kory-note://id/<encoded-note-id>), or [label](kory-note://path/<encoded-path>). Percent encode the ID or path with encodeURIComponent, preserving case. Paths can be Notes folder/title paths such as /Findings/Guide, or indexed project source paths such as docs/notes-workspace.md. Prefer IDs when known. [[Title]] and [[/Folder/Title|label]] also navigate within the active project.
-- Fenced blocks: chart (bar/line/pie JSON with labels+datasets), color (swatch chips), html (sandboxed iframe, no scripts). Math: $...$ / $$...$$ / \`\`\`math.`;
+- Fenced blocks: chart (bar/line/pie JSON with labels+datasets), color (swatch chips), html (sandboxed iframe, no scripts; set \`\`\`html height=<px> (80-1200) or <meta name="kory-height" content="<px>"> to match the rendered height and use responsive CSS with balanced padding and gaps so diagrams and question visuals fit cleanly without clipping or dead space; add \`flush\` to omit the outer frame border). Math: $...$ / $...$ / \`\`\`math.`;
 
 /**
  * Chars-per-token planning estimate shared by skill budgeting, the
@@ -640,7 +655,23 @@ function capabilities(provider: ProviderName | string): ProviderCapabilityProfil
 }
 
 function renderExecutionContext(
-  input: { role: PromptRole; provider: ProviderName | string; model?: string },
+  input: {
+    role: PromptRole;
+    provider: ProviderName | string;
+    model?: string;
+    reasoningLevel?: string;
+    speedTier?: string;
+    /** Whether the user activated Plan mode (agent reads and plans but does not implement). */
+    interactionMode?: 'act' | 'plan';
+    /** User-selected permission preset governing which tool calls require approval. */
+    permissionMode?: string;
+    /** User-selected worktree isolation setting for this chat. */
+    worktreeMode?: 'auto' | 'always' | 'never';
+    /** Active critic gate mode for this chat. */
+    criticMode?: string;
+    /** Current git branch the working directory is on. */
+    gitBranch?: string;
+  },
   capability: ProviderCapabilityProfile,
 ): string {
   const roleMeaning =
@@ -652,11 +683,48 @@ function renderExecutionContext(
   const isolation = capability.filesystemIsolation
     ? 'OS-confined to the granted workspace paths.'
     : 'Policy-gated, not OS-confined. Every write and command still goes through the host tool policy.';
+  const effort = input.reasoningLevel?.trim();
+  const speed = input.speedTier?.trim();
+  const runtime = [
+    input.model ? `model ${input.model}` : '',
+    effort ? `reasoning ${effort}` : '',
+    speed ? `speed tier ${speed}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const worktreeLine = (() => {
+    if (!input.worktreeMode) return '';
+    if (input.worktreeMode === 'always')
+      return 'Worktree: on (every delegation uses a host-managed isolated worktree that the host cleans up after reconciliation; avoid creating manual git worktrees, and always remove any you create with git worktree remove and git worktree prune).';
+    if (input.worktreeMode === 'never')
+      return 'Worktree: off (you decide; isolation is not enforced).';
+    // auto: agent reads sibling chats and decides
+    return 'Worktree: auto (you decide whether to isolate before edits; inspect sibling chats to check for collisions and call isolate_chat when you would touch files another active chat is editing, then call merge_chat_back when done so the temporary copy is merged and deleted. Prefer host-managed worktrees over manual git worktree checkouts; always remove any manual worktree you create with git worktree remove and git worktree prune so disk space is not leaked).';
+  })();
+
+  const criticLine = (() => {
+    if (!input.criticMode || input.criticMode === 'off') return '';
+    if (input.criticMode === 'auto')
+      return 'Critic: auto (you decide when to invoke a Critic with request_critic_review).';
+    return 'Critic: always (a Critic review runs when your turn ends).';
+  })();
+
+  const sessionLines = [
+    input.gitBranch ? `Branch: ${input.gitBranch}.` : '',
+    input.interactionMode === 'plan'
+      ? 'Plan mode: active. Read, research, and plan; do not implement, run commands, or commit. If you entered Plan mode yourself, call set_chat_mode with interactionMode "act" to exit it when the plan is ready. If the user turned it on, ask them to switch it off instead.'
+      : '',
+    input.permissionMode ? `Permissions: ${input.permissionMode}.` : '',
+    worktreeLine,
+    criticLine,
+  ].filter(Boolean);
+
   return `## Your execution context
 - Role: ${input.role}. ${roleMeaning}
-- Harness: ${input.provider} (${capability.mode}${input.model ? `, model ${input.model}` : ''}).
+- Harness: ${input.provider} (${capability.mode}${runtime ? `, ${runtime}` : ''}).
 - Filesystem: ${isolation}
-- Native shell: ${capability.shell ? 'available through Kory tool policy' : 'not available; use Kory-managed tools only'}.
+- Native shell: ${capability.shell ? 'available through Kory tool policy' : 'not available; use Kory-managed tools only'}.${sessionLines.length ? '\n' + sessionLines.map((l) => `- ${l}`).join('\n') : ''}
 - Never claim a capability this harness does not have. Report an unavailable tool as unavailable instead of simulating its result.`;
 }
 
@@ -682,15 +750,15 @@ Delegation is unavailable this turn${delegation.reason ? ` (${delegation.reason}
     : '- none configured';
   const worktreeGuidance =
     delegation.worktreeMode === 'always'
-      ? 'The user set Worktree to Always for this chat; every worker runs in an isolated worktree and the worktree argument is ignored.'
+      ? 'The user set Worktree to Always for this chat; every worker runs in a host-managed isolated worktree (cleaned up automatically after reconciliation) and the worktree argument is ignored. Do not create extra manual git worktrees; if you ever create one, remove it with git worktree remove and git worktree prune before finishing.'
       : delegation.worktreeMode === 'never'
         ? 'The user set Worktree to Never for this chat; every worker writes directly into this checkout and the worktree argument is ignored.'
-        : 'You decide worktree isolation for every delegation and must pass worktree explicitly. Use worktree: true when two or more workers may edit files at the same time, for risky or experimental changes, or when the user asks for isolation — a new worktree starts from the last commit and cannot see uncommitted work. Use worktree: false for read-only research, for a single worker making a focused edit, and whenever the task depends on uncommitted changes in the chat checkout.';
+        : 'You decide worktree isolation for every delegation and must pass worktree explicitly. Use worktree: true when two or more workers may edit files at the same time, for risky or experimental changes, or when the user asks for isolation — a new worktree starts from the last commit and cannot see uncommitted work, and the host cleans it up automatically after reconciliation. Use worktree: false for read-only research, for a single worker making a focused edit, and whenever the task depends on uncommitted changes in the chat checkout. Avoid creating manual git worktrees when host-managed isolation covers the need; if you create one, always clean it up with git worktree remove and git worktree prune so disk space is not consumed.';
   return `## Sub-agents (delegation)
 You are the only agent permitted to start a sub-agent. Call delegate_to_worker with a self-contained task and the domain whose pool fits the work.
 ${pools}
 Before a fan-out or any long delegation, call get_resource_budget to check provider-reported balances, live rate-limit windows, and this chat's spend. Never assign work to a route you know is exhausted or rate limited; prefer a healthy route or configure a fallback chain. When the user asks you to be cost-conscious or a spend cap or budget applies, call get_usage_summary and get_model_pricing before a large delegation, and choose the cheapest route that fits the task; never treat unknown spend or price as zero. manage_agents list shows every manager, worker, and critic with its model, provider, reasoning, fallback chain, permission posture, worktree isolation, and busy state. You may change a worker's or the manager's next-turn model, reasoning, or fallback chain when the user asks or the task requires it, but permissions remain exactly as the user configured them and are view-only here. A manager control persists for this chat and applies to manager turns until changed, but never overrides a model the user explicitly pinned on a request. Do not change controls routinely, and do not silently widen a worker's authority.${delegation.planning ? '\nPlan mode: delegation is available for investigation, design analysis, and independent evidence gathering. Do not ask a worker to implement or reconcile changes yet; keep the plan in your response and durable plan note.' : ''}
-The user chooses the manager and may also specify how many sub-agents to spawn or which models they should use; treat those instructions as requirements, and if they are impossible say so instead of silently substituting. Choose every worker model consciously. Omit model to inherit your current provider and model; pass provider:model for a deliberate alternative; pass exactly "auto" only when you intentionally want the user's domain-pool routing, which prefers an independent model. An unconnected explicit model is rejected with the closest connected matches. Use wait:false to keep working while a long worker runs: completionNotification defaults to per_agent, so each result arrives as a host message as soon as possible; choose all_done when one consolidated host message should wait until every outstanding background worker in this chat has finished. wait_for_agents joins workers early. For a large or ambiguous task where the choice of model matters, OFFER a multi-model comparison with ask_user before starting one, and start it only if the user agrees: send N delegate_to_worker calls with the same task, different models, worktree:true, completionNotification:"all_done" and one shared compare.groupId, then request_critic_review with that compareGroupId to rank the attempts. Never start a comparison on your own initiative. When auto pool routing has no eligible independent model, the host reuses the manager model and reports the worker as non-independent, so say so rather than pretending the work was independent. Each worker starts from its own dedicated context — your conversation is not replayed into it — so make every task self-contained and say what evidence to return. ${worktreeGuidance} Issue one call per independent workstream; calls emitted together run concurrently. There is no fixed host concurrency cap by default: excess delegations queue until a worker slot is free instead of failing, and a positive workspace.worktreeLimit is the user's own choice. Never state that a worker ran before the tool returns its result, and never present a worker's summary as your own verification. Use schedule_monitor when the user asks for a recurring check or a later wake-up; the host starts a real turn in this chat at that cadence and queues it while the chat is busy.`;
+The user chooses the manager and may also specify how many sub-agents to spawn or which models they should use; treat those instructions as requirements, and if they are impossible say so instead of silently substituting. Choose every worker model consciously. By default, omit model so the worker inherits your current provider and model — this is the preferred default when the user has not asked for something different. Pass provider:model only when the task has a clear reason to use a different model. Pass exactly "auto" only when you intentionally want the user's domain-pool routing, which prefers an independent model. For reasoning, choose the level that fits the task — you are not required to match your own reasoning setting. An unconnected explicit model is rejected with the closest connected matches. Use wait:false to keep working while a long worker runs: completionNotification defaults to per_agent, so each result arrives as a host message as soon as possible; choose all_done when one consolidated host message should wait until every outstanding background worker in this chat has finished. wait_for_agents joins workers early. For a large or ambiguous task where the choice of model matters, OFFER a multi-model comparison with ask_user before starting one, and start it only if the user agrees: send N delegate_to_worker calls with the same task, different models, worktree:true, completionNotification:"all_done" and one shared compare.groupId, then request_critic_review with that compareGroupId to rank the attempts. Never start a comparison on your own initiative. When auto pool routing has no eligible independent model, the host reuses the manager model and reports the worker as non-independent, so say so rather than pretending the work was independent. Each worker starts from its own dedicated context — your conversation is not replayed into it — so make every task self-contained and say what evidence to return. ${worktreeGuidance} Issue one call per independent workstream; calls emitted together run concurrently. There is no fixed host concurrency cap by default: excess delegations queue until a worker slot is free instead of failing, and a positive workspace.worktreeLimit is the user's own choice. Never state that a worker ran before the tool returns its result, and never present a worker's summary as your own verification. Use schedule_monitor when the user asks for a recurring check or a later wake-up; the host starts a real turn in this chat at that cadence and queues it while the chat is busy.`;
 }
 
 function renderTaskContract(contract: TaskContract): string {
@@ -727,6 +795,11 @@ export function compilePrompt(input: {
   provider: ProviderName | string;
   /** Exact selected model ID; context capacity is used only when live-verified. */
   model?: string;
+  /** Reasoning effort chosen for this turn, reported so the agent knows its own
+   *  control state instead of guessing at it. */
+  reasoningLevel?: string;
+  /** Serving-speed tier chosen for this turn (for example Devin `fast`). */
+  speedTier?: string;
   /** Conversation/tool context already occupying the model window. */
   occupiedContextChars?: number;
   /** Chars/4 planning estimate of live occupied context (see estimateTextTokens). */
@@ -740,10 +813,18 @@ export function compilePrompt(input: {
   workingDirectory: string;
   taskContract: TaskContract;
   contextPaths?: string[];
-  /** Live chat metadata belongs after the stable cache prefix. */
-  sessionTitle?: string;
   /** Manager-only: the worker pools this turn can actually delegate into. */
   delegation?: DelegationContext;
+  /** Whether the user activated Plan mode this turn. */
+  interactionMode?: 'act' | 'plan';
+  /** User-selected permission preset for this chat. */
+  permissionMode?: string;
+  /** User-selected worktree isolation setting for this chat. */
+  worktreeMode?: 'auto' | 'always' | 'never';
+  /** Active critic gate mode for this chat. */
+  criticMode?: string;
+  /** Current git branch of the working directory. */
+  gitBranch?: string;
   skillSelection?: {
     pins?: string[];
     remove?: string[];
@@ -807,9 +888,6 @@ export function compilePrompt(input: {
     input.role === 'manager' ? COMPUTE_DELEGATION : '',
     input.role === 'manager' ? renderDelegation(input.delegation) : '',
   ];
-  if (input.role === 'manager' && input.sessionTitle) {
-    taskSections.push(`## Current session title\n${JSON.stringify(input.sessionTitle)}`);
-  }
   const baseSections = [...stableSections, ...taskSections];
   const trustedWindow = applyContextWindowOverride(
     input.model
@@ -949,8 +1027,9 @@ export function compilePrompt(input: {
     trustedWindow.contextWindow !== undefined &&
     totalContextTokenUpperBound > trustedWindow.contextWindow
   ) {
-    throw new Error(
-      `Skill resolution blocked before work starts: estimated provider-rendered context requires ~${totalContextTokenUpperBound} tokens by the chars/4 planning estimate, exceeding the verified ${trustedWindow.contextWindow}-token window`,
+    throw new PromptContextWindowExceededError(
+      totalContextTokenUpperBound,
+      trustedWindow.contextWindow,
     );
   }
   const manifestBase = {

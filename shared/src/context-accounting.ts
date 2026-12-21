@@ -11,6 +11,8 @@ const OPAQUE_CONTEXT_PROVIDERS = new Set([
   'freebuff',
   'codebuff',
   'opencode',
+  'qoder',
+  'hermes',
 ]);
 
 /** Native agent runtimes own context which Kory cannot fully inspect. */

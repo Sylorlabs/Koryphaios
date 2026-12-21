@@ -27,6 +27,8 @@ vi.mock('$lib/stores/project.svelte', () => ({
     workspaceRoot: null,
     workspaceProjects: [],
     scope: 'project',
+    isProjectHidden: () => false,
+    isProjectOpened: () => false,
   },
   projectDisplayName: (path: string) => path.split('/').at(-1) ?? path,
   projectIdentityProjection: (entry: { path: string; name: string; modifiedAt: number }) => ({
@@ -112,6 +114,25 @@ describe('chat row status icon', () => {
     phase('one', 'cancelled');
     const { container } = render(SessionSidebar);
     expect(container.querySelector('.status-cell .status-icon.done')).toBeNull();
+  });
+
+  it('keeps the unread activity marker out of the title row flow', async () => {
+    sessionStore.handleSessionUpdate(chat('two'));
+    const { container } = render(SessionSidebar);
+    phase('two', 'streaming', 1);
+    await tick();
+    phase('two', 'done', 2);
+    await tick();
+
+    const row = [...container.querySelectorAll<HTMLElement>('.session-row')].find((element) =>
+      element.textContent?.includes('Chat two'),
+    );
+    expect(row).toBeDefined();
+    expect(row).toHaveClass('has-unread');
+    const dot = row?.querySelector<HTMLElement>('.session-unread-dot');
+    expect(dot).not.toBeNull();
+    expect(row?.querySelector('.session-copy')?.contains(dot ?? null)).toBe(true);
+    expect(row?.querySelector('.session-copy > div')?.contains(dot ?? null)).toBe(false);
   });
 
   it('drops the checkmark as soon as the user stops, before the canonical cancel arrives', () => {

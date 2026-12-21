@@ -18,6 +18,7 @@
   import { toastStore } from '$lib/stores/toast.svelte';
   import X from 'lucide-svelte/icons/x';
   import { apiUrl } from '$lib/utils/api-url';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
   import { TERMINAL_AGENT_STATUSES } from '$lib/stores/run-state-core';
   import {
@@ -205,6 +206,15 @@
     } catch (error) { toastStore.error(error instanceof Error ? error.message : 'Steering deletion failed.'); }
   }
 
+  /** Start this queued steer now: its agent's current step is stopped and the
+   *  message becomes the next turn. */
+  async function sendSteeringNow(id: string) {
+    try {
+      await agentStore.sendAgentSteeringNow(agent.sessionId, agent.identity.id, id);
+      toastStore.success('Sent now. The current step was stopped; this message starts next.');
+    } catch (error) { toastStore.error(error instanceof Error ? error.message : 'This message could not be sent now.'); }
+  }
+
   async function moveSteering(id: string, direction: -1 | 1) {
     const index = queue.findIndex((item) => item.id === id);
     const target = queue[index + direction];
@@ -235,7 +245,7 @@
           {#if elapsedLabel}<span class="sep" aria-hidden="true">·</span><span class="tabular-nums">{elapsedLabel}</span>{/if}
         </div>
         <div class="thread-meta">
-          {providerLabel(agent.identity.provider)} · {agent.identity.model} · {agent.identity.domain}
+          {providerLabel(agent.identity.provider)} · {formatModelDisplayName(agent.identity.model, { provider: agent.identity.provider })} · {agent.identity.domain}
         </div>
       </div>
     </div>
@@ -288,6 +298,7 @@
                   <button type="button" aria-label="Move steering up" onclick={() => void moveSteering(item.id, -1)} disabled={index === 0}>↑</button>
                   <button type="button" aria-label="Move steering down" onclick={() => void moveSteering(item.id, 1)} disabled={index === queue.length - 1}>↓</button>
                   <button type="button" aria-label="Edit steering" onclick={() => { editingSteering = item.id; editingText = item.content; }}>Edit</button>
+                  <button type="button" class="queue-send-now" aria-label="Send steering now" onclick={() => void sendSteeringNow(item.id)}>Send now</button>
                   <button type="button" aria-label="Delete steering" onclick={() => void deleteSteering(item.id)}>×</button>
                 </div>
               {/if}
@@ -392,6 +403,7 @@
   .queue-count, .queue-hint, .queue-meta { color: var(--color-text-muted); font-size: 11px; }
   .queue-hint { opacity: .8; }
   .queue-stack { display: flex; gap: 6px; margin-top: 8px; overflow: visible; }
+  .queue-send-now { color: var(--color-accent); font-weight: 600; }
   .queue-item { min-width: 132px; max-width: 220px; flex: 1; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 7px; background: var(--color-surface-2); transition: max-width 180ms ease; }
   .queue-item.expanded, .queue-item:focus-within { max-width: 360px; border-color: var(--color-border-bright); }
   .queue-item-main { display: flex; align-items: flex-start; gap: 7px; }

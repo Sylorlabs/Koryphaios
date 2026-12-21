@@ -39,6 +39,7 @@ vi.mock('$lib/api.svelte', () => ({
 vi.mock('./run-state.svelte', () => ({
   runStateStore: {
     applyEvent: () => true,
+    markUserStopped: () => undefined,
     getAgentStatusForSession: () => 'idle',
     isRunning: () => false,
     isWaiting: () => false,
@@ -259,5 +260,69 @@ describe('transcript reload parity', () => {
     const answer = feedStore.feed.filter((row) => row.type === 'content');
     expect(answer.map((row) => row.text)).toEqual(['Refactor complete.']);
     expect(feedStore.feed.some((row) => row.text === STREAMED_TEXT)).toBe(false);
+  });
+
+  it('renders one Stopped by user. marker when the live cancellation and persisted system row both arrive', async () => {
+    const at = 10_000;
+    receive({
+      type: 'system.info',
+      sessionId,
+      payload: { message: 'Session cancelled' },
+      timestamp: at,
+    } as WSMessage);
+    expect(
+      feedStore.feed.filter((row) => row.type === 'system' && row.text === 'Stopped by user.'),
+    ).toHaveLength(1);
+
+    // The backend persists a matching system row for reloads; the refresh must
+    // replace the live marker with it, not append a second marker.
+    expect(
+      await feedStore.loadSessionMessages(sessionId, [
+        { id: 'stop-row', role: 'system', content: 'Stopped by user.', createdAt: at - 50 },
+      ]),
+    ).toBe(true);
+    const stopRows = feedStore.feed.filter(
+      (row) => row.type === 'system' && row.text === 'Stopped by user.',
+    );
+    expect(stopRows).toHaveLength(1);
+    expect(stopRows[0].metadata?.messageId).toBe('stop-row');
+  });
+
+  it('drops a replayed stop marker when the persisted system row is already loaded', async () => {
+    const at = 20_000;
+    await feedStore.loadSessionMessages(sessionId, [
+      { id: 'stop-row', role: 'system', content: 'Stopped by user.', createdAt: at },
+    ]);
+    receive({
+      type: 'system.info',
+      sessionId,
+      payload: { message: 'Session cancelled' },
+      timestamp: at + 20,
+      epoch: 1,
+      sequence: 7,
+      replayed: true,
+    } as WSMessage);
+    expect(
+      feedStore.feed.filter((row) => row.type === 'system' && row.text === 'Stopped by user.'),
+    ).toHaveLength(1);
+  });
+
+  it('drops a second live stop marker even when another row lands between them', () => {
+    const at = 30_000;
+    for (const message of [
+      { message: 'Stopped by user.', timestamp: at },
+      { message: 'Remembered as a project preference: x', timestamp: at + 10 },
+      { message: 'Stopped by user.', timestamp: at + 20 },
+    ]) {
+      receive({
+        type: 'system.info',
+        sessionId,
+        payload: { message: message.message },
+        timestamp: message.timestamp,
+      } as WSMessage);
+    }
+    expect(
+      feedStore.feed.filter((row) => row.type === 'system' && row.text === 'Stopped by user.'),
+    ).toHaveLength(1);
   });
 });

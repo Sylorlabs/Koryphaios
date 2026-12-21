@@ -219,6 +219,226 @@ describe('DevinLiveTail', () => {
     expect(remaining).toEqual([{ type: 'usage_update', tokensIn: 5, tokensOut: 2 }]);
   });
 
+  test('reads a result from the tool message node the CLI writes for it', () => {
+    const db = openDb();
+    const tail = new DevinLiveTail(home!);
+    tail.snapshot();
+    insertTool(db, {
+      toolCallId: 'call_read',
+      title: 'Calling kory__read_file from kory',
+      rawInput: { path: '/w/a.txt' },
+      _meta: { 'cognition.ai/inferenceToolName': 'mcp_call_tool' },
+    });
+    db.close();
+    // The call is open; the state row has no progress update at all.
+    expect(tail.drain()).toEqual([{ type: 'thinking_stop' }]);
+
+    const db2 = openDb('append');
+    insertNode(db2, {
+      role: 'tool',
+      tool_call_id: 'call_read',
+      content: 'file body',
+      metadata: { extensions: { 'chisel/tool_result_meta': { success: true } } },
+    });
+    db2.close();
+
+    expect(tail.drain()).toEqual([
+      {
+        type: 'tool_executed',
+        toolCallId: 'call_read',
+        toolName: 'mcp_call_tool',
+        toolInput: JSON.stringify({ path: '/w/a.txt' }),
+        toolOutput: 'file body',
+        isError: false,
+      },
+    ]);
+  });
+
+  test('marks a tool node failure from its result metadata', () => {
+    const db = openDb();
+    const tail = new DevinLiveTail(home!);
+    tail.snapshot();
+    insertTool(db, {
+      toolCallId: 'call_fail',
+      title: 'Calling kory__bash',
+      rawInput: { command: 'false' },
+      _meta: { 'cognition.ai/inferenceToolName': 'mcp_call_tool' },
+    });
+    db.close();
+    tail.drain();
+
+    const db2 = openDb('append');
+    insertNode(db2, {
+      role: 'tool',
+      tool_call_id: 'call_fail',
+      content: 'exit code 1',
+      metadata: { extensions: { 'chisel/tool_result_meta': { success: false } } },
+    });
+    db2.close();
+
+    expect(tail.drain()).toEqual([
+      {
+        type: 'tool_executed',
+        toolCallId: 'call_fail',
+        toolName: 'mcp_call_tool',
+        toolInput: JSON.stringify({ command: 'false' }),
+        toolOutput: 'exit code 1',
+        isError: true,
+      },
+    ]);
+  });
+
+  test('holds a completed call with no text in its state row for the tool node', () => {
+    const db = openDb();
+    const tail = new DevinLiveTail(home!);
+    tail.snapshot();
+    insertTool(
+      db,
+      {
+        toolCallId: 'call_late',
+        title: 'Calling kory__write_file',
+        rawInput: { path: '/w/a.txt', content: 'x' },
+        _meta: { 'cognition.ai/inferenceToolName': 'mcp_call_tool' },
+      },
+      { toolCallId: 'call_late', status: 'completed', content: [] },
+    );
+    db.close();
+
+    // Reporting "nothing" here is what showed a finished call as no output.
+    expect(tail.drain()).toEqual([{ type: 'thinking_stop' }]);
+    expect(tail.hasOpenToolCall).toBe(false);
+
+    const db2 = openDb('append');
+    insertNode(db2, {
+      role: 'tool',
+      tool_call_id: 'call_late',
+      content: 'wrote a.txt',
+      metadata: { extensions: { 'chisel/tool_result_meta': { success: true } } },
+    });
+    db2.close();
+
+    expect(tail.drain()).toEqual([
+      {
+        type: 'tool_executed',
+        toolCallId: 'call_late',
+        toolName: 'mcp_call_tool',
+        toolInput: JSON.stringify({ path: '/w/a.txt', content: 'x' }),
+        toolOutput: 'wrote a.txt',
+        isError: false,
+      },
+    ]);
+  });
+
+  test('falls back to rawOutput when an update carries no rendered content', () => {
+    const db = openDb();
+    const tail = new DevinLiveTail(home!);
+    tail.snapshot();
+    insertTool(
+      db,
+      {
+        toolCallId: 'call_raw',
+        title: 'Calling kory__bash',
+        rawInput: { command: 'true' },
+        _meta: { 'cognition.ai/inferenceToolName': 'mcp_call_tool' },
+      },
+      { toolCallId: 'call_raw', status: 'completed', rawOutput: { exit: 0 } },
+    );
+    db.close();
+
+    const events = tail.drain();
+    expect(events.at(-1)).toEqual({
+      type: 'tool_executed',
+      toolCallId: 'call_raw',
+      toolName: 'mcp_call_tool',
+      toolInput: JSON.stringify({ command: 'true' }),
+      toolOutput: JSON.stringify({ exit: 0 }),
+      isError: false,
+    });
+  });
+
+  test('reports a call once when both its state row and tool node carry output', () => {
+    const db = openDb();
+    const tail = new DevinLiveTail(home!);
+    tail.snapshot();
+    insertTool(
+      db,
+      {
+        toolCallId: 'call_once',
+        title: 'Calling kory__bash',
+        rawInput: { command: 'ls' },
+        _meta: { 'cognition.ai/inferenceToolName': 'mcp_call_tool' },
+      },
+      {
+        toolCallId: 'call_once',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: 'a.ts' } }],
+      },
+    );
+    db.close();
+    expect(tail.drain().filter((e) => e.type === 'tool_executed')).toHaveLength(1);
+
+    const db2 = openDb('append');
+    insertNode(db2, {
+      role: 'tool',
+      tool_call_id: 'call_once',
+      content: 'a.ts',
+      metadata: { extensions: { 'chisel/tool_result_meta': { success: true } } },
+    });
+    db2.close();
+    expect(tail.drain()).toEqual([]);
+  });
+
+  test('paces a large text block across drains without losing or reordering text', () => {
+    const db = openDb();
+    const tail = new DevinLiveTail(home!);
+    tail.snapshot();
+    const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
+    insertNode(db, { role: 'assistant', content: long, thinking: { thinking: long } });
+    db.close();
+
+    const first = tail.drain();
+    // One slice per drain, not the whole ~800-char block at once.
+    expect(first).toHaveLength(1);
+    expect(first[0]!.type).toBe('thinking_delta');
+    expect(first[0]!.thinking!.length).toBeLessThan(long.length);
+    expect(first[0]!.thinking!.length).toBeGreaterThan(0);
+
+    const thinkingParts: string[] = [first[0]!.thinking!];
+    const contentParts: string[] = [];
+    let sawContent = false;
+    for (let i = 0; i < 200; i++) {
+      for (const event of tail.drain()) {
+        if (event.type === 'thinking_delta') {
+          expect(sawContent).toBe(false);
+          thinkingParts.push(event.thinking ?? '');
+        } else if (event.type === 'content_delta') {
+          sawContent = true;
+          contentParts.push(event.content ?? '');
+        }
+      }
+      if (sawContent && contentParts.join('') === long) break;
+    }
+    expect(thinkingParts.join('')).toBe(long);
+    expect(contentParts.join('')).toBe(long);
+    expect(tail.drain()).toEqual([]);
+  });
+
+  test('drainFinal flushes the undrained remainder in full', () => {
+    const db = openDb();
+    const tail = new DevinLiveTail(home!);
+    tail.snapshot();
+    const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
+    insertNode(db, { role: 'assistant', content: long });
+    db.close();
+
+    const first = tail.drain();
+    expect(first).toHaveLength(1);
+    const rest = tail.drainFinal();
+    expect(rest).toHaveLength(1);
+    expect(rest[0]!.type).toBe('content_delta');
+    expect((first[0]!.content ?? '') + (rest[0]!.content ?? '')).toBe(long);
+  });
+
   test('keeps export tool events when the tail emitted none', () => {
     const tail = new DevinLiveTail(makeHome());
     const exportEvents = [

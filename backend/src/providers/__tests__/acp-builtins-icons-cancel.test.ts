@@ -45,18 +45,49 @@ describe('built-in agent tools', () => {
             install: { kind: 'binary', instructions: 'x' },
           },
           { id: 'amp-acp', name: 'Amp', install: { kind: 'binary', instructions: 'x' } },
+          { id: 'crow-cli', name: 'crow-cli', install: { kind: 'binary', instructions: 'x' } },
+          {
+            id: 'unregistered-third-party-agent',
+            name: 'Third-Party ACP',
+            install: { kind: 'binary', instructions: 'x' },
+          },
         ],
       }),
     });
     const antigravity = listing.agents.find((a) => a.id === 'antigravity-acp');
     expect(antigravity?.builtinProvider).toBe('antigravity');
     expect(antigravity?.iconData).toStartWith('data:image/svg+xml;base64,');
-    expect(listing.agents.find((a) => a.id === 'amp-acp')?.builtinProvider).toBeUndefined();
+    expect(listing.agents.find((a) => a.id === 'amp-acp')?.builtinProvider).toBe('amp');
+    expect(listing.agents.find((a) => a.id === 'crow-cli')?.builtinProvider).toBe('crow-cli');
+    expect(
+      listing.agents.find((a) => a.id === 'unregistered-third-party-agent')?.builtinProvider,
+    ).toBeUndefined();
     expect(listing.builtins.find((t) => t.provider === 'antigravity')).toMatchObject({
       installed: true,
       binaryPath: '/opt/bin/agy',
     });
     expect(listing.builtins.find((t) => t.provider === 'devin')?.installed).toBe(false);
+  });
+
+  it('maps existing API-key providers to their ACP registry entries', () => {
+    const tools = detectBuiltinAgentTools(() => null);
+    const mapped = [
+      ['bob', 'bob'],
+      ['cline', 'cline'],
+      ['aistudio', 'gemini'],
+      ['copilot', 'github-copilot-cli'],
+      ['gitlab', 'gitlab-duo'],
+      ['kilocode', 'kilo'],
+      ['minimax', 'minimax-code'],
+      ['mistral', 'mistral-vibe'],
+      ['qwen', 'qwen-code'],
+      ['zai', 'glm-acp-agent'],
+    ] as const;
+    for (const [provider, registryId] of mapped) {
+      const tool = tools.find((item) => item.provider === provider);
+      expect(tool?.registryIds).toContain(registryId);
+      expect(tool?.apiProvider).toBe(true);
+    }
   });
 });
 

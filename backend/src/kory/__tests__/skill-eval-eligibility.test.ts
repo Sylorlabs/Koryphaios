@@ -27,6 +27,7 @@ import {
   listOpenSkillRegressionSources,
   listSkillEvaluationRuns,
   recordSkillEvaluationRuns,
+  skillEvaluationLedgerDigest,
   type SkillEvaluationRun,
 } from '../skill-evaluations';
 
@@ -643,8 +644,7 @@ describe('derived OpenCode text-patch eligibility quarantine', () => {
     const runs = pair('stateless-unattested', { provider: 'opencode', harnessVersion });
     runs.push(review(runs[0]!));
     const root = ledger(runs);
-    const path = join(root, '.koryphaios/skills/evaluations.json');
-    const original = readFileSync(path, 'utf8');
+    const original = skillEvaluationLedgerDigest(root);
     const gate = evaluateSkillPromotion(root, 'quarantine-test', 'current');
     expect(gate.candidateRuns).toBe(0);
     expect(gate.baselineRuns).toBe(0);
@@ -652,7 +652,7 @@ describe('derived OpenCode text-patch eligibility quarantine', () => {
     expect(gate.excludedEvidence).toHaveLength(3);
     expect(gate.reasons.join(' ')).toContain(OPENCODE_STATELESS_QUARANTINE_REASON);
     expect(hasCompleteCurrentSkillPair(runs, expected(runs[0]!))).toBe(false);
-    expect(readFileSync(path, 'utf8')).toBe(original);
+    expect(skillEvaluationLedgerDigest(root)).toBe(original);
   });
 
   for (const harnessVersion of [oldHarness, guardHarness]) {
@@ -666,8 +666,7 @@ describe('derived OpenCode text-patch eligibility quarantine', () => {
         }),
       );
       const root = ledger(runs);
-      const path = join(root, '.koryphaios/skills/evaluations.json');
-      const original = readFileSync(path, 'utf8');
+      const original = skillEvaluationLedgerDigest(root);
       const gate = evaluateSkillPromotion(root, 'quarantine-test', 'current');
       expect(gate.candidateRuns).toBe(0);
       expect(gate.baselineRuns).toBe(0);
@@ -681,7 +680,7 @@ describe('derived OpenCode text-patch eligibility quarantine', () => {
       expect(hasCompleteCurrentSkillPair(runs, expected(runs[0]!))).toBe(false);
       expect(completePairForScenario(runs, 'task-1', 'a'.repeat(16))).toBeNull();
       expect(listSkillEvaluationRuns(root)).toEqual(runs);
-      expect(readFileSync(path, 'utf8')).toBe(original);
+      expect(skillEvaluationLedgerDigest(root)).toBe(original);
     });
   }
 

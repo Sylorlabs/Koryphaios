@@ -118,7 +118,7 @@ export async function main(argv = process.argv.slice(2)) {
       workspace: { type: 'string' },
       title: { type: 'string' },
       'prompt-file': { type: 'string' },
-      model: { type: 'string', default: 'logfare:deepseek-v4.1-flash-1017' },
+      model: { type: 'string', default: 'inferhub:deepseek-v4.1-flash-1017' },
       receipt: { type: 'string' },
       'session-id': { type: 'string' },
     },

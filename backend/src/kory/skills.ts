@@ -1160,6 +1160,41 @@ const BASE_SKILL_DEFINITIONS: SkillDefinition[] = [
     evidence: ['Prose punctuation review', 'Protected literals and source meaning preserved'],
   },
   {
+    name: 'rich-communication',
+    description:
+      "Show instead of describe using the active harness's rich surfaces (inline HTML, charts, color swatches, math, tables, styling, and markdown in questions and options). Use when a visual, numeric, structured, or math result is faster to judge by seeing. Not for chart or UI design, renderer code, or exact transcription.",
+    domains: ['documents', 'communication', 'visualization'],
+    broader: ['documents-communication'],
+    activation: [
+      'show it visually',
+      'render inline',
+      'inline mockup',
+      'inline mock',
+      'preview inline',
+      'preview both inline',
+      'in the question',
+      'inside the question',
+      'chart in the reply',
+      'chart in the chat',
+      'chart directly in',
+      'color swatches',
+      'rendered swatches',
+      'render the swatches',
+      'render the equation',
+    ],
+    instructions:
+      "Use the active harness's rich rendering surfaces to put visual, numeric, structured, or mathematical evidence directly where the reader decides, including inside ask_user questions and options, while keeping a plain text fallback and staying plain on unconfirmed surfaces.",
+    should: [
+      'Ask me which of these three icon candidates I prefer, and draw each candidate inside the question so I can see them.',
+    ],
+    shouldNot: ['Reply with one line stating the current version number.'],
+    evidence: [
+      'Rendering surface confirmed from the active harness before relying on a syntax',
+      'Visual placed inline with a plain text equivalent',
+    ],
+    invocationMode: 'model-invoked',
+  },
+  {
     // User-scoped voice contract. Seeded into the personal library and pinned
     // on every manager turn (see manager.ts); never routed by prompt keywords.
     name: RESPONSE_STYLE_SKILL_NAME,
@@ -1274,9 +1309,15 @@ const BASE_SKILL_DEFINITIONS: SkillDefinition[] = [
       'security-infra',
     ],
     instructions:
-      'In Critic Auto mode a Critic runs only if you, the manager, invoke it with request_critic_review; Koryphaios never starts one or asks you afterwards. Recommended: invoke it with a concrete reason when another model could catch a material error, omission, unsupported claim, or risk. A bare readiness check or a brief acknowledgement is not by itself a reason, and a straightforward low-risk answer usually needs none. The review runs when your turn ends; you may name an enabled Critic model, preferring one different from the manager and builders. Always and Off modes are separate user choices.',
-    should: ['decide whether an answer needs independent review'],
-    shouldNot: ['ask for review of a simple readiness check'],
+      'In Critic Auto mode a Critic runs only if you, the manager, invoke it with request_critic_review; Koryphaios never starts one or asks you afterwards. If you decide a review is warranted, call request_critic_review before ending your turn — never mention the need in your response text, suggest the user request one, or defer it, because none of that triggers a review. Recommended: invoke it with a concrete reason when another model could catch a material error, omission, unsupported claim, or risk. A bare readiness check or a brief acknowledgement is not by itself a reason, and a straightforward low-risk answer usually needs none. The review runs when your turn ends; you may name an enabled Critic model, preferring one different from the manager and builders. Always and Off modes are separate user choices.',
+    should: [
+      'decide whether an answer needs independent review',
+      'call request_critic_review when a review is warranted',
+    ],
+    shouldNot: [
+      'ask for review of a simple readiness check',
+      'mention the need for a critic in response text instead of calling the tool',
+    ],
     evidence: ['Reasoned review choice with a specific concern when requesting review'],
   },
   {

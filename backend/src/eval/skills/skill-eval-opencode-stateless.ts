@@ -11,6 +11,7 @@ import {
   providerProcessGroupOptions,
   terminateProviderProcessGroup,
 } from '../../runtime/platform';
+import { whichBinary } from '../../providers/cli-detection';
 import type { SkillEvalExecutionObservation, SkillEvalExecutor } from './skill-eval-execution';
 import type { SkillInfrastructureFailure } from '../../kory/skill-evaluations';
 import {
@@ -54,7 +55,7 @@ function resolveBinary(): string {
   const configured = process.env.KORY_SKILL_EVAL_OPENCODE_BINARY?.trim() || 'opencode';
   const candidate = looksLikePath(configured)
     ? resolve(configured)
-    : findExecutableOnPath(configured);
+    : (findExecutableOnPath(configured) ?? whichBinary(configured));
   try {
     if (!candidate || !statSync(candidate).isFile()) throw unavailable();
     accessSync(candidate, constants.X_OK);

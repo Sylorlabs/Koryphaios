@@ -10,6 +10,7 @@
   import KorySelect from './KorySelect.svelte';
   import KoryColorField from './KoryColorField.svelte';
   import SettingsToggle from './SettingsToggle.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
 
   interface Props {
     models: Array<{ id: string; provider: string; model: string; reasoningLevels: string[] }>;
@@ -56,7 +57,7 @@
     if (!policy || !models.length) return;
     const catalog = models.map((model) => ({
       id: model.id,
-      label: model.model,
+      label: formatModelDisplayName(model.model, { provider: model.provider }),
       provider: model.provider,
       reasoningLevels: model.reasoningLevels,
     }));
@@ -521,15 +522,18 @@
                 {@const modelEnabled =
                   selectedTier.allowedModels.includes('*') ||
                   selectedTier.allowedModels.includes(item.id)}
+                {@const itemLabel = formatModelDisplayName(item.model, {
+                  provider: item.provider,
+                })}
                 <div class="rounded-lg p-2 transition-colors hover:bg-[var(--color-surface-3)]">
                   <div class="flex w-full items-center justify-between gap-3 px-1 py-1 text-[11px]">
                     <span class="truncate"
-                      >{item.model}
+                      >{itemLabel}
                       <span class="text-[var(--color-text-muted)]">· {item.provider}</span></span
                     >
                     <SettingsToggle
                       checked={modelEnabled}
-                      label={`${item.model} model access`}
+                      label={`${itemLabel} model access`}
                       onchange={() => {
                         const current = selectedTier.allowedModels.includes('*')
                           ? models.map((model) => model.id)

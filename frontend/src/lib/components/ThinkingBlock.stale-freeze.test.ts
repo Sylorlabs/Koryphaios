@@ -33,16 +33,40 @@ describe('ThinkingBlock stale freeze', () => {
     expect(screen.getByText('Thinking…')).toBeTruthy();
     expect(stopwatchText(container)).toBe('1m 0s');
 
-    // No new server duration for 16s -> the block goes stale.
+    // No new token at all -> the stopwatch stops at the reasoning's last
+    // token instead of waiting for an action that may never arrive.
     await vi.advanceTimersByTimeAsync(16_000);
     expect(screen.getByText('Thought for')).toBeTruthy();
     const frozen = stopwatchText(container);
-    // Frozen near the stale moment (~60s + 15s), not reset and not climbing.
-    expect(frozen).toBe('1m 15s');
+    expect(frozen).toBe('1m 0s');
 
     // Another two minutes pass with no server update: the display must not move.
     await vi.advanceTimersByTimeAsync(120_000);
     expect(screen.queryByText('Thinking…')).toBeNull();
+    expect(stopwatchText(container)).toBe(frozen);
+  });
+
+  it('stops the stopwatch when reasoning tokens stop, without waiting for the next action', async () => {
+    const startedAt = Date.now() - 5_000;
+    const { container } = render(ThinkingBlock, {
+      props: {
+        text: 'plan',
+        agentName: 'Kory',
+        thinkingStartedAt: startedAt,
+        finalized: false,
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('Thinking…')).toBeTruthy();
+
+    // The last token has arrived. A CLI tool can run for minutes before its
+    // call is reported, and none of that time is reasoning.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(screen.getByText('Thought for')).toBeTruthy();
+    const frozen = stopwatchText(container);
+    expect(frozen).toBe('5.0s');
+
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(stopwatchText(container)).toBe(frozen);
   });
 

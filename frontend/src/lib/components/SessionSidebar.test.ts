@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatChord } from '$lib/utils/platform';
+import { shortcutStore } from '$lib/stores/shortcuts.svelte';
 
 const session = {
   id: 'session-2',
@@ -35,11 +37,19 @@ const mocks = vi.hoisted(() => ({
     sessionsForProject: vi.fn(() => [] as (typeof session)[]),
   },
   projectStore: {
-    currentPath: '/tmp/project',
+    currentPath: '/tmp/project' as string | null,
     displayName: 'project',
     scope: 'project' as const,
     workspaceRoot: null as string | null,
     workspaceProjects: [] as Array<{ path: string; name: string; modifiedAt: number }>,
+    hiddenProjects: [] as string[],
+    openedProjects: [] as string[],
+    isProjectHidden(path: string) {
+      return this.hiddenProjects.includes(path);
+    },
+    isProjectOpened(path: string) {
+      return this.openedProjects.includes(path);
+    },
     setScope: vi.fn(),
   },
   projectIdentityProjection: (entry: { path: string; name: string; modifiedAt: number }) => ({
@@ -113,6 +123,8 @@ describe('SessionSidebar session controls', () => {
     mocks.projectStore.displayName = 'project';
     mocks.projectStore.workspaceRoot = null;
     mocks.projectStore.workspaceProjects = [];
+    mocks.projectStore.hiddenProjects = [];
+    mocks.projectStore.openedProjects = [];
   });
 
   it('renders workspace, project, and chat as a collapsible three-level tree', async () => {
@@ -151,6 +163,40 @@ describe('SessionSidebar session controls', () => {
     expect(
       screen.getByRole('button', { name: /Collapse workspace workspace\. 1 project/i }),
     ).toBeVisible();
+  });
+
+  it('keeps an opened project listed after its chats are deleted', () => {
+    mocks.projectStore.workspaceRoot = '/tmp/workspace';
+    mocks.projectStore.currentPath = '/tmp/project';
+    mocks.projectStore.workspaceProjects = [
+      { path: '/tmp/project', name: 'project', modifiedAt: Date.now() },
+      { path: '/tmp/workspace/empty-folder', name: 'empty-folder', modifiedAt: Date.now() },
+    ];
+    mocks.projectStore.openedProjects = ['/tmp/project'];
+    // Every chat is gone, so only the opened flag can keep the project listed.
+    mocks.sessionStore.sessions = [];
+    mocks.sessionStore.filteredSessions = [];
+    mocks.sessionStore.groupedSessions = [];
+    mocks.sessionStore.activeSessionId = '';
+
+    render(SessionSidebar);
+
+    expect(screen.getByRole('button', { name: /Collapse project\./i })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /empty-folder/i })).toBeNull();
+  });
+
+  it('hides a closed project and its chats until it is reopened', () => {
+    mocks.projectStore.workspaceRoot = '/tmp/workspace';
+    mocks.projectStore.currentPath = null;
+    mocks.projectStore.workspaceProjects = [
+      { path: '/tmp/project', name: 'project', modifiedAt: Date.now() },
+    ];
+    mocks.projectStore.hiddenProjects = ['/tmp/project'];
+
+    render(SessionSidebar);
+
+    expect(screen.queryByRole('button', { name: /Collapse project\./i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open session Accessibility review' })).toBeNull();
   });
 
   it('keeps the selected project visible even before it has a chat', () => {
@@ -299,12 +345,20 @@ describe('SessionSidebar session controls', () => {
     expect(container.querySelector('button button, [role="button"] button')).toBeNull();
   });
 
-  it('orders the chat menu Rename, Copy, Archive, Delete and warns before archiving', async () => {
+  it('orders the chat menu Rename, read state, Copy, Archive, Delete and warns before archiving', async () => {
     render(SessionSidebar);
 
     await fireEvent.click(screen.getAllByRole('button', { name: /^Chat actions for / })[0]);
     const labels = screen.getAllByRole('menuitem').map((item) => item.textContent?.trim() ?? '');
-    expect(labels).toEqual(['Rename', 'Copy chat ID', 'Archive', 'Delete chat']);
+    // The read-state item flips with the unread dot, the way mail menus do, and
+    // the archive item carries its chord hint.
+    expect(labels).toEqual([
+      'Rename',
+      'Mark as unread',
+      'Copy chat ID',
+      `Archive ${formatChord(...shortcutStore.keys('archive_session'))}`,
+      'Delete chat',
+    ]);
 
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
 
@@ -319,6 +373,42 @@ describe('SessionSidebar session controls', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Archive Session' }));
     expect(mocks.sessionStore.archiveSession).toHaveBeenCalledWith('session-2');
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('marks a chat unread from its menu and offers to mark it read again', async () => {
+    render(SessionSidebar);
+
+    await chooseChatAction(/^Mark as unread$/);
+
+    await fireEvent.click(screen.getAllByRole('button', { name: /^Chat actions for / })[0]);
+    // The menu now offers the opposite action for the same chat.
+    expect(screen.getByRole('menuitem', { name: 'Mark as read' })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: 'Mark as unread' })).toBeNull();
+  });
+
+  it('archives the selected chat with the archive chord', async () => {
+    localStorage.setItem(
+      'koryphaios-session-action-warnings-v1',
+      JSON.stringify({ archive: true }),
+    );
+    render(SessionSidebar);
+
+    await fireEvent.keyDown(window, { key: 'A', metaKey: true, shiftKey: true });
+    expect(mocks.sessionStore.archiveSession).toHaveBeenCalledWith('session-1');
+  });
+
+  it('ignores the archive chord while typing in a field', async () => {
+    localStorage.setItem(
+      'koryphaios-session-action-warnings-v1',
+      JSON.stringify({ archive: true }),
+    );
+    render(SessionSidebar);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    await fireEvent.keyDown(input, { key: 'A', metaKey: true, shiftKey: true });
+    expect(mocks.sessionStore.archiveSession).not.toHaveBeenCalled();
+    input.remove();
   });
 
   it('shows the same warning with delete wording before deleting', async () => {

@@ -15,6 +15,7 @@ import {
   CURRENT_SKILL_EVAL_CONTRACT_VERSION,
   evaluateSkillPromotion,
   recordSkillEvaluationRun,
+  skillEvaluationLedgerDigest,
   type SkillEvaluationRun,
 } from '../skill-evaluations';
 import { loadV5SkillPackages } from '../skill-packages';
@@ -826,14 +827,13 @@ describe('V5 evaluation harness', () => {
         recordedAt: '2026-09-01T13:00:00Z',
       });
 
-      const ledgerPath = join(root, '.koryphaios', 'skills', 'evaluations.json');
-      const ledgerBefore = readFileSync(ledgerPath, 'utf8');
+      const ledgerBefore = skillEvaluationLedgerDigest(root);
       const gate = evaluateSkillPromotion(root, skill.name, skill.hash);
       expect(gate.candidateRuns).toBe(1);
       expect(gate.baselineRuns).toBe(1);
       expect(gate.passRate).toBe(1);
       expect(gate.quality).toBe(1);
-      expect(readFileSync(ledgerPath, 'utf8')).toBe(ledgerBefore);
+      expect(skillEvaluationLedgerDigest(root)).toBe(ledgerBefore);
 
       // Distinct hashes at the same newest generation still fail closed.
       recordPair({

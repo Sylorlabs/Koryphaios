@@ -3,9 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { probeAntigravityMcpBridge } from '../antigravity';
+import { antigravitySeatbeltDeniedExecutables, probeAntigravityMcpBridge } from '../antigravity';
+import { hostOS } from '../../runtime/platform';
 
 describe('Antigravity sandboxed turn lifecycle', () => {
+  test('seatbelt denies the macOS keychain helper that cannot work inside the inference jail', () => {
+    expect(antigravitySeatbeltDeniedExecutables()).toEqual(['/usr/bin/security']);
+  });
+
   test('fails closed when the Kory MCP bridge does not return a readiness receipt', async () => {
     const root = mkdtempSync(join(tmpdir(), 'kory-agy-mcp-probe-'));
     const ready = join(root, 'ready.js');
@@ -54,9 +59,14 @@ if (args.includes('--help')) {
   const homeConfig = path.join(process.env.ANTIGRAVITY_HOME, '.gemini', 'fixture-config');
   const explicitConfig = path.join(process.env.GEMINI_DIR, 'fixture-config');
   const hasConfig = fs.existsSync(homeConfig) && fs.existsSync(explicitConfig);
-  const error = hasConfig
+  const helperProbe = require('node:child_process').spawnSync(
+    '/usr/bin/security',
+    ['list-keychains'],
+    { encoding: 'utf8', timeout: 5000 },
+  ).error?.code;
+  const error = (hasConfig
     ? 'Eligibility check failed: UNAVAILABLE (code 503): The service is currently unavailable.'
-    : 'authentication failed: managed config missing';
+    : 'authentication failed: managed config missing') + '; helper=' + (helperProbe ?? 'executable');
   process.stdin.resume();
   process.stdin.on('end', () => {
     console.log(JSON.stringify({ event: 'result', result: { status: 'ERROR', error } }));
@@ -92,6 +102,7 @@ if (args.includes('--help')) {
       expect(events).toHaveLength(1);
       expect(events[0].type).toBe('error');
       expect(events[0].error).toContain('The service is currently unavailable');
+      if (hostOS() === 'darwin') expect(events[0].error).toContain('helper=EPERM');
       expect(events[0].errorTransient).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });

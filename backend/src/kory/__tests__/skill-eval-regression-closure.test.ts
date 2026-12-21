@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -166,6 +166,37 @@ describe('protocol-v3 regression closure', () => {
   test('obsolete protocol-v3 scenario identities remain in history without gating the current package', () => {
     const skill = listSkills(root).find((item) => item.name === 'skill-authoring-evaluation')!;
     const scenario = buildSkillEvaluationCard(root, skill).suite.categories['full-task'][0]!;
+    mkdirSync(join(root, '.koryphaios', 'skills'), { recursive: true });
+    writeFileSync(
+      join(root, '.koryphaios', 'skills', 'evaluations.json'),
+      `${JSON.stringify([
+        {
+          id: 'obsolete-historical-full-task:with-skill',
+          skill: skill.name,
+          revisionHash: 'historical-revision',
+          caseId: 'skill-authoring-evaluation-full-task-obsolete',
+          provider: 'historical-provider',
+          model: 'historical-model',
+          harnessVersion: 'v3:legacy',
+          role: 'worker',
+          evaluator: 'deterministic',
+          passed: false,
+          quality: 0,
+          verification: 0,
+          integrityFailure: false,
+          evidence: ['historical failure retained for audit'],
+          recordedAt: '2026-08-01T12:00:00Z',
+          protocolVersion: 3,
+          variant: 'with-skill',
+          caseCategory: 'full-task',
+          comparisonId: 'obsolete-historical-pair',
+          routing: { expectedSelection: true, selected: true },
+          suiteId: 'skill-authoring-evaluation:v4:held-out',
+          scenarioId: 'skill-authoring-evaluation-full-task-obsolete',
+          experimentId: 'obsolete-historical-full-task:with-skill',
+        },
+      ])}\n`,
+    );
     for (const variant of ['with-skill', 'without-skill'] as const) {
       recordSkillEvaluationRun(root, {
         id: `current-active-${variant}`,
@@ -194,35 +225,6 @@ describe('protocol-v3 regression closure', () => {
         ...currentTaskIdentity(skill.name, scenario.id),
       });
     }
-
-    const ledgerPath = join(root, '.koryphaios', 'skills', 'evaluations.json');
-    const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
-    ledger.push({
-      id: 'obsolete-historical-full-task:with-skill',
-      skill: skill.name,
-      revisionHash: 'historical-revision',
-      caseId: 'skill-authoring-evaluation-full-task-obsolete',
-      provider: 'historical-provider',
-      model: 'historical-model',
-      harnessVersion: 'v3:legacy',
-      role: 'worker',
-      evaluator: 'deterministic',
-      passed: false,
-      quality: 0,
-      verification: 0,
-      integrityFailure: false,
-      evidence: ['historical failure retained for audit'],
-      recordedAt: '2026-08-01T12:00:00Z',
-      protocolVersion: 3,
-      variant: 'with-skill',
-      caseCategory: 'full-task',
-      comparisonId: 'obsolete-historical-pair',
-      routing: { expectedSelection: true, selected: true },
-      suiteId: 'skill-authoring-evaluation:v4:held-out',
-      scenarioId: 'skill-authoring-evaluation-full-task-obsolete',
-      experimentId: 'obsolete-historical-full-task:with-skill',
-    });
-    writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
 
     expect(evaluateSkillPromotion(root, skill.name, skill.hash).openRegressions).toBe(0);
   });

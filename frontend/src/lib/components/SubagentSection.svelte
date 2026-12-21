@@ -18,6 +18,7 @@
   import { renderChatMarkdown } from '$lib/utils/chat-markdown';
   import { requestReaderResize } from '$lib/utils/expand-anchor';
   import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import { apiUrl } from '$lib/utils/api-url';
 
   interface Props {
@@ -50,7 +51,11 @@
   // Before the fetch lands, the stub's turn count still labels the row.
   const turnCount = $derived(transcript ? turns.length : (stub?.turnCount ?? 0));
   const name = $derived(transcript?.name ?? stub?.name ?? 'Sub-agent');
-  const model = $derived(transcript?.model ?? stub?.model);
+  const model = $derived(
+    formatModelDisplayName(transcript?.model ?? stub?.model, {
+      provider: transcript?.provider ?? stub?.provider,
+    }) || undefined,
+  );
   const task = $derived(transcript?.task ?? stub?.task);
   const visibleTurns = $derived(turns.slice(0, visibleCount));
   const remaining = $derived(Math.max(0, turns.length - visibleCount));

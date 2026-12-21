@@ -945,4 +945,41 @@ export const LATE_MIGRATIONS: Migration[] = [
       ALTER TABLE session_turn_commands DROP COLUMN preferred_model;
     `,
   },
+  {
+    version: '0065',
+    description: 'Closing a project persists it out of the workspace listing',
+    up: `
+      ALTER TABLE workspace_navigation ADD COLUMN hidden_projects TEXT;
+      ALTER TABLE workspace_navigation ADD COLUMN opened_projects TEXT;
+    `,
+    down: `
+      ALTER TABLE workspace_navigation DROP COLUMN opened_projects;
+      ALTER TABLE workspace_navigation DROP COLUMN hidden_projects;
+    `,
+  },
+  {
+    version: '0066',
+    description: 'Vault notes record their file-backed body path under notes/',
+    up: `
+      ALTER TABLE notes ADD COLUMN source_path TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_notes_source_path ON notes(source_path);
+    `,
+    down: `
+      DROP INDEX IF EXISTS idx_notes_source_path;
+      ALTER TABLE notes DROP COLUMN source_path;
+    `,
+  },
+  {
+    version: '0067',
+    description: 'Vault source paths are unique per project, not globally',
+    up: `
+      DROP INDEX IF EXISTS idx_notes_source_path;
+      CREATE INDEX IF NOT EXISTS idx_notes_source_path_project
+        ON notes(project_root, source_path);
+    `,
+    down: `
+      DROP INDEX IF EXISTS idx_notes_source_path_project;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_notes_source_path ON notes(source_path);
+    `,
+  },
 ];

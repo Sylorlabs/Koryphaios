@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
@@ -17,6 +16,7 @@ import {
   providerProcessGroupOptions,
   terminateProviderProcessGroup,
 } from '../backend/src/runtime/platform';
+import { skillEvaluationLedgerDigest } from '../backend/src/kory/skill-evaluations';
 import { detectHostTarget } from './build-embedded-backend';
 import {
   CI_BACKEND_COMPILE_TARGETS,
@@ -114,8 +114,7 @@ describe('CI backend compile route', () => {
     'genuine host CI compile produces the requested artifact without server startup or ledger changes',
     async () => {
       const scratch = mkdtempSync(join(tmpdir(), 'kory-ci-backend-native-'));
-      const ledger = join(PROJECT_ROOT, '.koryphaios/skills/evaluations.json');
-      const digest = () => createHash('sha256').update(readFileSync(ledger)).digest('hex');
+      const digest = () => skillEvaluationLedgerDigest(PROJECT_ROOT);
       try {
         const before = digest();
         const outfile = join(scratch, `koryphaios-backend-${host!.rustTarget}${host!.suffix}`);

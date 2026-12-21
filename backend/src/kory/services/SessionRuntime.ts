@@ -56,6 +56,9 @@ export class SessionRuntime {
    *  approval comes from the durable per-chat preset (see getIsYoloMode). */
   yoloModeMirror?: boolean;
 
+  /** Selected provider account ID for the current turn, if the user chose one. */
+  selectedAccountId?: string;
+
   /** AbortController for the current manager run (so cancelSessionWorkers can abort the manager too). */
   abort?: AbortController;
 
@@ -116,7 +119,16 @@ export class SessionRuntime {
    *  capped at 200 entries. */
   bridgeToolLedger: {
     runId: string;
-    entries: Array<{ name: string; input: string; output: string; isError: boolean; at: number }>;
+    entries: Array<{
+      name: string;
+      input: string;
+      output: string;
+      isError: boolean;
+      at: number;
+      durationMs?: number;
+      emitted?: boolean;
+      echoConsumed?: boolean;
+    }>;
   } | null = null;
 
   /** Steering drain in flight per agent. Removed by the drain that created it. */
@@ -135,6 +147,12 @@ export class SessionRuntime {
   asyncChildren = new AsyncChildLedger();
   /** Attempts recorded under each compare group id in this chat. */
   compareGroups = new CompareGroupLedger();
+  /** Recent delegated-worker provider failures in this chat, keyed by provider
+   *  name. While a provider sits at the failure threshold, new delegations to
+   *  it are refused with instructions instead of spawning another doomed
+   *  worker on the same dead route; a success or the cooldown window clears
+   *  the entry. */
+  workerRouteFailures = new Map<string, { count: number; lastAt: number; reason: string }>();
   /** Set by Stop: finished async results are held and not auto-delivered until
    *  the user sends again or wait_for_agents claims them. */
   asyncDeliveryHeld = false;

@@ -1219,6 +1219,36 @@ export class CriticService {
         output: `QUALITY_GATE_REPORT ${JSON.stringify(report)}`,
       };
     }
+    return this.executeVerificationChecks(sessionId, workingDirectory, checks, reviewContext, agentId);
+  }
+
+  /** Checks after reconciled work lands in the destination checkout. Run any
+   *  repository-owned checks, but a repository with none is not a verification
+   *  failure: the work already landed and there is no test command to run. */
+  async runRepositoryChecks(
+    sessionId: string,
+    workingDirectory: string,
+    reviewContext?: ToolContext,
+    agentId?: string,
+  ): Promise<{ passed: boolean; output: string }> {
+    const checks = discoverVerificationChecks(workingDirectory);
+    if (checks.length === 0) {
+      return {
+        passed: true,
+        output:
+          'No repository-owned deterministic verification command was discovered; no repository checks apply to the destination tree.',
+      };
+    }
+    return this.executeVerificationChecks(sessionId, workingDirectory, checks, reviewContext, agentId);
+  }
+
+  private async executeVerificationChecks(
+    sessionId: string,
+    workingDirectory: string,
+    checks: ReturnType<typeof discoverVerificationChecks>,
+    reviewContext?: ToolContext,
+    agentId?: string,
+  ): Promise<{ passed: boolean; output: string }> {
     const bash = this.deps.tools.get('bash');
     if (!bash) {
       return {

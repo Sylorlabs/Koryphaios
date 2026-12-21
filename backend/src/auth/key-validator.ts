@@ -84,12 +84,20 @@ const ENDPOINTS: Record<string, { url: string; auth: 'x-api-key' | 'bearer' | 'q
     url: 'https://api.runcrate.ai/v1/models',
     auth: 'bearer',
   },
+  hydralabs: {
+    url: 'https://inference.hydralabs.ai/v1/models',
+    auth: 'bearer',
+  },
   tokenharbor: {
     url: 'https://tokenharbor.ai/v1/models',
     auth: 'bearer',
   },
-  logfare: {
-    url: 'https://logfare.ai/v1/models',
+  inferhub: {
+    url: 'https://api.inferhub.sh/v1/models',
+    auth: 'bearer',
+  },
+  orcarouter: {
+    url: 'https://api.orcarouter.ai/v1/models',
     auth: 'bearer',
   },
   apinex: {

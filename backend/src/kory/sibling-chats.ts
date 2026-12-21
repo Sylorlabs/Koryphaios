@@ -112,7 +112,7 @@ export function formatRelativeAge(ts: number, now: number): string {
 }
 
 const AUTO_GUIDANCE =
-  'Before you edit files, decide whether your work can collide with theirs. If they are idle and nothing they recently edited overlaps what you will touch, keep working in place. If one is busy in, or recently edited, files you will touch, call isolate_chat before editing: this chat moves into its own copy that starts from the last commit and cannot see uncommitted changes in the folder. If your task depends on uncommitted work in the folder, or you cannot tell whether you will collide, ask the user with ask_user. Never isolate for read-only work. Use read_session or send_agent_message with a chat id to coordinate.';
+  'Before you edit files, decide whether your work can collide with theirs. If they are idle and nothing they recently edited overlaps what you will touch, keep working in place. If one is busy in, or recently edited, files you will touch, call isolate_chat before editing: this chat moves into its own copy that starts from the last commit and cannot see uncommitted changes in the folder. If your task depends on uncommitted work in the folder, or you cannot tell whether you will collide, ask the user with ask_user. Never isolate for read-only work. Always call merge_chat_back when an isolated task finishes so the temporary copy is merged and deleted instead of consuming disk space. Use read_session or send_agent_message with a chat id to coordinate.';
 
 const NEVER_GUIDANCE =
   'Worktree is Off for this chat: keep working in place. If your edits may collide with theirs, coordinate with send_agent_message or ask the user.';
@@ -123,7 +123,7 @@ export function buildAutoIsolatedPromptSection(auto: {
   sourceDirectory: string;
   reason: string;
 }): string {
-  return `## This chat runs in its own copy\nThis chat was moved out of ${auto.sourceDirectory} into its own copy (${auto.reason}). When the task is complete and verified, call merge_chat_back to bring the work back into the folder.`;
+  return `## This chat runs in its own copy\nThis chat was moved out of ${auto.sourceDirectory} into its own copy (${auto.reason}). When the task is complete and verified, call merge_chat_back to bring the work back into the folder and remove this temporary copy so it does not consume disk space.`;
 }
 
 /** The '## Other chats in this folder' section appended to the manager system

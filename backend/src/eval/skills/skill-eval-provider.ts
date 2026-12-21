@@ -572,27 +572,27 @@ export function createOpenRouterTextOnlyPatchSkillEvalExecutor(options?: {
 }
 
 /**
- * Create a qualification-only Logfare text-patch executor.
+ * Create a qualification-only InferHub text-patch executor.
  *
  * Same stateless text-only contract as the OpenRouter executor: the provider
  * never receives tools or a writable workspace, and the host applies the
  * returned structured patch after the stream completes. Credentials come from
- * the environment only (KORY_SKILL_EVAL_LOGFARE_API_KEY).
+ * the environment only (KORY_SKILL_EVAL_INFERHUB_API_KEY).
  */
-export function createLogfareTextOnlyPatchSkillEvalExecutor(options?: {
+export function createInferHubTextOnlyPatchSkillEvalExecutor(options?: {
   model?: string;
   wallClockMs?: number;
 }): SkillEvalExecutor {
-  const apiKey = process.env.KORY_SKILL_EVAL_LOGFARE_API_KEY?.trim();
+  const apiKey = process.env.KORY_SKILL_EVAL_INFERHUB_API_KEY?.trim();
   if (!apiKey) {
     throw new Error(
-      'Logfare text-patch executor is unavailable: KORY_SKILL_EVAL_LOGFARE_API_KEY is not configured.',
+      'InferHub text-patch executor is unavailable: KORY_SKILL_EVAL_INFERHUB_API_KEY is not configured.',
     );
   }
   const model = options?.model?.trim() || 'deepseek-v4.1-flash-1017';
-  const baseUrl = process.env.KORY_SKILL_EVAL_LOGFARE_BASE_URL?.trim() || 'https://logfare.ai/v1';
+  const baseUrl = process.env.KORY_SKILL_EVAL_INFERHUB_BASE_URL?.trim() || 'https://api.inferhub.sh/v1';
   const config: ProviderConfig = {
-    name: 'logfare',
+    name: 'inferhub',
     apiKey,
     baseUrl,
     disabled: false,
@@ -600,16 +600,16 @@ export function createLogfareTextOnlyPatchSkillEvalExecutor(options?: {
       'X-Title': 'Koryphaios V5 qualification',
     },
   };
-  const provider = new OpenAIProvider(config, 'logfare', baseUrl);
+  const provider = new OpenAIProvider(config, 'inferhub', baseUrl);
   if (!provider.isAvailable()) {
     throw new Error(
-      'Logfare text-patch executor is unavailable: the configured provider is disabled or missing credentials.',
+      'InferHub text-patch executor is unavailable: the configured provider is disabled or missing credentials.',
     );
   }
   return createDirectProviderTextPatchSkillEvalExecutor({
     provider,
     model,
-    runtimeIdentity: `logfare-api:${model}:text-only-patch`,
+    runtimeIdentity: `inferhub-api:${model}:text-only-patch`,
     wallClockMs: options?.wallClockMs,
   });
 }

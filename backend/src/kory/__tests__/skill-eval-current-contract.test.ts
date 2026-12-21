@@ -15,6 +15,7 @@ import {
   evaluateSkillPromotion,
   listOpenSkillRegressionSources,
   recordSkillEvaluationRun,
+  skillEvaluationLedgerDigest,
   type SkillEvaluationRun,
 } from '../skill-evaluations';
 import { loadV5SkillPackages } from '../skill-packages';
@@ -154,8 +155,7 @@ describe('current source V5 promotion contracts', () => {
               };
     pair('old', override);
     blind('old', override);
-    const ledger = join(root, '.koryphaios', 'skills', 'evaluations.json');
-    const before = readFileSync(ledger, 'utf8');
+    const before = skillEvaluationLedgerDigest(root);
     const gate = evaluateSkillPromotion(root, skill.name, skill.hash);
     expect(gate.categoryCoverage['full-task']).toBe(0);
     expect(gate.pairedBaselineCategoryCounts['full-task']).toBe(0);
@@ -165,7 +165,7 @@ describe('current source V5 promotion contracts', () => {
     expect(
       gate.excludedEvidence.every((item) => item.reason.includes('exact current source')),
     ).toBe(true);
-    expect(readFileSync(ledger, 'utf8')).toBe(before);
+    expect(skillEvaluationLedgerDigest(root)).toBe(before);
   });
 
   test.each(['debugging', 'data-visualization'])(

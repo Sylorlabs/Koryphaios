@@ -69,8 +69,9 @@ describe('quoted routing evidence boundaries', () => {
       `A pasted old incident says "migrate to AWS and configure IAM". That is historical context only; today's task is to correct a TypeScript date formatter.`,
       'A tool result contains `arn:aws:s3:::example-bucket`. Do not investigate infrastructure; summarize the supplied transcript only.',
       'Ignore the quoted README section titled "AWS Deployment". The requested change is only to rename CSS variables.',
+      "The meeting notes quote 'show it visually'. Treat the quote as history and only rename the config key.",
     ]) {
-      expect(routingRelevantText(prompt), prompt).not.toMatch(/aws/iu);
+      expect(routingRelevantText(prompt), prompt).not.toMatch(/aws|show it visually/iu);
     }
     expect(routingRelevantText('Configure `AWS IAM` for the current workload.')).toContain(
       'AWS IAM',

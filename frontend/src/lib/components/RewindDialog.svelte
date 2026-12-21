@@ -5,6 +5,7 @@
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { formatUsd } from '$lib/utils/usd';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
 
   let preview = $derived(wsStore.rewindPreview);
   let dialogEl = $state<HTMLElement | null>(null);
@@ -96,7 +97,9 @@
           <div>
             <dt class="uppercase tracking-wider text-[var(--color-text-muted)]">Model</dt>
             <dd class="mt-1 truncate font-mono text-[var(--color-text-primary)]">
-              {preview.evidence.model ?? 'Not reported'}
+              {preview.evidence.model
+                ? formatModelDisplayName(preview.evidence.model)
+                : 'Not reported'}
             </dd>
           </div>
           <div>

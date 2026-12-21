@@ -77,6 +77,20 @@ describe('provider diagnostics upstream detail', () => {
     );
   });
 
+  it('classifies an expired CLI login as authentication so routing trust is dropped', () => {
+    // The CodeBuddy upstream wording after a login expires. The registry
+    // uses this classification to delete the verified record, so an expired
+    // login stops outranking verified providers in Auto routing and is
+    // never retried as a transient.
+    const text =
+      'Authentication required. Please use /login command to sign in to your account Refresh the CLI login with `CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT=internal codebuddy /login`, then reconnect the CodeBuddy provider.';
+    expect(classifyProviderDiagnostic(text)).toBe('authentication');
+    const diagnostic = safeProviderDiagnostic('codebuddy', 'stream', text);
+    expect(diagnostic.category).toBe('authentication');
+    expect(diagnostic.transient).toBe(false);
+    expect(isRetriableProviderFailure(text)).toBe(false);
+  });
+
   it('carries the upstream reason when a CLI adapter fails to launch', () => {
     const err = new Error('spawn claude ENOENT upstream account detail');
     const diagnostic = safeProviderDiagnostic('claude', 'spawn', err);
@@ -300,6 +314,28 @@ describe('transient stream error detection', () => {
     expect(message).toContain('Gateway dropped the stream.');
     expect(message).toContain('3 attempts');
     expect(transientExhaustedMessage('Gateway dropped the stream.', 1)).toContain('1 attempt ');
+  });
+
+  it('does not retry a Devin empty turn as a transport blip', () => {
+    // Live text: the model produced nothing this attempt. The CLI asks for
+    // another MESSAGE; re-sending the identical prompt is not that, so this
+    // must not consume the registry's same-model retry budget (that is what
+    // produced "retried 3 attempts without success" for one empty turn).
+    const text =
+      'Error: Agent error: The model ended its turn without a response. Send a message to continue.';
+    const diagnostic = safeProviderDiagnostic('devin', 'stderr', text, { exitCode: 1 });
+    expect(diagnostic.transient).toBe(false);
+    expect(isTransientStreamErrorText(text)).toBe(false);
+    expect(isRetriableProviderFailure(text)).toBe(false);
+    // The redacted reason still reaches the caller, so the empty turn is not
+    // reported as an unexplained failure.
+    expect(diagnostic.upstreamDetail).toContain('ended its turn without a response');
+  });
+
+  it('strips ANSI escapes from the upstream detail', () => {
+    expect(safeUpstreamDetail('Run \u001b[1mdevin\u001b[0m to get started. Error: boom')).toBe(
+      'Run devin to get started. Error: boom',
+    );
   });
 });
 

@@ -45,6 +45,7 @@ import type { ProviderName } from '@koryphaios/shared';
 import type { Provider } from './types';
 import type { ProviderRegistry } from './registry';
 import { providerLog } from '../logger';
+import { BUILTIN_ACP_CLI_PROVIDER_NAMES } from './acp/builtin-cli-provider';
 import { forceModelsDevRefresh } from './models-dev';
 import { refreshOpenRouterPricingCatalog } from './openrouter-pricing';
 
@@ -80,6 +81,9 @@ const CLI_BACKED_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   'devin',
   'omnirush',
   'opencode',
+  'qoder',
+  'hermes',
+  ...BUILTIN_ACP_CLI_PROVIDER_NAMES,
 ]);
 
 /** Keyless public catalog endpoints, localhost servers, and cheap authenticated
@@ -117,9 +121,21 @@ const CHEAP_CATALOG_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   // modalities, service tiers and prices. Its reasoning tags are cached for
   // hours inside the adapter.
   'infron',
+  // One authenticated read-only GET, and the only source of HydraLabs'
+  // protocols, context/output limits, modalities and reasoning metadata.
+  'hydralabs',
   // One authenticated read-only GET, and the only source of Token Harbor's
   // context limits, USD prices and reasoning ladders.
   'tokenharbor',
+  // One public read-only GET lists the whole InferHub fleet; its limits and
+  // reasoning ladders come from the upstream labs' models.dev entries.
+  'inferhub',
+  // OrcaRouter's /v1/models is a public read-only GET with prices, limits and
+  // capabilities; /api/pricing fills thin rows without touching auth.
+  'orcarouter',
+  // One authenticated read-only GET lists IBM Bob's exposed model catalog
+  // with context/output limits, vision flags and pricing.
+  'bob',
   'github-models',
   'local',
   'ollama',

@@ -90,9 +90,9 @@ test('a selected provider is staged under its own name with its endpoint', () =>
     providers: [
       {
         config: {
-          name: 'logfare',
-          label: 'Logfare',
-          baseUrl: 'https://logfare.ai/v1',
+          name: 'inferhub',
+          label: 'InferHub',
+          baseUrl: 'https://api.inferhub.sh/v1',
           apiKey: 'synthetic',
         },
         models: [
@@ -108,8 +108,8 @@ test('a selected provider is staged under its own name with its endpoint', () =>
   });
   const staged = stageDeviceProviders(parsed, 'shared-chat', () => {});
   try {
-    expect(staged.scope.providers.has('logfare')).toBe(true);
-    expect(staged.scope.providers.get('logfare')?.listModels()[0]?.provider).toBe('logfare');
+    expect(staged.scope.providers.has('inferhub')).toBe(true);
+    expect(staged.scope.providers.get('inferhub')?.listModels()[0]?.provider).toBe('inferhub');
   } finally {
     staged.cleanup();
   }

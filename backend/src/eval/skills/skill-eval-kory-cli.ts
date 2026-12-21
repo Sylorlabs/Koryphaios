@@ -41,20 +41,20 @@ const SKIPPED_DIRECTORIES = new Set([
 ]);
 
 export const KORY_CLI_AGENTIC_MODE = 'kory-cli-agentic';
-export const KORY_CLI_DEFAULT_MODEL = 'logfare/deepseek-v4.1-flash-1017';
+export const KORY_CLI_DEFAULT_MODEL = 'inferhub/deepseek-v4.1-flash-1017';
 /** The operator's stated fallback when the primary provider is down. */
-export const KORY_CLI_FALLBACK_MODEL = 'logfare/glm-5.3-flash';
+export const KORY_CLI_FALLBACK_MODEL = 'inferhub/glm-5.3-flash';
 
 /**
  * The operator's ordering for a subject that has to keep working when a provider is out:
- * deepseek on logfare, the cheaper logfare model next, and vyceai's GLM flash when logfare
+ * deepseek on inferhub, the cheaper inferhub model next, and vyceai's GLM flash when inferhub
  * itself is unavailable. Only a provider the backend has actually verified for this account
  * is eligible, so an exhausted budget or an unconfigured key is a subject failure rather
  * than a scored candidate answer.
  */
 export const KORY_CLI_FALLBACK_CHAIN = [
-  'logfare/deepseek-v4.1-flash-1017',
-  'logfare/glm-5.3-flash',
+  'inferhub/deepseek-v4.1-flash-1017',
+  'inferhub/glm-5.3-flash',
   'vyceai/glm-5.3-flash',
 ] as const;
 
@@ -112,13 +112,24 @@ function changedPaths(before: Map<string, Fingerprint>, after: Map<string, Finge
 
 async function backendHealthy(base: string): Promise<boolean> {
   try {
-    const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_500) });
+    const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(5_000) });
     if (!response.ok) return false;
     const body = (await response.json()) as { ok?: boolean };
     return body.ok !== false;
   } catch {
     return false;
   }
+}
+
+/**
+ * Composes the prompt handed to `kory-cli.ts run`. The `without-skill` arm sends only
+ * the task prompt; the `with-skill` arm appends the candidate skill's `SKILL.md` so the
+ * paired evaluation actually measures the candidate skill revision under test.
+ */
+export function koryCliAgenticPrompt(taskPrompt: string, skillContext: string | null): string {
+  const trimmedSkill = skillContext?.trim();
+  if (!trimmedSkill) return taskPrompt;
+  return `${taskPrompt}\n\n## Active skill guidance\n\nFollow the skill guidance below for this task:\n\n${trimmedSkill}`;
 }
 
 interface UsableProvider {
@@ -262,7 +273,11 @@ export function createKoryCliAgenticExecutor(
       let promptDirectory: string | null = null;
       try {
         promptDirectory = mkdtempSync(join(tmpdir(), 'kory-cli-prompt-'));
-        writeFileSync(join(promptDirectory, 'prompt.md'), input.taskPrompt, { mode: 0o600 });
+        writeFileSync(
+          join(promptDirectory, 'prompt.md'),
+          koryCliAgenticPrompt(input.taskPrompt, input.skillContext),
+          { mode: 0o600 },
+        );
       } catch (error: unknown) {
         const detail = error instanceof Error ? error.message : String(error);
         const infrastructureFailure: SkillInfrastructureFailure = {
@@ -473,35 +488,35 @@ export async function koryCliBackendReachable(base = BACKEND): Promise<boolean> 
 
 /** Model identifiers the operator has approved for this subject, in preference order. */
 /**
- * Measured substitute for the day logfare's daily request budget is exhausted. It is the same
+ * Measured substitute for the day inferhub's daily request budget is exhausted. It is the same
  * deepseek flash family the operator named, reached through a provider this backend has a
  * verified credential for, and it is only ever used when the operator passes it explicitly.
  */
-/** The full GLM subject on logfare, named by the operator for quality runs. It is
+/** The full GLM subject on inferhub, named by the operator for quality runs. It is
  * slower and more expensive than the flash arm, so it stays opt-in rather than in
  * the automatic chain. */
-export const KORY_CLI_OPERATOR_GLM_MODEL = 'logfare/glm-5.3';
+export const KORY_CLI_OPERATOR_GLM_MODEL = 'inferhub/glm-5.3';
 
 /**
- * The Logfare catalog rotates. On 2026-11-20 the account published seventeen ids and only
+ * The InferHub catalog rotates. On 2026-11-20 the account published seventeen ids and only
  * `gemma-4-26b` answered a chat turn: `deepseek-v4.1-flash-1017`, `glm-5.3`, `clef`,
  * `qwen-3.8-27b` and `gpt-6-luna` all returned `404 Model '<id>' not found` while still being
  * listed. A subject that the endpoint refuses is not a candidate failure, so the approved set
  * names a served model explicitly rather than assuming yesterday's id still resolves.
  */
-export const KORY_CLI_SERVED_LOGFARE_MODEL = 'logfare/gemma-4-26b';
+export const KORY_CLI_SERVED_INFERHUB_MODEL = 'inferhub/gemma-4-26b';
 
 /**
  * The provider's own router. It answered a turn in 24 s while the per-model ids were either
  * 404 or "at capacity", and it is the only subject on the account that reaches a capable
  * model; recording it keeps the subject identity honest instead of dressing up a weak one.
  */
-export const KORY_CLI_SERVED_LOGFARE_AUTO = 'logfare/logfare/auto';
+export const KORY_CLI_SERVED_INFERHUB_AUTO = 'inferhub/inferhub/auto';
 
 /**
- * A second account that still serves the model family this work used before the Logfare
+ * A second account that still serves the model family this work used before the InferHub
  * rotation: a ping is the discriminating test, and these two answered while every
- * logfare id was 404 or at capacity. Recording them keeps the subject identity accurate.
+ * inferhub id was 404 or at capacity. Recording them keeps the subject identity accurate.
  */
 export const KORY_CLI_NUMES_DEEPSEEK_MODEL = 'numes/deepseek/deepseek-v4.1-flash:free';
 export const KORY_CLI_NUMES_KIMI_MODEL = 'numes/moonshotai/kimi-k3.1-pro:free';
@@ -515,19 +530,19 @@ export const KORY_CLI_SUBSTITUTE_MODEL_FALLBACK = 'opencode/opencode/hy4-flash-f
 export const KORY_CLI_DEVIN_MODEL = 'devin/swe-2';
 export const KORY_CLI_DEVIN_SWE_2_1_MODEL = 'devin/swe-2-1';
 
-/** Operator-named subject for 2026-11: the current logfare flagship. */
-export const KORY_CLI_LOGFARE_GPT_MODEL = 'logfare/gpt-6.1-terra';
+/** Operator-named subject for 2026-11: the current inferhub flagship. */
+export const KORY_CLI_INFERHUB_GPT_MODEL = 'inferhub/gpt-6.1-terra';
 
-/** Operator-named subjects for the 2026-11-25 Logfare rotation: the catalog now
+/** Operator-named subjects for the 2026-11-25 InferHub rotation: the catalog now
  * publishes gpt-6.2-astra, grok-4.7 and kimi-k3.1-pro while gpt-6.1-terra and
- * logfare/auto no longer resolve. The operator directed logfare models for the
+ * inferhub/auto no longer resolve. The operator directed inferhub models for the
  * remaining qualification batch, so the served ids are recorded explicitly. */
-export const KORY_CLI_LOGFARE_ASTRA_MODEL = 'logfare/gpt-6.2-astra';
-export const KORY_CLI_LOGFARE_GROK_MODEL = 'logfare/grok-4.7';
-export const KORY_CLI_LOGFARE_KIMI_MODEL = 'logfare/kimi-k3.1-pro';
+export const KORY_CLI_INFERHUB_ASTRA_MODEL = 'inferhub/gpt-6.2-astra';
+export const KORY_CLI_INFERHUB_GROK_MODEL = 'inferhub/grok-4.7';
+export const KORY_CLI_INFERHUB_KIMI_MODEL = 'inferhub/kimi-k3.1-pro';
 
 /** Operator-directed channel discovery for 2026-11-26: numes withholds long turns
- *  and logfare serves only a slow kimi, so the served opencode subjects were probed
+ *  and inferhub serves only a slow kimi, so the served opencode subjects were probed
  *  with a real multi-step task and recorded for the remaining qualification batch. */
 export const KORY_CLI_OPENCODE_NEMOTRON_MODEL = 'opencode/opencode/nemotron-3.5-super-vl-free';
 export const KORY_CLI_OPENCODE_HY4_FLASH_MODEL = 'opencode/opencode/hy4-flash-free';
@@ -536,18 +551,18 @@ export const KORY_CLI_BEAM_MODEL = 'beam/Beam-1.0-501B-A23B';
 export const KORY_CLI_APPROVED_MODELS = [
   KORY_CLI_DEVIN_MODEL,
   KORY_CLI_DEVIN_SWE_2_1_MODEL,
-  KORY_CLI_LOGFARE_GPT_MODEL,
-  KORY_CLI_LOGFARE_ASTRA_MODEL,
-  KORY_CLI_LOGFARE_GROK_MODEL,
-  KORY_CLI_LOGFARE_KIMI_MODEL,
+  KORY_CLI_INFERHUB_GPT_MODEL,
+  KORY_CLI_INFERHUB_ASTRA_MODEL,
+  KORY_CLI_INFERHUB_GROK_MODEL,
+  KORY_CLI_INFERHUB_KIMI_MODEL,
   KORY_CLI_OPENCODE_NEMOTRON_MODEL,
   KORY_CLI_OPENCODE_HY4_FLASH_MODEL,
   KORY_CLI_BEAM_MODEL,
   KORY_CLI_DEFAULT_MODEL,
   KORY_CLI_FALLBACK_MODEL,
   KORY_CLI_OPERATOR_GLM_MODEL,
-  KORY_CLI_SERVED_LOGFARE_MODEL,
-  KORY_CLI_SERVED_LOGFARE_AUTO,
+  KORY_CLI_SERVED_INFERHUB_MODEL,
+  KORY_CLI_SERVED_INFERHUB_AUTO,
   KORY_CLI_NUMES_DEEPSEEK_MODEL,
   KORY_CLI_NUMES_KIMI_MODEL,
   ...KORY_CLI_FALLBACK_CHAIN,

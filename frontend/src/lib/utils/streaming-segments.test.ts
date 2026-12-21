@@ -76,6 +76,16 @@ describe('computeStreamingSegments', () => {
     expect(segs[0].html).toContain('sandbox=""');
   });
 
+  it('renders a completed html sandbox block with height and flush fence attributes', () => {
+    const text = '```html height=240 flush\n<div>Compact diagram</div>\n```';
+    const segs = computeStreamingSegments(text);
+    expect(segs).toHaveLength(1);
+    expect(segs[0].kind).toBe('block');
+    expect(segs[0].html).toContain('style="height: 240px;"');
+    expect(segs[0].html).toContain('kory-html-frame--flush');
+    expect(segs[0].html).toContain('sandbox=""');
+  });
+
   it('renders multiple completed blocks with text between them', () => {
     const text =
       '```color\n#f00 Red\n```\n between \n```chart\n{"type":"pie","labels":["X"],"datasets":[{"data":[1]}]}\n```';

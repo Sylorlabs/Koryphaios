@@ -1327,6 +1327,7 @@ function handleMessage(msg: WSMessage) {
               ...orderedEventMetadata(msg),
               skillName: skill.name,
               representation: skill.representation,
+              ...(skill.content ? { content: skill.content } : {}),
               ...(skill.reason ? { reason: skill.reason } : {}),
               ...(skill.source ? { skillSource: skill.source } : {}),
             },
@@ -2150,6 +2151,8 @@ async function sendMessage(
   imageInputMode: 'reject' | 'omit' | 'allow' = 'reject',
   modelParameters?: Record<string, number | string>,
   fusion?: FusionSelection,
+  steerNow = false,
+  accountId?: string,
 ): Promise<boolean> {
   // Stop is an HTTP handoff, not a local UI transition. A terminal run.state
   // can arrive before the cancel response, so wait on the captured session's
@@ -2170,11 +2173,13 @@ async function sendMessage(
       imageInputMode,
       modelParameters,
       fusion,
+      ...(steerNow ? { steerNow: true } : {}),
+      ...(accountId ? { accountId } : {}),
     });
     const data = await parseJsonResponse<{
       ok?: boolean;
       error?: string;
-      data?: { messageId?: string };
+      data?: { messageId?: string; status?: 'queued' | 'processing' };
     }>(res);
     if (!res.ok || data?.ok === false) {
       throw new Error(data?.error || `Request failed: ${res.status} ${res.statusText}`);
@@ -2199,12 +2204,9 @@ async function sendMessage(
   }
 }
 
-/** Steer the active manager turn with the instruction currently in the
- * composer. The backend owns the semantics: the send parks behind the live
- * run, the running stack finishes its in-flight tool call or provider turn
- * and yields at a safe boundary, then the message is admitted as the next
- * turn. No client-side cancel — tearing a turn down mid-edit is exactly what
- * checkpoint steering exists to avoid. Stop remains the hard kill. */
+/** Immediately steer the active manager turn with the instruction currently in
+ *  the composer: durably records the message, interrupts the running turn while
+ *  preserving any other queued items, and starts this steer next. */
 async function steerMessage(
   sessionId: string,
   content: string,
@@ -2215,6 +2217,7 @@ async function steerMessage(
   imageInputMode: 'reject' | 'omit' | 'allow' = 'reject',
   modelParameters?: Record<string, number | string>,
   fusion?: FusionSelection,
+  accountId?: string,
 ): Promise<boolean> {
   if (!sessionId) return false;
   return sendMessage(
@@ -2227,6 +2230,8 @@ async function steerMessage(
     imageInputMode,
     modelParameters,
     fusion,
+    true,
+    accountId,
   );
 }
 
@@ -2245,9 +2250,16 @@ async function sendAgentMessage(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId, content, model, reasoningLevel }),
     });
-    const data = await parseJsonResponse<{ ok?: boolean; error?: string }>(res);
+    const data = await parseJsonResponse<{
+      ok?: boolean;
+      error?: string;
+      data?: { status?: 'queued' | 'running' };
+    }>(res);
     if (!res.ok || data?.ok === false) {
       throw new Error(data?.error || `Request failed: ${res.status} ${res.statusText}`);
+    }
+    if (data.data?.status === 'queued') {
+      toastStore.info('Sent and saved. It waits for the agent to finish its step — use Send now to start it now.');
     }
     return true;
   } catch (error) {

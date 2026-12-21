@@ -118,6 +118,27 @@ describe('delegated worker routing', () => {
     ).toEqual({ provider: 'anthropic', model: 'claude-unlisted' });
   });
 
+  test('a model id that already starts with its provider name resolves', () => {
+    writeSettings({});
+    const { service } = fixture([
+      row('opencode', ['opencode/deepseek-v4.1-flash-free']),
+    ]);
+    expect(
+      service.resolveDelegatedWorkerRouting({
+        domain: 'general',
+        workingDirectory: root,
+        requestedModel: 'opencode/deepseek-v4.1-flash-free',
+      }),
+    ).toEqual({ provider: 'opencode', model: 'opencode/deepseek-v4.1-flash-free' });
+    expect(
+      service.resolveDelegatedWorkerRouting({
+        domain: 'general',
+        workingDirectory: root,
+        requestedModel: 'opencode:opencode/deepseek-v4.1-flash-free',
+      }),
+    ).toEqual({ provider: 'opencode', model: 'opencode/deepseek-v4.1-flash-free' });
+  });
+
   test('an unknown model fails with the closest connected matches', () => {
     writeSettings({});
     const { service } = fixture(ROWS);

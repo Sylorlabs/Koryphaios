@@ -18,7 +18,13 @@ export class CostPopoverController {
    *  viewport coordinates instead of being clipped by the sidebar. */
   private anchorTo(trigger: HTMLElement) {
     const rect = trigger.getBoundingClientRect();
-    this.anchor = { left: Math.round(rect.left), top: Math.round(rect.bottom + 4) };
+    const popoverWidth = 368;
+    const maxLeft =
+      typeof window !== 'undefined' ? Math.max(8, window.innerWidth - popoverWidth - 12) : rect.left;
+    this.anchor = {
+      left: Math.round(Math.min(rect.left, maxLeft)),
+      top: Math.round(rect.bottom + 4),
+    };
   }
 
   /** The tracked-spend card is portalled to <body>, so the pointer leaving

@@ -4,14 +4,22 @@
 // The installed, logged-in CLI owns authentication and performs each turn.
 
 import { idleTurnTimeout } from '../runtime/user-wait';
-import type { ModelDef, ProviderConfig } from '@koryphaios/shared';
+import type {
+  ModelDef,
+  ProviderConfig,
+  ProviderContextWindowControl,
+} from '@koryphaios/shared';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { whichBinary } from './cli-detection';
-import { discoverCliAccounts, type DiscoveredCliAccount } from './cli-accounts';
+import {
+  discoverCliAccounts,
+  resolveCliAccountById,
+  type DiscoveredCliAccount,
+} from './cli-accounts';
 import {
   type LifecycleCapabilities,
   type Provider,
@@ -41,7 +49,15 @@ import { appendBoundedProviderFrames } from './bounded-provider-stream';
 import { SPEED_TIER_FAST_CODEX } from './speed-tiers';
 import { createKoryBridgeGrantLease } from './bridge-grant';
 import { buildProviderCliEnv } from './cli-environment';
-import { readAllCodexModelsCaches, enrichCodexModelsWithCliCache } from './codex-models-cache';
+import {
+  CODEX_CONTEXT_WINDOW_MIN,
+  applyCodexContextWindowOverride,
+  codexContextWindowControl,
+  enrichCodexModelsWithCliCache,
+  readAllCodexModelsCaches,
+  type CodexCliModelMeta,
+} from './codex-models-cache';
+import { applyModelsDevMetadata, refreshModelsDevCache } from './models-dev';
 import { recordedToolInput, recordedToolName, recordedToolOutput } from './recorded-tool';
 import { terminateChildProcess } from './terminate-child';
 import { isUnix } from '../runtime/platform';
@@ -188,6 +204,25 @@ export function isCodexAuthFailure(value: unknown): boolean {
   const text = codexFailureText(value).toLowerCase();
   if (!text) return false;
   return CODEX_AUTH_FAILURE_MARKERS.some((marker) => text.includes(marker));
+}
+
+/**
+ * True for the CLI's own interim reconnect notices. `codex exec --json`
+ * emits these as top-level `{"type":"error"}` events while it is still
+ * retrying internally (up to 5 times, then the HTTPS fallback and
+ * "waiting for network"). They are progress, not a terminal failure —
+ * treating them as terminal aborts the CLI's retry loop at 2/5 and burns a
+ * whole registry attempt while the orphaned child keeps running.
+ */
+export function isCodexReconnectProgress(value: unknown): boolean {
+  const text = codexFailureText(value).toLowerCase();
+  if (!text) return false;
+  return (
+    text.includes('reconnecting...') ||
+    text.includes('reconnecting…') ||
+    text.includes('stream disconnected - retrying') ||
+    text.includes('waiting for network')
+  );
 }
 
 /**
@@ -670,6 +705,16 @@ export function codexJsonEvents(
     return { events, completed: true };
   } else if (event.type === 'error') {
     const raw = (event as { message?: string }).message ?? '';
+    if (isCodexReconnectProgress(raw)) {
+      // Interim CLI reconnect notice while the child is still running. Stay
+      // silent and keep reading; the CLI emits turn.failed or exits nonzero
+      // only when its own retry loop is truly spent.
+      providerLog.debug(
+        safeProviderDiagnostic('codex', 'stdout', raw),
+        'Codex CLI reconnect progress',
+      );
+      return { events, completed: false };
+    }
     if (isCodexAuthFailure(raw)) {
       const diagnostic = safeProviderDiagnostic('codex', 'stdout', raw);
       events.push({ type: 'error', error: codexAuthFailureMessage(diagnostic) });
@@ -696,6 +741,20 @@ export function codexSpeedTierArgs(speedTier: string | undefined): string[] {
   return speedTier === 'fast' ? ['--config', 'service_tier="fast"'] : [];
 }
 
+/** Forward the provider-level context-window override to Codex's own
+ *  `model_context_window` config key. Codex clamps the value to each model's
+ *  hard maximum. */
+export function codexContextWindowArgs(contextWindow: number | undefined): string[] {
+  if (
+    typeof contextWindow !== 'number' ||
+    !Number.isSafeInteger(contextWindow) ||
+    contextWindow < CODEX_CONTEXT_WINDOW_MIN
+  ) {
+    return [];
+  }
+  return ['--config', `model_context_window=${contextWindow}`];
+}
+
 export function codexReasoningArgs(reasoningLevel: string | undefined): string[] {
   if (!reasoningLevel) return [];
   const args = ['--config', `model_reasoning_effort=${JSON.stringify(reasoningLevel)}`];
@@ -719,6 +778,7 @@ export function buildCodexPrompt(
   tools: StreamRequest['tools'],
   harnessRole: StreamRequest['harnessRole'],
   attachments: Pick<CliAttachmentScope, 'renderContent'>,
+  contextWindow?: number,
 ): string {
   const turns = messages
     .filter((message) => message.role !== 'system')
@@ -757,7 +817,52 @@ export function buildCodexPrompt(
         `Only use: ${allowedToolNames.join(', ')}. Do not claim a Kory tool ran unless you emitted that envelope.`,
       ].join('\n')
     : '';
-  return [systemPrompt?.trim(), harnessNote, toolProtocol, ...turns].filter(Boolean).join('\n\n');
+  // Same handoff shape as the other flattening transports: this adapter has
+  // no native thread to resume, so the whole canonical history is replayed
+  // as text on every turn. When the verified Codex window is known, keep the
+  // newest turns that fit (the manager's projection is the primary path;
+  // this is the last defense for turns that bypassed it). The system prompt,
+  // harness note and tool protocol are instructions, not history — never
+  // trimmed; if they alone exceed the window, history is omitted and the
+  // CLI reports the overflow.
+  const header = [systemPrompt?.trim(), harnessNote, toolProtocol].filter(Boolean);
+  if (!contextWindow || !Number.isFinite(contextWindow) || contextWindow < 16_000) {
+    return [...header, ...turns].join('\n\n');
+  }
+  const standingOverheadTokens = Math.min(48_000, Math.max(8_000, Math.floor(contextWindow * 0.25)));
+  const inputBudgetTokens = Math.max(
+    2_000,
+    contextWindow - standingOverheadTokens - 8_192,
+  );
+  const inputBudgetChars = inputBudgetTokens * 4;
+  const headerText = header.join('\n\n');
+  if (headerText.length >= inputBudgetChars) {
+    providerLog.warn(
+      { provider: 'codex', headerChars: headerText.length, inputBudgetChars, contextWindow },
+      'Codex header alone exceeds the model window; history omitted',
+    );
+    return headerText;
+  }
+  let remaining = inputBudgetChars - headerText.length;
+  const keptTurns: string[] = [];
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const turn = turns[index]!;
+    const cost = turn.length + 2;
+    if (cost > remaining) break;
+    keptTurns.unshift(turn);
+    remaining -= cost;
+  }
+  if (keptTurns.length === turns.length) return [...header, ...keptTurns].join('\n\n');
+  const elided = turns.length - keptTurns.length;
+  const marker =
+    `[Koryphaios] ${elided} earlier message${elided === 1 ? '' : 's'} omitted to fit ` +
+    'the Codex context window. Ask for a specific earlier detail if you need it again.';
+  const prompt = [...header, marker, ...keptTurns].join('\n\n');
+  providerLog.warn(
+    { provider: 'codex', elided, kept: keptTurns.length, contextWindow },
+    'Codex prompt exceeded the model window; oldest turns elided',
+  );
+  return prompt;
 }
 
 /** Build the official Codex image flags without ever putting image bytes in
@@ -804,6 +909,7 @@ export class CodexCliProvider implements Provider {
     resumeHandle: () => null,
   };
   private models: ModelDef[] = [];
+  private cliCache: Map<string, CodexCliModelMeta> | null = null;
   private modelsAt = 0;
   private refreshInFlight: Promise<ModelDef[]> | null = null;
   private accountByModelId = new Map<string, DiscoveredCliAccount>();
@@ -847,7 +953,11 @@ export class CodexCliProvider implements Provider {
     if (this.isAvailable() && Date.now() - this.modelsAt > CODEX_MODELS_CACHE_MS) {
       void this.refreshModels();
     }
-    return this.models;
+    return applyCodexContextWindowOverride(this.models, this.config.contextWindow, this.cliCache);
+  }
+
+  contextWindowControl(): ProviderContextWindowControl | undefined {
+    return codexContextWindowControl(this.cliCache, this.models);
   }
 
   getModelDiscoveryError(): string | undefined {
@@ -860,6 +970,7 @@ export class CodexCliProvider implements Provider {
     const accounts = this.accounts();
     if (!binary || accounts.length === 0) {
       this.models = [];
+      this.cliCache = null;
       this.modelDiscoveryError = !binary
         ? 'Codex CLI was not found on PATH. Install `codex` and reconnect.'
         : 'Codex CLI is not signed in. Run `codex login` and reconnect.';
@@ -894,8 +1005,13 @@ export class CodexCliProvider implements Provider {
         // into its own on-disk cache (~/.codex/models_cache.json). The live
         // `model/list` JSON-RPC response deliberately omits this metadata; the
         // cache is the only authoritative source the running CLI exposes.
-        const cliCache = readAllCodexModelsCaches();
-        this.models = enrichCodexModelsWithCliCache(models, cliCache);
+        refreshModelsDevCache();
+        const cliCache = readAllCodexModelsCaches(
+          accounts.map((account) => account.profileDir),
+        );
+        const enriched = enrichCodexModelsWithCliCache(models, cliCache);
+        this.cliCache = cliCache;
+        this.models = applyModelsDevMetadata('codex', enriched);
         this.modelsAt = Date.now();
         this.modelDiscoveryError =
           models.length > 0
@@ -913,7 +1029,7 @@ export class CodexCliProvider implements Provider {
           },
           'Loaded provider-reported Codex CLI models',
         );
-        return models;
+        return this.listModels();
       })
       .finally(() => {
         this.refreshInFlight = null;
@@ -930,7 +1046,16 @@ export class CodexCliProvider implements Provider {
       };
       return;
     }
-    const account = this.accountByModelId.get(request.model) ?? this.accounts()[0];
+    const requestedAccountId = request.accountId ?? this.config.activeAccountId;
+    const requestedAccount = requestedAccountId
+      ? resolveCliAccountById('codex', requestedAccountId, this.profileHome)
+      : null;
+    const account =
+      (requestedAccount
+        ? { ...requestedAccount, profileDir: requestedAccount.configDir }
+        : null) ??
+      this.accountByModelId.get(request.model) ??
+      this.accounts()[0];
     if (!account) {
       yield {
         type: 'error',
@@ -941,12 +1066,15 @@ export class CodexCliProvider implements Provider {
 
     const researchOnly = request.capabilityProfile === 'research-only';
     const attachmentScope = createCliAttachmentScope(request.sessionId);
+    const effectiveModels = this.listModels();
     const prompt = buildCodexPrompt(
       request.systemPrompt,
       request.messages,
       request.tools,
       request.harnessRole,
       attachmentScope,
+      effectiveModels.find((m) => m.id === request.model || m.apiModelId === request.model)
+        ?.contextWindow,
     );
     const sandbox = 'read-only';
 
@@ -1041,12 +1169,13 @@ export class CodexCliProvider implements Provider {
       '--sandbox',
       sandbox,
       '--model',
-      resolveCliModel(request.model, this.models),
+      resolveCliModel(request.model, effectiveModels),
       // The official CLI maps service_tier="fast" to Fast mode. Do not use
       // reasoning effort as a fake substitute: it changes model work rather
       // than requesting the supported accelerated tier.
       ...codexSpeedTierArgs(request.speedTier),
       ...codexReasoningArgs(request.reasoningLevel),
+      ...codexContextWindowArgs(this.config.contextWindow),
       ...codexImageArgs(attachmentScope),
       '-',
     ];
@@ -1091,6 +1220,7 @@ export class CodexCliProvider implements Provider {
     let stderr = '';
     let stdoutBuffer = '';
     let completed = false;
+    let reconnectProgress: string | undefined;
     let streamFrameFailure: unknown;
     // Terminal turn.failure events are held until the process exits: stderr
     // (e.g. an expired-refresh-token report) is better evidence than a
@@ -1137,6 +1267,16 @@ export class CodexCliProvider implements Provider {
       try {
         const event = JSON.parse(line) as Record<string, unknown>;
         trackCodexOpenItem(openItems, event);
+        // Remember interim reconnect notices: if the child finally exits
+        // nonzero without a matching stderr line, the retry class is still
+        // transient rather than an auth/config failure.
+        if (
+          event.type === 'error' &&
+          typeof event.message === 'string' &&
+          isCodexReconnectProgress(event.message)
+        ) {
+          reconnectProgress = event.message;
+        }
         const translated = codexJsonEvents(event, allowedToolNames, account.id);
         if (translated.completed && translated.events.some((item) => item.type === 'error')) {
           pendingTurnFailure = translated.events;
@@ -1177,78 +1317,89 @@ export class CodexCliProvider implements Provider {
       wake();
     });
 
-    // Drain Codex's JSONL while the CLI is still running. Waiting for process
-    // exit here used to buffer every reasoning, tool, and answer event behind
-    // the misleading "Analyzing request..." row for the entire turn.
-    while ((!exited || queue.length > 0) && !terminationRequested) {
-      if (queue.length > 0) {
-        yield queue.shift()!;
-        continue;
+    try {
+      // Drain Codex's JSONL while the CLI is still running. Waiting for process
+      // exit here used to buffer every reasoning, tool, and answer event behind
+      // the misleading "Analyzing request..." row for the entire turn.
+      while ((!exited || queue.length > 0) && !terminationRequested) {
+        if (queue.length > 0) {
+          yield queue.shift()!;
+          continue;
+        }
+        await new Promise<void>((resolve) => {
+          if (queue.length > 0 || exited || terminationRequested) {
+            resolve();
+            return;
+          }
+          resolveWaiter = resolve;
+          // A stdout/exit/termination callback can land between the first check
+          // and installing the waiter. Recheck to avoid waiting for a later event.
+          if (queue.length > 0 || exited || terminationRequested) wake();
+        });
       }
-      await new Promise<void>((resolve) => {
-        if (queue.length > 0 || exited || terminationRequested) {
-          resolve();
+      timeout.clear();
+      request.signal?.removeEventListener('abort', onAbort);
+      if (streamFrameFailure) {
+        const diagnostic = safeProviderDiagnostic('codex', 'stdout', streamFrameFailure);
+        providerLog.warn(diagnostic, 'Codex CLI stream exceeded the structural limit');
+        yield { type: 'error', error: safeProviderFailureMessage('codex', diagnostic) };
+        return;
+      }
+      consumeLine(stdoutBuffer);
+      while (queue.length) yield queue.shift()!;
+      if (request.signal?.aborted) return;
+      if (exitCode !== 0) {
+        const diagnostic = safeProviderDiagnostic('codex', 'stderr', stderr, { exitCode });
+        providerLog.warn(diagnostic, 'Codex CLI exited unsuccessfully');
+        // Auth evidence on stderr wins over any transient-looking turn event:
+        // an expired refresh token must fail closed with the login hint, not
+        // retry as a ChatGPT blip. Marker text like "refresh token was already
+        // used" does not classify as authentication on its own, so pin the
+        // category the CLI's own auth markers identify.
+        if (isCodexAuthFailure(stderr)) {
+          yield {
+            type: 'error',
+            error: codexAuthFailureMessage({ ...diagnostic, category: 'authentication' }),
+          };
           return;
         }
-        resolveWaiter = resolve;
-        // A stdout/exit/termination callback can land between the first check
-        // and installing the waiter. Recheck to avoid waiting for a later event.
-        if (queue.length > 0 || exited || terminationRequested) wake();
-      });
-    }
-    timeout.clear();
-    request.signal?.removeEventListener('abort', onAbort);
-    if (streamFrameFailure) {
-      const diagnostic = safeProviderDiagnostic('codex', 'stdout', streamFrameFailure);
-      providerLog.warn(diagnostic, 'Codex CLI stream exceeded the structural limit');
-      yield { type: 'error', error: safeProviderFailureMessage('codex', diagnostic) };
-      return;
-    }
-    consumeLine(stdoutBuffer);
-    while (queue.length) yield queue.shift()!;
-    if (request.signal?.aborted) return;
-    if (exitCode !== 0) {
-      const diagnostic = safeProviderDiagnostic('codex', 'stderr', stderr, { exitCode });
-      providerLog.warn(diagnostic, 'Codex CLI exited unsuccessfully');
-      // Auth evidence on stderr wins over any transient-looking turn event:
-      // an expired refresh token must fail closed with the login hint, not
-      // retry as a ChatGPT blip. Marker text like "refresh token was already
-      // used" does not classify as authentication on its own, so pin the
-      // category the CLI's own auth markers identify.
-      if (isCodexAuthFailure(stderr)) {
-        yield {
-          type: 'error',
-          error: codexAuthFailureMessage({ ...diagnostic, category: 'authentication' }),
-        };
+        if (pendingTurnFailure) {
+          yield* pendingTurnFailure as ProviderEvent[];
+          return;
+        }
+        if (
+          isTransientCodexFailure(stderr) ||
+          (reconnectProgress !== undefined && isTransientCodexFailure(reconnectProgress))
+        ) {
+          // The CLI's own retry loop (e.g. "Reconnecting... 1/5") exhausted on
+          // a ChatGPT-side blip. Honest banner without the raw stderr; the
+          // registry retries this before it ever becomes a terminal error.
+          yield { type: 'error', error: codexTransientFailureMessage() };
+          return;
+        }
+        yield { type: 'error', error: codexAuthFailureMessage(diagnostic) };
         return;
       }
       if (pendingTurnFailure) {
+        if (isCodexAuthFailure(stderr)) {
+          const diagnostic = safeProviderDiagnostic('codex', 'stderr', stderr, { exitCode });
+          yield {
+            type: 'error',
+            error: codexAuthFailureMessage({ ...diagnostic, category: 'authentication' }),
+          };
+          return;
+        }
         yield* pendingTurnFailure as ProviderEvent[];
-        return;
       }
-      if (isTransientCodexFailure(stderr)) {
-        // The CLI's own retry loop (e.g. "Reconnecting... 1/5") exhausted on
-        // a ChatGPT-side blip. Honest banner without the raw stderr; the
-        // registry retries this before it ever becomes a terminal error.
-        yield { type: 'error', error: codexTransientFailureMessage() };
-        return;
-      }
-      yield { type: 'error', error: codexAuthFailureMessage(diagnostic) };
-      return;
+      if (!completed)
+        providerLog.warn({ provider: 'codex' }, 'Codex CLI exited without a turn.completed event');
+      yield { type: 'complete', finishReason: 'end_turn' };
+    } finally {
+      timeout.clear();
+      request.signal?.removeEventListener('abort', onAbort);
+      // A consumer that stops early (same-model retry, abort, duplicate error)
+      // must not leave the CLI and its MCP children running in the background.
+      if (!exited && !terminationRequested) requestTermination();
     }
-    if (pendingTurnFailure) {
-      if (isCodexAuthFailure(stderr)) {
-        const diagnostic = safeProviderDiagnostic('codex', 'stderr', stderr, { exitCode });
-        yield {
-          type: 'error',
-          error: codexAuthFailureMessage({ ...diagnostic, category: 'authentication' }),
-        };
-        return;
-      }
-      yield* pendingTurnFailure as ProviderEvent[];
-    }
-    if (!completed)
-      providerLog.warn({ provider: 'codex' }, 'Codex CLI exited without a turn.completed event');
-    yield { type: 'complete', finishReason: 'end_turn' };
   }
 }

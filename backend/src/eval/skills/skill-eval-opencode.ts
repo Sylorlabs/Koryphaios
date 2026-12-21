@@ -6,6 +6,7 @@ import {
   providerProcessGroupOptions,
   terminateProviderProcessGroup,
 } from '../../runtime/platform';
+import { whichBinary } from '../../providers/cli-detection';
 import type { SkillEvalExecutionObservation, SkillEvalExecutor } from './skill-eval-execution';
 import type { SkillInfrastructureFailure } from '../../kory/skill-evaluations';
 import {
@@ -25,7 +26,9 @@ function binary(): string {
 
 function resolveBinary(configured: string): string | null {
   if (looksLikePath(configured)) return existsSync(configured) ? configured : null;
-  return findExecutableOnPath(configured);
+  // PATH first (exec-bit verified), then the install-location fallbacks a
+  // packaged/eval launch with a minimal PATH needs (~/.opencode/bin et al.).
+  return findExecutableOnPath(configured) ?? whichBinary(configured);
 }
 
 function bounded(value: string): string {

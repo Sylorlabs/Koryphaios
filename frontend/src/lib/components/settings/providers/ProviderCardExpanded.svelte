@@ -3,6 +3,9 @@
   import { providersPane } from './providers-pane-state.svelte';
   import {
     contextWindowOptionsFor,
+    contextWindowRangeFor,
+    contextWindowRangeSelectOptions,
+    contextWindowRangeValueFor,
     contextWindowSelectOptions,
     contextWindowValueFor,
     isCliExecutionProvider,
@@ -30,6 +33,7 @@
   const currentCustomIcon = $derived(
     isCustomProvider ? providersStore.getCustomProviderIcon(prov.key) : undefined,
   );
+  const contextWindowRange = $derived(contextWindowRangeFor(status));
 </script>
 
 <div id={`provider-details-${prov.key}`} class="provider-details space-y-2 px-2 pb-4 pt-2 sm:pl-13">
@@ -58,6 +62,20 @@
         label="Context window"
         description="Real context tiers reported by this provider's models. Maximum is the default; a smaller tier reduces the session budget."
         options={contextWindowSelectOptions(status)}
+        onchange={(value) => providersPane.handleContextWindowChange(prov.key, value)}
+      />
+    </div>
+  {:else if contextWindowRange}
+    <div class="px-1 pt-1">
+      <KorySelect
+        value={contextWindowRangeValueFor(status)}
+        label="Context window"
+        description={contextWindowRange.description ??
+          'Override the context window in tokens. Provider default uses each model\u2019s built-in window.'}
+        options={contextWindowRangeSelectOptions(status)}
+        allowCustom
+        customLabel="Custom token budget"
+        customPlaceholder="Tokens (e.g. 500000)"
         onchange={(value) => providersPane.handleContextWindowChange(prov.key, value)}
       />
     </div>
@@ -128,7 +146,14 @@
         >Disconnect</button
       >
     </div>
-    {#if status?.connectionState === 'failed'}
+    {#if status?.enabled && status?.offlineReason}
+      <div
+        class="mt-2 flex items-start gap-2 rounded-lg border border-[var(--color-warning)] bg-[var(--color-warning-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--color-warning)]"
+      >
+        <AlertTriangle size={14} class="mt-0.5 shrink-0" />
+        <span>{status.offlineReason}</span>
+      </div>
+    {:else if status?.connectionState === 'failed'}
       <div class="text-xs leading-relaxed text-[var(--color-text-muted)]">
         Connection failed{status.verificationError ? `: ${status.verificationError}` : '.'}
       </div>
@@ -185,7 +210,7 @@
   {:else}
     <ProviderCredentialSection {prov} {status} {caps} />
   {/if}
-  <ProviderAccountsSection {prov} {caps} {configurationBlocked} />
+  <ProviderAccountsSection {prov} {status} {caps} {configurationBlocked} />
 </div>
 
 <style>

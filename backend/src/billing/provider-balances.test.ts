@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { ccodeBalanceFrom, coarenaBalanceFrom, crowllmBalanceFrom } from './provider-balances';
+import {
+  ccodeBalanceFrom,
+  coarenaBalanceFrom,
+  crowllmBalanceFrom,
+  isProviderBalanceCacheFresh,
+  orcarouterBalanceFrom,
+  PROVIDER_BALANCE_CACHE_TTL_MS,
+} from './provider-balances';
 
 describe('Coarena account usage', () => {
   it('reports the wallet and today’s allowance from the real endpoint shapes', () => {
@@ -103,6 +110,34 @@ describe('CrowLLM account usage', () => {
   });
 });
 
+describe('OrcaRouter account usage', () => {
+  it('reports spendable balance and wallet detail from /v1/tools/balance', () => {
+    const balance = orcarouterBalanceFrom({
+      success: true,
+      data: {
+        wallet_usd: 12.4,
+        spendable_usd: 10.5,
+        agent_month_left_usd: 41.2,
+        run_left_usd: 4.97,
+      },
+    });
+
+    expect(balance).toMatchObject({
+      provider: 'orcarouter',
+      availableUsd: 10.5,
+    });
+    expect(balance.detail).toContain('wallet $12.40');
+    expect(balance.detail).toContain('$41.20 left this month');
+    expect(balance.detail).toContain('$4.97 left this run');
+  });
+
+  it('never invents a zero wallet from an empty payload', () => {
+    const balance = orcarouterBalanceFrom({ success: true, data: {} });
+    expect(balance.availableUsd).toBeNull();
+    expect(balance.detail).toBeUndefined();
+  });
+});
+
 describe('CCode account usage', () => {
   it('combines plan and topup credits and reports the operative allowance window', () => {
     const balance = ccodeBalanceFrom(
@@ -185,5 +220,21 @@ describe('CCode account usage', () => {
     expect(balance.plan).toBe('free');
     expect(balance.allowanceUsedPercent).toBe(0);
     expect(balance.detail).toContain('$10.00 left/month');
+  });
+});
+
+describe('provider balance cache freshness', () => {
+  it('expires after one minute or once an allowance reset window has passed', () => {
+    const now = 1_760_000_000_000;
+    expect(PROVIDER_BALANCE_CACHE_TTL_MS).toBe(60_000);
+    expect(
+      isProviderBalanceCacheFresh({ at: now - 30_000, value: { allowanceResetsAt: now + 10_000 } }, now),
+    ).toBe(true);
+    expect(
+      isProviderBalanceCacheFresh({ at: now - 60_000, value: { allowanceResetsAt: now + 10_000 } }, now),
+    ).toBe(false);
+    expect(
+      isProviderBalanceCacheFresh({ at: now - 5_000, value: { allowanceResetsAt: now - 1_000 } }, now),
+    ).toBe(false);
   });
 });

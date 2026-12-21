@@ -477,6 +477,7 @@ export function syncProviderConfigsToConfig(
           'baseUrl',
           'headers',
           'disabled',
+          'disabledByUser',
           'lastVerifiedAt',
           'lastVerificationScope',
           'lastVerificationState',
@@ -506,6 +507,7 @@ export function syncProviderConfigsToConfig(
         for (const field of [
           'baseUrl',
           'disabled',
+          'disabledByUser',
           'lastVerifiedAt',
           'lastVerificationScope',
           'lastVerificationState',

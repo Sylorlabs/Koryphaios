@@ -60,6 +60,28 @@ export function isUnix(): boolean {
 }
 
 /**
+ * The ACP registry's distribution key for this host's OS and architecture.
+ *
+ * Registry binary entries are keyed like `darwin-aarch64`, `linux-x86_64` and
+ * `windows-x86_64`. Keeping the translation here means no other module has to
+ * spell out OS checks or Node's architecture names.
+ */
+export function acpRegistryPlatformKey(): string | undefined {
+  const arch = process.arch;
+  if (isMac()) {
+    if (arch === 'arm64') return 'darwin-aarch64';
+    if (arch === 'x64') return 'darwin-x86_64';
+  } else if (isLinux()) {
+    if (arch === 'arm64') return 'linux-aarch64';
+    if (arch === 'x64') return 'linux-x86_64';
+  } else if (isWindows()) {
+    if (arch === 'arm64') return 'windows-aarch64';
+    if (arch === 'x64') return 'windows-x86_64';
+  }
+  return undefined;
+}
+
+/**
  * True when the host reports POSIX ownership and mode bits.
  *
  * Windows has neither `uid` nor `mode`, so every permission-hardening check

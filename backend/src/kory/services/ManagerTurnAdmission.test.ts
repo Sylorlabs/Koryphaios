@@ -1226,6 +1226,158 @@ describe('KoryManager turn admission', () => {
     }
   });
 
+  test('editing a queued user steer updates the parked input that drains next', async () => {
+    const sessionId = 'steer-edit-updates-parked';
+    const { sqlite, coordinator } = createRunCoordinator(sessionId);
+    const { store, records } = createMessageStore();
+    const manager = createManager(coordinator, store);
+    try {
+      const owner = await manager.reserveSessionTurn(sessionId, 'user_turn');
+      expect(owner).not.toBeNull();
+      const submission = await manager.startSessionTurn({
+        sessionId,
+        source: 'user',
+        sourceCommandId: 'steer-edit-cmd',
+        userMessage: 'Original queued text',
+      });
+      if (submission.accepted !== 'queued') throw new Error('Expected the send to queue');
+
+      await manager.editAgentSteering(
+        sessionId,
+        'kory-manager',
+        submission.steeringCommandId,
+        'Edited queued text',
+      );
+
+      let drainedInput: { userMessage?: string } | undefined;
+      const origStart = manager.startSessionTurn.bind(manager);
+      (manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }).startSessionTurn =
+        async (input, ...rest) => {
+          drainedInput = { userMessage: input.userMessage };
+          return origStart(input, ...rest);
+        };
+
+      await manager.rejectSessionTurn(owner!, 'test_owner_released');
+      for (let attempt = 0; attempt < 50; attempt++) {
+        if (drainedInput) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(drainedInput?.userMessage).toBe('Edited queued text');
+      expect(records.get(submission.userMessageId)?.content).toBe('Original queued text');
+    } finally {
+      await agentSteeringStore
+        .remove(`usrsteer_${sessionId}_steer-edit-cmd`)
+        .catch(() => undefined);
+      await manager.shutdown();
+      sqlite.close();
+    }
+  });
+
+  test('a queued steer with attachments recovers its attachments after losing parked input', async () => {
+    const sessionId = 'steer-attachments-restart';
+    const { sqlite, coordinator } = createRunCoordinator(sessionId);
+    const { store } = createMessageStore();
+    const manager = createManager(coordinator, store);
+    const attachment = {
+      type: 'image' as const,
+      data: 'iVBORw0KGgo=',
+      name: 'diagram.png',
+      mimeType: 'image/png',
+    };
+    try {
+      const owner = await manager.reserveSessionTurn(sessionId, 'user_turn');
+      expect(owner).not.toBeNull();
+      const submission = await manager.startSessionTurn({
+        sessionId,
+        source: 'user',
+        sourceCommandId: 'steer-att-cmd',
+        userMessage: 'Inspect this after restart',
+        attachments: [attachment],
+      });
+      if (submission.accepted !== 'queued') throw new Error('Expected the send to queue');
+
+      const internal = manager as unknown as {
+        runtimes: {
+          peek(id: string): { pendingSteerInputs: Map<string, unknown> } | undefined;
+        };
+      };
+      internal.runtimes.peek(sessionId)?.pendingSteerInputs.clear();
+
+      let drainedAttachments: unknown;
+      const origStart = manager.startSessionTurn.bind(manager);
+      (manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }).startSessionTurn =
+        async (input, ...rest) => {
+          drainedAttachments = input.attachments;
+          return origStart(input, ...rest);
+        };
+
+      await manager.rejectSessionTurn(owner!, 'test_owner_released');
+      for (let attempt = 0; attempt < 50; attempt++) {
+        if (drainedAttachments !== undefined) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(drainedAttachments).toEqual([attachment]);
+    } finally {
+      await agentSteeringStore
+        .remove(`usrsteer_${sessionId}_steer-att-cmd`)
+        .catch(() => undefined);
+      await manager.shutdown();
+      sqlite.close();
+    }
+  });
+
+  test('sendAgentSteeringNow promotes a queued steer, interrupts the live run, and preserves other queued items', async () => {
+    const sessionId = 'steer-send-now';
+    const { sqlite, coordinator } = createRunCoordinator(sessionId);
+    const { store } = createMessageStore();
+    const manager = createManager(coordinator, store);
+    try {
+      const owner = await manager.reserveSessionTurn(sessionId, 'user_turn');
+      expect(owner).not.toBeNull();
+      owner!.signal.addEventListener('abort', () => {
+        void manager.rejectSessionTurn(owner!, 'cancelled_by_user');
+      });
+
+      const first = await manager.startSessionTurn({
+        sessionId,
+        source: 'user',
+        sourceCommandId: 'steer-first',
+        userMessage: 'First queued item',
+      });
+      const second = await manager.startSessionTurn({
+        sessionId,
+        source: 'user',
+        sourceCommandId: 'steer-second',
+        userMessage: 'Urgent steer now',
+      });
+      if (first.accepted !== 'queued' || second.accepted !== 'queued') {
+        throw new Error('Expected both sends to queue');
+      }
+
+      const drained: string[] = [];
+      const origStart = manager.startSessionTurn.bind(manager);
+      (manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }).startSessionTurn =
+        async (input, ...rest) => {
+          drained.push(input.userMessage);
+          return origStart(input, ...rest);
+        };
+
+      await manager.sendAgentSteeringNow(sessionId, 'kory-manager', second.steeringCommandId);
+
+      expect(owner!.signal.aborted).toBe(true);
+      expect(drained[0]).toBe('Urgent steer now');
+      const remaining = await agentSteeringStore.list(sessionId, 'kory-manager');
+      const firstRow = remaining.find((item) => item.id === first.steeringCommandId);
+      expect(firstRow).toBeTruthy();
+      expect(firstRow!.status).not.toBe('cancelled');
+    } finally {
+      await agentSteeringStore.remove(`usrsteer_${sessionId}_steer-first`).catch(() => undefined);
+      await agentSteeringStore.remove(`usrsteer_${sessionId}_steer-second`).catch(() => undefined);
+      await manager.shutdown();
+      sqlite.close();
+    }
+  });
+
   test('admission reclaims a stale aborted run claim instead of rejecting forever', async () => {
     const sessionId = 'stale-abort-recovery';
     const never = deferred();
@@ -1594,6 +1746,133 @@ describe('KoryManager turn admission', () => {
       }
     });
 
+    test('repeated provider-level worker failures pause that route instead of respawning it', async () => {
+      const sessionId = 'worker-route-guard';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const manager = createManager(coordinator);
+      const internal = manager as unknown as Internal;
+      const detailed = mock(async () => ({ success: false, text: 'Worker failed.' }));
+      internal.resolveSessionWorkingDirectory = async () => tmpdir();
+      internal.workerPipeline = {
+        runWorkerPipelineDetailed: detailed,
+        dispose: async () => undefined,
+      } as Internal['workerPipeline'];
+      try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const failed = await manager.runWorkerPipeline(
+            sessionId,
+            'Implement the piece',
+            'anthropic:claude-manager',
+            'medium',
+          );
+          expect(failed).toContain('WORKER_FAILED');
+        }
+        expect(detailed).toHaveBeenCalledTimes(3);
+
+        const blocked = await manager.runWorkerPipeline(
+          sessionId,
+          'Implement the piece again',
+          'anthropic:claude-manager',
+          'medium',
+        );
+        expect(blocked).toContain('paused in this chat');
+        expect(blocked).toContain('Do not spawn another worker on this route');
+        expect(detailed).toHaveBeenCalledTimes(3);
+
+        const otherRoute = await manager.runWorkerPipeline(
+          sessionId,
+          'Implement the piece',
+          'openai:gpt-x',
+          'medium',
+        );
+        expect(otherRoute).not.toContain('paused in this chat');
+        expect(otherRoute).toContain('model=openai:gpt-x');
+        expect(detailed).toHaveBeenCalledTimes(4);
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
+
+    test('unavailable-route worker failures arm the guard; critic rejections do not', async () => {
+      const sessionId = 'worker-route-guard-shapes';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const manager = createManager(coordinator);
+      const internal = manager as unknown as Internal;
+      internal.resolveSessionWorkingDirectory = async () => tmpdir();
+      try {
+        const unavailable = mock(async () => ({
+          success: false,
+          text: 'Routed worker provider anthropic is unavailable for model claude-x. No substitute provider was used.',
+        }));
+        internal.workerPipeline = {
+          runWorkerPipelineDetailed: unavailable,
+          dispose: async () => undefined,
+        } as Internal['workerPipeline'];
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await manager.runWorkerPipeline(sessionId, 'Piece', 'anthropic:claude-x', 'medium');
+        }
+        const blocked = await manager.runWorkerPipeline(
+          sessionId,
+          'Piece again',
+          'anthropic:claude-x',
+          'medium',
+        );
+        expect(blocked).toContain('paused in this chat');
+        expect(unavailable).toHaveBeenCalledTimes(3);
+
+        const rejected = mock(async () => ({
+          success: false,
+          text: 'Worker did not pass review. Needs more detail.',
+        }));
+        internal.workerPipeline = {
+          runWorkerPipelineDetailed: rejected,
+          dispose: async () => undefined,
+        } as Internal['workerPipeline'];
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const failed = await manager.runWorkerPipeline(
+            sessionId,
+            'Piece',
+            'openai:gpt-x',
+            'medium',
+          );
+          expect(failed).not.toContain('paused in this chat');
+        }
+        expect(rejected).toHaveBeenCalledTimes(4);
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
+
+    test('a finished background worker continuation keeps the chat route instead of re-routing as auto', async () => {
+      const sessionId = 'async-continuation-route';
+      const { sqlite, coordinator } = createRunCoordinator(sessionId);
+      const { store } = createMessageStore();
+      const manager = createManager(coordinator, store);
+      const internal = manager as unknown as Internal & { messages: unknown };
+      const admitted: Array<{ source: string; userMessage: string; preferredModel?: string }> = [];
+      internal.messages = {
+        getAll: async () => [{ provider: 'devin', model: 'swe-2-1' }],
+      };
+      internal.runWorkerPipeline = async () => 'Worker found the answer.';
+      internal.startSessionTurn = async (input) => {
+        admitted.push(input);
+        return { accepted: true, completion: Promise.resolve({ status: 'completed' }) };
+      };
+      try {
+        await internal.delegateWorkerForCaller(sessionId, {
+          task: 'Find the answer',
+          wait: false,
+        });
+        await until(() => admitted.length > 0);
+        expect(admitted).toHaveLength(1);
+        expect(admitted[0]!.preferredModel).toBe('devin:swe-2-1');
+      } finally {
+        await manager.shutdown();
+        sqlite.close();
+      }
+    });
     test('results finished during a live run park as a steer, and wait_for_agents drops the parked continuation', async () => {
       const sessionId = 'async-live-park';
       const { sqlite, coordinator } = createRunCoordinator(sessionId);

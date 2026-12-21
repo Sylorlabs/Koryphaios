@@ -1,7 +1,39 @@
 import { describe, expect, test } from 'bun:test';
-import { parseDevinModelsOutput } from '../devin-capabilities';
+import {
+  devinAcpHelpSupportsInProcess,
+  devinHelpSupportsPermissionMode,
+  parseDevinModelsOutput,
+} from '../devin-capabilities';
 import { DevinProvider } from '../devin';
 import type { FusionSelection } from '@koryphaios/shared';
+
+describe('devinHelpSupportsPermissionMode', () => {
+  test('accepts the current <MODE> help spelling', () => {
+    expect(
+      devinHelpSupportsPermissionMode(
+        '--permission-mode <MODE>  Permission mode [possible values: normal, accept-edits, smart, dangerous, autonomous]',
+      ),
+    ).toBe(true);
+    expect(devinHelpSupportsPermissionMode('--permission-mode without a value')).toBe(false);
+  });
+});
+
+describe('devinAcpHelpSupportsInProcess', () => {
+  test('requires both the process-model flag and in-process value', () => {
+    expect(
+      devinAcpHelpSupportsInProcess(`Run as an ACP server over stdio
+
+      --process-model <PROCESS_MODEL>
+          Where local agents run
+          Possible values:
+          - daemon:     In the background daemon
+          - in-process: Inside this command, with no background daemon
+`),
+    ).toBe(true);
+    expect(devinAcpHelpSupportsInProcess('--process-model daemon only')).toBe(false);
+    expect(devinAcpHelpSupportsInProcess('in-process without the flag')).toBe(false);
+  });
+});
 
 describe('parseDevinModelsOutput', () => {
   test('keeps every selectable row and excludes family headings and aliases', () => {

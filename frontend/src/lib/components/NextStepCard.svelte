@@ -5,7 +5,8 @@
    * retires the card. Dismissal is a per-viewer convenience.
    */
   import X from 'lucide-svelte/icons/x';
-  import { nextStepReply } from '@koryphaios/shared';
+  import { isAutoReply, nextStepOptionLabel, nextStepReply } from '@koryphaios/shared';
+  import type { NextStepOption } from '@koryphaios/shared';
   import type { FeedEntryLocal } from '$lib/types';
   import { pendingNextStep } from '$lib/utils/pending-next-step';
 
@@ -16,9 +17,12 @@
     busy: boolean;
     /** Sends the message; resolves false when it was not accepted. */
     onChoose: (reply: string) => boolean | Promise<boolean>;
+    /** Records an agent-authored reply with no new turn. Falls back to
+     *  `onChoose` when the host has no such path. */
+    onAutoReply?: (reply: string) => boolean | Promise<boolean>;
   }
 
-  let { sessionId, feed, busy, onChoose }: Props = $props();
+  let { sessionId, feed, busy, onChoose, onAutoReply }: Props = $props();
 
   const STORAGE_KEY = 'kory.next-step.dismissed';
   const MAX_REMEMBERED = 100;
@@ -48,11 +52,15 @@
     }
   }
 
-  async function choose(option: string) {
+  async function choose(option: NextStepOption) {
     if (!shown || sending) return;
     sending = true;
     try {
-      await onChoose(nextStepReply(shown.step, option));
+      const reply = nextStepReply(shown.step, option);
+      // An auto reply was written by the agent as the answer itself, so it is
+      // recorded in place: no turn, no waiting, nothing to reply to later.
+      if (isAutoReply(option) && onAutoReply) await onAutoReply(reply);
+      else await onChoose(reply);
     } finally {
       sending = false;
     }
@@ -68,16 +76,20 @@
       </button>
     </div>
     <div class="mt-2.5 flex flex-wrap gap-2">
-      {#each shown.step.options as option, index (option)}
+      {#each shown.step.options as option, index (option.label)}
         <button
           type="button"
           class="option"
           class:recommended={index === 0}
-          title={index === 0 ? 'Recommended' : undefined}
+          title={index === 0
+            ? 'Recommended'
+            : isAutoReply(option)
+              ? 'Answered instantly, no new turn'
+              : undefined}
           disabled={sending}
           onclick={() => void choose(option)}
         >
-          {option}
+          {nextStepOptionLabel(option)}
         </button>
       {/each}
     </div>

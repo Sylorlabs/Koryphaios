@@ -23,6 +23,7 @@
   import ChatHeader from '$lib/components/ChatHeader.svelte';
   import AgentThreadFeed from '$lib/components/AgentThreadFeed.svelte';
   import CommandInput from '$lib/components/CommandInput.svelte';
+  import SteeringStatus from '$lib/components/SteeringStatus.svelte';
   import ComputerUseLive from '$lib/components/ComputerUseLive.svelte';
   import ContextCacheBar from '$lib/components/ContextCacheBar.svelte';
   import { createComposerWiring } from '$lib/page/composer-wiring.svelte';
@@ -178,6 +179,30 @@
   let currentProjectContent = $state('');
   let composerProjectFiles = $state<string[]>([]);
   const agentRail = useAgentRail();
+
+  /**
+   * Record an agent-authored next-step reply in place: the message is saved and
+   * shown, but no turn starts, so there is nothing to answer later. The backend
+   * holds the session mutation barrier, so this refuses while work is live.
+   */
+  async function nextStepAutoReply(sessionId: string, content: string): Promise<boolean> {
+    if (!sessionId || isDemoMode) return false;
+    try {
+      const res = await apiFetch(apiUrl('/api/messages/auto-reply'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          content,
+          model: activeComposerModel || 'kory',
+        }),
+      });
+      return res.ok;
+    } catch (err: unknown) {
+      console.warn('Failed to record next-step reply:', err);
+      return false;
+    }
+  }
 
   async function refreshActiveWorkflow() {
     const sessionId = sessionStore.activeSessionId;
@@ -1004,6 +1029,7 @@
         !!wsStore.pendingQuestion ||
         wsStore.isLoadingSession}
       onChoose={(reply) => composerBox?.sendReply(reply) ?? false}
+      onAutoReply={(reply) => nextStepAutoReply(sessionStore.activeSessionId, reply)}
     />
   {/if}
 {/snippet}
@@ -1349,6 +1375,15 @@
           onchange={() => void refreshActiveWorkflow()}
         />
       </PanelErrorBoundary>
+      {#if !isDemoMode && sessionStore.activeSessionId}
+        <SteeringStatus
+          sessionId={sessionStore.activeSessionId}
+          agentId={agentRail.selectedAgentId}
+          running={agentRail.selectedAgent
+            ? agentRail.selectedAgentIsRunning
+            : runStateStore.isRunning(sessionStore.activeSessionId)}
+        />
+      {/if}
       <CommandInput
         bind:this={composerBox}
         bind:inputRef

@@ -1,11 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   unlinkSync,
@@ -243,8 +245,53 @@ const V5_PACKAGES_BY_NAME = new Map(
   })().map((skillPackage) => [skillPackage.sidecar.name, skillPackage]),
 );
 
-const ledgerPath = (projectRoot: string) =>
-  join(resolve(projectRoot), '.koryphaios', 'skills', 'evaluations.json');
+const skillsRoot = (projectRoot: string) => join(resolve(projectRoot), '.koryphaios', 'skills');
+const ledgerPath = (projectRoot: string) => join(skillsRoot(projectRoot), 'evaluations.json');
+const ledgerManifestPath = (projectRoot: string) =>
+  join(skillsRoot(projectRoot), 'evaluations.index.json');
+const evaluationShardRoot = (projectRoot: string) =>
+  join(skillsRoot(projectRoot), 'evaluation-shards');
+const SKILL_EVALUATION_SHARD_TARGET_BYTES = 24 * 1024 * 1024;
+const SKILL_EVALUATION_SHARD_RETIREMENT_GRACE_MS = 5 * 60_000;
+
+interface SkillEvaluationLedgerEntry {
+  sequence: number;
+  run: SkillEvaluationRun;
+}
+
+interface SkillEvaluationShardFileMetadata {
+  path: string;
+  rows: number;
+  bytes: number;
+  sha256: string;
+}
+
+interface SkillEvaluationRetiredShardFile {
+  path: string;
+  retiredAt: number;
+}
+
+interface SkillEvaluationLedgerManifest {
+  version: 1;
+  nextSequence: number;
+  skills: Record<
+    string,
+    {
+      skill: string;
+      files: SkillEvaluationShardFileMetadata[];
+    }
+  >;
+  retiredFiles: SkillEvaluationRetiredShardFile[];
+}
+
+const skillShardKey = (skill: string) => Buffer.from(skill, 'utf8').toString('base64url');
+
+const emptyLedgerManifest = (): SkillEvaluationLedgerManifest => ({
+  version: 1,
+  nextSequence: 1,
+  skills: {},
+  retiredFiles: [],
+});
 
 const validStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -382,6 +429,392 @@ const usesModernEvidenceProtocol = (run: SkillEvaluationRun) =>
   run.infrastructureFailure !== undefined ||
   run.artifacts !== undefined;
 
+type LedgerManifestLoad =
+  | { kind: 'absent' }
+  | { kind: 'invalid'; error: unknown }
+  | { kind: 'ok'; manifest: SkillEvaluationLedgerManifest; raw: string };
+
+const validShardFileMetadata = (value: unknown): value is SkillEvaluationShardFileMetadata => {
+  const file = value as SkillEvaluationShardFileMetadata;
+  return Boolean(
+    file &&
+    typeof file.path === 'string' &&
+    /^evaluation-shards\/[A-Za-z0-9_-]+\.json$/u.test(file.path) &&
+    Number.isSafeInteger(file.rows) &&
+    file.rows >= 0 &&
+    Number.isSafeInteger(file.bytes) &&
+    file.bytes > 0 &&
+    typeof file.sha256 === 'string' &&
+    /^[a-f0-9]{64}$/iu.test(file.sha256),
+  );
+};
+
+const validLedgerManifest = (value: unknown): value is SkillEvaluationLedgerManifest => {
+  const manifest = value as SkillEvaluationLedgerManifest;
+  if (
+    !manifest ||
+    typeof manifest !== 'object' ||
+    Array.isArray(manifest) ||
+    manifest.version !== 1 ||
+    !Number.isSafeInteger(manifest.nextSequence) ||
+    manifest.nextSequence < 1 ||
+    !manifest.skills ||
+    typeof manifest.skills !== 'object' ||
+    Array.isArray(manifest.skills)
+  ) {
+    return false;
+  }
+  return (
+    Object.entries(manifest.skills).every(
+      ([key, shard]) =>
+        shard &&
+        typeof shard.skill === 'string' &&
+        key === skillShardKey(shard.skill) &&
+        Array.isArray(shard.files) &&
+        shard.files.length > 0 &&
+        shard.files.every(validShardFileMetadata),
+    ) &&
+    Array.isArray(manifest.retiredFiles) &&
+    manifest.retiredFiles.every(
+      (file) =>
+        file &&
+        typeof file.path === 'string' &&
+        /^evaluation-shards\/[A-Za-z0-9_-]+\.json$/u.test(file.path) &&
+        Number.isSafeInteger(file.retiredAt) &&
+        file.retiredAt >= 0,
+    )
+  );
+};
+
+function writeFileAtomically(path: string, contents: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = `${path}.tmp-${process.pid}-${randomUUID()}`;
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(temporary, 'wx', 0o600);
+    writeFileSync(descriptor, contents, 'utf8');
+    fsyncSync(descriptor);
+    closeSync(descriptor);
+    descriptor = undefined;
+    renameSync(temporary, path);
+  } catch (error: unknown) {
+    if (descriptor !== undefined) closeSync(descriptor);
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+const sha256Text = (contents: string) =>
+  createHash('sha256').update(contents, 'utf8').digest('hex');
+
+const serializeLedgerManifest = (manifest: SkillEvaluationLedgerManifest) =>
+  `${JSON.stringify(manifest, null, 2)}\n`;
+
+function readLedgerManifest(projectRoot: string): LedgerManifestLoad {
+  const path = ledgerManifestPath(projectRoot);
+  if (!existsSync(path)) return { kind: 'absent' };
+  try {
+    const raw = readFileSync(path, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!validLedgerManifest(parsed)) throw new Error('invalid skill evaluation ledger manifest');
+    return { kind: 'ok', manifest: parsed, raw };
+  } catch (error: unknown) {
+    return { kind: 'invalid', error };
+  }
+}
+
+const validLedgerEntry = (value: unknown): value is SkillEvaluationLedgerEntry => {
+  const entry = value as SkillEvaluationLedgerEntry;
+  return Boolean(
+    entry && Number.isSafeInteger(entry.sequence) && entry.sequence > 0 && validRun(entry.run),
+  );
+};
+
+const serializeShard = (skill: string, entries: readonly SkillEvaluationLedgerEntry[]) =>
+  `${JSON.stringify({ version: 1, skill, entries })}\n`;
+
+function readShardEntries(
+  projectRoot: string,
+  skill: string,
+  metadata: SkillEvaluationShardFileMetadata,
+): SkillEvaluationLedgerEntry[] {
+  const path = join(skillsRoot(projectRoot), metadata.path);
+  const contents = readFileSync(path, 'utf8');
+  if (Buffer.byteLength(contents, 'utf8') !== metadata.bytes) {
+    throw new Error(`Skill evaluation shard size mismatch: ${metadata.path}`);
+  }
+  if (sha256Text(contents) !== metadata.sha256) {
+    throw new Error(`Skill evaluation shard digest mismatch: ${metadata.path}`);
+  }
+  const parsed = JSON.parse(contents) as { version?: unknown; skill?: unknown; entries?: unknown };
+  if (parsed.version !== 1 || parsed.skill !== skill || !Array.isArray(parsed.entries)) {
+    throw new Error(`Invalid skill evaluation shard: ${metadata.path}`);
+  }
+  if (parsed.entries.length !== metadata.rows) {
+    throw new Error(`Skill evaluation shard row count mismatch: ${metadata.path}`);
+  }
+  if (!parsed.entries.every(validLedgerEntry)) {
+    throw new Error(`Invalid skill evaluation shard entry: ${metadata.path}`);
+  }
+  if (parsed.entries.some((entry) => entry.run.skill !== skill)) {
+    throw new Error(`Skill evaluation shard contains a foreign skill row: ${metadata.path}`);
+  }
+  return parsed.entries;
+}
+
+function materializeLedgerEntries(
+  entries: readonly SkillEvaluationLedgerEntry[],
+): SkillEvaluationRun[] {
+  const byId = new Map<string, SkillEvaluationLedgerEntry>();
+  for (const entry of [...entries].sort((left, right) => left.sequence - right.sequence)) {
+    if (byId.has(entry.run.id)) byId.delete(entry.run.id);
+    byId.set(entry.run.id, entry);
+  }
+  return [...byId.values()]
+    .sort((left, right) => left.sequence - right.sequence)
+    .map((entry) => entry.run);
+}
+
+function readShardedSkillEvaluationRuns(
+  projectRoot: string,
+  manifest: SkillEvaluationLedgerManifest,
+  skill: string | undefined,
+): SkillEvaluationRun[] {
+  const shards = skill
+    ? [manifest.skills[skillShardKey(skill)]].filter(Boolean)
+    : Object.values(manifest.skills);
+  const entries: SkillEvaluationLedgerEntry[] = [];
+  for (const shard of shards) {
+    const shardEntries: SkillEvaluationLedgerEntry[] = [];
+    let failed = false;
+    for (const file of shard.files) {
+      try {
+        shardEntries.push(...readShardEntries(projectRoot, shard.skill, file));
+      } catch (error: unknown) {
+        failed = true;
+        serverLog.warn(
+          { err: error instanceof Error ? error.message : String(error), shard: file.path },
+          'Omitting a skill evaluation shard set because one shard is unreadable',
+        );
+        break;
+      }
+    }
+    if (!failed) entries.push(...shardEntries);
+  }
+  return materializeLedgerEntries(entries);
+}
+
+function writeShard(
+  projectRoot: string,
+  skill: string,
+  entries: readonly SkillEvaluationLedgerEntry[],
+  serialized = serializeShard(skill, entries),
+): SkillEvaluationShardFileMetadata {
+  const filename = `${skillShardKey(skill)}-${randomUUID()}.json`;
+  const relativePath = `evaluation-shards/${filename}`;
+  writeFileAtomically(join(skillsRoot(projectRoot), relativePath), serialized);
+  return {
+    path: relativePath,
+    rows: entries.length,
+    bytes: Buffer.byteLength(serialized, 'utf8'),
+    sha256: sha256Text(serialized),
+  };
+}
+
+function chunkLedgerEntries(
+  entries: readonly SkillEvaluationLedgerEntry[],
+): SkillEvaluationLedgerEntry[][] {
+  const chunks: SkillEvaluationLedgerEntry[][] = [];
+  let current: SkillEvaluationLedgerEntry[] = [];
+  let bytes = 128;
+  for (const entry of entries) {
+    const entryBytes = Buffer.byteLength(JSON.stringify(entry), 'utf8') + 2;
+    if (current.length && bytes + entryBytes > SKILL_EVALUATION_SHARD_TARGET_BYTES) {
+      chunks.push(current);
+      current = [];
+      bytes = 128;
+    }
+    current.push(entry);
+    bytes += entryBytes;
+  }
+  if (current.length) chunks.push(current);
+  return chunks.length ? chunks : [[]];
+}
+
+function moveLegacyLedgerAside(projectRoot: string): void {
+  const path = ledgerPath(projectRoot);
+  if (!existsSync(path)) return;
+  let backup = `${path}.pre-shard-backup`;
+  if (existsSync(backup)) backup = `${backup}.${randomUUID()}`;
+  try {
+    renameSync(path, backup);
+  } catch (error: unknown) {
+    serverLog.warn(
+      { err: error instanceof Error ? error.message : String(error), path },
+      'Migrated skill evaluation ledger but could not move the legacy copy aside',
+    );
+  }
+}
+
+function migrateLegacyLedger(projectRoot: string): SkillEvaluationLedgerManifest {
+  const parsed = JSON.parse(readFileSync(ledgerPath(projectRoot), 'utf8')) as unknown;
+  if (!Array.isArray(parsed)) throw new Error('Legacy skill evaluation ledger is not an array');
+  const entries = parsed.filter(validRun).map((run, index) => ({
+    sequence: index + 1,
+    run,
+  }));
+  const bySkill = new Map<string, SkillEvaluationLedgerEntry[]>();
+  for (const entry of entries) {
+    const rows = bySkill.get(entry.run.skill);
+    if (rows) rows.push(entry);
+    else bySkill.set(entry.run.skill, [entry]);
+  }
+  const manifest = emptyLedgerManifest();
+  manifest.nextSequence = entries.length + 1;
+  mkdirSync(evaluationShardRoot(projectRoot), { recursive: true });
+  for (const [skill, rows] of bySkill) {
+    const files = chunkLedgerEntries(rows).map((chunk) => writeShard(projectRoot, skill, chunk));
+    manifest.skills[skillShardKey(skill)] = { skill, files };
+  }
+  writeFileAtomically(ledgerManifestPath(projectRoot), serializeLedgerManifest(manifest));
+  moveLegacyLedgerAside(projectRoot);
+  return manifest;
+}
+
+function cloneManifestSkills(
+  manifest: SkillEvaluationLedgerManifest,
+): SkillEvaluationLedgerManifest['skills'] {
+  return Object.fromEntries(
+    Object.entries(manifest.skills).map(([key, shard]) => [
+      key,
+      { skill: shard.skill, files: shard.files.map((file) => ({ ...file })) },
+    ]),
+  );
+}
+
+function ledgerManifestForWrite(projectRoot: string): SkillEvaluationLedgerManifest {
+  const loaded = readLedgerManifest(projectRoot);
+  if (loaded.kind === 'ok') return loaded.manifest;
+  if (loaded.kind === 'invalid') {
+    throw new Error(
+      `Refusing to write skill evaluation evidence with an invalid sharded ledger manifest: ${
+        loaded.error instanceof Error ? loaded.error.message : String(loaded.error)
+      }`,
+    );
+  }
+  if (existsSync(ledgerPath(projectRoot))) return migrateLegacyLedger(projectRoot);
+  return emptyLedgerManifest();
+}
+
+function cleanupRetiredShardFiles(
+  projectRoot: string,
+  manifest: SkillEvaluationLedgerManifest,
+): SkillEvaluationRetiredShardFile[] {
+  const now = Date.now();
+  const retained: SkillEvaluationRetiredShardFile[] = [];
+  for (const file of manifest.retiredFiles) {
+    if (!existsSync(join(skillsRoot(projectRoot), file.path))) continue;
+    if (now - file.retiredAt < SKILL_EVALUATION_SHARD_RETIREMENT_GRACE_MS) {
+      retained.push(file);
+      continue;
+    }
+    try {
+      unlinkSync(join(skillsRoot(projectRoot), file.path));
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
+        retained.push(file);
+        serverLog.debug(
+          { err: error instanceof Error ? error.message : String(error), path: file.path },
+          'Could not remove retired skill evaluation shard',
+        );
+      }
+    }
+  }
+
+  const referenced = new Set([
+    ...Object.values(manifest.skills).flatMap((shard) => shard.files.map((file) => file.path)),
+    ...retained.map((file) => file.path),
+  ]);
+  let names: string[];
+  try {
+    names = readdirSync(evaluationShardRoot(projectRoot));
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') throw error;
+    return retained;
+  }
+  for (const name of names) {
+    if (!/^[A-Za-z0-9_-]+\.json$/u.test(name)) continue;
+    const relativePath = `evaluation-shards/${name}`;
+    if (referenced.has(relativePath)) continue;
+    try {
+      unlinkSync(join(skillsRoot(projectRoot), relativePath));
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
+        serverLog.debug(
+          { err: error instanceof Error ? error.message : String(error), path: relativePath },
+          'Could not remove orphaned skill evaluation shard',
+        );
+      }
+    }
+  }
+  return retained;
+}
+
+function appendShardedSkillEvaluationRuns(
+  projectRoot: string,
+  runs: readonly SkillEvaluationRun[],
+): void {
+  const manifest = ledgerManifestForWrite(projectRoot);
+  const retiredFiles = cleanupRetiredShardFiles(projectRoot, manifest);
+  let sequence = manifest.nextSequence;
+  const additions = new Map<string, SkillEvaluationLedgerEntry[]>();
+  for (const run of runs) {
+    const entry = { sequence, run };
+    sequence += 1;
+    const rows = additions.get(run.skill);
+    if (rows) rows.push(entry);
+    else additions.set(run.skill, [entry]);
+  }
+
+  const skills = cloneManifestSkills(manifest);
+  for (const [skill, entries] of additions) {
+    const key = skillShardKey(skill);
+    const shard = skills[key] ?? { skill, files: [] };
+    for (const chunk of chunkLedgerEntries(entries)) {
+      shard.files.push(writeShard(projectRoot, skill, chunk));
+    }
+    skills[key] = shard;
+  }
+
+  const nextManifest = { version: 1 as const, nextSequence: sequence, skills, retiredFiles };
+  writeFileAtomically(ledgerManifestPath(projectRoot), serializeLedgerManifest(nextManifest));
+}
+
+export function skillEvaluationLedgerDigest(projectRoot: string): string {
+  const hash = createHash('sha256');
+  const manifestState = readLedgerManifest(projectRoot);
+  if (manifestState.kind === 'ok') {
+    hash.update(manifestState.raw, 'utf8');
+    const files = Object.values(manifestState.manifest.skills)
+      .flatMap((shard) => shard.files)
+      .sort((left, right) => left.path.localeCompare(right.path));
+    for (const file of files) {
+      hash.update('\0');
+      hash.update(file.path, 'utf8');
+      hash.update('\0');
+      try {
+        hash.update(readFileSync(join(skillsRoot(projectRoot), file.path)));
+      } catch (error: unknown) {
+        if ((error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') throw error;
+        hash.update('missing', 'utf8');
+      }
+    }
+  } else if (existsSync(ledgerPath(projectRoot))) {
+    hash.update(readFileSync(ledgerPath(projectRoot)));
+  }
+  return hash.digest('hex');
+}
+
 export interface SkillEvaluationSnapshot {
   path: string;
   all: SkillEvaluationRun[];
@@ -431,6 +864,17 @@ export function listSkillEvaluationRuns(projectRoot: string, skill?: string): Sk
   if (ledgerSnapshot?.path === ledgerPath(projectRoot)) {
     const runs = skill ? ledgerSnapshot.bySkill.get(skill) : ledgerSnapshot.all;
     return runs ? runs.slice() : [];
+  }
+  const manifest = readLedgerManifest(projectRoot);
+  if (manifest.kind === 'ok') {
+    return readShardedSkillEvaluationRuns(projectRoot, manifest.manifest, skill);
+  }
+  if (manifest.kind === 'invalid') {
+    serverLog.debug(
+      { err: manifest.error instanceof Error ? manifest.error.message : String(manifest.error) },
+      'Failed to read sharded skill evaluation ledger manifest',
+    );
+    return [];
   }
   try {
     const data = JSON.parse(readFileSync(ledgerPath(projectRoot), 'utf8'));
@@ -537,17 +981,15 @@ export function recordSkillEvaluationRun(
   validateSkillEvaluationRunForRecording(run);
   const path = ledgerPath(projectRoot);
   withSkillEvaluationLedgerLock(path, () => {
-    const existing = listSkillEvaluationRuns(projectRoot);
-    const next = [...existing.filter((item) => item.id !== run.id), run];
-    writeSkillEvaluationLedger(path, next);
+    appendShardedSkillEvaluationRuns(projectRoot, [run]);
   });
   return run;
 }
 
 /**
  * Persist a validated set of evaluation observations atomically. Large V5
- * routing campaigns can contain thousands of paired rows; rewriting the whole
- * ledger for each row is both slow and unnecessarily failure-prone.
+ * routing campaigns can contain thousands of paired rows; append-only sharding keeps any
+ * one committed evidence file small enough for confined development shells.
  */
 export function recordSkillEvaluationRuns(
   projectRoot: string,
@@ -560,31 +1002,9 @@ export function recordSkillEvaluationRuns(
   }
   const path = ledgerPath(projectRoot);
   withSkillEvaluationLedgerLock(path, () => {
-    const existing = listSkillEvaluationRuns(projectRoot).filter(
-      (item) => !replacementIds.has(item.id),
-    );
-    const next = [...existing, ...runs];
-    writeSkillEvaluationLedger(path, next);
+    appendShardedSkillEvaluationRuns(projectRoot, runs);
   });
   return [...runs];
-}
-
-function writeSkillEvaluationLedger(path: string, runs: readonly SkillEvaluationRun[]): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.tmp-${process.pid}-${randomUUID()}`;
-  let descriptor: number | undefined;
-  try {
-    descriptor = openSync(temporary, 'wx', 0o600);
-    writeFileSync(descriptor, `${JSON.stringify(runs, null, 2)}\n`, 'utf8');
-    fsyncSync(descriptor);
-    closeSync(descriptor);
-    descriptor = undefined;
-    renameSync(temporary, path);
-  } catch (error: unknown) {
-    if (descriptor !== undefined) closeSync(descriptor);
-    rmSync(temporary, { force: true });
-    throw error;
-  }
 }
 
 function withSkillEvaluationLedgerLock<T>(path: string, operation: () => T): T {

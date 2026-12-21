@@ -13,6 +13,7 @@
   import SettingGroup from './agent-settings/SettingGroup.svelte';
   import SegmentedChoice from './agent-settings/SegmentedChoice.svelte';
   import PatternListEditor from './agent-settings/PatternListEditor.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import {
     defaultComputerUseSettings,
     MESSAGING_TIERS,
@@ -1879,7 +1880,11 @@
                                         <span
                                           class="min-w-0 truncate text-[var(--color-text-primary)]"
                                         >
-                                          <span class="block truncate font-mono">{m.model}</span>
+                                          <span class="block truncate font-mono"
+                                            >{formatModelDisplayName(m.model, {
+                                              provider: m.provider,
+                                            })}</span
+                                          >
                                           <span
                                             class="mt-0.5 block truncate text-[11px] text-[var(--color-text-muted)]"
                                             >{m.provider}</span
@@ -1887,7 +1892,7 @@
                                         </span>
                                         <SettingsToggle
                                           {checked}
-                                          label={`Allow ${m.provider}:${m.model} for ${cat.label}`}
+                                          label={`Allow ${m.provider}:${formatModelDisplayName(m.model, { provider: m.provider })} for ${cat.label}`}
                                           onchange={() => void toggleCategoryModel(cat.id, m.id)}
                                         />
                                       </div>
@@ -2478,7 +2483,7 @@
                       <div class="agent-subgroup">
                         <SettingRow
                           label="Local web search"
-                          description="Experimental. Today only Off has an effect: it turns off web search for providers that honour this setting (currently Grok Build). Fallback and On currently behave the same."
+                          description="Control how Koryphaios routes web_search between isolated provider-native research and free local DuckDuckGo search."
                         >
                           <SegmentedChoice
                             label="Local web search mode"
@@ -2488,17 +2493,19 @@
                                 value: 'off',
                                 label: 'Off',
                                 description:
-                                  'Turn off web search where the provider honours this setting.',
+                                  'Use isolated provider-native research only. Never falls back to local DuckDuckGo search.',
                               },
                               {
                                 value: 'fallback',
                                 label: 'Fallback',
-                                description: 'Default. Web search stays available.',
+                                description:
+                                  'Default. Try isolated provider-native research first, then fall back to local DuckDuckGo search.',
                               },
                               {
                                 value: 'on',
                                 label: 'On',
-                                description: 'Web search stays available.',
+                                description:
+                                  'Use local DuckDuckGo search directly without running a secondary provider-native search turn.',
                               },
                             ]}
                             onchange={(value) =>

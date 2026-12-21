@@ -44,6 +44,34 @@ describe('ProviderIcon', () => {
     },
   );
 
+  it('renders the official HydraLabs emblem as a color mark', () => {
+    render(ProviderIcon, { provider: 'hydralabs' });
+    const icon = screen.getByRole('img', { name: 'hydralabs logo' });
+    expect(icon).toHaveAttribute('src', '/demo-app/provider-icons/hydralabs-color.svg');
+    expect(icon).not.toHaveClass('theme-adaptive');
+  });
+
+  it('renders the official InferHub hub mark as a color mark', () => {
+    render(ProviderIcon, { provider: 'inferhub' });
+    const icon = screen.getByRole('img', { name: 'inferhub logo' });
+    expect(icon).toHaveAttribute('src', '/demo-app/provider-icons/inferhub-color.svg');
+    expect(icon).not.toHaveClass('theme-adaptive');
+  });
+
+  it('renders the official IBM Bob mark as a color mark', () => {
+    render(ProviderIcon, { provider: 'bob' });
+    const icon = screen.getByRole('img', { name: 'bob logo' });
+    expect(icon).toHaveAttribute('src', '/demo-app/provider-icons/bob-color.svg');
+    expect(icon).not.toHaveClass('theme-adaptive');
+  });
+
+  it('renders the official OrcaRouter mark as a color mark', () => {
+    render(ProviderIcon, { provider: 'orcarouter' });
+    const icon = screen.getByRole('img', { name: 'orcarouter logo' });
+    expect(icon).toHaveAttribute('src', '/demo-app/provider-icons/orcarouter-color.png');
+    expect(icon).not.toHaveClass('theme-adaptive');
+  });
+
   it.each(['commandcode', 'unorouter'])('preserves the fixed-color %s mark', (provider) => {
     render(ProviderIcon, { provider });
     const icon = screen.getByRole('img', { name: `${provider} logo` });
@@ -74,4 +102,47 @@ describe('ProviderIcon', () => {
       expect(fallback).toHaveClass('theme-adaptive');
     },
   );
+
+  it.each([
+    'kiro',
+    'junie',
+    'factory',
+    'goose',
+    'cortexcode',
+    'amp',
+    'auggie',
+    'autohand',
+    'corust',
+    'crow-cli',
+    'deepagents',
+    'dimcode',
+    'dirac',
+    'fast-agent',
+    'harn',
+    'kimchi',
+    'minion-code',
+    'muse-code',
+    'nova',
+    'pi-acp',
+    'poolside',
+    'sigit',
+    'stakpak',
+    'vtcode',
+  ])(
+    'renders promoted ACP built-in %s with its brand-colored mark',
+    (provider) => {
+      render(ProviderIcon, { provider });
+      const icon = screen.getByRole('img', { name: `${provider} logo` });
+      expect(icon).toHaveAttribute('src', `/demo-app/provider-icons/${provider}-color.svg`);
+      expect(icon).not.toHaveClass('theme-adaptive');
+    },
+  );
+
+  it('renders a color-tinted initial badge for custom acp:<id> providers', () => {
+    render(ProviderIcon, { provider: 'acp:crow-cli', size: 20 });
+    const badge = screen.getByRole('img', { name: 'acp:crow-cli logo' });
+    expect(badge).toHaveClass('provider-icon-placeholder');
+    expect(badge.textContent?.trim()).toBe('C');
+    expect(badge.getAttribute('style')).toContain('#e11d48');
+  });
 });

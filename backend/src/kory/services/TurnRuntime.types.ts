@@ -58,6 +58,13 @@ export interface TurnRuntimeDependencies {
       outputFile?: string;
     }): Promise<string>;
   };
+  /** Match a provider `tool_executed` report against an earlier MCP-bridge
+   *  execution so live-emitted calls are not duplicated and host-measured
+   *  durations are preserved. */
+  consumeBridgeToolEcho?(
+    sessionId: string,
+    toolName: string,
+  ): { emitted: boolean; durationMs?: number };
 }
 
 /** Output sinks are bound to one turn's context by the caller. */

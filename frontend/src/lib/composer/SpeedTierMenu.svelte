@@ -27,26 +27,29 @@
   >
     <button
       type="button"
-      class="flex items-center gap-2 pl-3 pr-1.5"
+      class="flex items-center gap-2 pl-3 {speed.showMenu ? 'pr-1.5' : 'pr-3'}"
       onclick={speed.cycle}
       aria-label={`${speed.label}: ${speed.active ? 'on' : 'off'}`}
+      aria-pressed={speed.showMenu ? undefined : Boolean(speed.active)}
     >
       <Zap size={17} fill={speed.active ? 'currentColor' : 'none'} />
       <span class="composer-control-label" data-collapse-rank="2">{speed.label}</span>
     </button>
-    <button
-      type="button"
-      class="flex items-center px-1.5"
-      onclick={() => (speed.menuOpen = !speed.menuOpen)}
-      aria-haspopup="menu"
-      aria-expanded={speed.menuOpen}
-      aria-label={`${speed.label} options`}
-    >
-      <ChevronDown size={14} class="text-text-muted" data-collapse-rank="2" />
-    </button>
+    {#if speed.showMenu}
+      <button
+        type="button"
+        class="flex items-center px-1.5"
+        onclick={() => (speed.menuOpen = !speed.menuOpen)}
+        aria-haspopup="menu"
+        aria-expanded={speed.menuOpen}
+        aria-label={`${speed.label} options`}
+      >
+        <ChevronDown size={14} class="text-text-muted" data-collapse-rank="2" />
+      </button>
+    {/if}
   </div>
 
-  {#if speed.menuOpen}
+  {#if speed.menuOpen && speed.showMenu}
     <div
       class="absolute bottom-full left-0 mb-2 w-64 rounded-xl border shadow-2xl z-50 overflow-hidden backdrop-blur-md"
       style="background: var(--color-surface-2); border-color: var(--color-border);"

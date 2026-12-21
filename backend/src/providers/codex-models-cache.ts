@@ -13,11 +13,18 @@
 // CLI-enforced effective context window is stamped onto the discovered
 // ModelDef as `contextWindow: <n>` and `contextVerified: true`.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import type { ModelDef } from '@koryphaios/shared';
+import type { ModelDef, ProviderContextWindowControl } from '@koryphaios/shared';
 import { providerLog } from '../logger';
+import { getKoryCodexHome } from './auth-utils';
+
+/** Smallest override Koryphaios forwards to Codex's `model_context_window`. */
+export const CODEX_CONTEXT_WINDOW_MIN = 16_000;
+/** Step suggested by the Settings control for Codex overrides. */
+export const CODEX_CONTEXT_WINDOW_STEP = 16_000;
+const CODEX_CONTEXT_WINDOW_FALLBACK_MAX = 1_000_000;
 
 export interface CodexCliModelMeta {
   /** Real model slug as passed to `codex --model`. */
@@ -28,6 +35,13 @@ export interface CodexCliModelMeta {
    *  derived from auto_compact_token_limit / effective_context_window_percent
    *  when the cache reports them). Already validated (>= 1024). */
   contextWindow?: number;
+  /** Hard ceiling Codex clamps a user `model_context_window` override to
+   *  (`max_context_window`, or `context_window` when that field is absent). */
+  maxContextWindow?: number;
+  /** Explicit compaction limit from the model entry, when present. */
+  autoCompactTokenLimit?: number;
+  /** Percent of the raw window Codex treats as usable (e.g. 95). */
+  effectiveContextWindowPercent?: number;
   /** CLI-reported max output tokens. */
   maxOutputTokens?: number;
   /** Whether the model should be visible in pickers (visibility === 'list'). */
@@ -121,18 +135,27 @@ export function parseCodexCliModelsCache(raw: string): Map<string, CodexCliModel
           .map((e) => asString(e?.effort))
           .filter((level): level is string => !!level)
       : undefined;
+    // `context_window` is the canonical default limit; `max_context_window`
+    // is the CLI's hard ceiling for a user override and only serves as the
+    // default when `context_window` is absent. The stamped value is the
+    // CLI-enforced effective boundary (compaction trigger), never larger than
+    // the raw window.
+    const rawContextWindow =
+      asPositiveInt(entry?.context_window) ?? asPositiveInt(entry?.max_context_window);
+    const maxContextWindow = asPositiveInt(entry?.max_context_window) ?? rawContextWindow;
+    const autoCompactTokenLimit = asPositiveInt(entry?.auto_compact_token_limit);
+    const effectiveContextWindowPercent = asPercent(entry?.effective_context_window_percent);
     out.set(slug, {
       slug,
       displayName: asString(entry?.display_name),
-      // `context_window` is the canonical limit; `max_context_window` is the
-      // CLI's hard ceiling and only wins if `context_window` is absent. The
-      // stamped value is the CLI-enforced effective boundary (compaction
-      // trigger), never larger than the raw window.
       contextWindow: effectiveContextWindow(
-        asPositiveInt(entry?.context_window) ?? asPositiveInt(entry?.max_context_window),
-        asPositiveInt(entry?.auto_compact_token_limit),
-        asPercent(entry?.effective_context_window_percent),
+        rawContextWindow,
+        autoCompactTokenLimit,
+        effectiveContextWindowPercent,
       ),
+      ...(maxContextWindow !== undefined ? { maxContextWindow } : {}),
+      ...(autoCompactTokenLimit !== undefined ? { autoCompactTokenLimit } : {}),
+      ...(effectiveContextWindowPercent !== undefined ? { effectiveContextWindowPercent } : {}),
       maxOutputTokens: asPositiveInt(entry?.max_output_tokens),
       visible,
       ...(reasoningLevels && reasoningLevels.length > 0 ? { reasoningLevels } : {}),
@@ -163,21 +186,69 @@ export function readCodexModelsCacheFromProfile(
   }
 }
 
-/** Read every Codex profile home (~/.codex, ~/.codex2, …) and merge them
- *  into one map. The first match for a slug wins so the primary profile
- *  beats the secondary when both have a cache. */
-export function readAllCodexModelsCaches(): Map<string, CodexCliModelMeta> {
-  const merged = new Map<string, CodexCliModelMeta>();
+/** Every place a Codex CLI/app-server profile home can keep `models_cache.json`:
+ *  - the caller's account profile directories (e.g. `~/.codex2`);
+ *  - Koryphaios's managed app-server home (`<dataDir>/.koryphaios/codex-home`),
+ *    where the managed-auth app-server writes its fresh cache;
+ *  - the isolated CLI homes (`~/.koryphaios/codex-home*`), which are what a
+ *    CLI turn actually runs with (`CODEX_HOME`);
+ *  - the user's own Codex homes (`~/.codex`, `~/.codex2`, …). */
+export function codexModelCacheCandidates(profileDirs: readonly string[] = []): string[] {
+  const dirs: string[] = [];
+  const add = (dir: string | undefined): void => {
+    const trimmed = dir?.trim();
+    if (trimmed && !dirs.includes(trimmed)) dirs.push(trimmed);
+  };
+  for (const dir of profileDirs) add(dir);
+  // The managed app-server owns its own CODEX_HOME and refreshes this cache.
+  add(getKoryCodexHome());
   const home = homedir();
-  if (!home) return merged;
-  const candidates = [join(home, '.codex')];
-  // Follow the same pattern Codex uses internally for the next profile.
-  for (let i = 2; i <= 9; i++) candidates.push(join(home, `.codex${i}`));
-  for (const profileDir of candidates) {
-    if (!existsSync(profileDir)) continue;
-    const map = readCodexModelsCacheFromProfile(profileDir);
-    if (!map) continue;
-    for (const [slug, meta] of map) {
+  if (home) {
+    const koryRoot = join(home, '.koryphaios');
+    add(join(koryRoot, 'codex-home'));
+    try {
+      for (const entry of readdirSync(koryRoot, { withFileTypes: true })) {
+        if (entry.isDirectory() && entry.name.startsWith('codex-home-')) {
+          add(join(koryRoot, entry.name));
+        }
+      }
+    } catch {
+      // The isolated homes root is created lazily; absent is normal.
+    }
+    add(join(home, '.codex'));
+    // Follow the same pattern Codex uses internally for the next profile.
+    for (let i = 2; i <= 9; i++) add(join(home, `.codex${i}`));
+  }
+  return dirs;
+}
+
+/** Read every known Codex profile home and merge them into one map. Caches
+ *  are ranked by file modification time, newest first, so a fresh managed
+ *  app-server cache beats an older isolated-home copy (and a newly refreshed
+ *  per-account cache beats the primary profile for shared slugs). */
+export function readAllCodexModelsCaches(
+  profileDirs: readonly string[] = [],
+): Map<string, CodexCliModelMeta> {
+  const merged = new Map<string, CodexCliModelMeta>();
+  const caches: Array<{ mtimeMs: number; entries: Map<string, CodexCliModelMeta> }> = [];
+  for (const profileDir of codexModelCacheCandidates(profileDirs)) {
+    const path = join(profileDir, 'models_cache.json');
+    if (!existsSync(path)) continue;
+    try {
+      const entries = parseCodexCliModelsCache(readFileSync(path, 'utf8'));
+      if (entries.size === 0) continue;
+      const mtimeMs = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      caches.push({ mtimeMs, entries });
+    } catch (err: unknown) {
+      providerLog.debug(
+        { err: err instanceof Error ? err.message : String(err), path },
+        'codex: failed to read models_cache.json',
+      );
+    }
+  }
+  caches.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const { entries } of caches) {
+    for (const [slug, meta] of entries) {
       if (!merged.has(slug)) merged.set(slug, meta);
     }
   }
@@ -188,6 +259,89 @@ export function readAllCodexModelsCaches(): Map<string, CodexCliModelMeta> {
  *  already-discovered ModelDefs. Per-model values only overwrite when the
  *  cache actually reports a real value — invented zeros are not preserved.
  *  Returns a new array; the input is not mutated. */
+function validCodexContextWindowOverride(
+  value: number | undefined,
+): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= CODEX_CONTEXT_WINDOW_MIN
+  );
+}
+
+/** Effective context window for a model after applying the provider-level
+ *  Codex override. Codex clamps `model_context_window` to the model's own
+ *  `max_context_window`, then applies its effective-window rules. */
+export function resolveCodexContextWindowOverride(
+  configured: number | undefined,
+  meta: CodexCliModelMeta | undefined,
+): number | undefined {
+  if (!validCodexContextWindowOverride(configured)) return undefined;
+  const modelMax = meta?.maxContextWindow ?? meta?.contextWindow;
+  const rawWindow =
+    modelMax !== undefined && modelMax > 0 ? Math.min(configured, modelMax) : configured;
+  const effective = effectiveContextWindow(
+    rawWindow,
+    meta?.autoCompactTokenLimit,
+    meta?.effectiveContextWindowPercent,
+  );
+  return effective !== undefined && effective >= 1024 ? effective : undefined;
+}
+
+/** Apply the saved provider-level context-window override to Codex models.
+ *  The default value stays untouched when no valid override is configured;
+ *  each model is clamped to its own hard ceiling. */
+export function applyCodexContextWindowOverride(
+  models: ModelDef[],
+  configured: number | undefined,
+  cache: Map<string, CodexCliModelMeta> | null,
+): ModelDef[] {
+  if (!validCodexContextWindowOverride(configured)) return models;
+  return models.map((model) => {
+    const key = model.apiModelId ?? model.id;
+    const effective = resolveCodexContextWindowOverride(
+      configured,
+      key ? cache?.get(key) : undefined,
+    );
+    if (!effective) return model;
+    return { ...model, contextWindow: effective, contextVerified: true };
+  });
+}
+
+/** Settings editor contract for Codex's free-form `model_context_window`. */
+export function codexContextWindowControl(
+  cache: Map<string, CodexCliModelMeta> | null,
+  models: readonly ModelDef[],
+): ProviderContextWindowControl | undefined {
+  if (models.length === 0) return undefined;
+  let max = 0;
+  for (const meta of cache?.values() ?? []) {
+    if (!meta.visible) continue;
+    const candidate = meta.maxContextWindow ?? meta.contextWindow;
+    if (candidate !== undefined && candidate > max) max = candidate;
+  }
+  // The CLI cache owns the real model ceiling. Only fall back to catalog
+  // metadata when no cache entry reports one; a third-party catalog can list
+  // the raw API window above what Codex actually allows.
+  if (max === 0) {
+    for (const model of models) {
+      if (typeof model.contextWindow === 'number' && model.contextWindow > max) {
+        max = model.contextWindow;
+      }
+    }
+  }
+  if (!Number.isFinite(max) || max < CODEX_CONTEXT_WINDOW_MIN) {
+    max = CODEX_CONTEXT_WINDOW_FALLBACK_MAX;
+  }
+  return {
+    min: CODEX_CONTEXT_WINDOW_MIN,
+    max,
+    step: CODEX_CONTEXT_WINDOW_STEP,
+    description:
+      'Forwarded to Codex as model_context_window. Codex clamps each model to its own maximum.',
+  };
+}
+
 export function enrichCodexModelsWithCliCache(
   models: ModelDef[],
   cache: Map<string, CodexCliModelMeta> | null,

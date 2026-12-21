@@ -692,6 +692,43 @@ function appendCachedEntry(sessionId: string, visible: FeedEntry): FeedEntry {
   return newEntry;
 }
 
+/** System markers written by a Stop. The live system.info event, its replay,
+ *  and the persisted system row all describe one stop; never render two. */
+const STOP_MARKER_TEXTS = new Set([
+  'Stopped by user.',
+  'Stopped: this turn reached its time limit.',
+  'Stopped due to looping.',
+]);
+/** A live stop marker and its persisted row are emitted within seconds of
+ *  each other (the cancel route waits briefly for the run owner to settle). */
+const STOP_MARKER_DEDUPE_WINDOW_MS = 15_000;
+
+function isStopMarkerEntry(entry: FeedEntry): boolean {
+  return entry.type === 'system' && STOP_MARKER_TEXTS.has(entry.text);
+}
+
+function isSameStopMarker(a: FeedEntry, b: FeedEntry): boolean {
+  return (
+    isStopMarkerEntry(a) &&
+    isStopMarkerEntry(b) &&
+    a.text === b.text &&
+    Math.abs(a.timestamp - b.timestamp) <= STOP_MARKER_DEDUPE_WINDOW_MS
+  );
+}
+
+/** Drop live/replayed stop markers when the persisted history already carries
+ *  the matching system row for the same stop. The history row stays visible. */
+function omitPersistedStopMarkers(
+  history: ReadonlyArray<FeedEntry>,
+  live: ReadonlyArray<FeedEntry>,
+): FeedEntry[] {
+  const persisted = history.filter(isStopMarkerEntry);
+  if (persisted.length === 0) return [...live];
+  return live.filter(
+    (entry) => !isStopMarkerEntry(entry) || !persisted.some((row) => isSameStopMarker(row, entry)),
+  );
+}
+
 /**
  * The single duplicate rule for every lane, displayed or cached. A replayed
  * event carries the (epoch, sequence) of the row it already produced, and a
@@ -714,6 +751,12 @@ function isDuplicateLaneEntry(lane: readonly FeedEntry[], visible: FeedEntry): b
         lastEpoch === epoch &&
         Number(lastSequence) + 1 === Number(sequence)));
   if (duplicateErrorPair) return true;
+  // Scan the whole lane: a status or tool row can land between the cancel
+  // notification and the manager's stop event. An adjacent-pair check alone
+  // let that interleaving render the same stop twice.
+  const duplicateStopMarker =
+    isStopMarkerEntry(visible) && lane.some((candidate) => isSameStopMarker(candidate, visible));
+  if (duplicateStopMarker) return true;
   return lane.some(
     (candidate) =>
       Number.isSafeInteger(epoch) &&
@@ -1193,8 +1236,12 @@ function sealThinkingInLane(
     if (measured) {
       const startedAt =
         e.thinkingStartedAt ?? activeThinkingStartedAt.get(feedTurnKey(sessionId, e.agentId));
+      // A block that streamed more than one delta already carries its duration
+      // up to the last reasoning token (resumeThinkingTiming). Sealing must not
+      // extend it to this later action: a CLI reports a tool only after running
+      // it. Only a block with no recorded token duration falls back to the seal.
       if (startedAt !== undefined)
-        e.durationMs = frozenThinkingDuration(e.durationMs, startedAt, endedAt);
+        e.durationMs ??= frozenThinkingDuration(undefined, startedAt, endedAt);
     } else {
       // Leaving the chat: the start timestamp's origin is no longer visible, so
       // freeze at the last server timestamp observed rather than differencing
@@ -1371,10 +1418,20 @@ function setEntryVisibility(
 ) {
   if (!sessionId) return;
   const lane = laneEntries(sessionId);
-  const entry = lane?.find((e) => e.id === id);
-  if (!entry) return;
-  if (patch.userHidden !== undefined) entry.userHidden = patch.userHidden;
-  if (patch.agentHidden !== undefined) entry.agentHidden = patch.agentHidden;
+  if (!lane) return;
+  const patchEntries = (entries: readonly FeedEntry[]): boolean => {
+    let changed = false;
+    for (const entry of entries) {
+      if (entry.id === id) {
+        if (patch.userHidden !== undefined) entry.userHidden = patch.userHidden;
+        if (patch.agentHidden !== undefined) entry.agentHidden = patch.agentHidden;
+        changed = true;
+      }
+      if (entry.entries && patchEntries(entry.entries)) changed = true;
+    }
+    return changed;
+  };
+  if (!patchEntries(lane)) return;
   if (!isDisplayedLane(sessionId)) return;
   feed = [...feed];
   feedVersion++;
@@ -1536,7 +1593,13 @@ function removeEntries(sessionId: string, ids: Set<string>) {
  * ordered event log just because a user no longer wants to see one card.
  */
 async function deleteEntry(entry: FeedEntry, selectedMessageId?: string): Promise<boolean> {
-  const messageId = selectedMessageId ?? (entry.metadata?.messageId as string | undefined);
+  const isToolRow =
+    entry.type === 'tool_call' || entry.type === 'tool_result' || entry.type === 'tool_group';
+  // A tool row is one part of a parent assistant message. Deleting it must
+  // tombstone the row, never delete the whole message that contains it.
+  const messageId = isToolRow
+    ? undefined
+    : (selectedMessageId ?? (entry.metadata?.messageId as string | undefined));
   const sessionId = entrySessionId(entry);
   if (messageId && sessionId) {
     // A persisted chat row can also carry the exact ordered-event range that
@@ -1794,6 +1857,7 @@ export function getGroupedEntries(entries: FeedEntry[]): FeedEntry[] {
         // happened at 15:40.
         agentGroup.text = `${entry.agentName} — ${agentGroup.entries!.length} steps`;
         agentGroup.userHidden = agentGroup.entries!.every((child) => child.userHidden === true);
+        agentGroup.agentHidden = agentGroup.entries!.every((child) => child.agentHidden === true);
       } else {
         const domain =
           (entry.metadata?.domain as string | undefined) ?? glowToDomain(entry.glowClass);
@@ -1808,6 +1872,7 @@ export function getGroupedEntries(entries: FeedEntry[]): FeedEntry[] {
           entries: [entry],
           isCollapsed: true,
           userHidden: entry.userHidden,
+          agentHidden: entry.agentHidden,
           metadata: { domain },
         };
         result.push(agentGroup);
@@ -1826,6 +1891,9 @@ export function getGroupedEntries(entries: FeedEntry[]): FeedEntry[] {
         currentGroup.entries!.push(entry);
         // Keep the group anchored at the time its first operation happened.
         currentGroup.userHidden = currentGroup.entries!.every((child) => child.userHidden === true);
+        currentGroup.agentHidden = currentGroup.entries!.every(
+          (child) => child.agentHidden === true,
+        );
 
         const toolNames = new Set(currentGroup.entries!.map(getToolName).filter(Boolean));
         const count = currentGroup.entries!.length;
@@ -1842,6 +1910,7 @@ export function getGroupedEntries(entries: FeedEntry[]): FeedEntry[] {
           entries: [entry],
           isCollapsed: true,
           userHidden: entry.userHidden,
+          agentHidden: entry.agentHidden,
         };
         result.push(currentGroup);
       }
@@ -1862,7 +1931,10 @@ function persistedTurnParts(message: DisplayMessage): TranscriptPart[] | null {
   if (message.role !== 'assistant' || !message.parts || message.parts.length === 0) return null;
   return message.parts.map((part) =>
     part.kind === 'reasoning' && part.endedAt === undefined
-      ? { ...part, endedAt: Math.max(part.startedAt, message.createdAt) }
+      ? {
+          ...part,
+          endedAt: Math.max(part.startedAt, part.lastTokenAt ?? message.createdAt),
+        }
       : part,
   );
 }
@@ -2231,18 +2303,23 @@ async function loadSessionMessagesImpl(
   // dropped by identity: a live manager row by its turn message id, a live user
   // row by the persisted id bound at send time. Rows of turns that are not yet
   // persisted, ephemeral rows and worker rows are kept.
-  const dedupedLiveTail = withoutAnalyzingThoughts(
-    liveTailAtLoad.filter((entry) => {
-      const clientEntryId = entry.metadata?.clientEntryId;
-      if (
-        typeof clientEntryId === 'string' &&
-        persistenceForSession(sessionId).entries.some((persisted) => persisted.id === clientEntryId)
-      ) {
-        return false;
-      }
-      return !isRowPersistedIn(entry, loadedMessageIds);
-    }),
-    analyzingThoughtId,
+  const dedupedLiveTail = omitPersistedStopMarkers(
+    history,
+    withoutAnalyzingThoughts(
+      liveTailAtLoad.filter((entry) => {
+        const clientEntryId = entry.metadata?.clientEntryId;
+        if (
+          typeof clientEntryId === 'string' &&
+          persistenceForSession(sessionId).entries.some(
+            (persisted) => persisted.id === clientEntryId,
+          )
+        ) {
+          return false;
+        }
+        return !isRowPersistedIn(entry, loadedMessageIds);
+      }),
+      analyzingThoughtId,
+    ),
   );
   // Text history is the critical path. Commit it immediately; timeline hashes
   // and archived tool proof enrich the same isolated session afterward.
@@ -2365,10 +2442,13 @@ async function loadSessionMessagesImpl(
   // text commit (a turn grows under the same ids), so take the current version.
   const currentById = new Map(feed.map((entry) => [entry.id, entry]));
   const liveSinceTextCommit = feed.filter((entry) => !committedIds.has(entry.id));
-  const liveAcrossReload = mergeFeedTimeline(
-    dedupedLiveTail.map((entry) => currentById.get(entry.id) ?? entry),
-    liveSinceTextCommit,
-  ).filter((entry) => !isRowPersistedIn(entry, loadedMessageIds));
+  const liveAcrossReload = omitPersistedStopMarkers(
+    history,
+    mergeFeedTimeline(
+      dedupedLiveTail.map((entry) => currentById.get(entry.id) ?? entry),
+      liveSinceTextCommit,
+    ).filter((entry) => !isRowPersistedIn(entry, loadedMessageIds)),
+  );
   const liveOperational = operationalEntriesForReload(liveAcrossReload);
   const archivedWithoutLiveDuplicates = omitArchivedToolDuplicates(toolHistory, liveOperational);
   const merged = mergeFeedTimeline(

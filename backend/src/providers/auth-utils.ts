@@ -6,6 +6,7 @@ import {
   inspectFreebuffCredentials,
   readFreebuffPlaintextCredentials,
 } from './freebuff-credentials';
+import { listManagedCliAccounts, resolveCliAccountConfigDir } from './managed-cli-accounts';
 
 // Cache for token detection results to avoid repeated slow operations
 const tokenCache = new Map<string, { result: string | null; timestamp: number }>();
@@ -116,6 +117,76 @@ export function isCursorCLIAuthMarker(value: string | null | undefined): boolean
 }
 export function createCursorCLIAuthMarker(): string {
   return 'cursor-cli-session';
+}
+
+/**
+ * Qoder CLI login material: a Personal Access Token exported for headless runs
+ * (`QODER_PERSONAL_ACCESS_TOKEN`) or a local `qodercli` /login session stored
+ * under `~/.qoder`. The presence of the config root alone is not a login, so at
+ * least one auth-bearing file must exist.
+ * https://docs.qoder.com/cli/authentication
+ */
+export function detectQoderCliLogin(): boolean {
+  if (process.env.QODER_PERSONAL_ACCESS_TOKEN?.trim()) return true;
+  const home = homeDir();
+  if (!home) return false;
+  const root = join(home, '.qoder');
+  if (!existsSync(root)) return false;
+  return ['auth.json', 'credentials.json', 'settings.json'].some((file) =>
+    existsSync(join(root, file)),
+  );
+}
+
+export function isQoderCLIAuthMarker(value: string | null | undefined): boolean {
+  return value === 'qoder-cli-session';
+}
+export function createQoderCLIAuthMarker(): string {
+  return 'qoder-cli-session';
+}
+
+/**
+ * Hermes Agent setup material: `hermes setup --portal` writes the Nous Portal
+ * login into `~/.hermes/config.yaml`, and `~/.hermes/.env` can hold an
+ * inference key. `HERMES_API_KEY` covers a shell-provided key.
+ * https://hermes-agent.nousresearch.com/docs/getting-started/quickstart
+ *
+ * Returns false when `~/.hermes/auth.json` exists and its active provider's
+ * entry carries `relogin_required: true` — that state means every turn will
+ * fail with an auth error and the user must run `hermes auth add <provider>`.
+ */
+export function detectHermesCliLogin(): boolean {
+  if (process.env.HERMES_API_KEY?.trim()) return true;
+  const home = homeDir();
+  if (!home) return false;
+  const root = join(home, '.hermes');
+  if (!existsSync(join(root, 'config.yaml')) && !existsSync(join(root, '.env'))) {
+    return false;
+  }
+  // If auth.json signals that the active provider needs re-authentication,
+  // treat the session as logged out so the UI surfaces the right prompt.
+  try {
+    const authPath = join(root, 'auth.json');
+    if (existsSync(authPath)) {
+      const auth = JSON.parse(readFileSync(authPath, 'utf8'));
+      const active: string | undefined = auth?.active_provider;
+      if (active) {
+        const provider = auth?.providers?.[active];
+        if (provider?.last_auth_error?.relogin_required === true) {
+          return false;
+        }
+      }
+    }
+  } catch {
+    // Unreadable or malformed auth.json — fall through and trust config.yaml/.env.
+  }
+  return true;
+}
+
+export function isHermesCLIAuthMarker(value: string | null | undefined): boolean {
+  return value === 'hermes-cli-session';
+}
+export function createHermesCLIAuthMarker(): string {
+  return 'hermes-cli-session';
 }
 
 export function isAntigravityCLIAuthMarker(value: string | null | undefined): boolean {
@@ -470,6 +541,32 @@ export function discoverFreebuffAccounts(): FreebuffAccount[] {
       });
     } catch {
       // Skip malformed credential files
+    }
+  }
+
+  const seenDirs = new Set(accounts.map((a) => a.profileDir));
+  for (const managed of listManagedCliAccounts('freebuff')) {
+    if (!managed.profileDir) continue;
+    const configRoot = resolveCliAccountConfigDir('freebuff', managed.profileDir);
+    if (seenDirs.has(configRoot)) continue;
+    const credPath = join(configRoot, 'credentials.json');
+    if (!existsSync(credPath)) continue;
+    try {
+      const status = inspectFreebuffCredentials(configRoot);
+      if (status.kind !== 'plaintext' && status.kind !== 'keychain') continue;
+      const legacy = status.kind === 'plaintext' ? readFreebuffPlaintextCredentials(configRoot) : null;
+      if (status.kind === 'plaintext' && !legacy) continue;
+      seenDirs.add(configRoot);
+      accounts.push({
+        id: managed.id,
+        label: managed.label,
+        profileDir: configRoot,
+        authToken: legacy?.authToken ?? '',
+        fingerprintId: status.fingerprintId,
+        credentialStorage: status.kind,
+      });
+    } catch {
+      // Skip malformed managed credential files
     }
   }
 

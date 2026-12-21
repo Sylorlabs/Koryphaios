@@ -4,7 +4,7 @@ Koryphaios can drive the official [OpenCode](https://opencode.ai) CLI as a first
 
 ## Requirements
 
-- `opencode` on your PATH (verified against 2.0.32).
+- `opencode` installed by any route: on PATH, the official installer location (`~/.opencode/bin`), or a global install via npm/pnpm/bun/yarn, Homebrew, Scoop/Chocolatey, or a version-manager shim dir (mise/asdf/Volta/nvm/fnm). The app re-checks on every Connect, so installing while Koryphaios runs needs no restart. For anything exotic, point the app at the binary with `KORY_OPENCODE_BIN` (or `OPENCODE_BIN`) — a full path or a bare command name. Verified against 2.0.32.
 - A login: `opencode auth login` — Koryphaios detects `~/.local/share/opencode/auth.json` and never sees or stores the credential.
 - Click **Auth** in Settings → Providers → OpenCode (or let auto-detect enable it when the CLI and login material are both present). The connect flow runs the standard CLI-login strategy; nothing is entered in Koryphaios.
 
@@ -46,7 +46,7 @@ Models appear with real `limit.context` (marked context-verified), real `limit.o
 
 ## Troubleshooting
 
-- `opencode not found on PATH` — install it, then click Connect again.
+- `opencode not found on PATH or in ~/.opencode/bin` — install it from https://opencode.ai, then click Connect again. Koryphaios checks PATH first, then the official install locations (`~/.opencode/bin`, `~/.local/bin` / `$XDG_BIN_HOME`, Homebrew prefixes, and Scoop shims on Windows), so a service launched with a minimal GUI PATH still finds a working install.
 - `No OpenCode login material was detected` — run `opencode auth login` in a terminal.
 - `opencode acp did not start` — run `opencode acp` yourself and check the output; reconnect.
 - Empty model picker — `opencode api model.list` is the discovery path; if the background service is down, Koryphaios automatically retries with `--standalone`. `opencode service restart` fixes a wedged service.

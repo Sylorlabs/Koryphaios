@@ -44,8 +44,11 @@ export const PROVIDER_BASE_URLS: Partial<Record<ProviderName, string>> = {
   // Runcrate inference API — OpenAI-compatible chat on one `rc_live_…` key.
   // The public catalog at /v1/models carries limits, modalities and prices.
   runcrate: 'https://api.runcrate.ai/v1',
+  hydralabs: 'https://inference.hydralabs.ai/v1',
   tokenharbor: 'https://tokenharbor.ai/v1',
-  logfare: 'https://logfare.ai/v1',
+  inferhub: 'https://api.inferhub.sh/v1',
+  orcarouter: 'https://api.orcarouter.ai/v1',
+  bob: 'https://api.us-east.bob.ibm.com/inference/v1',
   apinex: 'https://api.apinex.bond/v1',
   gwarden: 'https://gwarden.su/v1',
   respan: 'https://api.respan.ai/api/v1',
@@ -175,8 +178,10 @@ export function buildAuthHeaders(
     case 'crowllm':
     case 'radeon':
     case 'runcrate':
+    case 'hydralabs':
     case 'tokenharbor':
-    case 'logfare':
+    case 'inferhub':
+    case 'orcarouter':
     case 'apinex':
     case 'gwarden':
     case 'respan':
@@ -210,6 +215,12 @@ export function buildAuthHeaders(
       // Hoplite documents the X-Api-Key header for its org-scoped hop_ keys;
       // it does not use an Authorization bearer shape.
       if (token) headers['X-Api-Key'] = token;
+      return { headers };
+
+    case 'bob':
+      // IBM Bob API keys use the `Apikey` scheme; the adapter adds routing
+      // headers (x-instance-id / x-team-id) when configured.
+      if (token) headers['Authorization'] = `Apikey ${token}`;
       return { headers };
 
     case 'azure':
@@ -250,8 +261,10 @@ export function getVerifyUrl(
     case 'crowllm':
     case 'radeon':
     case 'runcrate':
+    case 'hydralabs':
     case 'tokenharbor':
-    case 'logfare':
+    case 'inferhub':
+    case 'orcarouter':
     case 'apinex':
     case 'gwarden':
     case 'respan':
@@ -266,6 +279,10 @@ export function getVerifyUrl(
       const suffix = credentials ? (buildAuthHeaders(provider, credentials).urlSuffix ?? '') : '';
       return `${base.replace(/\/?$/, '')}${GEMINI_VERIFY_PATH}${suffix}`;
     }
+    case 'bob':
+      // IBM Bob publishes a LiteLLM-style model catalog at /model/info; there
+      // is no /models endpoint.
+      return `${base.replace(/\/?$/, '')}/model/info`;
     case 'hoplite':
       // The cheapest authenticated Hoplite probe is the project catalog; there
       // is no /models endpoint to fall back to.

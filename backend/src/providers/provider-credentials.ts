@@ -28,6 +28,7 @@ import {
 import { detectEnvKey, detectEnvUrl } from './provider-factory';
 import { verificationScopeFor } from './provider-verification';
 import { secureDecrypt, isUsingSecureEncryption } from '../security';
+import { refreshAllProviderAccountsCache } from './provider-accounts';
 import { ENV_API_KEY_MAP, ENV_AUTH_TOKEN_MAP, PROVIDER_AUTH_MODE } from './constants';
 import type { Provider } from './types';
 import type {
@@ -286,6 +287,7 @@ export async function setProviderCredentials(
       lastVerificationState: verificationState,
       autoDetected: nextAutoDetected,
       disabled: false, // Explicitly enable on setCredentials
+      disabledByUser: undefined, // A reconnect retires a previous Disconnect
       headers: existing?.headers,
     };
 
@@ -479,6 +481,9 @@ export function removeProviderApiKey(host: ProviderCredentialHost, name: Provide
     config.lastVerificationScope = undefined;
     config.lastVerificationState = undefined;
     config.disabled = true;
+    // Record that this flag is user intent, so an auto-written default entry
+    // cannot be confused with it and auto-detection cannot undo the disconnect.
+    config.disabledByUser = true;
     host.providerConfigs.set(name, config);
   }
   host.providers.delete(name);
@@ -495,6 +500,7 @@ export function removeProviderApiKey(host: ProviderCredentialHost, name: Provide
 export async function initializeEncryptedProviderCredentials(
   host: ProviderCredentialHost,
 ): Promise<void> {
+  await refreshAllProviderAccountsCache();
   if (!isUsingSecureEncryption()) return;
   for (const name of Object.keys(PROVIDER_AUTH_MODE) as ProviderName[]) {
     const config = host.providerConfigs.get(name);

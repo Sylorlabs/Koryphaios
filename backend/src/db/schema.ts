@@ -820,6 +820,10 @@ export const workspaceNavigation = sqliteTable('workspace_navigation', {
   selectedProject: text('selected_project'),
   unavailableWorkspace: text('unavailable_workspace'),
   unavailableProject: text('unavailable_project'),
+  /** JSON array of closed project paths. */
+  hiddenProjects: text('hidden_projects'),
+  /** JSON array of opened project paths. */
+  openedProjects: text('opened_projects'),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 });
 
@@ -898,6 +902,11 @@ export const notes = sqliteTable('notes', {
   aliases: text('aliases').notNull().default('[]'),
   /** 1 when the body can contain [[wikilinks]] or .md/.htm path references. */
   hasRefs: integer('has_refs').notNull().default(0),
+  /** Project-relative vault file for a DB-native note whose body lives on
+   * disk (`notes/<folder>/<Title>.md`, unique per project). NULL for
+   * project documents (the path is encoded in the id) and for legacy notes
+   * awaiting the file backfill. */
+  sourcePath: text('source_path'),
   folderPath: text('folder_path').notNull().default('/'),
   tags: text('tags').notNull().default('[]'), // JSON string array
   pinned: integer('pinned').notNull().default(0), // boolean 0/1

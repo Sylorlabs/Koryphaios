@@ -51,8 +51,23 @@ export const PROVIDER_SHARE_RISK: Record<string, ProviderShareClassification> = 
     risk: 'ok',
     reason: 'Your Runcrate key — usage draws on your own account balance.',
   },
+  hydralabs: {
+    risk: 'ok',
+    reason: 'Your HydraLabs key — usage draws on your own workspace credits.',
+  },
   tokenharbor: { risk: 'ok', reason: 'Your Token Harbor key — you pay for their usage.' },
-  logfare: { risk: 'ok', reason: 'Your Logfare key — you pay for their usage.' },
+  inferhub: {
+    risk: 'ok',
+    reason: 'Your InferHub key — usage draws on your own account credits.',
+  },
+  orcarouter: {
+    risk: 'ok',
+    reason: 'Your OrcaRouter key — usage draws on your own workspace balance.',
+  },
+  bob: {
+    risk: 'ok',
+    reason: 'Your IBM Bob API key — usage draws on your own Bobcoins plan.',
+  },
   apinex: { risk: 'ok', reason: 'Your APInex key — you pay for their usage.' },
   gwarden: { risk: 'ok', reason: 'Your Gwarden AI key — you pay for their usage.' },
   digitalocean: { risk: 'ok', reason: 'Your DigitalOcean API key — you pay for their usage.' },

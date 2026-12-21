@@ -201,20 +201,63 @@ export interface AcpAgentProviderConfig {
   };
 }
 
+export interface ProviderAccountSummary {
+  id: string;
+  provider: string;
+  label: string;
+  source: 'saved' | 'cli-autodetect' | 'cli-managed' | 'oauth';
+  active?: boolean;
+  hasApiKey?: boolean;
+  hasAuthToken?: boolean;
+  hasBaseUrl?: boolean;
+  profileDir?: string;
+  /** Optional CLI launch command attached by the user (e.g. `agy1` or `HOME=~/.agy1 agy`). */
+  launchCommand?: string;
+  email?: string | null;
+  plan?: string | null;
+  health?: 'ready' | 'expired' | 'unknown';
+}
+
+/** Free-form context-window override contract exposed by a provider adapter
+ *  that accepts an arbitrary token budget rather than only discrete vendor
+ *  tiers. Providers with discrete tiers report `ModelDef.contextWindowOptions`
+ *  instead. */
+export interface ProviderContextWindowControl {
+  /** Minimum accepted override in tokens. */
+  min: number;
+  /** Largest override the provider can report; adapters clamp per model. */
+  max: number;
+  /** Suggested adjustment step in tokens. */
+  step?: number;
+  /** Provider-specific hint shown beside the Settings editor. */
+  description?: string;
+}
+
 export interface ProviderConfig {
   name: ProviderName;
   apiKey?: string;
   authToken?: string;
   baseUrl?: string;
+  /** Selected/default account ID when multiple accounts exist for this provider. */
+  activeAccountId?: string;
   disabled: boolean;
+  /**
+   * Set only when the user explicitly disconnected this provider. A plain
+   * `disabled: true` is also what koryphaios.json stores for every provider
+   * the user never configured, so that default must not be mistaken for a
+   * disconnect that outranks CLI/env auto-detection.
+   */
+  disabledByUser?: boolean;
   /** List of model IDs enabled by the user. If empty or undefined, all are enabled. */
   selectedModels?: string[];
   /** Whether to skip the model selection dialog in the future. */
   hideModelSelector?: boolean;
-  /** Effective context budget (tokens) for CLI-backed providers that publish
-   *  selectable tiers. Undefined means use the maximum tier, which is the
-   *  default. Both the user (Settings selector) and Koryphaios (provider API)
-   *  can set this; adapters validate it against the live model's own tiers. */
+  /** Provider-level context-window override in tokens. For CLI-backed
+   *  providers that publish selectable tiers (CodeBuddy, WorkBuddy Desktop)
+   *  this selects a vendor tier; for providers with a native override (Codex
+   *  CLI, Codex Auth) it is forwarded as `model_context_window`. Undefined or
+   *  `0` restores the provider/model default. Adapters validate and clamp it
+   *  against each live model's own limit. */
   contextWindow?: number;
   lastVerifiedAt?: number;
   lastVerificationScope?: 'credential' | 'account' | 'endpoint' | 'catalog' | 'runtime';

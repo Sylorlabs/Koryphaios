@@ -184,6 +184,13 @@ function composer() {
   });
 }
 
+/** The composer's own textarea, which is what dictation falls back to. */
+function composerTextarea(container: HTMLElement) {
+  const textarea = container.querySelector('textarea');
+  if (!textarea) throw new Error('the composer textarea is missing');
+  return textarea;
+}
+
 /** Presses the portable voice binding used by these composer tests. */
 function pressVoiceToggle(repeat = false) {
   window.dispatchEvent(
@@ -297,15 +304,21 @@ describe('voice mode toggling and microphone control', () => {
     unmount();
   });
 
-  it('disables echo cancellation so macOS does not duck music and other audio', async () => {
+  it('disables every macOS voice-processing constraint so music is not ducked', async () => {
     const getUserMedia = installMicrophone();
     const { unmount } = composer();
     await screen.findByRole('button', { name: /record a voice prompt/i });
 
     pressVoiceToggle();
+    // Echo cancellation, noise suppression and auto gain control are one
+    // voice-processing unit on macOS. Leaving any of them on ducks other audio.
     await waitFor(() =>
       expect(getUserMedia).toHaveBeenCalledWith({
-        audio: expect.objectContaining({ echoCancellation: false }),
+        audio: expect.objectContaining({
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        }),
       }),
     );
     await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
@@ -885,6 +898,52 @@ describe('voice mode toggling and microphone control', () => {
 
     await waitFor(() => expect(voiceRecorder.state.phase).toBe('idle'));
     expect(transcribeCalls()).toBe(0);
+    unmount();
+  });
+
+  it('dictates into the text field that has the caret, not the composer', async () => {
+    installMicrophone();
+    const { container, unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+
+    // Any text field outside the composer, such as a chat title being renamed.
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.value = 'New chat';
+    document.body.appendChild(field);
+    try {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+
+      pressVoiceToggle();
+      await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+      FakeAudioContext.emitAudio();
+      releaseVoiceToggle();
+
+      // The words land where the caret was, with a space before them.
+      await waitFor(() => expect(field.value).toBe('New chat toggle works'));
+      // The composer keeps its draft: voice mode is not forced into it.
+      expect(composerTextarea(container).value).toBe('');
+    } finally {
+      field.remove();
+      unmount();
+    }
+  });
+
+  it('keeps the composer as the fallback when no other field has the caret', async () => {
+    installMicrophone();
+    const { container, unmount } = composer();
+    await screen.findByRole('button', { name: /record a voice prompt/i });
+    const textarea = composerTextarea(container);
+    textarea.focus();
+    textarea.setSelectionRange(0, 0);
+
+    pressVoiceToggle();
+    await waitFor(() => expect(recorderPanel()).toHaveAttribute('data-state', 'recording'));
+    FakeAudioContext.emitAudio();
+    releaseVoiceToggle();
+
+    await waitFor(() => expect(textarea).toHaveValue('toggle works'));
     unmount();
   });
 });

@@ -1,8 +1,11 @@
 // Web search and fetch tools.
-// WebSearchTool uses DuckDuckGo HTML (no API key required).
+// WebSearchTool routes between isolated provider-native CLI research and local DuckDuckGo HTML
+// according to the `localWebSearch` setting (`fallback` | `off` | `on`).
 // WebFetchTool fetches URLs with SSRF protection — validates each hop before following redirects.
 
 import { validateUrl } from '../security';
+import { loadAgentSettingsForSession } from '../agent-settings';
+import type { LocalWebSearchMode } from '../providers/cli-research';
 import type { Tool, ToolCallInput, ToolContext, ToolCallOutput } from './registry';
 import { serverLog } from '../logger';
 
@@ -12,20 +15,55 @@ export type CliWebSearch = (input: {
   context: ToolContext;
 }) => Promise<string | null>;
 
+export interface WebSearchToolOptions {
+  /** Override how `localWebSearch` is resolved for a tool call (used by tests). */
+  resolveMode?: (ctx: ToolContext) => LocalWebSearchMode;
+  /** Override the HTTP fetch implementation for local search (used by tests). */
+  fetchImpl?: typeof fetch;
+}
+
 const MAX_REDIRECTS = 5;
 const DEFAULT_MAX_LENGTH = 10_000;
 const USER_AGENT = 'Koryphaios/1.0 (AI Agent; +https://github.com/micahcooley/Koryphaios)';
 
+const DDG_CHALLENGE_PATTERNS: readonly RegExp[] = [
+  /class=["'][^"']*anomaly-modal/i,
+  /bots use duckduckgo too/i,
+  /id=["']challenge-form["']/i,
+  /anomaly\.js/i,
+  /please complete the following challenge/i,
+  /select all squares containing/i,
+];
+
+/**
+ * Detect DuckDuckGo HTML rate-limit / anti-bot challenge pages.
+ *
+ * DuckDuckGo commonly serves HTTP 202 (which still has `resp.ok === true`) or an HTML
+ * anomaly modal when throttling automated requests. Only call this when zero search
+ * results were parsed so legitimate results mentioning these phrases are unaffected.
+ */
+export function isDuckDuckGoChallengePage(html: string, status: number): boolean {
+  if (status === 202) return true;
+  return DDG_CHALLENGE_PATTERNS.some((pattern) => pattern.test(html));
+}
+
+function normalizeLocalWebSearchMode(value: unknown): LocalWebSearchMode {
+  return value === 'off' || value === 'on' || value === 'fallback' ? value : 'fallback';
+}
+
 // ─── Web Search ──────────────────────────────────────────────────────────────
 
-/** Web search using DuckDuckGo HTML (no API key required). */
+/** Web search with host-controlled routing between isolated CLI research and local DuckDuckGo HTML. */
 export class WebSearchTool implements Tool {
   readonly name = 'web_search';
   readonly role = 'worker' as const; // manager + worker only (not critic)
   readonly description =
-    'Search the web for current information through a connected subscription CLI when available, with a free local fallback. Returns cited results.';
+    'Search the web for current information using host search routing (isolated provider native research and/or local search). Returns cited results.';
 
-  constructor(private readonly cliSearch?: CliWebSearch) {}
+  constructor(
+    private readonly cliSearch?: CliWebSearch,
+    private readonly options?: WebSearchToolOptions,
+  ) {}
 
   readonly inputSchema = {
     type: 'object' as const,
@@ -35,6 +73,25 @@ export class WebSearchTool implements Tool {
     },
     required: ['query'],
   };
+
+  /** Resolve the effective `localWebSearch` routing mode for the active session/project. */
+  private resolveMode(ctx: ToolContext): LocalWebSearchMode {
+    if (this.options?.resolveMode) {
+      return normalizeLocalWebSearchMode(this.options.resolveMode(ctx));
+    }
+    try {
+      const root = ctx.settingsRoot ?? ctx.workingDirectory;
+      return normalizeLocalWebSearchMode(
+        loadAgentSettingsForSession(root, ctx.sessionId).localWebSearch,
+      );
+    } catch (err: unknown) {
+      serverLog.debug(
+        { err: err instanceof Error ? err.message : String(err) },
+        'web_search: failed to load localWebSearch setting, defaulting to fallback',
+      );
+      return 'fallback';
+    }
+  }
 
   async run(ctx: ToolContext, call: ToolCallInput): Promise<ToolCallOutput> {
     const query = call.input.query as string;
@@ -50,22 +107,56 @@ export class WebSearchTool implements Tool {
       };
     }
 
+    const trimmedQuery = query.trim();
+    const mode = this.resolveMode(ctx);
+
     try {
-      const cliOutput = await this.cliSearch?.({ query: query.trim(), maxResults, context: ctx });
-      if (cliOutput?.trim()) {
-        return {
-          callId: call.id,
-          name: this.name,
-          output: `Search results for "${query}" (connected CLI research):\n\n${cliOutput.trim()}`,
-          isError: false,
-          durationMs: 0,
-        };
+      // `fallback` (default) and `off` both prioritize isolated provider-native research.
+      // `on` routes directly to local DuckDuckGo search without spawning a secondary CLI turn.
+      if (mode !== 'on') {
+        let cliError: string | null = null;
+        if (this.cliSearch) {
+          try {
+            const cliOutput = await this.cliSearch({
+              query: trimmedQuery,
+              maxResults,
+              context: ctx,
+            });
+            if (cliOutput?.trim()) {
+              return {
+                callId: call.id,
+                name: this.name,
+                output: `Search results for "${query}" (connected CLI research):\n\n${cliOutput.trim()}`,
+                isError: false,
+                durationMs: 0,
+              };
+            }
+          } catch (err: unknown) {
+            if (ctx.signal?.aborted) throw err;
+            cliError = err instanceof Error ? err.message : String(err);
+            serverLog.debug({ err: cliError }, 'web_search: connected CLI research failed');
+          }
+        }
+
+        if (mode === 'off') {
+          const reason = cliError
+            ? `connected provider native research failed (${cliError})`
+            : 'no eligible connected provider returned cited native research';
+          return {
+            callId: call.id,
+            name: this.name,
+            output: `Web search unavailable: ${reason} and local web search is disabled (localWebSearch="off").`,
+            isError: true,
+            durationMs: 0,
+          };
+        }
       }
 
-      const encoded = encodeURIComponent(query.trim());
+      const encoded = encodeURIComponent(trimmedQuery);
       const searchUrl = `https://html.duckduckgo.com/html/?q=${encoded}`;
+      const fetchImpl = this.options?.fetchImpl ?? fetch;
 
-      const resp = await fetch(searchUrl, {
+      const resp = await fetchImpl(searchUrl, {
         headers: { 'User-Agent': USER_AGENT },
         signal: ctx.signal,
         redirect: 'follow',
@@ -85,6 +176,15 @@ export class WebSearchTool implements Tool {
       const results = parseSearchResults(html, maxResults);
 
       if (results.length === 0) {
+        if (isDuckDuckGoChallengePage(html, resp.status)) {
+          return {
+            callId: call.id,
+            name: this.name,
+            output: `Local web search was rate-limited or challenged by DuckDuckGo (HTTP ${resp.status}).`,
+            isError: true,
+            durationMs: 0,
+          };
+        }
         return {
           callId: call.id,
           name: this.name,
@@ -106,7 +206,10 @@ export class WebSearchTool implements Tool {
         durationMs: 0,
       };
     } catch (err: unknown) {
-      serverLog.debug({ err: err instanceof Error ? err.message : String(err) }, 'web_search: search failed');
+      serverLog.debug(
+        { err: err instanceof Error ? err.message : String(err) },
+        'web_search: search failed',
+      );
       return {
         callId: call.id,
         name: this.name,
@@ -193,7 +296,10 @@ export class WebFetchTool implements Tool {
         durationMs: 0,
       };
     } catch (err: unknown) {
-      serverLog.debug({ err: err instanceof Error ? err.message : String(err) }, 'web_fetch: fetch failed');
+      serverLog.debug(
+        { err: err instanceof Error ? err.message : String(err) },
+        'web_fetch: fetch failed',
+      );
       return {
         callId: call.id,
         name: this.name,
@@ -301,7 +407,10 @@ export class WebFetchTool implements Tool {
 
       return url.toString();
     } catch (err: unknown) {
-      serverLog.debug({ err: err instanceof Error ? err.message : String(err) }, 'web_fetch: failed to build IP-based URL, using original');
+      serverLog.debug(
+        { err: err instanceof Error ? err.message : String(err) },
+        'web_fetch: failed to build IP-based URL, using original',
+      );
       return originalUrl;
     }
   }

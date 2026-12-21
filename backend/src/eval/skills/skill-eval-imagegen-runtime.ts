@@ -5,7 +5,7 @@
  * the harness executes that spec against a real image model. Every check is a
  * measurement on the bytes that came back: image size, background flatness,
  * accent coverage, subject placement, palette spread, and cross-asset palette
- * coherence. The image model is Logfare's, reached over HTTPS; the API key is
+ * coherence. The image model is InferHub's, reached over HTTPS; the API key is
  * the same one the qualification executor uses.
  *
  * The service is stochastic, so nothing here asks for byte-identical output.
@@ -28,14 +28,14 @@ export const IMAGEGEN_SCENARIO_2 = 'image-generation-practice-full-task-2-indivi
 export const IMAGEGEN_MODELS = ['sdxl-lightning', 'flux-1-schnell', 'flux-2-klein-4b'] as const;
 /** Only this model honours a requested canvas size, so a sized asset must use it. */
 export const IMAGEGEN_SIZING_MODEL = 'sdxl-lightning';
-const IMAGEGEN_ENDPOINT = 'https://logfare.ai/v1/images/generations';
+const IMAGEGEN_ENDPOINT = 'https://api.inferhub.sh/v1/images/generations';
 
 export const IMAGEGEN_RUNTIME_BLOCKER =
-  'Image generation runtime is unavailable (needs KORY_SKILL_EVAL_LOGFARE_API_KEY and sips for JPEG to PNG conversion)';
+  'Image generation runtime is unavailable (needs KORY_SKILL_EVAL_INFERHUB_API_KEY and sips for JPEG to PNG conversion)';
 
 export function imagegenApiKey(): string | null {
   const key =
-    process.env.KORY_SKILL_EVAL_LOGFARE_API_KEY?.trim() || process.env.KORY_LOGFARE_API_KEY?.trim();
+    process.env.KORY_SKILL_EVAL_INFERHUB_API_KEY?.trim() || process.env.KORY_INFERHUB_API_KEY?.trim();
   return key ? key : null;
 }
 

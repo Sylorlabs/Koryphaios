@@ -9,6 +9,7 @@
   import ChevronUp from 'lucide-svelte/icons/chevron-up';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
+  import { renderChatMarkdown } from '$lib/utils/chat-markdown';
 
   const KEEP_CHATTING =
     'Keep chatting. I am not choosing an option yet. Ask a narrower follow up or continue discovery.';
@@ -57,11 +58,14 @@
   <section
     class="question-card"
     data-testid="question-card"
+    data-collapsed={isCollapsed ? 'true' : 'false'}
     aria-label={`Question for ${sessionStore.sessions.find((session) => session.id === sessionStore.activeSessionId)?.title ?? 'current chat'}`}
   >
-    <div class="flex items-start gap-2.5">
+    <div class="question-body flex items-start gap-2.5">
       <MessageSquare size={14} class="mt-0.5 shrink-0 text-[var(--color-accent)]" />
-      <p class="question" class:clamped={isCollapsed} aria-live="polite">{pending.question}</p>
+      <div class="question chat-markdown markdown-content" class:clamped={isCollapsed} aria-live="polite">
+        {@html renderChatMarkdown(pending.question)}
+      </div>
       <button
         type="button"
         class="toggle"
@@ -74,7 +78,7 @@
     </div>
 
     {#if !isCollapsed}
-      <div class="mt-2 flex flex-wrap items-center gap-2">
+      <div class="question-actions mt-2 flex flex-wrap items-center gap-2">
         {#each options as option (option)}
           <button
             type="button"
@@ -82,7 +86,7 @@
             class:recommended={/\(recommended\)/i.test(option)}
             onclick={() => select(option)}
           >
-            {option}
+            <span class="option-label chat-markdown">{@html renderChatMarkdown(option)}</span>
           </button>
         {/each}
         {#if pending.allowOther && options.length > 0 && !showInput}
@@ -97,7 +101,7 @@
         {/if}
       </div>
       {#if showInput}
-        <div class="mt-2 flex items-center gap-2">
+        <div class="question-input-row mt-2 flex items-center gap-2">
           <input
             type="text"
             class="answer"
@@ -128,27 +132,72 @@
 
 <style>
   .question-card {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    max-height: min(76vh, calc(100vh - 10rem));
     margin: 0.5rem 0.75rem;
     border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
     border-radius: 0.75rem;
     background: var(--color-surface-2);
     padding: 0.6rem 0.75rem;
   }
+  .question-body {
+    min-height: 0;
+    flex: 0 1 auto;
+  }
   .question {
     min-width: 0;
-    max-height: 8rem;
+    min-height: 0;
+    align-self: stretch;
     flex: 1;
     overflow-y: auto;
     overflow-wrap: anywhere;
-    white-space: pre-line;
     font-size: 13px;
     line-height: 1.45;
     color: var(--color-text-primary);
   }
+  .question :global(> :first-child) {
+    margin-top: 0;
+  }
+  .question :global(> :last-child) {
+    margin-bottom: 0;
+  }
+  .question :global(.kory-html-frame) {
+    margin: 0.45rem 0 0.15rem;
+    border-radius: 0.5rem;
+  }
+  .question :global(.kory-html-frame--flush) {
+    margin: 0.25rem 0 0.1rem;
+  }
   .question.clamped {
+    max-height: 1.5em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .question.clamped :global(p) {
+    display: inline;
+    margin: 0;
+  }
+  .question.clamped :global(.kory-html-frame),
+  .question.clamped :global(pre),
+  .question.clamped :global(table) {
+    display: none;
+  }
+  .question-actions,
+  .question-input-row {
+    flex-shrink: 0;
+  }
+  .option-label :global(p) {
+    display: inline;
+    margin: 0;
+  }
+  .option-label :global(svg),
+  .option-label :global(img) {
+    display: inline-block;
+    vertical-align: -0.2em;
   }
   .toggle {
     flex-shrink: 0;

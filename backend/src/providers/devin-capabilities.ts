@@ -53,6 +53,9 @@ export interface DevinCapabilities {
   supportsPermissionMode: boolean;
   /** Supports `devin acp` (Agent Client Protocol over stdio). */
   supportsAcp: boolean;
+  /** Supports running the ACP agent inside the spawned CLI process. Required
+   *  for containment: daemon-backed ACP would execute outside the per-turn jail. */
+  supportsAcpInProcess: boolean;
   /** Supports `devin mcp` (MCP server management). */
   supportsMcp: boolean;
   /** Supports `devin rules` (always-on rules). */
@@ -122,6 +125,11 @@ function runCli(
   });
 }
 
+/** Whether top-level help proves `--permission-mode` takes a mode value. */
+export function devinHelpSupportsPermissionMode(help: string): boolean {
+  return /--permission-mode\s+<[^>]+>/.test(help);
+}
+
 /** Parse `devin --help` for the flags this version supports. */
 function parseHelpFlags(help: string): {
   supportsAgentConfig: boolean;
@@ -133,7 +141,7 @@ function parseHelpFlags(help: string): {
     supportsAgentConfig: /--agent-config <FILE>/.test(help),
     supportsSandbox: /--sandbox\b/.test(help),
     supportsExport: /--export\b/.test(help),
-    supportsPermissionMode: /--permission-mode <PERMISSION_MODE>/.test(help),
+    supportsPermissionMode: devinHelpSupportsPermissionMode(help),
   };
 }
 
@@ -196,6 +204,11 @@ function parseModelsOutput(output: string): DevinModelEntry[] {
   return models;
 }
 
+/** Whether `devin acp --help` proves the isolated in-process ACP runtime. */
+export function devinAcpHelpSupportsInProcess(help: string): boolean {
+  return /--process-model\b/.test(help) && /\bin-process\b/.test(help);
+}
+
 async function probeCapabilities(): Promise<DevinCapabilities> {
   const bin = whichBinary('devin');
   const empty: DevinCapabilities = {
@@ -207,6 +220,7 @@ async function probeCapabilities(): Promise<DevinCapabilities> {
     supportsExport: false,
     supportsPermissionMode: false,
     supportsAcp: false,
+    supportsAcpInProcess: false,
     supportsMcp: false,
     supportsRules: false,
     supportsSkills: false,
@@ -229,9 +243,10 @@ async function probeCapabilities(): Promise<DevinCapabilities> {
     return { ...empty, binaryPath: bin };
   }
 
-  const [helpResult, versionResult] = await Promise.all([
+  const [helpResult, versionResult, acpHelpResult] = await Promise.all([
     runCli(['--help'], PROBE_TIMEOUT_MS),
     runCli(['version'], PROBE_TIMEOUT_MS),
+    runCli(['acp', '--help'], PROBE_TIMEOUT_MS),
   ]);
   const help = helpResult.stdout;
   const flags = parseHelpFlags(help);
@@ -256,6 +271,8 @@ async function probeCapabilities(): Promise<DevinCapabilities> {
     version,
     ...flags,
     ...subs,
+    supportsAcpInProcess:
+      subs.supportsAcp && devinAcpHelpSupportsInProcess(acpHelpResult.stdout),
     supportsHooks: true,
     rulesDirs: parsePathsOutput(rulesResult.stdout),
     skillsDirs: parsePathsOutput(skillsResult.stdout),
@@ -269,6 +286,7 @@ async function probeCapabilities(): Promise<DevinCapabilities> {
       agentConfig: caps.supportsAgentConfig,
       sandbox: caps.supportsSandbox,
       acp: caps.supportsAcp,
+      acpInProcess: caps.supportsAcpInProcess,
       mcp: caps.supportsMcp,
       models: caps.models.length,
     },
@@ -293,6 +311,7 @@ export function getDevinCapabilities(): DevinCapabilities {
       supportsExport: false,
       supportsPermissionMode: false,
       supportsAcp: false,
+      supportsAcpInProcess: false,
       supportsMcp: false,
       supportsRules: false,
       supportsSkills: false,
@@ -339,6 +358,7 @@ export function getDevinCapabilities(): DevinCapabilities {
     supportsExport: false,
     supportsPermissionMode: false,
     supportsAcp: false,
+    supportsAcpInProcess: false,
     supportsMcp: false,
     supportsRules: false,
     supportsSkills: false,

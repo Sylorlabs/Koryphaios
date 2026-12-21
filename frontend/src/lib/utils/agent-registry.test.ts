@@ -168,4 +168,35 @@ describe('agent registry helpers', () => {
     expect(acpAgentLabel('acp:my-agent', [custom])).toBe('My Agent');
     expect(acpAgentLabel('acp:other', [custom])).toBe('other (agent)');
   });
+
+  it('assigns light-and-dark-safe brand colors to promoted and monochrome agents', async () => {
+    const { agentIconColor } = await import('./agent-registry');
+    const keys = [
+      'kiro',
+      'junie',
+      'factory',
+      'factory-droid',
+      'goose',
+      'cortexcode',
+      'cortex-code',
+      'amp',
+      'amp-acp',
+      'auggie',
+      'cursor',
+      'opencode',
+      'kimi',
+      'grok',
+      'qoder',
+      'hermes',
+      'freebuff',
+    ];
+    for (const key of keys) {
+      const color = agentIconColor({ id: key });
+      expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+      // Never near-white (which vanishes on light icon tiles).
+      expect(color.toLowerCase()).not.toBe('#e2e8f0');
+      expect(color.toLowerCase()).not.toBe('#f8fafc');
+    }
+    expect(agentIconColor({ id: 'totally-custom-acp-agent' })).toMatch(/^hsl\(\d+ 68% 48%\)$/);
+  });
 });

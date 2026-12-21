@@ -1,7 +1,11 @@
 import { Marked, type Tokens } from 'marked';
 import katex from 'katex';
 import DOMPurify from 'dompurify';
-import { expandHtmlSandboxes, htmlSandboxPlaceholder } from './html-sandbox';
+import {
+  expandHtmlSandboxes,
+  htmlSandboxPlaceholder,
+  parseHtmlFenceInfo,
+} from './html-sandbox';
 import { renderKoryChart } from './chart-renderer';
 import { renderKoryColors } from './color-renderer';
 import {
@@ -135,8 +139,9 @@ export function createChatMarkdown(richBlocks = true): Marked {
           return renderKoryChart(text) || false;
         if (language === 'color' || language === 'kory-color')
           return renderKoryColors(text) || false;
-        if (['html', 'kory-html', 'html-sandbox'].includes(language ?? ''))
-          return htmlSandboxPlaceholder(text);
+        const htmlFence = parseHtmlFenceInfo(lang);
+        if (htmlFence.isHtml)
+          return htmlSandboxPlaceholder(text, htmlFence);
         return false;
       },
     },
@@ -144,10 +149,52 @@ export function createChatMarkdown(richBlocks = true): Marked {
   return parser;
 }
 
-const defaultParser = createChatMarkdown();
+// Module-level LRU cache for completed (non-streaming) message renders.
+// Keyed by `parserKey + "\x00" + text` so the feed parser and the default
+// parser never share entries. Capped at 256 entries; evicts the oldest on
+// overflow. This eliminates re-parsing the same content on every VirtualList
+// remount during scroll.
+const RENDER_CACHE_MAX = 256;
+class RenderLRU {
+  private map = new Map<string, string>();
+  get(k: string): string | undefined { return this.map.get(k); }
+  set(k: string, v: string): void {
+    if (this.map.has(k)) this.map.delete(k);
+    if (this.map.size >= RENDER_CACHE_MAX) {
+      this.map.delete(this.map.keys().next().value!);
+    }
+    this.map.set(k, v);
+  }
+}
+const renderCache = new RenderLRU();
 
-/** Same sanitization boundary for drafts, user messages and every stream chunk. */
-export function renderChatMarkdown(text: string, parser: Marked = defaultParser): string {
+
+let _parserCounter = 0;
+export function tagParser(p: Marked): Marked & { _koryId: number } {
+  (p as unknown as { _koryId: number })._koryId = ++_parserCounter;
+  return p as Marked & { _koryId: number };
+}
+const defaultParser = tagParser(createChatMarkdown());
+
+/**
+ * Same sanitization boundary for drafts, user messages and every stream chunk.
+ *
+ * `cacheScope` names render context that is baked into the HTML but absent
+ * from the source text, such as image URLs carrying the auth token, session
+ * and project. A parser shared by many rows must not reuse a cached render
+ * produced under a different context.
+ */
+export function renderChatMarkdown(
+  text: string,
+  parser: Marked = defaultParser,
+  cacheScope = '',
+): string {
+  const pid = ((parser as unknown) as { _koryId?: number })._koryId ?? 0;
+  const cacheKey = cacheScope
+    ? pid + '\x00' + cacheScope + '\x00' + text
+    : pid + '\x00' + text;
+  const cached = renderCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   try {
     const sanitized = DOMPurify.sanitize(parser.parse(text, { async: false }) as string, {
       // KaTeX's MathML source is inert text, needed for accessible math and
@@ -172,7 +219,9 @@ export function renderChatMarkdown(text: string, parser: Marked = defaultParser)
     // Clamp agent-authored inline styles to the validated subset, then expand
     // sandboxed HTML blocks (whose escaped srcdoc contains no live markup, so
     // the style pass cannot disturb it).
-    return expandHtmlSandboxes(sanitizeInlineHtmlStyles(sanitized));
+    const result = expandHtmlSandboxes(sanitizeInlineHtmlStyles(sanitized));
+    renderCache.set(cacheKey, result);
+    return result;
   } catch {
     return escapeMarkdownHtml(text);
   }

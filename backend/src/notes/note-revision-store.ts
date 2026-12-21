@@ -49,6 +49,7 @@ interface StoredRevisionColumns {
   pinned: number;
   include_in_context: number;
   format: string;
+  source_path: string | null;
   trashed_at: number | null;
   trash_reason: string | null;
   created_at: number;
@@ -69,7 +70,7 @@ export function snapshotNoteRowById(
   const row = database
     .query<StoredRevisionColumns, [string]>(
       `SELECT revision, project_root, title, folder_path, tags, pinned,
-        include_in_context, format, trashed_at, trash_reason, created_at, updated_at
+        include_in_context, format, source_path, trashed_at, trash_reason, created_at, updated_at
        FROM notes WHERE id = ?`,
     )
     .get(noteId);
@@ -87,7 +88,7 @@ export function snapshotNoteRowById(
       pinned: row.pinned,
       includeInContext: row.include_in_context,
       format: row.format,
-      sourcePath: identity?.sourcePath ?? null,
+      sourcePath: identity?.sourcePath ?? row.source_path ?? null,
       trashedAt: row.trashed_at,
       trashReason: row.trash_reason,
       noteCreatedAt: row.created_at,

@@ -661,6 +661,16 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'POST /api/agent/{agentId}/steering/{commandId}/send-now': {
+    input: {
+      params: { agentId: string; commandId: string };
+      body: {
+        sessionId: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'GET /api/agent/{agentId}/thread': {
     input: {
       params: { agentId: string };
@@ -3642,6 +3652,16 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'GET /api/v1/computer-use/live': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/v1/computer-use/live/state': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'GET /api/v1/computer-use/screenshots/{id}': {
     input: {
       params: { id: string };
@@ -4215,6 +4235,10 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
     method: 'PATCH',
     path: '/api/agent/{agentId}/steering/{commandId}',
   },
+  'POST /api/agent/{agentId}/steering/{commandId}/send-now': {
+    method: 'POST',
+    path: '/api/agent/{agentId}/steering/{commandId}/send-now',
+  },
   'GET /api/agent/{agentId}/thread': { method: 'GET', path: '/api/agent/{agentId}/thread' },
   'POST /api/agents/custom': { method: 'POST', path: '/api/agents/custom' },
   'DELETE /api/agents/custom/{id}': { method: 'DELETE', path: '/api/agents/custom/{id}' },
@@ -4732,6 +4756,8 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
     path: '/api/v1/agent-messages/{id}/approve',
   },
   'GET /api/v1/computer-use/apps': { method: 'GET', path: '/api/v1/computer-use/apps' },
+  'GET /api/v1/computer-use/live': { method: 'GET', path: '/api/v1/computer-use/live' },
+  'GET /api/v1/computer-use/live/state': { method: 'GET', path: '/api/v1/computer-use/live/state' },
   'GET /api/v1/computer-use/screenshots/{id}': {
     method: 'GET',
     path: '/api/v1/computer-use/screenshots/{id}',

@@ -44,6 +44,23 @@ describe('durable feed visibility', () => {
     );
   });
 
+  it('uses a tool target key for tool rows and never tombstones the parent message', () => {
+    const keys = feedTargetKeysForEntry(
+      entry({
+        type: 'tool_result',
+        metadata: {
+          sessionId: 'session-1',
+          messageId: 'message_1',
+          turnMessageId: 'turn_1',
+          toolResult: { callId: 'call_1', archiveId: 'archive_1' },
+        },
+      }),
+    );
+    expect(keys).toContain('tool:turn_1_call_1');
+    expect(keys).toContain('archive:archive_1');
+    expect(keys).not.toContain('message:message_1');
+  });
+
   it('suppresses only the overlapping ordered event card after replay', () => {
     const deleted = entry({
       id: 'deleted-event',

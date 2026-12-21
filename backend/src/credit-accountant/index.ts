@@ -8,7 +8,13 @@
  * - API: expose local estimate vs cloud reality and highlight drift > 5%.
  */
 
-import { computeCostUsd, SUBSCRIPTION_PROVIDERS } from '../pricing';
+import {
+  computeCostUsd,
+  costFromPricing,
+  resolvePricing,
+  SUBSCRIPTION_PROVIDERS,
+  type ResolvedPricing,
+} from '../pricing';
 import {
   initCreditDb,
   getCreditDb,
@@ -22,7 +28,7 @@ import {
   getUsageCostBreakdown,
   getUsageEventsSince,
   getUnknownCostUsage,
-  setUsageKnownCost,
+  setUsageKnownCostsBatch,
   type CreditUsageEventRow,
 } from './db';
 import type { RunRevisionRef } from '@koryphaios/shared';
@@ -76,21 +82,36 @@ export function recordUsage(
   },
 ): void {
   if (!model.trim() || !provider.trim() || (tokensIn <= 0 && tokensOut <= 0)) return;
-  // Real prices: models.dev live catalog → static ModelDef catalog. Unpriced
-  // models record cost 0 and are surfaced as "unpriced" by the billing route.
+  const isSubscription = SUBSCRIPTION_PROVIDERS.has(provider);
+  const reportedCost =
+    !isSubscription &&
+    typeof cacheUsage?.reportedCostUsd === 'number' &&
+    Number.isFinite(cacheUsage.reportedCostUsd) &&
+    cacheUsage.reportedCostUsd >= 0
+      ? cacheUsage.reportedCostUsd
+      : undefined;
+  // Real prices: explicit provider-reported turn cost → provider-published rates
+  // → models.dev live catalog → openrouter equivalent. Unpriced models record
+  // cost 0 and are surfaced as "unpriced" by the billing route.
   // Subscription/auth harness usage is real usage but not metered API spend.
-  const priced = SUBSCRIPTION_PROVIDERS.has(provider)
+  const priced = isSubscription
     ? null
     : computeCostUsd(provider, model, tokensIn ?? 0, tokensOut ?? 0, cacheUsage);
-  const costUsd = priced?.costUsd ?? 0;
+  const costUsd = reportedCost ?? priced?.costUsd ?? 0;
   // Subscription usage is classified, but never counted as metered per-turn spend.
-  const costKnown = SUBSCRIPTION_PROVIDERS.has(provider) || priced != null;
-  const baseline = SUBSCRIPTION_PROVIDERS.has(provider)
+  const costKnown = isSubscription || reportedCost !== undefined || priced != null;
+  const costSource = isSubscription
+    ? 'subscription'
+    : reportedCost !== undefined
+      ? 'provider-reported'
+      : (priced?.source ?? 'legacy');
+  const baseline = isSubscription
     ? null
     : computeCostUsd(provider, model, tokensIn ?? 0, tokensOut ?? 0);
   const cacheSavingsUsd = baseline && priced ? baseline.costUsd - priced.costUsd : 0;
   dbRecordUsage(model, provider, tokensIn ?? 0, tokensOut ?? 0, costUsd, attribution, {
     costKnown,
+    costSource,
     cacheReadTokens: cacheUsage?.cacheReadTokens,
     cacheWriteTokens: cacheUsage?.cacheWriteTokens,
     cacheSavingsUsd,
@@ -103,24 +124,46 @@ export function recordUsage(
 /** Retry a bounded batch of historical rows after pricing catalogs improve. */
 export function repriceUnknownUsage(limit = 1_000): { scanned: number; repriced: number } {
   const rows = getUnknownCostUsage(limit);
-  let repriced = 0;
+  if (rows.length === 0) return { scanned: 0, repriced: 0 };
+
+  // Deduplicate pricing lookups by (provider, model) within the batch so 1,000
+  // rows for the same unpriceable models don't re-resolve 1,000 times.
+  const pricingByModel = new Map<string, ResolvedPricing | null>();
+  const updates: Array<{
+    id: number;
+    costUsd: number;
+    cacheSavingsUsd: number;
+    costSource?: string;
+  }> = [];
+
   for (const row of rows) {
     if (SUBSCRIPTION_PROVIDERS.has(row.provider)) {
-      setUsageKnownCost(row.id, 0, 0);
-      repriced += 1;
+      updates.push({ id: row.id, costUsd: 0, cacheSavingsUsd: 0, costSource: 'subscription' });
       continue;
     }
-    const priced = computeCostUsd(row.provider, row.model, row.tokensIn, row.tokensOut, {
+    const key = `${row.provider}::${row.model}`;
+    let resolved = pricingByModel.get(key);
+    if (resolved === undefined) {
+      resolved = resolvePricing(row.provider, row.model);
+      pricingByModel.set(key, resolved);
+    }
+    if (!resolved) continue;
+    const priced = costFromPricing(resolved, row.tokensIn, row.tokensOut, {
       cacheReadTokens: row.cacheReadTokens,
       cacheWriteTokens: row.cacheWriteTokens,
     });
-    if (!priced) continue;
-    const baseline = computeCostUsd(row.provider, row.model, row.tokensIn, row.tokensOut);
-    const cacheSavingsUsd = baseline ? Math.max(0, baseline.costUsd - priced.costUsd) : 0;
-    setUsageKnownCost(row.id, priced.costUsd, cacheSavingsUsd);
-    repriced += 1;
+    const baseline = costFromPricing(resolved, row.tokensIn, row.tokensOut);
+    const cacheSavingsUsd = Math.max(0, baseline.costUsd - priced.costUsd);
+    updates.push({
+      id: row.id,
+      costUsd: priced.costUsd,
+      cacheSavingsUsd,
+      costSource: resolved.source,
+    });
   }
-  return { scanned: rows.length, repriced };
+
+  setUsageKnownCostsBatch(updates);
+  return { scanned: rows.length, repriced: updates.length };
 }
 
 /**

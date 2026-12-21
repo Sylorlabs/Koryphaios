@@ -1,55 +1,12 @@
-<script lang="ts">
-  import MessageSquare from 'lucide-svelte/icons/message-square';
-  import Send from 'lucide-svelte/icons/send';
-  import ChevronRight from 'lucide-svelte/icons/chevron-right';
-  import ChevronLeft from 'lucide-svelte/icons/chevron-left';
-  import ChevronDown from 'lucide-svelte/icons/chevron-down';
-  import Trash2 from 'lucide-svelte/icons/trash-2';
-  import EyeOff from 'lucide-svelte/icons/eye-off';
-  import Eye from 'lucide-svelte/icons/eye';
-  import Copy from 'lucide-svelte/icons/copy';
-  import BookmarkPlus from 'lucide-svelte/icons/bookmark-plus';
-  import Check from 'lucide-svelte/icons/check';
-  import Volume2 from 'lucide-svelte/icons/volume-2';
-  import Square from 'lucide-svelte/icons/square';
-  import Terminal from 'lucide-svelte/icons/terminal';
-  import Undo from 'lucide-svelte/icons/undo';
-  import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
-  import GitFork from 'lucide-svelte/icons/git-fork';
-  import X from 'lucide-svelte/icons/x';
-  import FileText from 'lucide-svelte/icons/file-text';
-  import Folder from 'lucide-svelte/icons/folder';
-  import FilePlus from 'lucide-svelte/icons/file-plus';
-  import Bot from 'lucide-svelte/icons/bot';
-  import Palette from 'lucide-svelte/icons/palette';
-  import Server from 'lucide-svelte/icons/server';
-  import ShieldCheck from 'lucide-svelte/icons/shield-check';
-  import FlaskConical from 'lucide-svelte/icons/flask-conical';
-  import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
-  import LoaderCircle from 'lucide-svelte/icons/loader-circle';
-  import { fly, fade } from 'svelte/transition';
-  import { wsStore } from '$lib/stores/websocket.svelte';
-  import { sessionStore } from '$lib/stores/sessions.svelte';
-  import { projectStore } from '$lib/stores/project.svelte';
-  import { authStore } from '$lib/stores/auth.svelte';
-  import { runStateStore } from '$lib/stores/run-state.svelte';
-  import { checklistStore } from '$lib/stores/checklists.svelte';
-  import ChecklistList from './ChecklistList.svelte';
-  import { toastStore } from '$lib/stores/toast.svelte';
-  import { copyText } from '$lib/utils/clipboard';
-  import { requestExpandAnchor } from '$lib/utils/expand-anchor';
-  import { openAgentThread } from '$lib/utils/agent-thread-navigation';
-  import { portalToBody } from '$lib/utils/portal';
-  import AnimatedStatusIcon from './AnimatedStatusIcon.svelte';
-  import ThinkingBlock from './ThinkingBlock.svelte';
-  import ToolActivity from './ToolActivity.svelte';
-  import ToolActivityIcon from './ToolActivityIcon.svelte';
-  import MediaAttachment from './MediaAttachment.svelte';
-  import GeneratedVideo from './GeneratedVideo.svelte';
-  import { chatMediaKind, chatMediaMimeType } from '@koryphaios/shared';
-  import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
-  import { createChatMarkdown, renderChatMarkdown, renderKatex } from '$lib/utils/chat-markdown';
+<script module lang="ts">
+  import {
+    createChatMarkdown,
+    renderChatMarkdown,
+    renderKatex,
+    tagParser,
+  } from '$lib/utils/chat-markdown';
   import { Renderer } from 'marked';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import hljs from 'highlight.js/lib/core';
   import bash from 'highlight.js/lib/languages/bash';
   import cpp from 'highlight.js/lib/languages/cpp';
@@ -67,23 +24,23 @@
   import typescript from 'highlight.js/lib/languages/typescript';
   import xml from 'highlight.js/lib/languages/xml';
   import yaml from 'highlight.js/lib/languages/yaml';
-  import 'highlight.js/styles/atom-one-dark.css';
   import { wrapCodeBlock } from '$lib/utils/code-block';
-  import type { FeedEntryLocal, FeedEntryType } from '$lib/types';
-  import type { Note } from '@koryphaios/shared';
-  import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
+  import { authStore } from '$lib/stores/auth.svelte';
+  import { sessionStore } from '$lib/stores/sessions.svelte';
+  import { projectStore } from '$lib/stores/project.svelte';
   import { apiUrl } from '$lib/utils/api-url';
   import { renderKoryChart } from '$lib/utils/chart-renderer';
   import { renderKoryColors } from '$lib/utils/color-renderer';
-  import { htmlSandboxPlaceholder, expandHtmlSandboxes } from '$lib/utils/html-sandbox';
-import {
-  computeStreamingSegmentsIncrementalFast,
-  type StreamingSegmentsSnapshot,
-} from '$lib/utils/streaming-segments';
-  import { playVoiceResponse, stopVoicePlayback } from '$lib/utils/voice-playback';
-  import { exactModelSelection, observedRunOutcome } from '$lib/utils/message-variants';
-  import FallbackHopNotice, { fallbackHopDetail } from './fallback-chain/FallbackHopNotice.svelte';
+  import { htmlSandboxPlaceholder, parseHtmlFenceInfo } from '$lib/utils/html-sandbox';
 
+  // Everything in this block is per-module state. FeedEntry mounts once per
+  // visible row, and a virtualized transcript mounts and unmounts rows while
+  // the reader scrolls. Registering the language grammars, building the parser
+  // and tagging it per instance meant every remount rebuilt the highlight.js
+  // registry and minted a new parser id, which also defeated the render cache
+  // (keyed by parser id) — so every scroll-in row re-parsed, re-sanitized and
+  // re-highlighted. One shared parser registers the grammars once and lets a
+  // row that leaves and re-enters the window reuse its rendered HTML.
   hljs.registerLanguage('bash', bash);
   hljs.registerLanguage('cpp', cpp);
   hljs.registerLanguage('css', css);
@@ -117,9 +74,23 @@ import {
     yml: 'yaml',
   };
 
-  // ── Wikilink extension: [[Note Title]] → clickable link ─────────────────
+  /** Local/relative image paths route through the authed backend renderer. */
+  function rawImageUrl(path: string): string {
+    const params = new URLSearchParams({ path });
+    if (authStore.token) params.set('auth', authStore.token);
+    const sessionId = sessionStore.activeSessionId;
+    const sessions = sessionStore.sessions;
+    const session = Array.isArray(sessions)
+      ? sessions.find((item) => item.id === sessionId)
+      : undefined;
+    if (sessionId) params.set('sessionId', sessionId);
+    const source = session?.workingDirectory ?? projectStore.requestPath;
+    if (source) params.set('project', source);
+    return apiUrl(`/api/workspace/raw?${params}`);
+  }
+
   // Shared chat Markdown owns safe note links across complete and streaming rows.
-  const feedParser = createChatMarkdown(true);
+  const feedParser = tagParser(createChatMarkdown(true));
 
   // Feed-only renderer overrides layered onto the shared parser. Built from the
   // default Renderer purely as a typed bag of overrides; `feedParser.use`
@@ -144,12 +115,9 @@ import {
       const colors = renderKoryColors(text);
       if (colors) return colors;
     }
-    if (
-      requestedLanguage === 'html' ||
-      requestedLanguage === 'kory-html' ||
-      requestedLanguage === 'html-sandbox'
-    ) {
-      return htmlSandboxPlaceholder(text);
+    const htmlFence = parseHtmlFenceInfo(lang);
+    if (htmlFence.isHtml) {
+      return htmlSandboxPlaceholder(text, htmlFence);
     }
     const language = requestedLanguage
       ? hljs.getLanguage(requestedLanguage)
@@ -164,6 +132,77 @@ import {
       requestedLanguage || language,
     );
   };
+  renderer.image = ({ href, text }: { href?: string | null; text?: string | null }) => {
+    let src = href ?? '';
+    if (src && !/^(https?:|data:|blob:)/i.test(src)) {
+      src = rawImageUrl(src);
+    }
+    const alt = (text ?? '').replace(/"/g, '&quot;');
+    return `<img src="${src}" alt="${alt}" loading="lazy" style="max-width:100%;max-height:420px;border-radius:12px;margin:8px 0;display:block;" />`;
+  };
+  feedParser.use({ renderer });
+</script>
+
+<script lang="ts">
+  import MessageSquare from 'lucide-svelte/icons/message-square';
+  import Send from 'lucide-svelte/icons/send';
+  import ChevronRight from 'lucide-svelte/icons/chevron-right';
+  import ChevronLeft from 'lucide-svelte/icons/chevron-left';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
+  import Trash2 from 'lucide-svelte/icons/trash-2';
+  import EyeOff from 'lucide-svelte/icons/eye-off';
+  import Eye from 'lucide-svelte/icons/eye';
+  import Copy from 'lucide-svelte/icons/copy';
+  import BookmarkPlus from 'lucide-svelte/icons/bookmark-plus';
+  import Check from 'lucide-svelte/icons/check';
+  import Volume2 from 'lucide-svelte/icons/volume-2';
+  import Square from 'lucide-svelte/icons/square';
+  import Terminal from 'lucide-svelte/icons/terminal';
+  import Undo from 'lucide-svelte/icons/undo';
+  import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+  import GitFork from 'lucide-svelte/icons/git-fork';
+  import X from 'lucide-svelte/icons/x';
+  import FileText from 'lucide-svelte/icons/file-text';
+  import Folder from 'lucide-svelte/icons/folder';
+  import FilePlus from 'lucide-svelte/icons/file-plus';
+  import Bot from 'lucide-svelte/icons/bot';
+  import Palette from 'lucide-svelte/icons/palette';
+  import Server from 'lucide-svelte/icons/server';
+  import ShieldCheck from 'lucide-svelte/icons/shield-check';
+  import FlaskConical from 'lucide-svelte/icons/flask-conical';
+  import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
+  import LoaderCircle from 'lucide-svelte/icons/loader-circle';
+  import { untrack } from 'svelte';
+  import { fly, fade } from 'svelte/transition';
+  import { wsStore } from '$lib/stores/websocket.svelte';
+  import { runStateStore } from '$lib/stores/run-state.svelte';
+  import { checklistStore } from '$lib/stores/checklists.svelte';
+  import ChecklistList from './ChecklistList.svelte';
+  import { toastStore } from '$lib/stores/toast.svelte';
+  import { copyText } from '$lib/utils/clipboard';
+  import { requestExpandAnchor } from '$lib/utils/expand-anchor';
+  import { openAgentThread } from '$lib/utils/agent-thread-navigation';
+  import { portalToBody } from '$lib/utils/portal';
+  import AnimatedStatusIcon from './AnimatedStatusIcon.svelte';
+  import ThinkingBlock from './ThinkingBlock.svelte';
+  import ToolActivity from './ToolActivity.svelte';
+  import ToolActivityIcon from './ToolActivityIcon.svelte';
+  import MediaAttachment from './MediaAttachment.svelte';
+  import GeneratedVideo from './GeneratedVideo.svelte';
+  import { chatMediaKind, chatMediaMimeType } from '@koryphaios/shared';
+  import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
+  import 'highlight.js/styles/atom-one-dark.css';
+  import type { FeedEntryLocal, FeedEntryType } from '$lib/types';
+  import type { Note } from '@koryphaios/shared';
+  import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
+import {
+  computeStreamingSegmentsIncrementalFast,
+  type StreamingSegmentsSnapshot,
+} from '$lib/utils/streaming-segments';
+  import { playVoiceResponse, stopVoicePlayback } from '$lib/utils/voice-playback';
+  import { exactModelSelection, observedRunOutcome } from '$lib/utils/message-variants';
+  import FallbackHopNotice, { fallbackHopDetail } from './fallback-chain/FallbackHopNotice.svelte';
+
   /** For view_image tool results: the viewed image's absolute path, or null. */
   function viewImagePath(meta?: Record<string, unknown>): string | null {
     const tr = meta?.toolResult as
@@ -190,26 +229,6 @@ import {
     } catch { return null; }
   }
 
-  /** Local/relative image paths route through the authed backend renderer. */
-  function rawImageUrl(path: string): string {
-    const params = new URLSearchParams({ path });
-    if (authStore.token) params.set('auth', authStore.token);
-    const sessionId = sessionStore.activeSessionId;
-    const session = sessionStore.sessions.find((item) => item.id === sessionId);
-    if (sessionId) params.set('sessionId', sessionId);
-    const source = session?.workingDirectory ?? projectStore.requestPath;
-    if (source) params.set('project', source);
-    return apiUrl(`/api/workspace/raw?${params}`);
-  }
-  renderer.image = ({ href, text }: { href?: string | null; text?: string | null }) => {
-    let src = href ?? '';
-    if (src && !/^(https?:|data:|blob:)/i.test(src)) {
-      src = rawImageUrl(src);
-    }
-    const alt = (text ?? '').replace(/"/g, '&quot;');
-    return `<img src="${src}" alt="${alt}" loading="lazy" style="max-width:100%;max-height:420px;border-radius:12px;margin:8px 0;display:block;" />`;
-  };
-  feedParser.use({ renderer });
 
   type ResponseVariant = {
     id: string;
@@ -268,7 +287,25 @@ import {
   let selectedVariant = $state(-1);
   let selectedVariantKey = $state('');
   let toolDetailsOpen = $state(false);
+  let skillExpanded = $state(false);
   let isToolActivity = $derived(entry.type === 'tool_call' || entry.type === 'tool_result' || entry.type === 'tool_group');
+
+  function skillRepresentationLabel(representation: unknown): string {
+    if (representation === 'full') return 'Full instructions';
+    if (representation === 'compact') return 'Compact instructions';
+    if (representation === 'minimal') return 'Key points only';
+    return '';
+  }
+
+  function skillRepresentationTitle(representation: unknown): string {
+    if (representation === 'full')
+      return "The skill's complete instructions were included in this turn's prompt. Click to read them.";
+    if (representation === 'compact')
+      return 'A shortened version of the skill instructions was included in this turn’s prompt. Click to read what was included.';
+    if (representation === 'minimal')
+      return 'Only the core key points of this skill were included in this turn’s prompt. Click to read what was included.';
+    return 'Click to read the skill guidance included in this turn’s prompt.';
+  }
   const detailsId = $props.id();
   let contextMenu = $state<{ x: number; y: number } | null>(null);
   // Capture the live text selection at context-menu-open time.  Clicking the
@@ -285,6 +322,10 @@ import {
   // Inline checklists render from the live store, not a per-message fetch, so a
   // tick by an agent mid-run repaints the transcript without re-requesting it.
   let checklistRenderIds = $derived.by(() => {
+    if (entry.type !== 'content' && entry.type !== 'user_message' && entry.type !== 'thought') return [];
+    // Most rows have no inline checklist directive. A substring check keeps the
+    // regex off every row mounted during a scroll.
+    if (!debouncedText.includes('{{checklist:')) return [];
     const ids: string[] = [];
     for (const match of debouncedText.matchAll(/\{\{checklist:([^}\s]+)\}\}/g))
       ids.push(match[1]);
@@ -599,42 +640,83 @@ import {
     }
   }
 
-  async function deleteVisibleEntry(event: MouseEvent) {
+  function collectArchiveIds(target: FeedEntryLocal, out: string[] = []): string[] {
+    const id = (target.metadata as { toolResult?: { archiveId?: string } } | undefined)?.toolResult
+      ?.archiveId;
+    if (typeof id === 'string' && id && !out.includes(id)) out.push(id);
+    for (const child of target.entries ?? []) collectArchiveIds(child, out);
+    return out;
+  }
+
+  // Archive ids for this row and any grouped children — enables the three
+  // visibility modes (hide-from-agent / hide-from-me / delete).
+  let archiveIds = $derived(collectArchiveIds(entry));
+
+  async function applyAgentHidden(hidden: boolean): Promise<void> {
+    const sid = sessionStore.activeSessionId;
+    if (!sid || archiveIds.length === 0) return;
+    for (const archiveId of archiveIds) {
+      const response = await apiFetch(
+        apiUrl(`/api/sessions/${sid}/context/${archiveId}/visibility`),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hiddenFromAgent: hidden }),
+        },
+      );
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(
+          payload?.error || `Could not update agent context visibility (${response.status}).`,
+        );
+      }
+    }
+    // Patch the row and its children so grouped rows reflect the new state.
+    const patchIds = new Set<string>();
+    const collectIds = (target: FeedEntryLocal) => {
+      patchIds.add(target.id);
+      for (const child of target.entries ?? []) collectIds(child);
+    };
+    collectIds(entry);
+    for (const id of patchIds) wsStore.setEntryVisibility(sid, id, { agentHidden: hidden });
+  }
+
+  async function setAgentHidden(e: MouseEvent, hidden: boolean) {
+    e.stopPropagation();
+    if (archiveIds.length === 0) return;
+    try {
+      await applyAgentHidden(hidden);
+    } catch (err) {
+      const detail =
+        err instanceof Error ? err.message : 'Could not update agent context visibility.';
+      toastStore.error(detail);
+    }
+  }
+
+  async function deleteFromBothViews(event: MouseEvent) {
     event.stopPropagation();
     if (deleting) return;
     deleting = true;
     try {
+      if (archiveIds.length > 0) {
+        try {
+          await applyAgentHidden(true);
+        } catch (err) {
+          const detail =
+            err instanceof Error ? err.message : 'Could not hide this item from the agent.';
+          toastStore.error(detail);
+          return;
+        }
+      }
       await onDelete(event, {
-        messageId: currentMessageId,
+        messageId: isToolActivity ? undefined : currentMessageId,
         model: currentModel,
         provider: currentProvider,
       });
+    } catch (err) {
+      console.error('Failed to delete feed entry:', err);
     } finally {
       deleting = false;
-    }
-  }
-
-  // Archive id set by the backend for tool outputs — enables the three
-  // visibility modes (hide-from-agent / hide-from-me / delete).
-  let archiveId = $derived(
-    (entry.metadata as { toolResult?: { archiveId?: string } } | undefined)?.toolResult
-      ?.archiveId ?? null,
-  );
-
-  async function setAgentHidden(e: MouseEvent, hidden: boolean) {
-    e.stopPropagation();
-    if (!archiveId) return;
-    const sid = sessionStore.activeSessionId;
-    if (!sid) return;
-    try {
-      await apiFetch(apiUrl(`/api/sessions/${sid}/context/${archiveId}/visibility`), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hiddenFromAgent: hidden }),
-      });
-      wsStore.setEntryVisibility(sid, entry.id, { agentHidden: hidden });
-    } catch (err) {
-      console.error('Failed to update agent context visibility:', err);
     }
   }
 
@@ -798,7 +880,13 @@ import {
   });
 
   // Debounced markdown parsing for performance
-  let debouncedText = $state('');
+  //
+  // Persisted rows already hold their complete text, so start from it: the
+  // row renders its markdown on the first pass instead of once empty and again
+  // after the effect below fills it in, which made every row mounted during a
+  // scroll do two render passes. A live stream still starts empty and fills in
+  // through the debounce.
+  let debouncedText = $state<string>(untrack(() => (isStreaming ? '' : (currentText ?? ''))));
   let timer: ReturnType<typeof setTimeout>;
 
   $effect(() => {
@@ -820,6 +908,9 @@ import {
 
   // While streaming, render plain text — markdown parse only after stream completes
   let noteRenderIds = $derived.by(() => {
+    if (entry.type !== 'content' && entry.type !== 'user_message' && entry.type !== 'thought') return [];
+    // Same cheap check as the checklist scan: most rows carry no note directive.
+    if (!debouncedText.includes('{{render_note:')) return [];
     const ids: string[] = [];
     for (const match of debouncedText.matchAll(/\{\{render_note:([^}\s]+)\}\}/g))
       ids.push(match[1]);
@@ -852,18 +943,35 @@ import {
       : `${csp}${content}`;
   }
 
+  // Cache scope for rendered feed HTML. Image URLs inside a render embed the
+  // current auth token, session and project, so a cached render is only valid
+  // within the context it was produced in. The parser is shared by every row,
+  // so the scope is what keeps two sessions from sharing a cached render.
+  let renderCacheScope = $derived.by(() => {
+    const sessionId = sessionStore.activeSessionId;
+    const sessions = sessionStore.sessions;
+    const session = Array.isArray(sessions)
+      ? sessions.find((item) => item.id === sessionId)
+      : undefined;
+    return `${authStore.token ?? ''}\u0001${sessionId ?? ''}\u0001${session?.workingDirectory ?? projectStore.requestPath ?? ''}`;
+  });
+
   function renderedMarkdown(content: string): string {
-    return renderChatMarkdown(content, feedParser);
+    return renderChatMarkdown(content, feedParser, renderCacheScope);
   }
 
   let parsedHtml = $derived.by(() => {
     if (!debouncedText) return '';
+    // Only these row types render as Markdown. Skipping the parse for tool,
+    // skill, compaction and system rows avoids Markdown, sanitize and highlight
+    // work whose result the template never shows.
+    if (entry.type !== 'user_message' && entry.type !== 'content' && entry.type !== 'thought') return '';
     try {
       const withoutRenderDirectives = debouncedText
         .replace(/\{\{render_note:[^}\s]+\}\}/g, '')
         .replace(/\{\{checklist:[^}\s]+\}\}/g, '')
         .trim();
-      return renderChatMarkdown(withoutRenderDirectives, feedParser);
+      return renderChatMarkdown(withoutRenderDirectives, feedParser, renderCacheScope);
     } catch (err: unknown) {
       console.debug('Markdown parse failed:', err instanceof Error ? err.message : String(err));
       return debouncedText;
@@ -1079,6 +1187,7 @@ import {
             status={getStatusForType(entry.type, entry.metadata)}
             size={14}
             isManager={entry.agentId === 'kory-manager'}
+            isStatic={!isStreaming}
           />
         </div>
       {/if}
@@ -1167,7 +1276,9 @@ import {
                 {#if compaction?.model}<div>
                     Model: {compaction.provider
                       ? `${compaction.provider}:`
-                      : ''}{compaction.model}{compaction.automatic ? ' · automatic' : ''}
+                      : ''}{formatModelDisplayName(compaction.model, {
+                      provider: compaction.provider,
+                    })}{compaction.automatic ? ' · automatic' : ''}
                   </div>{/if}
                 {#if compaction?.sourceMessages}<div>
                     {compaction.sourceMessages} source messages{compaction.sourceTokens
@@ -1563,16 +1674,67 @@ import {
           {/if}
         {:else if entry.type === 'skill'}
           {@const skillReason = typeof entry.metadata?.reason === 'string' ? entry.metadata.reason : ''}
-          <div
-            class="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-6"
-            title={skillReason ? `${entry.text}: ${skillReason}` : entry.text}
-          >
-            <span style="color: var(--feed-chrome-fg, var(--color-text-muted))">Used skill</span>
-            <span class="font-medium" style="color: var(--color-text-primary)">“{entry.text}”</span>
-            {#if entry.metadata?.representation}
-              <span class="text-[11px]" style="color: var(--feed-chrome-fg, var(--color-text-muted))">
-                {entry.metadata.representation}
-              </span>
+          {@const skillContent = typeof entry.metadata?.content === 'string' ? entry.metadata.content : ''}
+          {@const representationLabel = skillRepresentationLabel(entry.metadata?.representation)}
+          <div class="mt-0.5 text-[13px] leading-6">
+            <button
+              type="button"
+              class="flex flex-wrap items-baseline gap-x-1.5 text-left rounded transition-colors hover:bg-surface-2/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+              aria-expanded={skillExpanded}
+              aria-controls={`${detailsId}-skill`}
+              title={entry.metadata?.representation
+                ? skillRepresentationTitle(entry.metadata.representation)
+                : skillReason || entry.text}
+              onclick={(event) => {
+                event.stopPropagation();
+                skillExpanded = !skillExpanded;
+              }}
+            >
+              <span style="color: var(--feed-chrome-fg, var(--color-text-muted))">Used skill</span>
+              <span class="font-medium" style="color: var(--color-text-primary)">“{entry.text}”</span>
+              {#if representationLabel}
+                <span
+                  class="inline-flex items-center gap-0.5 text-[11px]"
+                  style="color: var(--feed-chrome-fg, var(--color-text-muted))"
+                >
+                  {representationLabel}
+                  {#if skillExpanded}
+                    <ChevronDown size={11} />
+                  {:else}
+                    <ChevronRight size={11} />
+                  {/if}
+                </span>
+              {:else}
+                {#if skillExpanded}
+                  <ChevronDown size={11} style="color: var(--feed-chrome-fg, var(--color-text-muted))" />
+                {:else}
+                  <ChevronRight size={11} style="color: var(--feed-chrome-fg, var(--color-text-muted))" />
+                {/if}
+              {/if}
+            </button>
+
+            {#if skillExpanded}
+              <div
+                id={`${detailsId}-skill`}
+                class="mt-1.5 rounded-lg border px-3 py-2"
+                style="border-color: var(--color-border); background: var(--color-surface-1);"
+              >
+                {#if skillReason}
+                  <p class="mb-1.5 text-[11px]" style="color: var(--color-text-muted)">
+                    Why it was used: {skillReason}
+                  </p>
+                {/if}
+                {#if skillContent}
+                  <pre
+                    class="max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed"
+                    style="color: var(--color-text-secondary); margin: 0;"
+                  >{skillContent}</pre>
+                {:else}
+                  <p class="text-[11px]" style="color: var(--color-text-muted)">
+                    The contents of this skill were not recorded for this turn.
+                  </p>
+                {/if}
+              </div>
             {/if}
           </div>
         {:else if entry.type === 'error'}
@@ -1626,7 +1788,7 @@ import {
       <div
         class="shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-60 group-focus-within:opacity-100 hover:!opacity-100 transition-opacity {isToolActivity ? 'absolute right-2 top-1.5 bg-[var(--color-surface-1)] rounded' : ''}"
       >
-        {#if archiveId}
+        {#if archiveIds.length > 0}
           <button
             class="p-1.5 rounded flex items-center justify-center hover:bg-[var(--color-surface-3)] {entry.agentHidden
               ? 'text-[var(--color-warning)]'
@@ -1652,11 +1814,8 @@ import {
           class="p-1.5 rounded flex items-center justify-center hover:bg-[var(--color-surface-3)]"
           style="color: var(--color-text-muted);"
           disabled={deleting}
-          onclick={(event) => {
-            if (archiveId) void setAgentHidden(event, true);
-            void deleteVisibleEntry(event);
-          }}
-          title="Delete the response currently shown"
+          onclick={(event) => void deleteFromBothViews(event)}
+          title="Delete from your view and the agent's context"
         >
           {#if deleting}<LoaderCircle size={14} class="animate-spin" />{:else}<Trash2
               size={14}
@@ -1772,7 +1931,7 @@ import {
       disabled={deleting}
       onclick={(event) => {
         contextMenu = null;
-        void deleteVisibleEntry(event);
+        void deleteFromBothViews(event);
       }}
       >{#if deleting}<LoaderCircle size={13} class="animate-spin" />{:else}<Trash2 size={13} />{/if}
       Delete</button

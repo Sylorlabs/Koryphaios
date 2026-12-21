@@ -8,6 +8,32 @@
 import type { FusionCatalog, ProviderInfo } from '@koryphaios/shared';
 import { ACP_PROVIDER_PREFIX, acpAgentLabel } from './agent-registry';
 import { agentRegistryStore } from '$lib/stores/agent-registry.svelte';
+import { wsStore } from '$lib/stores/websocket.svelte';
+import { providersStore } from '$lib/stores/providers.svelte';
+import {
+  isFreebuffCatalogModelId,
+  resolveModelDisplayNameFromProviders,
+  type ProviderModelCatalogLike,
+} from './unresolved-model-label';
+
+export { isFreebuffCatalogModelId, resolveModelDisplayNameFromProviders };
+
+/**
+ * Format a model ID for display anywhere in the UI (billing, sidebar, settings,
+ * agent activity, chat badges). Resolves via the live provider catalog so
+ * Freebuff models show their display name instead of `freebuff/catalog-*`.
+ */
+export function formatModelDisplayName(
+  modelId: string | null | undefined,
+  options?: { provider?: string; displayName?: string },
+): string {
+  if (!modelId) return '';
+  const providers: ProviderModelCatalogLike[] = [
+    ...(wsStore.providers as unknown as ProviderModelCatalogLike[]),
+    ...(providersStore.statusList as unknown as ProviderModelCatalogLike[]),
+  ];
+  return resolveModelDisplayNameFromProviders(providers, modelId, options);
+}
 
 export interface ModelPickerOption {
   label: string;
@@ -59,8 +85,11 @@ const PROVIDER_LABELS: Record<string, string> = {
   radeon: 'AMD Radeon Cloud',
   runcrate: 'Runcrate',
   infron: 'Infron',
+  hydralabs: 'HydraLabs',
   tokenharbor: 'Token Harbor',
-  logfare: 'Logfare',
+  inferhub: 'InferHub',
+  orcarouter: 'OrcaRouter',
+  bob: 'IBM Bob',
   apinex: 'APInex',
   gwarden: 'Gwarden AI',
   respan: 'Respan',
@@ -100,6 +129,17 @@ type CatalogEntry = {
   isGeneric?: boolean;
 };
 
+function isCachedOfflineProvider(p: ProviderInfo): boolean {
+  const catalog = (p as unknown as { allAvailableModels?: CatalogEntry[] }).allAvailableModels;
+  return (
+    p.enabled &&
+    !(p.adapterAvailable ?? p.authenticated) &&
+    p.connectionState !== 'unavailable' &&
+    Boolean(p.offlineReason) &&
+    ((catalog?.length ?? 0) > 0 || p.models.length > 0)
+  );
+}
+
 /** Every chat model the user enabled on a connected provider, in provider order. */
 export function buildModelPickerOptions(
   providers: readonly ProviderInfo[],
@@ -107,7 +147,8 @@ export function buildModelPickerOptions(
 ): ModelPickerOption[] {
   const models: ModelPickerOption[] = [];
   for (const p of providers) {
-    if (!p.enabled || !(p.adapterAvailable ?? p.authenticated)) continue;
+    if (!p.enabled) continue;
+    if (!(p.adapterAvailable ?? p.authenticated) && !isCachedOfflineProvider(p)) continue;
     const enabledIds = new Set(p.models);
     const catalog = (p as unknown as { allAvailableModels?: CatalogEntry[] }).allAvailableModels;
     if (catalog && catalog.length > 0) {

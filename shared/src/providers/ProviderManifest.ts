@@ -184,6 +184,17 @@ export const PROVIDER_MANIFEST: readonly ProviderManifestEntry[] = [
     authMode: 'api_key',
     envKeys: ['RUNCRATE_API_KEY'],
   },
+  // HydraLabs — multi-model OpenAI-compatible gateway on one workspace key.
+  // The authenticated GET /v1/models catalog reports context, output limits,
+  // protocols, modalities and reasoning metadata. Chat Completions requires a
+  // fresh Idempotency-Key UUID per inference request.
+  // https://www.hydralabs.ai/docs/api-reference/models
+  {
+    name: 'hydralabs',
+    baseUrl: 'https://inference.hydralabs.ai/v1',
+    authMode: 'api_key',
+    envKeys: ['HYDRALABS_API_KEY', 'NEURION_API_KEY'],
+  },
   // Token Harbor — OpenAI-compatible (and Anthropic-compatible) gateway on one
   // `thk_live_…` key. Verification probes GET /v1/models with Bearer auth.
   // https://tokenharbor.ai/docs/api/curl
@@ -193,14 +204,35 @@ export const PROVIDER_MANIFEST: readonly ProviderManifestEntry[] = [
     authMode: 'api_key',
     envKeys: ['TOKENHARBOR_API_KEY'],
   },
-  // Logfare — free, community-run OpenAI-compatible inference host.
-  // `logfare/auto` routes across its catalog; GET /v1/models is public.
-  // https://logfare.ai/
+  // InferHub — multi-model OpenAI-compatible gateway on one `ih_` key.
+  // `inferhub/auto` routes across its catalog; GET /v1/models is public.
+  // https://inferhub.sh/docs
   {
-    name: 'logfare',
-    baseUrl: 'https://logfare.ai/v1',
+    name: 'inferhub',
+    baseUrl: 'https://api.inferhub.sh/v1',
     authMode: 'api_key',
-    envKeys: ['LOGFARE_API_KEY'],
+    envKeys: ['INFERHUB_API_KEY'],
+  },
+  // OrcaRouter — zero-markup OpenAI-compatible gateway on one `sk-orca-…` key.
+  // Public GET /v1/models carries prices, limits, modalities and parameters;
+  // /api/pricing supplements thin rows. https://docs.orcarouter.ai
+  {
+    name: 'orcarouter',
+    baseUrl: 'https://api.orcarouter.ai/v1',
+    authMode: 'api_key',
+    envKeys: ['ORCAROUTER_API_KEY'],
+    envUrlKey: 'ORCAROUTER_BASE_URL',
+  },
+  // IBM Bob — OpenAI-compatible inference API on an IBM Bob API key.
+  // Chat: /chat/completions; catalog: /model/info; auth: `Authorization: Apikey`.
+  // Inference keys need no extra headers; General keys also need x-team-id.
+  // https://bob.ibm.com/docs/shell/account/api-keys
+  {
+    name: 'bob',
+    baseUrl: 'https://api.us-east.bob.ibm.com/inference/v1',
+    authMode: 'api_key',
+    envKeys: ['BOB_API_KEY', 'IBM_BOB_API_KEY', 'IBM_BOB_KEY'],
+    envUrlKey: 'BOB_BASE_URL',
   },
   // APInex — OpenAI-compatible model + web-tool gateway. The API lives on the
   // `api.` host while keys are issued on the site root.
@@ -296,6 +328,47 @@ export const PROVIDER_MANIFEST: readonly ProviderManifestEntry[] = [
   { name: 'freebuff', baseUrl: '', authMode: 'auth_only', envKeys: [] },
   { name: 'omnirush', baseUrl: '', authMode: 'auth_only', envKeys: [] },
   { name: 'opencode', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  // Qoder CLI — Alibaba's agentic coding CLI. Headless mode authenticates with
+  // a Qoder Personal Access Token or a local `qodercli` /login session; it has
+  // no generic Chat Completions API of its own.
+  // https://docs.qoder.com/cli/authentication
+  {
+    name: 'qoder',
+    baseUrl: '',
+    authMode: 'auth_only',
+    envKeys: [],
+    envAuthTokenKey: 'QODER_PERSONAL_ACCESS_TOKEN',
+  },
+  // Hermes Agent — Nous Research's autonomous CLI agent. Its login lives in a
+  // local `~/.hermes` profile (Nous Portal OAuth) or an API key in that
+  // profile's .env; the CLI owns model routing across vendors.
+  // https://hermes-agent.nousresearch.com/docs/reference/cli-commands
+  { name: 'hermes', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  // First-class ACP-native CLI coding agents promoted from the official ACP registry.
+  { name: 'kiro', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'junie', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'factory', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'goose', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'cortexcode', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'amp', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'auggie', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'autohand', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'corust', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'crow-cli', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'deepagents', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'dimcode', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'dirac', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'fast-agent', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'harn', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'kimchi', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'minion-code', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'muse-code', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'nova', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'pi-acp', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'poolside', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'sigit', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'stakpak', baseUrl: '', authMode: 'auth_only', envKeys: [] },
+  { name: 'vtcode', baseUrl: '', authMode: 'auth_only', envKeys: [] },
   {
     name: 'codebuff',
     baseUrl: 'https://www.codebuff.com/api',

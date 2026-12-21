@@ -4,7 +4,7 @@
  * One chat, sequential real-model turns with real tool use in a throwaway workspace,
  * every outcome verified on disk; service RSS / FDs / child processes / health latency sampled.
  *
- *   bun scripts/soak-long-session.ts --hours 8 --model logfare:glm-5.3 --context 98304
+ *   bun scripts/soak-long-session.ts --hours 8 --model inferhub:glm-5.3 --context 98304
  *   bun scripts/soak-long-session.ts --turns 3            (smoke)
  *
  * Output: outputs/soak-<stamp>/{turns.jsonl,samples.jsonl,summary.json,driver.log}
@@ -28,7 +28,7 @@ const arg = (name: string, fallback?: string) => {
   return i >= 0 ? process.argv[i + 1] : fallback;
 };
 const ORIGIN = arg('origin', `http://127.0.0.1:${SERVER.PACKAGED_PORT}`)!;
-const MODEL = arg('model', 'logfare:glm-5.3')!;
+const MODEL = arg('model', 'inferhub:glm-5.3')!;
 const CONTEXT = Number(arg('context', '98304'));
 const HOURS = Number(arg('hours', '8'));
 const MAX_TURNS = Number(arg('turns', '0')) || Infinity;

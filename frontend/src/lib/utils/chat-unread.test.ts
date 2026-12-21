@@ -39,4 +39,26 @@ describe('ChatUnreadTracker', () => {
     expect(tracker.retain(['b'])).toBe(true);
     expect(tracker.unread.size).toBe(0);
   });
+
+  it('marks a chat unread by hand and clears it on read', () => {
+    const tracker = new ChatUnreadTracker();
+    expect(tracker.markUnread('a')).toBe(true);
+    expect(tracker.unread.has('a')).toBe(true);
+    // Already unread: nothing changed, so callers do not re-render.
+    expect(tracker.markUnread('a')).toBe(false);
+    expect(tracker.clear('a')).toBe(true);
+    expect(tracker.unread.has('a')).toBe(false);
+  });
+
+  it('keeps a manual unread mark while the chat is open', () => {
+    // Marking unread from the menu is a reminder to come back, so merely
+    // opening the chat must not erase it the way an automatic mark is.
+    const tracker = new ChatUnreadTracker();
+    tracker.markUnread('a');
+    expect(tracker.observe('a', 'idle', true)).toBe(false);
+    expect(tracker.unread.has('a')).toBe(true);
+    // Opening the row again after the mark is cleared does clear it.
+    expect(tracker.clear('a')).toBe(true);
+    expect(tracker.observe('a', 'idle', true)).toBe(false);
+  });
 });

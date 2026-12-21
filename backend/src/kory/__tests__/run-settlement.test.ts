@@ -88,7 +88,7 @@ async function fixture(
     durationMs: 0,
   }));
   fixtures.push({ manager, root });
-  return { manager, session, runs };
+  return { manager, session, runs, root };
 }
 
 async function captureBroker<T>(
@@ -227,7 +227,7 @@ describe('turn provider completion and run settlement', () => {
     expect(terminalIdx).toBeLessThan(events.indexOf(settled[0]));
   });
 
-  test('superseded run: an outside owner terminalizes the run mid-turn, and settlement is emitted exactly once', async () => {
+  test('superseded run: an outside owner terminalizes the run mid-turn, and settlement is emitted exactly once without false errors', async () => {
     const f = await fixture(async function* ({ sessionId, runs }) {
       // Another owner terminalizes the run while this turn is still streaming.
       await runs.cancelCurrent(sessionId, 'superseded_by_new_turn');
@@ -241,5 +241,152 @@ describe('turn provider completion and run settlement', () => {
     expect(settled).toHaveLength(1);
     expect(settled[0].payload).toMatchObject({ outcome: 'cancelled' });
     expect(events.indexOf(terminalRunState(events)!)).toBeLessThan(events.indexOf(settled[0]));
+    expect(
+      published.filter((m) => m.sessionId === f.session.id && m.type === 'system.error'),
+    ).toHaveLength(0);
+  });
+
+  test('zombie checkpoint exit after replacement run starts does not clobber the replacement run', async () => {
+    let releaseZombieCheckpoint!: () => void;
+    const zombieCheckpointEntered = new Promise<void>((resolve) => {
+      releaseZombieCheckpoint = resolve;
+    });
+    let unblockZombieCheckpoint!: () => void;
+    const zombieCheckpointGate = new Promise<void>((resolve) => {
+      unblockZombieCheckpoint = resolve;
+    });
+    let callCount = 0;
+    let releaseSecondProvider!: () => void;
+    const secondProviderStarted = new Promise<void>((resolve) => {
+      releaseSecondProvider = resolve;
+    });
+    let unblockSecondProvider!: () => void;
+    const secondProviderGate = new Promise<void>((resolve) => {
+      unblockSecondProvider = resolve;
+    });
+
+    const f = await fixture(async function* () {
+      callCount++;
+      if (callCount === 1) {
+        yield* answer;
+        return;
+      }
+      releaseSecondProvider();
+      await secondProviderGate;
+      yield { type: 'content_delta', content: 'Replacement answer' } as ProviderEvent;
+      yield { type: 'finish' } as ProviderEvent;
+    });
+
+    const internal = f.manager as unknown as {
+      createRewindCheckpoint: (...args: unknown[]) => Promise<void>;
+    };
+    const originalCheckpoint = internal.createRewindCheckpoint.bind(f.manager);
+    let checkpointCalls = 0;
+    internal.createRewindCheckpoint = async (...args: unknown[]) => {
+      checkpointCalls++;
+      if (checkpointCalls === 1) {
+        releaseZombieCheckpoint();
+        await zombieCheckpointGate;
+        return;
+      }
+      return originalCheckpoint(...args);
+    };
+
+    const { published } = await captureBroker(async () => {
+      const firstTurn = runTurn(f).catch(() => undefined);
+      await zombieCheckpointEntered;
+
+      // Force-release the stuck first run (simulating user Stop while checkpoint was hung)
+      await f.manager.cancelSessionWorkers(f.session.id);
+
+      // Start a replacement run while the zombie checkpoint is still pending
+      const secondTurn = runTurn(f);
+      await secondProviderStarted;
+
+      // Now the zombie checkpoint finally finishes and exits its finally blocks
+      unblockZombieCheckpoint();
+      await firstTurn;
+
+      // Let the replacement run finish — it must still own the session and succeed cleanly
+      unblockSecondProvider();
+      const secondResult = await secondTurn;
+      expect(secondResult.status).toBe('completed');
+    });
+
+    const errors = published.filter(
+      (m) => m.sessionId === f.session.id && m.type === 'system.error',
+    );
+    expect(errors).toHaveLength(0);
+  });
+
+  test('turn-end checkpoint receives an AbortSignal that aborts immediately on user stop', async () => {
+    let observedSignal: AbortSignal | undefined;
+    let checkpointStarted!: () => void;
+    const checkpointReached = new Promise<void>((resolve) => {
+      checkpointStarted = resolve;
+    });
+    const f = await fixture(async function* () {
+      yield* answer;
+    });
+    const internal = f.manager as unknown as {
+      createRewindCheckpoint: (
+        ...args: unknown[]
+      ) => Promise<void>;
+    };
+    internal.createRewindCheckpoint = async (...args: unknown[]) => {
+      observedSignal = args[8] as AbortSignal | undefined;
+      checkpointStarted();
+      await new Promise<void>((resolve) => {
+        if (observedSignal?.aborted) {
+          resolve();
+          return;
+        }
+        observedSignal?.addEventListener('abort', () => resolve(), { once: true });
+      });
+    };
+
+    const turnPromise = runTurn(f).catch(() => undefined);
+    await checkpointReached;
+    expect(observedSignal).toBeDefined();
+    expect(observedSignal?.aborted).toBe(false);
+
+    await f.manager.cancelSessionWorkers(f.session.id);
+    await turnPromise;
+    expect(observedSignal?.aborted).toBe(true);
+  });
+
+  test('small verified context window auto-shrinks compiled prompt instead of failing before work starts', async () => {
+    const f = await fixture(async function* () {
+      yield* answer;
+    });
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    const koryDir = join(f.root, '.koryphaios');
+    mkdirSync(koryDir, { recursive: true });
+    writeFileSync(join(koryDir, 'preferences.md'), 'Standing preference rule. '.repeat(4_000));
+    const internal = f.manager as unknown as {
+      runtimes: { get(sessionId: string): { contextWindowOverride?: number; contextShrinkHints: Map<string, number> } };
+      createRewindCheckpoint: (...args: unknown[]) => Promise<void>;
+    };
+    internal.createRewindCheckpoint = async () => {};
+    // Pin a 20k verified window (matching unorouter:claude-haiku-5-5:free) with large
+    // standing preferences so shrink=0 throws PromptContextWindowExceededError and auto-shrinks.
+    const { result, published } = await captureBroker(async () => {
+      const admission = await f.manager.reserveSessionTurn(f.session.id, 'user_turn');
+      return f.manager.dispatchAdmittedTask(admission!, {
+        userMessage: 'Answer me',
+        preferredModel: 'openai:gpt-4o',
+        interactionMode: 'act',
+        contextWindow: 20_000,
+      });
+    });
+    expect(result.status).toBe('completed');
+    const learnedShrink = internal.runtimes
+      .get(f.session.id)
+      .contextShrinkHints.get(JSON.stringify(['openai', 'gpt-4o']));
+    expect(learnedShrink).toBeGreaterThanOrEqual(2);
+    const errors = published.filter(
+      (m) => m.sessionId === f.session.id && m.type === 'system.error',
+    );
+    expect(errors).toHaveLength(0);
   });
 });

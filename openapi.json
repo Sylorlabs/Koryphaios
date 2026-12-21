@@ -3985,6 +3985,68 @@
         "x-koryphaios-auth": "local-bearer"
       }
     },
+    "/api/agent/{agentId}/steering/{commandId}/send-now": {
+      "post": {
+        "operationId": "postApiAgentByAgentIdSteeringByCommandIdSendNow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commandId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "sessionId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["sessionId"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/agent/{agentId}/steering/{commandId}/send-now",
+        "tags": ["Agents"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
     "/api/agent/{agentId}/thread": {
       "get": {
         "operationId": "getApiAgentByAgentIdThread",
@@ -20336,6 +20398,62 @@
           }
         ],
         "summary": "GET /api/v1/computer-use/apps",
+        "tags": ["Create Computer Use Routes()"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/v1/computer-use/live": {
+      "get": {
+        "operationId": "getApiV1ComputerUseLive",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/v1/computer-use/live",
+        "tags": ["Create Computer Use Routes()"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/v1/computer-use/live/state": {
+      "get": {
+        "operationId": "getApiV1ComputerUseLiveState",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/v1/computer-use/live/state",
         "tags": ["Create Computer Use Routes()"],
         "x-koryphaios-auth": "local-bearer"
       }

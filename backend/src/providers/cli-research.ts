@@ -1,5 +1,15 @@
 import type { ProviderName } from '@koryphaios/shared';
 
+export type LocalWebSearchMode = 'off' | 'on' | 'fallback';
+
+/** Subscription CLI providers admitted to isolated native web research. */
+export const CLI_RESEARCH_PROVIDERS = ['grok', 'claude', 'devin'] as const;
+export type CliResearchProviderName = (typeof CLI_RESEARCH_PROVIDERS)[number];
+
+export interface CliResearchProviderLookup {
+  get(name: ProviderName): { isAvailable(): boolean } | undefined;
+}
+
 export interface CliResearchBoundary {
   eligible: boolean;
   nativeTools: readonly string[];
@@ -9,6 +19,31 @@ export interface CliResearchBoundary {
 /** A native research answer is usable only when it carries an inspectable source URL. */
 export function hasResearchCitation(output: string): boolean {
   return /https?:\/\/[^\s<>()\[\]{}]+/i.test(output);
+}
+
+/** True when at least one eligible provider is currently available for isolated native research. */
+export function hasAvailableCliResearchProvider(
+  providers: CliResearchProviderLookup | undefined,
+): boolean {
+  if (!providers) return false;
+  return CLI_RESEARCH_PROVIDERS.some(
+    (name) => cliResearchBoundary(name).eligible && Boolean(providers.get(name)?.isAvailable()),
+  );
+}
+
+/**
+ * Decide whether the `web_search` tool has at least one runnable search backend.
+ *
+ * - `fallback` / `on`: local DuckDuckGo search is enabled, so `web_search` stays available.
+ * - `off`: local search is disabled, so `web_search` stays available only while an eligible
+ *   provider-native research CLI is connected.
+ */
+export function shouldExposeWebSearchTool(
+  localWebSearch: LocalWebSearchMode | undefined,
+  providers: CliResearchProviderLookup | undefined,
+): boolean {
+  if ((localWebSearch ?? 'fallback') !== 'off') return true;
+  return hasAvailableCliResearchProvider(providers);
 }
 
 /**

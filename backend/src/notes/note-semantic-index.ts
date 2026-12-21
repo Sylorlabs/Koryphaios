@@ -40,6 +40,7 @@ interface Note {
   content: string;
   revision: number;
   projectRoot: string | null;
+  sourcePath: string | null;
 }
 interface Vector {
   provider_identity: string;
@@ -113,7 +114,7 @@ function visible(note: Note, root: string) {
 function current(database: Database, root: string, id: string): Note | undefined {
   const row = database
     .query<Note, [string, string]>(
-      `SELECT id,title,content,revision,project_root AS projectRoot FROM notes WHERE id=? AND trashed_at IS NULL AND ${scope(root)}`,
+      `SELECT id,title,content,revision,project_root AS projectRoot,source_path AS sourcePath FROM notes WHERE id=? AND trashed_at IS NULL AND ${scope(root)}`,
     )
     .get(id, root);
   // The vector/hash always describes the resolved body, never the (possibly

@@ -38,13 +38,17 @@ afterEach(async () => {
 async function fixture(
   rounds: ProviderEvent[][],
   seed?: (args: { messages: MessageStore; sessionId: string }) => Promise<void>,
+  overrides: { criticMode?: 'off' | 'auto' | 'always' } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'turn-parity-'));
   const sessions = new SessionStore();
   const messages = new MessageStore();
   const session = await sessions.create('local-user', 'Turn parity', undefined, root);
   await sessions.update(session.id, {
-    agentOverrides: { criticMode: 'off', agentExecutionMode: 'single' },
+    agentOverrides: {
+      criticMode: overrides.criticMode ?? 'off',
+      agentExecutionMode: 'single',
+    },
   });
   if (seed) await seed({ messages, sessionId: session.id });
   const requests: StreamRequest[] = [];
@@ -245,6 +249,98 @@ describe('manager turn transcript parity', () => {
         .filter((m) => m.role === 'tool')
         .map((m) => (m as { tool_call_id?: string }).tool_call_id),
     ).toEqual(['read', 'read']);
+  });
+
+  test('text streams live token-by-token under the critic gate instead of dumping at the end', async () => {
+    const f = await fixture(
+      [
+        [
+          { type: 'content_delta', content: 'Hel' },
+          { type: 'content_delta', content: 'lo ' },
+          { type: 'content_delta', content: 'world.' },
+        ],
+      ],
+      undefined,
+      { criticMode: 'auto' },
+    );
+    const { published } = await captureBroker(() => runTurn(f, 'Say hello'));
+    const deltas = published.filter(
+      (m) =>
+        m.type === 'stream.delta' &&
+        (m.payload as { agentId?: string }).agentId === MANAGER_AGENT,
+    );
+    expect(deltas.map((m) => (m.payload as { content?: string }).content)).toEqual([
+      'Hel',
+      'lo ',
+      'world.',
+    ]);
+    expect(
+      published.some(
+        (m) =>
+          m.type === 'stream.clear_content' &&
+          (m.payload as { agentId?: string }).agentId === MANAGER_AGENT,
+      ),
+    ).toBe(false);
+
+    const persisted = (await f.messages.getContextMessages(f.session.id)).find(
+      (m) => m.role === 'assistant',
+    );
+    expect(persisted?.content).toBe('Hello world.');
+    const managerStream = published.filter(
+      (m) =>
+        m.type.startsWith('stream.') &&
+        (m.payload as { agentId?: string }).agentId === MANAGER_AGENT,
+    );
+    const live = reduceTurnEvents(
+      managerStream
+        .map((m) =>
+          turnEventFromWSMessage({ type: m.type, payload: m.payload, timestamp: m.timestamp }),
+        )
+        .filter((e): e is NonNullable<typeof e> => e !== null),
+    );
+    expect(persisted?.parts).toEqual(live);
+  });
+
+  test('critic withholding replaces only the final draft, keeping prior narration and tools', async () => {
+    const narratedToolRound: ProviderEvent[] = [
+      { type: 'thinking_delta', thinking: 'Plan.' },
+      { type: 'content_delta', content: 'Reading a.ts first.' },
+      ...toolRound.slice(2),
+    ];
+    const f = await fixture(
+      [narratedToolRound, answerRound],
+      undefined,
+      { criticMode: 'always' },
+    );
+    const internal = f.manager as any;
+    internal.runCriticGate = mock(async () => ({
+      passed: false,
+      criticUnavailable: true,
+      feedback: 'critic offline',
+    }));
+    const { published } = await captureBroker(() => runTurn(f, 'Inspect the file'));
+    const managerStream = published.filter(
+      (m) =>
+        m.type.startsWith('stream.') &&
+        (m.payload as { agentId?: string }).agentId === MANAGER_AGENT,
+    );
+    const live = reduceTurnEvents(
+      managerStream
+        .map((m) =>
+          turnEventFromWSMessage({ type: m.type, payload: m.payload, timestamp: m.timestamp }),
+        )
+        .filter((e): e is NonNullable<typeof e> => e !== null),
+    );
+    const persisted = (await f.messages.getContextMessages(f.session.id)).find(
+      (m) => m.role === 'assistant',
+    );
+    expect(persisted?.content).toBe('The answer.\n\nUNVERIFIED: Critic could not run:\ncritic offline');
+    expect(persisted?.parts).toEqual(live);
+    expect(live.map((p) => p.kind)).toEqual(['reasoning', 'text', 'tool', 'reasoning', 'text']);
+    expect(live[1]).toMatchObject({ text: 'Reading a.ts first.' });
+    expect(live[4]).toMatchObject({
+      text: 'The answer.\n\nUNVERIFIED: Critic could not run:\ncritic offline',
+    });
   });
 
   test('a stored message with parts sends the same provider messages as one without', async () => {

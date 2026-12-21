@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { UserCredential } from '../../../services';
-import { configuredAccounts, withDetectedCliAccounts } from '../billing';
+import { configuredAccounts, summarizeProviderBalances, withDetectedCliAccounts } from '../billing';
 
 function credential(overrides: Partial<UserCredential>): UserCredential {
   return {
@@ -99,5 +99,37 @@ describe('billing configured accounts', () => {
     // providers, but the loading inventory must not use that lossy view.
     expect(withDetectedCliAccounts([], detectedAccounts)).toHaveLength(2);
     expect(detectedAccounts).toHaveLength(4);
+  });
+});
+
+describe('billing provider balance coverage', () => {
+  test('sums only reported balances and names every provider it does not cover', () => {
+    const summary = summarizeProviderBalances(
+      [
+        { provider: 'openrouter', availableUsd: 12.5, usedUsd: 40, fetchedAt: 1_000 },
+        { provider: 'deepseek', availableUsd: 2.25, fetchedAt: 2_000 },
+      ],
+      ['openrouter', 'deepseek', 'custom:banjos'],
+    );
+
+    expect(summary.availableCents).toBe(1475);
+    expect(summary.providers).toEqual(['openrouter', 'deepseek']);
+    expect(summary.unknownProviders).toEqual(['custom:banjos']);
+    expect(summary.reportedCount).toBe(2);
+    expect(summary.candidateCount).toBe(3);
+    // The total is only as fresh as its oldest probe.
+    expect(summary.oldestFetchedAt).toBe(1_000);
+  });
+
+  test('reports no number at all when nothing reported a balance', () => {
+    const summary = summarizeProviderBalances(
+      [{ provider: 'custom:banjos', availableUsd: null, fetchedAt: 5_000 }],
+      ['custom:banjos'],
+    );
+
+    expect(summary.availableCents).toBeNull();
+    expect(summary.providers).toEqual([]);
+    expect(summary.unknownProviders).toEqual(['custom:banjos']);
+    expect(summary.oldestFetchedAt).toBeNull();
   });
 });

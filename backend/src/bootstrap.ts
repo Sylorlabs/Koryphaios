@@ -57,6 +57,7 @@ import {
   ListSessionsTool,
   ReadTerminalTool,
   ReadSessionTool,
+  ReadSessionEventsTool,
   IsolateChatTool,
   MergeChatBackTool,
   CreateChatTool,
@@ -101,7 +102,12 @@ import {
   ControlLinkedDeviceTool,
   TransferSessionTool,
 } from './tools/devices';
-import { cliResearchBoundary, hasResearchCitation } from './providers/cli-research';
+import {
+  CLI_RESEARCH_PROVIDERS,
+  cliResearchBoundary,
+  hasResearchCitation,
+  type CliResearchProviderName,
+} from './providers/cli-research';
 import { createPromptCachePlan } from './providers/prompt-cache';
 import { initEnforcedSpendCapsTable } from './security/spend-caps-enforced';
 import { recoverInterruptedSessionErasures } from './services/session-erasure-service';
@@ -446,72 +452,80 @@ export async function initTools(providers: ProviderRegistry) {
         allowNetwork: true,
         allowWebSearch: true,
       };
-      const supported = ['grok', 'claude', 'devin'] as const;
+      const supported = CLI_RESEARCH_PROVIDERS;
       const preferred =
         context.activeProvider &&
-        supported.includes(context.activeProvider as (typeof supported)[number])
-          ? (context.activeProvider as (typeof supported)[number])
+        supported.includes(context.activeProvider as CliResearchProviderName)
+          ? (context.activeProvider as CliResearchProviderName)
           : null;
       const candidates = [...new Set([preferred, ...supported].filter(Boolean))] as Array<
-        (typeof supported)[number]
+        CliResearchProviderName
       >;
 
       for (const providerName of candidates) {
         if (!cliResearchBoundary(providerName).eligible) continue;
         const provider = providers.get(providerName);
         if (!provider?.isAvailable()) continue;
-        await provider.refreshModels?.(true);
-        const model = provider.listModels()[0];
-        if (!model) continue;
-        const researchSystemPrompt =
-          'Perform web research only. Use the provider native web search/fetch capability. Do not inspect local files, run shell commands, modify anything, call MCP tools, or delegate. Return concise results with source URLs.';
-        let output = '';
-        let failed = false;
-        for await (const event of providers.executeWithRetry(
-          {
-            model: model.id,
-            systemPrompt: researchSystemPrompt,
-            messages: [
-              {
-                role: 'user',
-                content: `Search the web for: ${query}\nReturn at most ${maxResults} useful results with title, URL, and a short factual snippet.`,
-              },
-            ],
-            tools: [],
-            maxTokens: 4_000,
-            signal: context.signal,
-            sessionId: `${context.sessionId}:web-search:${providerName}`,
-            harnessRole: 'critic',
-            interactionMode: 'plan',
-            sandbox: researchSandbox,
-            capabilityProfile: 'research-only',
-            promptCache: createPromptCachePlan({
-              stableSystemPrompt: researchSystemPrompt,
-              providerAdapter: providerName,
-              role: 'research',
-              workspaceScope: context.workingDirectory,
-            }),
-            promptCacheKeepaliveMode: 'off',
-            cacheLaneKind: 'research',
-          },
-          providerName,
-        )) {
-          if (event.type === 'content_delta') output += event.content ?? '';
-          if (event.type === 'error') {
-            failed = true;
+        try {
+          await provider.refreshModels?.(true);
+          const model = provider.listModels()[0];
+          if (!model) continue;
+          const researchSystemPrompt =
+            'Perform web research only. Use the provider native web search/fetch capability. Do not inspect local files, run shell commands, modify anything, call MCP tools, or delegate. Return concise results with source URLs.';
+          let output = '';
+          let failed = false;
+          for await (const event of providers.executeWithRetry(
+            {
+              model: model.id,
+              systemPrompt: researchSystemPrompt,
+              messages: [
+                {
+                  role: 'user',
+                  content: `Search the web for: ${query}\nReturn at most ${maxResults} useful results with title, URL, and a short factual snippet.`,
+                },
+              ],
+              tools: [],
+              maxTokens: 4_000,
+              signal: context.signal,
+              sessionId: `${context.sessionId}:web-search:${providerName}`,
+              harnessRole: 'critic',
+              interactionMode: 'plan',
+              sandbox: researchSandbox,
+              capabilityProfile: 'research-only',
+              promptCache: createPromptCachePlan({
+                stableSystemPrompt: researchSystemPrompt,
+                providerAdapter: providerName,
+                role: 'research',
+                workspaceScope: context.workingDirectory,
+              }),
+              promptCacheKeepaliveMode: 'off',
+              cacheLaneKind: 'research',
+            },
+            providerName,
+          )) {
+            if (event.type === 'content_delta') output += event.content ?? '';
+            if (event.type === 'error') {
+              failed = true;
+              serverLog.debug(
+                { provider: providerName, error: event.error },
+                'CLI web search candidate failed',
+              );
+            }
+          }
+          if (!failed && hasResearchCitation(output)) {
+            return `Provider: ${providerName}\n\n${output.trim()}`;
+          }
+          if (!failed && output.trim()) {
             serverLog.debug(
-              { provider: providerName, error: event.error },
-              'CLI web search candidate failed',
+              { provider: providerName },
+              'CLI web search candidate returned no source URL',
             );
           }
-        }
-        if (!failed && hasResearchCitation(output)) {
-          return `Provider: ${providerName}\n\n${output.trim()}`;
-        }
-        if (!failed && output.trim()) {
+        } catch (err: unknown) {
+          if (context.signal?.aborted) throw err;
           serverLog.debug(
-            { provider: providerName },
-            'CLI web search candidate returned no source URL',
+            { provider: providerName, err: err instanceof Error ? err.message : String(err) },
+            'CLI web search candidate threw',
           );
         }
       }
@@ -534,6 +548,7 @@ export async function initTools(providers: ProviderRegistry) {
     new ListAgentMessagesTool(),
     new ListSessionsTool(),
     new ReadSessionTool(),
+    new ReadSessionEventsTool(),
     new ReadTerminalTool(),
     new IsolateChatTool(),
     new MergeChatBackTool(),

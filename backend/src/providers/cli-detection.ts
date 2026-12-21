@@ -9,8 +9,9 @@
 // exists. "loggedIn" is retained as a compatibility alias only. "autoEnabled" means the local
 // adapter was enabled from that signal; it is not an authentication verdict.
 
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import type { ProviderName } from '@koryphaios/shared';
 import { locateWorkBuddyDesktopApp } from './workbuddy-desktop-runtime';
@@ -39,10 +40,20 @@ import {
   createCodeBuddyCLIAuthMarker,
   detectOpenCodeCLILogin,
   createOpenCodeCLIAuthMarker,
+  detectQoderCliLogin,
+  createQoderCLIAuthMarker,
+  detectHermesCliLogin,
+  createHermesCLIAuthMarker,
 } from './auth-utils';
 import { discoverCliAccounts } from './cli-accounts';
 import { createKimiCodeAuthMarker, createKimiCodeCliMarker } from './kimicode-auth';
-import { executableSuffixes, findOnPath, isWindows } from '../runtime/platform';
+import {
+  executableSuffixes,
+  findExecutableOnPath,
+  findOnPath,
+  isWindows,
+  looksLikePath,
+} from '../runtime/platform';
 
 export interface AgentCliStatus {
   /** Stable id for the CLI. */
@@ -57,7 +68,9 @@ export interface AgentCliStatus {
     | 'kimi'
     | 'freebuff'
     | 'omnirush'
-    | 'opencode';
+    | 'opencode'
+    | 'qoder'
+    | 'hermes';
   displayName: string;
   /** Candidate binary names looked up on PATH. */
   binaries: string[];
@@ -95,9 +108,116 @@ export interface AgentCliStatus {
   };
 }
 
+/** Env vars that explicitly point at an opencode binary (path or bare name).
+ *  `KORY_OPENCODE_BIN` is Koryphaios's own knob; `OPENCODE_BIN` is the
+ *  conventional spelling users already export for other tooling. */
+export function opencodeBinaryOverride(): string | undefined {
+  return process.env.KORY_OPENCODE_BIN?.trim() || process.env.OPENCODE_BIN?.trim() || undefined;
+}
+
+function resolveBinaryOverride(override: string): string | null {
+  if (looksLikePath(override)) {
+    const absolute = resolve(override);
+    const base = basename(absolute).replace(/\.(exe|cmd|bat)$/i, '');
+    return findExecutableOnPath(base, dirname(absolute));
+  }
+  return findExecutableOnPath(override) ?? findOnPath(override);
+}
+
+/** Directories the JS/toolchain installers put global bins in, most
+ *  install-specific first. Env roots win over their $HOME defaults. */
+function opencodeFallbackDirs(home: string): string[] {
+  const env = (key: string) => process.env[key]?.trim() || undefined;
+  const dirs = [
+    join(home, '.opencode', 'bin'),
+    env('XDG_BIN_HOME'),
+    env('PNPM_HOME'),
+    join(home, '.local', 'share', 'pnpm'),
+    join(home, 'Library', 'pnpm'),
+    join(home, '.local', 'bin'),
+    env('BUN_INSTALL') ? join(env('BUN_INSTALL') as string, 'bin') : undefined,
+    env('VOLTA_HOME') ? join(env('VOLTA_HOME') as string, 'bin') : undefined,
+    env('MISE_DATA_DIR') ? join(env('MISE_DATA_DIR') as string, 'shims') : undefined,
+    join(home, '.local', 'share', 'mise', 'shims'),
+    join(home, '.asdf', 'shims'),
+    join(home, '.volta', 'bin'),
+    join(home, '.bun', 'bin'),
+    join(home, '.yarn', 'bin'),
+    join(home, '.npm-global', 'bin'),
+    env('GOPATH') ? join(env('GOPATH') as string, 'bin') : undefined,
+    env('CARGO_HOME') ? join(env('CARGO_HOME') as string, 'bin') : undefined,
+    join(home, 'go', 'bin'),
+    join(home, '.cargo', 'bin'),
+    ...(isWindows()
+      ? [
+          join(home, 'scoop', 'shims'),
+          process.env.APPDATA ? join(process.env.APPDATA, 'npm') : undefined,
+          process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'pnpm') : undefined,
+          'C:\\ProgramData\\chocolatey\\bin',
+        ]
+      : []),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+  ];
+  return dirs.filter((dir): dir is string => !!dir);
+}
+
+/** Version-managed installs keep no stable bin dir: nvm versions live under
+ *  `versions/node/<ver>/bin`, fnm under `node-versions/<ver>/installation/bin`.
+ *  Scan newest-version-first so an upgrade shadows older installs. */
+function findInVersionedNodeBins(home: string, name: string): string | null {
+  const roots: Array<{ dir: string; leaf: string[] }> = [
+    { dir: join(home, '.nvm', 'versions', 'node'), leaf: ['bin'] },
+    { dir: join(home, '.local', 'share', 'fnm', 'node-versions'), leaf: ['installation', 'bin'] },
+    { dir: join(home, '.fnm', 'node-versions'), leaf: ['installation', 'bin'] },
+  ];
+  for (const { dir, leaf } of roots) {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir).sort().reverse();
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const found = findExecutableOnPath(name, join(dir, entry, ...leaf));
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 /** Locate an executable on PATH without spawning a process. */
 export function whichBinary(name: string): string | null {
-  return findOnPath(name);
+  // OpenCode can be installed by many routes (official installer, npm/pnpm/
+  // bun/yarn global, brew, scoop, choco, mise/asdf/volta/nvm shims) and a
+  // packaged or background launch starts with a PATH that contains none of
+  // the user-level ones — the app reported "not found on PATH" for working
+  // installs. Resolution order: explicit env override, PATH, then every
+  // known install location. Every fallback requires the execute bit, so a
+  // stray non-executable file never counts as an install, and an override
+  // that does not resolve falls through instead of masking a working binary.
+  // Nothing is cached: each call re-reads PATH and the env, so installing
+  // (or pointing the override elsewhere) is picked up on the next Connect.
+  if (name === 'opencode') {
+    const override = opencodeBinaryOverride();
+    if (override) {
+      const resolved = resolveBinaryOverride(override);
+      if (resolved) return resolved;
+    }
+  }
+  const onPath = findOnPath(name);
+  if (onPath) return onPath;
+  if (name === 'opencode') {
+    const home = process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || homedir();
+    if (home) {
+      for (const dir of opencodeFallbackDirs(home)) {
+        const found = findExecutableOnPath(name, dir);
+        if (found) return found;
+      }
+      return findInVersionedNodeBins(home, name);
+    }
+  }
+  return null;
 }
 
 function firstInstalled(binaries: string[]): string | null {
@@ -260,6 +380,12 @@ export function canAutoEnable(provider: ProviderName): boolean {
     case 'opencode':
       // OpenCode subscription CLI — installed + logged in (~/.local/share/opencode/auth.json).
       return !!whichBinary('opencode') && detectOpenCodeCLILogin();
+    case 'qoder':
+      // Qoder CLI — installed + PAT or local /login session under ~/.qoder.
+      return !!whichBinary('qodercli') && detectQoderCliLogin();
+    case 'hermes':
+      // Hermes Agent — installed + a ~/.hermes profile or HERMES_API_KEY.
+      return !!whichBinary('hermes') && detectHermesCliLogin();
     default:
       return false;
   }
@@ -312,6 +438,12 @@ export function cliAutoEnableCreds(
     case 'opencode':
       // The CLI owns the real token; the marker just signals "use the CLI harness".
       return { authToken: createOpenCodeCLIAuthMarker() };
+    case 'qoder':
+      // qodercli owns the PAT or /login session; the marker only selects the harness.
+      return { authToken: createQoderCLIAuthMarker() };
+    case 'hermes':
+      // The hermes profile owns its login and inference keys.
+      return { authToken: createHermesCLIAuthMarker() };
     case 'workbuddy-desktop':
       // No credential exists to detect: the marker only says "the desktop app
       // is installed, route turns through its runtime".
@@ -413,6 +545,40 @@ export function detectAgentClis(): AgentCliStatus[] {
       'Cursor login material detected. Chat is routed through cursor-agent; account access is verified only when the CLI runs.',
     loggedOutNote: 'No Cursor login material detected — run "cursor-agent login".',
     docsUrl: 'https://cursor.com/docs/cli',
+  });
+
+  // ── Qoder (qodercli) → `qoder` provider (CLI harness, PAT or /login session). ──
+  const qoderLogin = detectQoderCliLogin();
+  const qoder = mk('qoder', 'Qoder CLI', ['qodercli'], 'qoder', {
+    loggedIn: qoderLogin,
+    authSource: qoderLogin
+      ? process.env.QODER_PERSONAL_ACCESS_TOKEN
+        ? 'QODER_PERSONAL_ACCESS_TOKEN'
+        : '~/.qoder'
+      : null,
+    autoEnabled: canAutoEnable('qoder'),
+    workingNote:
+      'Qoder login material detected. Chat is routed through qodercli headless mode; account access is verified only when the CLI runs.',
+    loggedOutNote:
+      'No Qoder login material detected — run "qodercli" then /login, or set QODER_PERSONAL_ACCESS_TOKEN.',
+    docsUrl: 'https://docs.qoder.com/cli',
+  });
+
+  // ── Hermes Agent (hermes) → `hermes` provider (Nous Research CLI harness). ──
+  const hermesLogin = detectHermesCliLogin();
+  const hermes = mk('hermes', 'Hermes Agent', ['hermes'], 'hermes', {
+    loggedIn: hermesLogin,
+    authSource: hermesLogin
+      ? process.env.HERMES_API_KEY
+        ? 'HERMES_API_KEY'
+        : '~/.hermes/config.yaml'
+      : null,
+    autoEnabled: canAutoEnable('hermes'),
+    workingNote:
+      'Hermes Agent setup material detected. Chat is routed through the hermes CLI in stream-json mode; the profile owns model routing.',
+    loggedOutNote:
+      'No Hermes setup material detected — install the hermes CLI and run "hermes setup --portal".',
+    docsUrl: 'https://hermes-agent.nousresearch.com/docs/reference/cli-commands',
   });
 
   // ── Devin (devin) → `devin` provider (CLI harness, cloud-backed subscription). ──

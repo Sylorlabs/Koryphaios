@@ -415,8 +415,17 @@ export class CodexAppServer {
 export const CODEX_APP_SERVER_MAX_FRAME_BYTES_FOR_TESTING = MAX_JSONL_FRAME_BYTES;
 
 let managedServer: CodexAppServer | null = null;
+const managedServersByHome = new Map<string, CodexAppServer>();
 
-export function getManagedCodexAppServer(): CodexAppServer {
-  managedServer ??= new CodexAppServer();
-  return managedServer;
+export function getManagedCodexAppServer(codexHome?: string): CodexAppServer {
+  if (!codexHome) {
+    managedServer ??= new CodexAppServer();
+    return managedServer;
+  }
+  let server = managedServersByHome.get(codexHome);
+  if (!server) {
+    server = new CodexAppServer(codexHome);
+    managedServersByHome.set(codexHome, server);
+  }
+  return server;
 }

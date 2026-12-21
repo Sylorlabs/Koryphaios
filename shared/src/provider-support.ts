@@ -141,12 +141,33 @@ export const PROVIDER_SUPPORT: Readonly<Record<string, ProviderSupportRecord>> =
     'openai-compatible-contract',
     'Runcrate serves open and frontier models through an OpenAI-compatible /v1 surface on an rc_live_ key, and also speaks the Anthropic Messages and OpenAI Responses shapes. Koryphaios uses Chat Completions. Live-verified with a real key: the authenticated /v1/models catalog answers 200 with 121 rows, 74 of them chat models carrying real context_length, max_output_length, input/output modalities, supported_features and per-token USD pricing, which this adapter consumes instead of a model table; image, video, speech and embedding rows are excluded from the picker. On free-tier models, chat, SSE streaming with stream_options.include_usage (usage.cost 0), reasoning_content deltas and tool calls (finish_reason tool_calls) all work. Per-model availability is not guaranteed: gpt-oss-120b answered 503 {"error":"overloaded"} and zai-org/GLM-5.3-Flash returned HTTP 200 with no choices or usage during verification. The free allowance itself is account state the API does not expose, and the catalog publishes no reasoning-effort ladder, so neither is claimed.',
   ),
+  hydralabs: preview(
+    ['chat', 'gateway'],
+    'openai-compatible-contract',
+    'HydraLabs serves frontier and open-weight models through an OpenAI-compatible Chat Completions API at https://inference.hydralabs.ai/v1 on one workspace key. The authenticated GET /v1/models catalog supplies real context and output limits, input/output modalities, protocols and published reasoning metadata; image-only rows are excluded from the chat picker. Chat Completions requires a fresh Idempotency-Key UUID per inference request, and the adapter adds one for every request. Reasoning effort is sent as reasoning_effort, with the documented standard-client aliases mapped to native levels when the catalog names them. Browsing the public docs verified the endpoint contracts; no live HydraLabs key was available here, so account entitlement, per-model access and a completion were not live-attested. No key-based balance endpoint is documented, so workspace credits remain dashboard-only and are never invented.',
+  ),
   tokenharbor: compatible(
     ['chat', 'gateway'],
     'openai-compatible-contract',
     "Live-verified against tokenharbor.ai/v1 with a real thk_live_ key: the 84-model catalog reports context limits, per-1M USD prices and reasoning_effort ladders, and chat, SSE streaming, reasoning_content, tool calls and the Anthropic /v1/messages shape all work, including :free ids. The free-tier allowance is read from the gateway's own X-TH-* response headers; there is no key-based wallet-balance endpoint, so paid wallet balances are dashboard-only and never invented.",
   ),
-  logfare: compatible(['chat', 'gateway'], 'openai-compatible-contract'),
+  inferhub: preview(
+    ['chat', 'gateway'],
+    'openai-compatible-contract',
+    "InferHub serves open and frontier models through an OpenAI-compatible Chat Completions API at https://api.inferhub.sh/v1 on one ih_ key; the same host also exposes Anthropic, Gemini, Ollama and pooled /p/… surfaces. The public GET /v1/models catalog lists the whole fleet (bare failover aliases, platform/model pins, @tier suffixes and inferhub/auto) and carries only id, owner and tier; real context windows and reasoning ladders are filled from the upstream labs' models.dev entries where they exist, and no prices are published or invented. Media, speech and embedding rows are excluded from the chat picker. The endpoint contract and catalog were verified live; no live InferHub key was available here, so authenticated chat, streaming, reasoning and account limits were not live-attested.",
+  ),
+  orcarouter: preview(
+    ['chat', 'gateway'],
+    'openai-compatible-contract',
+    'OrcaRouter is a zero-markup OpenAI-compatible gateway at https://api.orcarouter.ai/v1 on one sk-orca- key. Live reads of its public GET /v1/models on 2026-12-17 returned 216 rows: 164 Chat Completions models plus the built-in free/pod/fusion routers. Chat rows carry context/output limits, input/output modalities, supported_parameters, endpoint capabilities and USD per-token prices (including cache read and optional tier tables); image, video, speech, embedding and system-one rows and the internal codex-auto-review row are excluded from the chat picker. The public GET /api/pricing catalog supplements thin rows such as the rotating -free models fill-only. Free ids end in -free (pricing.request 0) and are labelled Free. A unified reasoning_effort control (low/medium/high, with minimal/max on some models) is exposed for rows whose parameters include a reasoning control, with models.dev supplying a more precise lab ladder when available. X-OrcaRouter-Include-Cost returns usage.cost_usd per turn, and GET /v1/tools/balance supplies workspace spendable/wallet balances. No live OrcaRouter key was available here, so authenticated chat, streaming, reasoning, tool calls and balance reads were not live-attested.',
+    '2026.04',
+  ),
+  bob: preview(
+    ['chat', 'gateway'],
+    'openai-compatible-contract',
+    'IBM Bob exposes a LiteLLM-style OpenAI-compatible Chat Completions API at https://api.us-east.bob.ibm.com/inference/v1. API keys authenticate with Authorization: Apikey; a General key also needs a team ID (BOB_TEAM_ID or x-team-id), while an Inference key works alone. The authenticated GET /model/info catalog owns the exposed model list and its context/output limits, vision flags and per-token prices; hidden rows are excluded. The catalog publishes no reasoning flags, so the premium route gets the observed low/medium/high reasoning_effort ladder and other routes use catalog flags only. Bobcoins are $0.50 each; where the catalog publishes no price, the measured per-route rates apply (premium/fast/explorer and other routes: 2, 0.8333 and free for gpt-oss-20b Bobcoins per million tokens). Bob rejects OpenAI-only fields such as store, prompt_cache_key and tools[].function.strict, and expects max_tokens. The public docs, endpoint and catalog shape were verified, but no live IBM Bob API key was available here, so account entitlement, live streaming and actual per-turn billing were not live-attested. No API-key balance endpoint is published (the profile endpoint is SSO-only), so balances remain dashboard-only and are never invented.',
+    '2.1.0',
+  ),
   apinex: compatible(['chat', 'gateway'], 'openai-compatible-contract'),
   gwarden: compatible(['chat', 'gateway'], 'openai-compatible-contract'),
   respan: compatible(['chat', 'gateway'], 'openai-compatible-contract'),
@@ -244,6 +265,126 @@ export const PROVIDER_SUPPORT: Readonly<Record<string, ProviderSupportRecord>> =
     ['chat', 'coding-agent'],
     'cli-contract',
     "OpenCode is a moving external CLI (ACP v1). Koryphaios reads its authenticated live model catalog (`opencode api model.list`) at runtime for real model ids, context windows, output limits, and reasoning-effort ladders, then routes host actions through the session-scoped Kory MCP bridge passed per ACP session. Native tool permissions stay with the user's OpenCode configuration; anything that asks is vetoed by Koryphaios.",
+  ),
+  kiro: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Kiro CLI (Amazon) runs over ACP v1 (`kiro-cli acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  junie: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "JetBrains Junie runs over ACP v1 (`junie --acp=true`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  factory: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Factory Droid runs over ACP v1 (`droid exec --output-format acp-daemon`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  goose: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Block Goose runs over ACP v1 (`goose acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  cortexcode: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Snowflake Cortex Code runs over ACP v1 (`cortex acp serve`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  amp: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Sourcegraph Amp runs over ACP v1 (`amp-acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  auggie: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Augment Code Auggie CLI runs over ACP v1 (`auggie --acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  autohand: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Autohand Code runs over ACP v1 (`autohand --acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  corust: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Corust Agent runs over ACP v1 (`corust-agent-acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  'crow-cli': preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "crow-cli runs over ACP v1 (`crow-cli acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  deepagents: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "LangChain DeepAgents runs over ACP v1 (`deepagents-acp` / `npx deepagents-acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  dimcode: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "DimCode runs over ACP v1 (`dimcode acp` / `npx dimcode acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  dirac: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Dirac runs over ACP v1 (`dirac-cli --acp` / `npx dirac-cli --acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  'fast-agent': preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "fast-agent runs over ACP v1 (`fast-agent-acp -x` / `uvx fast-agent-acp -x`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  harn: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Harn runs over ACP v1 (`harn serve acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  kimchi: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Kimchi runs over ACP v1 (`kimchi --mode acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  'minion-code': preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Minion Code runs over ACP v1 (`minion-code acp` / `uvx minion-code acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  'muse-code': preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Meta Muse Code runs over ACP v1 (`muse acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  nova: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Compass AI Nova runs over ACP v1 (`nova acp` / `npx @compass-ai/nova acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  'pi-acp': preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "pi ACP runs over ACP v1 (`pi-acp` / `npx pi-acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  poolside: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Poolside runs over ACP v1 (`pool acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  sigit: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "siGit Code runs over ACP v1 (`sigit` / `npx @smbcloud/sigit`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  stakpak: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "Stakpak runs over ACP v1 (`stakpak acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
+  ),
+  vtcode: preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    "VT Code runs over ACP v1 (`vtcode acp`). Host actions flow through Koryphaios's session-scoped MCP bridge while native mutating tools are vetoed fail-closed.",
   ),
   codebuff: preview(
     ['chat', 'coding-agent'],

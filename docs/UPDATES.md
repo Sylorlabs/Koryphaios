@@ -12,6 +12,8 @@ Updates are never server-pushed. A production desktop build checks for an instal
 
 A `--background` / login-item launch, a development build, and `KORY_DISABLE_AUTO_UPDATE=1` never auto-install. In-session checks only notify.
 
+The launch auto-install runs **at most once per offered version**. The version it installed is remembered in the WebView's local storage, so if the installed build does not advance (a bundle replaced in place but relaunched from a stale copy, or an install that reports success without taking effect) the next launch does not download and install the same release again — it only shows the title-bar pill, and installing stays a deliberate click. A failed install clears the marker so a later launch may retry it.
+
 ## Installed-app flow
 
 1. The app fetches `latest.json`.

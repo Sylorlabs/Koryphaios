@@ -647,14 +647,25 @@
 .markdown-content .kory-html-frame {
   display: block;
   width: 100%;
-  height: 360px;
-  min-height: 160px;
-  margin: 1rem 0;
+  /* Height comes from the fit estimate on the element; this is only the
+     floor when a block arrives without one. Never reserve a fixed box. */
+  height: auto;
+  min-height: 48px;
+  max-width: 100%;
+  margin: 0.75rem 0;
   overflow: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl, 14px);
-  background: var(--color-surface-1);
+  /* Let the chat surface show through: the document owns its own colors. */
+  background: transparent;
   resize: vertical;
+}
+.markdown-content .kory-html-frame--flush {
+  margin: 0.35rem 0;
+  border: 0;
+  border-radius: var(--radius-lg, 10px);
+  background: transparent;
+  resize: none;
 }
 .markdown-content .kory-html-error {
   margin: 1rem 0;
@@ -682,7 +693,7 @@
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   }
   .markdown-content .kory-html-frame {
-    height: 280px;
+    min-height: 48px;
   }
 }
 

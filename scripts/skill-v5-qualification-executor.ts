@@ -5,14 +5,14 @@ import {
 } from '../backend/src/eval/skills/skill-eval-codex';
 import { createOmnirushTextOnlyPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-provider';
 import { createOpenRouterTextOnlyPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-provider';
-import { createLogfareTextOnlyPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-provider';
+import { createInferHubTextOnlyPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-provider';
 import { createOpenCodeTextOnlyPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-opencode';
 import { createOpenCodeStatelessTextPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-opencode-stateless';
 import { createNativeStatelessTextPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-native-stateless';
 import {
-  createOpenCodeLogfareAgenticExecutor,
+  createOpenCodeInferHubAgenticExecutor,
   opencodeBinary,
-  readLogfareProviderFromOperatorConfig,
+  readInferHubProviderFromOperatorConfig,
 } from '../backend/src/eval/skills/skill-eval-opencode-agentic';
 import { createLocalLlamaTextPatchSkillEvalExecutor } from '../backend/src/eval/skills/skill-eval-local-llama';
 import {
@@ -37,12 +37,12 @@ export type SkillEvalExecutorMode =
   | 'codex-text-patch'
   | 'omnirush-text-patch'
   | 'openrouter-text-patch'
-  | 'logfare-text-patch'
+  | 'inferhub-text-patch'
   | 'opencode-text-patch'
   | 'opencode-stateless-text-patch'
   | 'local-llama-text-patch'
   | 'native-stateless-text-patch'
-  | 'opencode-logfare-agentic'
+  | 'opencode-inferhub-agentic'
   | 'kory-cli-agentic';
 
 export interface SkillEvalExecutorDescriptor {
@@ -78,16 +78,16 @@ export function parseSkillEvalExecutorMode(
     requested !== 'codex-text-patch' &&
     requested !== 'omnirush-text-patch' &&
     requested !== 'openrouter-text-patch' &&
-    requested !== 'logfare-text-patch' &&
+    requested !== 'inferhub-text-patch' &&
     requested !== 'opencode-text-patch' &&
     requested !== 'opencode-stateless-text-patch' &&
     requested !== 'local-llama-text-patch' &&
     requested !== 'native-stateless-text-patch' &&
     requested !== 'kory-cli-agentic' &&
-    requested !== 'opencode-logfare-agentic'
+    requested !== 'opencode-inferhub-agentic'
   ) {
     throw new Error(
-      `Invalid skill evaluation executor ${JSON.stringify(requested)}; expected auto|codex|codex-text-patch|omnirush-text-patch|openrouter-text-patch|opencode-text-patch|opencode-stateless-text-patch|local-llama-text-patch|native-stateless-text-patch|opencode-logfare-agentic|kory-cli-agentic`,
+      `Invalid skill evaluation executor ${JSON.stringify(requested)}; expected auto|codex|codex-text-patch|omnirush-text-patch|openrouter-text-patch|opencode-text-patch|opencode-stateless-text-patch|local-llama-text-patch|native-stateless-text-patch|opencode-inferhub-agentic|kory-cli-agentic`,
     );
   }
   return requested;
@@ -100,7 +100,7 @@ export function skillEvalExecutorModel(
 ): string {
   if (explicitModel?.trim()) return explicitModel.trim();
   if (mode === 'native-stateless-text-patch') return 'gpt-6.1-sol';
-  if (mode === 'opencode-logfare-agentic') {
+  if (mode === 'opencode-inferhub-agentic') {
     // Pinned, not `auto`. The router alias answers each request with whichever backend it
     // chooses, so two arms of one pair can be different models and the same case passes and
     // then fails with no change to the skill. A declared id keeps one evidence identity.
@@ -108,14 +108,14 @@ export function skillEvalExecutorModel(
     // against any provider block the operator has configured.
     return (
       env.KORY_SKILL_EVAL_MODEL?.trim() ||
-      env.KORY_SKILL_EVAL_LOGFARE_MODEL?.trim() ||
+      env.KORY_SKILL_EVAL_INFERHUB_MODEL?.trim() ||
       'deepseek-v4.1-flash-1017'
     );
   }
   if (mode === 'kory-cli-agentic') {
     // The operator named one primary subject and one fallback. Pinning it here keeps the
     // recorded identity equal to the model that actually answered.
-    return env.KORY_SKILL_EVAL_KORY_CLI_MODEL?.trim() || 'logfare/deepseek-v4.1-flash-1017';
+    return env.KORY_SKILL_EVAL_KORY_CLI_MODEL?.trim() || 'inferhub/deepseek-v4.1-flash-1017';
   }
   if (mode === 'local-llama-text-patch') return 'qwen2.5-coder-14b-instruct-q4_k_m';
   if (mode === 'omnirush-text-patch') {
@@ -124,8 +124,8 @@ export function skillEvalExecutorModel(
   if (mode === 'openrouter-text-patch') {
     return env.KORY_SKILL_EVAL_OPENROUTER_MODEL?.trim() || 'openrouter/openrouter/free';
   }
-  if (mode === 'logfare-text-patch') {
-    return env.KORY_SKILL_EVAL_LOGFARE_MODEL?.trim() || 'deepseek-v4.1-flash-1017';
+  if (mode === 'inferhub-text-patch') {
+    return env.KORY_SKILL_EVAL_INFERHUB_MODEL?.trim() || 'deepseek-v4.1-flash-1017';
   }
   if (mode === 'opencode-text-patch' || mode === 'opencode-stateless-text-patch') {
     return env.KORY_SKILL_EVAL_OPENCODE_MODEL?.trim() || 'openrouter/openrouter/free';
@@ -191,25 +191,25 @@ export function selectSkillEvalExecutor(
           ? 'omnirush'
           : mode === 'openrouter-text-patch'
             ? 'openrouter'
-            : mode === 'logfare-text-patch'
-              ? 'logfare'
+            : mode === 'inferhub-text-patch'
+              ? 'inferhub'
               : mode === 'opencode-text-patch' || mode === 'opencode-stateless-text-patch'
                 ? 'opencode'
                 : mode === 'local-llama-text-patch'
                   ? 'local-llama'
                   : mode === 'native-stateless-text-patch'
                     ? 'native-cli'
-                    : mode === 'opencode-logfare-agentic'
+                    : mode === 'opencode-inferhub-agentic'
                       ? // The agentic OpenCode path is provider-neutral: it stages whichever
                         // provider block the operator selected, so the recorded provider is that
                         // block's key rather than a channel name baked into this table.
-                        dependencies.env.KORY_SKILL_EVAL_OPENCODE_PROVIDER?.trim() || 'logfare'
+                        dependencies.env.KORY_SKILL_EVAL_OPENCODE_PROVIDER?.trim() || 'inferhub'
                       : mode === 'kory-cli-agentic'
                         ? // The Kory CLI subject is whatever provider/model the operator named; the
                           // prefix of that id is the provider the run is recorded against.
                           model.includes('/')
                           ? model.slice(0, model.indexOf('/'))
-                          : 'logfare'
+                          : 'inferhub'
                         : 'codex';
       if (executor.provider !== expectedProvider || executor.model !== model) {
         throw new Error(
@@ -246,9 +246,9 @@ export function selectSkillEvalExecutor(
         continue;
       }
       if (
-        mode === 'logfare-text-patch' &&
+        mode === 'inferhub-text-patch' &&
         error instanceof Error &&
-        /^Logfare text-patch executor is unavailable:/u.test(error.message)
+        /^InferHub text-patch executor is unavailable:/u.test(error.message)
       ) {
         const unavailable = new SkillEvalExecutorUnavailableError(error.message, { cause: error });
         if (options.mode !== 'auto') throw unavailable;
@@ -407,8 +407,8 @@ export function createExecutor(options: {
       wallClockMs: options.wallClockMs,
     });
   }
-  if (options.mode === 'logfare-text-patch') {
-    return createLogfareTextOnlyPatchSkillEvalExecutor({
+  if (options.mode === 'inferhub-text-patch') {
+    return createInferHubTextOnlyPatchSkillEvalExecutor({
       model: options.model,
       wallClockMs: options.wallClockMs,
     });
@@ -437,8 +437,8 @@ export function createExecutor(options: {
       wallClockMs: options.wallClockMs,
     });
   }
-  if (options.mode === 'opencode-logfare-agentic') {
-    return createOpenCodeLogfareAgenticExecutor({
+  if (options.mode === 'opencode-inferhub-agentic') {
+    return createOpenCodeInferHubAgenticExecutor({
       modelName: options.model,
       wallClockMs: options.wallClockMs,
     });
@@ -446,7 +446,7 @@ export function createExecutor(options: {
   if (options.mode === 'kory-cli-agentic') {
     // The operator named the approved subjects explicitly; a typo must fail loudly
     // instead of evaluating a model nobody asked for.
-    const model = options.model.includes('/') ? options.model : `logfare/${options.model}`;
+    const model = options.model.includes('/') ? options.model : `inferhub/${options.model}`;
     assertApprovedKoryCliModel(model);
     return createKoryCliAgenticExecutor({
       model,

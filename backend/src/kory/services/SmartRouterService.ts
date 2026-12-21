@@ -36,6 +36,10 @@ interface Candidate {
   canReason: boolean;
   costPerMInput: number;
   isFree: boolean;
+  /** Provider earned explicit trust (verified credential or user-owned
+   *  endpoint). Auto-detected material ranks below trusted providers, the
+   *  same contract CapabilityRegistry.findBestModel enforces. */
+  trusted: boolean;
 }
 
 // Keywords per task type for prompt classification
@@ -230,7 +234,15 @@ export class SmartRouterService {
 
     const scored = candidates.map((c) => ({
       candidate: c,
-      score: tierRank(c.tier) * 100 + (c.isFree ? -10 : 0) + c.costPerMInput * 0.01,
+      // Trust dominates tier and cost: an env-detected or marker-only CLI
+      // (for example a login that has since expired) must never outrank a
+      // provider the user verified merely because it advertises a free
+      // flagship tier.
+      score:
+        (c.trusted ? 0 : 10_000) +
+        tierRank(c.tier) * 100 +
+        (c.isFree ? -10 : 0) +
+        c.costPerMInput * 0.01,
     }));
 
     scored.sort((a, b) => a.score - b.score);
@@ -279,6 +291,10 @@ export class SmartRouterService {
           canReason: def.canReason ?? false,
           costPerMInput: def.costPerMInputTokens ?? 0,
           isFree: (def.costPerMInputTokens ?? 0) === 0,
+          trusted:
+            typeof this.providers.isTrustedForRouting === 'function'
+              ? this.providers.isTrustedForRouting(status.name)
+              : false,
         });
       }
     }

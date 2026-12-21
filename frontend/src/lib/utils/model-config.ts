@@ -20,8 +20,11 @@ function formatProviderName(provider: string): string {
   if (provider === 'radeon') return 'AMD Radeon Cloud';
   if (provider === 'runcrate') return 'Runcrate';
   if (provider === 'infron') return 'Infron';
+  if (provider === 'hydralabs') return 'HydraLabs';
   if (provider === 'tokenharbor') return 'Token Harbor';
-  if (provider === 'logfare') return 'Logfare';
+  if (provider === 'inferhub') return 'InferHub';
+  if (provider === 'orcarouter') return 'OrcaRouter';
+  if (provider === 'bob') return 'IBM Bob';
   if (provider === 'apinex') return 'APInex';
   if (provider === 'gwarden') return 'Gwarden AI';
   if (provider === 'respan') return 'Respan';
@@ -131,6 +134,9 @@ export function getModelConfigurationWarning(
   );
   if (provider && model) {
     const selectedProvider = providers.find((item) => item.name === provider);
+    if (selectedProvider?.enabled && selectedProvider.offlineReason) {
+      return selectedProvider.offlineReason;
+    }
     // A provider whose catalog could not be read (or is still loading) has not
     // proven this selection stale, and counting its zero models as "none
     // enabled" would be equally untrue. Say nothing here; the backend re-probes

@@ -8,6 +8,7 @@
   import { agentSkills } from './agent-skills-state.svelte';
   import KorySelect from '../KorySelect.svelte';
   import NumberStepper from '../NumberStepper.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import Boxes from 'lucide-svelte/icons/boxes';
   import Plus from 'lucide-svelte/icons/plus';
   import XCircle from 'lucide-svelte/icons/x-circle';
@@ -700,7 +701,9 @@
                   >
                   {#each agentSkills.selectedSkillQualifications as record, i (i)}
                     <span class="ml-2"
-                      >{record.provider}:{record.model} · {record.role} · {record.successes}/{record.sampleSize}
+                      >{record.provider}:{formatModelDisplayName(record.model, {
+                        provider: record.provider,
+                      })} · {record.role} · {record.successes}/{record.sampleSize}
                       pass · quality {Math.round(record.quality * 100)}%</span
                     >
                   {/each}

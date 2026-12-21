@@ -13,6 +13,11 @@ export type TranscriptPart =
       text: string;
       startedAt: number;
       endedAt?: number;
+      /** Server timestamp of the newest reasoning token. Fold bookkeeping only:
+       *  it is dropped when the part closes. An inferred close (the next visible
+       *  action) ends here instead of at that action, because a CLI harness
+       *  reports a tool call only after running it. */
+      lastTokenAt?: number;
       thinkingTokens?: number;
       /** The source never recorded how long this took. `startedAt`/`endedAt` then
        *  only order the part; the UI must say "time unknown", never "0.0s". */
@@ -32,6 +37,8 @@ export type TranscriptPart =
       isError?: boolean;
       durationMs?: number;
       endedAt?: number;
+      /** Durable context-archive id for this tool output, when archived. */
+      archiveId?: string;
       /** Duration not recorded by the source; never render a duration. */
       timeUnknown?: true;
       /** The full conversation of a sub-agent this tool call ran (imported chats). */
@@ -133,11 +140,20 @@ export type TurnEvent =
       isError: boolean;
       /** Omitted (or ignored) when `timeUnknown` is set. */
       durationMs?: number;
+      /** Durable context-archive id for this tool output, when archived. */
+      archiveId?: string;
       timestamp: number;
       timeUnknown?: true;
       subagent?: SubagentTranscript;
     }
-  | { type: 'clear_text'; timestamp: number }
+  | {
+      type: 'clear_text';
+      timestamp: number;
+      /** `final` removes only text after the last non-text part (a manager
+       *  critic-repaired answer); `attempt` removes trailing reasoning and
+       *  text so a retried provider attempt does not duplicate its draft. */
+      scope?: 'all' | 'final' | 'attempt';
+    }
   | { type: 'complete'; timestamp: number }
   | {
       type: 'notice';
@@ -169,23 +185,34 @@ function replaceAt(
   return next;
 }
 
-/** Close every open reasoning part at `timestamp`. Returns a new array. */
+/**
+ * Close every open reasoning part. Returns a new array.
+ *
+ * An inferred close (`endAtEvent` false) ends each part at its last reasoning
+ * token, not at the event that reports the next action: a CLI harness surfaces
+ * a tool call only after running it, so the action's timestamp can be minutes
+ * past the reasoning. An explicit provider stop (`endAtEvent` true) is evidence
+ * about the reasoning block itself and keeps its own timestamp.
+ */
 function closeOpenReasoning(
   parts: readonly TranscriptPart[],
   timestamp: number,
   timeUnknown = false,
   stepMs?: number,
+  endAtEvent = false,
 ): TranscriptPart[] {
-  return parts.map((part) =>
-    isOpenReasoning(part)
-      ? {
-          ...part,
-          endedAt: timestamp,
-          ...(timeUnknown ? { timeUnknown: true as const } : {}),
-          ...(timeUnknown && stepMs !== undefined ? { stepMs } : {}),
-        }
-      : part,
-  );
+  return parts.map((part) => {
+    if (!isOpenReasoning(part)) return part;
+    const { lastTokenAt, ...open } = part;
+    const endedAt =
+      timeUnknown || endAtEvent ? timestamp : Math.max(part.startedAt, lastTokenAt ?? timestamp);
+    return {
+      ...open,
+      endedAt,
+      ...(timeUnknown ? { timeUnknown: true as const } : {}),
+      ...(timeUnknown && stepMs !== undefined ? { stepMs } : {}),
+    };
+  });
 }
 
 function maxDefined(a: number | undefined, b: number | undefined): number | undefined {
@@ -203,7 +230,11 @@ function appendReasoning(
 
   const last = parts[parts.length - 1];
   if (last && isOpenReasoning(last)) {
-    const merged: ReasoningPart = { ...last, text: last.text + event.text };
+    const merged: ReasoningPart = {
+      ...last,
+      text: last.text + event.text,
+      lastTokenAt: event.timestamp,
+    };
     const thinkingTokens = maxDefined(last.thinkingTokens, tokens);
     if (thinkingTokens !== undefined) merged.thinkingTokens = thinkingTokens;
     if (event.timeUnknown) merged.timeUnknown = true;
@@ -214,6 +245,7 @@ function appendReasoning(
     kind: 'reasoning',
     text: event.text,
     startedAt: event.timestamp,
+    lastTokenAt: event.timestamp,
   };
   if (tokens !== undefined) created.thinkingTokens = tokens;
   if (event.timeUnknown) created.timeUnknown = true;
@@ -233,6 +265,22 @@ function appendText(
     return replaceAt(closed, closed.length - 1, merged);
   }
   return [...closed, { kind: 'text', text: event.text, startedAt: event.timestamp }];
+}
+
+function isPermissionGateBlocked(output?: string): boolean {
+  if (!output) return false;
+  return /denied by the Kory permission gate|use the supplied kory MCP server/i.test(output);
+}
+
+function isKoryBridgeToolCall(name: string, input: Record<string, unknown>): boolean {
+  if (/kory__/.test(name)) return true;
+  if (!/^(?:call_mcp_tool|mcp_call_tool|invoke_mcp_tool)$/.test(name)) return false;
+  const server = input.ServerName ?? input.serverName ?? input.server;
+  const tool = input.ToolName ?? input.toolName ?? input.tool;
+  return (
+    (typeof server === 'string' && server.toLowerCase() === 'kory') ||
+    (typeof tool === 'string' && tool.startsWith('kory__'))
+  );
 }
 
 function applyToolCall(
@@ -259,6 +307,16 @@ function applyToolCall(
     startedAt: event.timestamp,
   };
   if (event.timeUnknown) created.timeUnknown = true;
+  const prev = closed[closed.length - 1];
+  if (
+    prev &&
+    isToolPart(prev) &&
+    prev.isError === true &&
+    isPermissionGateBlocked(prev.output) &&
+    isKoryBridgeToolCall(created.name, created.input)
+  ) {
+    return replaceAt(closed, closed.length - 1, created);
+  }
   return [...closed, created];
 }
 
@@ -267,7 +325,10 @@ function applyToolResult(
   event: Extract<TurnEvent, { type: 'tool_result' }>,
 ): TranscriptPart[] {
   const result: Partial<
-    Pick<ToolPart, 'output' | 'isError' | 'endedAt' | 'durationMs' | 'timeUnknown' | 'subagent'>
+    Pick<
+      ToolPart,
+      'output' | 'isError' | 'endedAt' | 'durationMs' | 'timeUnknown' | 'subagent' | 'archiveId'
+    >
   > = {
     output: event.output,
     isError: event.isError,
@@ -276,6 +337,7 @@ function applyToolResult(
   if (event.timeUnknown) result.timeUnknown = true;
   else if (event.durationMs !== undefined) result.durationMs = event.durationMs;
   if (event.subagent) result.subagent = event.subagent;
+  if (event.archiveId) result.archiveId = event.archiveId;
   const index = parts.findIndex((part) => isToolPart(part) && part.callId === event.callId);
   if (index >= 0) {
     const existing = parts[index] as ToolPart;
@@ -312,15 +374,36 @@ export function reduceTurnParts(
     case 'reasoning':
       return appendReasoning(parts, event);
     case 'reasoning_stop':
-      return closeOpenReasoning(parts, event.timestamp, event.timeUnknown === true, event.stepMs);
+      return closeOpenReasoning(
+        parts,
+        event.timestamp,
+        event.timeUnknown === true,
+        event.stepMs,
+        true,
+      );
     case 'text':
       return appendText(parts, event);
     case 'tool_call':
       return applyToolCall(parts, event);
     case 'tool_result':
       return applyToolResult(parts, event);
-    case 'clear_text':
+    case 'clear_text': {
+      if (event.scope === 'final') {
+        let lastNonText = -1;
+        parts.forEach((part, index) => {
+          if (part.kind !== 'text') lastNonText = index;
+        });
+        return lastNonText + 1 >= parts.length ? parts.slice() : parts.slice(0, lastNonText + 1);
+      }
+      if (event.scope === 'attempt') {
+        let lastBoundary = -1;
+        parts.forEach((part, index) => {
+          if (part.kind !== 'text' && part.kind !== 'reasoning') lastBoundary = index;
+        });
+        return lastBoundary + 1 >= parts.length ? parts.slice() : parts.slice(0, lastBoundary + 1);
+      }
       return parts.filter((part) => part.kind !== 'text');
+    }
     case 'complete':
       return closeOpenReasoning(parts, event.timestamp);
     case 'notice': {
@@ -434,11 +517,17 @@ export function turnEventFromWSMessage(msg: {
         output: result.output,
         isError: result.isError === true,
         durationMs: finiteNumber(result.durationMs) ?? 0,
+        ...(typeof result.archiveId === 'string' && result.archiveId.length > 0
+          ? { archiveId: result.archiveId }
+          : {}),
         timestamp,
       };
     }
-    case 'stream.clear_content':
-      return { type: 'clear_text', timestamp };
+    case 'stream.clear_content': {
+      const scope =
+        payload.scope === 'final' || payload.scope === 'attempt' ? payload.scope : undefined;
+      return { type: 'clear_text', timestamp, ...(scope ? { scope } : {}) };
+    }
     case 'stream.complete':
       return { type: 'complete', timestamp };
     case 'session.fallback.hop': {

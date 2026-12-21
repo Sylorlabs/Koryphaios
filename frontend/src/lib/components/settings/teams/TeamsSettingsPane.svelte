@@ -11,6 +11,7 @@
   import SettingsSwitch from '../../SettingsSwitch.svelte';
   import TeamAccessProfiles from '../../TeamAccessProfiles.svelte';
   import ModelSharingPanel from '../../ModelSharingPanel.svelte';
+  import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import Clock3 from 'lucide-svelte/icons/clock-3';
   import FolderOpen from 'lucide-svelte/icons/folder-open';
   import Plus from 'lucide-svelte/icons/plus';
@@ -169,7 +170,7 @@
                               {#if p.model}<p
                                   class="mt-2 text-[11px] text-[var(--color-text-muted)]"
                                 >
-                                  Model: {p.model}{p.reasoningLevel
+                                  Model: {formatModelDisplayName(p.model)}{p.reasoningLevel
                                     ? ` · Reasoning: ${p.reasoningLevel}`
                                     : ' · Provider default reasoning'}
                                 </p>{/if}

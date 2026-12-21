@@ -275,7 +275,7 @@ export function inspectDockerfile(source:string):ImageInspection {
  * The account's legacy critic providers (devin:claude-opus-5-5, gwarden, experientiallabs)
  * are out of credits or failing, which used to exhaust the three-attempt route cap before
  * any healthy route was reached and scored every critic-gated arm as an infrastructure
- * failure. Eval workspaces therefore name the healthy logfare routes first.
+ * failure. Eval workspaces therefore name the healthy inferhub routes first.
  */
 const EVAL_WORKSPACE_KORYPHAIOS_JSON = `${JSON.stringify(
   {
@@ -283,12 +283,12 @@ const EVAL_WORKSPACE_KORYPHAIOS_JSON = `${JSON.stringify(
       managerModelAccess: {
         critic: [
           'devin:claude-opus-5-5',
-          'logfare:openai/gpt-6-luna',
-          'logfare:qwen-3.8-flash-next',
-          'logfare:minimax-m3.1-flash',
-          'logfare:8ball',
-          'logfare:deepseek-v4.1-flash',
-          'logfare:stepfun-ai/step-5-preview',
+          'inferhub:openai/gpt-6-luna',
+          'inferhub:qwen-3.8-flash-next',
+          'inferhub:minimax-m3.1-flash',
+          'inferhub:8ball',
+          'inferhub:deepseek-v4.1-flash',
+          'inferhub:stepfun-ai/step-5-preview',
           'devin:claude-opus-5-5',
           'gwarden:claude-fable-5-1',
           'experientiallabs:gemini-4-argon',
