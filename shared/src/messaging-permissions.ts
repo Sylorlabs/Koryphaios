@@ -30,7 +30,11 @@ export const DEFAULT_MESSAGING_PERMISSIONS: Record<
   Required<MessagingTierPermissions>
 > = {
   yolo: { manager: 'allow', subAgents: 'allow' },
-  guarded: { manager: 'allow', subAgents: 'ask' },
+  // Guarded allows sub-agent messaging by default: Guarded auto-allows
+  // routine orchestration (spawning, in-chat mail) and only prompts for
+  // risky actions, so subAgents cross-chat mail follows the same rule.
+  // Users can pin it back to 'ask'/'block' per tier in Agent settings.
+  guarded: { manager: 'allow', subAgents: 'allow' },
   edits: { manager: 'ask', subAgents: 'ask' },
   ask: { manager: 'ask', subAgents: 'ask' },
   custom: { manager: 'ask', subAgents: 'ask' },

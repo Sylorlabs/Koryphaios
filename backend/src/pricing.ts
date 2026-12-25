@@ -33,17 +33,33 @@ export const SUBSCRIPTION_PROVIDERS = new Set([
 
 const providerRates = new Map<string, ResolvedPricing>();
 
+/**
+ * Ceiling for a single provider-published USD rate, in dollars per million
+ * tokens. No real model is priced anywhere near this; a larger number is a
+ * different unit (for example a gateway's internal credit units) and must not
+ * be billed as dollars.
+ */
+const MAX_PROVIDER_RATE_PER_M_USD = 10_000;
+
 /** Store only rates explicitly published by this provider's model endpoint. */
 export function recordProviderModelPricing(provider: string, model: string, raw: unknown): void {
   if (!raw || typeof raw !== 'object') return;
   const entry = raw as Record<string, unknown>;
-  const pricing = entry.pricing as Record<string, unknown> | undefined;
+  // Some OpenAI-compatible catalogs publish a USD per-token price object next
+  // to `pricing`, which can be quoted in the gateway's own internal units
+  // (0G's `pricing.prompt` is ~1e14 while `pricing_usd.prompt` is 0.000008).
+  // Prefer the explicitly USD-denominated object when it is present.
+  const usdPricing = entry.pricing_usd;
+  const pricing = (usdPricing && typeof usdPricing === 'object' ? usdPricing : entry.pricing) as
+    Record<string, unknown> | undefined;
   if (!pricing || typeof pricing !== 'object') return;
   const rate = (value: unknown): number | undefined => {
     if (typeof value !== 'number' && typeof value !== 'string') return undefined;
     if (typeof value === 'string' && !value.trim()) return undefined;
     const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed * 1_000_000 : undefined;
+    if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+    const perM = parsed * 1_000_000;
+    return perM <= MAX_PROVIDER_RATE_PER_M_USD ? perM : undefined;
   };
   const input = rate(pricing.prompt);
   const output = rate(pricing.completion);
@@ -51,8 +67,8 @@ export function recordProviderModelPricing(provider: string, model: string, raw:
   providerRates.set(`${provider}::${model}`, {
     inPerM: input,
     outPerM: output,
-    cacheReadPerM: rate(pricing.input_cache_read),
-    cacheWritePerM: rate(pricing.input_cache_write),
+    cacheReadPerM: rate(pricing.input_cache_read ?? pricing.cache_read),
+    cacheWritePerM: rate(pricing.input_cache_write ?? pricing.cache_write),
     source: 'provider-rate',
   });
 }

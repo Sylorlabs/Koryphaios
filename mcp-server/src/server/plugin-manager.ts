@@ -2,7 +2,13 @@
  * Plugin management system for extensible functionality
  */
 
-import type { EventEmitter } from '@/types/index.js';
+import type {
+  EventEmitter,
+  MCPPrompt,
+  MCPResource,
+  ServerEvents,
+  MCPTool,
+} from '@/types/index.js';
 
 export interface Plugin {
   name: string;
@@ -14,10 +20,10 @@ export interface Plugin {
 }
 
 export interface PluginContext {
-  eventEmitter: EventEmitter<any>;
-  registerTool: (tool: any) => Promise<void>;
-  registerResource: (resource: any) => Promise<void>;
-  registerPrompt: (prompt: any) => Promise<void>;
+  eventEmitter: EventEmitter<ServerEvents>;
+  registerTool: (tool: MCPTool) => Promise<void>;
+  registerResource: (resource: MCPResource) => Promise<void>;
+  registerPrompt: (prompt: MCPPrompt) => Promise<void>;
   config: Record<string, unknown>;
 }
 

@@ -29,4 +29,36 @@ Start from the deployment decision and data-generating process, not from whichev
 - `fine-tuning-training` and other training skills own candidate creation and hyperparameter/training procedures. Keep final evaluation data outside those optimization loops.
 - `recommendation-ranking` owns recommender/search ranking architecture and product objectives; this skill can supply generic split, uncertainty and calibration discipline when evaluating a predictive component.
 
+## Worked example
+
+Input: decide whether a churn model replaces the current rule-based score.
+
+```text
+Good: prediction time fixed before feature selection so no post-event field leaks; split grouped by account and temporal so the same account never spans train and test; threshold chosen on validation data under a stated cost ratio; paired bootstrap interval on the same held-out accounts; calibration curve reported beside ranking metrics; worst slice (new accounts under 30 days) named with its support count.
+Bad: random row split over repeated accounts, accuracy on an imbalanced target, threshold tuned on the test set, and calibration inferred from a high AUC.
+```
+
+## Verification checklist
+
+- [ ] Deployment contract stated: target, prediction time, population, features available then, error costs, baseline
+- [ ] Split respects dependence (grouped, temporal, or near-duplicate aware) and precedes any learned preprocessing
+- [ ] Final test untouched by selection, calibration, and thresholding; selection data kept separate
+- [ ] Metrics chosen from failure costs and prevalence; confusion matrix or class-wise results inspected where relevant
+- [ ] Calibration evaluated separately from discrimination, on data not used to fit the base model
+- [ ] Candidate and baseline compared on identical examples with paired uncertainty and effect size
+- [ ] Predeclared slices and worst regressions reported; exploratory slice mining labelled exploratory
+- [ ] Drift and robustness checked against plausible deployment shift, not arbitrary noise
+- [ ] Exclusions, corrupt rows, and scoring failures accounted for, never silently dropped
+- [ ] Reproducible artifact persisted: data revision, split indices, seeds, versions, raw predictions
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Accuracy is 94 percent, so the model is good." | With imbalance or asymmetric costs, accuracy hides the failures that matter. Inspect the confusion matrix. |
+| "AUC is high, so probabilities are calibrated." | Ranking quality says nothing about probability quality. Check reliability directly. |
+| "We tuned the threshold on the test set to be safe." | That turns the test into development data. Choose thresholds on validation data only. |
+| "Rows were dropped because they errored." | Silently dropped hard rows inflate the estimate. Account for every exclusion. |
+| "The average improved, so every segment did." | Predeclare slices and report worst regressions before celebrating an average. |
+
 Use [the maintained source map](references/sources.md) for metric and implementation details. Treat library defaults as tools, not as evidence that a split or metric is appropriate for the deployment problem.

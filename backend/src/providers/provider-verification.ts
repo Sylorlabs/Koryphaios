@@ -14,6 +14,8 @@
  * `ProviderRegistry` supplies it from its private fields.
  */
 
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { ProviderAuthMode, ProviderConfig, ProviderName } from '@koryphaios/shared';
 import { serverLog } from '../logger';
 import {
@@ -34,6 +36,11 @@ import {
   locateWorkBuddyDesktopApp,
   resolveWorkBuddyDesktopRuntime,
 } from './workbuddy-desktop-runtime';
+import {
+  FREECODE_DOWNLOAD_HINT,
+  locateFreecodeInstallation,
+} from './freecode-desktop-runtime';
+import { locateDeepAiCodeInstall } from './deepai-code-runtime';
 import { FreebuffProvider } from './freebuff-cli';
 import { BOB_BASE_URL, bobVerificationHeaders } from './bob';
 import { ensureFreebuffRuntimeReady } from './freebuff-runtime';
@@ -199,6 +206,7 @@ export async function verifyProviderConnection(
  * can be compared by eye.
  */
 function runtimeCheckIneligible(name: ProviderName): string | null {
+  if (name === 'workbuddy-desktop' || name === 'freecode-desktop' || name === 'deepai-code') return 'desktop';
   if (CLI_HARNESS_PROVIDERS.has(name) || MANAGED_CLI_PROVIDERS.has(name)) return 'CLI';
   if (LOCAL_PROVIDER_KEYS.has(name)) return 'local';
   // Capability-only providers are also absent from the chat surface, but the
@@ -388,9 +396,6 @@ export async function probeProviderConnection(
         return { success: true, state: 'verified' };
       }
       case 'workbuddy-desktop': {
-        // The desktop app owns its auth. Installing it IS the verification:
-        // there is no token or key to check, and the runtime either attaches
-        // to the running app or starts the app's bundled runtime itself.
         const app = locateWorkBuddyDesktopApp();
         if (!app) {
           return {
@@ -407,6 +412,66 @@ export async function probeProviderConnection(
             error:
               'WorkBuddy AI is installed but its bundled runtime is missing. ' +
               'Reinstall the desktop app, then check again.',
+          };
+        }
+        const resourcesDir = dirname(dirname(wbRuntime.cliDir));
+        const appAsarPath = join(resourcesDir, 'app.asar');
+        const daemonEntryPath = join(resourcesDir, 'app.asar', 'main', 'daemon-app-server-entry.js');
+        if (!existsSync(appAsarPath) && !existsSync(daemonEntryPath)) {
+          return {
+            success: false,
+            error:
+              'WorkBuddy AI is installed but its desktop daemon bundle (app.asar) is missing. ' +
+              'Reinstall the desktop app, then check again.',
+          };
+        }
+        if (!existsSync(wbRuntime.configDir)) {
+          return {
+            success: false,
+            error:
+              `WorkBuddy AI is installed, but no login profile directory was found at ${wbRuntime.configDir}. ` +
+              'Open WorkBuddy AI and sign in once, then check again.',
+          };
+        }
+        return { success: true, state: 'verified' };
+      }
+      case 'freecode-desktop': {
+        const install = locateFreecodeInstallation();
+        if (!install) {
+          return {
+            success: false,
+            error: `Freecode is not installed. ${FREECODE_DOWNLOAD_HINT}`,
+          };
+        }
+        if (!install.hasSessionFile) {
+          return {
+            success: false,
+            error:
+              install.kind === 'desktop'
+                ? 'Freecode desktop app is installed, but no login session was found yet. Sign in to Freecode once, then check again.'
+                : 'Freecode CLI is installed, but no login session was found yet. Run `freecode login` once, then check again.',
+          };
+        }
+        return { success: true, state: 'verified' };
+      }
+      case 'deepai-code': {
+        const install = locateDeepAiCodeInstall();
+        if (!install) {
+          return {
+            success: false,
+            error:
+              'DeepAI Code is not installed. Install the DeepAI Code desktop app, sign in once inside the app, then check again.',
+          };
+        }
+        return { success: true, state: 'verified' };
+      }
+      case 'capy': {
+        if (!apiKey?.trim()) {
+          return {
+            success: false,
+            error:
+              'No Capy API key yet. Mint a capy_… key in Capy → Settings → API ' +
+              '(https://docs.capy.ai/api-reference/authentication) and paste it here.',
           };
         }
         return { success: true, state: 'verified' };

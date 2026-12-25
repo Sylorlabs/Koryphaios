@@ -247,7 +247,7 @@ test('strict CLI preflight reports a blocked status, not a device pass', () => {
 test('receipt rejects cancelled dialogue coerced to a home path', () => {
   const receipt = receiptFixture();
   const cancel = receipt.nativeEvents.find((entry) => entry.kind === 'dialog-cancel');
-  cancel.selection = '/Users/example';
+  cancel.selection = '/home/example';
   const result = inspectReceipt(receipt, { expectedChallenge: challenge });
   assert.equal(result.classification, 'rejected');
   assert.match(result.issues.join('\n'), /dialog cancellation/);

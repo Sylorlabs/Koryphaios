@@ -4,20 +4,22 @@
 
 import type { EventEmitter as IEventEmitter, ServerEvents } from '@/types/index.js';
 
+type Listener = (...args: never[]) => void;
+
 export class EventEmitter implements IEventEmitter<ServerEvents> {
-  private listeners: Map<keyof ServerEvents, Array<(...args: any[]) => void>> = new Map();
+  private listeners: Map<keyof ServerEvents, Listener[]> = new Map();
 
   on<K extends keyof ServerEvents>(event: K, listener: (...args: ServerEvents[K]) => void): void {
     if (!this.listeners.has(event)) {
       this.listeners.set(event, []);
     }
-    this.listeners.get(event)!.push(listener);
+    this.listeners.get(event)!.push(listener as Listener);
   }
 
   off<K extends keyof ServerEvents>(event: K, listener: (...args: ServerEvents[K]) => void): void {
     const eventListeners = this.listeners.get(event);
     if (eventListeners) {
-      const index = eventListeners.indexOf(listener);
+      const index = eventListeners.indexOf(listener as Listener);
       if (index !== -1) {
         eventListeners.splice(index, 1);
       }
@@ -31,7 +33,7 @@ export class EventEmitter implements IEventEmitter<ServerEvents> {
       const listenersCopy = [...eventListeners];
       for (const listener of listenersCopy) {
         try {
-          listener(...args);
+          (listener as (...args: ServerEvents[K]) => void)(...args);
         } catch (error) {
           // Log error but don't stop other listeners
           console.error(`Error in event listener for ${String(event)}:`, error);

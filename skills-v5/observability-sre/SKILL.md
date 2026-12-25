@@ -31,4 +31,28 @@ Start with the operational decision that telemetry must support. Define the user
 - `verification` owns the broader completion verdict; observability claims still need direct end-to-end evidence through the telemetry path.
 - `operational-data-analysis` analyzes operational datasets for a question; this skill designs and verifies the production measurement system itself.
 
+## Worked example
+
+A checkout service defines a 99.9% good-event objective over payment-attempt outcomes in a 30-day window, with the denominator frozen to attempted payments (excluding client-abandoned carts, named explicitly). A page fires when the 5-minute burn rate implies exhausting 2% of the monthly error budget, routed to an owner with a runbook link. Cardinality is bounded by putting trace IDs in logs and traces only, never in metric labels. Before launch, a synthetic payment failure is injected and the metric, dashboard math, alert firing, and recovery clearing are all observed end to end; a stopped exporter is then simulated and the pipeline-health signal pages instead of reporting a silent green dashboard.
+
+## Verification checklist
+
+- [ ] Each objective names the user journey, good-event rule, unit, window, target, exclusions, and owner
+- [ ] Metric labels carry no unbounded IDs, raw URLs, prompts, or error text; denominators and units are preserved
+- [ ] Traces, logs, and metrics are correlated deliberately, with high-cardinality keys kept out of metric dimensions
+- [ ] Sampling policy and its blind spots are recorded, and error or tail traces can actually be selected
+- [ ] Every page has an owner, severity, threshold and window, and a responder action
+- [ ] A replayed failure proves the raw event becomes the expected metric, dashboard value, alert, and clear; pipeline failure itself is monitored
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Alert on every internal cause so nothing slips through" | Pages are for actionable user-impacting symptoms; cause panels explain, they do not page by default |
+| "Add the user ID label so we can slice anything later" | Unbounded labels explode cardinality and cost, and can silently drop the evidence needed in an incident |
+| "Sampled counts are close enough to report as totals" | Sampled counts need an estimator and a stated qualification, or they misstate the population |
+| "The dashboard is flat, so the service is healthy" | A dead collector also looks flat; monitor the telemetry pipeline itself |
+| "Average latency under target means users are fine" | Averages hide tails; check the distribution and the error budget burn, not one mean |
+| "More signals will eventually reveal the answer" | Start from the operational decision and keep the smallest signal set that answers it |
+
 Use [the maintained source map](references/sources.md) for SRE monitoring/alerting principles and the current OpenTelemetry semantic/sampling contracts.

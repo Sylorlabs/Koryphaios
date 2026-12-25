@@ -247,3 +247,188 @@ describe('ManagerFeed home background', () => {
     expect(cards[0].textContent).toContain('xai:grok');
   });
 });
+
+describe('ManagerFeed worked-for collapse and response checkpoints', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isLoadingSession = false;
+    mocks.isReplaying = false;
+    mocks.feed = [];
+    welcomePreferencesStore.setBackground(undefined);
+  });
+
+  it('collapses completed turn work behind Worked for and expands on click', async () => {
+    mocks.feed = [
+      {
+        id: 'u1',
+        timestamp: 1_000,
+        type: 'user_message',
+        agentId: 'user',
+        agentName: 'You',
+        glowClass: '',
+        text: 'Refactor the feed',
+      },
+      {
+        id: 'turn-m1-0',
+        timestamp: 2_000,
+        thinkingStartedAt: 2_000,
+        durationMs: 3_000,
+        thinkingFinalized: true,
+        type: 'thinking',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Reading feed components',
+        metadata: { sessionId: 'session-1', turnMessageId: 'm1', turnCompleted: true, turnCompletedAt: 16_000 },
+      },
+      {
+        id: 'turn-m1-1',
+        timestamp: 6_000,
+        type: 'content',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Let me check one more file before editing.',
+        metadata: { sessionId: 'session-1', turnMessageId: 'm1', turnCompleted: true, turnCompletedAt: 16_000 },
+      },
+      {
+        id: 'turn-m1-2',
+        timestamp: 9_000,
+        type: 'tool_result',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Tool result (2000ms): ok',
+        metadata: {
+          sessionId: 'session-1',
+          turnMessageId: 'm1',
+          turnCompleted: true,
+          turnCompletedAt: 16_000,
+          toolCall: { id: 'c1', name: 'read_file', input: { path: 'a.ts' } },
+          toolResult: { callId: 'c1', name: 'read_file', output: 'ok', isError: false, durationMs: 2_000 },
+        },
+      },
+      {
+        id: 'turn-m1-3',
+        timestamp: 14_000,
+        type: 'content',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Done! The feed refactor is complete.',
+        metadata: { sessionId: 'session-1', turnMessageId: 'm1', turnCompleted: true, turnCompletedAt: 16_000 },
+      },
+    ];
+
+    render(ManagerFeed);
+
+    const toggle = screen.getByRole('button', { name: /Worked for 14s/i });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText('Done! The feed refactor is complete.')).toBeTruthy();
+    expect(screen.queryByText('Let me check one more file before editing.')).toBeNull();
+
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Let me check one more file before editing.')).toBeTruthy();
+
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Let me check one more file before editing.')).toBeNull();
+  });
+
+  it('shows left-side checkpoint ticks only for completed final responses and jumps on click', async () => {
+    mocks.feed = [
+      {
+        id: 'u1',
+        timestamp: 1_000,
+        type: 'user_message',
+        agentId: 'user',
+        agentName: 'You',
+        glowClass: '',
+        text: 'First question',
+      },
+      {
+        id: 'turn-m1-0',
+        timestamp: 2_000,
+        type: 'content',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Thinking out loud before a tool...',
+        metadata: { sessionId: 'session-1', turnMessageId: 'm1', turnCompleted: true, turnCompletedAt: 8_000 },
+      },
+      {
+        id: 'turn-m1-1',
+        timestamp: 4_000,
+        type: 'tool_result',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Tool result',
+        metadata: {
+          sessionId: 'session-1',
+          turnMessageId: 'm1',
+          turnCompleted: true,
+          turnCompletedAt: 8_000,
+          toolCall: { id: 'c1', name: 'grep', input: { pattern: 'foo' } },
+          toolResult: { callId: 'c1', name: 'grep', output: 'match', isError: false, durationMs: 1_000 },
+        },
+      },
+      {
+        id: 'turn-m1-2',
+        timestamp: 7_000,
+        type: 'content',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'First final answer.',
+        metadata: { sessionId: 'session-1', turnMessageId: 'm1', turnCompleted: true, turnCompletedAt: 8_000 },
+      },
+      {
+        id: 'u2',
+        timestamp: 10_000,
+        type: 'user_message',
+        agentId: 'user',
+        agentName: 'You',
+        glowClass: '',
+        text: 'Second question',
+      },
+      {
+        id: 'turn-m2-0',
+        timestamp: 11_000,
+        type: 'content',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Second final answer.',
+        metadata: { sessionId: 'session-1', turnMessageId: 'm2', turnCompleted: true, turnCompletedAt: 12_000 },
+      },
+      {
+        id: 'turn-live-0',
+        timestamp: 15_000,
+        type: 'content',
+        agentId: 'kory-manager',
+        agentName: 'Kory',
+        glowClass: 'glow-kory',
+        text: 'Still streaming live...',
+        metadata: { sessionId: 'session-1', turnMessageId: 'm-live' },
+      },
+    ];
+
+    render(ManagerFeed);
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId('response-checkpoint-tick')).toHaveLength(2);
+    });
+
+    const ticks = screen.getAllByTestId('response-checkpoint-tick');
+    await fireEvent.mouseEnter(ticks[0]);
+    const popover = screen.getByTestId('response-checkpoint-popover');
+    expect(popover.textContent).toContain('Response #1');
+    expect(popover.textContent).toContain('First final answer.');
+    expect(popover.textContent).toContain('Worked for 6s');
+
+    await fireEvent.click(ticks[0]);
+    expect(autoScroll.setFollow).toHaveBeenCalledWith(false);
+  });
+});

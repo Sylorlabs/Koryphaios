@@ -719,7 +719,9 @@ function countJsonRoleMarkers(filePath: string): number {
   } finally {
     try {
       closeSync(fd);
-    } catch {}
+    } catch {
+      // Closing a handle that is already spent; a failed close cannot change the result.
+    }
   }
 }
 
@@ -1275,7 +1277,9 @@ function openReadonlySqlite(dbPath: string): Database | null {
     } catch {
       try {
         conn.close();
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
       return null;
     }
   };
@@ -2248,7 +2252,9 @@ function scanWorkBuddyRoot(root: string, maxChats: number): InternalDiscoveredCh
     } finally {
       try {
         sqlite?.close();
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
     }
   }
 
@@ -2749,7 +2755,9 @@ function createCodexChildResolver(
     } finally {
       try {
         stateDb?.close();
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
     }
   }
 
@@ -3017,7 +3025,9 @@ function scanCodexRoot(root: string, maxChats: number): InternalDiscoveredChat[]
               } finally {
                 try {
                   hDb?.close();
-                } catch {}
+                } catch {
+                  // Closing a handle that is already spent; a failed close cannot change the result.
+                }
               }
             }
             return sampleMessages;
@@ -3029,10 +3039,14 @@ function scanCodexRoot(root: string, maxChats: number): InternalDiscoveredChat[]
     } finally {
       try {
         historyDb?.close();
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
       try {
         stateDb?.close();
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
     }
   }
 
@@ -3198,7 +3212,9 @@ function scanAntigravityRoot(root: string, maxChats: number): InternalDiscovered
     } finally {
       try {
         sqlite?.close();
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
     }
   }
 
@@ -3639,7 +3655,9 @@ function scanDevinRoot(root: string, maxChats: number): InternalDiscoveredChat[]
   } finally {
     try {
       sqlite?.close();
-    } catch {}
+    } catch {
+      // Closing a handle that is already spent; a failed close cannot change the result.
+    }
   }
 
   return results;
@@ -4204,7 +4222,9 @@ function loadDevinSessionMessages(
     } finally {
       try {
         sqlite?.close();
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
     }
   }
 
@@ -4261,7 +4281,9 @@ function readFreebuffProjectRootFast(chatDir: string): string | null {
     if (fd !== null) {
       try {
         closeSync(fd);
-      } catch {}
+      } catch {
+        // Closing a handle that is already spent; a failed close cannot change the result.
+      }
     }
   }
   return null;
@@ -4610,7 +4632,10 @@ function scanFreebuffRoot(root: string, maxChats: number): InternalDiscoveredCha
           recentProjectMap.set(basename(p), p);
         }
       }
-    } catch {}
+    } catch {
+      // A malformed recent-projects.json only costs basename mapping; each chat
+      // still resolves its project root from its own directory below.
+    }
   }
 
   const results: InternalDiscoveredChat[] = [];
@@ -4659,7 +4684,10 @@ function scanFreebuffRoot(root: string, maxChats: number): InternalDiscoveredCha
           if (meta.messagesMtimeMs) {
             updatedAt = normalizeTimestampMs(meta.messagesMtimeMs, updatedAt);
           }
-        } catch {}
+        } catch {
+          // Unreadable chat-meta.json is treated as absent metadata; the chat is
+          // still discovered, and message-derived fields stay at their defaults.
+        }
       }
 
       if (messageCount <= 0 && !firstPrompt) continue;
@@ -5180,7 +5208,9 @@ function scanOpenCodeSqliteDb(
           } finally {
             try {
               innerDb?.close();
-            } catch {}
+            } catch {
+              // Closing a handle that is already spent; a failed close cannot change the result.
+            }
           }
         },
       });
@@ -5190,7 +5220,9 @@ function scanOpenCodeSqliteDb(
   } finally {
     try {
       sqlite?.close();
-    } catch {}
+    } catch {
+      // Closing a handle that is already spent; a failed close cannot change the result.
+    }
   }
   return results;
 }
@@ -5212,7 +5244,9 @@ function scanOmnirushRoot(root: string, maxChats: number): InternalDiscoveredCha
       dirEntries = readdirSync(sessionsDir, { withFileTypes: true })
         .filter((d) => d.isDirectory())
         .map((d) => d.name);
-    } catch {}
+    } catch {
+      // An unreadable directory contributes no entries; the scan continues.
+    }
 
     for (const slugDir of dirEntries) {
       const fullSlugDir = join(sessionsDir, slugDir);

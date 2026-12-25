@@ -29,4 +29,25 @@ Retain the evidence behind adoption and recovery claims: state lineage and seria
 - `migration-planning` owns application/data/contract coexistence and cutover; Terraform state moves/imports alone are not general system migrations.
 - `cloud-security` owns security posture assessment. Terraform can implement controls but the security verdict needs its own evidence.
 
+## Worked examples
+
+**Example: import creates a second copy.** Add the import block plus matching configuration, then plan until the post-import plan shows no unintentional change or destroy. Verify the resource identity, not the import command exit.
+**Example: rename would destroy stateful resources.** Use moved blocks to preserve identity across the rename, and keep historical moves until every consumer has traversed them.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| No diff means ignore_changes fixed the drift. | Lifecycle hiding unexplained drift makes a destructive plan look clean. Find the managing authority first. |
+| Apply succeeded so the service is correct. | Apply proves Terraform convergence only. Provider semantics and service correctness need their own evidence. |
+| State can be edited to unblock the run. | Hand edited state breaks lineage. Use supported state operations with recovery evidence. |
+
+## Verification checklist
+
+- [ ] CLI, provider, module, backend, workspace, and credential identity recorded
+- [ ] State protected with locking and a tested recovery path before risky operations
+- [ ] Plan inspected for creates, updates, replacements, destroys, imports, and moves
+- [ ] Saved plan bound to the reviewed operations and invalidated by any context change
+- [ ] Fresh post apply plan shows no unexpected residual drift
+
 Use [the maintained source map](references/sources.md) for versioned Terraform language and CLI behavior.

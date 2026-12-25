@@ -27,4 +27,25 @@ Turn a behavioral claim or failure risk into durable executable evidence. Start 
 
 Use the narrower child when it owns the risk: `deterministic-contract-testing`, `property-fuzz-differential-testing`, `integration-fault-testing`, `interface-usability-testing`, `performance-testing`, or `simulation-device-testing`. This parent owns coverage strategy and boundary choice; children own their specialist oracle.
 
+## Worked examples
+
+**Example: bug only appears across a process boundary.** Move the test outward to the serialization or process boundary that can actually falsify the claim. A unit test with a mocked boundary is invalid evidence for that risk.
+**Example: test passes but the regression was never reproduced.** Prove the regression test fails on known bad behavior or a controlled mutation before relying on its green result.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| More tests means more coverage. | Repeated assertions at every layer add cost, not evidence. Choose the cheapest boundary that observes the contract. |
+| Retry until green fixes a flake. | Flakes are defects or unmodeled behavior. Reproduce and diagnose, never retry into silence. |
+| A fake proves production behavior. | A fake proves only the modeled contract unless it exercises the claimed production boundary. |
+
+## Verification checklist
+
+- [ ] Protected behavior and defect discriminator named before writing tests
+- [ ] Cheapest faithful boundary chosen and justified by the risk
+- [ ] Time, randomness, files, network, and services controlled without breaking the real contract
+- [ ] Regression proven to fail on known bad behavior where practical
+- [ ] Skipped and unavailable coverage reported, not hidden
+
 Use [the maintained source map](references/sources.md) when test terminology, platform behavior, or external guidance materially affects the strategy.

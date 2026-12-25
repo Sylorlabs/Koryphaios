@@ -484,4 +484,109 @@ describe('MCP bridge role authority', () => {
       rmSync(outsideRoot, { recursive: true, force: true });
     }
   });
+
+  test('auxiliary compaction sessions resolve the parent chat with an empty catalog and no execution', async () => {
+    // Compaction (and the tool-output summarizer and CLI web research) run
+    // through the selected provider under a synthetic child session id
+    // derived from the real chat, so provider-native state stays isolated.
+    // The bridge catalog must resolve that id to the parent chat instead of
+    // demanding a chat that does not exist, and must hand out no tools: the
+    // summarizer prompt is self-contained and its transcript is untrusted.
+    const parentSessionId = 'mcp-aux-parent-session';
+    const auxiliaryIds = [
+      `${parentSessionId}:compaction:cmp-aux-test`,
+      `${parentSessionId}:tool-summary`,
+      `${parentSessionId}:web-search:freebuff`,
+    ];
+    const leases = auxiliaryIds.map((id) => createKoryBridgeGrantLease(id, 'manager'));
+    let executed = false;
+    try {
+      setContext({
+        tools: {
+          // Must never be consulted: an auxiliary catalog is empty by rule.
+          getToolDefsForRole: () => [],
+          isAllowedForRole: () => true,
+          execute: async () => {
+            executed = true;
+            return {
+              callId: 'aux-must-not-run',
+              name: 'read_file',
+              output: 'must not run',
+              isError: false,
+              durationMs: 0,
+            };
+          },
+        },
+        sessions: {
+          get: async (id: string) =>
+            id === parentSessionId ? { id, workingDirectory: '/tmp' } : undefined,
+          getActive: async (id: string) =>
+            id === parentSessionId ? { id, workingDirectory: '/tmp' } : undefined,
+        },
+        goals: { list: async () => [] },
+        kory: {
+          resolveSessionWorkingDirectoryPublic: async () => '/tmp',
+          requestToolApproval: async () => 'Allow',
+          hasActiveSessionExecution: () => true,
+          tryAcquireSessionMutationBarrier: () => null,
+          isWorkspaceRebindPending: () => false,
+          bridgeAgentTools: () => ({}),
+          markWorkspaceMutatedThisTurn: () => undefined,
+        },
+      } as never);
+      const app = new Elysia()
+        .onError(({ error, set }) => {
+          const operational = error as { statusCode?: number; code?: string; message?: string };
+          set.status = operational.statusCode ?? 500;
+          return {
+            ok: false,
+            code: operational.code ?? 'INTERNAL_ERROR',
+            error: operational.message ?? String(error),
+          };
+        })
+        .use(mcpBridgeRoutes);
+      const signedPost = async (path: string, grantPath: string, body: Record<string, unknown>) =>
+        app.handle(
+          new Request(`http://localhost${path}`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              ...signedBridgeHeadersFromFile(grantPath, 'mcp', 'POST', path, body),
+            },
+            body: JSON.stringify(body),
+          }),
+        );
+
+      for (const [index, auxiliaryId] of auxiliaryIds.entries()) {
+        const grant = leases[index]!.grant(['mcp:catalog', 'mcp:execute']);
+        const catalogBody = {
+          sessionId: auxiliaryId,
+          role: 'manager',
+          target: { kind: 'local', backendId: 'local' },
+        };
+        const catalogResponse = await signedPost(
+          '/api/v1/mcp-bridge/catalog',
+          grant.path,
+          catalogBody,
+        );
+        expect(catalogResponse.status).toBe(200);
+        expect(await catalogResponse.json()).toEqual({ ok: true, tools: [] });
+
+        const executeResponse = await signedPost('/api/v1/mcp-bridge/execute', grant.path, {
+          ...catalogBody,
+          toolName: 'read_file',
+          input: { path: 'README.md' },
+        });
+        expect(executeResponse.status).toBe(403);
+        expect(await executeResponse.json()).toMatchObject({
+          ok: false,
+          code: 'ACCESS_DENIED',
+          error: 'Auxiliary provider calls do not have access to Kory tools',
+        });
+      }
+      expect(executed).toBe(false);
+    } finally {
+      for (const lease of leases) lease.cleanup();
+    }
+  });
 });

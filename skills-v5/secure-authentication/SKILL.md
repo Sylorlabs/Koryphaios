@@ -28,3 +28,26 @@ When a supplied task includes an executable contract or corpus, treat its export
 - `security-verification` owns final runtime proof of the implemented authentication controls.
 
 Use [the maintained source map](references/sources.md) for NIST SP 800-63B-4, ASVS 5.0.0 authentication requirements, and current WebAuthn status.
+
+## Worked examples
+
+Worked case: adding a passkey to an existing account. Good: require fresh authentication at the existing assurance level before enrollment, validate challenge freshness, origin and RP ID, credential identity, and signature, define sign-counter and backup-state handling, and record the enrollment event without storing secret material. Bad: enroll the new authenticator from a long-lived session alone, or offer email-link recovery that resets the strong factor at a lower assurance than enrollment required.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| Recovery is just a convenience path, so it can be softer. | Recovery that bypasses primary controls is the weakest authenticator on the account. Design it to the same assurance. |
+| SMS or OTP codes are phishing-resistant enough. | Do not label SMS/OTP or memorized-secret flows phishing-resistant. State the actual attacker resistance. |
+| Distinct login errors help users fix typos. | Distinct errors and timing leak account existence. Avoid enumeration while keeping usable diagnostics. |
+| Attestation must be required for every credential. | Attestation is optional unless policy actually needs authenticator provenance. Requiring it without need blocks valid credentials. |
+
+## Verification checklist
+
+- [ ] Assurance requirement and attacker model stated per authenticator type, with phishing resistance labeled honestly
+- [ ] Identifier discovery separated from secret verification, with enumeration and throttling abuse considered
+- [ ] Passwords stored only as modern salted verifiers, never logged, with compromised/common value policy where required
+- [ ] Passkey validation covers challenge freshness, origin/RP ID, credential identity, signature, and user-verification requirement
+- [ ] Enrollment, replacement, recovery, and revocation require adequate existing assurance or a designed recovery process
+- [ ] Sensitive transitions reauthenticate, and compromise invalidates or constrains affected sessions
+- [ ] Security events recorded for enrollment, failure, throttling, recovery, replacement, and revocation without storing secrets

@@ -12,6 +12,7 @@
     projectDisplayName,
     type WorkspaceNavigationSnapshot,
   } from '$lib/stores/project.svelte';
+  import { sameProjectPath } from '$lib/utils/project-path';
   import { createWorkspaceController } from '$lib/utils/workspace-controller.svelte';
   import { authStore } from '$lib/stores/auth.svelte';
   import { isDemoMode, isFullDemo, isGuidedDemo } from '$lib/demo.svelte';
@@ -397,6 +398,13 @@
     const handleFocusInput = () => inputRef?.focus();
     window.addEventListener('kory:focus-input', handleFocusInput);
 
+    const handleCloseSettings = () => {
+      showSettings = false;
+      settingsInitialTab = undefined;
+      settingsInitialAgentSection = undefined;
+    };
+    window.addEventListener('kory:close-settings', handleCloseSettings);
+
     const handleHomePreset = (event: Event) => {
       const detail = (
         event as CustomEvent<{
@@ -502,6 +510,7 @@
       );
       window.removeEventListener('open-team-settings', handleOpenTeamSettings);
       window.removeEventListener('kory:focus-input', handleFocusInput);
+      window.removeEventListener('kory:close-settings', handleCloseSettings);
       window.removeEventListener('kory:home-preset', handleHomePreset);
       window.removeEventListener('kory:open-project-folder', projects.openProjectFolderPicker);
       window.removeEventListener('kory:workspace-new-chat', openWorkspaceNewChat);
@@ -570,7 +579,7 @@
     workspace.setLastReconciledSessionId(sessionId);
     const session = sessionStore.sessions.find((item) => item.id === sessionId);
     if (session?.workingDirectory) {
-      if (session.workingDirectory !== projectStore.currentPath) {
+      if (!sameProjectPath(session.workingDirectory, projectStore.currentPath)) {
         void selectAuthoritativeProject(session.workingDirectory).then((selected) => {
           if (selected) return;
           workspace.setLastReconciledSessionId('');
@@ -1241,7 +1250,10 @@
                   <button
                     type="button"
                     class="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
-                    style="border-color: {projectStore.currentPath === projectStore.workspaceRoot
+                    style="border-color: {sameProjectPath(
+                      projectStore.currentPath,
+                      projectStore.workspaceRoot,
+                    )
                       ? 'var(--color-accent)'
                       : 'var(--color-border)'}; color: var(--color-text-primary);"
                     onclick={() =>
@@ -1257,7 +1269,7 @@
                   <button
                     type="button"
                     class="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--color-surface-3)]"
-                    style="border-color: {projectStore.currentPath === path
+                    style="border-color: {sameProjectPath(projectStore.currentPath, path)
                       ? 'var(--color-accent)'
                       : 'var(--color-border)'}; color: var(--color-text-primary);"
                     onclick={() =>

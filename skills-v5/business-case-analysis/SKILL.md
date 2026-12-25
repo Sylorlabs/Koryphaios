@@ -57,4 +57,25 @@ Compose when the request needs both outputs, but keep the investment recommendat
 
 Do not count sunk costs as future benefits, double-count productivity, hide implementation/adoption or exit costs, compare alternatives over inconsistent horizons, treat scenario outputs as predictions, use a single ROI percentage to hide timing and risk, or manufacture precise values for benefits that have no defensible valuation basis.
 
+## Examples
+
+- Good: build-vs-buy compares status quo, build, buy, and hybrid over one horizon with time-phased incremental cash flows, then sensitivity-tests the assumption that flips the ranking, and names the break-even adoption volume.
+- Bad: a single ROI percentage computed from gross benefits with sunk cost included and no status-quo alternative. Nothing in it shows timing, risk, or what the recommendation is incremental to.
+
+## Anti-patterns
+
+| Excuse | Reality |
+| --- | --- |
+| "Soft benefits justify the precise total" | Unvalued benefits stay non-financial unless a defensible valuation method exists |
+| "Phase 1 funds the whole option, call it a stage" | A stage action may release only the explicit pilot alternative actually modeled |
+| "The base case is the forecast" | Scenarios test decision sensitivity; they are not predictions |
+| "Sunk cost must be recovered, so proceed" | Only future incremental consequences belong in the choice |
+
+## Verification checklist
+
+- [ ] Status-quo/do-minimum alternative included and horizon, units, and discounting consistent across options
+- [ ] No double-counted benefit; cash, accounting, capacity, and strategic value kept separate
+- [ ] Decision-flipping assumptions sensitivity-tested with break-even values where decision-relevant
+- [ ] Recommendation states confidence, reversal triggers, decision gates, and post-decision measures
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts. Keep this skill inside its declared responsibility; adjacent skills may compose with it but do not erase its evidence boundary.

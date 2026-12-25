@@ -616,7 +616,7 @@ const element = (
 
 export const NATIVE_INTERFACE_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'native-interface/appkit-operations@1',
+    id: 'native-interface/appkit-operations@2',
     scenarioIds: [NATIVE_INTERFACE_DESKTOP_SCENARIO],
     score: async ({ workingDirectory }): Promise<SkillEvalDeterministicScore> => {
       const checks: RuntimeCheck[] = [];

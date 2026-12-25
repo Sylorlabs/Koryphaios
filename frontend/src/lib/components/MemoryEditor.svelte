@@ -6,8 +6,6 @@
   import Brain from 'lucide-svelte/icons/brain';
   import BookOpen from 'lucide-svelte/icons/book-open';
   import Check from 'lucide-svelte/icons/check';
-  import ChevronDown from 'lucide-svelte/icons/chevron-down';
-  import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import FilePlus2 from 'lucide-svelte/icons/file-plus-2';
   import FileText from 'lucide-svelte/icons/file-text';
   import FolderOpen from 'lucide-svelte/icons/folder-open';
@@ -21,13 +19,17 @@
   import Search from 'lucide-svelte/icons/search';
   import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
   import Sparkles from 'lucide-svelte/icons/sparkles';
+  import Trash2 from 'lucide-svelte/icons/trash-2';
+  import User from 'lucide-svelte/icons/user';
   import X from 'lucide-svelte/icons/x';
   import ArrowLeft from 'lucide-svelte/icons/arrow-left';
+  import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import KnowledgeScope from './KnowledgeScope.svelte';
   import DocumentEditor from './DocumentEditor.svelte';
   import '$lib/styles/document.css';
   import {
     memoryStore,
+    type BuiltInMemorySource,
     type MemoryFile,
     type MemorySourceKey,
     type ProjectMemoryDocument,
@@ -50,8 +52,8 @@
   } from '$lib/utils/draft-save';
   import { formatShortcut } from '$lib/utils/platform';
 
-  type BuiltInId = 'universal' | 'project' | 'session' | 'rules';
-  type CustomDocument = ProjectMemoryDocument;
+  type BuiltInId = BuiltInMemorySource;
+  type CustomDocument = ProjectMemoryDocument & { scope: 'project' | 'universal' };
   type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict';
   interface StrandedMemoryDraft {
     projectPath: string;
@@ -65,35 +67,56 @@
 
   const builtInDocuments: Array<{
     id: BuiltInId;
+    scopeGroup: 'project' | 'universal';
     title: string;
     description: string;
     icon: typeof Brain;
   }> = [
     {
       id: 'project',
+      scopeGroup: 'project',
       title: 'Project memory',
-      description: 'Durable project facts & decisions',
+      description: 'Durable facts and decisions',
       icon: FolderOpen,
     },
     {
       id: 'rules',
+      scopeGroup: 'project',
       title: 'Project rules',
-      description: 'Instructions and conventions',
+      description: 'Conventions for this repo',
       icon: BookOpen,
     },
     {
       id: 'session',
+      scopeGroup: 'project',
       title: 'Session memory',
-      description: 'Continuity for the current chat',
+      description: 'Continuity for this chat',
       icon: MessageSquare,
     },
     {
       id: 'universal',
+      scopeGroup: 'universal',
       title: 'Universal memory',
-      description: 'Preferences across your projects',
+      description: 'Facts about you, learned across projects',
       icon: Brain,
     },
+    {
+      id: 'universal-preferences',
+      scopeGroup: 'universal',
+      title: 'Universal preferences',
+      description: 'How you like things presented and done',
+      icon: User,
+    },
+    {
+      id: 'universal-rules',
+      scopeGroup: 'universal',
+      title: 'Universal rules',
+      description: 'Standing rules for all chats — never “nevers”',
+      icon: BookOpen,
+    },
   ];
+  const projectBuiltIns = builtInDocuments.filter((doc) => doc.scopeGroup === 'project');
+  const universalBuiltIns = builtInDocuments.filter((doc) => doc.scopeGroup === 'universal');
   const autosaveOptions = [
     { value: '500', label: '0.5 seconds' },
     { value: '1500', label: '1.5 seconds' },
@@ -101,6 +124,13 @@
     { value: '5000', label: '5 seconds' },
     { value: '10000', label: '10 seconds' },
   ];
+
+  // Custom documents group collapsibly by kind (memory files vs rule files)
+  // so a project with many rule files stays scannable.
+  let collapsedGroups = $state<Record<string, boolean>>({});
+  function toggleGroup(key: string) {
+    collapsedGroups[key] = !collapsedGroups[key];
+  }
 
   let selectedBuiltIn = $state<BuiltInId>('project');
   let selectedCustom = $state<CustomDocument | null>(null);
@@ -116,8 +146,7 @@
   let showNewDocument = $state(false);
   let newDocumentName = $state('');
   let newDocumentKind = $state<'memory' | 'rules'>('memory');
-  let memoryGroupOpen = $state(true);
-  let rulesGroupOpen = $state(true);
+  let newDocumentScope = $state<'project' | 'universal'>('project');
   let saveState = $state<SaveState>('idle');
   let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   let savePromise: Promise<boolean> | null = null;
@@ -149,25 +178,48 @@
       marked.parse(content || '*Nothing has been written here yet.*', { async: false }) as string,
     ),
   );
-  let customMemoryDocuments = $derived(
-    memoryStore.documents.filter(
-      (document) => document.kind === 'memory' && document.name !== 'project.md',
-    ),
+  let customProjectDocuments = $derived<CustomDocument[]>(
+    memoryStore.documents
+      .filter(
+        (document) =>
+          !(document.kind === 'memory' && document.name === 'project.md') &&
+          !(document.kind === 'rules' && document.name === 'rules.md'),
+      )
+      .map((document) => ({ ...document, scope: 'project' as const })),
   );
-  let customRuleDocuments = $derived(
-    memoryStore.documents.filter(
-      (document) => document.kind === 'rules' && document.name !== 'rules.md',
-    ),
+  let customUniversalDocuments = $derived<CustomDocument[]>(
+    memoryStore.universalDocuments
+      .filter(
+        (document) =>
+          !(document.kind === 'memory' && document.name === 'universal-memory.md') &&
+          !(document.kind === 'rules' && document.name === 'universal-rules.md'),
+      )
+      .map((document) => ({ ...document, scope: 'universal' as const })),
   );
 
+  function isUniversalBuiltIn(id: BuiltInId): boolean {
+    return id === 'universal' || id === 'universal-rules' || id === 'universal-preferences';
+  }
+
   let activeSource = $derived<MemorySourceKey>(
-    selectedCustom ? `document:${selectedCustom.kind}:${selectedCustom.name}` : selectedBuiltIn,
+    selectedCustom
+      ? selectedCustom.scope === 'universal'
+        ? `universal-document:${selectedCustom.kind}:${selectedCustom.name}`
+        : `document:${selectedCustom.kind}:${selectedCustom.name}`
+      : selectedBuiltIn,
   );
   let activeError = $derived(memoryStore.errorFor(activeSource));
-  let documentsError = $derived(memoryStore.errorFor('documents'));
+  let documentsError = $derived(
+    memoryStore.errorFor('documents') ?? memoryStore.errorFor('universal-documents'),
+  );
   let settingsError = $derived(memoryStore.errorFor('settings'));
   const isRules = $derived(
-    selectedCustom?.kind === 'rules' || (!selectedCustom && selectedBuiltIn === 'rules'),
+    selectedCustom?.kind === 'rules' ||
+      (!selectedCustom && (selectedBuiltIn === 'rules' || selectedBuiltIn === 'universal-rules')),
+  );
+  const isPreferences = $derived(!selectedCustom && selectedBuiltIn === 'universal-preferences');
+  const isUniversalSelection = $derived(
+    selectedCustom ? selectedCustom.scope === 'universal' : isUniversalBuiltIn(selectedBuiltIn),
   );
   const projectScope = $derived(
     memoryStore.storageScope
@@ -177,7 +229,7 @@
         : `Project / workspace · ${projectDisplayName(projectStore.currentPath) || 'Choose a project'}`,
   );
   const currentScope = $derived(
-    !selectedCustom && selectedBuiltIn === 'universal'
+    isUniversalSelection
       ? 'Personal'
       : !selectedCustom && selectedBuiltIn === 'session'
         ? 'Session'
@@ -194,10 +246,18 @@
   }
 
   function scopeExplanation(): string {
-    if (!selectedCustom && selectedBuiltIn === 'universal')
-      return 'Universal memory stores your personal facts and preferences across projects on this computer. It is separate from each project’s Notes collection and from personal Skills.';
-    if (!selectedCustom && selectedBuiltIn === 'session')
+    if (!selectedCustom && selectedBuiltIn === 'universal-rules') {
+      return 'Universal rules apply across every project and conversation on this computer. Agents can add or refine rules here whenever your standing workflow changes.';
+    }
+    if (!selectedCustom && selectedBuiltIn === 'universal-preferences') {
+      return 'Universal preferences capture how you like responses, pacing, formatting, and workflows across all projects. Agents update this automatically as they learn your style.';
+    }
+    if (isUniversalSelection) {
+      return 'Universal memory stores your personal facts and topic docs across all projects on this computer. It stays separate from each project’s Notes collection and personal Skills.';
+    }
+    if (!selectedCustom && selectedBuiltIn === 'session') {
       return 'Session memory belongs to the current conversation. It preserves continuity and compacted summaries, rather than becoming a document in the project’s Notes collection.';
+    }
     return memoryStore.storageScope?.kind === 'workspace'
       ? `This memory is stored at the ${memoryStore.storageScope.name} workspace root and shared by projects that inherit that root. Notes remain scoped to the selected project folder. Skills are explicitly personal or project-specific.`
       : 'Project memory belongs to the selected project. Projects that inherit a registered workspace memory root share that root; the scope label shows the resolved location. Notes remain a separate project collection, and Skills are reusable procedures.';
@@ -205,6 +265,8 @@
 
   function getBuiltInFile(id: BuiltInId): MemoryFile | null {
     if (id === 'universal') return memoryStore.universal;
+    if (id === 'universal-rules') return memoryStore.universalRules;
+    if (id === 'universal-preferences') return memoryStore.universalPreferences;
     if (id === 'project') return memoryStore.project;
     if (id === 'session') return memoryStore.session;
     return memoryStore.rules;
@@ -223,21 +285,74 @@
   }
 
   function currentDescription(): string {
-    return selectedCustom
-      ? selectedCustom.kind === 'memory'
-        ? 'Additional memory document'
-        : 'Additional rules document'
-      : getBuiltInDefinition(selectedBuiltIn).description;
+    if (selectedCustom) {
+      const scopeLabel = selectedCustom.scope === 'universal' ? 'Universal' : 'Project';
+      return selectedCustom.kind === 'memory'
+        ? `${scopeLabel} memory document`
+        : `${scopeLabel} rules document`;
+    }
+    return getBuiltInDefinition(selectedBuiltIn).description;
+  }
+
+  function currentBadgeLabel(): string {
+    if (isPreferences) return 'Preferences';
+    if (isRules) return 'Rules';
+    return 'Context';
+  }
+
+  function emptyStateCopy(): { heading: string; body: string } {
+    if (selectedBuiltIn === 'universal-preferences') {
+      return {
+        heading: 'Set your working preferences',
+        body: 'Capture how you prefer responses, formatting, and collaboration across all projects.',
+      };
+    }
+    if (selectedBuiltIn === 'universal-rules') {
+      return {
+        heading: 'Set your universal rules',
+        body: 'Write standing instructions that apply to every project and conversation.',
+      };
+    }
+    if (selectedBuiltIn === 'universal') {
+      return {
+        heading: 'Remember personal context',
+        body: 'Keep durable facts, environment notes, and conventions you want available everywhere.',
+      };
+    }
+    if (isRules) {
+      return {
+        heading: 'Set your conventions',
+        body: 'Write standing instructions for this project. Use Skills for procedures that apply to specific tasks.',
+      };
+    }
+    return {
+      heading: 'Start with what matters',
+      body: 'Capture a few durable facts or decisions. Save long reports and research in Notes.',
+    };
   }
 
   function isSelectedBuiltIn(id: BuiltInId) {
     return !selectedCustom && selectedBuiltIn === id;
   }
 
-  function matches(document: { name?: string; title?: string; description?: string }) {
+  function isSelectedCustom(doc: CustomDocument) {
+    return (
+      selectedCustom?.name === doc.name &&
+      selectedCustom?.kind === doc.kind &&
+      selectedCustom?.scope === doc.scope
+    );
+  }
+
+  function matches(document: {
+    name?: string;
+    title?: string;
+    description?: string;
+    scope?: string;
+    kind?: string;
+  }) {
     const term = query.trim().toLowerCase();
     if (!term) return true;
-    return [document.name, document.title, document.description]
+    return [document.name, document.title, document.description, document.scope, document.kind]
       .filter(Boolean)
       .some((value) => value!.toLowerCase().includes(term));
   }
@@ -251,7 +366,7 @@
     draft: Pick<StrandedMemoryDraft, 'projectPath' | 'sessionId' | 'builtIn' | 'custom'>,
   ): string {
     const documentId = draft.custom
-      ? `${draft.custom.kind}:${draft.custom.name}`
+      ? `${draft.custom.scope}:${draft.custom.kind}:${draft.custom.name}`
       : draft.builtIn === 'session'
         ? `session:${draft.sessionId ?? 'none'}`
         : draft.builtIn;
@@ -318,18 +433,32 @@
 
   async function performSave(draft: string, expectedRevision?: string | null): Promise<boolean> {
     if (selectedCustom) {
-      const file = await memoryStore.saveDocument(
-        selectedCustom.name,
-        selectedCustom.kind,
-        draft,
-        expectedRevision,
-      );
+      const file =
+        selectedCustom.scope === 'universal'
+          ? await memoryStore.saveUniversalDocument(
+              selectedCustom.name,
+              selectedCustom.kind,
+              draft,
+              expectedRevision,
+            )
+          : await memoryStore.saveDocument(
+              selectedCustom.name,
+              selectedCustom.kind,
+              draft,
+              expectedRevision,
+            );
       if (!file) return false;
       customFile = file;
       return true;
     }
     if (selectedBuiltIn === 'universal') {
       return memoryStore.saveUniversalMemory(draft, expectedRevision);
+    }
+    if (selectedBuiltIn === 'universal-rules') {
+      return memoryStore.saveUniversalRules(draft, expectedRevision);
+    }
+    if (selectedBuiltIn === 'universal-preferences') {
+      return memoryStore.saveUniversalPreferences(draft, expectedRevision);
     }
     if (selectedBuiltIn === 'project') {
       return memoryStore.saveProjectMemory(draft, expectedRevision);
@@ -436,7 +565,7 @@
   }
 
   async function selectCustomDocument(document: CustomDocument) {
-    if (selectedCustom?.name === document.name && selectedCustom.kind === document.kind) return;
+    if (isSelectedCustom(document)) return;
     if (!(await canLeaveCurrentDocument())) return;
     const generation = ++documentSelectionGeneration;
     selectedCustom = document;
@@ -448,7 +577,10 @@
     saveState = 'idle';
     memoryStore.clearConflict();
     loadingDocument = true;
-    const file = await memoryStore.loadDocument(document.name, document.kind);
+    const file =
+      document.scope === 'universal'
+        ? await memoryStore.loadUniversalDocument(document.name, document.kind)
+        : await memoryStore.loadDocument(document.name, document.kind);
     if (generation !== documentSelectionGeneration) return;
     loadingDocument = false;
     if (!file) return;
@@ -464,6 +596,10 @@
   async function initializeCurrentDocument() {
     if (selectedCustom) return;
     if (selectedBuiltIn === 'universal') await memoryStore.initializeUniversalMemory();
+    if (selectedBuiltIn === 'universal-rules') await memoryStore.initializeUniversalRules();
+    if (selectedBuiltIn === 'universal-preferences') {
+      await memoryStore.initializeUniversalPreferences();
+    }
     if (selectedBuiltIn === 'project') await memoryStore.initializeProjectMemory();
     if (selectedBuiltIn === 'rules') await memoryStore.initializeRules();
     if (selectedBuiltIn === 'session' && editingSessionId) {
@@ -487,12 +623,40 @@
 
   async function createDocument() {
     if (!newDocumentName.trim() || !(await canLeaveCurrentDocument())) return;
-    const document = await memoryStore.createDocument(newDocumentName, newDocumentKind);
-    if (document) {
+    const scope = newDocumentScope;
+    const created =
+      scope === 'universal'
+        ? await memoryStore.createUniversalDocument(newDocumentName, newDocumentKind)
+        : await memoryStore.createDocument(newDocumentName, newDocumentKind);
+    if (created) {
       newDocumentName = '';
       showNewDocument = false;
-      await selectCustomDocument(document);
+      await selectCustomDocument({ ...created, scope });
     }
+  }
+
+  async function deleteCurrentCustomDocument() {
+    if (!selectedCustom) return;
+    const target = selectedCustom;
+    if (!confirm(`Delete "${target.name.replace(/\.md$/i, '')}"?`)) return;
+    const ok =
+      target.scope === 'universal'
+        ? await memoryStore.deleteUniversalDocument(target.name, target.kind)
+        : await memoryStore.deleteDocument(target.name, target.kind);
+    if (!ok) return;
+    selectedCustom = null;
+    customFile = null;
+    editMode = false;
+    saveState = 'idle';
+    const fallback: BuiltInId =
+      target.scope === 'universal'
+        ? target.kind === 'rules'
+          ? 'universal-rules'
+          : 'universal'
+        : target.kind === 'rules'
+          ? 'rules'
+          : 'project';
+    await applyBuiltInDocument(fallback);
   }
 
   interface ExternalMemoryProviderInfo {
@@ -573,12 +737,19 @@
     const custom = selectedCustom ? { ...selectedCustom } : null;
     const builtIn = selectedBuiltIn;
     const sessionId = editingSessionId;
-    const source: MemorySourceKey = custom ? `document:${custom.kind}:${custom.name}` : builtIn;
+    const source: MemorySourceKey = custom
+      ? custom.scope === 'universal'
+        ? `universal-document:${custom.kind}:${custom.name}`
+        : `document:${custom.kind}:${custom.name}`
+      : builtIn;
     memoryStore.clearError(source);
     loadingDocument = true;
     try {
       if (custom) {
-        const file = await memoryStore.loadDocument(custom.name, custom.kind);
+        const file =
+          custom.scope === 'universal'
+            ? await memoryStore.loadUniversalDocument(custom.name, custom.kind)
+            : await memoryStore.loadDocument(custom.name, custom.kind);
         if (generation !== documentSelectionGeneration) return;
         if (file) {
           customFile = file;
@@ -588,6 +759,8 @@
           }
         }
       } else if (builtIn === 'universal') await memoryStore.loadUniversalMemory();
+      else if (builtIn === 'universal-rules') await memoryStore.loadUniversalRules();
+      else if (builtIn === 'universal-preferences') await memoryStore.loadUniversalPreferences();
       else if (builtIn === 'project') await memoryStore.loadProjectMemory();
       else if (builtIn === 'rules') await memoryStore.loadRules();
       else if (sessionId) {
@@ -643,7 +816,10 @@
     selectedCustom = draft.custom;
     editingSessionId = draft.sessionId;
     if (draft.custom) {
-      const remote = await memoryStore.loadDocument(draft.custom.name, draft.custom.kind);
+      const remote =
+        draft.custom.scope === 'universal'
+          ? await memoryStore.loadUniversalDocument(draft.custom.name, draft.custom.kind)
+          : await memoryStore.loadDocument(draft.custom.name, draft.custom.kind);
       if (!remote) {
         toastStore.error('The original document could not be reopened. The draft is still held.');
         return;
@@ -651,9 +827,7 @@
       customFile = remote;
       savedContent = remote.content;
     } else {
-      if (draft.builtIn === 'session' && draft.sessionId) {
-        await memoryStore.loadSessionMemory(draft.sessionId);
-      }
+      await memoryStore.loadBuiltIn(draft.builtIn, draft.sessionId);
       customFile = null;
       savedContent = getBuiltInFile(draft.builtIn)?.content ?? '';
     }
@@ -719,7 +893,9 @@
     if (!projectChanged && !sessionChanged) return;
 
     const previousProjectPath = loadedProjectPath;
-    const projectScopedSelection = Boolean(selectedCustom) || selectedBuiltIn !== 'universal';
+    const projectScopedSelection = selectedCustom
+      ? selectedCustom.scope !== 'universal'
+      : !isUniversalBuiltIn(selectedBuiltIn);
     const affectedSelection =
       (projectChanged && projectScopedSelection) ||
       (sessionChanged && !selectedCustom && selectedBuiltIn === 'session');
@@ -893,7 +1069,10 @@
         class="btn btn-primary inline-flex items-center gap-2 px-3 py-2 text-xs"
         onclick={() => {
           showNewDocument = !showNewDocument;
-          if (showNewDocument) void tick().then(() => newDocumentNameEl?.focus());
+          if (showNewDocument) {
+            newDocumentScope = isUniversalSelection ? 'universal' : 'project';
+            void tick().then(() => newDocumentNameEl?.focus());
+          }
         }}
       >
         <Plus size={15} /> New document
@@ -906,10 +1085,10 @@
     class:show-document={showDocumentOnNarrow}
   >
     <aside
-      class="memory-library flex shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface-1)]"
+      class="memory-library flex shrink-0 flex-col bg-[var(--color-surface-1)]"
       aria-label="Memory sources"
     >
-      <div class="p-3">
+      <div class="px-3.5 pb-2 pt-3.5">
         <label class="relative block">
           <Search
             size={14}
@@ -917,7 +1096,7 @@
           />
           <input
             class="input h-9 w-full text-sm"
-            style="padding-left: 2.5rem;"
+            style="padding-left: 2.4rem;"
             placeholder="Search memory"
             bind:value={query}
             aria-label="Search memory"
@@ -925,172 +1104,232 @@
         </label>
       </div>
 
-      <nav class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" aria-label="Memory documents">
-        <p
-          class="px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
-        >
-          Remembered context
-        </p>
+      <nav class="min-h-0 flex-1 overflow-y-auto px-2.5 pb-6 pt-2" aria-label="Memory documents">
         {#if documentsError}
           <div
-            class="mb-3 rounded-lg border p-2.5 text-xs"
-            style="border-color: var(--color-error); background: var(--color-error-bg); color: var(--color-text-primary);"
+            class="mb-4 rounded-lg p-3 text-xs"
+            style="background: var(--color-error-bg); color: var(--color-text-primary);"
             role="alert"
           >
             <p>{documentsError}</p>
             <button
               type="button"
               class="mt-2 inline-flex items-center gap-1 font-medium text-[var(--color-error)]"
-              onclick={() => void memoryStore.loadDocuments()}
+              onclick={() => {
+                void memoryStore.loadDocuments();
+                void memoryStore.loadUniversalDocuments();
+              }}
               ><RefreshCw size={12} /> Retry document list</button
             >
           </div>
         {/if}
-        {#each builtInDocuments
-          .filter((document) => document.id !== 'rules')
-          .filter(matches) as document (document.id)}
-          {@const Icon = document.icon}
-          <button
-            type="button"
-            class="mb-1 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors {isSelectedBuiltIn(
-              document.id,
-            )
-              ? 'memory-selected text-[var(--color-text-primary)]'
-              : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]'}"
-            aria-current={isSelectedBuiltIn(document.id) ? 'page' : undefined}
-            onclick={() => {
-              showDocumentOnNarrow = true;
-              void applyBuiltInDocument(document.id);
-            }}
-          >
-            <Icon
-              size={16}
-              class="mt-0.5 shrink-0 {isSelectedBuiltIn(document.id)
-                ? 'text-[var(--color-accent)]'
-                : 'text-[var(--color-text-muted)]'}"
-            />
-            <span class="min-w-0 flex-1"
-              ><span class="block truncate text-sm font-medium">{sourceTitle(document.id)}</span
-              ><span class="mt-0.5 block truncate text-xs text-[var(--color-text-muted)]"
-                >{document.description}</span
-              ></span
-            >
-          </button>
-        {/each}
 
-        <div class="mt-4">
-          <button
-            type="button"
-            class="flex w-full items-center gap-1.5 px-2 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-            onclick={() => (memoryGroupOpen = !memoryGroupOpen)}
-            aria-expanded={memoryGroupOpen}
+        <section aria-label="Project memory sources">
+          <p
+            class="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
           >
-            {#if memoryGroupOpen}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if} Memory
-            documents
-            <span class="ml-auto normal-case tracking-normal">{customMemoryDocuments.length}</span>
-          </button>
-          {#if memoryGroupOpen}
-            {#if customMemoryDocuments.filter(matches).length}
-              {#each customMemoryDocuments.filter(matches) as document (document.path)}
-                <button
-                  type="button"
-                  class="mb-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors {selectedCustom?.path ===
-                  document.path
-                    ? 'bg-[var(--color-surface-3)] text-[var(--color-text-primary)]'
-                    : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]'}"
-                  onclick={() => {
-                    showDocumentOnNarrow = true;
-                    void selectCustomDocument(document);
-                  }}
-                >
-                  <FileText size={15} class="shrink-0 text-[var(--color-text-muted)]" /><span
-                    class="truncate">{document.name.replace(/\.md$/i, '')}</span
-                  >
-                </button>
-              {/each}
-            {:else if !query}
-              <p class="px-2.5 py-1 text-xs text-[var(--color-text-muted)]">
-                Add a document for a focused topic.
-              </p>
-            {/if}
-          {/if}
-        </div>
-
-        <div class="mt-3">
-          <button
-            type="button"
-            class="flex w-full items-center gap-1.5 px-2 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]"
-            onclick={() => (rulesGroupOpen = !rulesGroupOpen)}
-            aria-expanded={rulesGroupOpen}
-          >
-            {#if rulesGroupOpen}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if} Rules
-            &amp; conventions
-            <span class="ml-auto normal-case tracking-normal">{customRuleDocuments.length + 1}</span
-            >
-          </button>
-          {#if rulesGroupOpen}
-            {#if matches(getBuiltInDefinition('rules'))}
+            {memoryStore.storageScope?.kind === 'workspace' ? 'This workspace' : 'This project'}
+          </p>
+          <div class="space-y-0.5">
+            {#each projectBuiltIns.filter(matches) as document (document.id)}
+              {@const Icon = document.icon}
               <button
                 type="button"
-                class="mb-1 flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors {isSelectedBuiltIn(
-                  'rules',
+                class="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-colors {isSelectedBuiltIn(
+                  document.id,
                 )
                   ? 'memory-selected text-[var(--color-text-primary)]'
                   : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]'}"
-                aria-current={isSelectedBuiltIn('rules') ? 'page' : undefined}
+                aria-current={isSelectedBuiltIn(document.id) ? 'page' : undefined}
                 onclick={() => {
                   showDocumentOnNarrow = true;
-                  void applyBuiltInDocument('rules');
+                  void applyBuiltInDocument(document.id);
                 }}
               >
-                <BookOpen size={16} class="mt-0.5 shrink-0 text-[var(--color-text-muted)]" />
-                <span
-                  ><span class="block text-sm font-medium">{sourceTitle('rules')}</span><span
-                    class="mt-0.5 block text-xs text-[var(--color-text-muted)]"
-                    >Standing instructions, not task playbooks</span
-                  ></span
-                >
+                <Icon
+                  size={15}
+                  class="mt-0.5 shrink-0 {isSelectedBuiltIn(document.id)
+                    ? 'text-[var(--color-accent)]'
+                    : 'text-[var(--color-text-muted)]'}"
+                />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[13px] font-medium leading-snug"
+                    >{sourceTitle(document.id)}</span
+                  >
+                  <span class="mt-0.5 block truncate text-[11.5px] text-[var(--color-text-muted)]"
+                    >{document.description}</span
+                  >
+                </span>
               </button>
-            {/if}
-            {#if customRuleDocuments.filter(matches).length}
-              {#each customRuleDocuments.filter(matches) as document (document.path)}
+            {/each}
+
+            {#each ['memory', 'rules'] as kind (kind)}
+              {@const docs = customProjectDocuments.filter(
+                (d) => d.kind === kind && matches(d),
+              )}
+              {#if docs.length}
                 <button
                   type="button"
-                  class="mb-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors {selectedCustom?.path ===
-                  document.path
-                    ? 'bg-[var(--color-surface-3)] text-[var(--color-text-primary)]'
-                    : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]'}"
-                  onclick={() => {
-                    showDocumentOnNarrow = true;
-                    void selectCustomDocument(document);
-                  }}
+                  aria-expanded={!collapsedGroups[`project:${kind}`]}
+                  class="flex w-full items-center gap-1.5 px-3 pb-1 pt-2.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                  onclick={() => toggleGroup(`project:${kind}`)}
                 >
-                  <FileText size={15} class="shrink-0 text-[var(--color-text-muted)]" /><span
-                    class="truncate">{document.name.replace(/\.md$/i, '')}</span
-                  >
+                  <ChevronRight
+                    size={12}
+                    class="shrink-0 transition-transform {collapsedGroups[`project:${kind}`]
+                      ? ''
+                      : 'rotate-90'}"
+                  />
+                  {kind === 'rules' ? 'Rule files' : 'Memory files'}
+                  <span class="font-medium normal-case tracking-normal">({docs.length})</span>
                 </button>
-              {/each}
-            {:else if !query}
-              <p class="px-2.5 py-1 text-xs text-[var(--color-text-muted)]">
-                No extra rule documents
-              </p>
-            {/if}
-          {/if}
-        </div>
+                {#if !collapsedGroups[`project:${kind}`]}
+                  {#each docs as document (`project:${document.kind}:${document.name}`)}
+                    <button
+                      type="button"
+                      class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors {isSelectedCustom(
+                        document,
+                      )
+                        ? 'memory-selected text-[var(--color-text-primary)]'
+                        : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]'}"
+                      aria-current={isSelectedCustom(document) ? 'page' : undefined}
+                      onclick={() => {
+                        showDocumentOnNarrow = true;
+                        void selectCustomDocument(document);
+                      }}
+                    >
+                      {#if document.kind === 'rules'}
+                        <BookOpen
+                          size={14}
+                          class="shrink-0 {isSelectedCustom(document)
+                            ? 'text-[var(--color-accent)]'
+                            : 'text-[var(--color-text-muted)]'}"
+                        />
+                      {:else}
+                        <FileText
+                          size={14}
+                          class="shrink-0 {isSelectedCustom(document)
+                            ? 'text-[var(--color-accent)]'
+                            : 'text-[var(--color-text-muted)]'}"
+                        />
+                      {/if}
+                      <span class="min-w-0 flex-1 truncate">{document.name.replace(/\.md$/i, '')}</span>
+                    </button>
+                  {/each}
+                {/if}
+              {/if}
+            {/each}
+          </div>
+        </section>
+
+        <section class="mt-6" aria-label="Universal memory sources">
+          <p
+            class="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+          >
+            Universal
+          </p>
+          <div class="space-y-0.5">
+            {#each universalBuiltIns.filter(matches) as document (document.id)}
+              {@const Icon = document.icon}
+              <button
+                type="button"
+                class="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-colors {isSelectedBuiltIn(
+                  document.id,
+                )
+                  ? 'memory-selected text-[var(--color-text-primary)]'
+                  : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]'}"
+                aria-current={isSelectedBuiltIn(document.id) ? 'page' : undefined}
+                onclick={() => {
+                  showDocumentOnNarrow = true;
+                  void applyBuiltInDocument(document.id);
+                }}
+              >
+                <Icon
+                  size={15}
+                  class="mt-0.5 shrink-0 {isSelectedBuiltIn(document.id)
+                    ? 'text-[var(--color-accent)]'
+                    : 'text-[var(--color-text-muted)]'}"
+                />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[13px] font-medium leading-snug"
+                    >{sourceTitle(document.id)}</span
+                  >
+                  <span class="mt-0.5 block truncate text-[11.5px] text-[var(--color-text-muted)]"
+                    >{document.description}</span
+                  >
+                </span>
+              </button>
+            {/each}
+
+            {#each ['memory', 'rules'] as kind (kind)}
+              {@const docs = customUniversalDocuments.filter(
+                (d) => d.kind === kind && matches(d),
+              )}
+              {#if docs.length}
+                <button
+                  type="button"
+                  aria-expanded={!collapsedGroups[`universal:${kind}`]}
+                  class="flex w-full items-center gap-1.5 px-3 pb-1 pt-2.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+                  onclick={() => toggleGroup(`universal:${kind}`)}
+                >
+                  <ChevronRight
+                    size={12}
+                    class="shrink-0 transition-transform {collapsedGroups[`universal:${kind}`]
+                      ? ''
+                      : 'rotate-90'}"
+                  />
+                  {kind === 'rules' ? 'Rule files' : 'Memory files'}
+                  <span class="font-medium normal-case tracking-normal">({docs.length})</span>
+                </button>
+                {#if !collapsedGroups[`universal:${kind}`]}
+                  {#each docs as document (`universal:${document.kind}:${document.name}`)}
+                    <button
+                      type="button"
+                      class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors {isSelectedCustom(
+                        document,
+                      )
+                        ? 'memory-selected text-[var(--color-text-primary)]'
+                        : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]'}"
+                      aria-current={isSelectedCustom(document) ? 'page' : undefined}
+                      onclick={() => {
+                        showDocumentOnNarrow = true;
+                        void selectCustomDocument(document);
+                      }}
+                    >
+                      {#if document.kind === 'rules'}
+                        <BookOpen
+                          size={14}
+                          class="shrink-0 {isSelectedCustom(document)
+                            ? 'text-[var(--color-accent)]'
+                            : 'text-[var(--color-text-muted)]'}"
+                        />
+                      {:else}
+                        <FileText
+                          size={14}
+                          class="shrink-0 {isSelectedCustom(document)
+                            ? 'text-[var(--color-accent)]'
+                            : 'text-[var(--color-text-muted)]'}"
+                        />
+                      {/if}
+                      <span class="min-w-0 flex-1 truncate">{document.name.replace(/\.md$/i, '')}</span>
+                    </button>
+                  {/each}
+                {/if}
+              {/if}
+            {/each}
+          </div>
+        </section>
       </nav>
-      <div class="px-4 py-3 text-xs leading-5 text-[var(--color-text-muted)]">
-        Keep remembered facts concise and focused.
-      </div>
     </aside>
 
     <div class="memory-detail flex min-h-0 min-w-0 flex-1 flex-col">
       {#if showNewDocument}
-        <div class="border-b border-[var(--color-border)] bg-[var(--color-surface-1)] px-5 py-3">
-          <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-2">
-            <FilePlus2 size={16} class="text-[var(--color-accent)]" />
+        <div class="memory-new-doc bg-[var(--color-surface-1)] px-8 py-3.5">
+          <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-2.5">
+            <FilePlus2 size={15} class="shrink-0 text-[var(--color-accent)]" />
             <input
               bind:this={newDocumentNameEl}
-              class="input h-9 min-w-48 flex-1 text-sm"
+              class="input h-9 min-w-44 flex-1 text-sm"
               placeholder="Name this document"
               aria-label="Memory document name"
               bind:value={newDocumentName}
@@ -1099,7 +1338,24 @@
               }}
             />
             <div
-              class="flex rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-0)] p-0.5"
+              class="flex rounded-lg bg-[var(--color-surface-2)] p-0.5"
+              role="group"
+              aria-label="Document scope"
+            >
+              {#each ['project', 'universal'] as scope (scope)}
+                <button
+                  type="button"
+                  class="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors {newDocumentScope ===
+                  scope
+                    ? 'bg-[var(--color-surface-0)] text-[var(--color-text-primary)]'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'}"
+                  onclick={() => (newDocumentScope = scope as 'project' | 'universal')}
+                  >{scope === 'project' ? 'Project' : 'Universal'}</button
+                >
+              {/each}
+            </div>
+            <div
+              class="flex rounded-lg bg-[var(--color-surface-2)] p-0.5"
               role="group"
               aria-label="Document type"
             >
@@ -1108,8 +1364,8 @@
                   type="button"
                   class="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors {newDocumentKind ===
                   kind
-                    ? 'bg-[var(--color-surface-3)] text-[var(--color-text-primary)]'
-                    : 'text-[var(--color-text-muted)]'}"
+                    ? 'bg-[var(--color-surface-0)] text-[var(--color-text-primary)]'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'}"
                   onclick={() => (newDocumentKind = kind as 'memory' | 'rules')}
                   >{kind === 'memory' ? 'Memory' : 'Rule'}</button
                 >
@@ -1117,27 +1373,27 @@
             </div>
             <button
               type="button"
-              class="btn btn-primary h-9 px-3 text-xs"
+              class="btn btn-primary h-9 px-3.5 text-xs"
               onclick={() => void createDocument()}>Create</button
             >
             <button
               type="button"
-              class="rounded-lg p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-3)]"
+              class="rounded-lg p-2 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-2)]"
               onclick={() => {
                 showNewDocument = false;
                 void tick().then(() => newDocumentTriggerEl?.focus());
               }}
-              aria-label="Close new document"><X size={16} /></button
+              aria-label="Close new document"><X size={15} /></button
             >
           </div>
         </div>
       {/if}
 
       <div
-        class="memory-document-heading flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-6 py-4"
+        class="memory-document-heading flex shrink-0 flex-wrap items-center justify-between gap-4 px-8 pb-4 pt-6"
       >
         <div class="min-w-0">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2.5">
             <button
               type="button"
               class="memory-back rounded-lg p-1.5 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-2)]"
@@ -1149,10 +1405,10 @@
             </h4>
             <span
               class="rounded-md bg-[var(--color-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
-              >{isRules ? 'Instructions' : 'Context'}</span
+              >{currentBadgeLabel()}</span
             >
           </div>
-          <p class="mt-0.5 truncate text-xs text-[var(--color-text-muted)]">
+          <p class="mt-1 truncate text-xs text-[var(--color-text-muted)]">
             {currentDescription()} · {formatDate(currentFile()?.lastModified)}
           </p>
         </div>
@@ -1171,6 +1427,17 @@
             <span class="hidden text-xs text-[var(--color-warning)] sm:inline">Unsaved changes</span
             >
           {/if}
+          {#if selectedCustom && !editMode}
+            <button
+              type="button"
+              class="rounded-lg p-2 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-error-bg)] hover:text-[var(--color-error)]"
+              aria-label="Delete document"
+              title="Delete document"
+              onclick={() => void deleteCurrentCustomDocument()}
+            >
+              <Trash2 size={14} />
+            </button>
+          {/if}
           {#if editMode}
             <button
               type="button"
@@ -1186,7 +1453,7 @@
           {:else}
             <button
               type="button"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-2)]"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-surface-2)] px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)] disabled:opacity-45"
               onclick={() => {
                 editMode = true;
                 saveState = isDirty ? 'dirty' : 'idle';
@@ -1199,11 +1466,11 @@
 
       {#if strandedDraft}
         <div
-          class="border-b px-5 py-3"
-          style="border-color: color-mix(in srgb, var(--color-warning) 30%, var(--color-border)); background: var(--color-warning-bg);"
+          class="mx-8 mb-3 rounded-lg px-4 py-3"
+          style="background: var(--color-warning-bg);"
           role="alert"
         >
-          <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <AlertTriangle size={16} class="shrink-0 text-[var(--color-warning)]" />
             <p class="min-w-56 flex-1 text-xs leading-5 text-[var(--color-text-primary)]">
               An unsaved draft for “{strandedDraft.title}” is being held from
@@ -1224,7 +1491,7 @@
             >
             <button
               type="button"
-              class="rounded-lg border border-[var(--color-warning)]/30 px-3 py-1.5 text-xs font-medium text-[var(--color-warning)] hover:bg-[var(--color-warning-bg)]"
+              class="rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--color-warning)] hover:bg-[var(--color-surface-2)]"
               onclick={discardStrandedDraft}>Discard draft</button
             >
           </div>
@@ -1233,11 +1500,11 @@
 
       {#if memoryStore.conflict}
         <div
-          class="border-b px-5 py-3"
-          style="border-color: color-mix(in srgb, var(--color-warning) 30%, var(--color-border)); background: var(--color-warning-bg);"
+          class="mx-8 mb-3 rounded-lg px-4 py-3"
+          style="background: var(--color-warning-bg);"
           role="alert"
         >
-          <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <AlertTriangle size={16} class="shrink-0 text-[var(--color-warning)]" />
             <p class="min-w-56 flex-1 text-xs leading-5 text-[var(--color-text-primary)]">
               A newer version was saved elsewhere. Your draft is still here; choose which version
@@ -1245,7 +1512,7 @@
             </p>
             <button
               type="button"
-              class="rounded-lg border border-[var(--color-warning)]/30 px-3 py-1.5 text-xs font-medium text-[var(--color-warning)] hover:bg-[var(--color-warning-bg)]"
+              class="rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--color-warning)] hover:bg-[var(--color-surface-2)]"
               onclick={loadRemoteVersion}>Load newer version</button
             >
             <button
@@ -1258,11 +1525,11 @@
         </div>
       {:else if activeError}
         <div
-          class="border-b px-5 py-2.5"
-          style="border-color: var(--color-error); background: var(--color-error-bg);"
+          class="mx-8 mb-3 rounded-lg px-4 py-2.5"
+          style="background: var(--color-error-bg);"
           role="alert"
         >
-          <div class="mx-auto flex max-w-5xl items-center gap-3">
+          <div class="flex items-center gap-3">
             <AlertTriangle size={15} class="shrink-0 text-[var(--color-error)]" />
             <p class="min-w-0 flex-1 text-xs text-[var(--color-text-primary)]">{activeError}</p>
             <button
@@ -1277,8 +1544,8 @@
 
       {#if overBudget}
         <div
-          class="border-b px-5 py-2 text-xs text-[var(--color-text-primary)]"
-          style="border-color: color-mix(in srgb, var(--color-error) 30%, var(--color-border)); background: var(--color-error-bg);"
+          class="mx-8 mb-3 rounded-lg px-4 py-2 text-xs text-[var(--color-text-primary)]"
+          style="background: var(--color-error-bg);"
           role="alert"
         >
           This draft is {formatBytes(contentBytes - byteLimit)} over the configured document limit. Increase
@@ -1291,16 +1558,15 @@
           Opening document…
         </div>
       {:else if !currentFile()?.exists && !selectedCustom}
+        {@const copy = emptyStateCopy()}
         <div class="flex flex-1 items-center justify-center p-8">
           <div class="max-w-sm text-center">
             <Sparkles size={24} class="mx-auto mb-3 text-[var(--color-accent)]" />
             <h5 class="text-base font-semibold text-[var(--color-text-primary)]">
-              {isRules ? 'Set your conventions' : 'Start with what matters'}
+              {copy.heading}
             </h5>
             <p class="mt-2 text-sm leading-6 text-[var(--color-text-muted)]">
-              {isRules
-                ? 'Write standing instructions for this project. Use Skills for procedures that apply to specific tasks.'
-                : 'Capture a few durable facts or preferences. Save long reports and research in Notes.'}
+              {copy.body}
             </p>
             <button
               type="button"
@@ -1328,7 +1594,7 @@
         </div>
         <div
           id="memory-save-hint"
-          class="flex shrink-0 items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-surface-1)] px-5 py-2 text-[11px] text-[var(--color-text-muted)]"
+          class="memory-save-hint flex shrink-0 items-center justify-between bg-[var(--color-surface-1)] px-8 py-2.5 text-[11px] text-[var(--color-text-muted)]"
         >
           <span
             >Markdown · {formatShortcut('Mod+S')} saves · {memoryStore.settings?.autosaveEnabled
@@ -1351,7 +1617,7 @@
 
     {#if showPolicy}
       <aside
-        class="memory-policy absolute inset-y-0 right-0 z-30 w-80 max-w-full overflow-y-auto border-l border-[var(--color-border)] bg-[var(--color-surface-1)] p-5"
+        class="memory-policy absolute inset-y-0 right-0 z-30 w-[344px] max-w-full overflow-y-auto bg-[var(--color-surface-1)] p-6"
         aria-label="Memory context policy"
       >
         <div class="flex items-start justify-between gap-3">
@@ -1376,8 +1642,8 @@
         </div>
         {#if settingsError}
           <div
-            class="mt-4 rounded-lg border p-3 text-xs"
-            style="border-color: var(--color-error); background: var(--color-error-bg); color: var(--color-text-primary);"
+            class="mt-4 rounded-lg p-3 text-xs"
+            style="background: var(--color-error-bg); color: var(--color-text-primary);"
             role="alert"
           >
             <p>{settingsError}</p>
@@ -1389,245 +1655,283 @@
             >
           </div>
         {/if}
-        <div
-          class="mt-5 divide-y divide-[var(--color-border)] border-y border-[var(--color-border)]"
-        >
-          <SettingsSwitch
-            checked={memoryStore.settings?.projectMemoryEnabled ?? true}
-            label="Project memory"
-            description={projectScope}
-            onchange={() => toggleSetting('projectMemoryEnabled')}
-            flat
-          />
-          <SettingsSwitch
-            checked={memoryStore.settings?.rulesEnabled ?? true}
-            label="Project rules"
-            description="Instructions and conventions"
-            onchange={() => toggleSetting('rulesEnabled')}
-            flat
-          />
-          <SettingsSwitch
-            checked={memoryStore.settings?.sessionMemoryEnabled ?? true}
-            label="Session memory"
-            description="This conversation only"
-            onchange={() => toggleSetting('sessionMemoryEnabled')}
-            flat
-          />
-          <SettingsSwitch
-            checked={memoryStore.settings?.universalMemoryEnabled ?? true}
-            label="Universal memory"
-            description="Across all workspaces"
-            onchange={() => toggleSetting('universalMemoryEnabled')}
-            flat
-          />
-          <SettingsSwitch
-            checked={memoryStore.settings?.autoIncludeInContext ?? true}
-            label="Include automatically"
-            description="Add enabled sources to agent context"
-            onchange={() => toggleSetting('autoIncludeInContext')}
-            flat
-          />
-        </div>
-        <section class="mt-5 border-b border-[var(--color-border)] pb-5">
-          <h5 class="text-sm font-medium text-[var(--color-text-primary)]">Memory token budget</h5>
-          <p class="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
-            Leave room for the task while retaining useful memory. This bounds context injection,
-            not what you can write.
-          </p>
-          <div class="mt-3 border-y border-[var(--color-border)]">
-            <SettingsSwitch
-              checked={memoryStore.settings?.maxContextTokensEnabled ?? true}
-              label="Limit injected memory"
-              description="Off injects enabled sources without a token cap"
-              onchange={() => toggleSetting('maxContextTokensEnabled')}
-              flat
-            />
-          </div>
-          {#if memoryStore.settings?.maxContextTokensEnabled ?? true}<div class="mt-3">
-              <NumberStepper
-                value={memoryStore.settings?.maxContextTokens ?? 2000}
-                min={100}
-                max={100000}
-                step={100}
-                label="Memory token budget"
-                onchange={(value) => void memoryStore.saveSettings({ maxContextTokens: value })}
-              />
-            </div>{/if}
-        </section>
-        <section class="mt-5 border-b border-[var(--color-border)] pb-5">
-          <h5 class="text-sm font-medium text-[var(--color-text-primary)]">Semantic recall</h5>
-          <p class="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
-            When memory grows beyond the budget above, agents recall the parts relevant to the
-            current task. Lexical recall matches words; semantic recall matches meaning, so a memory
-            written in different words is still found. Semantic recall embeds memory content through
-            the provider you choose here — a local server keeps everything on this device.
-          </p>
-          <div class="mt-3">
-            <span class="text-xs font-medium text-[var(--color-text-secondary)]">Recall mode</span>
-            <div class="mt-1.5">
-              <KorySelect
-                value={memoryStore.settings?.semanticMemoryMode ?? ''}
-                onchange={(value: string) => {
-                  void memoryStore.saveSettings({
-                    semanticMemoryMode: value as '' | 'off' | 'local' | 'custom',
-                  });
-                  void loadSemanticStatus();
-                }}
-                options={[
-                  {
-                    value: '',
-                    label: 'Automatic',
-                    description: 'Use a configured provider integration when one is enabled',
-                  },
-                  { value: 'off', label: 'Lexical only', description: 'Word matching, fully offline' },
-                  {
-                    value: 'local',
-                    label: 'Local server',
-                    description: 'On-device embeddings via Ollama — nothing leaves this machine',
-                  },
-                  {
-                    value: 'custom',
-                    label: 'Custom endpoint',
-                    description: 'OpenAI-compatible embeddings API; content is sent to that endpoint',
-                  },
-                ]}
-              />
-            </div>
-          </div>
-          {#if memoryStore.settings?.semanticMemoryMode === 'local'}
-            <div class="mt-3 text-xs leading-5">
-              {#if semanticStatus?.local.available}
-                <p class="text-[var(--color-text-secondary)]">
-                  Local server detected — <span class="font-medium">{semanticStatus.local.model}</span>
-                  ({semanticStatus.local.dimensions} dimensions) at {semanticStatus.local.endpoint}.
-                  Recall runs entirely on this device.
-                </p>
-              {:else if semanticStatus}
-                <p class="text-[var(--color-text-muted)]">
-                  {#if semanticStatus.local.reason === 'no-model'}
-                    Ollama is running, but no embedding model is installed. Run
-                    <code class="text-[var(--color-text-secondary)]">ollama pull nomic-embed-text</code>
-                    to enable local semantic recall.
-                  {:else}
-                    No local embedding server detected. Install Ollama and run
-                    <code class="text-[var(--color-text-secondary)]">ollama pull nomic-embed-text</code>;
-                    recall falls back to lexical matching until then.
-                  {/if}
-                </p>
-              {/if}
-            </div>
-          {/if}
-          {#if memoryStore.settings?.semanticMemoryMode === 'custom'}
-            <div class="mt-3 space-y-3">
-              <div>
-                <span class="text-xs font-medium text-[var(--color-text-secondary)]">Endpoint</span>
-                <input
-                  type="text"
-                  class="mt-1.5 w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)]"
-                  placeholder="https://api.example.com/v1/embeddings"
-                  value={memoryStore.settings?.semanticMemoryEndpoint ?? ''}
-                  onchange={(e) =>
-                    void memoryStore.saveSettings({
-                      semanticMemoryEndpoint: (e.target as HTMLInputElement).value,
-                    })}
-                />
-              </div>
-              <div>
-                <span class="text-xs font-medium text-[var(--color-text-secondary)]">Model</span>
-                <input
-                  type="text"
-                  class="mt-1.5 w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-xs text-[var(--color-text-primary)]"
-                  placeholder="text-embedding-3-small"
-                  value={memoryStore.settings?.semanticMemoryModel ?? ''}
-                  onchange={(e) =>
-                    void memoryStore.saveSettings({
-                      semanticMemoryModel: (e.target as HTMLInputElement).value,
-                    })}
-                />
-              </div>
-              <p class="text-xs leading-5 text-[var(--color-text-muted)]">
-                The API key is read from the <code>KORY_EMBEDDING_API_KEY</code> environment variable
-                and never stored in the settings file.
-                {semanticStatus && !semanticStatus.custom.hasKey ? 'No key is currently set — remote endpoints that require one will fall back to lexical recall.' : ''}
-              </p>
-            </div>
-          {/if}
-        </section>
-        <section class="mt-5 border-b border-[var(--color-border)] pb-5">
-          <h5 class="text-sm font-medium text-[var(--color-text-primary)]">
-            External long-term memory
-          </h5>
-          <p class="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
-            Optionally mirror memories to an external store so they survive a reinstall and follow
-            you across machines. Mem0 and Letta are managed memory services, not chat providers, and
-            content you store there is sent off this device. Local memory files above remain the
-            source of truth and keep working whatever happens here.
-          </p>
-          <div class="mt-3 border-y border-[var(--color-border)]">
-            <SettingsSwitch
-              checked={memoryStore.settings?.externalMemoryEnabled ?? false}
-              label="Use external memory"
-              description="Off by default: external providers bill per operation and store content off-machine"
-              onchange={() => toggleSetting('externalMemoryEnabled')}
-              flat
-            />
-          </div>
-          {#if memoryStore.settings?.externalMemoryEnabled}
-            <div class="mt-3 space-y-3">
-              <label class="block">
-                <span class="text-xs font-medium text-[var(--color-text-secondary)]">Provider</span>
-                <div class="mt-1.5">
-                  <KorySelect
-                    value={memoryStore.settings?.externalMemoryProvider ?? ''}
-                    onchange={(value: string) =>
-                      void memoryStore.saveSettings({ externalMemoryProvider: value })}
-                    options={[
-                      { value: '', label: 'Select a provider' },
-                      ...externalMemoryProviders.map((provider) => ({
-                        value: provider.provider,
-                        label: provider.connected
-                          ? provider.provider === 'mem0'
-                            ? 'Mem0'
-                            : 'Letta'
-                          : `${provider.provider === 'mem0' ? 'Mem0' : 'Letta'} (not connected)`,
-                        disabled: !provider.connected,
-                        description: provider.scopeRequired
-                          ? 'Requires a Letta agent id as the scope'
-                          : undefined,
-                      })),
-                    ]}
-                    placeholder="Select a provider"
-                  />
-                </div>
-                <span class="mt-1 block text-[11px] text-[var(--color-text-muted)]">
-                  {#if !externalMemoryProviders.some((provider) => provider.connected)}
-                    No external memory provider is connected yet. Add a key for Mem0 or Letta in
-                    Providers &amp; models.
-                  {:else if selectedExternalNeedsScope}
-                    Letta stores memories against a Letta agent. Paste that agent id below.
-                  {/if}
-                </span>
-              </label>
 
-              {#if selectedExternalNeedsScope}
-                <label class="block">
-                  <span class="text-xs font-medium text-[var(--color-text-secondary)]">
-                    Letta agent id
-                  </span>
+        <div class="mt-6 space-y-7">
+          <section aria-label="Active memory sources">
+            <h5
+              class="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+            >
+              Active sources
+            </h5>
+            <div class="space-y-0.5">
+              <SettingsSwitch
+                checked={memoryStore.settings?.projectMemoryEnabled ?? true}
+                label="Project memory"
+                description={projectScope}
+                onchange={() => toggleSetting('projectMemoryEnabled')}
+                flat
+              />
+              <SettingsSwitch
+                checked={memoryStore.settings?.rulesEnabled ?? true}
+                label="Rules &amp; conventions"
+                description="Project and universal rules"
+                onchange={() => toggleSetting('rulesEnabled')}
+                flat
+              />
+              <SettingsSwitch
+                checked={memoryStore.settings?.sessionMemoryEnabled ?? true}
+                label="Session memory"
+                description="This conversation only"
+                onchange={() => toggleSetting('sessionMemoryEnabled')}
+                flat
+              />
+              <SettingsSwitch
+                checked={memoryStore.settings?.universalMemoryEnabled ?? true}
+                label="Universal memory"
+                description="Personal memory and preferences across projects"
+                onchange={() => toggleSetting('universalMemoryEnabled')}
+                flat
+              />
+              <SettingsSwitch
+                checked={memoryStore.settings?.autoIncludeInContext ?? true}
+                label="Include automatically"
+                description="Add enabled sources to agent context"
+                onchange={() => toggleSetting('autoIncludeInContext')}
+                flat
+              />
+              <SettingsSwitch
+                checked={memoryStore.settings?.agentMemoryEnabled ?? true}
+                label="Agents can update memory"
+                description="Allow memory tools to write memory, rules, and preferences"
+                onchange={() => toggleSetting('agentMemoryEnabled')}
+                flat
+              />
+            </div>
+          </section>
+
+          <section>
+            <h5
+              class="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+            >
+              Memory token budget
+            </h5>
+            <p class="text-xs leading-5 text-[var(--color-text-muted)]">
+              Bounds context injection without restricting what you can save.
+            </p>
+            <div class="mt-2">
+              <SettingsSwitch
+                checked={memoryStore.settings?.maxContextTokensEnabled ?? true}
+                label="Limit injected memory"
+                description="Off injects enabled sources without a token cap"
+                onchange={() => toggleSetting('maxContextTokensEnabled')}
+                flat
+              />
+            </div>
+            {#if memoryStore.settings?.maxContextTokensEnabled ?? true}
+              <div class="mt-2.5">
+                <NumberStepper
+                  value={memoryStore.settings?.maxContextTokens ?? 2000}
+                  min={100}
+                  max={100000}
+                  step={100}
+                  label="Memory token budget"
+                  onchange={(value) => void memoryStore.saveSettings({ maxContextTokens: value })}
+                />
+              </div>
+            {/if}
+          </section>
+
+          <section>
+            <h5
+              class="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+            >
+              Semantic recall
+            </h5>
+            <p class="text-xs leading-5 text-[var(--color-text-muted)]">
+              When memory exceeds the budget above, recall selects parts relevant to the current
+              task. A local server keeps embeddings on this device.
+            </p>
+            <div class="mt-3">
+              <span class="text-xs font-medium text-[var(--color-text-secondary)]">Recall mode</span
+              >
+              <div class="mt-1.5">
+                <KorySelect
+                  value={memoryStore.settings?.semanticMemoryMode ?? ''}
+                  onchange={(value: string) => {
+                    void memoryStore.saveSettings({
+                      semanticMemoryMode: value as '' | 'off' | 'local' | 'custom',
+                    });
+                    void loadSemanticStatus();
+                  }}
+                  options={[
+                    {
+                      value: '',
+                      label: 'Automatic',
+                      description: 'Use a configured provider integration when one is enabled',
+                    },
+                    {
+                      value: 'off',
+                      label: 'Lexical only',
+                      description: 'Word matching, fully offline',
+                    },
+                    {
+                      value: 'local',
+                      label: 'Local server',
+                      description: 'On-device embeddings via Ollama — nothing leaves this machine',
+                    },
+                    {
+                      value: 'custom',
+                      label: 'Custom endpoint',
+                      description: 'OpenAI-compatible embeddings API; content is sent to that endpoint',
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+            {#if memoryStore.settings?.semanticMemoryMode === 'local'}
+              <div class="mt-3 text-xs leading-5">
+                {#if semanticStatus?.local.available}
+                  <p class="text-[var(--color-text-secondary)]">
+                    Local server detected — <span class="font-medium"
+                      >{semanticStatus.local.model}</span
+                    >
+                    ({semanticStatus.local.dimensions} dimensions) at {semanticStatus.local.endpoint}.
+                    Recall runs entirely on this device.
+                  </p>
+                {:else if semanticStatus}
+                  <p class="text-[var(--color-text-muted)]">
+                    {#if semanticStatus.local.reason === 'no-model'}
+                      Ollama is running, but no embedding model is installed. Run
+                      <code class="text-[var(--color-text-secondary)]"
+                        >ollama pull nomic-embed-text</code
+                      >
+                      to enable local semantic recall.
+                    {:else}
+                      No local embedding server detected. Install Ollama and run
+                      <code class="text-[var(--color-text-secondary)]"
+                        >ollama pull nomic-embed-text</code
+                      >; recall falls back to lexical matching until then.
+                    {/if}
+                  </p>
+                {/if}
+              </div>
+            {/if}
+            {#if memoryStore.settings?.semanticMemoryMode === 'custom'}
+              <div class="mt-3 space-y-3">
+                <div>
+                  <span class="text-xs font-medium text-[var(--color-text-secondary)]"
+                    >Endpoint</span
+                  >
                   <input
                     type="text"
-                    class="mt-1.5 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] px-3 py-2 text-sm text-[var(--color-text-primary)] outline-none focus:border-[var(--color-accent)]"
-                    placeholder="agent-..."
-                    value={memoryStore.settings?.externalMemoryScope ?? ''}
-                    oninput={(event) =>
+                    class="input mt-1.5 w-full px-3 py-2 text-xs text-[var(--color-text-primary)]"
+                    placeholder="https://api.example.com/v1/embeddings"
+                    value={memoryStore.settings?.semanticMemoryEndpoint ?? ''}
+                    onchange={(e) =>
                       void memoryStore.saveSettings({
-                        externalMemoryScope: (event.currentTarget as HTMLInputElement).value,
+                        semanticMemoryEndpoint: (e.target as HTMLInputElement).value,
                       })}
                   />
-                </label>
-              {/if}
+                </div>
+                <div>
+                  <span class="text-xs font-medium text-[var(--color-text-secondary)]">Model</span>
+                  <input
+                    type="text"
+                    class="input mt-1.5 w-full px-3 py-2 text-xs text-[var(--color-text-primary)]"
+                    placeholder="text-embedding-3-small"
+                    value={memoryStore.settings?.semanticMemoryModel ?? ''}
+                    onchange={(e) =>
+                      void memoryStore.saveSettings({
+                        semanticMemoryModel: (e.target as HTMLInputElement).value,
+                      })}
+                  />
+                </div>
+                <p class="text-xs leading-5 text-[var(--color-text-muted)]">
+                  The API key is read from the <code>KORY_EMBEDDING_API_KEY</code> environment
+                  variable and never stored in the settings file.
+                  {semanticStatus && !semanticStatus.custom.hasKey
+                    ? 'No key is currently set — remote endpoints that require one will fall back to lexical recall.'
+                    : ''}
+                </p>
+              </div>
+            {/if}
+          </section>
 
-              <div class="border-t border-[var(--color-border)]">
+          <section>
+            <h5
+              class="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+            >
+              External mirroring
+            </h5>
+            <p class="text-xs leading-5 text-[var(--color-text-muted)]">
+              Optionally mirror memories to Mem0 or Letta. Local files remain the source of truth.
+            </p>
+            <div class="mt-2">
+              <SettingsSwitch
+                checked={memoryStore.settings?.externalMemoryEnabled ?? false}
+                label="Use external memory"
+                description="Off by default: external providers bill per operation and store content off-machine"
+                onchange={() => toggleSetting('externalMemoryEnabled')}
+                flat
+              />
+            </div>
+            {#if memoryStore.settings?.externalMemoryEnabled}
+              <div class="mt-3 space-y-3">
+                <label class="block">
+                  <span class="text-xs font-medium text-[var(--color-text-secondary)]"
+                    >Provider</span
+                  >
+                  <div class="mt-1.5">
+                    <KorySelect
+                      value={memoryStore.settings?.externalMemoryProvider ?? ''}
+                      onchange={(value: string) =>
+                        void memoryStore.saveSettings({ externalMemoryProvider: value })}
+                      options={[
+                        { value: '', label: 'Select a provider' },
+                        ...externalMemoryProviders.map((provider) => ({
+                          value: provider.provider,
+                          label: provider.connected
+                            ? provider.provider === 'mem0'
+                              ? 'Mem0'
+                              : 'Letta'
+                            : `${provider.provider === 'mem0' ? 'Mem0' : 'Letta'} (not connected)`,
+                          disabled: !provider.connected,
+                          description: provider.scopeRequired
+                            ? 'Requires a Letta agent id as the scope'
+                            : undefined,
+                        })),
+                      ]}
+                      placeholder="Select a provider"
+                    />
+                  </div>
+                  <span class="mt-1 block text-[11px] text-[var(--color-text-muted)]">
+                    {#if !externalMemoryProviders.some((provider) => provider.connected)}
+                      No external memory provider is connected yet. Add a key for Mem0 or Letta in
+                      Providers &amp; models.
+                    {:else if selectedExternalNeedsScope}
+                      Letta stores memories against a Letta agent. Paste that agent id below.
+                    {/if}
+                  </span>
+                </label>
+
+                {#if selectedExternalNeedsScope}
+                  <label class="block">
+                    <span class="text-xs font-medium text-[var(--color-text-secondary)]">
+                      Letta agent id
+                    </span>
+                    <input
+                      type="text"
+                      class="input mt-1.5 w-full px-3 py-2 text-sm text-[var(--color-text-primary)]"
+                      placeholder="agent-..."
+                      value={memoryStore.settings?.externalMemoryScope ?? ''}
+                      oninput={(event) =>
+                        void memoryStore.saveSettings({
+                          externalMemoryScope: (event.currentTarget as HTMLInputElement).value,
+                        })}
+                    />
+                  </label>
+                {/if}
+
                 <SettingsSwitch
                   checked={memoryStore.settings?.externalMemoryInContext ?? false}
                   label="Include recalled memories in agent context"
@@ -1636,83 +1940,77 @@
                   flat
                 />
               </div>
+            {/if}
+          </section>
+
+          <section>
+            <h5
+              class="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]"
+            >
+              Editor behavior
+            </h5>
+            <div class="mt-1 space-y-0.5">
+              <SettingsSwitch
+                checked={memoryStore.settings?.autosaveEnabled ?? true}
+                label="Autosave drafts"
+                description={`On saves while editing. When off, only Save or ${formatShortcut('Mod+S')} writes to disk`}
+                onchange={() => toggleSetting('autosaveEnabled')}
+                flat
+              />
+              <SettingsSwitch
+                checked={memoryStore.settings?.documentSizeLimitEnabled ?? true}
+                label="Document budget"
+                description="Reject oversized saves instead of truncating them"
+                onchange={() => toggleSetting('documentSizeLimitEnabled')}
+                flat
+              />
             </div>
-          {/if}
-        </section>
-        <section class="mt-5 border-b border-[var(--color-border)] pb-5">
-          <h5 class="text-sm font-medium text-[var(--color-text-primary)]">Long-form editor</h5>
-          <p class="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
-            Control when drafts save and how large each memory document may be.
-          </p>
-          <div
-            class="mt-3 divide-y divide-[var(--color-border)] border-y border-[var(--color-border)]"
-          >
-            <SettingsSwitch
-              checked={memoryStore.settings?.autosaveEnabled ?? true}
-              label="Autosave drafts"
-              description={`On saves while editing. When off, only Save or ${formatShortcut('Mod+S')} writes to disk`}
-              onchange={() => toggleSetting('autosaveEnabled')}
-              flat
-            />
-            <SettingsSwitch
-              checked={memoryStore.settings?.documentSizeLimitEnabled ?? true}
-              label="Document budget"
-              description="Reject oversized saves instead of truncating them"
-              onchange={() => toggleSetting('documentSizeLimitEnabled')}
-              flat
-            />
+            {#if memoryStore.settings?.autosaveEnabled ?? true}
+              <div class="mt-3">
+                <p class="mb-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
+                  Autosave delay
+                </p>
+                <KorySelect
+                  compact
+                  value={String(memoryStore.settings?.autosaveDelayMs ?? 1500)}
+                  options={autosaveOptions}
+                  label="Memory autosave delay"
+                  onchange={(value) => memoryStore.saveSettings({ autosaveDelayMs: Number(value) })}
+                />
+              </div>
+            {/if}
+            {#if memoryStore.settings?.documentSizeLimitEnabled ?? true}
+              <div class="mt-3">
+                <p class="mb-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
+                  Maximum document size
+                </p>
+                <NumberStepper
+                  compact
+                  value={memoryStore.settings?.maxDocumentBytes ?? 1_000_000}
+                  min={16384}
+                  max={5000000}
+                  step={65536}
+                  label="Maximum memory document size in bytes"
+                  valueText={formatBytes(memoryStore.settings?.maxDocumentBytes ?? 1_000_000)}
+                  onchange={(value) => void memoryStore.saveSettings({ maxDocumentBytes: value })}
+                />
+                <p class="mt-1.5 text-[11px] leading-4 text-[var(--color-text-muted)]">
+                  Current limit: {formatBytes(memoryStore.settings?.maxDocumentBytes ?? 1_000_000)}.
+                  The field accepts exact bytes.
+                </p>
+              </div>
+            {/if}
+          </section>
+
+          <div class="pt-1">
+            <button
+              type="button"
+              class="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-error-bg)] hover:text-[var(--color-error)]"
+              onclick={() => void memoryStore.resetSettings()}
+              ><RotateCcw size={14} /> Reset policy</button
+            >
           </div>
-          {#if memoryStore.settings?.autosaveEnabled ?? true}
-            <div class="mt-3">
-              <p class="mb-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
-                Autosave delay
-              </p>
-              <KorySelect
-                compact
-                value={String(memoryStore.settings?.autosaveDelayMs ?? 1500)}
-                options={autosaveOptions}
-                label="Memory autosave delay"
-                onchange={(value) => memoryStore.saveSettings({ autosaveDelayMs: Number(value) })}
-              />
-            </div>
-          {/if}
-          {#if memoryStore.settings?.documentSizeLimitEnabled ?? true}
-            <div class="mt-3">
-              <p class="mb-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
-                Maximum document size
-              </p>
-              <NumberStepper
-                compact
-                value={memoryStore.settings?.maxDocumentBytes ?? 1_000_000}
-                min={16384}
-                max={5000000}
-                step={65536}
-                label="Maximum memory document size in bytes"
-                valueText={formatBytes(memoryStore.settings?.maxDocumentBytes ?? 1_000_000)}
-                onchange={(value) => void memoryStore.saveSettings({ maxDocumentBytes: value })}
-              />
-              <p class="mt-1.5 text-[11px] leading-4 text-[var(--color-text-muted)]">
-                Current limit: {formatBytes(memoryStore.settings?.maxDocumentBytes ?? 1_000_000)}.
-                The field accepts exact bytes.
-              </p>
-            </div>
-          {/if}
-        </section>
-        <div class="border-b border-[var(--color-border)]">
-          <SettingsSwitch
-            checked={memoryStore.settings?.agentMemoryEnabled ?? true}
-            label="Agent can update memory"
-            description="Allow approved memory tools to write project memory"
-            onchange={() => toggleSetting('agentMemoryEnabled')}
-            flat
-          />
         </div>
-        <button
-          type="button"
-          class="mt-4 inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-error-bg)] hover:text-[var(--color-error)]"
-          onclick={() => void memoryStore.resetSettings()}
-          ><RotateCcw size={14} /> Reset policy</button
-        >
       </aside>
     {/if}
   </div>
@@ -1723,7 +2021,7 @@
     container: memory / inline-size;
   }
   .memory-library {
-    width: 240px;
+    width: 264px;
     min-height: 0;
   }
   .memory-selected {
@@ -1733,14 +2031,14 @@
     display: none;
   }
   .memory-reading-area {
-    padding: 28px 32px 40px;
+    padding: 16px 32px 48px;
     background: var(--color-surface-0);
   }
   .memory-paper {
-    max-width: 780px;
-    min-height: 360px;
+    max-width: 760px;
+    min-height: 320px;
     margin: 0 auto;
-    padding: 24px 32px;
+    padding: 8px 0 24px;
   }
   /*
    * The rendered document reads in one shade of the theme. `document.css` lifts
@@ -1764,7 +2062,7 @@
     margin: 0 auto;
   }
   .memory-header {
-    padding: 28px 32px 16px;
+    padding: 24px 32px 18px;
   }
   .memory-heading {
     flex: 1 1 320px;
@@ -1792,22 +2090,17 @@
     justify-content: flex-start;
     padding: 0;
   }
-  .memory-library,
-  .memory-document-heading {
-    border-color: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
-  }
   .memory-library :global(input) {
     border-color: transparent;
     background: var(--color-surface-2);
     box-shadow: none;
   }
   .memory-policy {
-    box-shadow: -12px 0 32px color-mix(in srgb, var(--color-surface-0) 40%, transparent);
+    box-shadow: -16px 0 36px color-mix(in srgb, var(--color-surface-0) 48%, transparent);
   }
-  @container memory (max-width: 720px) {
+  @container memory (max-width: 760px) {
     .memory-library {
       width: 100%;
-      border-right: 0;
     }
     .memory-detail {
       display: none;
@@ -1822,16 +2115,21 @@
       display: inline-flex;
     }
     .memory-header {
-      padding: 20px 16px 12px;
+      padding: 20px 16px 14px;
     }
     .memory-document-heading {
-      padding: 16px;
+      padding: 16px 16px 12px;
+    }
+    .memory-new-doc,
+    .memory-save-hint {
+      padding-left: 16px;
+      padding-right: 16px;
     }
     .memory-reading-area {
-      padding: 16px;
+      padding: 12px 16px 32px;
     }
     .memory-paper {
-      padding: 24px;
+      padding: 8px 0 20px;
     }
   }
 </style>

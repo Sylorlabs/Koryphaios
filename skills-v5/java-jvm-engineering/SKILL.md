@@ -1,6 +1,6 @@
 ---
 name: java-jvm-engineering
-description: Engineer Java and JVM systems with explicit concurrency, memory, compatibility, build, and framework lifecycle boundaries. Use when the request specifically requires java, jvm, maven, gradle java; prefer a narrower child only when its boundary is established.
+description: Engineer Java and JVM systems with explicit JDK release, build (Maven or Gradle), executors, interruption, classloading, and source, binary, and wire compatibility boundaries. Use when Java language, JVM runtime, or a Java build contract determines the result; compose concurrency-debugging or grpc-protobuf when they own the boundary.
 ---
 
 # Java Jvm Engineering
@@ -58,5 +58,37 @@ Use this skill when Java language, JVM runtime, Maven or Gradle Java build contr
 - Measured workload, profiler or JFR, and resource evidence for any performance claim
 - Executed test matrix with commands, runtime versions, observed assertions, and unavailable or unresolved checks labeled explicitly
 - Real prior-consumer or prior-data evidence when compatibility is claimed
+
+## Worked example
+
+Input: a service whose executor shutdown intermittently hangs on deploy. Shape that satisfies this skill:
+
+```text
+Ownership: the component that created the executor owns orderly shutdown. Shutdown contract: bounded awaitTermination, interrupt status preserved, rejected and unfinished work named, residual threads reported by name and owner.
+Discriminator before timeout tuning: are tasks ignoring interruption, blocked on I/O, or non-daemon threads keeping the JVM alive? shutdownNow is best effort and cannot prove user tasks stopped.
+Evidence: named threads before and after shutdown, a control task that ignores interruption reported as unresolved residual work (not hidden), high-churn add/remove with concurrent self-removal, and exactly-once close of owned resources.
+Compatibility checked separately: prior source consumer compiles, prior binary consumer links, representative prior data round-trips. A green current build proves none of these by itself.
+```
+
+## Verification checklist
+
+- [ ] Supported JDK range, vendor, preview flags, --release or toolchain, and emitted class-file version pinned against the oldest consumer
+- [ ] Executor ownership, bounded queues, rejection or backpressure, and a termination contract beyond shutdownNow defined
+- [ ] Interruption preserved as a signal; never swallowed, never replaced by a flag the blocking call never observes
+- [ ] Shared-state happens-before or ownership invariant stated; thread-safe collections not mistaken for atomic check-then-act
+- [ ] equals and hashCode changed together; mutable keys and classloader identity reviewed where casts or service loading misbehave
+- [ ] Source, binary, and wire compatibility each tested with prior consumers or golden data where claimed; serialization rules applied only to real Java serialization
+- [ ] Performance claims measured with fixed workload, warmup, JIT state, and p50/p95/p99 from JFR or a profiler, not a microbenchmark alone
+- [ ] Authoritative Maven or Gradle checks run on every affected supported JDK, with unavailable runtimes labeled as blockers
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Increase the shutdown timeout until it passes." | Distinguish executor lifecycle, interruption-ignoring tasks, blocked I/O, and non-daemon threads first. A longer timeout hides the cause. |
+| "shutdownNow was called, so no threads remain." | shutdownNow is best effort. Report residual threads and their owner as unresolved evidence. |
+| "It compiles now, so binary compatibility holds." | A successful current build proves neither linkage nor wire compatibility. Test prior consumers and prior data separately. |
+| "The collection is thread-safe, so the sequence is safe." | A thread-safe collection does not make a multi-step check-then-act atomic. State the happens-before invariant. |
+| "The microbenchmark is faster, so the service improved." | Keep distribution, warmup, JIT state, heap and GC settings fixed, and attribute with JFR before changing flags or collectors. |
 
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

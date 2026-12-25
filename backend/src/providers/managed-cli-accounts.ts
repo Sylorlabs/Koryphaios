@@ -319,8 +319,8 @@ function readRegistry(): ManagedCliAccountsRegistryFile {
 
 function writeRegistry(data: ManagedCliAccountsRegistryFile): void {
   const root = getManagedCliAccountsRoot();
-  ensureManagedCliDirectory(root);
-  writeManagedCliFile(registryFilePath(), JSON.stringify(data, null, 2));
+  ensureManagedCliDirectory(root, { root });
+  writeManagedCliFile(registryFilePath(), JSON.stringify(data, null, 2), {}, { root });
 }
 
 export function listManagedCliAccounts(provider?: string): ManagedCliAccountRecord[] {
@@ -399,11 +399,12 @@ export function createManagedCliAccount(input: {
   let suggestedLabel: string | undefined;
 
   if (managed) {
-    profileDir = join(getManagedCliAccountsRoot(), input.provider, id.split(':').pop()!);
-    ensureManagedCliDirectory(profileDir);
+    const accountsRoot = getManagedCliAccountsRoot();
+    profileDir = join(accountsRoot, input.provider, id.split(':').pop()!);
+    ensureManagedCliDirectory(profileDir, { root: accountsRoot });
     const spec = CLI_ACCOUNT_SPECS[input.provider];
     if (spec?.profileSubdir) {
-      ensureManagedCliDirectory(join(profileDir, spec.profileSubdir));
+      ensureManagedCliDirectory(join(profileDir, spec.profileSubdir), { root: accountsRoot });
     }
   } else {
     const resolved = resolveCliLaunchInput(input.provider, rawAttach, {
@@ -454,6 +455,16 @@ export function deleteManagedCliAccount(provider: string, accountId: string): bo
 
 // ─── Interactive CLI account sign-in runner ─────────────────────────────────
 
+export interface CliAccountLoginPromptOption {
+  value: string;
+  label: string;
+}
+
+export interface CliAccountLoginPrompt {
+  message: string;
+  options: CliAccountLoginPromptOption[];
+}
+
 export interface CliAccountLoginSession {
   loginId: string;
   provider: string;
@@ -465,13 +476,92 @@ export interface CliAccountLoginSession {
   manualCommand: string;
   message?: string;
   error?: string;
+  prompt?: CliAccountLoginPrompt;
   startedAt: number;
+}
+
+const ANSI_ESCAPE_REGEX = /\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1B\\))/g;
+
+/** Strip terminal ANSI color and cursor escape sequences from captured CLI output. */
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI_ESCAPE_REGEX, '');
+}
+
+/**
+ * Detect interactive numbered selection prompts emitted by CLIs such as `agy login`
+ * (e.g. "Select a plan for ...:\n  1. Antigravity Starter Quota\nEnter plan number (1-1, or q to cancel):").
+ */
+export function parseCliLoginPrompt(output: string): CliAccountLoginPrompt | null {
+  const clean = stripAnsi(output).replace(/\r\n?/g, '\n');
+  const lines = clean.split('\n');
+  let promptLineIdx = -1;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const trimmed = lines[i]!.trim();
+    if (!trimmed) continue;
+    if (
+      /^(?:enter|choose|select)\b.*(?:\(\s*\d+\s*[-–]\s*\d+[^)]*\)|number|option|plan)\s*[:?]\s*$/i.test(
+        trimmed,
+      )
+    ) {
+      promptLineIdx = i;
+    }
+    break;
+  }
+  if (promptLineIdx === -1) return null;
+
+  const options: CliAccountLoginPromptOption[] = [];
+  let cursor = promptLineIdx - 1;
+  while (cursor >= 0) {
+    const trimmed = lines[cursor]!.trim();
+    if (!trimmed) {
+      if (options.length > 0) break;
+      cursor -= 1;
+      continue;
+    }
+    const match = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
+    if (!match) break;
+    options.unshift({ value: match[1]!, label: match[2]!.trim() });
+    cursor -= 1;
+  }
+  if (options.length === 0) return null;
+
+  let heading = '';
+  for (let i = cursor; i >= 0; i -= 1) {
+    const trimmed = lines[i]!.trim();
+    if (!trimmed) continue;
+    heading = trimmed.replace(/:$/, '');
+    break;
+  }
+
+  return {
+    message: heading || lines[promptLineIdx]!.trim().replace(/:\s*$/, ''),
+    options,
+  };
+}
+
+/** Extract the most informative error line from captured CLI login output. */
+export function extractCliLoginError(output: string): string | null {
+  const clean = stripAnsi(output).replace(/\r\n?/g, '\n');
+  const lines = clean
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i]!;
+    const explicit = line.match(/(?:^|:\s*)(Error:\s*.+|error:\s*.+|fatal:\s*.+)$/);
+    if (explicit?.[1]) {
+      return explicit[1].trim().slice(0, 240);
+    }
+  }
+  return null;
 }
 
 interface ActiveLoginEntry {
   session: CliAccountLoginSession;
   child: ChildProcess | null;
   timeout: ReturnType<typeof setTimeout> | null;
+  capturedOutput: string;
+  promptCursor: number;
 }
 
 const activeCliLogins = new Map<string, ActiveLoginEntry>();
@@ -489,13 +579,39 @@ export function getCliAccountLoginStatus(loginId: string): CliAccountLoginSessio
   const entry = activeCliLogins.get(loginId);
   if (!entry) return null;
   // Re-check credential presence on poll in case the user signed in via manual command
-  // or the CLI wrote the file before process exit.
+  // (including after an earlier failed attempt) or the CLI wrote the file before exit.
   if (
-    entry.session.status === 'pending' &&
+    (entry.session.status === 'pending' || entry.session.status === 'failed') &&
     hasManagedCliAccountCredentials(entry.session.provider, entry.session.profileDir)
   ) {
     entry.session.status = 'completed';
+    entry.session.error = undefined;
+    entry.session.prompt = undefined;
     entry.session.message = 'Account signed in and ready.';
+  }
+  return { ...entry.session };
+}
+
+/** Write a single-line interactive response (such as a plan selection) to a running CLI login process. */
+export function submitCliAccountLoginInput(
+  loginId: string,
+  input: string,
+): CliAccountLoginSession | null {
+  const entry = activeCliLogins.get(loginId);
+  if (!entry || entry.session.status !== 'pending') return null;
+  const sanitized = input.replace(/[\r\n]+/g, '').trim();
+  if (!sanitized) return { ...entry.session };
+  const stdin = entry.child?.stdin;
+  if (!stdin || stdin.destroyed || !stdin.writable) {
+    return { ...entry.session };
+  }
+  try {
+    stdin.write(`${sanitized}\n`);
+    entry.promptCursor = entry.capturedOutput.length;
+    entry.session.prompt = undefined;
+    entry.session.message = 'Finishing sign-in…';
+  } catch (err: unknown) {
+    entry.session.error = err instanceof Error ? err.message : String(err);
   }
   return { ...entry.session };
 }
@@ -508,9 +624,15 @@ export async function cancelCliAccountLogin(loginId: string): Promise<boolean> {
     entry.timeout = null;
   }
   entry.session.status = 'cancelled';
+  entry.session.prompt = undefined;
   if (entry.child) {
     const child = entry.child;
     entry.child = null;
+    try {
+      child.stdin?.end();
+    } catch {
+      /* best effort */
+    }
     await terminateChildProcess(child);
   }
   return true;
@@ -528,6 +650,10 @@ export function startManagedCliAccountLogin(input: {
   label?: string;
   accountId?: string;
   existingAccountCount?: number;
+  /** Optional command override for tests. */
+  binaryOverride?: string;
+  /** Optional argument override for tests. */
+  argsOverride?: string[];
 }): CliAccountLoginSession {
   pruneOldCliLogins();
   const spec = CLI_ACCOUNT_SPECS[input.provider];
@@ -558,16 +684,23 @@ export function startManagedCliAccountLogin(input: {
     startedAt: Date.now(),
   };
 
-  const entry: ActiveLoginEntry = { session, child: null, timeout: null };
+  const entry: ActiveLoginEntry = {
+    session,
+    child: null,
+    timeout: null,
+    capturedOutput: '',
+    promptCursor: 0,
+  };
   activeCliLogins.set(loginId, entry);
 
-  const binary = whichBinary(spec.command);
+  const binary = input.binaryOverride ?? whichBinary(spec.command);
   if (!binary) {
     session.message = `${spec.command} CLI was not found on PATH. Run the manual command after installing it, then click Check login.`;
     return { ...session };
   }
 
-  if (spec.loginArgs.length === 0) {
+  const loginArgs = input.argsOverride ?? spec.loginArgs;
+  if (loginArgs.length === 0) {
     session.message = 'Complete sign-in using the browser flow, then refresh accounts.';
     return { ...session };
   }
@@ -578,33 +711,57 @@ export function startManagedCliAccountLogin(input: {
   };
 
   const useMacKeychainDeny =
-    spec.denyMacKeychain === true && isMac() && existsSync('/usr/bin/sandbox-exec');
+    !input.binaryOverride &&
+    spec.denyMacKeychain === true &&
+    isMac() &&
+    existsSync('/usr/bin/sandbox-exec');
   const spawnCmd = useMacKeychainDeny ? '/usr/bin/sandbox-exec' : binary;
   const spawnArgs = useMacKeychainDeny
-    ? ['-p', MACOS_KEYCHAIN_DENY_SEATBELT, binary, ...spec.loginArgs]
-    : spec.loginArgs;
+    ? ['-p', MACOS_KEYCHAIN_DENY_SEATBELT, binary, ...loginArgs]
+    : loginArgs;
 
   try {
     const child = spawn(spawnCmd, spawnArgs, {
       env: isolatedEnv,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
       detached: isUnix(),
       shell: isWindows(),
     });
     entry.child = child;
     session.message =
-      'Complete sign-in in the browser window that opens (or run the command below if needed).';
+      'Complete sign-in in the browser window that opens (or run the terminal command if needed).';
 
     let capturedBytes = 0;
+    const autoAnsweredPrompts = new Set<string>();
     const handleChunk = laneWrap('cli-account-login-output', (chunk: Buffer) => {
       if (capturedBytes >= MAX_CAPTURED_OUTPUT_BYTES) return;
       const text = chunk.toString('utf8');
       capturedBytes += chunk.byteLength;
-      if (!session.verificationUrl) {
-        const match = text.match(URL_REGEX);
-        if (match?.[0]) {
-          session.verificationUrl = match[0];
+      entry.capturedOutput += text;
+      const cleanOutput = stripAnsi(entry.capturedOutput);
+      const urlMatch = cleanOutput.match(URL_REGEX);
+      if (urlMatch?.[0] && (!session.verificationUrl || urlMatch[0].length > session.verificationUrl.length)) {
+        session.verificationUrl = urlMatch[0];
+      }
+      if (session.status !== 'pending') return;
+      const prompt = parseCliLoginPrompt(entry.capturedOutput.slice(entry.promptCursor));
+      if (!prompt) return;
+      if (prompt.options.length === 1) {
+        const key = `${prompt.message}\0${prompt.options[0]!.value}`;
+        if (!autoAnsweredPrompts.has(key) && child.stdin && !child.stdin.destroyed && child.stdin.writable) {
+          autoAnsweredPrompts.add(key);
+          entry.promptCursor = entry.capturedOutput.length;
+          session.prompt = undefined;
+          session.message = `Selecting ${prompt.options[0]!.label}…`;
+          try {
+            child.stdin.write(`${prompt.options[0]!.value}\n`);
+          } catch {
+            /* exit handler will surface any failure */
+          }
         }
+      } else {
+        session.prompt = prompt;
+        session.message = prompt.message;
       }
     });
 
@@ -616,6 +773,7 @@ export function startManagedCliAccountLogin(input: {
       laneWrap('cli-account-login-error', (err: Error) => {
         if (session.status !== 'pending') return;
         session.status = 'failed';
+        session.prompt = undefined;
         session.error = err.message;
         entry.child = null;
         if (entry.timeout) {
@@ -629,6 +787,7 @@ export function startManagedCliAccountLogin(input: {
       'exit',
       laneWrap('cli-account-login-exit', (code: number | null) => {
         entry.child = null;
+        session.prompt = undefined;
         if (entry.timeout) {
           clearTimeout(entry.timeout);
           entry.timeout = null;
@@ -636,10 +795,14 @@ export function startManagedCliAccountLogin(input: {
         if (session.status !== 'pending') return;
         if (hasManagedCliAccountCredentials(record.provider, record.profileDir) || code === 0) {
           session.status = 'completed';
+          session.error = undefined;
           session.message = 'Account signed in and ready.';
         } else {
           session.status = 'failed';
-          session.error = `${spec.command} login exited with code ${code ?? 'unknown'}. You can also run the command below in a terminal and click Check login.`;
+          const detail = extractCliLoginError(entry.capturedOutput);
+          session.error = detail
+            ? `${spec.command} login failed: ${detail}`
+            : `${spec.command} login exited with code ${code ?? 'unknown'}. You can also run the terminal command and click Check login.`;
         }
       }),
     );
@@ -648,7 +811,8 @@ export function startManagedCliAccountLogin(input: {
       laneWrap('cli-account-login-timeout', () => {
         if (session.status !== 'pending') return;
         session.status = 'failed';
-        session.error = 'Sign-in timed out after 5 minutes. Try again or use the manual command.';
+        session.prompt = undefined;
+        session.error = 'Sign-in timed out after 5 minutes. Try again or use the terminal command.';
         const running = entry.child;
         entry.child = null;
         if (running) {
@@ -660,6 +824,7 @@ export function startManagedCliAccountLogin(input: {
     entry.timeout.unref?.();
   } catch (err: unknown) {
     session.status = 'failed';
+    session.prompt = undefined;
     session.error = err instanceof Error ? err.message : String(err);
   }
 

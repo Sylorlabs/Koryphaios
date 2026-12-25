@@ -38,4 +38,31 @@ Change the most consequential discrepancy first. A composition problem usually n
 
 Inspect the final file at its intended size and crop. Check visible text, edges, transparency, perspective, repeated elements, anatomy where present, and integration into the actual destination. Verify dimensions and format separately from visual quality. Provider limits and parameters belong in current references, not permanent instructions that force every task onto one model or API.
 
+## Worked example
+
+Situation: a set of five flat product marks must sit on a known page background and read as one family.
+
+- Spec first: name model, canvas, and seed per variant, and write the prompt as what must be true of the frame (allowed and forbidden colors, subject occupancy and position, background). Repeat one identity descriptor verbatim in every prompt, give each asset its own composition instruction, and anchor placement first ("bottom-anchored composition: the mark in the lower part of the canvas, the upper two thirds empty background") instead of burying a modifier in a long prompt.
+- Iterate on the largest discrepancy: a centered subject is a composition fix, not a reason to add adjectives. Two seeds per target are enough to recover from an unlucky sample.
+- Receipt per final asset: provider and model, parameters and seed, source-asset hashes for edits, output path and SHA-256, dimensions and format, plus separate file checks (decode, dimensions) and visual checks at delivery resolution (text, edges, palette bound, family consistency). A prompt or thumbnail is never recorded as the result.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "The prompt says the right colors, so the palette is bounded" | Color discipline is measured on the render, not assumed from words. Check the actual file and prefer few-color flat language when the asset sits on a known background. |
+| "Ten more seeds will fix the composition" | Regenerating a wrong composition is not iteration. Change framing or structure first; spend seeds on unlucky samples only. |
+| "The provider returned success, so the image is delivered" | An acknowledgement, thumbnail, or description is not the deliverable. The returned file, inspected at delivery resolution, is the evidence. |
+| "Paraphrasing the style keeps the family consistent" | Paraphrase drifts identity. Repeat the identity descriptor verbatim and vary only composition per asset. |
+| "Effects hide the rough edges" | Hiding geometry, text, or anatomy defects under effects ships the defect. Fix the discrepancy or report the check as unavailable. |
+
+## Verification checklist
+
+- [ ] The brief is translated into subject, composition, fidelity, dimensions, edit boundaries, and delivery use, with exact constraints separated from preferences.
+- [ ] Model, canvas, and seed are named per variant, and placement and palette are stated as frame truths, then measured on the render.
+- [ ] Each retained candidate has an asset receipt with provider, model, parameters, source hashes for edits, output path and SHA-256, and dimensions.
+- [ ] File checks (decode, format, dimensions) are recorded separately from visual checks at delivery resolution and crop.
+- [ ] Iterations change one consequential discrepancy at a time and keep useful variants with a change record.
+- [ ] Unavailable generation, source, or inspection is reported as an explicit blocker, never converted into a completed artifact.
+
 Use [the maintained source map](references/sources.md) for facts that are sensitive to the version in use and source conflicts.

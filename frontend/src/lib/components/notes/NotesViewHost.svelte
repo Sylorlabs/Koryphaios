@@ -271,7 +271,7 @@
             are blocked.
           </div>
           <iframe
-            class="flex-1 w-full border-0 bg-white"
+            class="flex-1 w-full border-0 bg-transparent"
             title="HTML note preview"
             sandbox=""
             referrerpolicy="no-referrer"

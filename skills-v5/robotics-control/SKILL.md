@@ -33,3 +33,27 @@ Test calibration errors, delayed or missing sensors, saturation, timing jitter, 
 Reuse ROS frame conventions when ROS is the target, documenting justified exceptions. Other platforms need equivalent explicit units, frame semantics, ownership, and safety limits, not mandatory ROS packages. The implementation parent and device testing requirement supply execution and evidence discipline; this skill owns sensing and control consequences.
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+
+
+## Worked examples
+
+Worked case: a mobile base drifts after relocalization and the controller commands a step into a wall. Fix: keep the locally continuous estimate for control, apply map corrections as bounded adjustments, clamp velocity to the validated envelope, and verify with a localization-loss recovery test before claiming the fix.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| It worked in simulation, so it will work on the rig. | Simulation friction and noise do not match reality. Transfer needs hardware evidence at the boundary the claim depends on. |
+| Raise the proportional gain until the error is small. | A gain is not dynamics compensation. Model gravity and inertia first, then tune the residual loop. |
+| Bypass the interlock briefly to test the motion. | Interlocks stay in circuit. A test needing them open is testing the wrong configuration. |
+| The map correction jumped, so command the correction as a step. | Local continuity governs control. Bound the correction so it cannot become an unsafe actuator step. |
+
+## Verification checklist
+
+- [ ] Units, coordinate frame, timestamp, and validity interval documented for every measurement and command
+- [ ] Transforms happen once at an explicit interface with a named owner
+- [ ] Gravity, inertia, and Coriolis terms are compensated or feedforward is used before closing the loop on residual error
+- [ ] Every command is clamped to the validated actuator envelope, and the clamp applied is reported
+- [ ] Saturation, dropout, stale command, and watchdog behavior are detected states, not silently fought
+- [ ] Progress goes simulation, then hardware in loop, then controlled physical test inside authorized bounds
+- [ ] Tracking error, saturation counts, watchdog latency, and recovery time are measured in plant units

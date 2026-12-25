@@ -96,6 +96,13 @@ const CHEAP_CATALOG_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   // one readFileSync.
   'codebuddy',
   'workbuddy-desktop',
+  // Freecode Desktop's catalog comes from the installed app's own funded-model
+  // list (in-process `fundedModels()` over the headless runtime, negative-cached
+  // on failure) — no subprocess spawn or generation per poll.
+  'freecode-desktop',
+  // DeepAI Code's catalog is read from the app-owned caches/deepai.json cache
+  // file — zero subprocess, zero spend per poll.
+  'deepai-code',
   'beam',
   'cline',
   // One authenticated read-only GET each, and the only source of these

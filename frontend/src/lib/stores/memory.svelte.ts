@@ -52,39 +52,50 @@ export interface MemorySettings {
   semanticMemoryModel: string;
 }
 
+export type BuiltInMemorySource =
+  | 'universal'
+  | 'universal-rules'
+  | 'universal-preferences'
+  | 'project'
+  | 'session'
+  | 'rules';
+
 export interface MemoryState {
   universal: MemoryFile | null;
+  universalRules: MemoryFile | null;
+  universalPreferences: MemoryFile | null;
   project: MemoryFile | null;
   session: MemoryFile | null;
   rules: MemoryFile | null;
   settings: MemorySettings | null;
   isLoading: boolean;
   error: string | null;
-  activeTab: 'universal' | 'project' | 'session' | 'rules' | 'settings';
+  activeTab: BuiltInMemorySource | 'settings';
 }
 export interface ProjectMemoryDocument {
   name: string;
   path: string;
   kind: 'memory' | 'rules';
+  scope?: 'project' | 'universal';
 }
 export interface ProjectMemoryDocumentFile extends MemoryFile {
   name: string;
   kind: 'memory' | 'rules';
+  scope?: 'project' | 'universal';
 }
 export interface MemoryConflict {
-  scope: 'universal' | 'project' | 'session' | 'rules' | 'document';
+  scope: BuiltInMemorySource | 'document' | 'universal-document';
   remote: MemoryFile;
   name?: string;
   kind?: 'memory' | 'rules';
 }
 export type MemorySourceKey =
-  | 'universal'
-  | 'project'
-  | 'session'
-  | 'rules'
+  | BuiltInMemorySource
   | 'settings'
   | 'documents'
-  | `document:${'memory' | 'rules'}:${string}`;
+  | 'universal-documents'
+  | `document:${'memory' | 'rules'}:${string}`
+  | `universal-document:${'memory' | 'rules'}:${string}`;
 
 // ============================================================================
 // Default Settings
@@ -119,6 +130,8 @@ export const DEFAULT_SETTINGS: MemorySettings = {
 function createMemoryStore() {
   let state = $state<MemoryState>({
     universal: null,
+    universalRules: null,
+    universalPreferences: null,
     project: null,
     session: null,
     rules: null,
@@ -128,6 +141,7 @@ function createMemoryStore() {
     activeTab: 'project',
   });
   let documents = $state<ProjectMemoryDocument[]>([]);
+  let universalDocuments = $state<ProjectMemoryDocument[]>([]);
   let storageScope = $state<{ kind: 'project' | 'workspace'; name: string } | null>(null);
   let conflict = $state<MemoryConflict | null>(null);
   let settingsSaveRevision = 0;
@@ -137,8 +151,12 @@ function createMemoryStore() {
   let sourceLoading = $state<Record<string, boolean>>({});
   const sourceRequests = new KeyedRequestGate<MemorySourceKey>();
 
-  function documentSource(name: string, kind: 'memory' | 'rules'): MemorySourceKey {
-    return `document:${kind}:${name}`;
+  function documentSource(
+    name: string,
+    kind: 'memory' | 'rules',
+    scope: 'project' | 'universal' = 'project',
+  ): MemorySourceKey {
+    return scope === 'universal' ? `universal-document:${kind}:${name}` : `document:${kind}:${name}`;
   }
 
   function startSourceRequest(source: MemorySourceKey): number {
@@ -222,7 +240,10 @@ function createMemoryStore() {
       if (!res.ok) throw new Error(await responseMessage(res, 'Failed to load memory documents'));
       const data = await res.json();
       if (projectScopeIsCurrent(scope) && sourceRequestIsCurrent(source, requestId)) {
-        documents = data.ok && Array.isArray(data.data) ? data.data : [];
+        documents =
+          data.ok && Array.isArray(data.data)
+            ? data.data.map((doc: ProjectMemoryDocument) => ({ ...doc, scope: 'project' as const }))
+            : [];
         clearSourceError(source);
       }
     } catch (error) {
@@ -336,7 +357,7 @@ function createMemoryStore() {
       const data = await res.json();
       if (!data.ok) return null;
       if (!projectScopeIsCurrent(scope)) return null;
-      const document = { ...data.data, name, kind } as ProjectMemoryDocumentFile;
+      const document = { ...data.data, name, kind, scope: 'project' as const } as ProjectMemoryDocumentFile;
       conflict = null;
       clearSourceError(source);
       toastStore.success('Document saved');
@@ -346,6 +367,188 @@ function createMemoryStore() {
         failSource(source, err instanceof Error ? err.message : 'Failed to save document');
       }
       return null;
+    }
+  }
+
+  async function deleteDocument(name: string, kind: 'memory' | 'rules'): Promise<boolean> {
+    const scope = captureProjectScope();
+    const source = documentSource(name, kind);
+    try {
+      const res = await apiFetch(
+        apiUrl(`/api/memory/documents/${kind}/${encodeURIComponent(name)}`),
+        { method: 'DELETE' },
+      );
+      if (!res.ok) throw new Error(await responseMessage(res, 'Failed to delete document'));
+      if (!projectScopeIsCurrent(scope)) return false;
+      clearSourceError(source);
+      await loadDocuments();
+      toastStore.success('Document deleted');
+      return true;
+    } catch (err) {
+      if (projectScopeIsCurrent(scope)) {
+        failSource(source, err instanceof Error ? err.message : 'Failed to delete document');
+      }
+      return false;
+    }
+  }
+
+  // ========================================================================
+  // Universal Documents
+  // ========================================================================
+
+  async function loadUniversalDocuments(): Promise<void> {
+    const source: MemorySourceKey = 'universal-documents';
+    const requestId = startSourceRequest(source);
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal/documents'));
+      if (!res.ok) {
+        throw new Error(await responseMessage(res, 'Failed to load universal documents'));
+      }
+      const data = await res.json();
+      if (sourceRequestIsCurrent(source, requestId)) {
+        universalDocuments =
+          data.ok && Array.isArray(data.data)
+            ? data.data.map((doc: ProjectMemoryDocument) => ({ ...doc, scope: 'universal' as const }))
+            : [];
+        clearSourceError(source);
+      }
+    } catch (error) {
+      if (sourceRequestIsCurrent(source, requestId)) {
+        failSource(
+          source,
+          error instanceof Error ? error.message : 'Failed to load universal documents',
+          false,
+        );
+      }
+    } finally {
+      finishSourceRequest(source, requestId);
+    }
+  }
+
+  async function createUniversalDocument(
+    name: string,
+    kind: 'memory' | 'rules',
+  ): Promise<ProjectMemoryDocument | null> {
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal/documents'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, kind }),
+      });
+      if (!res.ok) {
+        failSource(
+          'universal-documents',
+          await responseMessage(res, 'Failed to create universal document'),
+        );
+        return null;
+      }
+      const data = (await res.json()) as { ok?: boolean; data?: ProjectMemoryDocument };
+      if (!data.ok || !data.data) {
+        failSource('universal-documents', 'Failed to create universal document');
+        return null;
+      }
+      await loadUniversalDocuments();
+      toastStore.success('Universal document created');
+      return (
+        universalDocuments.find(
+          (document) => document.name === data.data!.name && document.kind === data.data!.kind,
+        ) ?? { ...data.data, scope: 'universal' }
+      );
+    } catch (error) {
+      failSource(
+        'universal-documents',
+        error instanceof Error ? error.message : 'Failed to create universal document',
+      );
+      return null;
+    }
+  }
+
+  async function loadUniversalDocument(
+    name: string,
+    kind: 'memory' | 'rules',
+  ): Promise<ProjectMemoryDocumentFile | null> {
+    const source = documentSource(name, kind, 'universal');
+    const requestId = startSourceRequest(source);
+    try {
+      const res = await apiFetch(
+        apiUrl(`/api/memory/universal/documents/${kind}/${encodeURIComponent(name)}`),
+      );
+      if (!res.ok) throw new Error(await responseMessage(res, 'Failed to load universal document'));
+      const data = await res.json();
+      if (!sourceRequestIsCurrent(source, requestId)) return null;
+      clearSourceError(source);
+      return data.ok ? { ...data.data, name, kind, scope: 'universal' as const } : null;
+    } catch (err) {
+      if (sourceRequestIsCurrent(source, requestId)) {
+        failSource(source, err instanceof Error ? err.message : 'Failed to load universal document');
+      }
+      return null;
+    } finally {
+      finishSourceRequest(source, requestId);
+    }
+  }
+
+  async function saveUniversalDocument(
+    name: string,
+    kind: 'memory' | 'rules',
+    content: string,
+    expectedRevision?: string | null,
+  ): Promise<ProjectMemoryDocumentFile | null> {
+    const source = documentSource(name, kind, 'universal');
+    try {
+      const res = await apiFetch(
+        apiUrl(`/api/memory/universal/documents/${kind}/${encodeURIComponent(name)}`),
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content, expectedRevision }),
+        },
+      );
+      if (res.status === 409) {
+        const remote = await loadUniversalDocument(name, kind);
+        if (remote) conflict = { scope: 'universal-document', remote, name, kind };
+        failSource(
+          source,
+          'This universal document changed elsewhere. Review both versions before choosing which one to keep.',
+        );
+        return null;
+      }
+      if (!res.ok) throw new Error(await responseMessage(res, 'Failed to save universal document'));
+      const data = await res.json();
+      if (!data.ok) return null;
+      const document = {
+        ...data.data,
+        name,
+        kind,
+        scope: 'universal' as const,
+      } as ProjectMemoryDocumentFile;
+      conflict = null;
+      clearSourceError(source);
+      toastStore.success('Universal document saved');
+      return document;
+    } catch (err) {
+      failSource(source, err instanceof Error ? err.message : 'Failed to save universal document');
+      return null;
+    }
+  }
+
+  async function deleteUniversalDocument(name: string, kind: 'memory' | 'rules'): Promise<boolean> {
+    const source = documentSource(name, kind, 'universal');
+    try {
+      const res = await apiFetch(
+        apiUrl(`/api/memory/universal/documents/${kind}/${encodeURIComponent(name)}`),
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        throw new Error(await responseMessage(res, 'Failed to delete universal document'));
+      }
+      clearSourceError(source);
+      await loadUniversalDocuments();
+      toastStore.success('Universal document deleted');
+      return true;
+    } catch (err) {
+      failSource(source, err instanceof Error ? err.message : 'Failed to delete universal document');
+      return false;
     }
   }
 
@@ -437,6 +640,198 @@ function createMemoryStore() {
       }
     } catch (err) {
       toastStore.error('Failed to initialize universal memory');
+    }
+  }
+
+  // ========================================================================
+  // Universal Rules
+  // ========================================================================
+
+  async function loadUniversalRules(): Promise<void> {
+    const source: MemorySourceKey = 'universal-rules';
+    const requestId = startSourceRequest(source);
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal-rules'));
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && sourceRequestIsCurrent(source, requestId)) {
+          state.universalRules = data.data;
+          clearSourceError(source);
+        }
+      } else if (sourceRequestIsCurrent(source, requestId)) {
+        failSource(source, await responseMessage(res, 'Failed to load universal rules'), false);
+      }
+    } catch (err) {
+      if (sourceRequestIsCurrent(source, requestId)) {
+        failSource(
+          source,
+          err instanceof Error ? err.message : 'Failed to load universal rules',
+          false,
+        );
+      }
+    } finally {
+      finishSourceRequest(source, requestId);
+    }
+  }
+
+  async function saveUniversalRules(
+    content: string,
+    expectedRevision?: string | null,
+  ): Promise<boolean> {
+    state.isLoading = true;
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal-rules'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, expectedRevision }),
+      });
+
+      if (res.status === 409) {
+        await loadUniversalRules();
+        if (state.universalRules) {
+          conflict = { scope: 'universal-rules', remote: state.universalRules };
+        }
+        failSource(
+          'universal-rules',
+          'Universal rules changed elsewhere. Review both versions before saving.',
+        );
+        return false;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok) {
+          state.universalRules = data.data as MemoryFile;
+          conflict = null;
+          clearSourceError('universal-rules');
+          toastStore.success('Universal rules saved');
+          return true;
+        }
+      }
+      throw new Error(await responseMessage(res, 'Failed to save universal rules'));
+    } catch (err) {
+      failSource(
+        'universal-rules',
+        err instanceof Error ? err.message : 'Failed to save universal rules',
+      );
+      return false;
+    } finally {
+      state.isLoading = false;
+    }
+  }
+
+  async function initializeUniversalRules(): Promise<void> {
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal-rules/init'), { method: 'POST' });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok) {
+          state.universalRules = data.data;
+          toastStore.success('Universal rules initialized with template');
+        }
+      }
+    } catch (err) {
+      toastStore.error('Failed to initialize universal rules');
+    }
+  }
+
+  // ========================================================================
+  // Universal Preferences
+  // ========================================================================
+
+  async function loadUniversalPreferences(): Promise<void> {
+    const source: MemorySourceKey = 'universal-preferences';
+    const requestId = startSourceRequest(source);
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal-preferences'));
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && sourceRequestIsCurrent(source, requestId)) {
+          state.universalPreferences = data.data;
+          clearSourceError(source);
+        }
+      } else if (sourceRequestIsCurrent(source, requestId)) {
+        failSource(
+          source,
+          await responseMessage(res, 'Failed to load universal preferences'),
+          false,
+        );
+      }
+    } catch (err) {
+      if (sourceRequestIsCurrent(source, requestId)) {
+        failSource(
+          source,
+          err instanceof Error ? err.message : 'Failed to load universal preferences',
+          false,
+        );
+      }
+    } finally {
+      finishSourceRequest(source, requestId);
+    }
+  }
+
+  async function saveUniversalPreferences(
+    content: string,
+    expectedRevision?: string | null,
+  ): Promise<boolean> {
+    state.isLoading = true;
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal-preferences'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, expectedRevision }),
+      });
+
+      if (res.status === 409) {
+        await loadUniversalPreferences();
+        if (state.universalPreferences) {
+          conflict = { scope: 'universal-preferences', remote: state.universalPreferences };
+        }
+        failSource(
+          'universal-preferences',
+          'Universal preferences changed elsewhere. Review both versions before saving.',
+        );
+        return false;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok) {
+          state.universalPreferences = data.data as MemoryFile;
+          conflict = null;
+          clearSourceError('universal-preferences');
+          toastStore.success('Universal preferences saved');
+          return true;
+        }
+      }
+      throw new Error(await responseMessage(res, 'Failed to save universal preferences'));
+    } catch (err) {
+      failSource(
+        'universal-preferences',
+        err instanceof Error ? err.message : 'Failed to save universal preferences',
+      );
+      return false;
+    } finally {
+      state.isLoading = false;
+    }
+  }
+
+  async function initializeUniversalPreferences(): Promise<void> {
+    try {
+      const res = await apiFetch(apiUrl('/api/memory/universal-preferences/init'), {
+        method: 'POST',
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok) {
+          state.universalPreferences = data.data;
+          toastStore.success('Universal preferences initialized with template');
+        }
+      }
+    } catch (err) {
+      toastStore.error('Failed to initialize universal preferences');
     }
   }
 
@@ -852,19 +1247,26 @@ function createMemoryStore() {
     const scope = captureProjectScope();
     state.isLoading = true;
     try {
-      // Load only the default visible document plus the small workspace index.
-      // Other sources are fetched when their row is opened.
-      await Promise.all([loadProjectMemory(), loadSettings(), loadDocuments()]);
+      // Load only the default visible document plus the small workspace and
+      // universal document indexes. Other source bodies load on demand.
+      await Promise.all([
+        loadProjectMemory(),
+        loadSettings(),
+        loadDocuments(),
+        loadUniversalDocuments(),
+      ]);
     } finally {
       if (projectScopeIsCurrent(scope)) state.isLoading = false;
     }
   }
 
   async function loadBuiltIn(
-    source: 'universal' | 'project' | 'session' | 'rules',
+    source: BuiltInMemorySource,
     sessionId?: string | null,
   ): Promise<void> {
     if (source === 'universal') await loadUniversalMemory();
+    else if (source === 'universal-rules') await loadUniversalRules();
+    else if (source === 'universal-preferences') await loadUniversalPreferences();
     else if (source === 'project') await loadProjectMemory();
     else if (source === 'rules') await loadRules();
     else if (sessionId) await loadSessionMemory(sessionId);
@@ -887,6 +1289,12 @@ function createMemoryStore() {
     get universal() {
       return state.universal;
     },
+    get universalRules() {
+      return state.universalRules;
+    },
+    get universalPreferences() {
+      return state.universalPreferences;
+    },
     get project() {
       return state.project;
     },
@@ -908,6 +1316,9 @@ function createMemoryStore() {
     get documents() {
       return documents;
     },
+    get universalDocuments() {
+      return universalDocuments;
+    },
     get storageScope() {
       return storageScope;
     },
@@ -924,10 +1335,16 @@ function createMemoryStore() {
       return sourceLoading[source] ?? false;
     },
 
-    // Universal memory
+    // Universal memory, rules, and preferences
     loadUniversalMemory,
     saveUniversalMemory,
     initializeUniversalMemory,
+    loadUniversalRules,
+    saveUniversalRules,
+    initializeUniversalRules,
+    loadUniversalPreferences,
+    saveUniversalPreferences,
+    initializeUniversalPreferences,
 
     // Project memory
     loadProjectMemory,
@@ -960,6 +1377,12 @@ function createMemoryStore() {
     createDocument,
     loadDocument,
     saveDocument,
+    deleteDocument,
+    loadUniversalDocuments,
+    createUniversalDocument,
+    loadUniversalDocument,
+    saveUniversalDocument,
+    deleteUniversalDocument,
     clearError,
     clearConflict() {
       conflict = null;

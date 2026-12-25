@@ -32,8 +32,33 @@ Exercise a meaningful failure, support request, or data export when the evaluati
 
 ## Finish the contract within the execution budget
 
-When the caller supplies required artifacts, acceptance checks, or a time/tool/output budget, finish the smallest contract-complete artifact set before adding optional narrative. Prefer one concise gate/TCO table, one decision rule, and representative success, negative, and recovery evidence over exhaustive prose. Map every material claim to supplied evidence or mark it unavailable, inferred, stale, or unresolved. Stop expanding research, scoring detail, or prose once the remaining budget is needed to complete required artifacts and verification. Re-open or otherwise check the required outputs before claiming completion.
+When the caller supplies required artifacts, acceptance checks, or a time/tool/output budget, finish the smallest contract-complete artifact set before adding optional narrative. Never modify fixed input files such as the task README or evidence packet, write each candidate-owned output directly once without iterative rewrites, and account for every named artifact in the evidence map artifacts list (produced for candidate outputs, external-evaluator for evaluator-owned outputs, unavailable with a note for unsupported ones) before claiming completion. Prefer one concise gate/TCO table, one decision rule, and representative success, negative, and recovery evidence over exhaustive prose. Map every material claim to supplied evidence or mark it unavailable, inferred, stale, or unresolved. Stop expanding research, scoring detail, or prose once the remaining budget is needed to complete required artifacts and verification. Re-open or otherwise check the required outputs before claiming completion.
 
 Report the criterion weights, evidence gaps, sensitivity of rankings, rejected alternatives, and conditions of any recommendation. Route legal interpretation to contract analysis and the broader funding choice to business case analysis. Vendor selection does not grant authority to accept terms, purchase, or transfer customer data.
+
+## Worked example
+
+Three candidates are scored against one dated workload and service period. Before any weighting, a decision contract lists the mandatory gates (data residency, integration, exit and export, affordability against the approved ceiling) with an evidence status and owner for each. Vendor B has the richest feature set but cannot demonstrate data export, so it is ineligible regardless of score. Vendor A's total cost is built from the same assumptions as the others (usage, internal operations effort, migration, renewal, egress, termination) with an adverse-usage case; the recommendation names the conditions that would flip it, and the unknown support-response evidence is marked unknown rather than scored optimistically.
+
+## Verification checklist
+
+- [ ] Decision contract states the decision, service period, candidates, common workload, cost ceiling, and gate owners before scoring
+- [ ] Disqualifying requirements are separated from weighted preferences; a failed mandatory gate makes a candidate ineligible
+- [ ] Every candidate is compared on the same workload, period, adoption assumptions, and contractual scope
+- [ ] Total cost includes usage, internal effort, implementation, growth, renewal, export, egress, and termination under dated assumptions
+- [ ] Consequential claims trace to documentation, contract language, independent assessment, references, or a representative trial
+- [ ] A failure, support, or export path is exercised when operational evidence is required, and the exit path is defined
+- [ ] Unknown evidence is marked unknown, and the recommendation states what would change it
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Highest feature score wins" | Feature count is not consequence weight; a failed mandatory gate disqualifies regardless of score |
+| "The roadmap covers our gap next year" | Roadmap promises are not current capability; evidence must describe the service being bought now |
+| "Teaser price is lower, so it is cheaper" | Compare total cost on the same assumptions, including internal effort, renewal, and exit |
+| "No evidence on support, assume average" | Unknown evidence stays unknown; an optimistic default score hides exactly the risk being evaluated |
+| "We can always leave later" | Switching cost, export format, and egress pricing decide that; test the exit path before signing |
+| "Certified once, certified for our deployment" | Certification scope may not match the actual service and deployment under review |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

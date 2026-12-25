@@ -37,4 +37,28 @@ Return metric lineage, data-quality caveats, baseline rationale, segment results
 
 `observability-sre` owns production instrumentation and alert-system design; this skill analyzes the resulting evidence. `finops-cloud-cost` owns cloud billing and allocation semantics when that narrower boundary is material.
 
+## Worked example
+
+An availability drop is traced from the metric back to its event source. Lineage shows the denominator changed the same week a deploy removed a retry path, so retries (previously counted as separate attempts) vanished from both numerator and denominator. The comparison is redone on a stable population with the instrumentation change flagged, the tail percentile is recomputed from raw observations instead of averaging per-instance percentiles, and the recommendation becomes "fix the event definition, then re-baseline", not "users recovered".
+
+## Verification checklist
+
+- [ ] Metric lineage is traced from dashboard to event source, including clock, sampling, retry, and schema changes
+- [ ] Demand, deployment, incident, and instrumentation changes are separated from behavior changes
+- [ ] Baselines and segments use like exposure and stable windows; tails are inspected, not averaged away
+- [ ] Quantiles are computed from raw observations or a compatible merged distribution, never by averaging percentiles
+- [ ] Late, duplicate, missing, and backfilled records are made visible with their handling stated
+- [ ] Each finding carries a threshold, owner, expected effect, and an observable follow-up check
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Average the per-instance p95s for the fleet number" | An average of percentiles is not a fleet percentile; recompute from raw data or report the limitation |
+| "Retries look like demand growth" | Trace the metric to its events; retries and backfills inflate counts without any behavior change |
+| "The ratio moved, so behavior changed" | Check whether the denominator, population, or instrumentation changed first |
+| "Deploy time is when users were exposed" | Exposure starts when traffic reaches the change, not at deploy time |
+| "This incident correlates, so it caused the drop" | Correlation needs a supporting trace before it becomes root cause |
+| "Severe tails are outliers, safe to drop" | The tail is often the user-visible failure; report it alongside the aggregate |
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

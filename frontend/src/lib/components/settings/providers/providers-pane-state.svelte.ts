@@ -10,7 +10,7 @@
  */
 
 import { tick } from 'svelte';
-import type { FreebuffAccountSnapshot } from '@koryphaios/shared';
+import type { FreebuffAccountSnapshot, ProviderInfo } from '@koryphaios/shared';
 import { providersStore } from '$lib/stores/providers.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { apiUrl } from '$lib/utils/api-url';
@@ -24,6 +24,7 @@ import {
   providerCategoryFor,
   providerIconMenuId,
   type ProviderCategory,
+  type ProviderSelectorTarget,
 } from './provider-pane-utils';
 import { formatContextWindowOption } from '$lib/utils/context-window';
 
@@ -55,7 +56,7 @@ function createProvidersPaneState() {
 
   // ─── Model selector dialog ────────────────────────────────────────────
   let showModelSelector = $state(false);
-  let selectorTarget = $state<any>(null);
+  let selectorTarget = $state<ProviderSelectorTarget | null>(null);
 
   // ─── Saved-account management dialog ─────────────────────────────────
   let showAccountManageDialog = $state(false);
@@ -429,7 +430,7 @@ function createProvidersPaneState() {
     }
   }
 
-  function openModelSelector(status: any) {
+  function openModelSelector(status: ProviderInfo) {
     selectorTarget = modelSelectorTarget(status);
     showModelSelector = true;
     if ((selectorTarget.allAvailableModels?.length ?? 0) === 0) {
@@ -582,7 +583,7 @@ function createProvidersPaneState() {
     get selectorTarget() {
       return selectorTarget;
     },
-    set selectorTarget(value: any) {
+    set selectorTarget(value: ProviderSelectorTarget | null) {
       selectorTarget = value;
     },
     get showAccountManageDialog() {

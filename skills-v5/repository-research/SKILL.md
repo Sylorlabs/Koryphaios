@@ -46,3 +46,25 @@ Establish what the repository actually does. A symbol definition, comment, issue
 - When the trace crosses an authorization, tool bridge, plugin, or native-tool boundary, include both an allowed path and a denied or mismatched path, and state literally that `native tools` may remain a separate provider-managed or sandboxed surface. Include the permission-policy effect and explain that a control-plane grant does not disable or bypass that separate surface.
 
 Use [the maintained source map](references/sources.md) when refreshing repository-search/history methodology or skill provenance.
+
+## Worked examples
+
+Worked case: explain why a feature flag changes desktop behavior. Good: trace the flag declaration, its configuration source, every caller on the active path, the generated or runtime wiring that selects the branch, and the observable UI effect, labeling each step `implemented`, `configured`, `tested`, or `observed`, and include one negative or fail-closed path. Bad: quote the README paragraph about the flag and conclude the behavior exists.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| The documentation describes it, so the repository does it. | Documentation is a lead. Executable and configured behavior on the active path is the claim. |
+| Symbol search found nothing, so the path does not exist. | Generated and dynamic registration hide from symbol search. Inspect registries, string keys, config maps, and build steps before concluding absence. |
+| Blame shows who wrote the line, so blame proves why it exists. | Blame establishes provenance of a line, not design intent. |
+| A test passed against a mock, so the integration is observed. | A mocked boundary proves only the mocked contract. Label it static or mocked evidence. |
+
+## Verification checklist
+
+- [ ] Repository identity, scope, and generated/source boundaries established before architectural claims
+- [ ] Trace follows the live path in both directions, including config, flags, and build/runtime wiring that can select another implementation
+- [ ] Each material step carries its evidence class, and documented or historical evidence is not promoted to runtime truth
+- [ ] At least one negative, denied, or fail-closed path is traced where the boundary has one
+- [ ] Runtime-sensitive claims are corroborated by execution or labeled static analysis
+- [ ] Unresolved branches and the ownership boundary where a change would land are stated

@@ -7,8 +7,28 @@
  */
 
 import { randomBytes, randomInt, createHmac, timingSafeEqual } from 'crypto';
+import type { ServerWebSocket } from 'bun';
 import { deviceRelay } from './devices';
 import { MOBILE_HTML, mobileBundle } from './mobile';
+
+/** Tier permissions: booleans plus string allow/deny lists, keyed by name. */
+type TierPermissions = {
+  viewChat?: boolean;
+  viewSystemMessages?: boolean;
+  viewDiffs?: boolean;
+  viewAgentStatus?: boolean;
+  viewParticipants?: boolean;
+  submitPrompts?: boolean;
+  autoExecutePrompts?: boolean;
+  useTools?: boolean;
+  fullSystemAccess?: boolean;
+  useRemoteProviders?: boolean;
+  readPaths?: string[];
+  writePaths?: string[];
+  commandAllowlist?: string[];
+  commandBlocklist?: string[];
+  [key: string]: boolean | string[] | undefined;
+};
 
 interface CollaborationPolicy {
   hostName?: string;
@@ -23,7 +43,7 @@ interface CollaborationPolicy {
     color: string;
     allowedModels: string[];
     reasoningByModel: Record<string, string[]>;
-    permissions: Record<string, any>;
+    permissions: TierPermissions;
   }>;
   allowedModels: string[];
   allowPrompts: boolean;
@@ -162,11 +182,22 @@ interface WsData {
   admitted: boolean;
 }
 
+/** A relayed host or guest message; the type tag is always present. */
+type RelayMessage = { type: string; [key: string]: unknown };
+
+/** Verified invite/session token payload. */
+type SessionTokenPayload = {
+  sessionId: string;
+  role: 'host' | 'guest';
+  tierId?: string;
+  exp?: number;
+};
+
 interface Session {
   id: string;
-  hostWs: ReturnType<typeof Bun.serve> extends { upgrade: (...a: any[]) => any } ? any : any;
-  guests: Map<string, { ws: any; name: string; tierId: string; admitted: boolean }>;
-  history: object[];
+  hostWs: ServerWebSocket<WsData> | null;
+  guests: Map<string, { ws: ServerWebSocket<WsData>; name: string; tierId: string; admitted: boolean }>;
+  history: RelayMessage[];
   createdAt: number;
   joinCode: string;
   policy: CollaborationPolicy;
@@ -246,7 +277,7 @@ function pathAllowed(path: string, patterns: string[]): boolean {
   });
 }
 
-function eventAllowed(event: any, tier: ReturnType<typeof tierFor>): boolean {
+function eventAllowed(event: RelayMessage, tier: ReturnType<typeof tierFor>): boolean {
   if (!tier) return false;
   const p = tier.permissions;
   if (isModelOnly(tier))
@@ -270,7 +301,7 @@ function sign(payload: object): string {
   return `${data}.${sig}`;
 }
 
-function verify(token: string): Record<string, any> | null {
+function verify(token: string): SessionTokenPayload | null {
   const dot = token.lastIndexOf('.');
   if (dot < 0) return null;
   const data = token.slice(0, dot);
@@ -280,9 +311,18 @@ function verify(token: string): Record<string, any> | null {
     const a = Buffer.from(sig, 'base64url');
     const b = Buffer.from(expected, 'base64url');
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString());
-    if (parsed.exp && parsed.exp < Date.now()) return null;
-    return parsed;
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString()) as Partial<
+      Record<keyof SessionTokenPayload, unknown>
+    >;
+    if (typeof parsed.exp === 'number' && parsed.exp < Date.now()) return null;
+    if (typeof parsed.sessionId !== 'string' || !parsed.sessionId) return null;
+    if (parsed.role !== 'host' && parsed.role !== 'guest') return null;
+    return {
+      sessionId: parsed.sessionId,
+      role: parsed.role,
+      tierId: typeof parsed.tierId === 'string' ? parsed.tierId : undefined,
+      exp: typeof parsed.exp === 'number' ? parsed.exp : undefined,
+    };
   } catch {
     return null;
   }
@@ -630,7 +670,13 @@ const server = Bun.serve<WsData>({
       return new Response(await mobileBundle(), {
         headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' },
       });
-    const deviceResponse = await deviceRelay.fetch(req, server);
+    // Device routes only read `data.deviceId`; the adapter keeps the shared
+    // WsData generic while the device shape stays narrow.
+    const deviceResponse = await deviceRelay.fetch(req, {
+      requestIP: (request) => server.requestIP(request),
+      upgrade: (request, options) =>
+        server.upgrade(request, { ...options, data: options.data as unknown as WsData }),
+    });
     if (deviceResponse !== null) return deviceResponse;
 
     // CORS for Koryphaios frontend
@@ -663,8 +709,11 @@ const server = Bun.serve<WsData>({
     // Host creates / retrieves a session
     if (url.pathname === '/session' && req.method === 'POST') {
       if (!checkHostSecret(req)) return json({ ok: false, error: 'Unauthorized' }, 401);
-      const body = (await req.json().catch(() => ({}))) as any;
-      const sessionId: string = body.sessionId || randomBytes(12).toString('hex');
+      const body = (await req.json().catch(() => ({}))) as { sessionId?: unknown };
+      const sessionId: string =
+        typeof body.sessionId === 'string' && body.sessionId
+          ? body.sessionId
+          : randomBytes(12).toString('hex');
 
       if (!sessions.has(sessionId)) {
         sessions.set(sessionId, {
@@ -732,7 +781,7 @@ const server = Bun.serve<WsData>({
             : [],
         );
       // Old clients may send workspace roots. They are never guest metadata.
-      delete (session.policy as any).workspacePaths;
+      delete (session.policy as CollaborationPolicy & { workspacePaths?: unknown }).workspacePaths;
       session.policy.accessTiers = session.policy.accessTiers.map((tier) =>
         tier.id === 'models'
           ? {
@@ -806,7 +855,11 @@ const server = Bun.serve<WsData>({
       const sessionId = url.pathname.split('/')[2];
       if (!sessions.has(sessionId)) return json({ ok: false, error: 'Session not found' }, 404);
 
-      const body = (await req.json().catch(() => ({}))) as any;
+      const body = (await req.json().catch(() => ({}))) as {
+        tierId?: unknown;
+        role?: unknown;
+        ttlMs?: unknown;
+      };
       const requestedTier = String(body.tierId || body.role || 'viewer');
       const tierId = sessions.get(sessionId)!.policy.accessTiers.some((t) => t.id === requestedTier)
         ? requestedTier
@@ -846,7 +899,7 @@ const server = Bun.serve<WsData>({
           admitted: payload.role === 'host',
         } satisfies WsData,
       });
-      if (upgraded) return undefined as any;
+      if (upgraded) return undefined;
       return new Response('Upgrade failed', { status: 500 });
     }
 
@@ -931,13 +984,14 @@ const server = Bun.serve<WsData>({
       const session = sessions.get(sessionId);
       if (!session) return;
 
-      let msg: any;
+      let msg: RelayMessage;
       try {
-        msg = JSON.parse(String(message));
+        msg = JSON.parse(String(message)) as RelayMessage;
       } catch {
         return;
       }
-      if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.type !== 'string')
+        return;
 
       if (role === 'host') {
         if ((msg.type === 'rtc-answer' || msg.type === 'rtc-ice') && msg.guestId) {
@@ -1037,7 +1091,7 @@ const server = Bun.serve<WsData>({
 
         // Handle approval results directed at specific guests
         if (msg.type === 'approval-result' && msg.guestId) {
-          const target = session.guests.get(msg.guestId);
+          const target = session.guests.get(String(msg.guestId));
           target?.ws.send(JSON.stringify({ type: 'approval-result', approved: msg.approved }));
         }
       } else {

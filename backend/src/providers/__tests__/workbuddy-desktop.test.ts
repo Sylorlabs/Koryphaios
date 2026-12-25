@@ -3,7 +3,16 @@
 // helpers take pure inputs, and discovery/availability are exercised through
 // the WORKBUDDY_DESKTOP_APP_PATH override so no real install is required.
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, readlinkSync, rmSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -14,7 +23,13 @@ import {
   sidecarRuntimeDir,
   findRunningDesktopSidecar,
 } from '../workbuddy-desktop-runtime';
-import { getKoryphaiosWorkBuddyHome, WorkBuddyDesktopProvider } from '../workbuddy-desktop';
+import {
+  __resetWorkBuddyDesktopModelCacheForTesting,
+  ensureWorkBuddyKoryMcpRegistration,
+  getKoryphaiosWorkBuddyHome,
+  WorkBuddyDesktopProvider,
+} from '../workbuddy-desktop';
+import { probeProviderConnection } from '../provider-verification';
 import { canAutoEnable, cliAutoEnableCreds } from '../cli-detection';
 import { isWorkBuddyDesktopAuthMarker } from '../auth-utils';
 import { getCliBridge } from '../cli-bridges';
@@ -26,6 +41,7 @@ const ORIGINAL_APP_PATH = process.env.WORKBUDDY_DESKTOP_APP_PATH;
 const ORIGINAL_CONFIG_DIR = process.env.WORKBUDDY_CONFIG_DIR;
 
 afterEach(() => {
+  __resetWorkBuddyDesktopModelCacheForTesting();
   if (ORIGINAL_APP_PATH === undefined) delete process.env.WORKBUDDY_DESKTOP_APP_PATH;
   else process.env.WORKBUDDY_DESKTOP_APP_PATH = ORIGINAL_APP_PATH;
   if (ORIGINAL_CONFIG_DIR === undefined) delete process.env.WORKBUDDY_CONFIG_DIR;
@@ -412,6 +428,149 @@ describe('workbuddy-desktop adapter offline contracts', () => {
       if (previousAutodetect === undefined) delete process.env.KORY_DISABLE_CLI_AUTODETECT;
       else process.env.KORY_DISABLE_CLI_AUTODETECT = previousAutodetect;
       rmSync(empty, { recursive: true, force: true });
+    }
+  });
+
+  it('filters out image and video models from the product catalog', () => {
+    const models = modelsFromWorkBuddyProductJson({
+      models: [
+        { id: 'hy-image-3', name: 'Hy Image', maxInputTokens: 0, supportsToolCall: false },
+        { id: 'kling-video-2', name: 'Kling Video', maxInputTokens: 0, supportsToolCall: false },
+        { id: 'gpt-image-1', name: 'GPT Image', maxInputTokens: 16000, supportsToolCall: false },
+        { id: 'seedance-1', name: 'Seedance', maxInputTokens: 0, supportsToolCall: false },
+        {
+          id: 'glm-5',
+          name: 'GLM-5',
+          maxInputTokens: 200000,
+          supportsToolCall: true,
+        },
+      ],
+    });
+    expect(models.map((m) => m.apiModelId)).toEqual(['glm-5']);
+  });
+
+  it('fails clearly for empty, prefix-only, or unknown models instead of substituting', async () => {
+    const app = makeFakeApp();
+    const configDir = mkdtempSync(join(tmpdir(), 'wb-model-check-'));
+    try {
+      process.env.WORKBUDDY_DESKTOP_APP_PATH = app;
+      process.env.WORKBUDDY_CONFIG_DIR = configDir;
+      __resetWorkBuddyDesktopModelCacheForTesting();
+      const provider = new WorkBuddyDesktopProvider({
+        name: 'workbuddy-desktop',
+        disabled: false,
+      } as ProviderConfig);
+
+      for (const badModel of ['', '   ', 'workbuddy-desktop-', 'workbuddy-desktop-does-not-exist']) {
+        const events = [];
+        for await (const ev of provider.streamResponse({
+          model: badModel,
+          messages: [{ role: 'user', content: 'hi' }],
+          workingDirectory: configDir,
+        })) {
+          events.push(ev);
+        }
+        expect(events).toHaveLength(1);
+        expect(events[0].type).toBe('error');
+        if (events[0].type === 'error') {
+          expect(events[0].error.toLowerCase()).toContain('model');
+        }
+      }
+    } finally {
+      rmSync(join(app, '..'), { recursive: true, force: true });
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  it('updates mcp.json only when content changes and recovers from malformed entries', () => {
+    const configDir = mkdtempSync(join(tmpdir(), 'wb-mcp-reg-'));
+    const mcpPath = join(configDir, 'mcp.json');
+    const approvalsPath = join(configDir, 'mcp-approvals.json');
+    const input = {
+      configDir,
+      command: '/usr/bin/bun',
+      args: ['/path/to/kory-mcp-bridge.js'],
+      backendUrl: 'http://127.0.0.1:3001',
+      grantPath: join(configDir, 'grant.json'),
+    };
+    try {
+      // Malformed mcp.json with unrelated non-object garbage recovers cleanly.
+      writeFileSync(mcpPath, '["not-an-object"]');
+      ensureWorkBuddyKoryMcpRegistration(input);
+      const first = JSON.parse(readFileSync(mcpPath, 'utf8')) as {
+        mcpServers: Record<string, unknown>;
+      };
+      expect(first.mcpServers.kory).toBeDefined();
+
+      // Stamp older mtime and re-run with identical input → no rewrite.
+      const oldTime = new Date(Date.now() - 10_000);
+      utimesSync(mcpPath, oldTime, oldTime);
+      utimesSync(approvalsPath, oldTime, oldTime);
+      const beforeMcpMtime = statSync(mcpPath).mtimeMs;
+      const beforeApprovalsMtime = statSync(approvalsPath).mtimeMs;
+      ensureWorkBuddyKoryMcpRegistration(input);
+      expect(statSync(mcpPath).mtimeMs).toBe(beforeMcpMtime);
+      expect(statSync(approvalsPath).mtimeMs).toBe(beforeApprovalsMtime);
+
+      // Stale broken kory entry is replaced while unrelated servers stay intact.
+      writeFileSync(
+        mcpPath,
+        JSON.stringify({
+          mcpServers: {
+            other: { command: 'node', args: ['other.js'], type: 'stdio' },
+            kory: { command: '/missing/old-bridge', args: [], type: 'stdio' },
+          },
+        }),
+      );
+      ensureWorkBuddyKoryMcpRegistration(input);
+      const updated = JSON.parse(readFileSync(mcpPath, 'utf8')) as {
+        mcpServers: { other: { command: string }; kory: { command: string } };
+      };
+      expect(updated.mcpServers.other.command).toBe('node');
+      expect(updated.mcpServers.kory.command).toBe('/usr/bin/bun');
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  it('verification checks app.asar and non-secret login profile directory', async () => {
+    const app = makeFakeApp();
+    const resourcesDir =
+      hostOS() === 'darwin' ? join(app, 'Contents', 'Resources') : join(app, 'resources');
+    const configDir = mkdtempSync(join(tmpdir(), 'wb-verify-cfg-'));
+    const missingConfigDir = join(configDir, 'does-not-exist');
+    const host = {
+      getProviderConfig: () => undefined,
+      isCustomProvider: () => false,
+      markKeyInvalid: () => {},
+      disableProvider: () => {},
+      hasBedrockEnvironment: () => false,
+      createProvider: () => null,
+      verificationRecords: new Map(),
+    };
+    try {
+      process.env.WORKBUDDY_DESKTOP_APP_PATH = app;
+      process.env.WORKBUDDY_CONFIG_DIR = configDir;
+
+      // Missing app.asar fails cleanly.
+      const missingAsar = await probeProviderConnection(host, 'workbuddy-desktop');
+      expect(missingAsar.success).toBe(false);
+      expect(missingAsar.error).toContain('app.asar');
+
+      // With app.asar present but missing config dir, verification fails cleanly.
+      writeFileSync(join(resourcesDir, 'app.asar'), 'stub');
+      process.env.WORKBUDDY_CONFIG_DIR = missingConfigDir;
+      const missingProfile = await probeProviderConnection(host, 'workbuddy-desktop');
+      expect(missingProfile.success).toBe(false);
+      expect(missingProfile.error).toContain('login profile directory');
+
+      // With app, runtime, app.asar, and config dir all present → verified.
+      process.env.WORKBUDDY_CONFIG_DIR = configDir;
+      const ok = await probeProviderConnection(host, 'workbuddy-desktop');
+      expect(ok).toEqual({ success: true, state: 'verified' });
+    } finally {
+      rmSync(join(app, '..'), { recursive: true, force: true });
+      rmSync(configDir, { recursive: true, force: true });
     }
   });
 });

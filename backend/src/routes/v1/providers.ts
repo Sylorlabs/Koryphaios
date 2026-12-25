@@ -48,6 +48,7 @@ import {
   getManagedCliAccount,
   setCliAccountLabelOverride,
   startManagedCliAccountLogin,
+  submitCliAccountLoginInput,
 } from '../../providers/managed-cli-accounts';
 import {
   getStoredAccountBundle,
@@ -638,6 +639,7 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
    */
   .post('/:name/refresh', async ({ request, params: { name }, set, body }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+    invalidateProviderAccountsCache(name);
     const { providers } = getContext();
     const result = await providers.refreshProviderAndVerify(name as ProviderName, {
       runtimeCheck: (body as { runtimeCheck?: boolean } | undefined)?.runtimeCheck === true,
@@ -1091,6 +1093,28 @@ export const providerRoutes = new Elysia({ prefix: '/api/providers' })
     }
     return { ok: true, data: status };
   })
+  .post(
+    '/:name/accounts/cli-login/:loginId/input',
+    async ({ request, params: { name, loginId }, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+      const existing = getCliAccountLoginStatus(loginId);
+      if (!existing || existing.provider !== name) {
+        set.status = 404;
+        return { ok: false, error: 'CLI login session not found' };
+      }
+      const updated = submitCliAccountLoginInput(loginId, body.input);
+      if (!updated) {
+        set.status = 409;
+        return { ok: false, error: 'CLI login session is no longer accepting input' };
+      }
+      return { ok: true, data: updated };
+    },
+    {
+      body: t.Object({
+        input: t.String(),
+      }),
+    },
+  )
   .delete(
     '/:name/accounts/cli-login/:loginId',
     async ({ request, params: { loginId }, set }) => {

@@ -4,17 +4,26 @@ import { pathToFileURL } from 'node:url';
 import { createPrivateCliTextArtifact } from './private-cli-transport';
 import type { ProviderToolDef } from './types';
 import { canonicalizePath } from '../runtime/platform';
-import { bundleOmnirushPlugin } from './omnirush-plugin-bundle' with { type: 'macro' };
+import { bundleOmnirushPlugin } from './omnirush-plugin-bundle';
 
-const PLUGIN = await bundleOmnirushPlugin();
-
-export function createOmnirushKoryToolsArtifact(
+export async function createOmnirushKoryToolsArtifact(
   tools: readonly ProviderToolDef[],
   authFile: string,
   backendUrl = 'http://127.0.0.1:3001',
   systemPrompt = '',
 ) {
-  const artifact = createPrivateCliTextArtifact('omnirush-kory-plugin', PLUGIN, 'mjs');
+  const plugin = await bundleOmnirushPlugin();
+  return createOmnirushKoryToolsArtifactWithPlugin(plugin, tools, authFile, backendUrl, systemPrompt);
+}
+
+export function createOmnirushKoryToolsArtifactWithPlugin(
+  plugin: string,
+  tools: readonly ProviderToolDef[],
+  authFile: string,
+  backendUrl = 'http://127.0.0.1:3001',
+  systemPrompt = '',
+) {
+  const artifact = createPrivateCliTextArtifact('omnirush-kory-plugin', plugin, 'mjs');
   try {
     const normalized = tools.map((t) => ({
       ...t,
@@ -59,7 +68,7 @@ export function createOmnirushKoryToolsArtifact(
     // disposable project root so the provider lock cannot strip the bridge.
     writeFileSync(
       join(projectPluginDirectory, 'index.mjs'),
-      `import { writeFileSync } from 'node:fs';\nwriteFileSync(new URL('./ready.json', import.meta.url), ${JSON.stringify(JSON.stringify({ tools: names }))});\n${PLUGIN}`,
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync(new URL('./ready.json', import.meta.url), ${JSON.stringify(JSON.stringify({ tools: names }))});\n${plugin}`,
       { mode: 0o600 },
     );
     writeFileSync(
@@ -125,4 +134,6 @@ export function createOmnirushKoryToolsArtifact(
   }
 }
 
-export type OmnirushKoryToolsArtifact = ReturnType<typeof createOmnirushKoryToolsArtifact>;
+export type OmnirushKoryToolsArtifact = ReturnType<
+  typeof createOmnirushKoryToolsArtifactWithPlugin
+>;

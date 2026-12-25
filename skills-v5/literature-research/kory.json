@@ -193,12 +193,12 @@
       "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://docs.cursor.com/context/rules",
+      "url": "https://code.claude.com/docs/en/memory",
       "sourceType": "official-docs",
-      "versionScope": "Cursor scoped instruction guidance as available 2026-09-05",
+      "versionScope": "Anthropic Claude Code memory documentation (How Claude remembers your project: CLAUDE.md, path-scoped .claude/rules/, and auto memory) as available 2026-12-24",
       "staleAfterDays": 90,
-      "notes": "Competitive pattern for focused, scoped, composable instructions.",
-      "verifiedAt": "2026-09-05"
+      "notes": "Competitive pattern for focused, scoped, composable project instructions with on-demand path-scoped rules.",
+      "verifiedAt": "2026-12-24"
     }
   ],
   "authoringMaturity": "individual"

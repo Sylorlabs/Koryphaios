@@ -1,26 +1,39 @@
-import { idleTurnTimeout, turnTimeout } from '../runtime/user-wait';
+import { idleTurnTimeout } from '../runtime/user-wait';
 import { providerLog } from '../logger';
 import { wsBroker } from '../pubsub';
 import type { WSMessage, RateLimitPayload } from '@koryphaios/shared';
+
+/**
+ * `AbortSignal.timeout` and `AbortSignal.any` post-date this project's DOM lib,
+ * so they are reached through one typed view instead of `as any` per call site.
+ */
+interface AbortSignalStatics {
+  timeout?: (ms: number) => AbortSignal;
+  any?: (signals: AbortSignal[]) => AbortSignal;
+}
+
+const abortSignalStatics = AbortSignal as unknown as AbortSignalStatics;
 
 /**
  * Returns an AbortSignal that aborts when either the given signal aborts or a timeout elapses.
  * Prevents LLM streams from hanging indefinitely when the provider is slow or unresponsive.
  */
 export function withTimeoutSignal(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeoutFn = abortSignalStatics.timeout;
   const timeoutSignal =
-    typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
-      ? (AbortSignal as any).timeout(timeoutMs)
+    typeof AbortSignal !== 'undefined' && typeof timeoutFn === 'function'
+      ? timeoutFn(timeoutMs)
       : createTimeoutSignal(timeoutMs);
 
   if (!signal) return timeoutSignal;
 
-  if (typeof AbortSignal !== 'undefined' && 'any' in AbortSignal) {
-    return (AbortSignal as any).any([signal, timeoutSignal]);
+  const anyFn = abortSignalStatics.any;
+  if (typeof AbortSignal !== 'undefined' && typeof anyFn === 'function') {
+    return anyFn([signal, timeoutSignal]);
   }
 
   const controller = new AbortController();
-  const abort = (reason?: any) => {
+  const abort = (reason?: unknown) => {
     try {
       controller.abort(reason);
     } catch (err: unknown) {
@@ -50,11 +63,30 @@ export interface RetryOptions {
   maxRetries?: number;
   initialDelayMs?: number;
   jitterFactor?: number;
-  shouldRetry?: (error: any) => boolean;
+  shouldRetry?: (error: unknown) => boolean;
   /** Provider name for rate limit notifications */
   providerName?: string;
   /** Model name for rate limit notifications */
   modelName?: string;
+}
+
+/** Reads a thrown value as a plain record, for errors carried by foreign SDKs. */
+function asErrorRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+/** A numeric HTTP status carried on an error-shaped value, if any. */
+function errorStatus(value: unknown): number | undefined {
+  const record = asErrorRecord(value);
+  const status = record.status ?? record.statusCode;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/** The message carried on an error-shaped value, stringified when absent. */
+function errorMessage(value: unknown): string {
+  if (value instanceof Error) return value.message;
+  const message = asErrorRecord(value).message;
+  return typeof message === 'string' ? message : String(value);
 }
 
 const DEFAULT_OPTIONS: Required<Omit<RetryOptions, 'providerName' | 'modelName'>> & {
@@ -64,17 +96,17 @@ const DEFAULT_OPTIONS: Required<Omit<RetryOptions, 'providerName' | 'modelName'>
   maxRetries: 3,
   initialDelayMs: 1000,
   jitterFactor: 0.2,
-  shouldRetry: (error: any) => {
+  shouldRetry: (error: unknown) => {
     // Check for standard fetch errors or provider-specific error objects
-    const status = error?.status ?? error?.statusCode ?? error?.response?.status;
-    const message = (error?.message || '').toLowerCase();
+    const status = errorStatus(error) ?? errorStatus(asErrorRecord(error).response);
+    const message = errorMessage(error).toLowerCase();
 
     // 429: Too Many Requests (Rate Limit)
     // 500: Internal Server Error
     // 502: Bad Gateway
     // 503: Service Unavailable
     // 504: Gateway Timeout
-    if (status === 429 || (status >= 500 && status < 600)) {
+    if (status === 429 || (status !== undefined && status >= 500 && status < 600)) {
       return true;
     }
 
@@ -112,9 +144,10 @@ export async function withRetry<T>(
       let retryAfterMs = 0;
       // HTTP errors from various SDKs carry headers/status on the error object.
       // Narrow via record access — no `as any` needed.
-      const errRecord = error as Record<string, unknown>;
-      const headers = ((errRecord?.response as Record<string, unknown> | undefined)?.headers ??
-        errRecord?.headers) as Record<string, unknown> & { get?: (key: string) => string | null };
+      const errRecord = asErrorRecord(error);
+      const headers = (asErrorRecord(errRecord.response).headers ?? errRecord.headers) as
+        | (Record<string, unknown> & { get?: (key: string) => string | null })
+        | undefined;
       if (headers) {
         // Handle both Map-like and object-like headers
         const retryHeader =
@@ -130,7 +163,7 @@ export async function withRetry<T>(
 
       // Calculate backoff
       // 2000 * (2 ^ (attempt - 1))
-      let backoffMs = opts.initialDelayMs * Math.pow(2, attempt - 1);
+      const backoffMs = opts.initialDelayMs * Math.pow(2, attempt - 1);
 
       // Add jitter: +/- 20% of backoff
       // OpenCode uses +jitter, we'll do the same
@@ -142,19 +175,17 @@ export async function withRetry<T>(
         delayMs = Math.min(retryAfterMs, 30_000);
       }
 
+      const message = errorMessage(error);
+      const lowered = message.toLowerCase();
       const isRateLimit =
-        errRecord?.status === 429 ||
-        (error instanceof Error ? error.message : String(error))
-          .toLowerCase()
-          .includes('rate limit') ||
-        (error instanceof Error ? error.message : String(error)).toLowerCase().includes('quota');
+        errRecord.status === 429 || lowered.includes('rate limit') || lowered.includes('quota');
 
       providerLog.warn(
         {
           attempt,
           maxRetries: opts.maxRetries,
           delayMs: Math.round(delayMs),
-          error: error instanceof Error ? error.message : String(error),
+          error: message,
           isRateLimit,
         },
         'Retrying operation due to error',
@@ -163,7 +194,7 @@ export async function withRetry<T>(
       // Emit rate limit event to WebSocket for UI notification
       if (isRateLimit) {
         const rateLimitPayload: RateLimitPayload = {
-          provider: (opts.providerName || 'unknown') as any,
+          provider: opts.providerName || 'unknown',
           model: opts.modelName || 'unknown',
           retryAfterMs: Math.round(delayMs),
           attempt,
@@ -196,8 +227,9 @@ export function mergeAbortSignals(...signals: Array<AbortSignal | undefined>): A
     return new AbortController().signal;
   }
   if (list.length === 1) return list[0]!;
-  if (typeof AbortSignal !== 'undefined' && 'any' in AbortSignal) {
-    return (AbortSignal as any).any(list);
+  const anyFn = abortSignalStatics.any;
+  if (typeof AbortSignal !== 'undefined' && typeof anyFn === 'function') {
+    return anyFn(list);
   }
   const controller = new AbortController();
   const abort = (reason?: unknown) => {

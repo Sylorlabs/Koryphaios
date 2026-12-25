@@ -200,7 +200,7 @@ function readSnapshots(
         content: string;
         sourcePath: string | null;
       },
-      any[]
+      string[]
     >(
       `
     SELECT n.id, substr(n.title, 1, 300) AS title, n.revision, n.project_root AS projectRoot,
@@ -239,7 +239,7 @@ function lexicalIds(database: Database, query: string, root: string): string[] {
   const tokens = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
   if (!tokens.length) return [];
   try {
-    const statement = database.query<{ id: string }, any[]>(`
+    const statement = database.query<{ id: string }, Array<string | number>>(`
       SELECT notes.id ${NOTES_FTS_JOIN}
       WHERE notes_fts MATCH ? AND notes.trashed_at IS NULL AND ${scope(root, 'notes')}
       ORDER BY bm25(notes_fts), notes.id LIMIT ?
@@ -617,7 +617,7 @@ function expandGraph(
       const association = table === 'note_relationships';
       for (const column of ['from_note_id', 'to_note_id']) {
         const rows = database
-          .query<Edge, any[]>(
+          .query<Edge, Array<string | number>>(
             `
           SELECT e.from_note_id AS fromId, e.to_note_id AS toId,
             '${association ? 'association' : 'document_link'}' AS kind,

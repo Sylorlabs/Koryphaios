@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "critic-auto-selection",
-  "version": "5.0.5",
+  "version": "5.0.6",
   "skillKind": "verification",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
@@ -101,7 +101,7 @@
       "versionScope": "NISTIR 8397 final, Guidelines on Minimum Standards for Developer Verification of Software, October 2021",
       "staleAfterDays": 365,
       "notes": "Authoritative basis for choosing verification effort by the failure class at stake rather than uniformly, which is the shape of the review-or-skip decision.",
-      "verifiedAt": "2026-11-18"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-160v1r1.pdf",
@@ -109,15 +109,15 @@
       "versionScope": "NIST SP 800-160 Vol. 1 Rev. 1, Engineering Trustworthy Secure Systems, November 2022",
       "staleAfterDays": 365,
       "notes": "Risk informed allocation of assurance activity, including independent assessment for consequential boundaries such as authorization and irreversible change.",
-      "verifiedAt": "2026-11-18"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://google.github.io/eng-practices/review/",
       "sourceType": "community-pattern",
-      "versionScope": "Google Engineering Practices, The Standard of Code Review, as published 2026-11-18",
+      "versionScope": "Google Engineering Practices, The Standard of Code Review, as published 2026-12-24",
       "staleAfterDays": 365,
       "notes": "Practical framing of what a review is expected to catch and why blocking concerns outweigh style preferences.",
-      "verifiedAt": "2026-11-18"
+      "verifiedAt": "2026-12-24"
     }
   ],
   "authoringMaturity": "individual"

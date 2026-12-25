@@ -173,7 +173,26 @@ export class WebSearchTool implements Tool {
       }
 
       const html = await resp.text();
-      const results = parseSearchResults(html, maxResults);
+      let results = parseSearchResults(html, maxResults);
+
+      // The html endpoint challenges automated clients often enough that an
+      // empty parse is usually "blocked", not "no results". Retry once
+      // against the lite endpoint (simpler markup, far less challenged)
+      // before reporting failure.
+      if (results.length === 0) {
+        try {
+          const liteResp = await fetchImpl(`https://lite.duckduckgo.com/lite/?q=${encoded}`, {
+            headers: { 'User-Agent': USER_AGENT },
+            signal: ctx.signal,
+            redirect: 'follow',
+          });
+          if (liteResp.ok) {
+            results = parseLiteSearchResults(await liteResp.text(), maxResults);
+          }
+        } catch {
+          /* keep the original empty/failed outcome below */
+        }
+      }
 
       if (results.length === 0) {
         if (isDuckDuckGoChallengePage(html, resp.status)) {
@@ -442,7 +461,7 @@ function parseSearchResults(html: string, max: number): SearchResult[] {
       // DuckDuckGo wraps URLs in a redirect — extract the actual destination
       const uddgMatch = url.match(/uddg=([^&]+)/);
       if (uddgMatch) {
-        url = decodeURIComponent(uddgMatch[1]);
+        url = safeDecodeURIComponent(uddgMatch[1]);
       }
 
       results.push({
@@ -454,6 +473,36 @@ function parseSearchResults(html: string, max: number): SearchResult[] {
   }
 
   return results;
+}
+
+/** DuckDuckGo lite results: `<a class='result-link' href='...'>title</a>` rows
+ *  followed by `<td class='result-snippet'>` snippets. */
+function parseLiteSearchResults(html: string, max: number): SearchResult[] {
+  const results: SearchResult[] = [];
+  const linkRe = /<a[^>]*class=["'][^"']*result-link[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>(.*?)<\/a>|<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*result-link[^"']*["'][^>]*>(.*?)<\/a>/gis;
+  let m: RegExpExecArray | null;
+  while ((m = linkRe.exec(html)) && results.length < max) {
+    const rawUrl = m[1] ?? m[3] ?? '';
+    const title = stripHTML(m[2] ?? m[4] ?? '').trim();
+    if (!title || !rawUrl) continue;
+    let url = rawUrl;
+    const uddg = url.match(/uddg=([^&]+)/);
+    if (uddg) url = safeDecodeURIComponent(uddg[1]);
+    const rest = html.slice(linkRe.lastIndex, linkRe.lastIndex + 2000);
+    const snippetMatch = rest.match(/result-snippet[^>]*>(.*?)<\/td>/is);
+    results.push({ title, url, snippet: snippetMatch ? stripHTML(snippetMatch[1]).trim() : '' });
+  }
+  return results;
+}
+
+/** decodeURIComponent that never throws: a malformed % escape in one
+ *  result URL must not discard every other result parsed so far. */
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function stripHTML(html: string): string {

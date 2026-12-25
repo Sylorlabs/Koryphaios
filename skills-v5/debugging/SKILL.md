@@ -42,4 +42,27 @@ This is the parent debugging discipline. Keep the parent selected for the full e
 
 Do not activate for feature implementation, ordinary refactoring, explanation only requests, or a known cause code edit that no longer requires diagnosis.
 
+## Worked example
+
+A CLI exits with a reduce error only when a valid config contains an empty plugins list. Capture that exact failing input and a working control with one plugin, reduce to the smallest config that still fails, and locate the first transition where the empty list stops being handled as a list. Fix at that owning boundary, then show the regression test failing on the starting behavior, passing after the fix, and the control cases unchanged.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "The symptom disappeared, so the cause is fixed" | A disappearing symptom can be masking, fallback, or luck; prove the causal transition |
+| "I changed several things and it works now" | No hypothesis was tested; the next recurrence starts from zero |
+| "A nearby test passes, so the fix is safe" | Run the original reproduction plus the control and negative cases from the matrix |
+| "The proposed fix looks right" | Proposals are not observations; label unrun checks unavailable |
+| "Diagnosis was requested, but I also refactored" | Unauthorized mutation destroys the evidence boundary |
+
+## Verification checklist
+
+- [ ] Exact symptom, expected behavior, environment, and command or fixture are captured
+- [ ] The failure was reproduced, or its unavailability is stated with the substitute evidence
+- [ ] The control matrix covers failing, nearby valid, invalid or denied, and recovery cases
+- [ ] One variable changed per hypothesis test, with the result recorded
+- [ ] The regression fails before the fix and passes after it
+- [ ] The report separates mitigation from the permanent fix
+
 Use [the maintained source map](references/sources.md) for the troubleshooting and regression testing evidence behind this workflow.

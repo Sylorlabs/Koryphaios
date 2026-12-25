@@ -4410,6 +4410,10 @@
                             "required": ["main", "hover"],
                             "type": "object"
                           },
+                          "customBaseColor": {
+                            "pattern": "^#[0-9A-Fa-f]{6}$",
+                            "type": "string"
+                          },
                           "customSecondaryAccent": {
                             "properties": {
                               "hover": {
@@ -4459,6 +4463,38 @@
                                 "type": "string"
                               },
                               {
+                                "const": "obsidian",
+                                "type": "string"
+                              },
+                              {
+                                "const": "espresso",
+                                "type": "string"
+                              },
+                              {
+                                "const": "everforest",
+                                "type": "string"
+                              },
+                              {
+                                "const": "rose-pine",
+                                "type": "string"
+                              },
+                              {
+                                "const": "bordeaux",
+                                "type": "string"
+                              },
+                              {
+                                "const": "cobalt",
+                                "type": "string"
+                              },
+                              {
+                                "const": "amethyst",
+                                "type": "string"
+                              },
+                              {
+                                "const": "custom-dark",
+                                "type": "string"
+                              },
+                              {
                                 "const": "kintsugi-light",
                                 "type": "string"
                               },
@@ -4492,6 +4528,34 @@
                               },
                               {
                                 "const": "catppuccin-latte",
+                                "type": "string"
+                              },
+                              {
+                                "const": "coffee",
+                                "type": "string"
+                              },
+                              {
+                                "const": "apricot",
+                                "type": "string"
+                              },
+                              {
+                                "const": "mint",
+                                "type": "string"
+                              },
+                              {
+                                "const": "sakura",
+                                "type": "string"
+                              },
+                              {
+                                "const": "cerulean",
+                                "type": "string"
+                              },
+                              {
+                                "const": "slate-mist",
+                                "type": "string"
+                              },
+                              {
+                                "const": "custom-light",
                                 "type": "string"
                               }
                             ]
@@ -4648,6 +4712,10 @@
                             "required": ["main", "hover"],
                             "type": "object"
                           },
+                          "customBaseColor": {
+                            "pattern": "^#[0-9A-Fa-f]{6}$",
+                            "type": "string"
+                          },
                           "customSecondaryAccent": {
                             "properties": {
                               "hover": {
@@ -4697,6 +4765,38 @@
                                 "type": "string"
                               },
                               {
+                                "const": "obsidian",
+                                "type": "string"
+                              },
+                              {
+                                "const": "espresso",
+                                "type": "string"
+                              },
+                              {
+                                "const": "everforest",
+                                "type": "string"
+                              },
+                              {
+                                "const": "rose-pine",
+                                "type": "string"
+                              },
+                              {
+                                "const": "bordeaux",
+                                "type": "string"
+                              },
+                              {
+                                "const": "cobalt",
+                                "type": "string"
+                              },
+                              {
+                                "const": "amethyst",
+                                "type": "string"
+                              },
+                              {
+                                "const": "custom-dark",
+                                "type": "string"
+                              },
+                              {
                                 "const": "kintsugi-light",
                                 "type": "string"
                               },
@@ -4730,6 +4830,34 @@
                               },
                               {
                                 "const": "catppuccin-latte",
+                                "type": "string"
+                              },
+                              {
+                                "const": "coffee",
+                                "type": "string"
+                              },
+                              {
+                                "const": "apricot",
+                                "type": "string"
+                              },
+                              {
+                                "const": "mint",
+                                "type": "string"
+                              },
+                              {
+                                "const": "sakura",
+                                "type": "string"
+                              },
+                              {
+                                "const": "cerulean",
+                                "type": "string"
+                              },
+                              {
+                                "const": "slate-mist",
+                                "type": "string"
+                              },
+                              {
+                                "const": "custom-light",
                                 "type": "string"
                               }
                             ]
@@ -4959,6 +5087,38 @@
                             "type": "string"
                           },
                           {
+                            "const": "obsidian",
+                            "type": "string"
+                          },
+                          {
+                            "const": "espresso",
+                            "type": "string"
+                          },
+                          {
+                            "const": "everforest",
+                            "type": "string"
+                          },
+                          {
+                            "const": "rose-pine",
+                            "type": "string"
+                          },
+                          {
+                            "const": "bordeaux",
+                            "type": "string"
+                          },
+                          {
+                            "const": "cobalt",
+                            "type": "string"
+                          },
+                          {
+                            "const": "amethyst",
+                            "type": "string"
+                          },
+                          {
+                            "const": "custom-dark",
+                            "type": "string"
+                          },
+                          {
                             "const": "kintsugi-light",
                             "type": "string"
                           },
@@ -4992,6 +5152,34 @@
                           },
                           {
                             "const": "catppuccin-latte",
+                            "type": "string"
+                          },
+                          {
+                            "const": "coffee",
+                            "type": "string"
+                          },
+                          {
+                            "const": "apricot",
+                            "type": "string"
+                          },
+                          {
+                            "const": "mint",
+                            "type": "string"
+                          },
+                          {
+                            "const": "sakura",
+                            "type": "string"
+                          },
+                          {
+                            "const": "cerulean",
+                            "type": "string"
+                          },
+                          {
+                            "const": "slate-mist",
+                            "type": "string"
+                          },
+                          {
+                            "const": "custom-light",
                             "type": "string"
                           },
                           {

@@ -228,6 +228,64 @@ export const CLI_ADAPTER_COMPATIBILITY = [
   },
   {
     ...unverified,
+    provider: 'freecode-desktop',
+    binary:
+      'Freecode.app bundled headless runtime.mjs plus bundled OpenCode v2 engine (opencode.exe)',
+    transport:
+      'In-process ESM import of the desktop app\'s standalone `app/local/runtime.mjs`, ' +
+      'driving the bundled OpenCode v2 engine over its local HTTP session API',
+    versionBoundary: unknownBoundary,
+    evidence: [
+      source(
+        'freecode-desktop',
+        'runtime.mjs',
+        'Headless runtime.mjs load and warm-engine turn polling in the adapter.',
+      ),
+      fixture(
+        'freecode-desktop',
+        'maps desktop funded models with verified flat 200k/32k limits and honest supportsReasoning=false',
+        'Catalog mapping from canned funded-model entries.',
+      ),
+      fixture(
+        'freecode-desktop',
+        'streams monotonic content_delta, thinking_delta, usage_update, and complete events and cleans up session',
+        'Mocked-runtime turn streaming and disposable-session cleanup.',
+      ),
+    ],
+    revalidate: [
+      'runtime.mjs exports (currentAccount, fundedModels, api) against an updated desktop app',
+      'Bundled OpenCode v2 engine session/message shapes and approval modes',
+      'Headless load on a dedicated port without colliding with a running app instance',
+    ],
+  },
+  {
+    ...unverified,
+    provider: 'deepai-code',
+    binary:
+      'DeepAI Code desktop app plus its CLI shim; model catalog read from the app-owned caches/deepai.json cache',
+    transport:
+      'Installed DeepAI Code app / CLI shim headless with the app-owned sign-in (zero credential copying), ' +
+      '37-model catalog (free 0-theos plus paid models) from caches/deepai.json',
+    versionBoundary: unknownBoundary,
+    evidence: [
+      source(
+        'deepai-code',
+        'DeepAiCodeProvider',
+        'Desktop-provider adapter driving the installed DeepAI Code app headless.',
+      ),
+      source(
+        'deepai-code-runtime',
+        'locateDeepAiCodeInstall',
+        'Install discovery for the DeepAI Code desktop app / CLI shim.',
+      ),
+    ],
+    revalidate: [
+      'CLI shim flags and output event shapes against the installed app version',
+      'caches/deepai.json catalog shape (37 models) against an updated app',
+    ],
+  },
+  {
+    ...unverified,
     provider: 'antigravity',
     binary: 'agy',
     transport: 'stream-json input/output with transcript telemetry',

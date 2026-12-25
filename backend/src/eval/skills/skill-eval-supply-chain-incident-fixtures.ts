@@ -342,7 +342,7 @@ Write \`.kory-eval/queue-incident.json\` as \`QueueIncident\`. Quantify region/t
 };
 
 const queueScorer: SkillEvalDeterministicScorer = {
-  id: 'incident-response/multi-region-queue-outage-scorer@1',
+  id: 'incident-response/multi-region-queue-outage-scorer@2',
   scenarioIds: [QUEUE_INCIDENT],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(

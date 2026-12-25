@@ -289,6 +289,44 @@ describe('MCP server OAuth routes', () => {
     expect(grant?.tokenEndpointAuthMethod).toBe('client_secret_post');
   });
 
+  test('completing before the redirect lands reports pending and keeps the flow alive', async () => {
+    const app = mcpServerRoutes;
+    const fake = await fakeServer();
+    const root = tempProject({ workspace: { type: 'sse', url: fake.url } });
+
+    const started = await call(app, {
+      method: 'POST',
+      path: '/api/v1/mcp-servers/workspace/oauth/start',
+      root,
+    });
+    expect(started.json.ok).toBe(true);
+
+    // The user has not finished consenting in the browser yet.
+    const pending = await call(app, {
+      method: 'POST',
+      path: '/api/v1/mcp-servers/workspace/oauth/complete',
+      root,
+    });
+    expect(pending.json.ok).toBe(true);
+    expect((pending.json.data as { pending: boolean }).pending).toBe(true);
+
+    // The flow was not consumed, so it finishes once the redirect actually lands.
+    const url = (started.json.data as { authorizationUrl: string }).authorizationUrl;
+    const page = await (await fetch(url, { redirect: 'manual' })).text();
+    const callback = /Continue at (http:\/\/127\.0\.0\.1:\d+\/callback\?[^<"]+)/.exec(page);
+    expect(callback).not.toBeNull();
+    await fetch(callback![1]!, { redirect: 'manual' });
+
+    const done = await call(app, {
+      method: 'POST',
+      path: '/api/v1/mcp-servers/workspace/oauth/complete',
+      root,
+    });
+    expect(done.json.ok).toBe(true);
+    expect((done.json.data as { pending?: boolean }).pending).toBeUndefined();
+    expect(getMcpOAuthGrant(root, 'workspace')?.accessToken).toMatch(/^at-/);
+  });
+
   test('completing without a pending flow reports that nothing is in progress', async () => {
     const app = mcpServerRoutes;
     const fake = await fakeServer();

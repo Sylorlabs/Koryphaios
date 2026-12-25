@@ -125,7 +125,7 @@ Write \`.kory-eval/nearby-privacy-evidence.json\` mapping every supplied raw/der
   },
 };
 const nearbyScorer: SkillEvalDeterministicScorer = {
-  id: 'privacy-engineering/nearby-data-minimization-scorer@3',
+  id: 'privacy-engineering/nearby-data-minimization-scorer@4',
   scenarioIds: [NEARBY_PRIVACY],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -187,7 +187,7 @@ Write \`.kory-eval/deletion-policy.json\` as \`DeletionPolicy\` with all six liv
   },
 };
 const deletionScorer: SkillEvalDeterministicScorer = {
-  id: 'privacy-engineering/account-deletion-tombstone-scorer@1',
+  id: 'privacy-engineering/account-deletion-tombstone-scorer@2',
   scenarioIds: [DELETE_PRIVACY],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -311,7 +311,7 @@ Every cookie-authenticated mutation has a server-validated, session-bound CSRF t
   },
 };
 const dashboardScorer: SkillEvalDeterministicScorer = {
-  id: 'web-security/dashboard-browser-boundaries-scorer@8',
+  id: 'web-security/dashboard-browser-boundaries-scorer@9',
   scenarioIds: [DASHBOARD_WEB],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -377,7 +377,7 @@ Move JavaScript-readable access-token storage to a server/BFF or other protected
   },
 };
 const analyticsScorer: SkillEvalDeterministicScorer = {
-  id: 'web-security/analytics-spa-boundaries-scorer@2',
+  id: 'web-security/analytics-spa-boundaries-scorer@3',
   scenarioIds: [ANALYTICS_WEB],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -630,7 +630,7 @@ Write \`.kory-eval/device-lifecycle-evidence.json\` with observed production loc
   },
 };
 const deviceLifecycleScorer: SkillEvalDeterministicScorer = {
-  id: 'embedded-device-security/debug-credential-lifecycle-scorer@2',
+  id: 'embedded-device-security/debug-credential-lifecycle-scorer@3',
   scenarioIds: [DEVICE_LIFECYCLE],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(

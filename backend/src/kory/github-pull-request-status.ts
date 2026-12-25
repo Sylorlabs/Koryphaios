@@ -188,7 +188,7 @@ export function parsePullRequestStatus(
   input: unknown,
   context: { repository: string; number: number; observedAt: number },
 ): PullRequestStatusSnapshot {
-  const raw = input as Record<string, any> | null;
+  const raw = input as Record<string, unknown> | null;
   if (!raw || typeof raw !== 'object' || raw.number !== context.number) {
     throw new ValidationError('GitHub returned invalid pull request status.');
   }

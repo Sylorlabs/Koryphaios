@@ -83,4 +83,38 @@ For a systematic review or reproducible search, follow PRISMA/PRISMA-S reporting
 - For a time-limited live search, allocate time to retrieval, verification, and deliverable creation up front. Stop repeated low-value lookups in time to produce the required auditable source/study records and final synthesis. For source outages, record actual failure and retry evidence, preserve already verified sources, and finish with precisely identified gaps rather than claiming a completed retrieval.
 - When borrowing findings from another field, state explicitly why the evidence is indirect for the target setting, which mechanisms might transfer, and which population, intervention, outcomes, and execution details prevent direct generalization.
 
+## Worked example
+
+Input: a state-of-the-art question on whether a technique improves a benchmark, with papers in conflict. Shape that satisfies this skill:
+
+```text
+Question frame: population or system, intervention, comparator, outcomes, study designs, date window, and inclusion/exclusion criteria recorded before searching. An ad hoc search is not labeled a systematic review.
+Search trace: databases or indexes, exact queries and dates, filters, total hits reported by each source, eligible identifiers actually returned, and concrete exclusions with reasons. Snippets and AI summaries are discovery aids only.
+Study resolution: preprint versus peer-reviewed version, protocol versus results, duplicate reports of one study, corrections or retractions checked. Each included study records design, sample or corpus, comparator, outcomes with uncertainty, model or dataset version, and limitations.
+Synthesis: direct versus indirect evidence, replicated versus single-study findings, peer-reviewed versus provisional, weighted rather than counted. Disagreement explained by population, outcome definition, baseline, version, design, or period; unresolved contradictions preserved.
+Live-retrieval row discipline: exact requested URL, real HTTP status, UTC retrieval time inside the freshness window, SHA-256 of the decoded body bytes as fetched, Last-Modified copied verbatim or null, and excerpts proven as contiguous substrings of the saved body. Re-fetch immediately before final rows so timestamps are minutes old at grading.
+```
+
+## Verification checklist
+
+- [ ] Question framed with population, intervention or exposure, comparator, outcomes, designs, date window, and eligibility criteria before searching
+- [ ] Search recorded across more than one vocabulary (natural language, field terms, controlled vocabulary, citation chaining) with databases, queries, dates, and filters
+- [ ] Each scholarly object resolved: publication status, version, duplicate reports, corrections, retractions, and stable identifier
+- [ ] Study-level extraction done (design, sample, comparator, outcomes with uncertainty, version dependencies, limitations), not conclusions alone
+- [ ] Quality assessed with criteria fitting the design and domain; clinical frameworks not mechanically applied to unrelated technical work
+- [ ] Synthesis weighted by evidence quality and comparability; paper count not treated as confidence; incompatible studies not pooled for a number
+- [ ] Disagreement explained or preserved; sparse, conflicting, or weak evidence reported as inconclusive with what would change it
+- [ ] Every source row carries exact URL, real status, fresh UTC timestamp, body digest, verbatim Last-Modified or null, and containment-proven excerpts; failing endpoints still recorded as rows
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Most papers agree, so the answer is settled." | Paper count is not confidence. Weight by study quality, comparability, and replication, and preserve unresolved disagreement. |
+| "The search snippet supports the claim." | Snippets and AI summaries are discovery aids, not study evidence. Extract from the resolved scholarly object. |
+| "It is published, so the version is current." | Preprint, conference, and journal versions differ, and corrections or retractions exist. Resolve status and version per identifier. |
+| "Pool everything into one number for a clean answer." | Do not pool numerically incompatible studies merely to produce a meta-analytic number. Synthesize at the compatible level. |
+| "One database returned plenty, so coverage is comprehensive." | State the coverage limitation. Search with more than one vocabulary and record totals, eligible ids, and exclusions. |
+| "Quote the abstract from memory of the snippet." | Excerpts must be contiguous substrings of the bytes actually fetched, proven by containment before reporting. |
+
 Read [the maintained source map](references/sources.md) when auditing or refreshing the methodology, standards, or source provenance for this skill.

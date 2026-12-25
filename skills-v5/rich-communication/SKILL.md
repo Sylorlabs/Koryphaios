@@ -27,7 +27,7 @@ Syntax is defined by the host. Check the project's rich response rules (for exam
 
 ## Put visuals where the decision happens
 
-When a question's choices are visual, place the visual inside the question or each option, not in an earlier message the reader must scroll back to. The `ask_user` question and its options render as markdown in the question card, so each option can carry its own `html` block, swatch, or equation. Keep the option's raw text a clear label, because that raw text is what is returned as the answer. Offer two to four numbered options (`1.`, `2.`, `3.`) with your recommendation first, and mark the recommended option plainly in its option text (for example `(recommended)`) so the recommendation and answer handles survive without visuals.
+When a question's choices are visual, place the visual inside the question or each option, not in an earlier message the reader must scroll back to. The `ask_user` question and its options render as markdown in the question card, so each option can carry its own `html` block, swatch, or equation. Keep the option's raw text a clear label, because that raw text is what is returned as the answer. Offer two to four numbered options (`1.`, `2.`, `3.`) with your recommendation first, and mark the recommended option plainly in its option text (for example `(recommended)`) so the recommendation and answer handles survive without visuals. Before sending, re-check every drawn shape against the source description element by element (outline, marks, motion, colors) and drop any invented detail; put each candidate's shape summary in visible prose outside the visual block, not only in captions or `aria-label`, and confirm the recommendation survives in plain text if the block never renders.
 
 Keep the delivered output clean and ready for the reader:
 - Start directly with the question, report, or requested artifact. Do not include tool-lookup narration, workspace exploration chatter, stray empty code blocks, or internal metadata field names in the final text.
@@ -43,3 +43,27 @@ If the user asks for plain output, or the surface is known to be plain, comply. 
 ## Completion evidence
 
 Match the chosen rich form to the target surface's documented rules, keep the concise plain-text fallback beside every visual, and state the observation boundary in one brief inline sentence (never claiming live rendering was observed unless you actually saw it, and never appending a separate meta or surface-check section). Read [the source map](references/sources.md) when refreshing the basis for this package.
+
+
+## Worked examples
+
+Good: one headline sentence with measured endpoints, one chart block, then a prose summary listing every value with units and naming the missing point. Bad: a chart plus a table of the same numbers, with zero-filled gaps presented as a smooth trend.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| Show both a chart and a table so it is thorough. | Duplication forces the reader to reconcile two forms. Pick one primary form per dataset. |
+| Fill the missing month with zero so the line looks complete. | Missing stays missing. State the gap and that it prevents a complete trend claim. |
+| Put invented sample values in the demo chart. | Chart data must be real measured values, never plausible inventions. |
+| Describe the diagram in prose instead of drawing it. | If the reader must imagine a shape, draw it. Prose-only is the failure this skill prevents. |
+
+## Verification checklist
+
+- [ ] One primary visual form per dataset or decision, never chart plus table for the same numbers
+- [ ] Chart values are real measurements with units; missing points stay null and are named as missing in prose
+- [ ] Every visual has a brief plain-text equivalent beside it
+- [ ] Visual sits in the question or option where the decision happens, not in an earlier message
+- [ ] Recommendation survives in plain text if the block never renders
+- [ ] Observation boundary stated in one inline sentence, with no appended meta section
+- [ ] Plain-text surfaces receive bare text with no rich syntax

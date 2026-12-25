@@ -18,6 +18,35 @@ Judge what the target runtime actually renders, not what the source code appears
 
 Every matrix row must distinguish evidence level from intended coverage. For an observed row, retain the capture path or reproducible runtime trace, exact viewport or window, scale, theme, content/state, runtime and font identity, and the concrete element or claim inspected. For a blocked or unverified row, retain the attempted command/tool error or missing dependency. A checklist, empty capture path, source prediction, browser accessibility tree, or later evaluator-owned capture cannot be rewritten as observed candidate evidence.
 
+## Worked example
+
+One matrix row at evidence level, with the environment bound to the capture:
+
+| Cell | Capture | Environment | Inspected claim | Verdict |
+|---|---|---|---|---|
+| Results page, narrow width, empty state | `captures/results-narrow-empty.png` | Browser build X, font set Y, scale 1.0, dark theme, long localized labels | Primary action remains visible and nothing clips at the minimum supported width | failed: the retry button is pushed below the fold and cropped by the footer |
+
+The verdict names the concrete element and the affected cell, and the capture path plus runtime and font identity let a reviewer reproduce it. A row that instead said "checked, looks fine" with no capture would be recorded as planned coverage, not an observation.
+
+## Anti-patterns
+
+| Temptation | Why it fails | Do instead |
+|---|---|---|
+| Verifying from source code or a design mockup | Intent is not rendering; the target runtime is the subject | Capture the real medium, runtime, and state, then judge the capture |
+| Treating a pixel diff as a verdict | Diffs flag rendering noise as readily as defects | Hold runtime, fonts, scale, data, and theme constant, then still review the diff semantically |
+| Marking an untested cell as passed | A plan or empty path is not captured evidence | Record the blocked or unavailable cell with its attempted tool error and leave the claim untested |
+| Claiming accessibility conformance from a screenshot | Visuals cannot prove names, focus order, or assistive-technology operation | Surface the visual symptom and hand the conformance claim to `accessibility-verification` |
+
+## Completion checklist
+
+- [ ] Real medium, runtime version, and design reference confirmed before any capture
+- [ ] State matrix covers the sizes, themes, densities, content lengths, and states most likely to falsify the claims
+- [ ] Hierarchy inspected before pixel detail, with grouping, prominence, and token use judged against intent
+- [ ] Adaptation stressed at minimum and maximum sizes, long localized strings, and larger text where supported
+- [ ] Comparisons held runtime, fonts, scale, animation state, data, and theme constant, then reviewed semantically
+- [ ] Every observed row carries its capture path, viewport, scale, theme, state, runtime and font identity
+- [ ] Every claim is passed, failed, or unavailable with its supporting capture, and untested boundaries are stated
+
 ## Boundaries
 
 When the task specifies a capture matrix, account for every requested cell. Record actual capture paths, viewport, scale, theme, content and state with runtime and font identity. Inspect each capture and bind every failure to a concrete element, observed condition and affected cells. A capture plan or empty matrix is not captured evidence. Keep the requested artifact schema and distinguish missing captures from passing cells; the overall verdict must retain any observed failure and untested boundary.

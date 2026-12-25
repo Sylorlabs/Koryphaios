@@ -87,4 +87,31 @@ unverified device properties that remain.
 - Situated interaction contract
 - Engine/device runtime verification
 
+## Worked example
+
+Situation: a VR training sim puts a dense HUD panel floating in front of the user during a two-handed task.
+
+- Allocation pass: move persistent status to wrist-anchored glanceable elements, keep the task-critical readout in the world at the work surface, and move detail behind an explicit, pause-safe menu. Every persistent element now names the decision it supports.
+- Redundancy pass: warnings arrive as spatial audio cue plus a world-anchored indicator plus controller haptics, so muting audio or looking away does not lose the signal.
+- Evidence: capture at camera extremes and rapid state changes, disconnect the controller mid-task and confirm recovery, enable subtitles and motion reduction, and record frame time under representative load. A flat screenshot of the ideal view proves none of this.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "The mockup screenshot looks clean" | A composed screenshot hides camera extremes, motion, and load. Verify in the actual engine and device with representative controls. |
+| "More HUD elements means more awareness" | Persistent chrome competes with the primary action and spends frame budget. Make each persistent element earn its attention or go contextual. |
+| "Diegetic looks immersive, so keep it" | Novelty that destroys legibility is a defect. Diegetic treatments must pass legibility and accessibility checks at real distance and scale. |
+| "Hover and focus states carry the interaction" | Spatial interfaces have no hover. Design for gaze, pinch, controller, and remapping, and test controller disconnect recovery. |
+| "The simulator session passed" | A simulator can evidence state transitions, not headset comfort, tracking, or rendered legibility. Label device claims blocked when no device session ran. |
+
+## Verification checklist
+
+- [ ] Information allocation across world, object, player-relative, HUD, menu, and external surfaces is decided and recorded.
+- [ ] Critical state is redundantly communicated and survives motion, audio loss, color-vision differences, and alternate controls.
+- [ ] Camera extremes, aspect or field-of-view variants, rapid state changes, and pause/resume were exercised in the real engine.
+- [ ] Controller disconnect, remapping, subtitles, motion reduction, and comfort settings were tested.
+- [ ] Frame time and transitions were measured under representative load, and ornamental motion was cut where it costs budget.
+- [ ] Device-dependent claims are tied to a device session, or marked blocked or unavailable with the reason.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

@@ -53,4 +53,34 @@ Use this skill for React Native and Expo application behavior. Compose platform-
 - Development or production-build evidence for native-dependent paths
 - OTA runtime-compatibility and cross platform evidence when those contracts changed
 
+## Worked example
+
+An over-the-air update ships new JavaScript that imports a native module added in the same release. Users on the previous installed build receive the update and crash at startup.
+
+- Diagnosis first: compare `runtimeVersion` and native dependency changes. The JS expects native code that older builds do not have.
+- Fix shape: bump `runtimeVersion` for the native change so only compatible builds receive the update, and verify the intended update is accepted by compatible runtimes and excluded from incompatible ones.
+- Evidence distinction: JavaScript passing in Expo Go proves nothing here. Expo Go is a fixed native runtime with a limited library set, so the native path needs a development build or a production-like build.
+
+Cold-start variant: a deep link works on warm launch but fails cold. Inspect route readiness and initial URL handling before changing navigation actions.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "Works in Expo Go, so native behavior is verified" | Expo Go cannot prove custom native modules or production native configuration. Use a development build for native paths. |
+| "Hide the platform difference behind one abstraction" | Meaningful iOS and Android contract differences must stay expressible. Do not flatten them away. |
+| "OTA update failed, rewrite the update code" | Compare `runtimeVersion` and native changes first. Update-code rewrites miss runtime incompatibility. |
+| "Simulator unavailable, general failure explains both platforms" | iOS and Android readiness are independent. A missing simctl result says nothing about Android behavior. |
+| "JS tests pass, lifecycle behavior is covered" | A tool probe proves availability only. AppState, safe-area, keyboard, and permission behavior need a runtime receipt for the exact target. |
+
+## Verification checklist
+
+- [ ] Expo SDK, build type, platform, and exact simulator, emulator, or device identity recorded
+- [ ] JavaScript-only versus native change classified before choosing the build evidence
+- [ ] `runtimeVersion` aligned with native compatibility for every OTA change
+- [ ] Development or production-like build used for native-dependent paths
+- [ ] Cold start, foreground and background, deep link, offline, and permission denial exercised where relevant
+- [ ] Both platforms verified when shared code claims cross-platform behavior
+- [ ] Unavailable targets reported as unavailable, with source-level observations kept separate
+
 Use [the maintained source map](references/sources.md) for facts that are sensitive to the version in use and source conflicts.

@@ -6,6 +6,7 @@
     bedrocksInputsVisible,
     isBedrock,
     isCliExecutionProvider,
+    isDesktopAppProvider,
     isNotion,
     providerCredentialPlaceholder,
     showTokenInput,
@@ -46,7 +47,8 @@
   }
 
   const showCliInstallBox = $derived(
-    isCliExecutionProvider(prov.key) && Boolean(status?.installCommand || status?.credentialUrl),
+    (isCliExecutionProvider(prov.key) || isDesktopAppProvider(prov.key)) &&
+      Boolean(status?.installCommand || status?.credentialUrl),
   );
 </script>
 
@@ -308,7 +310,7 @@
           class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
         >
           <Terminal size={11} class="shrink-0 opacity-75" />
-          Install CLI
+          {isDesktopAppProvider(prov.key) ? 'Install desktop app' : 'Install CLI'}
         </span>
         {#if status?.credentialUrl}
           <a
@@ -317,7 +319,11 @@
             rel="noreferrer"
             class="inline-flex items-center gap-1 text-[11px] text-[var(--color-accent)] hover:underline"
           >
-            {status?.installCommand ? 'Docs' : 'Download CLI'}
+            {status?.installCommand
+              ? 'Docs'
+              : isDesktopAppProvider(prov.key)
+                ? 'Download desktop app'
+                : 'Download CLI'}
             <ExternalLink size={10} class="shrink-0" />
           </a>
         {/if}
@@ -376,7 +382,9 @@
         ? providersStore.usesLocalCliConnection(prov.key)
           ? prov.key === 'freebuff'
             ? 'Preparing Freebuff…'
-            : 'Checking CLI…'
+            : isDesktopAppProvider(prov.key)
+              ? 'Checking desktop app…'
+              : 'Checking CLI…'
           : 'Connecting…'
         : providersStore.usesLocalCliConnection(prov.key)
           ? providersStore.getLocalCliConnectLabel(prov.key)

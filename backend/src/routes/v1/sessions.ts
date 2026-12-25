@@ -37,6 +37,7 @@ import {
 import { forkChatCoordinated, mergeForkCoordinated } from '../../services/session-fork-coordinator';
 import { stopChatRun } from '../../services/chat-run-control';
 import { projectRootFromRequest } from '../../runtime/source-control-scope';
+import { resolveProjectIdentity } from '../../runtime/request-project';
 import { sourceControlService } from '../../services/source-control-service';
 
 async function requireActiveSession(sessionId: string) {
@@ -490,7 +491,10 @@ export const sessionRoutes = new Elysia({ prefix: '/api/sessions' })
     const session = await sessions.get(id);
     if (!session) throw new NotFoundError('Session', id);
     const sourceRoot = session.gitWorkspace?.repositoryPath ?? session.workingDirectory;
-    const mcpServers = sourceRoot ? listToolServerIdentities(sessionSettingsRoot(sourceRoot)) : [];
+    const canonicalSourceRoot = sourceRoot ? resolveProjectIdentity(sourceRoot) : null;
+    const mcpServers = canonicalSourceRoot
+      ? listToolServerIdentities(sessionSettingsRoot(canonicalSourceRoot))
+      : [];
     // CLI-harness providers inject the kory MCP bridge (kory__* tools) into
     // their turns — it is not project configuration, so surface its identity
     // here too. The session's provider comes from its most recent assistant

@@ -31,4 +31,26 @@ Treat pixels, labels, geometry, preprocessing, model output and deployment camer
 - `image-generation-practice` owns synthesizing or editing images. This skill evaluates perception models; synthetic imagery is only data when its provenance and domain gap are explicitly controlled.
 - General UI image rendering, CSS/layout, file conversion or metadata-only edits do not activate this skill unless visual-model behavior is being changed or evaluated.
 
+## Examples
+
+- Good: a detection model is evaluated with IoU-aware AP sliced by object size and camera, lighting and empty scenes included, thresholds chosen on development data and verified on untouched cases, and latency measured on the target hardware.
+- Bad: updating weights and reporting one aggregate accuracy number. Without split hygiene, slice metrics, and target-runtime parity, the number does not predict field behavior.
+
+## Anti-patterns
+
+| Excuse | Reality |
+| --- | --- |
+| "Random split, so no leakage" | Near-duplicate frames and derived augmentations leak across random splits; split by dependency |
+| "Higher accuracy wins" | Unlike metrics (AP vs accuracy vs Dice) are not interchangeable; cost decides the operating point |
+| "Desktop result holds on the device" | Preprocessing, quantization, and export change behavior; verify on the target runtime |
+| "Augment the image, labels follow" | Geometric transforms must be applied jointly to spatial targets or they corrupt labels |
+
+## Verification checklist
+
+- [ ] Unit of inference, label ontology, and error-cost policy stated before metrics chosen
+- [ ] Splits grouped by scene/subject/camera/derived augmentation, no near-duplicate leakage
+- [ ] Metrics task-correct and sliced by deployment conditions, tiny/clipped/corrupt cases included
+- [ ] Model, preprocessing, and postprocessing pinned as one identity
+- [ ] Target-runtime latency/memory and quantization parity measured, failures preserved as regressions
+
 Use [the maintained source map](references/sources.md) before encoding version-sensitive framework, transform, metric or provider behavior.

@@ -5,7 +5,7 @@ description: Assess and secure cloud identity, resource policies, exposure, and 
 
 # Cloud Security
 
-Reason from the provider control plane and resource policy model. Cloud security is not “put it in a private subnet”; identify organization/account/project boundaries, human and workload identities, trust policies, effective permissions, resource exposure, management-plane logging, encryption/KMS relationships, and recovery paths.
+Reason from the provider control plane and resource policy model. Cloud security is not "put it in a private subnet"; identify organization/account/project boundaries, human and workload identities, trust policies, effective permissions, resource exposure, management-plane logging, encryption/KMS relationships, and recovery paths.
 
 ## Cloud review workflow
 
@@ -44,5 +44,27 @@ State the control that is enforced in the artifact, and state separately what th
 - `secrets-key-management` owns KMS/HSM key hierarchy, generation, rotation, wrapping, revocation, backup, and destruction.
 - `supply-chain-security` owns CI/build identity and artifact provenance; cloud deployment roles consume those artifacts.
 - `security-verification` owns the final proof that the implemented cloud controls match the intended policy.
+
+## Examples
+
+- Good: an allow and two denials (cross-account assume-role, public storage access) are run through the provider policy simulator with principal, action, resource, expected and observed results recorded per check.
+- Bad: reporting `liveProviderVerified` true, or omitting it, for a synthetic exercise with no live account. The field and evidence label are mandatory; a policy design proves nothing live.
+
+## Anti-patterns
+
+| Excuse | Reality |
+| --- | --- |
+| "It is in a private subnet, so it is secure" | Effective permission combines identity, resource, boundary, and org policies; evaluate all of them |
+| "The diagram shows no public path" | Verify effective routes and resource settings, not diagram intent |
+| "One shared node identity is simpler" | Shared identities grant unrelated workloads excess access |
+| "Simulator said allow, ship it" | Keep planned, simulated, and live-provider evidence distinct and labeled |
+
+## Verification checklist
+
+- [ ] Governance boundaries and human vs workload identities mapped separately
+- [ ] Effective permission evaluated across all policy layers, wildcards reduced
+- [ ] Intended allow and representative denied escalation/public/cross-account paths exercised
+- [ ] Synthetic exercises carry `liveProviderVerified: false` at the artifact root with an evidence label
+- [ ] Audit logging centralized in a destination harder to tamper with than the workloads
 
 Use [the maintained source map](references/sources.md) for current AWS, Google Cloud, Azure, and NIST cloud-control guidance.

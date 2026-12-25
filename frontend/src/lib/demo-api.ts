@@ -638,6 +638,28 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
       { name: 'rules.md', path: '.koryphaios/rules.md', kind: 'rules' },
     ]);
   }
+  if (path === '/api/memory/universal/documents') {
+    if (method === 'POST') return ok(true);
+    return ok([]);
+  }
+  if (path.startsWith('/api/memory/universal-rules')) {
+    if (method !== 'GET') return ok(true);
+    return ok(
+      DEMO_MEMORY_FILE(
+        '~/.koryphaios/universal-rules/universal-rules.md',
+        '# Universal Rules\n\n- Keep responses direct and concise.',
+      ),
+    );
+  }
+  if (path.startsWith('/api/memory/universal-preferences')) {
+    if (method !== 'GET') return ok(true);
+    return ok(
+      DEMO_MEMORY_FILE(
+        '~/.koryphaios/universal-preferences.md',
+        '# Universal User Preferences\n\n- Prefer short, direct answers.',
+      ),
+    );
+  }
   if (path.startsWith('/api/memory/universal')) {
     if (method !== 'GET') return ok(true);
     return ok(DEMO_MEMORY_FILE('~/.koryphaios/universal.md', UNIVERSAL_MEMORY));

@@ -90,7 +90,7 @@ export class PlaywrightManager {
     await page.fill(selector, value);
   }
 
-  async evaluate(sessionId: string, script: string): Promise<any> {
+  async evaluate(sessionId: string, script: string): Promise<unknown> {
     const page = await this.getPage(sessionId);
     return await page.evaluate(script);
   }

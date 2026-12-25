@@ -32,6 +32,19 @@ describe('provider diagnostics upstream detail', () => {
     expect(detail).toContain('[redacted]');
   });
 
+  it('does not redact plain prose that uses the word authorization', () => {
+    const detail = safeUpstreamDetail(
+      'Error:MCP server Antinuous requires authorization before it can be used',
+    );
+    expect(detail).toContain('requires authorization before it can be used');
+    expect(detail).not.toContain('[redacted]');
+  });
+
+  it('redacts an authorization assignment', () => {
+    const detail = safeUpstreamDetail('rejected authorization: Bearer abcdef123456');
+    expect(detail).not.toContain('abcdef123456');
+  });
+
   it('includes the upstream detail in the invalid_request failure message', () => {
     const err = new Error("400 - {'error': {'message': 'Model not found grok-4.6'}}");
     (err as { status?: number }).status = 400;

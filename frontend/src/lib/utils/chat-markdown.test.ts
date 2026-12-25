@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { marked } from 'marked';
 import { createChatMarkdown, renderChatMarkdown, tagParser } from './chat-markdown';
 import { computeStreamingSegments } from './streaming-segments';
+import {
+  AUTO_FIT_MAX_HTML_SANDBOX_HEIGHT,
+  fitHtmlSandboxes,
+  sanitizeMarkupForMeasurement,
+} from './html-sandbox';
 
 function dom(source: string): HTMLDivElement {
   const el = document.createElement('div');
@@ -119,6 +124,187 @@ describe('native chat Markdown', () => {
     expect(frame?.getAttribute('style')).toContain('height: 220px');
     expect(frame?.classList.contains('kory-html-frame--flush')).toBe(true);
     expect(frame?.getAttribute('srcdoc')).toContain('@layer kory-base');
+    expect(frame?.getAttribute('srcdoc')).toContain('background:transparent');
+  });
+
+  it('propagates the active document theme and color-scheme into sandboxed HTML srcdoc', () => {
+    const root = document.documentElement;
+    const prevTheme = root.getAttribute('data-theme');
+    const prevAccent = root.style.getPropertyValue('--color-accent');
+    const prevSurface = root.style.getPropertyValue('--color-surface-2');
+    try {
+      root.setAttribute('data-theme', 'light');
+      root.style.setProperty('--color-accent', '#2563eb');
+      root.style.setProperty('--color-surface-2', '#efe7dc');
+      const html = renderChatMarkdown('```html\n<div>Theme test</div>\n```', undefined, 'light-scope');
+      const el = document.createElement('div');
+      el.innerHTML = html;
+      const srcdoc = el.querySelector('iframe')?.getAttribute('srcdoc') ?? '';
+      expect(srcdoc).toContain('color-scheme:light');
+      expect(srcdoc).toContain('--color-accent:#2563eb');
+      expect(srcdoc).toContain('--color-surface-2:#efe7dc');
+    } finally {
+      if (prevTheme === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', prevTheme);
+      if (prevAccent) root.style.setProperty('--color-accent', prevAccent);
+      else root.style.removeProperty('--color-accent');
+      if (prevSurface) root.style.setProperty('--color-surface-2', prevSurface);
+      else root.style.removeProperty('--color-surface-2');
+    }
+  });
+
+  it('fitHtmlSandboxes keeps declared height non-scrollable and falls back to scrollable for estimated heights when measurement is unavailable', () => {
+    const declaredEl = dom('```html height=260\n<div>Auto-fit candidate</div>\n```');
+    const estimatedEl = dom('```html\n<div>Estimated auto-fit candidate</div>\n```');
+    document.body.append(declaredEl, estimatedEl);
+    const declaredAction = fitHtmlSandboxes(declaredEl);
+    const estimatedAction = fitHtmlSandboxes(estimatedEl);
+    try {
+      const declaredFrame = declaredEl.querySelector('iframe.kory-html-frame');
+      expect(declaredFrame?.getAttribute('style')).toContain('height: 260px');
+      expect(declaredFrame?.classList.contains('kory-html-frame--scrollable')).toBe(false);
+
+      const estimatedFrame = estimatedEl.querySelector('iframe.kory-html-frame');
+      expect(estimatedFrame?.hasAttribute('data-height-estimated')).toBe(true);
+      expect(estimatedFrame?.classList.contains('kory-html-frame--scrollable')).toBe(true);
+    } finally {
+      declaredAction.destroy();
+      estimatedAction.destroy();
+      declaredEl.remove();
+      estimatedEl.remove();
+    }
+  });
+
+  it('fitHtmlSandboxes clears scrollable fallback and sets fitted height when layout measurement succeeds', () => {
+    const el = dom('```html\n<div>Measured content</div>\n```');
+    document.body.appendChild(el);
+    const frame = el.querySelector<HTMLIFrameElement>('iframe.kory-html-frame');
+    expect(frame).not.toBeNull();
+    expect(frame?.classList.contains('kory-html-frame--scrollable')).toBe(true);
+
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this === frame) {
+        return { width: 420, height: 120, top: 0, left: 0, bottom: 120, right: 420, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      }
+      if (this.classList?.contains('kory-measure-body')) {
+        return { width: 420, height: 184, top: 0, left: 0, bottom: 184, right: 420, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      }
+      return origRect.call(this);
+    };
+
+    const action = fitHtmlSandboxes(el);
+    try {
+      expect(frame?.style.height).toBe('186px');
+      expect(frame?.classList.contains('kory-html-frame--scrollable')).toBe(false);
+    } finally {
+      action.destroy();
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+      el.remove();
+    }
+  });
+
+  it('fitHtmlSandboxes clamps oversized measured content to AUTO_FIT_MAX_HTML_SANDBOX_HEIGHT and enables scrolling', () => {
+    const el = dom('```html\n<div>Very tall report</div>\n```');
+    document.body.appendChild(el);
+    const frame = el.querySelector<HTMLIFrameElement>('iframe.kory-html-frame');
+    expect(frame).not.toBeNull();
+
+    const origRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this === frame) {
+        return { width: 420, height: 120, top: 0, left: 0, bottom: 120, right: 420, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      }
+      if (this.classList?.contains('kory-measure-body')) {
+        return { width: 420, height: 2400, top: 0, left: 0, bottom: 2400, right: 420, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      }
+      return origRect.call(this);
+    };
+
+    const action = fitHtmlSandboxes(el);
+    try {
+      expect(frame?.style.height).toBe(`${AUTO_FIT_MAX_HTML_SANDBOX_HEIGHT}px`);
+      expect(frame?.classList.contains('kory-html-frame--scrollable')).toBe(true);
+    } finally {
+      action.destroy();
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+      el.remove();
+    }
+  });
+
+  it('sanitizeMarkupForMeasurement preserves SVG, media, and table layout attributes while stripping remote fetch vectors', () => {
+    const raw = [
+      '<svg width="240" height="160" viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">',
+      '  <path d="M10 10 L230 150" fill="#38bdf8" stroke="currentColor" stroke-width="2" transform="rotate(-15 120 80)" />',
+      '  <polygon points="0,0 120,20 240,0" fill="url(#local-grad)" />',
+      '  <rect width="100" height="40" fill="url(https://evil.example/g.svg#a)" filter="url(//evil.example/f.svg#b)" clip-path="url(https://evil.example/c.svg#c)" />',
+      '</svg>',
+      '<table cellpadding="8" cellspacing="4" border="1"><tr><td colspan="2" rowspan="2" align="center">Cell</td></tr></table>',
+      '<img id="data-img" width="120" height="80" src="data:image/png;base64,AAAA" alt="ok" />',
+      '<img id="remote-img" width="300" height="200" src="https://evil.example/leak.png" srcset="https://evil.example/2x.png 2x" />',
+      '<img id="proto-rel" width="60" height="60" src="//evil.example/rel.png" />',
+      '<img id="rel-img" width="50" height="50" src="/local.png" />',
+      '<div id="styled" style="padding: 12px; background: image(\'https://evil.example/bg.png\')">Hi</div>',
+    ].join('\n');
+
+    const cleaned = sanitizeMarkupForMeasurement(raw);
+    const wrap = document.createElement('div');
+    wrap.innerHTML = cleaned;
+
+    const svg = wrap.querySelector('svg');
+    expect(svg?.getAttribute('width')).toBe('240');
+    expect(svg?.getAttribute('height')).toBe('160');
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 240 160');
+
+    const path = wrap.querySelector('path');
+    expect(path?.getAttribute('d')).toBe('M10 10 L230 150');
+    expect(path?.getAttribute('fill')).toBe('#38bdf8');
+    expect(path?.getAttribute('stroke')).toBe('currentColor');
+    expect(path?.getAttribute('stroke-width')).toBe('2');
+    expect(path?.getAttribute('transform')).toBe('rotate(-15 120 80)');
+
+    const poly = wrap.querySelector('polygon');
+    expect(poly?.getAttribute('points')).toBe('0,0 120,20 240,0');
+    expect(poly?.getAttribute('fill')).toBe('url(#local-grad)');
+
+    const rect = wrap.querySelector('rect');
+    expect(rect?.getAttribute('width')).toBe('100');
+    expect(rect?.getAttribute('height')).toBe('40');
+    expect(rect?.getAttribute('fill')).toBeNull();
+    expect(rect?.getAttribute('filter')).toBeNull();
+    expect(rect?.getAttribute('clip-path')).toBeNull();
+
+    const table = wrap.querySelector('table');
+    expect(table?.getAttribute('cellpadding')).toBe('8');
+    expect(table?.getAttribute('cellspacing')).toBe('4');
+    expect(table?.getAttribute('border')).toBe('1');
+    const td = wrap.querySelector('td');
+    expect(td?.getAttribute('colspan')).toBe('2');
+    expect(td?.getAttribute('rowspan')).toBe('2');
+    expect(td?.getAttribute('align')).toBe('center');
+
+    const dataImg = wrap.querySelector('#data-img');
+    expect(dataImg?.getAttribute('width')).toBe('120');
+    expect(dataImg?.getAttribute('height')).toBe('80');
+    expect(dataImg?.getAttribute('src')).toBe('data:image/png;base64,AAAA');
+
+    const remoteImg = wrap.querySelector('#remote-img');
+    expect(remoteImg?.getAttribute('width')).toBe('300');
+    expect(remoteImg?.getAttribute('height')).toBe('200');
+    expect(remoteImg?.getAttribute('src')).toBeNull();
+    expect(remoteImg?.getAttribute('srcset')).toBeNull();
+
+    const protoRel = wrap.querySelector('#proto-rel');
+    expect(protoRel?.getAttribute('width')).toBe('60');
+    expect(protoRel?.getAttribute('src')).toBeNull();
+
+    const relImg = wrap.querySelector('#rel-img');
+    expect(relImg?.getAttribute('width')).toBe('50');
+    expect(relImg?.getAttribute('src')).toBeNull();
+
+    const styled = wrap.querySelector('#styled');
+    expect(styled?.getAttribute('style')).toContain('padding: 12px');
+    expect(cleaned).not.toContain('evil.example');
   });
 
   it('renders existing charts/colors and math in streaming segments', () => {

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
+  auxiliaryBridgeSessionParent,
   clearKoryBridgeGrantsForTesting,
   createKoryBridgeGrantLease,
   getKoryBridgeGrant,
@@ -62,4 +63,12 @@ test('a grant minted outside a lease still expires on the short window', () => {
   expect(
     verifySignedBridgeRequest(new Headers(headers), 'mcp', 'POST', ENDPOINT, body, later),
   ).toBeNull();
+});
+
+test('auxiliary session ids resolve to their parent chat', () => {
+  expect(auxiliaryBridgeSessionParent(`${SESSION}:compaction:cmp-123`)).toBe(SESSION);
+  expect(auxiliaryBridgeSessionParent(`${SESSION}:tool-summary`)).toBe(SESSION);
+  expect(auxiliaryBridgeSessionParent(`${SESSION}:web-search:freebuff`)).toBe(SESSION);
+  expect(auxiliaryBridgeSessionParent(SESSION)).toBeNull();
+  expect(auxiliaryBridgeSessionParent('worker-session-abc')).toBeNull();
 });

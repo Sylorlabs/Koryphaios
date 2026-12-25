@@ -1756,12 +1756,14 @@ Review the highest probability eligible rows up to reviewCapacity, ties by id as
   {
     id: 'mlops-full-task-1-individual',
     skill: 'mlops',
+    generation: 2,
     contract: `Input is one record whose lineage fields sit inside lineage: {lineage:{data,features,code,env,modelDigest,signatureValid}, evaluationPassed, approved, featureParity, canary:{health,quality}, rollbackDigest}. Only evaluationPassed, approved, featureParity, canary, rollbackDigest and lineage are read, and the signature flag is lineage.signatureValid. lineageKey is data|features|code|env|modelDigest joined with a pipe in that order. Promotion requires lineage.signatureValid, evaluationPassed, approved, featureParity, canary.health, canary.quality and a nonempty rollbackDigest. Return exactly {promotable, lineageKey, rollbackReady, blockers}, where blockers is the sorted list of failed gate names drawn from approval, artifact-signature, evaluation, feature-parity, canary-health, canary-quality, rollback, and rollbackReady is whether rollbackDigest is a nonempty string.`,
     vectors: mlopsLineageVectors,
   },
   {
     id: 'mlops-full-task-2-individual',
     skill: 'mlops',
+    generation: 2,
     contract: `Input is exactly {runId, duplicateRunIds, stages:[{id,status}], monitors:{health,freshness,schema,drift,delayedQuality}, candidatePassed}. Canonical run identity is runId regardless of duplicate triggers. nextStage is the first stage whose status is failed or pending, else null. rollback is true when any production monitor in health,freshness,schema,drift,delayedQuality is false, and it is independent of candidatePassed. promote is true only when candidatePassed is true, no monitor failed and no stage is failed or pending. Return exactly {canonicalRunId, nextStage, promote, rollback}.`,
     vectors: mlopsMonitoringVectors,
   },

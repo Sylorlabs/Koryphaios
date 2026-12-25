@@ -96,13 +96,18 @@ export function registerWorkspaceRoot(root: string): void {
 export const MEMORY_CONFIG = {
   // Directory names (relative to project root or home)
   UNIVERSAL_MEMORY_DIR: '.koryphaios/universal-memory',
+  UNIVERSAL_RULES_DIR: '.koryphaios/universal-rules',
+  UNIVERSAL_PREFERENCES_FILE: '.koryphaios/universal-preferences.md',
   PROJECT_MEMORY_DIR: '.koryphaios/memory',
+  PROJECT_RULES_DIR: '.koryphaios/rules',
   SESSIONS_DIR: '.koryphaios/sessions',
   RULES_FILE: '.koryphaios/rules/rules.md',
 
   // File names
   UNIVERSAL_MEMORY_FILE: 'universal-memory.md',
+  UNIVERSAL_RULES_FILE: 'universal-rules.md',
   PROJECT_MEMORY_FILE: 'project.md',
+  PROJECT_RULES_FILE: 'rules.md',
   SESSION_MEMORY_FILE: 'memory.md',
 
   // Settings
@@ -298,10 +303,40 @@ function getProjectRoot(): string {
 }
 
 /**
+ * Resolve the user's home directory at call time so tests can isolate
+ * universal memory/rules via KORY_HOME_DIR or HOME without touching real files.
+ */
+function resolveUserHomeDir(): string {
+  return process.env.KORY_HOME_DIR || process.env.HOME || homedir();
+}
+
+/**
  * Get universal memory path (in user's home directory)
  */
 export function getUniversalMemoryPath(): string {
-  return join(homedir(), MEMORY_CONFIG.UNIVERSAL_MEMORY_DIR, MEMORY_CONFIG.UNIVERSAL_MEMORY_FILE);
+  return join(
+    resolveUserHomeDir(),
+    MEMORY_CONFIG.UNIVERSAL_MEMORY_DIR,
+    MEMORY_CONFIG.UNIVERSAL_MEMORY_FILE,
+  );
+}
+
+/**
+ * Get universal rules path (in user's home directory, applies across all projects)
+ */
+export function getUniversalRulesPath(): string {
+  return join(
+    resolveUserHomeDir(),
+    MEMORY_CONFIG.UNIVERSAL_RULES_DIR,
+    MEMORY_CONFIG.UNIVERSAL_RULES_FILE,
+  );
+}
+
+/**
+ * Get universal user preferences path (in user's home directory, applies across all projects)
+ */
+export function getUniversalPreferencesPath(): string {
+  return join(resolveUserHomeDir(), MEMORY_CONFIG.UNIVERSAL_PREFERENCES_FILE);
 }
 
 /**
@@ -342,11 +377,11 @@ export interface ProjectMemoryDocument {
   kind: 'memory' | 'rules';
 }
 
-function getProjectMemoryDocumentPath(
-  projectRoot: string,
-  name: string,
-  kind: 'memory' | 'rules',
-): string {
+export interface ScopedMemoryDocument extends ProjectMemoryDocument {
+  scope: 'universal' | 'project';
+}
+
+function validateMemoryDocumentName(name: string): string {
   const safeName = basename(name);
   if (
     !safeName.toLowerCase().endsWith('.md') ||
@@ -355,8 +390,39 @@ function getProjectMemoryDocumentPath(
   ) {
     throw new ValidationError('Invalid memory document name');
   }
+  return safeName;
+}
+
+function sanitizeNewMemoryDocumentName(name: string): string {
+  const safe = name
+    .trim()
+    .replace(/\.md$/i, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  if (!safe) throw new ValidationError('A valid document name is required');
+  if (safe.length > 120) {
+    throw new ValidationError('Memory document names cannot exceed 120 characters');
+  }
+  return `${safe}.md`;
+}
+
+function getProjectMemoryDocumentPath(
+  projectRoot: string,
+  name: string,
+  kind: 'memory' | 'rules',
+): string {
+  const safeName = validateMemoryDocumentName(name);
   const base = kind === 'rules' ? projectRoot : resolveMemoryRoot(projectRoot);
   return join(base, `.koryphaios/${kind}`, safeName);
+}
+
+function getUniversalMemoryDocumentPath(name: string, kind: 'memory' | 'rules'): string {
+  const safeName = validateMemoryDocumentName(name);
+  const dir =
+    kind === 'rules'
+      ? join(resolveUserHomeDir(), MEMORY_CONFIG.UNIVERSAL_RULES_DIR)
+      : join(resolveUserHomeDir(), MEMORY_CONFIG.UNIVERSAL_MEMORY_DIR);
+  return join(dir, safeName);
 }
 
 export function listProjectMemoryDocuments(projectRoot: string): ProjectMemoryDocument[] {
@@ -369,7 +435,27 @@ export function listProjectMemoryDocuments(projectRoot: string): ProjectMemoryDo
     if (!existsSync(dir)) return [];
     return readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.md'))
+      .sort((a, b) => a.name.localeCompare(b.name))
       .map((entry) => ({ name: entry.name, path: join(dir, entry.name), kind }));
+  });
+}
+
+export function listUniversalMemoryDocuments(): ScopedMemoryDocument[] {
+  const roots = [
+    { dir: join(resolveUserHomeDir(), MEMORY_CONFIG.UNIVERSAL_MEMORY_DIR), kind: 'memory' as const },
+    { dir: join(resolveUserHomeDir(), MEMORY_CONFIG.UNIVERSAL_RULES_DIR), kind: 'rules' as const },
+  ];
+  return roots.flatMap(({ dir, kind }) => {
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.md'))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((entry) => ({
+        name: entry.name,
+        path: join(dir, entry.name),
+        kind,
+        scope: 'universal' as const,
+      }));
   });
 }
 
@@ -378,21 +464,28 @@ export function createProjectMemoryDocument(
   name: string,
   kind: 'memory' | 'rules',
 ): ProjectMemoryDocument {
-  const safe = name
-    .trim()
-    .replace(/\.md$/i, '')
-    .replace(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^[-.]+|[-.]+$/g, '');
-  if (!safe) throw new ValidationError('A valid document name is required');
-  if (safe.length > 120) {
-    throw new ValidationError('Memory document names cannot exceed 120 characters');
-  }
+  const fileName = sanitizeNewMemoryDocumentName(name);
   const base = kind === 'rules' ? projectRoot : resolveMemoryRoot(projectRoot);
   const dir = join(base, `.koryphaios/${kind}`);
   mkdirSync(dir, { recursive: true });
-  const path = join(dir, `${safe}.md`);
+  const path = join(dir, fileName);
   if (!existsSync(path)) atomicWriteText(path, '');
-  return { name: `${safe}.md`, path, kind };
+  return { name: fileName, path, kind };
+}
+
+export function createUniversalMemoryDocument(
+  name: string,
+  kind: 'memory' | 'rules',
+): ScopedMemoryDocument {
+  const fileName = sanitizeNewMemoryDocumentName(name);
+  const dir =
+    kind === 'rules'
+      ? join(resolveUserHomeDir(), MEMORY_CONFIG.UNIVERSAL_RULES_DIR)
+      : join(resolveUserHomeDir(), MEMORY_CONFIG.UNIVERSAL_MEMORY_DIR);
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, fileName);
+  if (!existsSync(path)) atomicWriteText(path, '');
+  return { name: fileName, path, kind, scope: 'universal' };
 }
 
 /** Read a user-created memory or rules document. The path is resolved from a
@@ -404,6 +497,14 @@ export function readProjectMemoryDocument(
 ): MemoryFile {
   const path = getProjectMemoryDocumentPath(projectRoot, name, kind);
   if (!existsSync(path)) throw new NotFoundError('Memory document', name);
+  const content = readFileSync(path, 'utf-8');
+  const stats = statSync(path);
+  return memoryFile(path, content, stats.mtimeMs);
+}
+
+export function readUniversalMemoryDocument(name: string, kind: 'memory' | 'rules'): MemoryFile {
+  const path = getUniversalMemoryDocumentPath(name, kind);
+  if (!existsSync(path)) throw new NotFoundError('Universal memory document', name);
   const content = readFileSync(path, 'utf-8');
   const stats = statSync(path);
   return memoryFile(path, content, stats.mtimeMs);
@@ -424,6 +525,39 @@ export function writeProjectMemoryDocument(
   assertExpectedRevision(path, expectedRevision);
   atomicWriteText(path, content);
   return memoryFile(path, content, statSync(path).mtimeMs);
+}
+
+export function writeUniversalMemoryDocument(
+  name: string,
+  kind: 'memory' | 'rules',
+  content: string,
+  projectRoot = getProjectRoot(),
+  expectedRevision?: string | null,
+): MemoryFile {
+  const path = getUniversalMemoryDocumentPath(name, kind);
+  if (!existsSync(path)) throw new NotFoundError('Universal memory document', name);
+  assertDocumentBudget(projectRoot, content);
+  assertExpectedRevision(path, expectedRevision);
+  atomicWriteText(path, content);
+  return memoryFile(path, content, statSync(path).mtimeMs);
+}
+
+export function deleteProjectMemoryDocument(
+  projectRoot: string,
+  name: string,
+  kind: 'memory' | 'rules',
+): boolean {
+  const path = getProjectMemoryDocumentPath(projectRoot, name, kind);
+  if (!existsSync(path)) return false;
+  unlinkSync(path);
+  return true;
+}
+
+export function deleteUniversalMemoryDocument(name: string, kind: 'memory' | 'rules'): boolean {
+  const path = getUniversalMemoryDocumentPath(name, kind);
+  if (!existsSync(path)) return false;
+  unlinkSync(path);
+  return true;
 }
 
 // ============================================================================
@@ -538,6 +672,122 @@ export function writeUniversalMemory(
   assertExpectedRevision(filePath, expectedRevision);
   atomicWriteText(filePath, content);
 
+  return memoryFile(filePath, content, statSync(filePath).mtimeMs);
+}
+
+// ============================================================================
+// Universal Rules & Universal Preferences (Global across all projects)
+// ============================================================================
+
+const UNIVERSAL_RULES_TEMPLATE = `# Universal Rules
+
+> Rules defined here apply across ALL Koryphaios projects and chats.
+> Both you and agents can add, edit, or prune rules as your workflow evolves.
+
+## Workflow & Behavior
+-
+
+## Coding & Quality
+-
+
+---
+*This file is stored in: ~/.koryphaios/universal-rules/universal-rules.md*
+*Last updated: {timestamp}*
+`;
+
+export function initializeUniversalRules(projectRoot = getProjectRoot()): MemoryFile {
+  const filePath = getUniversalRulesPath();
+  if (!existsSync(filePath)) {
+    const dir = dirname(filePath);
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    const content = UNIVERSAL_RULES_TEMPLATE.replace('{timestamp}', new Date().toISOString());
+    assertDocumentBudget(projectRoot, content);
+    atomicWriteText(filePath, content);
+    return memoryFile(filePath, content, statSync(filePath).mtimeMs);
+  }
+  return readUniversalRules();
+}
+
+export function readUniversalRules(): MemoryFile {
+  const filePath = getUniversalRulesPath();
+  if (!existsSync(filePath)) return missingMemoryFile(filePath);
+  try {
+    const content = readFileSync(filePath, 'utf-8');
+    const stats = statSync(filePath);
+    return memoryFile(filePath, content, stats.mtimeMs);
+  } catch (err) {
+    serverLog.error({ err }, 'Failed to read universal rules');
+    return missingMemoryFile(filePath);
+  }
+}
+
+export function writeUniversalRules(
+  content: string,
+  projectRoot = getProjectRoot(),
+  expectedRevision?: string | null,
+): MemoryFile {
+  const filePath = getUniversalRulesPath();
+  const dir = dirname(filePath);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  assertDocumentBudget(projectRoot, content);
+  assertExpectedRevision(filePath, expectedRevision);
+  atomicWriteText(filePath, content);
+  return memoryFile(filePath, content, statSync(filePath).mtimeMs);
+}
+
+const UNIVERSAL_PREFERENCES_TEMPLATE = `# Universal User Preferences
+
+> Standing preferences defined here apply across ALL Koryphaios projects and chats.
+> Both you and agents can add, edit, or prune preferences as your style evolves.
+
+## Communication & Style
+-
+
+## Workflow & Tooling
+-
+
+---
+*This file is stored in: ~/.koryphaios/universal-preferences.md*
+*Last updated: {timestamp}*
+`;
+
+export function initializeUniversalPreferences(projectRoot = getProjectRoot()): MemoryFile {
+  const filePath = getUniversalPreferencesPath();
+  if (!existsSync(filePath)) {
+    const dir = dirname(filePath);
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    const content = UNIVERSAL_PREFERENCES_TEMPLATE.replace('{timestamp}', new Date().toISOString());
+    assertDocumentBudget(projectRoot, content);
+    atomicWriteText(filePath, content);
+    return memoryFile(filePath, content, statSync(filePath).mtimeMs);
+  }
+  return readUniversalPreferences();
+}
+
+export function readUniversalPreferences(): MemoryFile {
+  const filePath = getUniversalPreferencesPath();
+  if (!existsSync(filePath)) return missingMemoryFile(filePath);
+  try {
+    const content = readFileSync(filePath, 'utf-8');
+    const stats = statSync(filePath);
+    return memoryFile(filePath, content, stats.mtimeMs);
+  } catch (err) {
+    serverLog.error({ err }, 'Failed to read universal preferences');
+    return missingMemoryFile(filePath);
+  }
+}
+
+export function writeUniversalPreferences(
+  content: string,
+  projectRoot = getProjectRoot(),
+  expectedRevision?: string | null,
+): MemoryFile {
+  const filePath = getUniversalPreferencesPath();
+  const dir = dirname(filePath);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  assertDocumentBudget(projectRoot, content);
+  assertExpectedRevision(filePath, expectedRevision);
+  atomicWriteText(filePath, content);
   return memoryFile(filePath, content, statSync(filePath).mtimeMs);
 }
 
@@ -1240,15 +1490,147 @@ export function saveMemorySettings(
 }
 
 // ============================================================================
+// Template Detection & Frontmatter Helpers
+// ============================================================================
+
+function normalizeTemplateForComparison(content: string): string {
+  return content
+    .replace(/\r\n/g, '\n')
+    .replace(/^\*Last updated:.*\*$/gm, '*Last updated: {timestamp}*')
+    .replace(/^\*\*Started:\*\*.*$/gm, '**Started:** {timestamp}')
+    .replace(
+      /^\*This file is stored in: \.koryphaios\/sessions\/[^/\n]+\/memory\.md\*$/gm,
+      '*This file is stored in: .koryphaios/sessions/{sessionId}/memory.md*',
+    )
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trim();
+}
+
+const NORMALIZED_BLANK_TEMPLATES = new Set<string>([
+  normalizeTemplateForComparison(UNIVERSAL_MEMORY_TEMPLATE),
+  normalizeTemplateForComparison(UNIVERSAL_RULES_TEMPLATE),
+  normalizeTemplateForComparison(UNIVERSAL_PREFERENCES_TEMPLATE),
+  normalizeTemplateForComparison(PROJECT_MEMORY_TEMPLATE),
+  normalizeTemplateForComparison(SESSION_MEMORY_TEMPLATE),
+]);
+
+/** Returns true when content is empty or an untouched boilerplate template. */
+export function isUnfilledMemoryTemplate(content: string): boolean {
+  const trimmed = content.trim();
+  if (!trimmed) return true;
+  return NORMALIZED_BLANK_TEMPLATES.has(normalizeTemplateForComparison(trimmed));
+}
+
+export interface MemoryFrontmatter {
+  triggers?: string[];
+  author?: string;
+  updatedAt?: string;
+  lastVerifiedAt?: string;
+}
+
+/** Parse optional YAML frontmatter from a memory/rule Markdown document. */
+export function parseMemoryFrontmatter(content: string): {
+  metadata: MemoryFrontmatter;
+  body: string;
+} {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(content);
+  if (!match) return { metadata: {}, body: content };
+  const raw = match[1];
+  const body = match[2];
+  const metadata: MemoryFrontmatter = {};
+  const lines = raw.split(/\r?\n/);
+  let collectingTriggers = false;
+  const triggers: string[] = [];
+
+  for (const line of lines) {
+    if (collectingTriggers) {
+      const itemMatch = /^\s*-\s+(.+?)\s*$/.exec(line);
+      if (itemMatch) {
+        const cleaned = itemMatch[1].replace(/^['"]|['"]$/g, '').trim();
+        if (cleaned) triggers.push(cleaned);
+        continue;
+      }
+      collectingTriggers = false;
+    }
+    const kv = /^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const key = kv[1].trim();
+    const val = kv[2].trim();
+    if (key === 'triggers') {
+      if (!val) {
+        collectingTriggers = true;
+      } else if (val.startsWith('[') && val.endsWith(']')) {
+        const inner = val.slice(1, -1);
+        for (const part of inner.split(',')) {
+          const cleaned = part.trim().replace(/^['"]|['"]$/g, '').trim();
+          if (cleaned) triggers.push(cleaned);
+        }
+      } else {
+        const cleaned = val.replace(/^['"]|['"]$/g, '').trim();
+        if (cleaned) triggers.push(cleaned);
+      }
+    } else if (key === 'author' || key === 'updatedAt' || key === 'lastVerifiedAt') {
+      const cleaned = val.replace(/^['"]|['"]$/g, '').trim();
+      if (cleaned) metadata[key] = cleaned;
+    }
+  }
+
+  if (triggers.length > 0) metadata.triggers = triggers;
+  return { metadata, body };
+}
+
+function matchesDocumentTriggers(triggers: string[] | undefined, query?: string): boolean {
+  if (!triggers || triggers.length === 0) return true;
+  if (!query?.trim()) return false;
+  const normalizedQuery = query.toLowerCase();
+  return triggers.some((trigger) => {
+    const needle = trigger.trim().toLowerCase();
+    return needle.length > 0 && normalizedQuery.includes(needle);
+  });
+}
+
+// ============================================================================
 // Context Assembly
 // ============================================================================
 
+export interface NamedMemoryFile {
+  name: string;
+  file: MemoryFile;
+}
+
 export interface MemoryContext {
   universal: MemoryFile | null;
+  universalRules?: MemoryFile | null;
+  universalPreferences?: MemoryFile | null;
   project: MemoryFile | null;
   session: MemoryFile | null;
   rules: MemoryFile | null;
+  extraUniversalMemory?: NamedMemoryFile[];
+  extraUniversalRules?: NamedMemoryFile[];
+  extraProjectMemory?: NamedMemoryFile[];
+  extraProjectRules?: NamedMemoryFile[];
   settings: MemorySettings;
+}
+
+function readExtraDocuments(
+  docs: Array<{ name: string; path: string }>,
+  primaryFileName: string,
+): NamedMemoryFile[] {
+  const results: NamedMemoryFile[] = [];
+  for (const doc of docs) {
+    if (doc.name.toLowerCase() === primaryFileName.toLowerCase()) continue;
+    try {
+      if (!existsSync(doc.path)) continue;
+      const content = readFileSync(doc.path, 'utf-8');
+      const stats = statSync(doc.path);
+      results.push({ name: doc.name, file: memoryFile(doc.path, content, stats.mtimeMs) });
+    } catch {
+      // Best-effort read; skip unreadable files without breaking context assembly.
+    }
+  }
+  return results;
 }
 
 export function assembleMemoryContext(
@@ -1257,15 +1639,51 @@ export function assembleMemoryContext(
   settings?: MemorySettings,
 ): MemoryContext {
   const effectiveSettings = settings ?? loadMemorySettings(projectRoot);
+  const universalDocs =
+    effectiveSettings.universalMemoryEnabled || effectiveSettings.rulesEnabled
+      ? listUniversalMemoryDocuments()
+      : [];
+  const projectDocs =
+    effectiveSettings.projectMemoryEnabled || effectiveSettings.rulesEnabled
+      ? listProjectMemoryDocuments(projectRoot)
+      : [];
 
   return {
     universal: effectiveSettings.universalMemoryEnabled ? readUniversalMemory() : null,
+    universalRules: effectiveSettings.rulesEnabled ? readUniversalRules() : null,
+    universalPreferences: effectiveSettings.universalMemoryEnabled
+      ? readUniversalPreferences()
+      : null,
     project: effectiveSettings.projectMemoryEnabled ? readProjectMemory(projectRoot) : null,
     session:
       effectiveSettings.sessionMemoryEnabled && sessionId
         ? readSessionMemory(projectRoot, sessionId)
         : null,
     rules: effectiveSettings.rulesEnabled ? readRules(projectRoot) : null,
+    extraUniversalMemory: effectiveSettings.universalMemoryEnabled
+      ? readExtraDocuments(
+          universalDocs.filter((d) => d.kind === 'memory'),
+          MEMORY_CONFIG.UNIVERSAL_MEMORY_FILE,
+        )
+      : [],
+    extraUniversalRules: effectiveSettings.rulesEnabled
+      ? readExtraDocuments(
+          universalDocs.filter((d) => d.kind === 'rules'),
+          MEMORY_CONFIG.UNIVERSAL_RULES_FILE,
+        )
+      : [],
+    extraProjectMemory: effectiveSettings.projectMemoryEnabled
+      ? readExtraDocuments(
+          projectDocs.filter((d) => d.kind === 'memory'),
+          MEMORY_CONFIG.PROJECT_MEMORY_FILE,
+        )
+      : [],
+    extraProjectRules: effectiveSettings.rulesEnabled
+      ? readExtraDocuments(
+          projectDocs.filter((d) => d.kind === 'rules'),
+          MEMORY_CONFIG.PROJECT_RULES_FILE,
+        )
+      : [],
     settings: effectiveSettings,
   };
 }
@@ -1279,6 +1697,10 @@ export async function searchMemory(
   query: string,
   options: {
     limit?: number;
+    scope?: 'all' | 'universal' | 'project' | 'session';
+    kind?: 'all' | 'memory' | 'rules' | 'preferences';
+    includeRules?: boolean;
+    includeExternal?: boolean;
     client?: import('./semantic-embeddings').EmbeddingClient | null;
     signal?: AbortSignal;
     timeoutMs?: number;
@@ -1287,20 +1709,64 @@ export async function searchMemory(
   const { retrieveMemory } = await import('./semantic-retrieval');
   const { recallExternalMemories } = await import('./external-memory');
   const context = assembleMemoryContext(projectRoot, sessionId);
-  const documents = [context.session, context.project, context.universal]
-    .filter((file): file is MemoryFile => !!file?.exists && !!file.content)
-    .map((file) => ({ id: file.path, content: file.content }));
+  const scopeFilter = options.scope ?? 'all';
+  const kindFilter = options.kind ?? 'all';
+  const includeRules = options.includeRules ?? kindFilter === 'rules';
+
+  const documents: Array<{ id: string; content: string }> = [];
+  const addDoc = (
+    file: MemoryFile | null | undefined,
+    docScope: 'universal' | 'project' | 'session',
+    docKind: 'memory' | 'rules' | 'preferences',
+  ) => {
+    if (!file?.exists || !file.content || isUnfilledMemoryTemplate(file.content)) return;
+    if (scopeFilter !== 'all' && scopeFilter !== docScope) return;
+    if (kindFilter !== 'all' && kindFilter !== docKind) return;
+    documents.push({ id: file.path, content: file.content });
+  };
+
+  addDoc(context.session, 'session', 'memory');
+  addDoc(context.project, 'project', 'memory');
+  for (const extra of context.extraProjectMemory ?? []) addDoc(extra.file, 'project', 'memory');
+  addDoc(context.universal, 'universal', 'memory');
+  for (const extra of context.extraUniversalMemory ?? []) addDoc(extra.file, 'universal', 'memory');
+  addDoc(context.universalPreferences, 'universal', 'preferences');
+  // Include project preferences.md if present when searching all or preferences
+  if (
+    (scopeFilter === 'all' || scopeFilter === 'project') &&
+    (kindFilter === 'all' || kindFilter === 'preferences')
+  ) {
+    const projectPrefsPath = join(projectRoot, '.koryphaios/preferences.md');
+    if (existsSync(projectPrefsPath)) {
+      try {
+        const content = readFileSync(projectPrefsPath, 'utf-8');
+        if (content.trim()) documents.push({ id: projectPrefsPath, content });
+      } catch {
+        // Ignore unreadable preferences file
+      }
+    }
+  }
+  // Include rules only when explicitly searching rules (e.g. via RecallTool)
+  // because rules remain mandatory prompt context and are never relevance-filtered.
+  if (includeRules) {
+    addDoc(context.rules, 'project', 'rules');
+    for (const extra of context.extraProjectRules ?? []) addDoc(extra.file, 'project', 'rules');
+    addDoc(context.universalRules, 'universal', 'rules');
+    for (const extra of context.extraUniversalRules ?? []) addDoc(extra.file, 'universal', 'rules');
+  }
 
   // External memories join the candidate set so semantic ranking treats them
   // alongside local files instead of being appended blindly. A provider outage
   // yields no documents, which is exactly the pre-external-memory behavior.
-  const external = await recallExternalMemories(context.settings, query, {
-    limit: options.limit ?? 8,
-    signal: options.signal,
-  });
-  for (const record of external) {
-    const text = record.text.trim();
-    if (text) documents.push({ id: `external:${record.id}`, content: text });
+  if (options.includeExternal !== false) {
+    const external = await recallExternalMemories(context.settings, query, {
+      limit: options.limit ?? 8,
+      signal: options.signal,
+    });
+    for (const record of external) {
+      const text = record.text.trim();
+      if (text) documents.push({ id: `external:${record.id}`, content: text });
+    }
   }
 
   // Semantic recall resolution honors the user's explicit mode. 'off' forces
@@ -1375,6 +1841,8 @@ export interface MemoryContextFormatResult {
 export interface MemoryFormatOptions {
   /** Hard cap override for context-shrink floors. Defaults to the user's budget. */
   maxCharsOverride?: number;
+  /** Optional current-turn query used to activate trigger-scoped memory/rule docs. */
+  query?: string;
 }
 
 function memoryBudgetChars(context: MemoryContext, override?: number): number {
@@ -1392,6 +1860,34 @@ function memoryBudgetChars(context: MemoryContext, override?: number): number {
     : Number.POSITIVE_INFINITY;
 }
 
+function formatTierWithExtras(
+  heading: string,
+  primary: MemoryFile | null | undefined,
+  extras: NamedMemoryFile[] | undefined,
+  query?: string,
+): string | null {
+  const blocks: string[] = [];
+
+  if (primary?.exists && primary.content && !isUnfilledMemoryTemplate(primary.content)) {
+    const { metadata, body } = parseMemoryFrontmatter(primary.content);
+    if (matchesDocumentTriggers(metadata.triggers, query) && body.trim()) {
+      blocks.push(body.trim());
+    }
+  }
+
+  for (const extra of extras ?? []) {
+    if (!extra.file.exists || !extra.file.content || isUnfilledMemoryTemplate(extra.file.content)) {
+      continue;
+    }
+    const { metadata, body } = parseMemoryFrontmatter(extra.file.content);
+    if (!matchesDocumentTriggers(metadata.triggers, query) || !body.trim()) continue;
+    blocks.push(`### ${extra.name}\n\n${body.trim()}`);
+  }
+
+  if (blocks.length === 0) return null;
+  return `## ${heading}\n\n${blocks.join('\n\n')}`;
+}
+
 /**
  * Format the memory tiers for prompt injection with fair budget allocation.
  *
@@ -1399,8 +1895,10 @@ function memoryBudgetChars(context: MemoryContext, override?: number): number {
  * entire budget so project and universal memory silently vanished — drift by
  * starvation, invisible to the agent. Allocation is now two-pass: every tier
  * first receives an equal-share floor, then the leftover budget is distributed
- * in priority order (rules, session, project, universal). No tier that has
- * content ever disappears entirely while budget remains.
+ * in priority order (universal rules, project rules, universal preferences,
+ * session, project, universal). No tier that has content ever disappears
+ * entirely while budget remains, and unfilled boilerplate templates are skipped
+ * so they never waste context tokens.
  */
 export function formatMemoryForContextDetailed(
   context: MemoryContext,
@@ -1408,21 +1906,51 @@ export function formatMemoryForContextDetailed(
 ): MemoryContextFormatResult {
   const candidates: string[] = [];
 
-  if (context.rules?.exists && context.rules.content) {
-    candidates.push(`## Project Rules\n\n${context.rules.content}`);
-  }
+  const pushTier = (block: string | null) => {
+    if (block) candidates.push(block);
+  };
 
-  if (context.session?.exists && context.session.content) {
-    candidates.push(`## Session Memory\n\n${context.session.content}`);
-  }
-
-  if (context.project?.exists && context.project.content) {
-    candidates.push(`## Project Memory\n\n${context.project.content}`);
-  }
-
-  if (context.universal?.exists && context.universal.content) {
-    candidates.push(`## Universal Memory\n\n${context.universal.content}`);
-  }
+  pushTier(
+    formatTierWithExtras(
+      'Universal Rules',
+      context.universalRules,
+      context.extraUniversalRules,
+      options.query,
+    ),
+  );
+  pushTier(
+    formatTierWithExtras(
+      'Project Rules',
+      context.rules,
+      context.extraProjectRules,
+      options.query,
+    ),
+  );
+  pushTier(
+    formatTierWithExtras(
+      'Universal User Preferences',
+      context.universalPreferences,
+      undefined,
+      options.query,
+    ),
+  );
+  pushTier(formatTierWithExtras('Session Memory', context.session, undefined, options.query));
+  pushTier(
+    formatTierWithExtras(
+      'Project Memory',
+      context.project,
+      context.extraProjectMemory,
+      options.query,
+    ),
+  );
+  pushTier(
+    formatTierWithExtras(
+      'Universal Memory',
+      context.universal,
+      context.extraUniversalMemory,
+      options.query,
+    ),
+  );
 
   if (candidates.length === 0) return { text: '', truncated: false };
 
@@ -1490,7 +2018,7 @@ export async function formatMemoryForContextWithRecall(
   query: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<string> {
-  const base = formatMemoryForContextDetailed(context);
+  const base = formatMemoryForContextDetailed(context, { query });
   const externalEnabled = Boolean(
     context.settings.externalMemoryEnabled && context.settings.externalMemoryInContext,
   );
@@ -1524,14 +2052,7 @@ export async function formatMemoryForContextWithRecall(
       if (hit.id.startsWith('external:')) {
         externalHits.push(content);
       } else {
-        const source =
-          hit.id === context.session?.path
-            ? 'session memory'
-            : hit.id === context.project?.path
-              ? 'project memory'
-              : hit.id === context.universal?.path
-                ? 'universal memory'
-                : 'memory';
+        const source = describeMemoryHitSource(context, hit.id);
         localHits.push({ source, content });
       }
     }
@@ -1542,6 +2063,7 @@ export async function formatMemoryForContextWithRecall(
     const reserve = Math.floor(maxChars / 4);
     const shrunk = formatMemoryForContextDetailed(context, {
       maxCharsOverride: Math.max(0, maxChars - reserve),
+      query,
     });
     const sections: string[] = [];
     let recallBudget = Math.max(0, maxChars - shrunk.text.length);
@@ -1816,6 +2338,25 @@ export async function buildNotesNetworkPrompt(
 // Stats and Diagnostics
 // ============================================================================
 
+function describeMemoryHitSource(context: MemoryContext, id: string): string {
+  if (id === context.session?.path) return 'session memory';
+  if (id === context.project?.path) return 'project memory';
+  if (id === context.universal?.path) return 'universal memory';
+  if (id === context.universalRules?.path) return 'universal rules';
+  if (id === context.universalPreferences?.path) return 'universal preferences';
+  if (id === context.rules?.path) return 'project rules';
+  const extraU = context.extraUniversalMemory?.find((d) => d.file.path === id);
+  if (extraU) return `universal memory (${extraU.name})`;
+  const extraUR = context.extraUniversalRules?.find((d) => d.file.path === id);
+  if (extraUR) return `universal rules (${extraUR.name})`;
+  const extraP = context.extraProjectMemory?.find((d) => d.file.path === id);
+  if (extraP) return `project memory (${extraP.name})`;
+  const extraPR = context.extraProjectRules?.find((d) => d.file.path === id);
+  if (extraPR) return `project rules (${extraPR.name})`;
+  if (id.endsWith('/.koryphaios/preferences.md')) return 'project preferences';
+  return 'memory';
+}
+
 export function getMemoryStats(projectRoot: string, sessionId?: string) {
   const settings = loadMemorySettings(projectRoot);
 
@@ -1823,12 +2364,16 @@ export function getMemoryStats(projectRoot: string, sessionId?: string) {
     settings,
     files: {
       universal: readUniversalMemory(),
+      universalRules: readUniversalRules(),
+      universalPreferences: readUniversalPreferences(),
       project: readProjectMemory(projectRoot),
       session: sessionId ? readSessionMemory(projectRoot, sessionId) : null,
       rules: readRules(projectRoot),
     },
     paths: {
       universal: getUniversalMemoryPath(),
+      universalRules: getUniversalRulesPath(),
+      universalPreferences: getUniversalPreferencesPath(),
       project: getProjectMemoryPath(projectRoot),
       session: sessionId ? getSessionMemoryPath(projectRoot, sessionId) : null,
       rules: getRulesPath(projectRoot),

@@ -9,6 +9,7 @@
    * Selecting a preset applies it immediately, selecting days in the grid
    * builds a range that is applied on confirm.
    */
+  import { tick } from 'svelte';
   import CalendarDays from 'lucide-svelte/icons/calendar-days';
   import ChevronLeft from 'lucide-svelte/icons/chevron-left';
   import ChevronRight from 'lucide-svelte/icons/chevron-right';
@@ -45,6 +46,9 @@
 
   let open = $state(false);
   let root = $state<HTMLDivElement>();
+  let popover = $state<HTMLDivElement>();
+  // Horizontal correction when the right-anchored popover would cross a viewport edge.
+  let popoverShift = $state(0);
   const today = startOfDay(Date.now());
   let viewYear = $state(new Date().getFullYear());
   let viewMonth = $state(new Date().getMonth());
@@ -69,14 +73,37 @@
     ),
   );
 
-  function toggle() {
+  async function toggle() {
     if (disabled) return;
     open = !open;
     if (open) {
       anchor = value ? value.startTs : null;
       pendingStart = null;
       hoverTs = null;
+      popoverShift = 0;
+      await tick();
+      clampPopover();
     }
+  }
+
+  /**
+   * Keeps the popover on screen. The popover is anchored to the trigger's right
+   * edge so it opens leftward, and the measured offset nudges it only when the
+   * trigger sits near a viewport edge.
+   */
+  function clampPopover() {
+    if (!popover) return;
+    const margin = 8;
+    const rect = popover.getBoundingClientRect();
+    // Rect includes the current shift, so subtract it to measure the anchor.
+    const baseLeft = rect.left - popoverShift;
+    const baseRight = rect.right - popoverShift;
+    let shift = 0;
+    if (baseLeft < margin) shift = margin - baseLeft;
+    else if (baseRight > window.innerWidth - margin) {
+      shift = window.innerWidth - margin - baseRight;
+    }
+    popoverShift = shift;
   }
 
   function shiftMonth(delta: number) {
@@ -145,11 +172,14 @@
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') open = false;
     };
+    const onResize = () => clampPopover();
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
     };
   });
 </script>
@@ -170,7 +200,13 @@
   </button>
 
   {#if open}
-    <div class="popover" role="dialog" aria-label="Choose a date range">
+    <div
+      class="popover"
+      role="dialog"
+      aria-label="Choose a date range"
+      bind:this={popover}
+      style:transform={popoverShift ? `translateX(${popoverShift}px)` : undefined}
+    >
       <div class="body">
         <div class="rail">
           <div class="rail-title">Presets</div>
@@ -325,7 +361,10 @@
     position: absolute;
     z-index: 60;
     top: calc(100% + 6px);
-    left: 0;
+    /* Anchor to the trigger's right edge so the wide popover opens leftward
+       and cannot run off the right side of the window. */
+    right: 0;
+    left: auto;
     border: 1px solid color-mix(in srgb, var(--color-accent) 22%, var(--color-border));
     border-radius: 12px;
     background: var(--color-surface-2);

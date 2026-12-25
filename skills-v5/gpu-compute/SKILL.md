@@ -65,4 +65,31 @@ obtain a passing result.
 - End-to-end and kernel-level profiler evidence for performance claims
 - Representative hardware, workload, precision, and synchronization evidence, with unsupported device checks stated explicitly
 
+## Worked example
+
+Situation: a reduction kernel is 3x faster than the CPU version but end-to-end latency barely moves.
+
+- Split the measurement: profile kernel time and host-device transfer, allocation, launch, synchronization, and readback time separately. The transfer of an uncoalesced layout dominates, not the kernel.
+- Fix order: inspect memory transactions and coalescing first, verify numerical drift against a CPU reference at empty, odd-tail, representative, and maximum sizes, and only then tune launch geometry or occupancy against profiler data.
+- Guard: the performance claim is recorded per target GPU, driver, API version, and precision mode; a result on another generation is labeled non-transferable rather than generalized.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "The kernel profile improved, so the feature is faster" | End-to-end latency includes transfers, allocation, launch, and readback. Profile both, and tune whichever actually dominates. |
+| "It compiled and ran on the simulator" | Compilation and emulation do not establish synchronization, memory behavior, or target performance. Run on representative hardware or mark the device claim blocked. |
+| "Results differ slightly, it is probably precision" | Separate reduction-order and floating-point drift from indexing, race, and stale-buffer defects with boundary sizes and reference comparisons. |
+| "More occupancy is always better" | Occupancy tuned without profiler evidence trades one bottleneck for another. Change geometry only against target-workload profiler data. |
+| "The CPU reference agrees on the demo input" | Odd tails, alignments, and maximum sizes are where launch and capacity defects live. Compare across the size ladder, not one friendly case. |
+
+## Verification checklist
+
+- [ ] Target GPU, driver or OS, API or toolkit version, precision mode, and workload shape are recorded.
+- [ ] Correctness was compared against a trusted reference at empty, odd or tail, representative, and maximum sizes.
+- [ ] End-to-end and kernel time were profiled separately, including transfer and synchronization costs.
+- [ ] Platform race or memory checking tools were run where synchronization or indexing changed and the tool supports the target.
+- [ ] Performance claims rest on representative hardware of the target class, with unsupported device checks stated explicitly.
+- [ ] When no device was available, the readiness record is preserved and host-only results are labeled as such, never as device proof.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

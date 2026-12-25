@@ -15,6 +15,14 @@ const themePresetV1 = t.Union([
   t.Literal('gruvbox'),
   t.Literal('tokyo'),
   t.Literal('solarized'),
+  t.Literal('obsidian'),
+  t.Literal('espresso'),
+  t.Literal('everforest'),
+  t.Literal('rose-pine'),
+  t.Literal('bordeaux'),
+  t.Literal('cobalt'),
+  t.Literal('amethyst'),
+  t.Literal('custom-dark'),
   t.Literal('kintsugi-light'),
   t.Literal('light'),
   t.Literal('nord-light'),
@@ -24,6 +32,13 @@ const themePresetV1 = t.Union([
   t.Literal('gruvbox-light'),
   t.Literal('rose-pine-dawn'),
   t.Literal('catppuccin-latte'),
+  t.Literal('coffee'),
+  t.Literal('apricot'),
+  t.Literal('mint'),
+  t.Literal('sakura'),
+  t.Literal('cerulean'),
+  t.Literal('slate-mist'),
+  t.Literal('custom-light'),
   t.Literal('system'),
 ]);
 
@@ -36,6 +51,14 @@ const themePreset = t.Union([
   t.Literal('gruvbox'),
   t.Literal('tokyo'),
   t.Literal('solarized'),
+  t.Literal('obsidian'),
+  t.Literal('espresso'),
+  t.Literal('everforest'),
+  t.Literal('rose-pine'),
+  t.Literal('bordeaux'),
+  t.Literal('cobalt'),
+  t.Literal('amethyst'),
+  t.Literal('custom-dark'),
   t.Literal('kintsugi-light'),
   t.Literal('light'),
   t.Literal('nord-light'),
@@ -45,6 +68,13 @@ const themePreset = t.Union([
   t.Literal('gruvbox-light'),
   t.Literal('rose-pine-dawn'),
   t.Literal('catppuccin-latte'),
+  t.Literal('coffee'),
+  t.Literal('apricot'),
+  t.Literal('mint'),
+  t.Literal('sakura'),
+  t.Literal('cerulean'),
+  t.Literal('slate-mist'),
+  t.Literal('custom-light'),
 ]);
 
 const accent = t.Union([
@@ -75,9 +105,11 @@ const font = t.Union([
   t.Literal('roboto-slab'),
 ]);
 
+const hexColor = t.String({ pattern: '^#[0-9A-Fa-f]{6}$' });
+
 const customAccent = t.Object({
-  main: t.String({ pattern: '^#[0-9A-Fa-f]{6}$' }),
-  hover: t.String({ pattern: '^#[0-9A-Fa-f]{6}$' }),
+  main: hexColor,
+  hover: hexColor,
 });
 
 const modeAppearance = t.Object({
@@ -86,6 +118,7 @@ const modeAppearance = t.Object({
   secondaryAccent: accent,
   customAccent: t.Optional(customAccent),
   customSecondaryAccent: t.Optional(customAccent),
+  customBaseColor: t.Optional(hexColor),
 });
 
 const appearanceBodyV2 = t.Object({

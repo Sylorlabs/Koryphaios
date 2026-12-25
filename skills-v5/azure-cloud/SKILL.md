@@ -30,4 +30,24 @@ Record hierarchy/RBAC/policy inheritance, identity assignment and token principa
 - `serverless-platforms` owns Azure Functions handler/runtime retries, duplicates, concurrency, cold starts and timeouts; this skill owns surrounding subscription, identity, network, key, monitor and quota behavior.
 - `finops-cloud-cost` owns allocation, commitments/reservations, rightsizing programs and realized-savings measurement.
 
+## Worked example
+
+Zone-resilience claim: confirm the exact service, region, and SKU support it, deploy zone-redundant configuration, then verify diagnostic settings actually deliver logs and prove one expected allow and one expected deny path including private DNS resolution.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Stored secret used where a managed identity fits | Secrets leak, rotate badly, and widen blast radius; prefer managed identity with least-privilege assignment |
+| Resource in a zone-capable region treated as zone-resilient | Resilience comes from the deployed SKU and configuration, not the region label; verify both |
+| Geo-replication treated as recovery proof | Recovery is measured restore and failback behavior; a configured copy alone proves neither |
+
+## Completion checklist
+
+- [ ] Tenant, management-group, subscription, and RBAC inheritance resolved first
+- [ ] Managed identity assignment rights checked; no stored secrets where managed identity fits
+- [ ] Private DNS and network allow/deny paths proven, not diagrammed
+- [ ] Regional recovery measured separately from zonal high availability
+- [ ] Diagnostic settings verified to ingest into the named destination
+
 Use [the maintained source map](references/sources.md) for current Azure hierarchy, identity, zone-resilience and monitoring guidance.

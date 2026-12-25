@@ -294,6 +294,7 @@ export const READ_ONLY_TOOLS = new Set([
   'list_notes',
   'search_notes',
   'read_note',
+  'recall',
   'recall_notes',
   'retrieve_note_context',
   'render_note',

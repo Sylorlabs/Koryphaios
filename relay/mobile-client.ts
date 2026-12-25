@@ -114,7 +114,10 @@ async function initialize() {
         body.sessionId === chat.id &&
         (peer.id === target || (peer.id === gateway && body.targetDeviceId === target))
       ) {
-        const event = body.event as { type: string; payload: any };
+        const event = body.event as {
+          type?: string;
+          payload?: Record<string, unknown>;
+        };
         const payload = event?.payload;
         if (event?.type === 'stream.delta' && typeof payload?.content === 'string') {
           const id = String(payload.agentId);
@@ -125,7 +128,10 @@ async function initialize() {
           drafts.delete(String(payload?.agentId));
           liveTranscript();
         }
-        if (event?.type === 'run.state' && payload?.snapshot?.status !== 'active')
+        if (
+          event?.type === 'run.state' &&
+          (payload?.snapshot as { status?: string } | undefined)?.status !== 'active'
+        )
           void refreshTranscript().catch(() => undefined);
         if (event?.type === 'system.error')
           error.textContent = String(payload?.error ?? payload?.message ?? 'Remote request failed');
@@ -194,10 +200,12 @@ async function showDevices() {
   if (refreshTimer) clearInterval(refreshTimer);
   chat = null;
   const stack = node('div', '', 'stack');
-  const listed = new Map<string, DeviceIdentity & { online?: boolean }>();
+  const listed = new Map<string, DeviceIdentity & { online?: boolean; gateway?: string }>();
   for (const paired of state.peers) {
     try {
-      const devices = await client.rpc(paired.id, 'devices');
+      const devices = (await client.rpc(paired.id, 'devices')) as Array<
+        DeviceIdentity & { kind: string }
+      >;
       for (const device of devices)
         if (device.kind === 'desktop') listed.set(device.id, { ...device, gateway: paired.id });
     } catch {
@@ -209,7 +217,7 @@ async function showDevices() {
       device.name,
       async () => {
         target = device.id;
-        gateway = (device as any).gateway ?? device.id;
+        gateway = device.gateway ?? device.id;
         await showWorkspaces();
       },
       'device',

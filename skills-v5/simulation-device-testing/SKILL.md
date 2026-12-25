@@ -114,3 +114,26 @@ boundary.
 Use this skill for test design/execution where the simulation-to-device evidence boundary is material. Compose with `embedded-firmware`, `robotics-control`, `gpu-compute`, or `hardware-runtime-debugging` when those skills own implementation or diagnosis. Use `integration-fault-testing` when the main concern is software/service integration faults with no simulated or physical device boundary, and `performance-testing` when the main claim is a controlled performance budget rather than device fidelity.
 
 Use [the maintained source map](references/sources.md) for version-sensitive simulator, HIL, board, and tooling facts.
+
+## Worked examples
+
+Worked case: firmware must recover from sensor dropout. Good: state the claim and system identity first, mark sensor timing and dropout as not represented in the host model, prove reset to a known state, inject one controlled dropout at the device-in-loop level inside a declared safety envelope, and verify both the safe state and the complete recovery path with raw traces preserved. Bad: pass the scenario in a host simulator, tune the model until it matches one device run, and report physical robustness.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| Physical is always the highest in a fixed fidelity ladder. | Classify each property as modeled, approximated, passthrough/real, or not represented. HIL can bypass physics or code another mode exercises. |
+| Tune the simulator until it agrees with the device. | Preserve the pre-tuning divergence and calibration change. A silent tune destroys the audit trail. |
+| The fault was detected, so recovery is proven. | Detection without a verified safe state and recovery path is an incomplete test when recovery is part of the contract. |
+| The emulator passed, so thermal and power behavior are covered. | A host or emulator pass cannot stand in for analog, power, thermal, RF, or mechanical behavior it does not model. |
+
+## Verification checklist
+
+- [ ] Claim stated as a measurable outcome, with device, firmware, simulator, host, fixture, and workload identities recorded
+- [ ] Validity matrix classifies every material property for the chosen environment before execution
+- [ ] Cheapest level that can falsify the claim selected, crossing the physical boundary when the claim depends on it
+- [ ] Oracle defined before execution: initial state, stimulus, expected observable, tolerance, timing window, and failure classification
+- [ ] Preflight fails closed on missing identity, transport, interlock, reset proof, or artifact channel, with affected evidence labeled blocked
+- [ ] Faults injected one at a time inside a declared safety envelope, with safe state and recovery verified
+- [ ] Completion record links preflight, stimulus, oracle, fault, recovery, cross-level comparison, and unresolved divergences, bounded to its evidence class

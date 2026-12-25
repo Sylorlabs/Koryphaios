@@ -51,7 +51,7 @@ import {
   type ProviderEvent,
   type ProviderRegistry,
 } from '../../providers';
-import type { ProviderMessage } from '../../providers/types';
+import { projectMessagesForProvider, type ProviderMessage } from '../../providers/types';
 import { usageLimitHintsFromError } from '../../providers/usage-limit-reset';
 import {
   deriveToolContext,
@@ -60,7 +60,7 @@ import {
   type ToolContext,
   type ToolRegistry,
 } from '../../tools';
-import { withoutToolImages } from '../../tools/tool-images';
+import { toolResultDisplayImages, withoutToolImages } from '../../tools/tool-images';
 import { filterToolDefsForNotesPermissions } from '../../notes/notes-settings';
 import { koryLog, serverLog } from '../../logger';
 import { redactSecretsInText } from '../../security';
@@ -123,6 +123,7 @@ import type { CompletedToolCall, InternalMessage } from './TurnRuntime.types';
 import { TurnUsageFold } from './turn-usage-fold';
 import type { WorkerLifecycleService } from './WorkerLifecycleService';
 import { discardTree } from '../../runtime/discard-tree';
+import { laneRun } from '../../runtime/lanes';
 
 /** Encourages every manager to close a turn with buttons when a decision waits. */
 const MAX_COMPLETED_AGENT_THREADS_PER_SESSION = 24;
@@ -376,7 +377,7 @@ export interface AgentThreadHost {
     ctx: ToolContext,
     reasoningLevel?: string,
   ): Promise<boolean>;
-  toProviderMessages(messages: InternalMessage[]): ProviderMessage[];
+  toProviderMessages(messages: InternalMessage[], targetProvider?: string): ProviderMessage[];
 }
 
 export interface AgentThreadServiceDependencies {
@@ -400,6 +401,11 @@ export interface AgentThreadServiceDependencies {
 }
 
 export class AgentThreadService {
+  /** Drain calls that arrived while a drain was already in flight, keyed by
+   *  session:agent. Consumed when the in-flight drain settles so a run
+   *  release that fired mid-drain re-runs the drain instead of being lost. */
+  private readonly steeringDrainRetries = new Set<string>();
+
   constructor(private readonly deps: AgentThreadServiceDependencies) {}
 
   private get host(): AgentThreadHost {
@@ -706,12 +712,16 @@ export class AgentThreadService {
     const agentId = this.deps.managerAgentId;
     const steeringDrains = this.deps.runtimes.get(sessionId).steeringDrains;
     const existing = steeringDrains.get(agentId);
-    if (existing) return existing;
+    if (existing) {
+      this.steeringDrainRetries.add(`${sessionId}:${agentId}`);
+      return existing;
+    }
     const drain = (async (): Promise<{ runId: string } | null> => {
       const command = await agentSteeringStore.claimNext(sessionId, agentId);
       if (!command) return null;
       await this.host.publishAgentSteeringQueue(sessionId, agentId);
       const runtime = this.deps.runtimes.peek(sessionId);
+      const hadLiveManagerRun = runtime?.runClaimed === true || runtime?.abort !== undefined;
       const hostBatchId = hostSteerBatchId(sessionId, command.id);
       try {
         // The parked input carries full fidelity (attachments, model
@@ -797,6 +807,29 @@ export class AgentThreadService {
           // the next release rather than being terminalized un-dispatched.
           await agentSteeringStore.updateStatus(command.id, 'queued');
           await this.host.publishAgentSteeringQueue(sessionId, agentId);
+          // If the blocking run released while this drain was admitting, its
+          // end-of-run drain already fired and coalesced into this drain, so
+          // no future release will re-trigger the row and it would sit in
+          // the cue forever. Re-drain on the next macrotask; if that lands
+          // while this drain is still settling, the coalescing flag in the
+          // finally below re-runs the drain instead.
+          const nowRuntime = this.deps.runtimes.peek(sessionId);
+          const hasLiveManagerRun =
+            nowRuntime?.runClaimed === true || nowRuntime?.abort !== undefined;
+          if (hadLiveManagerRun && !hasLiveManagerRun) {
+            // Lane contract: background re-drain runs under a named lane so a
+            // fault degrades the steering drain instead of floating raw.
+            const retryTimer = setTimeout(() => {
+              laneRun('agent-steering-redrain', async () => {
+                try {
+                  this.host.drainSessionSteeringQueues(sessionId);
+                } catch (error) {
+                  koryLog.debug({ sessionId, agentId, error }, 'Steering re-drain stopped');
+                }
+              });
+            }, 0);
+            retryTimer.unref?.();
+          }
           return null;
         }
         // Not admitted and not parked — replay of an already-terminal
@@ -832,6 +865,11 @@ export class AgentThreadService {
       }
     })().finally(() => {
       if (steeringDrains.get(agentId) === drain) steeringDrains.delete(agentId);
+      if (this.steeringDrainRetries.delete(`${sessionId}:${agentId}`)) {
+        void this.drainManagerSteeringQueue(sessionId).catch((error) => {
+          koryLog.debug({ sessionId, agentId, error }, 'Queued steering drain retry stopped');
+        });
+      }
     });
     steeringDrains.set(agentId, drain);
     return drain;
@@ -844,7 +882,10 @@ export class AgentThreadService {
     // Steering drains are per (session, agent); the runtime owns the map.
     const steeringDrains = this.deps.runtimes.get(sessionId).steeringDrains;
     const existing = steeringDrains.get(agentId);
-    if (existing) return existing;
+    if (existing) {
+      this.steeringDrainRetries.add(`${sessionId}:${agentId}`);
+      return existing;
+    }
     const drain = (async () => {
       const thread = this.deps.agentThreads.get(agentId);
       if (!thread || thread.sessionId !== sessionId || thread.busy) return null;
@@ -878,6 +919,11 @@ export class AgentThreadService {
       }
     })().finally(() => {
       if (steeringDrains.get(agentId) === drain) steeringDrains.delete(agentId);
+      if (this.steeringDrainRetries.delete(`${sessionId}:${agentId}`)) {
+        void this.drainAgentSteeringQueue(sessionId, agentId).catch((error) => {
+          koryLog.debug({ sessionId, agentId, error }, 'Queued steering drain retry stopped');
+        });
+      }
     });
     steeringDrains.set(agentId, drain);
     return drain;
@@ -1874,7 +1920,7 @@ export class AgentThreadService {
       {
         model: thread.modelId,
         systemPrompt: thread.systemPrompt,
-        messages: this.host.toProviderMessages(thread.messages),
+        messages: this.host.toProviderMessages(thread.messages, provider.name),
         tools: filterToolDefsForNotesPermissions(
           this.deps.tools.getToolDefsForRole(thread.toolRole, threadSettingsRoot),
           threadSettingsRoot,
@@ -2068,6 +2114,7 @@ export class AgentThreadService {
 
     thread.messages.push({
       role: 'assistant',
+      producerProvider: provider.name,
       content: assistantContent,
       reasoningContent,
       tool_calls: completedToolCalls.length
@@ -2089,9 +2136,13 @@ export class AgentThreadService {
         thread.toolRole === 'critic'
           ? await this.deps.tools.execute(thread.ctx, { id: tc.id, name: tc.name, input: tc.input })
           : await this.host.executeToolCall(thread.sessionId, thread.identity.id, tc, thread.ctx);
+      const displayImages = toolResultDisplayImages(result);
       this.host.emitWSMessage(thread.sessionId, 'stream.tool_result', {
         agentId: thread.identity.id,
-        toolResult: withoutToolImages(result),
+        toolResult: {
+          ...withoutToolImages(result),
+          ...(displayImages.length ? { images: displayImages } : {}),
+        },
       });
       if (thread.toolRole === 'critic')
         this.host.appendAgentThreadEntry(
@@ -2218,16 +2269,18 @@ export class AgentThreadService {
     return this.host.processAgentThreadTurn(fallbackThread, provider);
   }
 
-  /** Build provider messages with tool_call_id for role "tool" and tool_calls for assistant so APIs accept tool results. */
-  toProviderMessages(messages: InternalMessage[]): ProviderMessage[] {
-    return messages.map((m) => {
-      const out: ProviderMessage = { role: m.role, content: m.content };
-      if (m.role === 'assistant' && m.reasoningContent !== undefined)
-        out.reasoningContent = m.reasoningContent;
-      if (m.role === 'tool' && m.tool_call_id != null) out.tool_call_id = m.tool_call_id;
-      if (m.role === 'assistant' && m.tool_calls?.length) out.tool_calls = m.tool_calls;
-      return out;
-    });
+  /** Build provider messages with tool_call_id for role "tool" and tool_calls for assistant so APIs accept tool results.
+   *
+   *  Cross-provider handoff: `reasoningContent` is provider input (AGENTS.md
+   *  Invariant 3) — a thinking block from provider A must never be replayed to
+   *  provider B (foreign signatures/encrypted reasoning are rejected). When a
+   *  target provider is known, drop reasoning whose producer differs. Unknown
+   *  provenance keeps the legacy replay (same-provider parity tests rely on it).
+   *  Orphaned tool results (no preceding assistant tool_call with that id, e.g.
+   *  after compaction/pruning/shrink dropped the call) are dropped instead of
+   *  crashing strict wire adapters. */
+  toProviderMessages(messages: InternalMessage[], targetProvider?: string): ProviderMessage[] {
+    return projectMessagesForProvider(messages, targetProvider);
   }
 
   /** Persist the manager-control map in the chat's durable agent overrides.

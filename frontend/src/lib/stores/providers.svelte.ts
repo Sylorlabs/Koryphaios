@@ -46,6 +46,11 @@ export interface StoredProviderAccount {
   launchCommand?: string;
 }
 
+export interface CliAccountLoginPrompt {
+  message: string;
+  options: Array<{ value: string; label: string }>;
+}
+
 export interface CliAccountLoginSession {
   loginId: string;
   provider: string;
@@ -57,6 +62,7 @@ export interface CliAccountLoginSession {
   manualCommand: string;
   message?: string;
   error?: string;
+  prompt?: CliAccountLoginPrompt;
   startedAt: number;
 }
 
@@ -224,6 +230,10 @@ export const localCliConnectProviders = new Set<string>([
   // WorkBuddy Desktop owns its auth: having the app installed is the whole
   // configuration. Connect must never ask for a token.
   'workbuddy-desktop',
+  // Freecode Desktop owns its auth (desktop app preferred, CLI fallback).
+  'freecode-desktop',
+  // DeepAI Code owns its auth: sign in once inside the desktop app.
+  'deepai-code',
 ]);
 
 // All provider entries backed by a coding CLI, including CLIs that bootstrap
@@ -300,6 +310,9 @@ const PROVIDER_LABEL_FALLBACK: Record<string, string> = {
   mistral: 'Mistral AI',
   workbuddy: 'WorkBuddy',
   'workbuddy-desktop': 'WorkBuddy Desktop',
+  'freecode-desktop': 'Freecode Desktop',
+  'deepai-code': 'DeepAI Code',
+  capy: 'Capy',
 };
 
 const TOKEN_PLACEHOLDERS: Record<string, string> = {
@@ -328,6 +341,7 @@ const TOKEN_PLACEHOLDERS: Record<string, string> = {
   gwarden: 'Gwarden AI API key (gwarden.su → dashboard)',
   respan: 'Respan API key (platform.respan.ai → Gateway → API keys)',
   workbuddy: 'WorkBuddy API key (TokenHub: console.cloud.tencent.com/tokenhub/apikey)',
+  capy: 'capy_… (Capy → Settings → API)',
   kimicode: 'Auth with Kimi Code',
   azure: 'eyJhbGciOiJSUzI1NiI…',
 };
@@ -554,9 +568,13 @@ function createProvidersStore() {
         qoder: 'Qoder',
         hermes: 'Hermes Agent',
         'workbuddy-desktop': 'WorkBuddy Desktop',
+        'freecode-desktop': 'Freecode Desktop',
+        'deepai-code': 'DeepAI Code',
       }[name] ?? getProviderDisplayLabel(name);
     // The desktop app has no CLI login to check: installed means ready.
     if (name === 'workbuddy-desktop') return 'Check WorkBuddy Desktop Install';
+    if (name === 'freecode-desktop') return 'Check Freecode Desktop Install';
+    if (name === 'deepai-code') return 'Check DeepAI Code Install';
     return `Check ${label} CLI Login`;
   }
 
@@ -987,6 +1005,9 @@ function createProvidersStore() {
         );
       } else {
         await loadProvidersFromApi();
+      }
+      if (providerAccounts[name] !== undefined) {
+        await loadProviderAccounts(name, true);
       }
       if (!options?.silent && !data.skipped) {
         const label = getProviderDisplayLabel(name);
@@ -2137,6 +2158,43 @@ function createProvidersStore() {
     await pollCliAccountLogin(provider, active.loginId);
   }
 
+  async function submitCliAccountLoginInput(provider: string, input: string): Promise<void> {
+    const active = cliLoginSessions[provider];
+    if (!active) return;
+    accountBusy = `${provider}:cli-login-input`;
+    try {
+      const res = await apiFetch(
+        apiUrl(`/api/providers/${provider}/accounts/cli-login/${active.loginId}/input`),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ input }),
+        },
+      );
+      const data = await parseJsonResponse<{
+        ok?: boolean;
+        data?: CliAccountLoginSession;
+        error?: string;
+      }>(res);
+      if (!data.ok || !data.data) {
+        toastStore.error(data.error ?? 'Could not submit selection');
+        return;
+      }
+      cliLoginSessions[provider] = data.data;
+      if (data.data.status === 'pending') {
+        clearCliLoginPollTimer(provider);
+        cliLoginPollTimers.set(
+          provider,
+          setTimeout(() => void pollCliAccountLogin(provider, active.loginId), 1_000),
+        );
+      }
+    } catch (err: unknown) {
+      toastStore.error(err instanceof Error ? err.message : 'Could not submit selection');
+    } finally {
+      accountBusy = null;
+    }
+  }
+
   async function cancelCliAccountLogin(provider: string): Promise<void> {
     clearCliLoginPollTimer(provider);
     const active = cliLoginSessions[provider];
@@ -2658,6 +2716,7 @@ function createProvidersStore() {
     deleteProviderAccount,
     startCliAccountLogin,
     checkCliAccountLogin,
+    submitCliAccountLoginInput,
     cancelCliAccountLogin,
     attachCliAccountDirectory,
     openAuthUrl,

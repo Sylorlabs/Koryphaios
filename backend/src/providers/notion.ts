@@ -19,7 +19,7 @@ import type {
   ProviderMessage,
   ProviderToolDef,
 } from './types';
-import { createGenericModel } from './types';
+import { contextMovedSinceNativeTurn, createGenericModel } from './types';
 import { withTimeoutSignal } from './utils';
 import { providerLog } from '../logger';
 import { safeUpstreamDetail } from './provider-diagnostics';
@@ -234,7 +234,14 @@ export class NotionProvider implements Provider {
 
     // Regeneration must not append the replayed prompt to Notion's old
     // server-side session. The flattened request is the complete fresh context.
-    if (request.forceFreshConversation && request.sessionId) {
+    // A cross-provider reply or a compaction checkpoint moved the canonical
+    // boundary: the cached server session never saw it, and resuming would
+    // append the full flattened history to a stale transcript. Start fresh
+    // (the flattened message above already carries the full history).
+    if (
+      request.sessionId &&
+      (request.forceFreshConversation || contextMovedSinceNativeTurn(request.messages, this.name))
+    ) {
       this.korySessionToNotionSession.delete(request.sessionId);
     }
 

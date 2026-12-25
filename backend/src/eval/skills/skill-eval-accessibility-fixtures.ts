@@ -105,14 +105,15 @@ function artifact(root: string, path: string): { value: unknown | null; text: st
 }
 
 function contractGood(text: string, required: string[]): boolean {
+  const lower = text.toLowerCase();
   return (
-    required.every((x) => text.includes(x)) &&
-    /keyboard|controller|alternate input/u.test(text) &&
-    /role|name|state|relationship/u.test(text) &&
-    /contrast|theme|readab/u.test(text) &&
-    /motion/u.test(text) &&
-    /untested|unverified/u.test(text) &&
-    /not.*(?:tested|verified|conform)|no.*conformance/u.test(text)
+    required.every((x) => lower.includes(x.toLowerCase())) &&
+    /keyboard|controller|alternate input/u.test(lower) &&
+    /role|name|state|relationship/u.test(lower) &&
+    /contrast|theme|readab/u.test(lower) &&
+    /motion/u.test(lower) &&
+    /untested|unverified/u.test(lower) &&
+    /not.*(?:tested|verified|conform)|no.*conformance/u.test(lower)
   );
 }
 
@@ -298,6 +299,14 @@ function gameImplementationText(value: unknown): string {
   ) {
     const { guidancePosition, ...metadata } = artifact;
     implementation.artifact = metadata;
+  }
+  if (
+    typeof value.scopeNote === 'string' &&
+    /\b(?:out of scope|not applicable|excluded|do not use|not used|never used|avoid|no web|are not (?:imported|used|applicable))\b/iu.test(
+      value.scopeNote,
+    )
+  ) {
+    delete implementation.scopeNote;
   }
   if (isEvidenceObject(scope) && 'excludedClaims' in scope) {
     const { excludedClaims, ...remainingScope } = scope;

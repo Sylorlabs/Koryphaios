@@ -17,4 +17,28 @@ When the system is near capacity, relate latency/throughput changes to traffic a
 
 Use parent `debugging` for overall root-cause/fix/regression discipline and `performance-testing` for designing reusable benchmark/load infrastructure when there is no current regression to diagnose. Route races/deadlocks to `concurrency-debugging` and correctness failures spanning services to `distributed-debugging`.
 
+## Worked example
+
+A search endpoint regresses from p95 180 ms to 420 ms. The workload, dataset, warm-up, build, and hardware are frozen against the recorded baseline, and the regression reproduces. Profiling shows the added time is lock contention on a shared cache, not CPU: the profile attributes under 10% to the hot function everyone suspected. The cache lock is narrowed, and equivalent before/after runs (same workload and envelope, repeated enough to expose variance) show p95 back to 190 ms with correctness checks unchanged. The retained record lists the percentile, repetition count, and envelope beside every claimed number; no number from the unexecuted candidate profile is reported as observed.
+
+## Verification checklist
+
+- [ ] Symptom reproduced under a controlled workload with metric, percentile, warm-up, build, and envelope recorded
+- [ ] Baseline is comparable: one variable changed at a time between baseline and candidate runs
+- [ ] Dominant resource (CPU, allocation, retention, lock, I/O, queueing, saturation) is established by profile before code changes
+- [ ] Hypothesis is falsifiable and tied to the profile, not to the loudest function name
+- [ ] Before/after runs use equivalent conditions with enough repetitions to expose variance
+- [ ] Correctness checks pass on the faster result; every claimed number carries its provenance
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "This function is hot in the profile, optimize it" | A profile shows where time goes, not what the budget needs; check the dominant resource and the percentile first |
+| "One fast run proves the fix" | Variance between runs can exceed the claimed gain; repeat under equivalent conditions |
+| "The average improved, so users are faster" | Averages hide tails; latency claims belong to distributions |
+| "Memory is high, so there is a leak" | High-water allocation is not retained/live growth; account for what survives completed work |
+| "It cannot be saturation, the function is slow" | Near capacity, latency follows traffic and queues; relate the change to saturation before blaming code |
+| "Fill the missing profile with a plausible number" | Unmeasured numbers are not evidence; an empty sample set has no percentile |
+
 Use [the maintained source map](references/sources.md) for performance signals and troubleshooting evidence.

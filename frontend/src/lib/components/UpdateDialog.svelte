@@ -43,8 +43,12 @@
     updater.dismissUpdate();
   }
 
-  function handleRetry() {
+  async function handleRetry() {
     updater.resetInstallState();
+    // Re-run the check so a fixed connection can clear the failure instead
+    // of leaving Install disabled behind a stale error.
+    const info = await updater.checkForUpdates(false);
+    if (info && !info.available) updater.closeDialog();
   }
 
   function handleKeydown(e: KeyboardEvent) {

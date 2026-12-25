@@ -2,10 +2,11 @@
   import { scheduleStore } from '$lib/stores/schedules.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { projectStore, projectDisplayName } from '$lib/stores/project.svelte';
+  import { sameProjectPath } from '$lib/utils/project-path';
   import SettingsSwitch from './SettingsSwitch.svelte';
   import ScheduleList from './ScheduleList.svelte';
 
-  let includeInactive = $state(false);
+  let includeInactive = $state(true);
 
   $effect(() => {
     void scheduleStore.loadAll({ includeInactive });
@@ -19,7 +20,7 @@
   const rows = $derived(
     list.rows.filter((row) => {
       if (!projectPath) return true;
-      return sessionStore.getSession(row.sessionId)?.workingDirectory === projectPath;
+      return sameProjectPath(sessionStore.getSession(row.sessionId)?.workingDirectory, projectPath);
     }),
   );
 

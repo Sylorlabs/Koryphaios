@@ -70,6 +70,8 @@ export const authGuardBeforeHandle = ({
  * instance that registers the routes — Elysia 1.4.x does not propagate
  * `.guard()` short-circuit behavior through `.use()`d plugins.
  */
-export function applyAuthGuard(app: any): any {
-  return app.derive(authGuardDerive).guard({ beforeHandle: authGuardBeforeHandle as any });
+export function applyAuthGuard<T extends Elysia>(app: T): T {
+  return app
+    .derive(authGuardDerive)
+    .guard({ beforeHandle: authGuardBeforeHandle as never }) as unknown as T;
 }

@@ -10,9 +10,12 @@ import { browser } from '$app/environment';
 import { apiFetch } from '$lib/api.svelte';
 import { loadFont } from '$lib/fonts';
 import {
+  DEFAULT_CUSTOM_BASE_COLOR,
   THEME_PRESETS,
   THEME_SCHEME,
   THEME_PRESET_OPTIONS,
+  customThemePresetFor,
+  resolveThemePalette,
   type ConcreteThemePreset,
   type ThemePalette,
   type ThemeScheme,
@@ -20,7 +23,13 @@ import {
 import { readableForeground } from '$lib/theme-contrast';
 import { apiUrl } from '$lib/utils/api-url';
 
-export { THEME_PRESETS } from '$lib/theme-palette';
+export {
+  DEFAULT_CUSTOM_BASE_COLOR,
+  THEME_PRESETS,
+  deriveCustomThemePalette,
+  isCustomThemePreset,
+  resolveThemePalette,
+} from '$lib/theme-palette';
 export type { ThemePalette, ThemeScheme } from '$lib/theme-palette';
 export type ThemePreset = ConcreteThemePreset;
 export type ThemeMode = 'dark' | 'light' | 'system';
@@ -38,6 +47,7 @@ export interface ModeAppearance {
   secondaryAccent: AccentColor;
   customAccent?: CustomAccent;
   customSecondaryAccent?: CustomAccent;
+  customBaseColor?: string;
 }
 
 export interface ThemeConfig {
@@ -72,7 +82,18 @@ export type FontFamily =
   | 'fira-code'
   | 'berkeley-mono'
   | 'source-serif'
-  | 'roboto-slab';
+  | 'roboto-slab'
+  | 'noto-serif'
+  | 'lora'
+  | 'playfair'
+  | 'merriweather'
+  | 'open-sans'
+  | 'lato'
+  | 'montserrat'
+  | 'nunito'
+  | 'poppins'
+  | 'roboto-mono'
+  | 'sf-mono';
 
 const ACCENT_COLORS: Record<AccentColor, { main: string; hover: string }> = {
   gold: { main: '#D5B261', hover: '#F3DDB0' },
@@ -100,6 +121,17 @@ const FONT_FAMILIES: Record<FontFamily, string> = {
   'berkeley-mono': "'Berkeley Mono', 'JetBrains Mono', 'SF Mono', monospace",
   'source-serif': "'Source Serif 4', Georgia, 'Times New Roman', serif",
   'roboto-slab': "'Roboto Slab', 'Roboto', Georgia, serif",
+  'noto-serif': "'Noto Serif', Georgia, 'Times New Roman', serif",
+  lora: "'Lora', Georgia, 'Times New Roman', serif",
+  playfair: "'Playfair Display', Georgia, 'Times New Roman', serif",
+  merriweather: "'Merriweather', Georgia, 'Times New Roman', serif",
+  'open-sans': "'Open Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+  lato: "'Lato', -apple-system, BlinkMacSystemFont, sans-serif",
+  montserrat: "'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif",
+  nunito: "'Nunito', -apple-system, BlinkMacSystemFont, sans-serif",
+  poppins: "'Poppins', -apple-system, BlinkMacSystemFont, sans-serif",
+  'roboto-mono': "'Roboto Mono', 'SF Mono', monospace",
+  'sf-mono': "'SF Mono', 'JetBrains Mono', ui-monospace, monospace",
 };
 
 export const THEME_DEFAULTS: ThemeConfig = {
@@ -125,6 +157,11 @@ function normalizeCustomAccent(value: unknown): CustomAccent | undefined {
   const candidate = value as Partial<CustomAccent>;
   if (!isHex(candidate.main) || !isHex(candidate.hover)) return undefined;
   return { main: candidate.main.toUpperCase(), hover: candidate.hover.toUpperCase() };
+}
+
+function normalizeCustomBaseColor(value: unknown): string | undefined {
+  if (!isHex(value)) return undefined;
+  return value.trim().toUpperCase();
 }
 
 function normalizeSlot(
@@ -159,6 +196,8 @@ function normalizeSlot(
       normalizeCustomAccent(candidate.customSecondaryAccent) ??
       (candidate.secondaryAccent ? undefined : normalizeCustomAccent(candidate.customAccent)) ??
       fallback.customSecondaryAccent,
+    customBaseColor:
+      normalizeCustomBaseColor(candidate.customBaseColor) ?? fallback.customBaseColor,
   };
 }
 
@@ -291,7 +330,7 @@ function createThemeStore() {
     if (!browser) return;
 
     const slot = slotFor(activeScheme());
-    const vars = THEME_PRESETS[slot.preset];
+    const vars = resolveThemePalette(slot.preset, slot.customBaseColor);
     if (!vars) return;
     const accentVars = accentValue(slot, 'primary');
     const secondaryAccentVars = accentValue(slot, 'secondary');
@@ -442,6 +481,11 @@ function createThemeStore() {
     get isDark() {
       return activeScheme() === 'dark';
     },
+    get renderKey(): string {
+      const scheme = activeScheme();
+      const slot = slotFor(scheme);
+      return `${scheme}:${slot.preset}:${slot.customBaseColor ?? ''}:${slot.accent}:${slot.customAccent?.main ?? ''}:${slot.secondaryAccent}:${slot.customSecondaryAccent?.main ?? ''}:${font}`;
+    },
 
     setMode(value: ThemeMode) {
       mode = value;
@@ -457,6 +501,14 @@ function createThemeStore() {
     setModePreset(scheme: ThemeScheme, value: ConcreteThemePreset) {
       if (THEME_SCHEME[value] !== scheme) return;
       slotFor(scheme).preset = value;
+      save();
+    },
+    setModeCustomTheme(scheme: ThemeScheme, baseColor: string) {
+      const normalized = normalizeCustomBaseColor(baseColor);
+      if (!normalized) return;
+      const slot = slotFor(scheme);
+      slot.preset = customThemePresetFor(scheme);
+      slot.customBaseColor = normalized;
       save();
     },
     setAccent(value: AccentColor) {
@@ -501,8 +553,12 @@ function createThemeStore() {
     presetsFor(scheme: ThemeScheme) {
       return THEME_PRESET_OPTIONS.filter((option) => option.scheme === scheme);
     },
-    paletteFor(preset: ConcreteThemePreset): ThemePalette | undefined {
-      return THEME_PRESETS[preset];
+    paletteFor(preset: ConcreteThemePreset, customBaseColor?: string): ThemePalette | undefined {
+      if (!(preset in THEME_PRESETS)) return undefined;
+      return resolveThemePalette(preset, customBaseColor);
+    },
+    customBaseColorFor(scheme: ThemeScheme): string {
+      return slotFor(scheme).customBaseColor ?? DEFAULT_CUSTOM_BASE_COLOR[scheme];
     },
 
     get presets(): Array<{ id: ConcreteThemePreset; label: string; scheme: ThemeScheme }> {
@@ -526,15 +582,34 @@ function createThemeStore() {
       return accentValue(slotFor(activeScheme()), 'secondary');
     },
     get fonts(): Array<{ id: FontFamily; label: string; category: string }> {
+      // Alphabetical within each category, Google-Docs style. Families fall
+      // back to installed system fonts of the same class when not bundled.
       return [
-        { id: 'inter', label: 'Inter', category: 'Sans Serif' },
         { id: 'geist', label: 'Geist', category: 'Sans Serif' },
+        { id: 'inter', label: 'Inter', category: 'Sans Serif' },
+        { id: 'lato', label: 'Lato', category: 'Sans Serif' },
+        { id: 'montserrat', label: 'Montserrat', category: 'Sans Serif' },
+        { id: 'nunito', label: 'Nunito', category: 'Sans Serif' },
+        { id: 'open-sans', label: 'Open Sans', category: 'Sans Serif' },
+        { id: 'outfit', label: 'Outfit', category: 'Sans Serif' },
+        { id: 'poppins', label: 'Poppins', category: 'Sans Serif' },
+        { id: 'roboto', label: 'Roboto', category: 'Sans Serif' },
         { id: 'space-grotesk', label: 'Space Grotesk', category: 'Sans Serif' },
-        { id: 'source-serif', label: 'Source Serif', category: 'Serif' },
+        { id: 'dm-sans', label: 'DM Sans', category: 'Sans Serif' },
+        { id: 'plus-jakarta', label: 'Plus Jakarta Sans', category: 'Sans Serif' },
+        { id: 'lora', label: 'Lora', category: 'Serif' },
+        { id: 'merriweather', label: 'Merriweather', category: 'Serif' },
+        { id: 'noto-serif', label: 'Noto Serif', category: 'Serif' },
+        { id: 'playfair', label: 'Playfair Display', category: 'Serif' },
         { id: 'roboto-slab', label: 'Roboto Slab', category: 'Serif' },
-        { id: 'jetbrains', label: 'JetBrains Mono', category: 'Monospace' },
+        { id: 'source-serif', label: 'Source Serif', category: 'Serif' },
+        { id: 'berkeley-mono', label: 'Berkeley Mono', category: 'Monospace' },
         { id: 'fira-code', label: 'Fira Code', category: 'Monospace' },
         { id: 'ibm-plex-mono', label: 'IBM Plex Mono', category: 'Monospace' },
+        { id: 'jetbrains', label: 'JetBrains Mono', category: 'Monospace' },
+        { id: 'roboto-mono', label: 'Roboto Mono', category: 'Monospace' },
+        { id: 'sf-mono', label: 'SF Mono', category: 'Monospace' },
+        { id: 'source-code-pro', label: 'Source Code Pro', category: 'Monospace' },
       ];
     },
     getFontFamily(id: FontFamily): string {

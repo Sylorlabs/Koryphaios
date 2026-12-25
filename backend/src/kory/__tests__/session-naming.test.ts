@@ -338,6 +338,20 @@ describe('required session naming', () => {
     expect((await f.sessions.get(f.session.id))?.title).toBe('Fix checkout login bug');
   });
 
+  test('naming survives turn completion instead of being aborted with it', async () => {
+    // Regression: background title generation used to share the turn's abort
+    // signal, so a turn that ended (or was stopped) before the title probe
+    // returned left the chat on the default title forever — the CLI/desktop
+    // harness failure mode. Naming is now detached from the turn signal;
+    // only session deletion/erasure cancels it.
+    const f = await fixture();
+    const naming = f.manager.generateSessionTitle(f.session.id, 'Help me fix the checkout login bug');
+    await f.titleStarted.promise;
+    f.titleRelease.resolve();
+    await naming;
+    expect((await f.sessions.get(f.session.id))?.title).toBe('Fix checkout login bug');
+  });
+
   test('synthetic latency benchmark: background naming overlaps the reply path', async () => {
     const delayMs = 12;
     const repetitions = 4;

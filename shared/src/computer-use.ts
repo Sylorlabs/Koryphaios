@@ -47,8 +47,12 @@ export function defaultComputerUseSettings(): ComputerUseSettings {
       custom: all('ask'),
     },
     byRole: {
-      manager: all('ask'),
-      worker: all('ask'),
+      // Roles are a ceiling, not the decision: in YOLO the tier shortcut allows
+      // outright (explicit blocks still win). Defaulting roles to Allow keeps
+      // the settings grid truthful — "Ask each action" here would otherwise
+      // read as YOLO still prompting, which it never does.
+      manager: all('allow'),
+      worker: all('allow'),
       critic: { ...all('block'), discover: 'ask', observe: 'ask' },
     },
     apps: [],

@@ -96,12 +96,13 @@
     const dismiss = () => onclose();
     window.addEventListener('pointerdown', dismissOutside);
     window.addEventListener('resize', dismiss);
-    window.addEventListener('scroll', dismiss, true);
+    // A fixed-position menu does not move when another pane scrolls. Closing
+    // on every scroll let live chat/stream updates dismiss an open project menu
+    // before the reader could use it.
 
     return () => {
       window.removeEventListener('pointerdown', dismissOutside);
       window.removeEventListener('resize', dismiss);
-      window.removeEventListener('scroll', dismiss, true);
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   });

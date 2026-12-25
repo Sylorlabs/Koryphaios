@@ -84,7 +84,7 @@ const expectedCheckIds = new Set([
 check(frontmatterName === sidecar.name, 'SKILL.md and kory.json names differ');
 check(
   frontmatterDescription.includes('Use when '),
-  'SKILL.md description has no concrete “Use when” trigger',
+  'SKILL.md description has no concrete "Use when" trigger',
 );
 check(
   /^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/u.test(sidecar.version),

@@ -483,7 +483,9 @@ export const workspaceRoutes = new Elysia({ prefix: '/api/workspace' })
     // Use the shared, OS-aware containment check. The previous slash prefix
     // only worked on POSIX and misclassified Windows home paths.
     const inHome = existsSync(abs) && isContainedBy(canonicalizePath(home), canonicalizePath(abs));
-    const externalAllowed = inHome || projectSettings.allowExternalPaths === true;
+    const inWorkspace =
+      existsSync(abs) && isContainedBy(canonicalizePath(workspaceRoot), canonicalizePath(abs));
+    const externalAllowed = inHome || inWorkspace || projectSettings.allowExternalPaths === true;
     if (!mime || !externalAllowed || !existsSync(abs) || !statSync(abs).isFile()) {
       set.status = 404;
       return { ok: false, error: 'Not found' };

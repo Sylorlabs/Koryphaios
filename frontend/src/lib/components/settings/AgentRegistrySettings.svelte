@@ -394,7 +394,7 @@
               {tool.binaryPath}
             </code>
             <p class="text-[11px] text-[var(--color-text-muted)]">
-              Built into Kory. Manage it in the provider list above.
+              Built into Kory. Manage it under Providers & models.
             </p>
           </div>
         {/each}
@@ -778,8 +778,7 @@
 
 <style>
   .agent-registry {
-    border-top: 1px solid var(--color-border);
-    padding-top: 1rem;
+    padding: 0.25rem 0;
   }
   .agent-row {
     display: flex;
@@ -805,8 +804,8 @@
   .agent-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-    align-items: start;
-    gap: 0.6rem;
+    align-items: stretch;
+    gap: 0.75rem;
   }
   .agent-card {
     display: flex;

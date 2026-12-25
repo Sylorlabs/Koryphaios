@@ -41,4 +41,25 @@ Failure boundaries: Do not open unbounded connections, assume foreign keys are a
 - Concurrency, migration, foreign-key, and backup/restore evidence actually exercised.
 - Explicit unknowns for filesystem locking, crash behavior, or deployment topology not reproduced.
 
+## Worked examples
+
+**Example: readers blocked by a writer.** Confirm WAL is actually active, keep write transactions short with an explicit busy timeout, and exercise concurrent readers plus writers. Report the PRAGMA evidence, not the intention.
+**Example: foreign key silently unenforced.** Attempt a violating insert on every connection path. A declared foreign key with enforcement off protects nothing.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| Foreign keys are declared so integrity is enforced. | Enforcement is per connection and off by default in many runtimes. Prove it with a violating insert. |
+| Copying the database file is a valid backup. | A live file copy can miss WAL or journal state. Use the online backup mechanism or a filesystem snapshot with a restore test. |
+| WAL removes write contention. | WAL allows concurrent readers with one writer. Writer contention and checkpoint starvation remain. |
+
+## Verification checklist
+
+- [ ] Library version and journal, foreign_keys, synchronous, busy_timeout PRAGMAs recorded
+- [ ] Concurrent reader and writer behavior exercised
+- [ ] Foreign key violation attempted on each relevant connection setup
+- [ ] Migration run from a real prior schema and reopen verified
+- [ ] Backup restored and integrity checked through the mechanism actually used
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

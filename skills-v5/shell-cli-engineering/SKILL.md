@@ -51,3 +51,26 @@ Use this skill when shell parsing, CLI argument behavior, pipelines, process sta
 - Candidate regression coverage for the material success and recovery paths
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+
+## Worked examples
+
+Worked case: a script moves files named by a user-supplied list. Good: parse the documented input grammar into structured source and destination fields, preflight every source, duplicate, collision, and symlink policy before the first mutation, verify no resolved target is empty or broadened, stage to private names on the same filesystem, and add candidate regression tests for success, collision, and rollback before polishing. Bad: loop over unquoted expansions, build command strings for `eval`, and discover collisions mid-move.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| It works interactively, so automation will too. | Compare shell, startup files, PATH, working directory, TTY, locale, and environment before adding interactive dependencies. |
+| Escaping harder will fix the broken filenames. | Inspect word splitting, globbing, newline assumptions, and delimiter choice first. Escaping layers hide the splitting bug. |
+| The pipeline failed but the script continued happily. | Pipeline status depends on `pipefail` and subshell boundaries. Define which member status the caller observes. |
+| Not found and not executable are the same failure. | Preserve the distinction. Collapsing them sends diagnosis to the wrong fix. |
+
+## Verification checklist
+
+- [ ] Target shell contract resolved before using extensions, and expansions quoted unless splitting or globbing is the interface
+- [ ] Arguments passed as fields or arrays, with no `eval` on untrusted or structurally representable input
+- [ ] Stdout kept stable for machine results and diagnostics sent to stderr where callers parse output
+- [ ] Destructive targets resolved to explicit validated paths, with multi-file mutation preflighted and staged transactionally
+- [ ] Script run non-interactively under each claimed shell, exercising empty input, spaces, wildcards, leading hyphens, missing files, and failed children
+- [ ] Exit status and stdout or stderr verified independently on success and failure paths, including an interruption case where cleanup matters
+- [ ] Authored regression tests cover the material success, no-mutation, and recovery paths

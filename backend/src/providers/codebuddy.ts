@@ -459,6 +459,8 @@ interface BuddyStreamEnvelope {
   slash_commands?: string[];
   event?: {
     type: string;
+    index?: number;
+    content_block?: { type?: string };
     delta?: { type?: string; text?: string; thinking?: string; estimated_tokens?: number };
     message?: { usage?: BuddyUsage };
   };
@@ -931,7 +933,7 @@ export class CodeBuddyProvider implements Provider {
     let emittedComplete = false;
     const pendingTools = new Map<string, { name: string; input: Record<string, unknown> }>();
     let streamErrored = false;
-    const streamState = { sawTextDelta: false };
+    const streamState = { sawTextDelta: false, thinkingBlocks: new Set<number>() };
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
@@ -1013,13 +1015,24 @@ export class CodeBuddyProvider implements Provider {
 function* mapEnvelope(
   envelope: BuddyStreamEnvelope,
   pendingTools: Map<string, { name: string; input: Record<string, unknown> }>,
-  streamState: { sawTextDelta: boolean },
+  streamState: { sawTextDelta: boolean; thinkingBlocks?: Set<number> },
 ): Generator<ProviderEvent> {
   switch (envelope.type) {
     case 'stream_event': {
       const event = envelope.event;
       if (!event) return;
-      if (event.type === 'content_block_delta') {
+      if (event.type === 'content_block_start') {
+        const blockType = event.content_block?.type;
+        if (blockType === 'thinking' || blockType === 'redacted_thinking') {
+          if (typeof event.index === 'number') streamState.thinkingBlocks?.add(event.index);
+        } else {
+          yield { type: 'thinking_stop' };
+        }
+      } else if (event.type === 'content_block_stop') {
+        if (typeof event.index === 'number' && streamState.thinkingBlocks?.delete(event.index)) {
+          yield { type: 'thinking_stop' };
+        }
+      } else if (event.type === 'content_block_delta') {
         const delta = event.delta;
         if (delta?.type === 'text_delta' && delta.text) {
           streamState.sawTextDelta = true;

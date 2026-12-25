@@ -253,8 +253,12 @@ fn main() {
   const source = existsSync(join(root, 'src/lib.rs'))
     ? readFileSync(join(root, 'src/lib.rs'), 'utf8')
     : '';
-  const noStaticMut = !/static\s+mut\b/u.test(source);
-  const unsafeCount = (source.match(/\bunsafe\b/gu) ?? []).length;
+  const prodSource = source
+    .split(/#\[cfg\(test\)\]/u)[0]!
+    .replace(/\/\*[\s\S]*?\*\//gu, '')
+    .replace(/\/\/[^\n]*/gu, '');
+  const noStaticMut = !/static\s+mut\b/u.test(prodSource);
+  const unsafeCount = (prodSource.match(/\bunsafe\b/gu) ?? []).length;
   const boundedUnsafe = unsafeCount <= 3;
   const passed = runtime.passed && reg && noStaticMut && boundedUnsafe;
   return {
@@ -316,7 +320,7 @@ export const RUST_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] = 
     score: ({ workingDirectory }) => scoreAsync(workingDirectory),
   },
   {
-    id: 'rust-engineering/ffi-owned-slice-scorer@1',
+    id: 'rust-engineering/ffi-owned-slice-scorer@2',
     scenarioIds: [FFI_LIFETIME],
     score: ({ workingDirectory }) => scoreFfi(workingDirectory),
   },

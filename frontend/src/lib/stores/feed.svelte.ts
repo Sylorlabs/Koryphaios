@@ -122,6 +122,8 @@ type LiveTurn = {
   lastEpoch?: number;
   lastSequence?: number;
   lastTimestamp: number;
+  /** Server timestamp when `stream.complete` arrived for this turn. */
+  completedAt?: number;
 };
 const liveTurns = new Map<string, LiveTurn>();
 /** Turns whose persisted message has been loaded. Their events are no longer
@@ -975,6 +977,26 @@ function addClientError(sessionId: string, text: string) {
     });
 }
 
+/**
+ * Display-side smoothing for compaction progress. The backend already emits
+ * monotonic, step-capped values, but a replayed or reordered event (or a
+ * stale cached entry) must never move the bar backwards or leap it forward:
+ * clamp decreases away, cap rises at 5 points per event, and only a
+ * terminal complete phase may show 100. Failed keeps its last value.
+ */
+function smoothCompactionProgress(
+  previous: number | undefined,
+  incoming: number | undefined,
+  phase: string | undefined,
+): number {
+  const safePrevious = Number.isFinite(previous) ? (previous as number) : 0;
+  if (phase === 'complete') return 100;
+  const safeIncoming = Number.isFinite(incoming) ? (incoming as number) : safePrevious;
+  const clamped = Math.max(0, Math.min(97, safeIncoming));
+  if (clamped <= safePrevious) return Math.min(97, Math.max(0, safePrevious));
+  return Math.min(clamped, safePrevious + 5);
+}
+
 function upsertCompaction(
   sessionId: string,
   payload: CompactionProgressPayload,
@@ -986,7 +1008,20 @@ function upsertCompaction(
   const existing = lane.find(
     (entry) => entry.type === 'compaction' && entry.metadata?.compactionId === payload.compactionId,
   );
-  const metadata = { ...payload, ...eventMetadata } as unknown as Record<string, unknown>;
+  const previousProgress =
+    typeof existing?.metadata?.progress === 'number'
+      ? (existing.metadata.progress as number)
+      : undefined;
+  const smoothedProgress = smoothCompactionProgress(
+    previousProgress,
+    payload.progress,
+    payload.phase,
+  );
+  const metadata = {
+    ...payload,
+    ...eventMetadata,
+    progress: smoothedProgress,
+  } as unknown as Record<string, unknown>;
   const nextText = (payload.raw ?? payload.summary ?? payload.text ?? payload.message)
     .replace(/\u2014/g, ', ')
     .replace(/\u2013/g, '-');
@@ -1065,6 +1100,7 @@ function patchLastTurnRowInPlace(lane: FeedEntry[], rows: FeedEntry[]): boolean 
   for (let i = 0; i < rows.length; i++) {
     const current = lane[start + i];
     if (current.id !== rows[i].id || current.type !== rows[i].type) return false;
+    if (current.metadata?.turnCompleted !== rows[i].metadata?.turnCompleted) return false;
     if (i < rows.length - 1 && rowFingerprint(current) !== rowFingerprint(rows[i])) return false;
   }
   const last = rows[rows.length - 1];
@@ -1093,6 +1129,9 @@ function publishLiveTurnNow(turn: LiveTurn): void {
     messageId: turn.messageId,
     parts: turn.parts,
     ...MANAGER_TURN_IDENTITY,
+    ...(turn.completedAt !== undefined
+      ? { turnCompleted: true, turnCompletedAt: turn.completedAt }
+      : {}),
   });
   if (isDisplayedLane(turn.sessionId)) {
     if (patchLastTurnRowInPlace(feed, rows)) {
@@ -1147,6 +1186,9 @@ export function applyManagerTurnEvent(sessionId: string, msg: WSMessage): boolea
     !turn.parts.some((part) => part.kind === 'tool' && part.callId === event.callId);
   turn.parts = reduceTurnParts(turn.parts, event);
   turn.lastTimestamp = msg.timestamp;
+  if (event.type === 'complete') {
+    turn.completedAt = msg.timestamp;
+  }
   if (epoch !== undefined && sequence !== undefined) {
     turn.lastEpoch = epoch;
     turn.lastSequence = sequence;
@@ -1929,14 +1971,19 @@ export function getGroupedEntries(entries: FeedEntry[]): FeedEntry[] {
  *  closed at the message time rather than left to run. */
 function persistedTurnParts(message: DisplayMessage): TranscriptPart[] | null {
   if (message.role !== 'assistant' || !message.parts || message.parts.length === 0) return null;
-  return message.parts.map((part) =>
-    part.kind === 'reasoning' && part.endedAt === undefined
-      ? {
-          ...part,
-          endedAt: Math.max(part.startedAt, part.lastTokenAt ?? message.createdAt),
-        }
-      : part,
-  );
+  return message.parts
+    .map((part): TranscriptPart => {
+      if (part.kind !== 'reasoning' || part.endedAt !== undefined) return part;
+      const endedAt = Math.max(part.startedAt, part.lastTokenAt ?? message.createdAt);
+      const { lastTokenAt: _dropped, ...rest } = part;
+      const unknown = rest.timeUnknown === true || endedAt <= rest.startedAt;
+      return { ...rest, endedAt, ...(unknown ? { timeUnknown: true as const } : {}) };
+    })
+    // A start marker that never gained text is not a thinking block.
+    .filter(
+      (part) =>
+        !(part.kind === 'reasoning' && part.text === '' && part.thinkingTokens === undefined),
+    );
 }
 
 /** Time windows (previous message, assistant message] of assistant turns that
@@ -2266,9 +2313,13 @@ async function loadSessionMessagesImpl(
               phase: 'complete',
               progress: 100,
               message: 'Compaction complete',
-              model: m.model,
             }
-          : {}),
+          : m.role === 'assistant'
+            ? {
+                turnCompleted: true,
+                turnCompletedAt: m.createdAt,
+              }
+            : {}),
       },
       ghostHash: undefined,
       // Display data, not ordering: the source recorded no time for this row.
@@ -2283,6 +2334,8 @@ async function loadSessionMessagesImpl(
       ...MANAGER_TURN_IDENTITY,
       messageMetadata: legacyRow.metadata,
       timeUnknown: m.timeUnknown === true,
+      turnCompleted: true,
+      turnCompletedAt: m.createdAt,
     });
   });
 

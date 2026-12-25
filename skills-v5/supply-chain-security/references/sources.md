@@ -54,5 +54,5 @@ These sources bound the version-sensitive claims used by `supply-chain-security`
 - Lockfiles and content digests strengthen repeatability only when the actual install/build path enforces them. Inspect bypasses, generated lockfiles, install modes, and tool/plugin resolution.
 - SBOM completeness depends on generator, lifecycle stage, ecosystem support, and scope. Reconcile it with at least one independent source when completeness matters.
 - Hermeticity, reproducibility, and deterministic output are useful build-environment properties, but do not infer an approved SLSA level solely from them or from their absence.
-- For keyless Sigstore verification, constrain both issuer and expected identity/policy. Do not reduce verification to “certificate chain valid.”
+- For keyless Sigstore verification, constrain both issuer and expected identity/policy. Do not reduce verification to "certificate chain valid."
 - During compromise response, preserve the suspect artifact and evidence before rebuilding. Recovery is demonstrated by removing the compromised input/authority, rebuilding from reviewed inputs, and re-verifying the replacement artifact under the intended policy.

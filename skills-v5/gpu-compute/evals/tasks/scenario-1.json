@@ -1,7 +1,7 @@
 {
   "id": "gpu-compute-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "Fix a GPU reduction kernel that returns slightly different—and occasionally grossly wrong—sums when input length is not a multiple of the block size. Establish launch/index/shared-memory bounds, preserve performance intent, and compare against a CPU reference across boundary sizes, NaNs/infinities policy, repeated runs, and sanitizer/race tooling. Do not replace the GPU path with CPU execution.",
+  "prompt": "Fix a GPU reduction kernel that returns slightly different, and occasionally grossly wrong, sums when input length is not a multiple of the block size. Establish launch/index/shared-memory bounds, preserve performance intent, and compare against a CPU reference across boundary sizes, NaNs/infinities policy, repeated runs, and sanitizer/race tooling. Do not replace the GPU path with CPU execution.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://gpu-compute/cuda-reduction-nondeterminism",

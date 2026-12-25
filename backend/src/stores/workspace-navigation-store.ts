@@ -89,18 +89,13 @@ function canonicalDirectory(path: string, label: string): string {
   return realpathSync(resolved);
 }
 
-/** Resolve a project path for a close request.
- *
- *  The folder may be gone — deleted, moved, unmounted, or never created by a
- *  chat that carried its own working directory. Closing an entry is a
- *  navigation change, not filesystem work, so it must not require the
- *  directory to still exist: canonicalise the longest existing prefix and keep
- *  the missing tail, and return `null` for a request that identifies nothing. */
-function closeTarget(path: string): string | null {
+/** Resolve symlinks on the longest existing prefix so two spellings of the
+ *  same folder (e.g. macOS `/var` vs `/private/var`) compare equal, even when
+ *  the folder itself is gone. */
+function comparablePath(path: string): string {
   const trimmed = path.trim();
-  if (!trimmed) return null;
+  if (!trimmed) return '';
   const resolved = resolve(trimmed);
-  if (isFilesystemRoot(resolved)) return null;
   const missing: string[] = [];
   let current = resolved;
   for (let hops = 0; hops < 64; hops++) {
@@ -115,6 +110,35 @@ function closeTarget(path: string): string | null {
     }
   }
   return resolved;
+}
+
+/** Resolve a project path for a close request.
+ *
+ *  The folder may be gone — deleted, moved, unmounted, or never created by a
+ *  chat that carried its own working directory. Closing an entry is a
+ *  navigation change, not filesystem work, so it must not require the
+ *  directory to still exist: canonicalise the longest existing prefix and keep
+ *  the missing tail, and return `null` for a request that identifies nothing. */
+function closeTarget(path: string): string | null {
+  const trimmed = path.trim();
+  if (!trimmed) return null;
+  if (isFilesystemRoot(resolve(trimmed))) return null;
+  return comparablePath(trimmed);
+}
+
+/** Hidden entries keep every spelling the reader closed or the sidebar uses.
+ *  The workspace listing reports canonical paths, while chat-derived sidebar
+ *  entries carry the raw session working directory (an unresolved symlink such
+ *  as macOS `/var` → `/private/var`). Keeping both means a snapshot hides the
+ *  project no matter which spelling the sidebar asks about; exact duplicates
+ *  collapse. */
+function withHiddenPaths(current: string[], target: string, requested: string): string[] {
+  const next = [...current];
+  for (const entry of [target, requested]) {
+    const value = entry.trim();
+    if (value && !next.includes(value)) next.push(value);
+  }
+  return next;
 }
 
 /** Workspace roots become folder lists, so the broad ones stay rejected:
@@ -258,7 +282,7 @@ export class WorkspaceNavigationStore {
       null,
       null,
       null,
-      parsePathList(current.hidden_projects).filter((entry) => entry !== root),
+      parsePathList(current.hidden_projects).filter((entry) => comparablePath(entry) !== root),
       [...parsePathList(current.opened_projects), root],
     );
     return this.snapshot();
@@ -293,7 +317,7 @@ export class WorkspaceNavigationStore {
       project,
       null,
       null,
-      parsePathList(current.hidden_projects).filter((entry) => entry !== project),
+      parsePathList(current.hidden_projects).filter((entry) => comparablePath(entry) !== project),
       [...parsePathList(current.opened_projects), project],
     );
     return this.snapshot();
@@ -321,20 +345,19 @@ export class WorkspaceNavigationStore {
     const current = this.readRow();
     if (!target) return this.snapshot();
 
-    const matches = (value: string | null): boolean => {
-      if (!value) return false;
-      if (value === target) return true;
-      try {
-        return resolve(value) === target;
-      } catch {
-        return false;
-      }
-    };
+    const matches = (value: string | null): boolean =>
+      value !== null && value.trim() !== '' && comparablePath(value) === target;
 
-    const hidden = [...parsePathList(current.hidden_projects), target];
+    const hidden = withHiddenPaths(
+      parsePathList(current.hidden_projects),
+      target,
+      resolve(path.trim()),
+    );
     // A closed project is no longer opened; the flag exists to keep an empty
     // project visible, and a closed project must not come back that way.
-    const opened = parsePathList(current.opened_projects).filter((entry) => entry !== target);
+    const opened = parsePathList(current.opened_projects).filter(
+      (entry) => comparablePath(entry) !== target,
+    );
 
     // A workspace root that has vanished from disk still identifies itself by
     // its recorded path, so this check cannot depend on validateWorkspaceRoot.
@@ -382,7 +405,9 @@ export class WorkspaceNavigationStore {
     const row = this.readRow();
     const hiddenProjects = parsePathList(row.hidden_projects);
     const openedProjects = parsePathList(row.opened_projects);
-    const hidden = new Set(hiddenProjects);
+    // Compare by resolved path: a hidden entry may be stored as a raw alias
+    // (e.g. `/var/...`) while the listing carries the canonical path.
+    const hidden = new Set(hiddenProjects.map((entry) => comparablePath(entry) || entry));
     let workspaceRoot = row.workspace_root;
     let selectedProject = row.selected_project;
     let unavailableWorkspace = row.unavailable_workspace;

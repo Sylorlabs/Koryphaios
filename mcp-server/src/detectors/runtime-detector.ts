@@ -2,7 +2,7 @@
  * Runtime error detector for capturing errors during code execution
  */
 
-import { spawn } from 'child_process';
+import { spawn, type ChildProcess } from 'child_process';
 
 import type { DetectedError, ErrorSource, ErrorContext } from '@/types/index.js';
 import {
@@ -20,8 +20,8 @@ export interface RuntimeDetectorConfig {
 
 export class RuntimeErrorDetector extends BaseErrorDetector {
   private config: RuntimeDetectorConfig;
-  private watchedProcesses: Map<string, any> = new Map();
-  private logWatchers: Map<string, any> = new Map();
+  private watchedProcesses: Map<string, ChildProcess> = new Map();
+  private logWatchers: Map<string, ChildProcess> = new Map();
   private pollingInterval: NodeJS.Timeout | null = null;
   private isPolling = false;
 
@@ -98,7 +98,7 @@ export class RuntimeErrorDetector extends BaseErrorDetector {
     // Stop log file watching
     for (const [, watcher] of this.logWatchers) {
       try {
-        watcher.close();
+        watcher.kill();
       } catch (error) {
         // Watcher might already be closed
       }

@@ -610,6 +610,12 @@ describe('Freebuff runtime security contract', () => {
     expect(args).toContain('type=bind,src=/private/run,dst=/private/run');
     // Without a reaping PID 1 the exec polls fill --pids-limit with zombies.
     expect(args).toContain('--init');
+    // Lightweight bound: swap capped at the memory limit and shm capped so a
+    // runaway turn cannot push the host into swap thrash.
+    expect(args).toEqual(expect.arrayContaining(['--memory-swap', '3g', '--shm-size', '64m']));
+    expect(args).toEqual(
+      expect.arrayContaining(['--memory', '3g', '--cpus', '2', '--pids-limit', '256']),
+    );
     expect(args).toContain('--read-only');
     expect(args).toContain('host.docker.internal:host-gateway');
     expect(args).toContain('--cap-drop=ALL');

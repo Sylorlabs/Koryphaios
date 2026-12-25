@@ -64,31 +64,65 @@ export class GitHubPullRequests implements PullRequestReader {
   }
 }
 
+interface RawPullRequest {
+  number?: unknown;
+  title?: unknown;
+  state?: unknown;
+  merged?: unknown;
+  merged_at?: unknown;
+  draft?: unknown;
+  user?: { login?: unknown };
+  base?: { ref?: unknown };
+  head?: { sha?: unknown; ref?: unknown };
+  additions?: unknown;
+  deletions?: unknown;
+  changed_files?: unknown;
+}
+
 function parsePullRequest(repository: string, input: unknown): ChatPullRequest {
-  const raw = input as Record<string, any>;
+  const raw = input as RawPullRequest | null;
+  const number = raw?.number;
+  const title = raw?.title;
+  const headSha = raw?.head?.sha;
+  const baseRef = raw?.base?.ref;
+  const headRef = raw?.head?.ref;
   if (
     !raw ||
-    !Number.isSafeInteger(raw.number) ||
-    typeof raw.title !== 'string' ||
-    !/^[a-f0-9]{40,64}$/i.test(raw.head?.sha ?? '') ||
-    typeof raw.base?.ref !== 'string' ||
-    typeof raw.head?.ref !== 'string'
+    typeof number !== 'number' ||
+    !Number.isSafeInteger(number) ||
+    typeof title !== 'string' ||
+    typeof headSha !== 'string' ||
+    !/^[a-f0-9]{40,64}$/i.test(headSha) ||
+    typeof baseRef !== 'string' ||
+    typeof headRef !== 'string'
   ) {
     throw new ValidationError('GitHub returned invalid pull request metadata.');
   }
+  const additions =
+    typeof raw.additions === 'number' && Number.isSafeInteger(raw.additions)
+      ? raw.additions
+      : undefined;
+  const deletions =
+    typeof raw.deletions === 'number' && Number.isSafeInteger(raw.deletions)
+      ? raw.deletions
+      : undefined;
+  const changedFiles =
+    typeof raw.changed_files === 'number' && Number.isSafeInteger(raw.changed_files)
+      ? raw.changed_files
+      : undefined;
   return {
-    number: raw.number,
-    title: raw.title.slice(0, 500),
-    url: `https://github.com/${repository}/pull/${raw.number}`,
+    number,
+    title: title.slice(0, 500),
+    url: `https://github.com/${repository}/pull/${number}`,
     repository,
     state: raw.merged || raw.merged_at ? 'merged' : raw.state === 'closed' ? 'closed' : 'open',
     draft: raw.draft === true,
     author: typeof raw.user?.login === 'string' ? raw.user.login : '',
-    baseBranch: raw.base.ref,
-    headBranch: raw.head.ref,
-    headCommit: raw.head.sha,
-    ...(Number.isSafeInteger(raw.additions) && { additions: raw.additions }),
-    ...(Number.isSafeInteger(raw.deletions) && { deletions: raw.deletions }),
-    ...(Number.isSafeInteger(raw.changed_files) && { changedFiles: raw.changed_files }),
+    baseBranch: baseRef,
+    headBranch: headRef,
+    headCommit: headSha,
+    ...(additions !== undefined && { additions }),
+    ...(deletions !== undefined && { deletions }),
+    ...(changedFiles !== undefined && { changedFiles }),
   };
 }

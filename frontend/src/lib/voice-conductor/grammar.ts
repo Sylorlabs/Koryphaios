@@ -36,6 +36,8 @@ export type ConductorIntent =
   | { type: 'undo' }
   | { type: 'confirm' }
   | { type: 'deny' }
+  /** Bare "stop" said while the conductor itself is active: turn the conductor off. */
+  | { type: 'stop_conductor' }
   | { type: 'unknown'; text: string };
 
 /** Intents that change or end running work and so must be confirmed first. */
@@ -390,6 +392,15 @@ const RULES: Rule[] = [
       form,
     )
       ? { type: 'undo' }
+      : null,
+
+  // "Stop" the conductor itself. Checked before the agent-stop rule so a
+  // bare "stop" (or "stop conductor/listening") while the conductor is armed
+  // ends the conductor instead of stopping every agent. Named targets
+  // ("stop the critic") still fall through to agent-stop below.
+  (_clean, form) =>
+    /^(?:stop|stop listening|stop conductor|conductor stop|stop voice control)$/.test(form)
+      ? { type: 'stop_conductor' }
       : null,
 
   // Confirmation words on their own.

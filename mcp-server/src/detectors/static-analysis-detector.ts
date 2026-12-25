@@ -17,6 +17,14 @@ import {
 } from './base-detector.js';
 import { ErrorSeverity } from '@/types/errors.js';
 
+interface AcornNode {
+  type?: string;
+  id?: { name?: string };
+  callee?: { name?: string; object?: { name?: string }; property?: { name?: string } };
+  loc?: { start?: { line?: number }; end?: { line?: number } };
+  operator?: string;
+}
+
 export interface AnalysisRule {
   id: string;
   name: string;
@@ -832,7 +840,7 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
 
       // Walk the AST to find issues
       walk(ast, {
-        FunctionDeclaration: (node: any) => {
+        FunctionDeclaration: (node: AcornNode) => {
           // Check function complexity
           const complexity = this.calculateCyclomaticComplexity(node);
           const threshold = this.config.qualityMetrics?.cyclomaticComplexity?.threshold || 10;
@@ -866,7 +874,7 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
           }
         },
 
-        CallExpression: (node: any) => {
+        CallExpression: (node: AcornNode) => {
           // Check for dangerous function calls
           if (node.callee?.name === 'eval') {
             errors.push(
@@ -894,7 +902,7 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
           }
         },
 
-        VariableDeclarator: (node: any) => {
+        VariableDeclarator: (node: AcornNode) => {
           // Check for unused variables (basic check)
           if (node.id?.name && !this.isVariableUsed(node.id.name, content)) {
             errors.push(
@@ -1130,14 +1138,14 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
 
   // Helper Methods for Analysis
 
-  private calculateCyclomaticComplexity(node: any): number {
+  private calculateCyclomaticComplexity(node: AcornNode): number {
     let complexity = 1; // Base complexity
 
     // Walk through the function to count decision points
-    walk(node, {
+    walk(node as acorn.Node, {
       IfStatement: () => complexity++,
       ConditionalExpression: () => complexity++,
-      LogicalExpression: (logicalNode: any) => {
+      LogicalExpression: (logicalNode: AcornNode) => {
         if (logicalNode.operator === '&&' || logicalNode.operator === '||') {
           complexity++;
         }

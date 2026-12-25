@@ -10,6 +10,8 @@
   import KorySelect from './KorySelect.svelte';
   import NumberStepper from './NumberStepper.svelte';
   import DocumentEditor from './DocumentEditor.svelte';
+  import { sessionStore } from '$lib/stores/sessions.svelte';
+  import { saveComposerDraft } from '$lib/stores/composer-drafts';
   import KnowledgeScope from './KnowledgeScope.svelte';
   import { projectDisplayName, projectStore } from '$lib/stores/project.svelte';
   import SkillHierarchy from './SkillHierarchy.svelte';
@@ -21,6 +23,7 @@
   import Plus from 'lucide-svelte/icons/plus';
   import Save from 'lucide-svelte/icons/save';
   import Search from 'lucide-svelte/icons/search';
+  import Sparkles from 'lucide-svelte/icons/sparkles';
   import X from 'lucide-svelte/icons/x';
 
   let { active = true }: { active?: boolean } = $props();
@@ -47,6 +50,9 @@
   let conversionRenderer = $state<'markdown' | 'plain' | 'html'>('plain');
   let conversionPreview = $state<SkillConversionPreview | null>(null);
   let liveStatus = $state('');
+  let sectionChoices = $state<Record<string, 'local' | 'bundled'>>({});
+  let cherryPickOpen = $state(false);
+  let handingToAgent = $state(false);
   let modalReturnFocus: HTMLElement | null = null;
 
   let newName = $state('');
@@ -523,10 +529,18 @@
   }
 
   async function applyBundledUpdate(
-    choice: 'replace' | 'merge' | 'keep-local' | 'merge-with-agent',
+    choice: 'replace' | 'merge' | 'keep-local' | 'merge-with-agent' | 'cherry-pick',
   ) {
     if (!selectedSkill || selectedBuffer?.dirty) return;
-    const updated = await agentSettingsStore.applyBundledSkillUpdate(selectedSkill, choice);
+    const choices =
+      choice === 'cherry-pick'
+        ? Object.entries(sectionChoices).map(([section, source]) => ({ section, source }))
+        : undefined;
+    const updated = await agentSettingsStore.applyBundledSkillUpdate(
+      selectedSkill,
+      choice,
+      choices,
+    );
     if (!updated) return;
     closeComparison();
     selectedKey = revisionKey(updated);
@@ -535,6 +549,51 @@
       updated.state === 'draft'
         ? `${updated.name} update saved as an inactive draft`
         : `${updated.name} bundled update choice applied`;
+  }
+
+  function openCherryPick() {
+    const comparison = agentSettingsStore.bundledComparison;
+    if (!comparison || selectedBuffer?.dirty) return;
+    const defaults: Record<string, 'local' | 'bundled'> = {};
+    for (const section of comparison.sections) {
+      if (section.choosable) defaults[section.key] = 'local';
+    }
+    sectionChoices = defaults;
+    cherryPickOpen = true;
+  }
+
+  function buildAgentConflictPrompt(): string | null {
+    if (!selectedSkill) return null;
+    const comparison = agentSettingsStore.bundledComparison;
+    const sectionLine = comparison
+      ? `${comparison.choosableSectionCount} section${
+          comparison.choosableSectionCount === 1 ? '' : 's'
+        } differ between your copy and the shipped update.`
+      : 'Your copy and the shipped update differ.';
+    return [
+      'Resolve the update conflicts for the following skills, preserving my existing customizations. Ask me before discarding anything I added:',
+      '',
+      `- ${selectedSkill.name}: ${sectionLine} Open the skill in Settings, compare it with the bundled update, and merge the two without dropping my local edits.`,
+    ].join('\n');
+  }
+
+  async function handConflictToAgent() {
+    if (handingToAgent || selectedBuffer?.dirty) return;
+    const prompt = buildAgentConflictPrompt();
+    if (!prompt) return;
+    handingToAgent = true;
+    try {
+      const sessionId = await sessionStore.newChat();
+      if (!sessionId) return;
+      await saveComposerDraft(sessionId, prompt, []);
+      closeComparison();
+      window.dispatchEvent(new CustomEvent('kory:close-settings'));
+      await tick();
+      window.dispatchEvent(new CustomEvent('kory:focus-input'));
+      liveStatus = 'New chat opened with the conflict prompt ready to edit and send.';
+    } finally {
+      handingToAgent = false;
+    }
   }
 
   onMount(() => {
@@ -590,7 +649,6 @@
 
   {#if agentSettingsStore.skillHealth && detailTab === 'health'}
     <div class="health-summary" aria-label="Skill library health">
-      <span><strong>{agentSettingsStore.skillHealth.summary.stewarded}</strong> stewarded</span>
       <span><strong>{agentSettingsStore.skillHealth.summary.ready}</strong> promotion-ready</span>
       <span><strong>{agentSettingsStore.skillHealth.summary.blocked}</strong> blocked</span>
       <span class:health-warning={agentSettingsStore.skillHealth.summary.openRegressions > 0}
@@ -654,7 +712,14 @@
                 onclick={() => selectSkill(skill)}
               >
                 <span class="skill-row-main"
-                  ><strong class="skill-display-name">{skill.name.replaceAll('-', ' ')}</strong><small>{skill.description}</small></span
+                  ><strong class="skill-display-name"
+                    >{skill.name.replaceAll('-', ' ')}{#if skill.storageVersion === 2}<span
+                        class="native-badge"
+                        role="img"
+                        title="Koryphaios native skill"
+                        aria-label="Koryphaios native skill"><Sparkles size={10} /></span
+                      >{/if}</strong
+                  ><small>{skill.description}</small></span
                 >
                 <span class="skill-row-meta">
                   {#if buffers[revisionKey(skill)]?.dirty}<span
@@ -692,7 +757,14 @@
               <span class:active-revision={selectedSkill.state === 'active'}>{selectedSkill.state === 'draft' ? 'Inactive draft' : 'Active revision'}</span>
               {#if selectedBuffer?.dirty}<span class="unsaved-label">Unsaved edits</span>{/if}
             </div>
-            <h2 class="skill-display-name">{selectedSkill.name.replaceAll('-', ' ')}</h2>
+            <h2 class="skill-display-name"
+              >{selectedSkill.name.replaceAll('-', ' ')}{#if selectedSkill.storageVersion === 2}<span
+                  class="native-badge native-badge-large"
+                  role="img"
+                  title="Koryphaios native skill"
+                  aria-label="Koryphaios native skill"><Sparkles size={12} /></span
+                >{/if}</h2
+            >
             <p>{selectedSkill.description}</p>
           </div>
           <div class="detail-actions">
@@ -988,7 +1060,7 @@
             <div class="health-detail-heading">
               <div>
                 <h3>Skill health</h3>
-                <p>Observed routing, benchmark, usage, dependency, and stewardship signals.</p>
+                <p>Observed routing, benchmark, usage, and dependency signals.</p>
               </div>
               <button
                 type="button"
@@ -997,16 +1069,6 @@
               >
             </div>
             <div class="overview-grid">
-              <section class="info-card">
-                <span>Steward</span><strong
-                  >{selectedHealth?.steward?.displayLabel ?? 'Not assigned'}</strong
-                >
-                <p>
-                  {selectedHealth?.steward
-                    ? `${selectedHealth.steward.model} · ${selectedHealth.steward.status}`
-                    : 'The steward registry has not assigned this revision yet.'}
-                </p>
-              </section>
               <section class="info-card">
                 <span>Routing precision</span><strong
                   >{selectedHealth?.routingPrecision == null
@@ -1381,6 +1443,16 @@
           </div>
         </div>
         <div class="comparison-actions">
+          {#if agentSettingsStore.bundledComparison.updateConflict.isConflict}
+            <div class="conflict-banner" role="alert">
+              <strong>Update conflict for {selectedSkill?.name ?? 'this skill'}</strong>
+              <p>
+                Your copy has local edits, and the shipped version also changed. Nothing is
+                overwritten until you choose below.
+              </p>
+              <p>{agentSettingsStore.bundledComparison.updateConflict.summary}</p>
+            </div>
+          {/if}
           <p>
             Replacing returns this skill to bundled Markdown. Both merge options create an inactive
             review draft in the current native format.
@@ -1389,12 +1461,21 @@
             <button
               type="button"
               class="secondary-action"
-              onclick={() => void applyBundledUpdate('keep-local')}>Keep local</button
+              onclick={() => void applyBundledUpdate('keep-local')}
+              >Keep my current version</button
             >
             <button
               type="button"
               class="secondary-action"
               onclick={() => void applyBundledUpdate('merge')}>Merge to draft</button
+            >
+            <button
+              type="button"
+              class="secondary-action"
+              disabled={!agentSettingsStore.bundledComparison.choosableSectionCount}
+              onclick={openCherryPick}
+              >Cherry-pick sections ({agentSettingsStore.bundledComparison
+                .choosableSectionCount})</button
             >
             <button
               type="button"
@@ -1405,11 +1486,73 @@
             >
             <button
               type="button"
+              class="secondary-action"
+              disabled={handingToAgent}
+              onclick={() => void handConflictToAgent()}
+              >{handingToAgent ? 'Opening chat…' : 'Let an agent handle it'}</button
+            >
+            <button
+              type="button"
               class="replace-action"
               onclick={() => void applyBundledUpdate('replace')}
-              >Replace with bundled Markdown</button
+              >Update (replace mine)</button
             >
           </div>
+          {#if cherryPickOpen}
+            <div class="cherry-pick" aria-label="Cherry-pick sections">
+              <h4>Choose a source for each section</h4>
+              <p>Sections start on your copy. Switch any section to take the shipped version.</p>
+              <div class="cherry-pick-list">
+                {#each agentSettingsStore.bundledComparison.sections as section (section.key)}
+                  <div class="cherry-pick-row" class:unchanged={!section.choosable}>
+                    <div class="cherry-pick-head">
+                      <strong>{section.heading ?? section.key}</strong>
+                      <span>
+                        {#if section.status === 'added'}Added in update{:else if section.status === 'removed'}Only in your copy{:else if section.status === 'same'}Unchanged{:else}Changed{/if}
+                      </span>
+                    </div>
+                    {#if section.choosable}
+                      <div class="card-actions" role="group" aria-label="Source for {section.heading ?? section.key}">
+                        <button
+                          type="button"
+                          class="secondary-action"
+                          class:picked={sectionChoices[section.key] === 'local'}
+                          aria-pressed={sectionChoices[section.key] === 'local'}
+                          onclick={() => (sectionChoices = { ...sectionChoices, [section.key]: 'local' })}
+                          >Keep mine</button
+                        >
+                        <button
+                          type="button"
+                          class="secondary-action"
+                          class:picked={sectionChoices[section.key] === 'bundled'}
+                          aria-pressed={sectionChoices[section.key] === 'bundled'}
+                          onclick={() => (sectionChoices = { ...sectionChoices, [section.key]: 'bundled' })}
+                          >Take update</button
+                        >
+                      </div>
+                      <div class="cherry-pick-previews">
+                        {#if section.local}<div><h5>Your copy</h5><pre>{section.local}</pre></div>{/if}
+                        {#if section.bundled}<div><h5>Shipped update</h5><pre>{section.bundled}</pre></div>{/if}
+                      </div>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="secondary-action"
+                  onclick={() => (cherryPickOpen = false)}>Cancel cherry-pick</button
+                >
+                <button
+                  type="button"
+                  class="replace-action"
+                  onclick={() => void applyBundledUpdate('cherry-pick')}
+                  >Apply cherry-picked draft</button
+                >
+              </div>
+            </div>
+          {/if}
         </div>{/if}
     </div>
   </div>{/if}
@@ -1610,6 +1753,27 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 14px;
+  }
+  /* In-border native-format marker: a small accent chip riding the name
+     baseline, non-invasive, with the exact hover copy the owner asked for. */
+  .native-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: 1px;
+    margin-left: 6px;
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+    background: var(--color-accent-transparent);
+    color: var(--color-accent);
+  }
+  .native-badge-large {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    margin-left: 8px;
   }
   .skill-row-main small {
     display: -webkit-box;
@@ -1818,11 +1982,87 @@
   }
   .comparison-actions {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 12px;
     border-top: 1px solid var(--color-border);
     padding: 14px 16px;
+  }
+  .conflict-banner {
+    width: 100%;
+    border: 1px solid var(--color-warning);
+    border-radius: 10px;
+    background: var(--color-warning-bg);
+    padding: 12px 14px;
+    color: var(--color-text-primary);
+  }
+  .conflict-banner strong {
+    font-size: 14px;
+  }
+  .conflict-banner p {
+    margin-top: 4px;
+    color: var(--color-text-primary);
+  }
+  .cherry-pick {
+    width: 100%;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface-2);
+    padding: 14px;
+  }
+  .cherry-pick h4 {
+    font-size: 14px;
+  }
+  .cherry-pick p {
+    margin-top: 4px;
+  }
+  .cherry-pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .cherry-pick-row {
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface-1);
+    padding: 10px 12px;
+  }
+  .cherry-pick-row.unchanged {
+    opacity: 0.75;
+  }
+  .cherry-pick-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .cherry-pick-head span {
+    font-size: 12px;
+    color: var(--color-text-muted);
+  }
+  .cherry-pick-previews {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .cherry-pick-previews h5 {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    margin-bottom: 4px;
+  }
+  .cherry-pick-previews pre {
+    max-height: 180px;
+    overflow: auto;
+    white-space: pre-wrap;
+    font: 12px/1.5 var(--font-mono, monospace);
+    color: var(--color-text-secondary);
+  }
+  .secondary-action.picked {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
   }
   .comparison-actions p {
     max-width: 42rem;

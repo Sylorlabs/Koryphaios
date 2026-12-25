@@ -119,6 +119,7 @@ describe('RemoteProvider agentic write-back', () => {
         ],
       };
       for await (const _event of provider.streamResponse(request)) {
+        void _event; // drain the stream, the assertion is on the captured payload
       }
       expect(payload?.imageInputOverride).toEqual({
         provider: 'custom:vision',

@@ -187,7 +187,9 @@ function createShortcutStore() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(shortcuts),
       });
-    } catch {}
+    } catch {
+      // This sync is best effort; a failed push must not surface as a user error.
+    }
   }
 
   function applyRemote(next: DesktopShortcut[]) {

@@ -62,7 +62,7 @@ describe('Skills workspace contracts', () => {
     expect(source).toContain('role="tab"');
     expect(source).toContain("type EditorMode = 'visual' | 'source' | 'split'");
     expect(source).toContain('Active and draft comparison');
-    expect(source).toContain('Replace with bundled Markdown');
+    expect(source).toContain('Update (replace mine)');
     expect(source).toContain("applyBundledUpdate('merge-with-agent')");
     expect(source).toContain('Preview conversion');
     expect(source).toContain('Create converted draft');
@@ -74,7 +74,12 @@ describe('Skills workspace contracts', () => {
     expect(source).toContain('Skill library health');
     expect(source).toContain('Routing precision');
     expect(source).toContain('open regressions');
-    expect(source).toContain('selectedHealth?.steward?.displayLabel');
+    // Steward display was deliberately removed from the UI (backend
+    // stewardship contract untouched) — assert it stays gone.
+    expect(source).not.toContain('steward?.displayLabel');
+    expect(source).not.toContain('Steward info');
+    // Koryphaios-native skills carry an in-border badge.
+    expect(source).toContain('Koryphaios native skill');
   });
 
   it('uses Kory controls and a locked-down HTML preview for every native format', () => {
@@ -113,6 +118,26 @@ describe('Skills workspace contracts', () => {
     expect(pageSource).not.toMatch(
       /shortcutStore\.matches\('close', e\)[\s\S]{0,80}showSettings\s*=\s*false/,
     );
+  });
+
+  it('presents the update conflict menu with keep, replace, cherry-pick, and agent options', () => {
+    expect(source).toContain('Update conflict for');
+    expect(source).toContain('Keep my current version');
+    expect(source).toContain('Update (replace mine)');
+    expect(source).toContain('Cherry-pick sections');
+    expect(source).toContain('Let an agent handle it');
+    expect(source).toContain('Choose a source for each section');
+    expect(source).toContain('Apply cherry-picked draft');
+    expect(source).not.toMatch(/[—–]/);
+  });
+
+  it('hands conflicts to a new prefilled chat without auto-sending', () => {
+    expect(source).toContain('sessionStore.newChat()');
+    expect(source).toContain('saveComposerDraft(sessionId, prompt, [])');
+    expect(source).toContain('Ask me before discarding anything I added');
+    expect(source).toContain("new CustomEvent('kory:close-settings')");
+    expect(source).toContain("new CustomEvent('kory:focus-input')");
+    expect(pageSource).toContain("window.addEventListener('kory:close-settings', handleCloseSettings)");
   });
 
   it('traps every routing result control and restores comparison focus after actions', () => {

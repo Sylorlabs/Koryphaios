@@ -67,6 +67,62 @@ Identify the installed Vue version, Composition or Options API convention, route
 - If the browser cannot launch or times out, record its tooling error separately from application failures. Run available production builds and component state checks, mark browser focus, keyboard, viewport, and lifecycle behavior unverified, and rerun browser checks when the environment works. A browser startup failure proves neither a component defect nor a successful interaction.
 - Do not claim completion from a production build alone when the changed contract is reactive or hydration behavior.
 
+## Worked example
+
+Paired forms of one decision: a route-driven resource watcher that stays correct when a slow response lands after a faster one. The wrong form and the right form differ only in invalidation, which is exactly the failure the text above warns about.
+
+```ts
+// Wrong: an aborted request can still resolve and overwrite the current record.
+watch(() => route.params.id, async (id) => {
+  const res = await fetch(`/api/record/${id}`, { signal: controller.signal });
+  item.value = await res.json();
+});
+
+// Right: abort plus an active flag checked before every state write.
+watch(
+  [() => route.params.id, retryEpoch],
+  async ([id], _previous, onCleanup) => {
+    const controller = new AbortController();
+    let active = true;
+    onCleanup(() => {
+      active = false;
+      controller.abort();
+    });
+    item.value = null;
+    error.value = null;
+    loading.value = true;
+    const result = await fetchRecord(String(id), controller.signal);
+    if (!active) return;
+    item.value = result;
+    loading.value = false;
+  },
+  { immediate: true },
+);
+```
+
+Two sibling forms show the ownership rule at runtime: reset the billing form while the profile form holds unsaved edits, and the profile draft, its validation, and its pending focus must all survive untouched. The single-form version of the same check passes while the ownership bug is still present, which is why the boundary verification above requires the two-form case.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "I aborted the request, so the stale response cannot land" | Services can resolve after abort. Invalidate with an active flag and check it before writing data, error, loading, or focus. |
+| "The build passes, so the reactive contract works" | Compilation proves nothing about watcher timing, hydration, or focus. Exercise the transition in a real browser. |
+| "Deep-watching the whole object is simpler" | A deep watcher fires on changes that should not trigger the effect and hides the real source. Watch the narrow identity or getter. |
+| "I will focus the heading after every load; it looks polished" | Focus theft steals the caret from the person still typing in the submitting field. Move focus only on failure or external navigation. |
+| "The async watcher will track the retry signal" | `watchEffect()` only tracks reads before its first `await`. Use explicit `watch()` sources for route and retry dependencies. |
+
+## Completion checklist
+
+- [ ] Installed Vue, router, and Nuxt versions and the SSR, hydration, and client execution contexts identified
+- [ ] Computed getters pure; watchers use narrow sources with cleanup registered before the first `await`
+- [ ] Async work invalidates prior completions with abort plus an active flag, checked before any state write
+- [ ] Child drafts own their edits: identity change, reset, and cancel restore correctly, invalid saves never emit
+- [ ] Focus behavior verified across navigation and async completion, including retry, empty, and unmount cases
+- [ ] Cleanup verified on unmount: watcher, listener, and pending-resource counts return to baseline
+- [ ] SSR or Nuxt hydration compared with server output, with no duplicate requests or cross-request state leaks
+- [ ] Browser failures recorded as tooling failures, separate from application failures, with affected checks left unverified
+
 ## Fixed harness inputs
 
 A task or fixture may mark harness files, shared controls, or starting data as evaluator owned. Treat those as immutable: change only the candidate component or file the task names, and leave the harness, shared control, and supplied data byte for byte. Record the framework version, the execution context, and the observed failure and recovery in the report format the task supplies, using the exact field names and check identifiers it lists.

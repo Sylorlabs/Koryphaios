@@ -264,6 +264,10 @@ import {
   VISUAL_DESIGN_SKILL_EVAL_SCORERS,
 } from './skill-eval-visual-design-fixtures';
 import {
+  DESIGN_TASTE_SKILL_EVAL_MATERIALIZERS,
+  DESIGN_TASTE_SKILL_EVAL_SCORERS,
+} from './skill-eval-design-taste-fixtures';
+import {
   PERFORMANCE_TESTING_SKILL_EVAL_MATERIALIZERS,
   PERFORMANCE_TESTING_SKILL_EVAL_SCORERS,
 } from './skill-eval-performance-testing-fixtures';
@@ -333,6 +337,10 @@ import {
   EMBEDDED_RUNTIME_SCORERS,
 } from './skill-eval-embedded-runtime';
 import {
+  EMBEDDED_INTERFACE_MATERIALIZERS,
+  EMBEDDED_INTERFACE_SCORERS,
+} from './skill-eval-embedded-interface-runtime';
+import {
   NATIVE_INTERFACE_SKILL_EVAL_MATERIALIZERS,
   NATIVE_INTERFACE_SKILL_EVAL_SCORERS,
 } from './skill-eval-native-interface-runtime';
@@ -340,6 +348,18 @@ import {
   IOS_SWIFTUI_NATIVE_MATERIALIZERS,
   IOS_SWIFTUI_NATIVE_SCORERS,
 } from './skill-eval-ios-swiftui-runtime';
+import {
+  SIMULATION_DEVICE_MATERIALIZERS,
+  SIMULATION_DEVICE_SCORERS,
+} from './skill-eval-simulation-device-testing-runtime';
+import {
+  REACT_NATIVE_EXPO_MATERIALIZERS,
+  REACT_NATIVE_EXPO_SCORERS,
+} from './skill-eval-react-native-expo-runtime';
+import {
+  GPU_COMPUTE_MATERIALIZERS,
+  GPU_COMPUTE_SCORERS,
+} from './skill-eval-gpu-compute-runtime';
 import {
   EXTERNAL_ENVIRONMENT_SKILL_EVAL_MATERIALIZERS,
   EXTERNAL_ENVIRONMENT_SKILL_EVAL_SCORERS,
@@ -646,6 +666,7 @@ export const BUILTIN_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterial
   ...REPOSITORY_COMMUNICATION_SKILL_EVAL_MATERIALIZERS,
   ...MODEL_DATA_SKILL_EVAL_MATERIALIZERS,
   ...VISUAL_DESIGN_SKILL_EVAL_MATERIALIZERS,
+  ...DESIGN_TASTE_SKILL_EVAL_MATERIALIZERS,
   ...PERFORMANCE_TESTING_SKILL_EVAL_MATERIALIZERS,
   ...BROWSER_SKILL_EVAL_MATERIALIZERS,
   ...SVELTE_BROWSER_SKILL_EVAL_MATERIALIZERS,
@@ -673,10 +694,18 @@ export const BUILTIN_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterial
   // These native materializers still require exact caller-selected booted devices;
   // the controls establish evaluator calibration, not candidate qualification.
   ...IOS_SWIFTUI_NATIVE_MATERIALIZERS,
+  ...SIMULATION_DEVICE_MATERIALIZERS,
+  // Expo SDK 58 embedded Release bundle on booted iOS 27 simulator; dev-client does not compile on Xcode 27.
+  ...REACT_NATIVE_EXPO_MATERIALIZERS,
+  // Metal arm for gpu-compute: real Apple-silicon GPU execution of the
+  // candidate kernel/pipeline against a CPU reference. Labeled Metal, never
+  // CUDA; supersedes the external-environment gate for these scenarios.
+  ...GPU_COMPUTE_MATERIALIZERS,
   ...ROBOTICS_CONTROL_MATERIALIZERS,
   ...HARDWARE_RUNTIME_MATERIALIZERS,
   ...IMAGEGEN_MATERIALIZERS,
   ...EMBEDDED_RUNTIME_MATERIALIZERS,
+  ...EMBEDDED_INTERFACE_MATERIALIZERS,
   ...NATIVE_INTERFACE_SKILL_EVAL_MATERIALIZERS,
   ...EXTERNAL_ENVIRONMENT_SKILL_EVAL_MATERIALIZERS,
 ];
@@ -744,6 +773,7 @@ export const BUILTIN_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[]
   ...REPOSITORY_COMMUNICATION_SKILL_EVAL_SCORERS,
   ...MODEL_DATA_SKILL_EVAL_SCORERS,
   ...VISUAL_DESIGN_SKILL_EVAL_SCORERS,
+  ...DESIGN_TASTE_SKILL_EVAL_SCORERS,
   ...PERFORMANCE_TESTING_SKILL_EVAL_SCORERS,
   ...BROWSER_SKILL_EVAL_SCORERS,
   ...SVELTE_BROWSER_SKILL_EVAL_SCORERS,
@@ -766,10 +796,14 @@ export const BUILTIN_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[]
   ...VIDEO_PRODUCTION_SKILL_EVAL_SCORERS,
   ...DESKTOP_SKILL_EVAL_SCORERS,
   ...IOS_SWIFTUI_NATIVE_SCORERS,
+  ...SIMULATION_DEVICE_SCORERS,
+  ...REACT_NATIVE_EXPO_SCORERS,
+  ...GPU_COMPUTE_SCORERS,
   ...ROBOTICS_CONTROL_SCORERS,
   ...HARDWARE_RUNTIME_SCORERS,
   ...IMAGEGEN_SCORERS,
   ...EMBEDDED_RUNTIME_SCORERS,
+  ...EMBEDDED_INTERFACE_SCORERS,
   ...NATIVE_INTERFACE_SKILL_EVAL_SCORERS,
   ...EXTERNAL_ENVIRONMENT_SKILL_EVAL_SCORERS,
 ];

@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/svelte';
 const loadAll = vi.fn();
 const loadFeatured = vi.fn();
 const searchRegistry = vi.fn();
+const goToRegistryPage = vi.fn();
 const addServer = vi.fn();
 const startAuthorization = vi.fn();
 const completeAuthorization = vi.fn();
@@ -16,20 +17,26 @@ const serverState: { servers: Array<Record<string, unknown>> } = { servers: [] }
 const blockerState: { value: { server: string; code: string; message: string } | null } = {
   value: null,
 };
+/** Registry browse state mutated per test. */
+const registryState = {
+  results: [] as Array<Record<string, unknown>>,
+  searching: false,
+  error: undefined as string | undefined,
+  nextCursor: null as string | null,
+  query: '',
+  page: 1,
+  lastPage: null as number | null,
+  maxPage: 1,
+  featuredServers: [] as Array<Record<string, unknown>>,
+  featuredLoading: false,
+  featuredError: undefined as string | undefined,
+};
 
 vi.mock('$lib/stores/mcp-servers.svelte', () => {
   const state = {
     servers: [] as Array<Record<string, unknown>>,
     loading: false,
     error: undefined as string | undefined,
-    registryResults: [] as unknown[],
-    registrySearching: false,
-    registryError: undefined as string | undefined,
-    registryNextCursor: null as string | null,
-    registryQuery: '',
-    featuredServers: [] as unknown[],
-    featuredLoading: false,
-    featuredError: undefined as string | undefined,
   };
   return {
     mcpServersStore: {
@@ -43,35 +50,45 @@ vi.mock('$lib/stores/mcp-servers.svelte', () => {
         return state.error;
       },
       get registryResults() {
-        return state.registryResults;
+        return registryState.results;
       },
       get registrySearching() {
-        return state.registrySearching;
+        return registryState.searching;
       },
       get registryError() {
-        return state.registryError;
+        return registryState.error;
       },
       get registryNextCursor() {
-        return state.registryNextCursor;
+        return registryState.nextCursor;
       },
       get registryQuery() {
-        return state.registryQuery;
+        return registryState.query;
       },
       set registryQuery(value: string) {
-        state.registryQuery = value;
+        registryState.query = value;
+      },
+      get registryPage() {
+        return registryState.page;
+      },
+      get registryLastPage() {
+        return registryState.lastPage;
+      },
+      get registryMaxPage() {
+        return registryState.maxPage;
       },
       get featuredServers() {
-        return state.featuredServers;
+        return registryState.featuredServers;
       },
       get featuredLoading() {
-        return state.featuredLoading;
+        return registryState.featuredLoading;
       },
       get featuredError() {
-        return state.featuredError;
+        return registryState.featuredError;
       },
       loadAll,
       loadFeatured,
       searchRegistry,
+      goToRegistryPage,
       addServer,
       startAuthorization,
       completeAuthorization,
@@ -102,6 +119,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   serverState.servers = [];
   blockerState.value = null;
+  registryState.results = [];
+  registryState.searching = false;
+  registryState.error = undefined;
+  registryState.nextCursor = null;
+  registryState.query = '';
+  registryState.page = 1;
+  registryState.lastPage = null;
+  registryState.maxPage = 1;
+  registryState.featuredServers = [];
+  registryState.featuredLoading = false;
+  registryState.featuredError = undefined;
 });
 
 const oauthServer = (oauth: Record<string, unknown>) => ({
@@ -439,5 +467,80 @@ describe('McpServersSettings auth requirements', () => {
 
     await fireEvent.click(await screen.findByRole('button', { name: /disconnect/i }));
     expect(disconnectAuthorization).toHaveBeenCalledWith('notion');
+  });
+});
+
+const registryResult = (id: string, title = id) => ({
+  id,
+  name: id,
+  title,
+  description: 'Test registry entry',
+  version: '1.0.0',
+  websiteUrl: null,
+  repositoryUrl: null,
+  transport: 'sse',
+  command: null,
+  args: [],
+  envVars: [],
+  url: 'https://example.com/mcp',
+  headerVars: [],
+  category: 'Other',
+  auth: { kind: 'oauth', label: 'Sign in', detail: 'Sign in to add this server.' },
+});
+
+const setInputValue = async (input: HTMLInputElement, value: string) => {
+  const { fireEvent } = await import('@testing-library/svelte');
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+  setter.call(input, value);
+  await fireEvent.input(input);
+};
+
+async function openRegistryBrowse(): Promise<void> {
+  const { fireEvent } = await import('@testing-library/svelte');
+  render(McpServersSettings);
+  await fireEvent.click(screen.getAllByRole('button', { name: /browse registry/i })[0]!);
+}
+
+describe('McpServersSettings registry browse', () => {
+  it('searches the registry while the user types without pressing Enter', async () => {
+    await openRegistryBrowse();
+    const input = (await screen.findByLabelText('Search MCP registry')) as HTMLInputElement;
+    await setInputValue(input, 'github');
+    await vi.waitFor(() => expect(searchRegistry).toHaveBeenCalledWith('github'), {
+      timeout: 1500,
+    });
+  });
+
+  it('shows No results found instead of the featured catalog after an empty search', async () => {
+    registryState.query = 'zzzz';
+    registryState.results = [];
+    registryState.featuredServers = [registryResult('featured-server', 'Featured Server')];
+    await openRegistryBrowse();
+
+    expect(await screen.findByRole('heading', { name: /no results found/i })).toBeTruthy();
+    expect(screen.queryByText('Featured Server')).toBeNull();
+  });
+
+  it('shows numbered page tabs, arrows, and a page jump input', async () => {
+    registryState.query = 'github';
+    registryState.results = [registryResult('server-1', 'Server One')];
+    registryState.nextCursor = 'cursor-2';
+    registryState.page = 1;
+    registryState.maxPage = 2;
+    goToRegistryPage.mockResolvedValue(undefined);
+    await openRegistryBrowse();
+
+    expect(await screen.findByText('Server One')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Page 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Page 2' })).toBeTruthy();
+
+    const { fireEvent } = await import('@testing-library/svelte');
+    await fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(goToRegistryPage).toHaveBeenCalledWith(2);
+
+    const jump = screen.getByLabelText('Go to page') as HTMLInputElement;
+    await setInputValue(jump, '5');
+    await fireEvent.submit(jump.closest('form')!);
+    await vi.waitFor(() => expect(goToRegistryPage).toHaveBeenCalledWith(5));
   });
 });

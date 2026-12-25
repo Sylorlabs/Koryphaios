@@ -134,7 +134,7 @@
       "versionScope": "Nuxt 4 data-fetching documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "SSR-aware data fetching, payload hydration, shared keys, useFetch, useAsyncData, and $fetch.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://github.com/mattpocock/skills",

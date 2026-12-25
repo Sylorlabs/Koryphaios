@@ -73,6 +73,9 @@ export interface PerformanceReport {
   recommendations: string[];
 }
 
+type PerformanceSummary = PerformanceReport['summary'];
+type PerformanceAlert = PerformanceReport['alerts'][number];
+
 export class PerformanceMonitor {
   private metrics: Map<string, PerformanceMetric[]> = new Map();
   private profiles: Map<string, PerformanceProfile> = new Map();
@@ -471,7 +474,10 @@ export class PerformanceMonitor {
       .slice(0, 20); // Last 20 alerts
   }
 
-  private generateRecommendations(summary: any, alerts: any[]): string[] {
+  private generateRecommendations(
+    summary: PerformanceSummary,
+    alerts: PerformanceAlert[]
+  ): string[] {
     const recommendations: string[] = [];
 
     if (summary.averageResponseTime > 1000) {

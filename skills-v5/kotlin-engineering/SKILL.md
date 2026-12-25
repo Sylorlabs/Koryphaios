@@ -1,6 +1,6 @@
 ---
 name: kotlin-engineering
-description: Engineer Kotlin systems with null-safety, coroutine structure, Java interoperability, and stable data contracts. Use when the request specifically requires kotlin, kotlin coroutine, ktor, gradle kotlin; prefer a narrower child only when its boundary is established.
+description: Engineer Kotlin systems with null-safety, sealed domain states, structured coroutines, Flow lifetime, Java interop, and per-target (JVM, Native, JS) behavior. Use when Kotlin language semantics, coroutines, Flow, Ktor, or Kotlin/JVM interop determines the result; use java-jvm-engineering only for the shared JVM boundary actually in play.
 ---
 
 # Kotlin Engineering
@@ -46,5 +46,37 @@ Use this skill when Kotlin language semantics, coroutines, Flow, Java interop, o
 - Coroutine scope, cancellation, Flow, and target assumptions affected
 - Target-specific test evidence for the changed behavior
 - Java interop evidence when the public JVM surface changes
+
+## Worked example
+
+Input: a screen-loading pipeline whose work keeps running after the user leaves. Shape that satisfies this skill:
+
+```text
+Owner: the screen (or service) owns a coroutine scope whose lifetime matches the work; no GlobalScope for request-, screen-, or service-bound work.
+Cancellation: leaving the screen cancels the scope; blocking calls are moved to the correct dispatcher at the identified boundary, not scattered switches.
+Flow: collected from a lifecycle that stops collection; a cold stream restarts cleanly, a hot stream's replay and ownership are stated explicitly.
+Failure boundary: a durable child that must survive a sibling failure uses an explicit supervisor, proven by making that durable child itself fail and then running a later durable child. A request-child failure does not verify supervisor isolation.
+Java interop: representative Java callers compiled and run when the public JVM API changes; nullability metadata, generated overloads, and default arguments checked from the Java side.
+```
+
+## Verification checklist
+
+- [ ] Every coroutine has a scope whose owner lifetime matches the work; GlobalScope absent from bounded work
+- [ ] Structured cancellation and failure propagation preserved, with any supervised boundary explicit and justified
+- [ ] Dispatchers chosen from the nature of the work at the identified blocking boundary
+- [ ] Flow collection stops at the intended lifecycle and does not duplicate work after restart
+- [ ] JVM, Native, and JS behavior treated separately where target APIs, concurrency, or interop differ
+- [ ] Coroutine success, parent cancellation, child failure, and cleanup tested; supervisor isolation proven with a failing durable child
+- [ ] Representative Java callers verified when the public JVM surface changes
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Add a boolean cancelled flag the loop checks." | Cancellation is structured. Fix scope ownership and blocking calls instead of bolting on manual flags. |
+| "GlobalScope is fine for this background nag." | Unowned work outlives its caller and leaks. Give it a scope whose owner matches the required lifetime. |
+| "Switch dispatchers until the failure disappears." | That conflates thread confinement, blocking, races, and test-scheduler assumptions. Identify the boundary first. |
+| "Kotlin callers see it correctly, so the API is fine." | Java callers see different nullability metadata, overloads, and default arguments. Compile a representative Java caller. |
+| "Everywhere data classes mean the wire contract is stable." | A data class is convenient syntax, not automatically a stable persistence or wire contract. |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

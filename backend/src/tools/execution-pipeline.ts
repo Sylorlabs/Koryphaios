@@ -539,7 +539,10 @@ export async function executeTool(
             clearInterval(poll);
             resolve('__LIVE_DENY__');
           }
-        } catch {}
+        } catch {
+          // A throwing permission re-probe cannot settle the wait. The 250 ms
+          // poll retries it, and the abort path below always ends the promise.
+        }
         if (ctx.signal?.aborted) {
           clearInterval(poll);
           resolve('__LIVE_ABORT__');

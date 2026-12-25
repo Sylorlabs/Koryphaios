@@ -1,8 +1,5 @@
 import type { FeedEntryLocal } from '$lib/types';
-import {
-  estimateHtmlSandboxHeight,
-  resolveHtmlSandboxHeight,
-} from './html-sandbox';
+import { estimateHtmlSandboxHeight } from './html-sandbox';
 
 // Row height estimates for the chat transcripts.
 //
@@ -45,16 +42,17 @@ const AGENT_GROUP_MAX = 288;
 const ROW_MAX = 4000;
 
 /**
- * Vertical margin + border overhead around one sandboxed HTML iframe
- * (.kory-html-frame) on top of its CSS height (24px vertical margin + 2px
- * border + small buffer).
+ * Vertical margin + optional framed border overhead around one sandboxed HTML
+ * iframe (.kory-html-frame) on top of its CSS height (16px default vertical
+ * margin, 26px when framed).
  *
- * HTML fenced blocks contain arbitrarily large source strings but render at
- * either their declared height (```html height=240 or <meta name="kory-height">)
- * or DEFAULT_HTML_SANDBOX_HEIGHT. Estimating from character count inflates the
- * row estimate by thousands of pixels, causing the VirtualList to jump.
+ * HTML fenced blocks can contain large `<style>` blocks and markup syntax that
+ * contribute zero rendered lines, while auto-fitting to their content up to
+ * `AUTO_FIT_MAX_HTML_SANDBOX_HEIGHT`. Strip the fence and add each block's
+ * content-based height estimate (sharing the same ceiling as `fitHtmlSandboxes`)
+ * instead of counting raw source characters.
  */
-const HTML_SANDBOX_CHROME_HEIGHT = 34;
+const HTML_SANDBOX_CHROME_HEIGHT = 24;
 
 /**
  * Matches a complete ```html / ```kory-html / ```html-sandbox fenced block so
@@ -135,12 +133,12 @@ export function estimateFeedHeight(entry: FeedEntryLocal): number {
       // Prose and code: paragraphs, lists and fenced blocks all wrap, and a
       // code block's lines are set a little tighter than prose.
       //
-      // HTML sandbox fenced blocks always render as a fixed-height iframe
-      // (HTML_SANDBOX_HEIGHT px). Estimating them from their source character
-      // count inflates the row estimate by thousands of pixels, which the
-      // VirtualList scroll-compensation then fights on every measurement pass,
-      // causing the transcript to strobe up and down. Strip them out first and
-      // account for each one with the known rendered height instead.
+      // HTML sandbox fenced blocks auto-fit to their rendered content up to
+      // `AUTO_FIT_MAX_HTML_SANDBOX_HEIGHT` rather than rendering raw HTML/CSS
+      // source as prose. Counting raw source characters (including `<style>`
+      // blocks and markup attributes) inflates the row estimate by thousands
+      // of pixels and causes VirtualList scroll-compensation jumps. Strip the
+      // fences first and sum each block's content-based height estimate instead.
       const rawText = typeof entry.text === 'string' ? entry.text : '';
       const cached = contentEstimateCache.get(entry);
       if (cached && cached.rawText === rawText) return cached.height;

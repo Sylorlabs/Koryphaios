@@ -539,7 +539,12 @@ export class CollaborationManager {
       for (const [guestId, guest] of connectedGuests) {
         if (guest.sessionId === sessionId) connectedGuests.delete(guestId);
       }
-      for (const guest of msg.guests as any[]) {
+      for (const guest of msg.guests as Array<{
+        guestId: unknown;
+        name?: unknown;
+        tierId?: unknown;
+        admitted?: unknown;
+      }>) {
         connectedGuests.set(String(guest.guestId), {
           guestId: String(guest.guestId),
           name: String(guest.name || 'Guest'),

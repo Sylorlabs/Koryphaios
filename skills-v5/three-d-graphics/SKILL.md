@@ -29,4 +29,25 @@ Choose geometry, textures, lighting, shadows, and effects within the target fram
 
 Compare the final rendered scene with the intended composition and material response. Check clipping, depth precision, animation continuity, orientation, and resource lifecycle. Keep artistic direction separate from correctness of the transform and color pipeline. An engine's API names are conditional implementation detail, not a required architecture for every renderer.
 
+## Worked examples
+
+**Example: mesh renders rotated after import.** Trace authoring coordinates through import conversion, hierarchy, and camera. Fix the conversion point once with verified representative points and normals, not scattered magic rotations.
+**Example: desktop editor is smooth.** Measure representative scenes on the target GPU class including loading, disposal, and sustained use. Desktop preview cannot establish mobile or immersive budgets.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| A magic offset fixes handedness. | Scattered rotations hide the conversion boundary and break the next asset. State where handedness and scale conversion occur. |
+| Average frame time is within budget. | Averages conceal stalls. Report worst representative frames, memory, and lifecycle costs. |
+| One transfer function handles all textures. | Color textures and data textures differ. A normal or roughness map is not decoded like a color image. |
+
+## Verification checklist
+
+- [ ] Coordinate systems, units, handedness, and transform hierarchy stated
+- [ ] Color space, transfer functions, tone mapping, and output conversion owned once
+- [ ] Geometry, texture, lighting, and shadow budgets set for the target hardware
+- [ ] Representative scenes checked for clipping, normals, z-fighting, and animation
+- [ ] Frame cost, memory, loading, and disposal measured on supported hardware
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

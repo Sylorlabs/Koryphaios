@@ -85,11 +85,18 @@ describe('estimateFeedHeight', () => {
     expect(large).toBeLessThanOrEqual(CLAMPED_PANEL_ROW);
   });
 
-  it('estimates a html sandbox block at the fixed iframe height, not from its content length', () => {
-    // A large html fenced block would estimate to thousands of pixels from
-    // character count alone. That inflated estimate causes the VirtualList to
-    // over-compensate scroll position on measurement, producing a stroboscopic
-    // flash. The fix strips the block and adds the known fixed iframe height.
+  it('estimates html sandbox blocks from visible content up to the auto-fit ceiling, not raw source length', () => {
+    // Large `<style>` blocks and markup syntax should not inflate the row
+    // estimate from raw character count.
+    const heavyStyleCompactBody = `<style>${'.card{padding:8px}'.repeat(1000)}</style><div>Compact badge</div>`;
+    const compactWithStyle = estimateFeedHeight(
+      entry('content', `\`\`\`html\n${heavyStyleCompactBody}\n\`\`\``),
+    );
+    expect(compactWithStyle).toBeLessThan(200);
+
+    // Tall undeclared HTML content scales above the old 360px cap and stops at
+    // the same AUTO_FIT_MAX_HTML_SANDBOX_HEIGHT (1200px) ceiling enforced by
+    // live auto-fitting rather than inflating to 4000px from 20KB of source.
     const bigHtmlContent = '<!doctype html><html>' + 'x'.repeat(20_000) + '</html>';
     const withBigHtml = estimateFeedHeight(
       entry('content', `Some intro text.\n\`\`\`html\n${bigHtmlContent}\n\`\`\`\nEnd.`),
@@ -97,13 +104,18 @@ describe('estimateFeedHeight', () => {
     const withoutHtml = estimateFeedHeight(entry('content', 'Some intro text.\nEnd.'));
     const pureHtml = estimateFeedHeight(entry('content', `\`\`\`html\n${bigHtmlContent}\n\`\`\``));
 
-    // The html block adds the iframe height, not thousands of pixels.
     expect(withBigHtml).toBeGreaterThan(withoutHtml);
-    expect(withBigHtml).toBeLessThan(withoutHtml + 1000);
+    expect(withBigHtml).toBeLessThan(withoutHtml + 1400);
+    expect(pureHtml).toBeGreaterThan(1100);
+    expect(pureHtml).toBeLessThan(1400);
 
-    // A content row with only an html block should be near the iframe height.
-    expect(pureHtml).toBeLessThan(600);
-    expect(pureHtml).toBeGreaterThan(200);
+    // A medium undeclared block (e.g. 25 rows) scales proportionally between a
+    // compact badge and the auto-fit ceiling so VirtualList matches live fit.
+    const mediumHtml = Array.from({ length: 25 }, (_, i) => `<p>Row ${i}</p>`).join('');
+    const medium = estimateFeedHeight(entry('content', `\`\`\`html\n${mediumHtml}\n\`\`\``));
+    expect(medium).toBeGreaterThan(compactWithStyle);
+    expect(medium).toBeGreaterThan(450);
+    expect(medium).toBeLessThan(pureHtml);
   });
 
   it('accumulates multiple html blocks without inflating prose estimate', () => {

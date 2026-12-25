@@ -306,10 +306,18 @@ const realClock: ControllerClock = {
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
+export interface ConductorControllerHooks {
+  /** Fired when a bare "stop" ends the conductor session. The host (facade)
+   *  uses this to actually disarm listening — the controller itself owns no
+   *  recognizer, so clearing its own pending state is not enough. */
+  onStopRequested?: () => void;
+}
+
 export function createConductorController(
   actions: ConductorActions,
   onChange: (state: ConductorState) => void = () => {},
   clock: ControllerClock = realClock,
+  hooks: ConductorControllerHooks = {},
 ): VoiceConductorController {
   let state: ConductorState = { hud: null, busy: false };
   let hudSeq = 0;
@@ -589,6 +597,10 @@ export function createConductorController(
         };
       }
 
+      case 'stop_conductor':
+        // Handled before resolve(); present only for exhaustiveness.
+        return { error: 'Not a command.' };
+
       case 'undo':
       case 'confirm':
       case 'deny':
@@ -734,6 +746,21 @@ export function createConductorController(
     const sessionId = actions.activeSessionId();
     const intent = parseConductorUtterance(heard);
 
+    if (intent.type === 'stop_conductor') {
+      // Bare "stop" while armed: end the conductor session, don't stop agents.
+      // Clear local state, then let the host disarm (the recognizer/router
+      // live outside this controller; without the hook the next utterance
+      // would still be processed as a command).
+      clearPending();
+      if (hudTimer !== null) clock.clearTimeout(hudTimer);
+      hudTimer = null;
+      hooks.onStopRequested?.();
+      showHud(
+        { tone: 'info', title: 'Voice conductor stopped', detail: 'Say the wake phrase to restart.', canUndo: false },
+        DONE_HUD_MS,
+      );
+      return;
+    }
     if (intent.type === 'undo') return undo();
     if (intent.type === 'confirm' || intent.type === 'deny') {
       showHud(

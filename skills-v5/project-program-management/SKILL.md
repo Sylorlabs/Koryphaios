@@ -28,4 +28,35 @@ Track risks by trigger, consequence, owner, response, and review point. Include 
 
 At review, inspect completed deliverables, blocked prerequisites, forecast error, and whether the recipient can actually use the result. Use the smallest cadence and artifact set that preserves those decisions. Investment appraisal is separate from delivery management, and no particular scheduling product or ceremonial framework is mandatory.
 
+## Worked example
+
+Goal: ship a customer billing migration by a fixed date.
+
+- Deliverable and acceptance owner: "Migrated billing export, accepted by Support Lead when the reconciliation report matches the source totals."
+- Work packages: schema cutover (depends on data backfill verification), export job (depends on cutover), support runbook (parallel, owner named).
+- Critical path: backfill correctness -> cutover -> export acceptance. Elapsed lead time and a scarce data-engineering slot sit on this path; a long list of independent UI tasks does not.
+- Risk entry: trigger "backfill row mismatch above 0.1 percent", consequence "cutover delayed", owner "Data lead", response "replay the delta window", review point "daily until cutover".
+When the backfill slips two days, record the decision, move the forecast, and state which downstream commitment changed. Do not silently absorb the slip by deleting the reconciliation check.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "80 percent complete, so we are on track" | Percent complete hides whether the critical dependency can finish. Report remaining effort on the critical path instead. |
+| "Add the missing dependency to the risk list" | A dependency without an owner is a blocked deliverable. Assign an owner or escalate it. |
+| "Recover the date by cutting verification" | Removing verification is a tradeoff decision. Record it explicitly with its risk, never hide it in the schedule. |
+| "Every task is priority one" | Equal priority is no priority. Sequence by dependency and critical path. |
+| "The date moved, no note needed" | Record the decision and reason so downstream commitments can replan from evidence. |
+
+## Verification checklist
+
+- [ ] Each deliverable has an acceptance owner who can actually use the result
+- [ ] Dependencies name prerequisites, lead times, and scarce capacity, not just dates
+- [ ] Critical path is identified separately from total task volume
+- [ ] Assumptions are shown separately from committed dates
+- [ ] Baseline and current forecast both exist, with recorded reasons for changes
+- [ ] Every risk has a trigger, consequence, owner, response, and review point
+- [ ] Integration, acceptance, recovery, and handoff work is inside the plan
+- [ ] Review checked blocked prerequisites and forecast error, not only percent complete
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

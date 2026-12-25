@@ -45,4 +45,28 @@ For bounded evaluation artifacts, preserve the task's literal evidence categorie
 - Representative plans, constraint checks, and concurrency or migration results for the changed boundary.
 - Explicit deployment-only unknowns for replicas, extensions, vacuum behavior, and production statistics.
 
+## Worked example
+
+A uniqueness invariant that must survive every writer is encoded as a native constraint, with the application check kept only as a friendlier error path. A new partial index is justified by the actual predicate and selectivity from `EXPLAIN ANALYZE` on representative parameters, not added because the column "looks queried a lot". The migration is tested against a realistic prior schema with forward recovery, and a concurrent-transaction check exercises the isolation the change claims, including serialization retry where serializable isolation is used. Replica, extension, and production-statistics claims that were not observed are reported as deployment-only unknowns, not as checked.
+
+## Verification checklist
+
+- [ ] PostgreSQL major version, extension availability, schema ownership, isolation, and workload are resolved before version-sensitive choices
+- [ ] Durable invariants are enforced by native constraints where PostgreSQL is the authority, not only by application checks
+- [ ] Indexes are designed from actual predicates, ordering, selectivity, and write cost; partial and expression indexes are conditional, not defaults
+- [ ] Plans are read with representative parameters and data; `EXPLAIN ANALYZE` runs only when executing the statement is safe
+- [ ] Concurrent transactions exercise the claimed isolation or lock behavior, with serialization retries handled where relevant
+- [ ] Migration forward recovery or rollback is tested against a realistic prior schema, and unobserved deployment claims are labeled unavailable
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Add an index on every queried column" | Cargo-cult indexes tax writes; design from predicates, selectivity, ordering, and write cost |
+| "The estimated plan looks fine" | Estimates without data context mislead; read actual rows, buffers, and parameter sensitivity |
+| "Hold the transaction open while calling the external service" | Long transactions hold locks and bloat MVCC; keep them as short as the invariant allows |
+| "Serializable isolation, retries are rare bugs" | Serialization failures are expected under contention; design the retry path, do not treat it as exceptional |
+| "Application checks enforce uniqueness" | Only database constraints survive all writers; application checks are extra context, not the enforcement |
+| "Docs describe this extension behavior, so it is verified" | Source documentation does not prove the deployment condition; validate extensions and replicas separately |
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

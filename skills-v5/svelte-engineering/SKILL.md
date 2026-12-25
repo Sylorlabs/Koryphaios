@@ -80,4 +80,25 @@ The artifact is a file in the workspace, not a section of your final message. A 
 
 Set the status from what you actually ran: a check you performed carries its observed result, and a check you could not run stays unverified with the reason recorded. Never leave a placeholder status after performing the work, and never claim a check you did not run. Before you stop, reopen the artifact files and confirm that no `TODO` or placeholder value survives in a field you had the evidence to fill.
 
+## Worked examples
+
+**Example: effect resyncs two state values.** Replace the effect with a derived value or an explicit binding. Reserve effects for browser synchronization such as imperative libraries, and return teardown from the effect.
+**Example: stale search result overwrites the new query.** Track the attempt identity for each request, invalidate stale successes and failures when a newer query supersedes them, and verify request A then B with B resolving first.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| An effect keeps state in sync so it is fine. | Effects running for state synchronization hide the real relationship and rerun unpredictably. Use derived state or bindings. |
+| It compiles so reactivity is correct. | Compilation proves syntax, not ownership. Exercise the transition that should update and one that should not. |
+| Index keys are fine for this list. | Filtered or virtualized rows recycle identity. Key by stable domain identity and keep drafts with their owner. |
+
+## Verification checklist
+
+- [ ] Svelte version, reactivity generation, and execution context identified
+- [ ] Reactive transition that should update and one that should not both exercised
+- [ ] Async attempt identity verified for stale success, stale failure, retry, and teardown
+- [ ] Effect setup, rerun, teardown, and destruction verified where effects remain
+- [ ] SSR and hydration paths verified separately when either is claimed
+
 Use [the maintained source map](references/sources.md) for version-sensitive Svelte behavior and legacy-to-runes distinctions.

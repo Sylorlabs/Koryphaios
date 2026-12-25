@@ -399,6 +399,25 @@ describe('tool activity presentation', () => {
     },
   );
 
+  it('names an Antigravity native read_file target recorded with PascalCase Path', () => {
+    const item = entry('read_file', {
+      Path: '/Users/micah/.gemini/antigravity-cli/brain/run/steps/17/output.txt',
+      StartLine: 1,
+      EndLine: 350,
+    });
+    expect(toolPresentation(item)).toMatchObject({
+      name: 'read_file',
+      action: 'Reading',
+      kind: 'file',
+      icon: 'file-read',
+      target: 'output.txt',
+      paths: ['/Users/micah/.gemini/antigravity-cli/brain/run/steps/17/output.txt'],
+    });
+    expect(
+      toolPresentation(entry('read_file', { Path: '/abs/kory__web_fetch.json' }, 'done')),
+    ).toMatchObject({ action: 'Read', target: 'kory__web_fetch.json' });
+  });
+
   it('keeps unknown internal operations readable and unresolved dispatchers generic', () => {
     expect(toolPresentation(entry('kory__inspect_runtime'))).toMatchObject({
       target: 'inspect runtime',

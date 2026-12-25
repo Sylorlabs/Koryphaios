@@ -266,8 +266,7 @@ describe('manager turn transcript parity', () => {
     const { published } = await captureBroker(() => runTurn(f, 'Say hello'));
     const deltas = published.filter(
       (m) =>
-        m.type === 'stream.delta' &&
-        (m.payload as { agentId?: string }).agentId === MANAGER_AGENT,
+        m.type === 'stream.delta' && (m.payload as { agentId?: string }).agentId === MANAGER_AGENT,
     );
     expect(deltas.map((m) => (m.payload as { content?: string }).content)).toEqual([
       'Hel',
@@ -301,17 +300,58 @@ describe('manager turn transcript parity', () => {
     expect(persisted?.parts).toEqual(live);
   });
 
+  test('a CLI harness turn streams its narration live and is not re-emitted at the end', async () => {
+    const cliTurn: ProviderEvent[] = [
+      { type: 'thinking_delta', thinking: 'Plan.' },
+      { type: 'content_delta', content: 'Reading a.ts first.' },
+      {
+        type: 'tool_executed',
+        toolCallId: 'call-1',
+        toolName: 'read_file',
+        toolInput: '{"path":"a.ts"}',
+        toolOutput: 'file contents',
+      },
+      { type: 'content_delta', content: 'It returns 43.' },
+    ];
+    const f = await fixture([cliTurn]);
+    const { published } = await captureBroker(() => runTurn(f, 'Read and answer'));
+    const managerStream = published.filter(
+      (m) =>
+        m.type.startsWith('stream.') &&
+        (m.payload as { agentId?: string }).agentId === MANAGER_AGENT,
+    );
+    const deltas = managerStream
+      .filter((m) => m.type === 'stream.delta')
+      .map((m) => (m.payload as { content?: string }).content);
+    expect(deltas).toEqual(['Reading a.ts first.', 'It returns 43.']);
+    expect(managerStream.some((m) => m.type === 'stream.clear_content')).toBe(false);
+
+    const live = reduceTurnEvents(
+      managerStream
+        .map((m) =>
+          turnEventFromWSMessage({ type: m.type, payload: m.payload, timestamp: m.timestamp }),
+        )
+        .filter((e): e is NonNullable<typeof e> => e !== null),
+    );
+    const persisted = (await f.messages.getContextMessages(f.session.id)).find(
+      (m) => m.role === 'assistant',
+    );
+    expect(persisted?.content).toBe('Reading a.ts first.It returns 43.');
+    expect(persisted?.parts).toEqual(live);
+    expect(live.map((p) => p.kind)).toEqual(['reasoning', 'text', 'tool', 'text']);
+    expect(live.filter((p) => p.kind === 'text').map((p) => (p as { text: string }).text)).toEqual([
+      'Reading a.ts first.',
+      'It returns 43.',
+    ]);
+  });
+
   test('critic withholding replaces only the final draft, keeping prior narration and tools', async () => {
     const narratedToolRound: ProviderEvent[] = [
       { type: 'thinking_delta', thinking: 'Plan.' },
       { type: 'content_delta', content: 'Reading a.ts first.' },
       ...toolRound.slice(2),
     ];
-    const f = await fixture(
-      [narratedToolRound, answerRound],
-      undefined,
-      { criticMode: 'always' },
-    );
+    const f = await fixture([narratedToolRound, answerRound], undefined, { criticMode: 'always' });
     const internal = f.manager as any;
     internal.runCriticGate = mock(async () => ({
       passed: false,
@@ -334,7 +374,9 @@ describe('manager turn transcript parity', () => {
     const persisted = (await f.messages.getContextMessages(f.session.id)).find(
       (m) => m.role === 'assistant',
     );
-    expect(persisted?.content).toBe('The answer.\n\nUNVERIFIED: Critic could not run:\ncritic offline');
+    expect(persisted?.content).toBe(
+      'The answer.\n\nUNVERIFIED: Critic could not run:\ncritic offline',
+    );
     expect(persisted?.parts).toEqual(live);
     expect(live.map((p) => p.kind)).toEqual(['reasoning', 'text', 'tool', 'reasoning', 'text']);
     expect(live[1]).toMatchObject({ text: 'Reading a.ts first.' });

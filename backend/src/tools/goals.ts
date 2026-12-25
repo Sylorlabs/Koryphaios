@@ -8,7 +8,7 @@ export class CreateGoalTool implements Tool {
   readonly name = 'create_goal';
   readonly role = 'manager' as const;
   readonly description =
-    'Create a durable Goal Mode goal only when the user explicitly asks to create, track, or turn work into a goal. Never use this merely because a task sounds goal-like. Goals remain uncompleted until verified checklist evidence and final verification are recorded.';
+    'Create a durable Goal Mode goal when the user asks to create, track, or turn work into a goal — and do create one yourself when you begin long, multi-step work the user asked you to own end-to-end (state that you created it in your reply). Do not create goals silently for ordinary one-shot tasks. Goals remain uncompleted until verified checklist evidence and final verification are recorded.';
   readonly inputSchema = {
     type: 'object',
     properties: {

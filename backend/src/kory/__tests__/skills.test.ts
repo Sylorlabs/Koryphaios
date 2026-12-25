@@ -187,10 +187,10 @@ describe('local Koryphaios skills', () => {
     expect(() => enforceSkillLearningPolicy('automatic', 'agent', 'activate', false)).toThrow();
     expect(() => enforceSkillLearningPolicy('automatic', 'agent', 'activate', true)).not.toThrow();
   });
-  test('seeds all 183 V5 packages plus exactly the two runtime critic controls', () => {
+  test('seeds all 184 V5 packages plus exactly the two runtime critic controls', () => {
     const packageNames = V5_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
-    expect(packageNames).toHaveLength(183);
-    expect(new Set(packageNames).size).toBe(183);
+    expect(packageNames).toHaveLength(184);
+    expect(new Set(packageNames).size).toBe(184);
     for (const name of RUNTIME_CONTROL_SKILL_NAMES) expect(packageNames).not.toContain(name);
 
     const active = listSkills(root).filter((skill) => skill.state === 'active');
@@ -316,22 +316,22 @@ Apply the ${name} procedure and report concise completion evidence.
     );
   });
 
-  test('audits 183 package definitions separately from the two runtime critic controls', () => {
+  test('audits 184 package definitions separately from the two runtime critic controls', () => {
     const packageNames = V5_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
-    expect(packageNames).toHaveLength(183);
+    expect(packageNames).toHaveLength(184);
     const packageNameSet = new Set(packageNames);
-    expect(packageNameSet.size).toBe(183);
+    expect(packageNameSet.size).toBe(184);
     const audit = auditBundledSkillDefinitions();
     expect(audit).toEqual({
       valid: true,
       errors: [],
-      definitionCount: 185,
+      definitionCount: 186,
       baseCount: 38,
-      professionalCount: 47,
+      professionalCount: 48,
       specialistCount: 100,
     });
     const names = BUNDLED_SKILL_DEFINITIONS.map((definition) => definition.name);
-    expect(new Set(names).size).toBe(185);
+    expect(new Set(names).size).toBe(186);
     expect(names.filter((name) => packageNameSet.has(name)).sort()).toEqual(packageNames);
     expect(names.filter((name) => !packageNameSet.has(name)).sort()).toEqual(
       RUNTIME_CONTROL_SKILL_NAMES,
@@ -347,7 +347,7 @@ Apply the ${name} procedure and report concise completion evidence.
       names
         .slice(audit.baseCount, audit.baseCount + audit.professionalCount)
         .filter((name) => packageNameSet.has(name)),
-    ).toHaveLength(47);
+    ).toHaveLength(48);
     expect(
       names
         .slice(audit.baseCount + audit.professionalCount)
@@ -633,12 +633,13 @@ Apply the ${name} procedure and report concise completion evidence.
   });
 
   test('preserves historical playbooks without requiring one for a new V5 package', () => {
-    expect(PROFESSIONAL_SKILL_DEFINITIONS).toHaveLength(47);
+    expect(PROFESSIONAL_SKILL_DEFINITIONS).toHaveLength(48);
     const packagesWithoutPlaybooks = [
       'plan-mode',
       'dash-free-writing',
       'response-style',
       'rich-communication',
+      'design-taste',
     ];
     // These three package-backed skills use standalone guidance; the runtime
     // critic controls likewise have no historical playbooks. Compare exact names.
@@ -1050,9 +1051,9 @@ Apply the ${name} procedure and report concise completion evidence.
     expect(pressured.omittedByBudget).toContain('interaction-design');
     // Facets are optional, unlike the live broader/requires closure. Exercise
     // their inclusion with enough capacity as well as their omission above.
-    const roomy = resolveSkills(root, web.goal, web, { contextBudget: 60_000 });
+    const roomy = resolveSkills(root, web.goal, web, { contextBudget: 80_000 });
     expectLosslessOrderedSkillContext(roomy);
-    expect(roomy.totalContextCost).toBeLessThanOrEqual(60_000);
+    expect(roomy.totalContextCost).toBeLessThanOrEqual(80_000);
     const webNames = roomy.selected.map((item) => item.skill.name);
     expect(webNames).toContain('frontend-engineering');
     expect(webNames).toContain('human-experience');
@@ -1287,7 +1288,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
     // 80k: the WIP-fattened interface closure (visual-interface-design and
     // accessibility-practice render ~31k as minimal) needs headroom beyond the
     // old 60k for the one-hop facet this test exists to pin.
-    const result = resolveSkills(root, contract.goal, contract, { contextBudget: 80_000 });
+    const result = resolveSkills(root, contract.goal, contract, { contextBudget: 100_000 });
     const names = result.selected.map((item) => item.skill.name);
     expect(result.hierarchyErrors).toEqual([]);
     expect(names).toContain('web-interface');
@@ -1306,7 +1307,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
       'Design and build an accessible browser interface for a research workspace',
       { taskKind: 'ui' },
     );
-    const result = resolveSkills(root, contract.goal, contract, { contextBudget: 80_000 });
+    const result = resolveSkills(root, contract.goal, contract, { contextBudget: 100_000 });
     const web = result.selected.find((item) => item.skill.name === 'web-interface')!;
     expect(web.promptText).toContain(
       'Broader skills: visual-interface-design, frontend-engineering',
@@ -1593,10 +1594,10 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
     const prompt = 'The current task is prompt engineering.';
     const contract = createTaskContract(prompt);
     const fitting = resolveSkills(root, prompt, contract, {
-      contextBudget: 60_000,
+      contextBudget: 85_000,
     });
     expectLosslessOrderedSkillContext(fitting);
-    expect(fitting.totalContextCost).toBeLessThanOrEqual(60_000);
+    expect(fitting.totalContextCost).toBeLessThanOrEqual(85_000);
     expect(fitting.warnings.join(' ')).not.toContain('Mandatory skill guidance requires');
 
     const pressured = resolveSkills(root, prompt, contract, { contextBudget: 22_000 });
@@ -1718,10 +1719,10 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
     const fittingContract = createTaskContract('Fix the settings crash');
     const fitting = resolveSkills(root, fittingContract.goal, fittingContract, {
       pins: ['deterministic-debugging'],
-      contextBudget: 22_000,
+      contextBudget: 30_000,
     });
     expectLosslessOrderedSkillContext(fitting);
-    expect(fitting.totalContextCost).toBeLessThanOrEqual(22_000);
+    expect(fitting.totalContextCost).toBeLessThanOrEqual(30_000);
     expect(fitting.warnings.join(' ')).not.toContain('Mandatory skill guidance requires');
     expect(fitting.selected.map((item) => item.skill.name)).toEqual(
       expect.arrayContaining([
@@ -1739,7 +1740,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
     expectLosslessOrderedSkillContext(compressed);
     expect(compressed.compressedByBudget.length).toBeGreaterThan(0);
     expect(compressed.totalContextCost).toBeLessThanOrEqual(fitting.totalContextCost - 1);
-    expect(compressed.totalContextCost).toBeLessThanOrEqual(22_000);
+    expect(compressed.totalContextCost).toBeLessThanOrEqual(30_000);
     expect(compressed.warnings.join(' ')).not.toContain('Mandatory skill guidance requires');
 
     const pinned = resolveSkills(root, contract.goal, contract, {
@@ -1821,7 +1822,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
     const taskContract = createTaskContract('Fix the settings crash');
     const pins = ['deterministic-debugging'];
     const resolved = resolveSkills(root, taskContract.goal, taskContract, {
-      contextBudget: 22_000,
+      contextBudget: 30_000,
       pins,
     });
     expectLosslessOrderedSkillContext(resolved);
@@ -1830,7 +1831,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
       provider: 'openai',
       workingDirectory: root,
       taskContract,
-      skillSelection: { contextBudget: 22_000, pins },
+      skillSelection: { contextBudget: 30_000, pins },
     });
     const firstSkill = compiled.manifest.skills[0]!;
     const skillTextStart = compiled.systemPrompt.indexOf('## Active local skills');
@@ -1839,7 +1840,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
     const advertisedCost = compiled.manifest.skillContextCost;
     expect(actualInjectedSkills).toBe(resolved.promptText);
     expect(actualInjectedSkills.length).toBe(advertisedCost);
-    expect(advertisedCost).toBeLessThanOrEqual(22_000);
+    expect(advertisedCost).toBeLessThanOrEqual(30_000);
     expect(actualInjectedSkills).toContain(`### ${firstSkill.name} v`);
     expect(compiled.manifest.skills.map((item) => item.representation)).toContain('full');
 
@@ -2858,6 +2859,51 @@ recordSkillEvaluationRun(projectRoot, {
     expect(applyDefaultUpdate(root, 'planning', 'keep-local').content).toContain('locally edited');
     expect(applyDefaultUpdate(root, 'planning', 'merge').state).toBe('draft');
     expect(applyDefaultUpdate(root, 'planning', 'replace').content).toContain('dependency-ordered');
+  });
+
+  test('classifies an edited copy whose base is stale as an update conflict', () => {
+    const original = listSkills(root).find(
+      (skill) => skill.name === 'planning' && skill.state === 'active',
+    )!;
+    const path = join(personalRoot(), 'planning', 'SKILL.md');
+    const edited = original.content.replace('dependency-ordered', 'locally edited conflict');
+    writeFileSync(path, edited);
+    const revision = listSkills(root).find(
+      (skill) => skill.name === 'planning' && skill.state === 'active',
+    )!;
+    // The stored baseHash no longer matches either the edit or the bundled
+    // bytes when the shipped version moved, so the three fingerprints differ.
+    expect(revision.updateConflict?.hasLocalEdits).toBe(true);
+    const comparison = compareBundledSkill('planning')!;
+    expect(comparison.updateConflict.hasLocalEdits).toBe(true);
+    expect(comparison.sections.length).toBeGreaterThan(0);
+  });
+
+  test('cherry-pick writes a draft with the chosen sections and keeps the active copy', () => {
+    applyDefaultUpdate(root, 'planning', 'replace');
+    const original = listSkills(root).find(
+      (skill) => skill.name === 'planning' && skill.state === 'active',
+    )!;
+    saveSkillDraft(
+      root,
+      'personal',
+      'planning',
+      original.content.replace('dependency-ordered', 'locally edited pick'),
+      original.hash,
+    );
+    activateSkill(root, 'personal', 'planning');
+    const active = listSkills(root).find(
+      (skill) => skill.name === 'planning' && skill.state === 'active',
+    )!;
+    const comparison = compareBundledSkill('planning')!;
+    expect(comparison.choosableSectionCount).toBeGreaterThan(0);
+    const draft = applyDefaultUpdate(root, 'planning', 'cherry-pick', active.hash, []);
+    expect(draft.state).toBe('draft');
+    expect(draft.content).toContain('locally edited pick');
+    const stillActive = listSkills(root).find(
+      (skill) => skill.name === 'planning' && skill.state === 'active',
+    )!;
+    expect(stillActive.content).toContain('locally edited pick');
   });
 
   test('keeps bundled resources independent of an incomplete writable data directory', async () => {

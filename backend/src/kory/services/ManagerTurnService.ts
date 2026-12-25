@@ -75,8 +75,9 @@ import {
 } from '../../tools';
 import type { DelegateToWorkerOptions } from '../../tools/registry';
 import { runAskUser } from '../../tools/interaction';
-import { withoutToolImages } from '../../tools/tool-images';
+import { toolResultDisplayImages, withoutToolImages } from '../../tools/tool-images';
 import { koryLog, serverLog } from '../../logger';
+import { buildCriticRoutingNotes } from './CriticService';
 import { getContextArchive } from '../context-archive';
 import { sanitizeForPrompt } from '../../security';
 import { checkAndEnforceCaps } from '../../security/spend-caps-enforced';
@@ -178,7 +179,7 @@ import {
   resolveToolContextMode,
 } from '../../tool-context-policy';
 import type { OutputLoopDetection } from '../output-loop-detector';
-import { finalizeParts } from './TurnTranscriptRecorder';
+import { finalizeParts, reconcileFinalText } from './TurnTranscriptRecorder';
 import { TurnRuntime } from './TurnRuntime';
 import {
   durableRunOwnsTurn,
@@ -501,7 +502,7 @@ export interface ManagerTurnHost {
     isError: boolean;
     images?: Array<{ mimeType: string; data: string }>;
   }): InternalMessage | null;
-  toProviderMessages(messages: InternalMessage[]): ProviderMessage[];
+  toProviderMessages(messages: InternalMessage[], targetProvider?: string): ProviderMessage[];
 
   /* Critic lane delegates (re-dispatched through the manager). */
   runCriticGate(
@@ -1974,13 +1975,12 @@ export class ManagerTurnService {
       // Naming is metadata, not a prerequisite for the provider request. A
       // title probe used to sit directly on every first-turn critical path,
       // adding a second provider request before the user could see a reply.
+      // Deliberately NOT tied to this turn's abort signal: stopping or
+      // finishing the turn must not kill naming, or chats driven by slow CLI
+      // harnesses stay on the default title forever. Session deletion/erasure
+      // still cancels naming via the runtime titleAbort controller.
       void this.host
-        .generateSessionTitle(
-          sessionId,
-          userMessage,
-          `${providerName}:${routing.model}`,
-          abort.signal,
-        )
+        .generateSessionTitle(sessionId, userMessage, `${providerName}:${routing.model}`)
         .catch((error) => {
           koryLog.debug(
             { sessionId, error: error instanceof Error ? error.message : String(error) },
@@ -2055,6 +2055,39 @@ export class ManagerTurnService {
       // is unfinished — it must never be reported as a completion.
       let executedToolCallCount = 0;
       let delegatedWorkerCount = 0;
+      // Images produced by tools this turn (generated media, screenshots the
+      // agent analyzed) must survive into the persisted assistant message —
+      // otherwise the chat shows a blank box where the picture belongs.
+      const turnToolImages: Array<{ type: 'image'; data: string; name: string; mimeType: string }> =
+        [];
+      // Whole-turn budget: toolResultDisplayImages bounds each result, but a
+      // tool-heavy turn must not persist unbounded base64 into history.
+      const TURN_TOOL_IMAGE_MAX_BYTES = 8_000_000;
+      let turnToolImageBytes = 0;
+      const captureToolImages = (
+        toolName: string,
+        displayImages: Array<{ mimeType: string; data: string }>,
+      ) => {
+        for (const image of displayImages) {
+          const bytes = Math.ceil((image.data.length * 3) / 4);
+          if (turnToolImageBytes + bytes > TURN_TOOL_IMAGE_MAX_BYTES) continue;
+          turnToolImageBytes += bytes;
+          const ext =
+            image.mimeType === 'image/jpeg'
+              ? 'jpg'
+              : image.mimeType === 'image/webp'
+                ? 'webp'
+                : image.mimeType === 'image/gif'
+                  ? 'gif'
+                  : 'png';
+          turnToolImages.push({
+            type: 'image',
+            data: image.data,
+            name: `${toolName}-image.${ext}`,
+            mimeType: image.mimeType,
+          });
+        }
+      };
       const workerStartBaseline = this.deps.runtimes.peek(sessionId)?.workerStartCount ?? 0;
       // Clamped: an erasure mid-turn disposes the runtime and resets the count.
       const bridgeDelegationsThisRun = () =>
@@ -2218,6 +2251,7 @@ export class ManagerTurnService {
             if (!supportsKoryControlPlaneTools(provider.name)) {
               messages.push({
                 role: 'assistant',
+                producerProvider: provider.name,
                 content: `MULTI-AGENT BLOCKED: ${provider.name} cannot invoke Kory's managed delegation tools in this build. The host refused to silently complete this non-trivial task as a single agent. Choose a control-plane-capable manager provider or switch Agent Mode.`,
               });
               break;
@@ -2233,6 +2267,7 @@ export class ManagerTurnService {
             }
             messages.push({
               role: 'assistant',
+              producerProvider: provider.name,
               content:
                 'MULTI-AGENT BLOCKED: The manager did not delegate after a host enforcement retry. Kory refused to report single-agent work as a Multi-Agent completion.',
             });
@@ -2278,11 +2313,16 @@ export class ManagerTurnService {
             if (tc.name === 'delegate_to_worker' && !toolResult.isError) delegatedWorkerCount++;
             // Persist a bounded, redacted activity preview before pruning.
             const archiveId = await this.host.archiveToolResult(sessionId, tc, toolResult);
+            const displayImages = toolResultDisplayImages(toolResult);
+            captureToolImages(tc.name, displayImages);
             this.host.emitWSMessage(sessionId, 'stream.tool_result', {
               agentId: this.deps.managerIdentity().id,
-              toolResult: archiveId
-                ? { ...withoutToolImages(toolResult), archiveId }
-                : withoutToolImages(toolResult),
+              toolResult: {
+                ...(archiveId
+                  ? { ...withoutToolImages(toolResult), archiveId }
+                  : withoutToolImages(toolResult)),
+                ...(displayImages.length ? { images: displayImages } : {}),
+              },
             });
             // Record lightweight tool call preview for checkpoint metadata.
             this.deps.state.recordToolCall(sessionId, {
@@ -2482,11 +2522,16 @@ export class ManagerTurnService {
               failedCriticEvidenceTool ||= toolResult.isError;
               consequentialCriticTool ||= isConsequentialCriticTool(tc.name);
               const archiveId = await this.host.archiveToolResult(sessionId, tc, toolResult);
+              const displayImages = toolResultDisplayImages(toolResult);
+              captureToolImages(tc.name, displayImages);
               this.host.emitWSMessage(sessionId, 'stream.tool_result', {
                 agentId: this.deps.managerIdentity().id,
-                toolResult: archiveId
-                  ? { ...withoutToolImages(toolResult), archiveId }
-                  : withoutToolImages(toolResult),
+                toolResult: {
+                  ...(archiveId
+                    ? { ...withoutToolImages(toolResult), archiveId }
+                    : withoutToolImages(toolResult)),
+                  ...(displayImages.length ? { images: displayImages } : {}),
+                },
               });
               executedToolCallCount++;
               // Identical capping + prune metadata as the main tool loop. This
@@ -2662,11 +2707,14 @@ export class ManagerTurnService {
               if (observeCancellation()) break;
               const result = await this.host.executeManagerToolCall(sessionId, tc, managerCtx);
               const archiveId = await this.host.archiveToolResult(sessionId, tc, result);
+              const displayImages = toolResultDisplayImages(result);
+              captureToolImages(tc.name, displayImages);
               this.host.emitWSMessage(sessionId, 'stream.tool_result', {
                 agentId: this.deps.managerIdentity().id,
                 toolResult: {
                   ...withoutToolImages(result),
                   ...(archiveId ? { archiveId } : {}),
+                  ...(displayImages.length ? { images: displayImages } : {}),
                 },
               });
               messages.push(await buildContextualToolMessage(tc, result, archiveId, ++turnCount));
@@ -2734,24 +2782,19 @@ export class ManagerTurnService {
       // and the persisted parts match exactly, and a critic retry never
       // duplicates the previous draft.
       if (this.deps.events.transcript.currentMessageId(sessionId) === turnMessageId) {
-        const liveParts = this.deps.events.transcript.snapshotParts(sessionId);
-        let lastNonText = -1;
-        liveParts.forEach((part, index) => {
-          if (part.kind !== 'text') lastNonText = index;
-        });
-        const liveFinalText = liveParts
-          .slice(lastNonText + 1)
-          .map((part) => (part.kind === 'text' ? part.text : ''))
-          .join('');
-        if (liveFinalText !== toPersist) {
+        const target = reconcileFinalText(
+          this.deps.events.transcript.snapshotParts(sessionId),
+          toPersist,
+        );
+        if (target !== null) {
           this.host.emitWSMessage(sessionId, 'stream.clear_content', {
             agentId: this.deps.managerIdentity().id,
             scope: 'final',
           });
-          if (toPersist) {
+          if (target) {
             this.host.emitWSMessage(sessionId, 'stream.delta', {
               agentId: this.deps.managerIdentity().id,
-              content: toPersist,
+              content: target,
               model: routing.model,
             });
           }
@@ -2803,6 +2846,7 @@ export class ManagerTurnService {
             createdAt,
           ),
           reasoningContent: lastAssistant?.reasoningContent,
+          ...(turnToolImages.length ? { attachments: turnToolImages } : {}),
           model: routing.model,
           provider: providerName,
           variantGroupId: responseVariant?.groupId,
@@ -3600,6 +3644,10 @@ export class ManagerTurnService {
         (criticModels.length
           ? `Enabled Critic models (${criticModels.length}): ${criticModels.slice(0, 40).join(', ')}${criticModels.length > 40 ? ', and more; any enabled provider:model is accepted' : ''}.`
           : 'No Critic model is listed; omit model.');
+      const criticRoutingNotes = buildCriticRoutingNotes(
+        this.deps.runtimes.peek(sessionId)?.failedCriticRoutes,
+      );
+      if (criticRoutingNotes) systemPrompt += `\n\n${criticRoutingNotes}`;
     }
     if (
       this.deps.runtimes.peek(sessionId)?.promptManifestHash !== managerCompilation.manifest.hash
@@ -3763,7 +3811,7 @@ export class ManagerTurnService {
     }
     // If "fallback", we keep it in the list. The model can choose to use it if its native search fails or is unavailable.
 
-    let providerMessages = this.host.toProviderMessages(messages);
+    let providerMessages = this.host.toProviderMessages(messages, provider.name);
     if (shrink >= 2) {
       // Small routes cannot carry full tool history. Keep text-only
       // user/assistant turns (no tool_calls or tool results, so no orphan
@@ -3777,6 +3825,7 @@ export class ManagerTurnService {
         .map((m): ProviderMessage => ({
           role: m.role,
           content: m.content,
+          producerProvider: m.producerProvider,
           reasoningContent: m.reasoningContent,
         }))
         .slice(-keep);
@@ -4149,6 +4198,7 @@ export class ManagerTurnService {
     messages.push({
       role: 'assistant',
       content: assistantContent,
+      producerProvider: provider.name,
       reasoningContent: result.reasoningContent,
       tool_calls:
         completedToolCalls.length > 0

@@ -3,6 +3,12 @@ import { validateSessionId } from '../../security';
 import {
   readUniversalMemory,
   writeUniversalMemory,
+  readUniversalRules,
+  writeUniversalRules,
+  initializeUniversalRules,
+  readUniversalPreferences,
+  writeUniversalPreferences,
+  initializeUniversalPreferences,
   readProjectMemory,
   writeProjectMemory,
   readSessionMemory,
@@ -22,9 +28,15 @@ import {
   DEFAULT_MEMORY_SETTINGS,
   getMemoryScope,
   listProjectMemoryDocuments,
+  listUniversalMemoryDocuments,
   createProjectMemoryDocument,
+  createUniversalMemoryDocument,
   readProjectMemoryDocument,
+  readUniversalMemoryDocument,
   writeProjectMemoryDocument,
+  writeUniversalMemoryDocument,
+  deleteProjectMemoryDocument,
+  deleteUniversalMemoryDocument,
   normalizeMemorySettings,
 } from '../../memory/unified-memory';
 import {
@@ -116,6 +128,90 @@ export const memoryRoutes = new Elysia({ prefix: '/api/memory' })
       }),
     },
   )
+  .delete('/documents/:kind/:name', async ({ request, params, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    const kind = params.kind === 'memory' || params.kind === 'rules' ? params.kind : null;
+    if (!kind) throw new ValidationError('Invalid document kind');
+    const deleted = deleteProjectMemoryDocument(
+      getRequestProjectRoot(request),
+      params.name,
+      kind,
+    );
+    return { ok: true, data: { deleted } };
+  })
+  // Universal Documents
+  .get('/universal/documents', async ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    return {
+      ok: true,
+      data: listUniversalMemoryDocuments().map(publicDocument),
+    };
+  })
+  .post(
+    '/universal/documents',
+    async ({ request, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+      return {
+        ok: true,
+        data: publicDocument(createUniversalMemoryDocument(body.name, body.kind)),
+      };
+    },
+    {
+      body: t.Object({
+        name: t.String(),
+        kind: t.Union([t.Literal('memory'), t.Literal('rules')]),
+      }),
+    },
+  )
+  .get('/universal/documents/:kind/:name', async ({ request, params, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    const kind = params.kind === 'memory' || params.kind === 'rules' ? params.kind : null;
+    if (!kind) throw new ValidationError('Invalid document kind');
+    return {
+      ok: true,
+      data: publicFile(
+        readUniversalMemoryDocument(params.name, kind),
+        `universal/${kind}/${params.name}`,
+      ),
+    };
+  })
+  .put(
+    '/universal/documents/:kind/:name',
+    async ({ request, params, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+      if (body.expectedRevision === undefined) {
+        throw new ValidationError('expectedRevision is required for Memory document updates');
+      }
+      const kind = params.kind === 'memory' || params.kind === 'rules' ? params.kind : null;
+      if (!kind) throw new ValidationError('Invalid document kind');
+      return {
+        ok: true,
+        data: publicFile(
+          writeUniversalMemoryDocument(
+            params.name,
+            kind,
+            body.content,
+            getRequestProjectRoot(request),
+            body.expectedRevision,
+          ),
+          `universal/${kind}/${params.name}`,
+        ),
+      };
+    },
+    {
+      body: t.Object({
+        content: t.String(),
+        expectedRevision: t.Optional(t.Union([t.String(), t.Null()])),
+      }),
+    },
+  )
+  .delete('/universal/documents/:kind/:name', async ({ request, params, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    const kind = params.kind === 'memory' || params.kind === 'rules' ? params.kind : null;
+    if (!kind) throw new ValidationError('Invalid document kind');
+    const deleted = deleteUniversalMemoryDocument(params.name, kind);
+    return { ok: true, data: { deleted } };
+  })
   // Universal Memory
   .get('/universal', async ({ request, set }) => {
     if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
@@ -144,6 +240,77 @@ export const memoryRoutes = new Elysia({ prefix: '/api/memory' })
     return {
       ok: true,
       data: publicFile(initializeUniversalMemory(getRequestProjectRoot(request)), 'universal'),
+    };
+  })
+
+  // Universal Rules
+  .get('/universal-rules', async ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    return { ok: true, data: publicFile(readUniversalRules(), 'universal-rules') };
+  })
+  .put(
+    '/universal-rules',
+    async ({ request, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+      if (body.expectedRevision === undefined) {
+        throw new ValidationError('expectedRevision is required for Memory document updates');
+      }
+      const rules = writeUniversalRules(
+        body.content,
+        getRequestProjectRoot(request),
+        body.expectedRevision,
+      );
+      return { ok: true, data: publicFile(rules, 'universal-rules') };
+    },
+    {
+      body: t.Object({
+        content: t.String(),
+        expectedRevision: t.Optional(t.Union([t.String(), t.Null()])),
+      }),
+    },
+  )
+  .post('/universal-rules/init', async ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    return {
+      ok: true,
+      data: publicFile(initializeUniversalRules(getRequestProjectRoot(request)), 'universal-rules'),
+    };
+  })
+
+  // Universal User Preferences
+  .get('/universal-preferences', async ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    return { ok: true, data: publicFile(readUniversalPreferences(), 'universal-preferences') };
+  })
+  .put(
+    '/universal-preferences',
+    async ({ request, body, set }) => {
+      if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+      if (body.expectedRevision === undefined) {
+        throw new ValidationError('expectedRevision is required for Memory document updates');
+      }
+      const prefs = writeUniversalPreferences(
+        body.content,
+        getRequestProjectRoot(request),
+        body.expectedRevision,
+      );
+      return { ok: true, data: publicFile(prefs, 'universal-preferences') };
+    },
+    {
+      body: t.Object({
+        content: t.String(),
+        expectedRevision: t.Optional(t.Union([t.String(), t.Null()])),
+      }),
+    },
+  )
+  .post('/universal-preferences/init', async ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) throw new AuthenticationError('Unauthorized');
+    return {
+      ok: true,
+      data: publicFile(
+        initializeUniversalPreferences(getRequestProjectRoot(request)),
+        'universal-preferences',
+      ),
     };
   })
 
@@ -410,11 +577,33 @@ export const memoryRoutes = new Elysia({ prefix: '/api/memory' })
       const publicContext = {
         ...context,
         universal: context.universal ? publicFile(context.universal, 'universal') : null,
+        universalRules: context.universalRules
+          ? publicFile(context.universalRules, 'universal-rules')
+          : null,
+        universalPreferences: context.universalPreferences
+          ? publicFile(context.universalPreferences, 'universal-preferences')
+          : null,
         project: context.project ? publicFile(context.project, 'project') : null,
         session: context.session
           ? publicFile(context.session, `session/${query.sessionId ?? 'current'}`)
           : null,
         rules: context.rules ? publicFile(context.rules, 'rules') : null,
+        extraUniversalMemory: (context.extraUniversalMemory ?? []).map((entry) => ({
+          name: entry.name,
+          file: publicFile(entry.file, `universal/memory/${entry.name}`),
+        })),
+        extraUniversalRules: (context.extraUniversalRules ?? []).map((entry) => ({
+          name: entry.name,
+          file: publicFile(entry.file, `universal/rules/${entry.name}`),
+        })),
+        extraProjectMemory: (context.extraProjectMemory ?? []).map((entry) => ({
+          name: entry.name,
+          file: publicFile(entry.file, `memory/${entry.name}`),
+        })),
+        extraProjectRules: (context.extraProjectRules ?? []).map((entry) => ({
+          name: entry.name,
+          file: publicFile(entry.file, `rules/${entry.name}`),
+        })),
       };
       return {
         ok: true,

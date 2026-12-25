@@ -1,6 +1,6 @@
 ---
 name: integration-implementation
-description: Connect components or external systems through explicit contracts and failure boundaries. Use when the request specifically requires integrate, adapter, provider connection; prefer a narrower child only when its boundary is established.
+description: Connect components or external systems through explicit contracts and failure boundaries, including identity, idempotency, retries, timeouts, and reconciliation. Use when the request requires an adapter, provider connection, event feed, or cross-system sync; use integration-fault-testing to prove failure behavior.
 ---
 
 # Integration Implementation
@@ -52,5 +52,36 @@ Exercise success, malformed or changed payloads, denied access, timeout after a 
 - Versioned boundary mapping, identity/authority contract, and preserved provider errors
 - Observed retry, partial-commit reconciliation, compatibility, and cancellation behavior
 - Tested environment and remaining external-service evidence gaps
+
+## Worked example
+
+Input: polling a provider collection whose events also arrive as webhooks, with occasional missed deliveries. Shape that satisfies this skill:
+
+```text
+Inbound webhook: verify the signature over the raw body and the timestamp replay window BEFORE deduplication or any durable write. Reject with distinct reasons (invalid signature vs stale timestamp). Only an authenticated identifier enters the dedupe store; a repeated authenticated delivery is a no-op, neither acceptance nor rejection.
+Missed-delivery recovery: read the provider's canonical collection from the last valid checkpoint and reconcile local rows by stable provider identity. Run reconciliation even in quiet periods, because a missed delivery is invisible exactly then.
+Page commit: one page's mutations and its checkpoint advance commit together. On failure neither is partially accepted; restart from the last committed checkpoint and make replay safe.
+Retries: bound total deadline and count, name the retry-owning layer, inspect SDK retries before adding a loop. Backoff does not make a non-idempotent operation safe.
+```
+
+## Verification checklist
+
+- [ ] Boundary mapped from caller to provider and back: identities, units, null versus missing, ordering, version negotiation, authoritative state
+- [ ] Translation isolated in the adapter; unknown values stay unknown and provider errors are preserved, never converted to empty success
+- [ ] Ambiguous outcomes (timeout after possible commit) resolved through idempotency or status/reconciliation before replay
+- [ ] Inbound events authenticated on raw bytes (signature plus replay window) before dedupe, reconciliation, or durable writes
+- [ ] Gap recovery reads canonical provider state, is safe to repeat, and runs even with no new events
+- [ ] Pagination commits mutations and checkpoint atomically; checkpoint lives in durable shared state
+- [ ] Success, malformed payload, denied access, duplicate, timeout, cancellation, and recovery exercised; mocked boundaries labeled
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Dedupe first, then verify the signature." | An unauthenticated payload can claim an identifier the genuine event needs later, and the real event is then discarded as a duplicate. Authenticate on raw bytes first. |
+| "A timeout means it failed, so retry the mutation." | A timeout does not say whether the side effect committed. Reconcile through the provider contract before replaying. |
+| "Backoff and jitter make retries safe." | They spread transient retries. They do not make a non-idempotent operation safe or fix a permanent validation error. |
+| "Just replay the missed increments from cache." | Replaying from a local cache reproduces the gap. Recover from the canonical collection and advance the checkpoint after commit. |
+| "Cancellation stops the operation." | Cancellation stops local waiting when that is all the provider supports. State whether remote work was canceled, is still running, or needs reconciliation. |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

@@ -77,30 +77,45 @@
     </svg>
   </div>
 
-{:else if status === 'verifying' || status === 'criticizing'}
-  <!-- Magnifying glass scanning -->
+{:else if status === 'verifying'}
+  <!-- Verifying: a scan band sweeps down through the clipboard. The check mark
+       belongs to the completed state, so it does not appear while work is
+       still being verified. -->
   <div class="status-icon verifying" style="width: {size}px; height: {size}px;">
     <svg viewBox="0 0 24 24" fill="none" width={size} height={size}>
-      <circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.5" class="text-purple-400"/>
-      <path d="M15.5 15.5L20 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="text-purple-400"/>
-      <path d="M9 11h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="text-purple-300 scan-line"/>
+      <rect x="5" y="5.2" width="14" height="15.2" rx="1.8" stroke="currentColor" stroke-width="1.5" class="text-purple-400"/>
+      <path d="M9.4 5.2v-.7a2.6 2.6 0 0 1 5.2 0v.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="text-purple-400"/>
+      <rect class="scan-band text-purple-300" x="6.6" y="7.4" width="10.8" height="2" rx="0.7" fill="currentColor"/>
+    </svg>
+  </div>
+
+{:else if status === 'criticizing'}
+  <!-- Critic review: the shield holds its verdict check while a reflection
+       sweeps from the top-left corner to the bottom-right corner. -->
+  <div class="status-icon criticizing" style="width: {size}px; height: {size}px;">
+    <svg viewBox="0 0 24 24" fill="none" width={size} height={size}>
+      <path d="M12 3.2 4.8 6.2v5.4c0 4.6 3.1 8 7.2 9.8 4.1-1.8 7.2-5.2 7.2-9.8V6.2z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-400"/>
+      <path d="M8.8 12.1l2.2 2.3 4.4-4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-300"/>
+      <path class="shield-shine text-emerald-200" d="M8 11.4 11.4 7.1" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
     </svg>
   </div>
 
 {:else if status === 'compacting'}
-  <!-- Hydraulic press animation -->
+  <!-- Press: the plate and the stack compress all the way into the base, hold,
+       then rise slowly and repeat. -->
   <div class="status-icon compacting" style="width: {size}px; height: {size}px;">
     <svg viewBox="0 0 24 24" fill="none" width={size} height={size}>
-      <!-- Press plate (top, animates down) -->
-      <rect x="5" y="3" width="14" height="3" rx="1" fill="currentColor" class="text-orange-400 press-plate"/>
-      <!-- Content being compressed -->
-      <rect x="7" y="10" width="10" height="6" rx="1" stroke="currentColor" stroke-width="1" class="text-orange-300 compress-target" fill="none"/>
-      <path d="M9 12h6M9 14h4" stroke="currentColor" stroke-width="1" stroke-linecap="round" class="text-orange-300 compress-target"/>
-      <!-- Base plate -->
-      <rect x="5" y="19" width="14" height="2" rx="1" fill="currentColor" class="text-orange-400"/>
       <!-- Rails -->
-      <line x1="6" y1="5" x2="6" y2="19" stroke="currentColor" stroke-width="1" class="text-orange-400/50"/>
-      <line x1="18" y1="5" x2="18" y2="19" stroke="currentColor" stroke-width="1" class="text-orange-400/50"/>
+      <line x1="4.6" y1="6" x2="4.6" y2="18.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" class="text-orange-400/50"/>
+      <line x1="19.4" y1="6" x2="19.4" y2="18.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" class="text-orange-400/50"/>
+      <!-- Base plate -->
+      <rect x="4" y="18.6" width="16" height="2.6" rx="1" fill="currentColor" class="text-orange-400"/>
+      <!-- Content being compressed -->
+      <g class="press-lines">
+        <path d="M7.2 9.4h9.6M7.2 12.4h9.6M7.2 15.4h9.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" class="text-orange-300"/>
+      </g>
+      <!-- Top plate follows the stack down -->
+      <rect class="press-plate text-orange-400" x="4" y="3.4" width="16" height="2.6" rx="1" fill="currentColor"/>
     </svg>
   </div>
 
@@ -115,14 +130,16 @@
   </div>
 
 {:else if status === 'waiting_user'}
-  <!-- Question mark: the agent is parked on the user. Workers used to fall
-       through to the idle dot here, which made "needs you" look like
-       "nothing happening". -->
+  <!-- Waiting for you: a message bubble holding a ticking clock, so the wait
+       itself reads as passing time. Workers used to fall through to the idle
+       dot here, which made "needs you" look like "nothing happening". -->
   <div class="status-icon waiting-user" style="width: {size}px; height: {size}px;">
     <svg viewBox="0 0 24 24" fill="none" width={size} height={size}>
-      <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" class="text-amber-400 pulse-ring"/>
-      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-amber-400"/>
-      <circle cx="12" cy="17" r="0.5" fill="currentColor" class="text-amber-400 dot-bounce"/>
+      <path d="M20.2 13.8a2.4 2.4 0 0 1-2.4 2.4H9.2L4.6 19.6v-3.4a2.4 2.4 0 0 1-.8-1.8V6.2a2.4 2.4 0 0 1 2.4-2.4h11.6a2.4 2.4 0 0 1 2.4 2.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" class="text-amber-400"/>
+      <circle cx="12" cy="9.5" r="3.5" stroke="currentColor" stroke-width="1.3" class="text-amber-300"/>
+      <g class="clock-hour text-amber-300"><path d="M12 9.5V7.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></g>
+      <g class="clock-minute text-amber-300"><path d="M12 9.5h1.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></g>
+      <circle cx="12" cy="9.5" r="0.7" fill="currentColor" class="text-amber-300"/>
     </svg>
   </div>
 
@@ -147,21 +164,14 @@
   </div>
 
 {:else if status === 'analyzing'}
-  <!-- Eye with pulse — violet theme.
-       Deliberately no enclosing scan rings: ring circles at r=7/r=10 in a
-       24-unit box rendered at 14px touch the container edge and read as an
-       unwanted circle border around the icon. -->
+  <!-- Analyzing: three concentric rings pulse inward in sequence around a core
+       dot. No eye here: the eye means a provider response is pending. -->
   <div class="status-icon analyzing" style="width: {size}px; height: {size}px;">
     <svg viewBox="0 0 24 24" fill="none" width={size} height={size}>
-      <!-- Eye shape -->
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"
-            stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-violet-400"/>
-      <!-- Iris -->
-      <circle cx="12" cy="12" r="3.5" fill="currentColor" class="text-violet-300/80"/>
-      <!-- Pupil -->
-      <circle cx="12" cy="12" r="1.8" fill="currentColor" class="text-slate-900"/>
-      <!-- Highlight -->
-      <circle cx="13" cy="11" r="0.7" fill="currentColor" class="text-white"/>
+      <circle class="ana-ring ana-ring-1 text-violet-400" cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.2"/>
+      <circle class="ana-ring ana-ring-2 text-violet-400" cx="12" cy="12" r="5.5" stroke="currentColor" stroke-width="1.3"/>
+      <circle class="ana-ring ana-ring-3 text-violet-300" cx="12" cy="12" r="2.9" stroke="currentColor" stroke-width="1.5"/>
+      <circle class="ana-core text-violet-300" cx="12" cy="12" r="1.35" fill="currentColor"/>
     </svg>
   </div>
 
@@ -314,48 +324,64 @@
     100% { stroke-dashoffset: -20; opacity: 0.3; }
   }
 
-  /* ── Verifying: magnifying glass scan ───────────── */
-  .verifying {
-    animation: mag-scan 2s ease-in-out infinite;
+  /* ── Verifying: clipboard scan band ─────────────── */
+  .verifying .scan-band {
+    transform-box: view-box;
+    animation: scan-band 1.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   }
-  .verifying .scan-line {
-    animation: scan-sweep 1.5s ease-in-out infinite;
-  }
-  @keyframes mag-scan {
-    0%, 100% { transform: translateX(0); }
-    25% { transform: translateX(2px); }
-    75% { transform: translateX(-2px); }
-  }
-  @keyframes scan-sweep {
-    0%, 100% { transform: translateY(-2px); opacity: 0.4; }
-    50% { transform: translateY(2px); opacity: 1; }
+  @keyframes scan-band {
+    0% { transform: translateY(0); opacity: 0; }
+    8% { opacity: 0.7; }
+    56% { transform: translateY(8.8px); opacity: 0.95; }
+    66% { transform: translateY(8.8px); opacity: 0; }
+    68%, 100% { transform: translateY(0); opacity: 0; }
   }
 
-  /* ── Compacting: hydraulic press ────────────────── */
+  /* ── Critic review: reflection sweeps top-left to bottom-right ─ */
+  .criticizing .shield-shine {
+    opacity: 0;
+    animation: shield-shine 2.2s ease-in-out infinite;
+  }
+  @keyframes shield-shine {
+    0%, 18% { opacity: 0; transform: translate(0, 0); }
+    28% { opacity: 0.95; }
+    54% { opacity: 0.95; transform: translate(3.6px, 4.4px); }
+    70%, 100% { opacity: 0; transform: translate(3.6px, 4.4px); }
+  }
+
+  /* ── Compacting: full press of the stack, slow release ───────── */
   .compacting .press-plate {
-    animation: press-down 1.4s ease-in-out infinite;
+    transform-box: view-box;
+    animation: press-plate 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   }
-  .compacting .compress-target {
-    animation: compress-squish 1.4s ease-in-out infinite;
+  .compacting .press-lines {
+    transform-box: view-box;
+    transform-origin: 12px 17.2px;
+    animation: press-lines 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   }
-  @keyframes press-down {
-    0%, 100% { transform: translateY(0); }
-    40%, 60% { transform: translateY(5px); }
+  @keyframes press-plate {
+    0%, 8%, 100% { transform: translateY(0); }
+    34%, 44% { transform: translateY(12.2px); }
   }
-  @keyframes compress-squish {
-    0%, 100% { transform: scaleY(1); }
-    40%, 60% { transform: scaleY(0.6); }
+  @keyframes press-lines {
+    0%, 8%, 100% { transform: scaleY(1); opacity: 1; }
+    34%, 44% { transform: scaleY(0.08); opacity: 0.35; }
   }
 
-  /* ── Waiting user: question mark bounce ─────────── */
-  .waiting-user {
-    animation: question-bounce 1.5s ease-in-out infinite;
+  /* ── Waiting user: clock hands tick inside the bubble ───────── */
+  .waiting-user .clock-hour,
+  .waiting-user .clock-minute {
+    transform-box: view-box;
+    transform-origin: 12px 9.5px;
   }
-  .waiting-user .pulse-ring {
-    animation: ring-pulse 1.5s ease-in-out infinite;
+  .waiting-user .clock-hour {
+    animation: clock-turn 4.8s linear infinite;
   }
-  .waiting-user .dot-bounce {
-    animation: dot-bob 1s ease-in-out infinite;
+  .waiting-user .clock-minute {
+    animation: clock-turn 0.9s linear infinite;
+  }
+  @keyframes clock-turn {
+    to { transform: rotate(360deg); }
   }
   .waiting .pause-ring {
     animation: pause-pulse 1.6s ease-in-out infinite;
@@ -363,18 +389,6 @@
   @keyframes pause-pulse {
     0%, 100% { opacity: 0.55; transform: scale(0.94); transform-origin: center; }
     50% { opacity: 1; transform: scale(1); transform-origin: center; }
-  }
-  @keyframes question-bounce {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
-  }
-  @keyframes ring-pulse {
-    0%, 100% { opacity: 0.5; }
-    50% { opacity: 1; }
-  }
-  @keyframes dot-bob {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.3; }
   }
 
   /* ── Done: checkmark pop-in ─────────────────────── */
@@ -407,13 +421,26 @@
     50% { opacity: 0.5; r: 4.5; }
   }
 
-  /* ── Analyzing: eye with gentle pulse ───────────── */
-  .analyzing {
-    animation: analyze-pulse 2s ease-in-out infinite;
+  /* ── Analyzing: concentric rings pulse inward in sequence ─────── */
+  .analyzing .ana-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: analyze-ring 2.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   }
-  @keyframes analyze-pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.05); }
+  .analyzing .ana-ring-1 { animation-delay: 0s; opacity: 0.35; }
+  .analyzing .ana-ring-2 { animation-delay: -0.7s; opacity: 0.6; }
+  .analyzing .ana-ring-3 { animation-delay: -1.4s; opacity: 0.85; }
+  .analyzing .ana-core {
+    animation: analyze-core 2.1s ease-in-out infinite;
+  }
+  @keyframes analyze-ring {
+    0%, 100% { transform: scale(1.08); opacity: 0.3; }
+    40% { transform: scale(0.82); opacity: 1; }
+    70% { transform: scale(0.95); opacity: 0.65; }
+  }
+  @keyframes analyze-core {
+    0%, 100% { opacity: 0.75; }
+    40% { opacity: 1; transform: scale(1.08); }
   }
 
   /* ── Reading: eyeball looking left/right with blink ───── */

@@ -175,6 +175,127 @@ export interface ProviderMessage {
   tool_call_id?: string;
   /** Required when following messages have role "tool": assistant must include tool_calls. */
   tool_calls?: ProviderToolCall[];
+  /** Provider that authored an assistant row. Host-internal routing metadata
+   *  for cross-provider handoff decisions; adapters must not serialize it. */
+  producerProvider?: string;
+}
+
+/** True when the most recent assistant message was authored by a *different*
+ *  provider than `selfName`. Resumable native-conversation adapters use this
+ *  to force a fresh conversation (full-history replay) after a cross-provider
+ *  handoff — the stale native transcript never saw the other provider's reply,
+ *  and `buildAntigravityTurnPrompt` would otherwise send only the new user
+ *  turn. Missing provenance returns false (keep legacy resume behavior; the
+ *  host stamps producerProvider on loaded history and on every append). */
+export function lastAssistantFromOtherProvider(
+  messages: readonly ProviderMessage[],
+  selfName: string,
+): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'assistant') continue;
+    return m.producerProvider !== undefined && m.producerProvider !== selfName;
+  }
+  return false;
+}
+
+/** True when the authoritative context boundary moved since a resumable
+ *  native transcript was built: another provider answered last, or a
+ *  compaction/projection checkpoint (produced by a *different* provider than
+ *  the native owner) is the newest context-bearing row. Unlike
+ *  `lastAssistantFromOtherProvider`, a checkpoint row counts even when no
+ *  later assistant row exists (compact-then-switch is exactly that shape),
+ *  and a checkpoint by the native owner itself still counts when the last
+ *  real assistant came from elsewhere *before* it — the summarizer saw that
+ *  reply, but the stale native transcript never did. */
+export function contextMovedSinceNativeTurn(
+  messages: readonly ProviderMessage[],
+  selfName: string,
+): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'assistant') {
+      return m.producerProvider !== undefined && m.producerProvider !== selfName;
+    }
+    if (isContextCheckpointMessage(m)) {
+      // A checkpoint authored by this provider with no foreign assistant
+      // after it still replaced the transcript the native session holds, so
+      // callers must not resume. Its producer is stamped on load (see
+      // `producerProvider` on system/user rows); an unstamped checkpoint
+      // from another provider's compaction is likewise a move.
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isContextCheckpointMessage(message: ProviderMessage): boolean {
+  if (typeof message.content !== 'string') return false;
+  return (
+    message.content.startsWith('[KORY_COMPACTION]') ||
+    message.content.startsWith('[KORY_CONTEXT_PROJECTION') ||
+    message.content.startsWith('Authoritative compacted context:')
+  );
+}
+
+/** Project internal messages onto the wire shape for one target provider.
+ *  - Drops `reasoningContent` from assistant rows produced by a *different*
+ *    provider (foreign thinking/signatures must never be replayed — AGENTS.md
+ *    Invariant 3: reasoning is provider input). Unknown provenance keeps the
+ *    legacy replay so same-provider parity is unchanged.
+ *  - Drops orphaned tool results (no preceding assistant tool_call carrying
+ *    that id — e.g. after compaction/pruning dropped the call) so strict wire
+ *    adapters never see a tool_result with no matching tool_use. */
+export function projectMessagesForProvider(
+  messages: readonly ProviderMessage[],
+  targetProvider?: string,
+): ProviderMessage[] {
+  const knownToolCallIds = new Set<string>();
+  for (const m of messages) {
+    if (m.role === 'assistant' && m.tool_calls?.length) {
+      for (const tc of m.tool_calls) if (tc.id) knownToolCallIds.add(tc.id);
+    }
+    if (m.role === 'assistant' && Array.isArray(m.content)) {
+      for (const b of m.content)
+        if (b.type === 'tool_use' && b.toolCallId) knownToolCallIds.add(b.toolCallId);
+    }
+  }
+  const out: ProviderMessage[] = [];
+  for (const m of messages) {
+    if (m.role === 'tool') {
+      const blockIds = Array.isArray(m.content)
+        ? m.content.filter((b) => b.type === 'tool_result').map((b) => b.toolCallId)
+        : [];
+      const linked =
+        (m.tool_call_id != null && knownToolCallIds.has(m.tool_call_id)) ||
+        blockIds.some((bid) => bid != null && knownToolCallIds.has(bid));
+      if (!linked) continue;
+    }
+    // Block-form histories (Anthropic-style) can carry orphaned tool_result
+    // blocks inside assistant/user content after compaction dropped the
+    // matching tool_use — strip those blocks, keep the rest of the message.
+    const content = Array.isArray(m.content)
+      ? m.content.filter(
+          (b) =>
+            b.type !== 'tool_result' ||
+            (b.toolCallId != null && knownToolCallIds.has(b.toolCallId)),
+        )
+      : m.content;
+    const msg: ProviderMessage = { role: m.role, content };
+    if (m.producerProvider !== undefined) msg.producerProvider = m.producerProvider;
+    if (
+      m.role === 'assistant' &&
+      m.reasoningContent !== undefined &&
+      (targetProvider === undefined ||
+        m.producerProvider === undefined ||
+        m.producerProvider === targetProvider)
+    )
+      msg.reasoningContent = m.reasoningContent;
+    if (m.role === 'tool' && m.tool_call_id != null) msg.tool_call_id = m.tool_call_id;
+    if (m.role === 'assistant' && m.tool_calls?.length) msg.tool_calls = m.tool_calls;
+    out.push(msg);
+  }
+  return out;
 }
 
 export interface ProviderContentBlock {

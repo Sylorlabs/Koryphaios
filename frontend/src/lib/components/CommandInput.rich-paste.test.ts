@@ -141,4 +141,34 @@ describe('composer rich paste without a separate preview', () => {
     await waitFor(() => expect(loadComposerDraft('rich-paste-test').text).toBe(source));
     expectNoPreview();
   });
+
+  it('detaches a huge plain paste into a text attachment chip and sends it', async () => {
+    const { input, onSend } = composer();
+    localStorage.setItem('kory.largePasteChars', '200');
+    const huge = 'line of logs\n'.repeat(40);
+    expect(paste(input, '', huge).defaultPrevented).toBe(true);
+    expect(input.value).toBe('');
+    await waitFor(() => expect(screen.getByText(/pasted-text-.*\.txt/)).toBeTruthy());
+    await fireEvent.click(screen.getByRole('button', { name: /show text/i }));
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll('pre')).some((el) =>
+          el.textContent?.includes('line of logs'),
+        ),
+      ).toBe(true),
+    );
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    const attachments = onSend.mock.calls[0][3] as Array<{ type: string; mimeType?: string; name: string }>;
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0]).toMatchObject({ type: 'file', mimeType: 'text/plain' });
+    expect(attachments[0]!.name).toMatch(/^pasted-text-.*\.txt$/);
+  });
+
+  it('leaves an ordinary paste below the threshold inline', async () => {
+    const { input } = composer();
+    localStorage.setItem('kory.largePasteChars', '200');
+    expect(paste(input, '', 'short paste').defaultPrevented).toBe(false);
+    expect(screen.queryByText(/pasted-text-/)).toBeNull();
+  });
 });

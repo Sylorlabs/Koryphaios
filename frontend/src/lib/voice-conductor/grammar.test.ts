@@ -96,8 +96,8 @@ describe('status', () => {
 
 describe('stop / cancel', () => {
   const cases: Case[] = [
-    ['stop', { type: 'stop', target: { kind: 'all' } }],
-    ['Stop!', { type: 'stop', target: { kind: 'all' } }],
+    ['stop', { type: 'stop_conductor' }],
+    ['Stop!', { type: 'stop_conductor' }],
     ['cancel', { type: 'stop', target: { kind: 'all' } }],
     ['cancel all', { type: 'stop', target: { kind: 'all' } }],
     ['stop everything', { type: 'stop', target: { kind: 'all' } }],

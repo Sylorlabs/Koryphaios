@@ -1,13 +1,12 @@
 <script lang="ts">
   // The composer model control: the trigger button (provider icon + collapsing
   // label) and the dropdown ModelPickerMenu with the composer-specific
-  // snippets — vision-only header, empty/no-match help, the Freebuff balance
-  // row, the fusion lead+sidekick detail, and the freebuff rate trailing.
+  // snippets — vision-only header, empty/no-match help, the fusion
+  // lead+sidekick detail, and the freebuff rate trailing.
   // Open state lives in the model-selection composable; outside-click close is
   // handled by the parent via the `model-picker` class.
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import ProviderIcon from '$lib/components/icons/ProviderIcon.svelte';
-  import FreebuffBalance from '$lib/components/FreebuffBalance.svelte';
   import ModelPickerMenu from '$lib/components/ModelPickerMenu.svelte';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import type { ModelPickerOption } from '$lib/utils/model-picker-options';
@@ -157,10 +156,6 @@
             >
               <span class="font-medium">Offline:</span>
               {providerInfo.offlineReason} Showing cached models.
-            </div>
-          {:else if provider === 'freebuff' && freebuff.accountRows[0]?.snapshot}
-            <div class="px-3 pb-1.5 pl-10">
-              <FreebuffBalance account={freebuff.accountRows[0].snapshot} variant="compact" />
             </div>
           {/if}
         {/snippet}

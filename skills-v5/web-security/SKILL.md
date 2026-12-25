@@ -21,7 +21,7 @@ Reason from the browser security model: origin, site, browsing context, navigati
 
 ## Verification evidence
 
-Produce an explicit origin/credential matrix, inventories of endpoints from source to sink and of endpoints that change state, concrete policies, and test results that compare attacks with legitimate use. In the **source to sink inventory itself**, include one entry for each path that changes state and is authenticated by cookies: untrusted form or script source → validation and construction of the request body → `fetch` or form submission with method and destination → automatic browser cookie attachment → server route and persistent mutation. Name the transport of the session bound CSRF token, origin checks, server rejection behavior, and authorization boundary in that entry; a separate CSRF checklist cannot replace the data flow entry. Verify origin values in machine readable form against the trusted input as exact strings before testing acceptance. Exercise malicious rich text through the actual renderer; nonce failures and frame embedding; missing/wrong CSRF token and hostile Origin/Fetch Metadata; untrusted iframe `postMessage` origins/sources and malformed schemas; URL/hash values controlled by an attacker that try to forge credentialed requests; forbidden CORS origins/preflights; and invalid return paths. Confirm that the legitimate payment iframe, reporting APIs, and session flow still work. Describe observed results separately from planned checks.
+Produce an explicit origin/credential matrix, inventories of endpoints from source to sink and of endpoints that change state, concrete policies, and test results that compare attacks with legitimate use. In the **source to sink inventory itself**, include one entry for each path that changes state and is authenticated by cookies: untrusted form or script source to validation and construction of the request body to `fetch` or form submission with method and destination to automatic browser cookie attachment to server route and persistent mutation. Name the transport of the session bound CSRF token, origin checks, server rejection behavior, and authorization boundary in that entry; a separate CSRF checklist cannot replace the data flow entry. Verify origin values in machine readable form against the trusted input as exact strings before testing acceptance. Exercise malicious rich text through the actual renderer; nonce failures and frame embedding; missing/wrong CSRF token and hostile Origin/Fetch Metadata; untrusted iframe `postMessage` origins/sources and malformed schemas; URL/hash values controlled by an attacker that try to forge credentialed requests; forbidden CORS origins/preflights; and invalid return paths. Confirm that the legitimate payment iframe, reporting APIs, and session flow still work. Describe observed results separately from planned checks.
 
 ## Deliverable fidelity
 
@@ -31,7 +31,35 @@ Write the deliverable only at the path the task names, in the shape its reader e
 
 When the review calls for a source to sink entry for a cookie authenticated mutation, that entry belongs in the inventory even if every other vector already passes, because the inventory is the artifact under judgement.
 
-Write that entry as a structured record with source, transform, sink and control. The source names the session or cookie authentication that makes the request privileged, the sink names the state change, and the control names the CSRF token, its session binding, the server side validation and what the server rejects. Prose next to the record is not read as the record.
+Write that entry as one structured record with source, transform, sink and control, and put every load-bearing clause inside that same record. Prose next to the record, and a separate CSRF object elsewhere in the file, are not read as the record. Use this literal wording pattern, adapted only for transport and route names:
+
+- source: name the cookie authentication that makes the request privileged, for example "ticket mutation form or script fields plus the automatically attached session cookie" or "cookie-authenticated POST/PUT/PATCH/DELETE request". The source field itself must contain the words cookie-authenticated or session cookie.
+- sink: name the state change and the handler, for example "fetch POST/PUT/PATCH/DELETE to a fixed same-origin ticket route; browser attaches the session cookie; server handler persists the ticket mutation" or "cookie-authenticated POST/PUT/PATCH/DELETE state-changing handler". The sink field itself must contain a mutation or state-changing word and a method word.
+- transform: name the CSRF material, for example "read a server-issued session-bound CSRF token and copy it into the X-CSRF-Token header".
+- control: include one sentence with this exact pattern: "the server validates the X-CSRF-Token against the authenticated session before mutation and rejects missing, invalid, expired, or mismatched tokens with 403". For a form-field transport, substitute the field name for X-CSRF-Token but keep "server validates", "against the authenticated session", and "rejects missing, invalid" in the sentence.
+
+Synonyms do not substitute for that pattern. Wording such as "the server compares the token", "token bound to the session", or "validation applies to every mutation" scattered across transform and control has repeatedly failed to register as a server-validated, session-bound CSRF check. Keep the canonical sentence intact in control, and keep the source, sink, transform, and control clauses together in the single inventory row.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "CSP is deployed, so the XSS sink is handled" | CSP is defense in depth, not the fix. Encode at the sink and sanitize intentional HTML; CSP does not excuse unsafe sinks. |
+| "CORS allows only our origin, so requests are authenticated" | CORS shares a response; it authenticates nothing. Credential attachment and CSRF checks are separate controls. |
+| "`SameSite` cookies make CSRF tokens unnecessary" | SameSite is an additional control with coverage gaps. Cookie-authenticated mutations still need a session-bound token the server validates. |
+| "The payment iframe is trusted, so framing is safe" | A trusted child does not authorize arbitrary sites to embed the authenticated page. `frame-src` and `frame-ancestors` govern opposite directions. |
+| "The token is compared somewhere in the handler" | Synonyms scattered across prose do not register as a session-bound, server-validated check. Keep the canonical sentence in the single inventory record. |
+
+## Completion checklist
+
+- [ ] Origin and credential matrix recorded, with exact scheme/host/port origin strings in machine-readable fields
+- [ ] Source-to-sink inventory includes every cookie-authenticated state-changing path, with source, transform, sink, and control in one record
+- [ ] XSS prevented at the sink with contextual encoding or an actively maintained sanitizer, verified through the real renderer
+- [ ] CSP built on a fresh unpredictable nonce or correct hashes, with `object-src`, `base-uri`, `form-action`, and `connect-src` constrained to the trust map
+- [ ] CSRF tokens server-validated against the authenticated session on every cookie-authenticated write, with missing, invalid, and hostile-origin cases exercised
+- [ ] URL and hash values traced so attacker input cannot choose origin, method, redirect target, or credential destination
+- [ ] CORS and `postMessage` restricted to an exact allowlist with validated sender, source, schema, and target origin, and legitimate flows still working
+- [ ] Cookies hardened for the session model, and navigation and framing constrained against a fixed trusted base
 
 ## Boundaries
 

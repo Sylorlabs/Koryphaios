@@ -41,6 +41,37 @@ Keep visual ownership explicit. Do not add confirmations, retries, sticky behavi
 - **Reconcile the artifact with its consumer.** Independently read back the final files and compare direct key paths, array element types, exact brand primitives, identifier membership, and maps with the source packet and any declared output schema. A verification script you wrote yourself proves only its own assertions; do not claim contract compliance solely because it passes. If another checker reports failure, compare the actual stored shape and coverage before accepting either interpretation. In the verification matrix, name the supplied stress condition plainly (for example, a "long label" case with its real character count, minimum width, theme, and platform) so each check is traceable without inference.
 - When the evaluation harness owns paired experiments or blind judging, leave those reports to the harness. Deliver the visual work and its independently checkable evidence without inventing pair results, successful rendering, or reviewer approval.
 
+## Worked example
+
+One verification-matrix row in the shape step 7 requires, with the supplied conditions named plainly instead of summarized:
+
+| Condition | Expected result | Method | Observed status |
+|---|---|---|---|
+| Filters surface, narrow width, long localized labels, dark theme, focus on the clear button | Label stays readable at the supplied minimum width, focus ring visible, no clipping of the primary action | Rendered capture at the minimum supported width with the longest supplied label, then keyboard focus exercise | unverified: rendering unavailable in this environment; the row stays open rather than reported as passing |
+
+The row names the actual surface, width, label length, theme, and trigger from the brief, and records the unavailable rendering honestly. A row that listed the same conditions in a paragraph, or marked the check passed from the design alone, would not close verification.
+
+## Anti-patterns
+
+| Temptation | Why it fails | Do instead |
+|---|---|---|
+| Reaching for gradients, glass panels, and card grids before reading the brief | Generated-design defaults replace direction; the result fits any product and therefore none | Ground the direction in the supplied content, identity tokens, and state inventory first, then justify any default you keep |
+| Inventing testimonials, metrics, users, or activity to fill a layout | Fabricated product facts corrupt the artifact and any contract built on it | Use only content actually supplied; mark missing inputs unverified |
+| Spending the run on prose while a required artifact is missing or unparseable | A detailed rationale with invalid files is an unfinished task | Produce the smallest complete valid artifact set early, then refine |
+| Changing a required field's type or nesting to suit a richer layout | The consumer reads the declared shape, not the intention | Preserve supplied keys, types, and identifier spellings; keep extra detail in additional fields |
+| Reporting checks you planned but never rendered | A TODO or unattested render cannot close verification | Record observed results separately from planned checks, with the capture or check that supports each |
+
+## Completion checklist
+
+- [ ] Brief grounded: supplied files read, present assets distinguished from mentioned ones, missing inputs marked
+- [ ] Visual direction stated: what is primary, secondary, grouped, quiet, urgent, and stateful, per platform where relevant
+- [ ] Reusable system encoded in the required keys and types, supplied tokens and identifiers preserved exactly
+- [ ] Approved interactive states and dense states specified without inventing controls, states, or behavior
+- [ ] Status meaning survives without color; focus, text scaling, and localization handled as checkable data
+- [ ] Representative states rendered and inspected, with observed results recorded separately from planned checks
+- [ ] Generic defaults critiqued and justified or removed; no invented product facts
+- [ ] Final artifacts parsed and read back against the source packet; unresolved tradeoffs listed with their next check
+
 This skill owns visual direction and rendered state critique. Route behavior to `interaction-design`, organization to `information-architecture`, wording to `content-error-design`, and formal accessibility conformance to accessibility specialists.
 
 [Sources](references/sources.md) · [Interactive evidence and scenario coverage](references/interactive-evidence.md).

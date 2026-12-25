@@ -9,7 +9,9 @@
   import ChevronUp from 'lucide-svelte/icons/chevron-up';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
+  import { theme } from '$lib/stores/theme.svelte';
   import { renderChatMarkdown } from '$lib/utils/chat-markdown';
+  import { fitHtmlSandboxes } from '$lib/utils/html-sandbox';
 
   const KEEP_CHATTING =
     'Keep chatting. I am not choosing an option yet. Ask a narrower follow up or continue discovery.';
@@ -26,6 +28,7 @@
   const options = $derived(pending?.options ?? []);
   const showInput = $derived(options.length === 0 || typing[key] === true);
   const isCollapsed = $derived(collapsed[key] === true);
+  const themeRenderKey = $derived(theme.renderKey);
 
   function select(option: string) {
     // Only an "Other" style entry opens the text box; an option that merely
@@ -63,8 +66,13 @@
   >
     <div class="question-body flex items-start gap-2.5">
       <MessageSquare size={14} class="mt-0.5 shrink-0 text-[var(--color-accent)]" />
-      <div class="question chat-markdown markdown-content" class:clamped={isCollapsed} aria-live="polite">
-        {@html renderChatMarkdown(pending.question)}
+      <div
+        class="question chat-markdown markdown-content"
+        class:clamped={isCollapsed}
+        aria-live="polite"
+        use:fitHtmlSandboxes
+      >
+        {@html renderChatMarkdown(pending.question, undefined, themeRenderKey)}
       </div>
       <button
         type="button"
@@ -86,7 +94,9 @@
             class:recommended={/\(recommended\)/i.test(option)}
             onclick={() => select(option)}
           >
-            <span class="option-label chat-markdown">{@html renderChatMarkdown(option)}</span>
+            <span class="option-label chat-markdown" use:fitHtmlSandboxes
+              >{@html renderChatMarkdown(option, undefined, themeRenderKey)}</span
+            >
           </button>
         {/each}
         {#if pending.allowOther && options.length > 0 && !showInput}

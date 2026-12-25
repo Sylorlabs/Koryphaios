@@ -60,4 +60,34 @@ Verify the behavior through the route boundary that users and production will ex
 
 When a task supplies a verification artifact schema, write it with the exact field names, version strings, check identifiers, and terminal status it lists. Write the artifact as the work completes rather than at the end of the turn: a correct change that leaves a placeholder artifact is a failed task. Set the status from what you actually ran: a check you performed carries its observed result, and a check you could not run stays unverified with the reason recorded. Never leave a placeholder status after performing the work, and never claim a check you did not run.
 
+## Worked example
+
+Input: a dashboard shows one user's plan price cached and served to other users.
+
+```text
+Good: cache scope audited; the price depends on session identity, so it moves into request scope and out of the shared cache; two-value test run (identity A, identity B, anonymous each get their own value before and after revalidation); Server Action revalidates only the tag that contains the mutated data; production build plus runtime check confirm freshness under the active cache model.
+Bad: identity appended to the cache key and declared safe, freshness inferred from dev server behaviour, and a disabled submit button treated as exactly-once mutation.
+```
+
+## Verification checklist
+
+- [ ] Installed version, router, deployment target, and cache model (Cache Components or previous) established before caching advice
+- [ ] Execution boundary traced per operation; secrets and request-scoped data kept out of the client module graph
+- [ ] Client boundary at the smallest interactive entry point; server-to-client props serializable
+- [ ] Cached values identical for every requester; identity-dependent values computed in request scope (two-value test passed for both identities and anonymous)
+- [ ] Mutations validate input, re-check authorization at the server boundary, and invalidate the cache scope that holds the changed data
+- [ ] Repeated submission, pending state, server errors, retry, and persisted state exercised; exactly-once enforced server-side for non-idempotent writes
+- [ ] Deep link and refresh tested, plus server render and hydration across any changed seam
+- [ ] Production build and representative runtime check run; no caching or routing claim from dev behaviour alone
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Adding identity to the cache key makes it safe." | A shared cache serving private values is a leak; keys are missed by downstream reads. Keep per-requester values out of shared caches. |
+| "The submit button disables, so no duplicates." | Server Functions accept direct requests. Enforce deduplication on the server. |
+| "It refreshed in dev, so production caching is fixed." | Dev and production cache behaviour differ. Prove freshness in a production runtime check. |
+| "Push the component client-side to fix data access." | That drags server-only modules and secrets into the client bundle. Keep the seam at the smallest interactive entry. |
+| "One user's check passed, so caching is correct." | One identity cannot distinguish a working cache from a leaking one. Run the two-value test. |
+
 Use [the maintained source map](references/sources.md) for version-sensitive App Router and caching behavior.

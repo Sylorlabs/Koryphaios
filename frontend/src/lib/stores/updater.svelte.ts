@@ -137,8 +137,50 @@ function createUpdaterStore() {
     releaseActivity = await fetchReleaseActivity();
   }
 
+  /**
+   * Turn a raw updater failure into a message a user can act on. Network,
+   * integrity, and server failures need different next steps, and the raw
+   * plugin error alone tells the user none of that.
+   */
+  function describeUpdateError(raw: string): string {
+    const text = raw.toLowerCase();
+    if (
+      text.includes('signature') ||
+      text.includes('minisign') ||
+      text.includes('verification') ||
+      text.includes('invalid signature')
+    ) {
+      return 'The update could not be verified. It was not installed, so this app is unchanged. Try again later, or contact support if the problem continues.';
+    }
+    if (
+      text.includes('network') ||
+      text.includes('dns') ||
+      text.includes('connect') ||
+      text.includes('timed out') ||
+      text.includes('timeout') ||
+      text.includes('failed to fetch') ||
+      text.includes('error sending request') ||
+      text.includes('connection')
+    ) {
+      return 'Could not reach the update server. Check your internet connection and try again.';
+    }
+    if (text.includes('404') || text.includes('not found') || text.includes('no update available')) {
+      return 'No update is available right now.';
+    }
+    if (text.includes('pem') || text.includes('public key') || text.includes('pubkey')) {
+      return 'This build cannot verify updates, so no update was installed. Contact support for an updated installer.';
+    }
+    if (text.includes('disabled in development')) {
+      return 'Updates are not available in development builds.';
+    }
+    return 'The update did not complete. Try again later.';
+  }
+
   async function checkForUpdates(silent = false): Promise<UpdateInfo | null> {
     if (!updaterEnabled) {
+      // A manual check outside the packaged app must say so instead of going
+      // silent. Silent background checks stay quiet.
+      if (!silent) error = 'Updates are only available in the installed Koryphaios app.';
       return null;
     }
 
@@ -192,8 +234,8 @@ function createUpdaterStore() {
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
       if (!silent) {
-        error = errorMsg;
-        console.error('Failed to check for updates:', err);
+        error = describeUpdateError(errorMsg);
+        console.error('Failed to check for updates:', err, `(raw: ${errorMsg})`);
       } else {
         console.warn('Background update check failed:', errorMsg);
       }
@@ -227,9 +269,9 @@ function createUpdaterStore() {
       // installer handles relaunch. Return true either way.
       return true;
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      error = errorMsg;
-      console.error('Failed to install update:', err);
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      error = describeUpdateError(rawMsg);
+      console.error('Failed to install update:', err, `(raw: ${rawMsg})`);
       // Reset progress so the UI doesn't show a stale percentage after failure.
       downloadProgress = 0;
       downloadedBytes = 0;
@@ -375,7 +417,16 @@ function createUpdaterStore() {
         autoUpdateAtLaunch = false;
       }
 
-      const info = await checkForUpdates(true);
+      let info = await checkForUpdates(true);
+      // One launch check can hit a transient network failure (offline at boot,
+      // captive portal). If that check produced no verdict on an interactive
+      // launch, wait briefly and ask once more before giving up for this
+      // launch, so a network blip cannot quietly skip a pending update. A
+      // verdict of "no update" is never retried.
+      if (autoUpdateAtLaunch && !info) {
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        info = await checkForUpdates(true);
+      }
       const offeredVersion = info?.version ?? null;
       // A launch-time auto-install runs at most once per offered version. If the
       // installed build does not advance (the bundle was replaced but the
@@ -397,8 +448,12 @@ function createUpdaterStore() {
           }, LAUNCH_INSTALL_RESTART_GRACE_MS);
         } else {
           // Nothing was installed, so a later launch may try this version again.
+          // Surface the failure in the dialog instead of silently dropping into
+          // the workspace: the pill is easy to miss, and the error explains the
+          // next step (fix the connection, retry).
           launchInstalling = false;
           writeStoredVersion(null);
+          dialogOpen = true;
         }
       }
 

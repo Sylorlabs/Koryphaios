@@ -24,3 +24,29 @@ Establish whether the implemented behavior matches the contract a user or consum
 - `security-verification`, `accessibility-verification`, `reliability-verification`, `visual-verification`, and `performance-verification` own their specialized oracles. Compose them when the acceptance contract contains those claims rather than approximating them with generic functional checks.
 
 Never report a mocked, simulated, stale, or internal-only observation as proof of a behavior that depends on a different real surface. Use [the maintained source map](references/sources.md) for the verification and acceptance guidance behind this workflow.
+## Worked example
+
+Situation: a file-import feature claims "import persists and skips duplicates on retry".
+
+- Acceptance matrix (3 claims): (1) valid file imported once, visible through the public list API; (2) same file resubmitted returns the existing record and no second row; (3) malformed file is rejected with no partial rows and a retry after correction succeeds.
+- Boundary: exercise the real import command and then read state back through the list API, not the importer's internal cache. Restart the process and re-list for claim 1 persistence.
+- Verdicts: claim 1 confirmed only after the fresh-process read; claim 2 confirmed by row count read-back; claim 3 confirmed by zero rows after rejection plus success on correction. A green unit test over an in-memory store would leave claims 1 and 2 inconclusive.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "The unit tests pass, so the feature works" | A lower-level green test cannot observe a broken public boundary. Re-run the claim at the real consumer surface and read state back independently. |
+| "I checked the success response body" | A success response is the actor reporting on itself. Confirm the durable effect through a distinct read path, and confirm the expected non-effects for rejection and rollback. |
+| "The new object exists, so persistence works" | Instance lifetime is not restart persistence. Use the real store and a fresh process, or label the persistence oracle unavailable and bound the verdict. |
+| "Edge cases are covered by the happy path" | Empty, maximum, invalid, repeated, cancelled, and recovery paths change verdicts. Include the transitions that could flip a claim, not a mechanical list. |
+| "The environment was broken, so this is a pass" | A broken instrument is inconclusive, not a product failure and not a pass. Separate product defects from unavailable environment and say which. |
+
+## Verification checklist
+
+- [ ] Every acceptance claim is written as precondition, action, observable result, and durable effect before testing starts.
+- [ ] Each claim was exercised at the real consumer boundary, not only through an internal call.
+- [ ] Material transitions (invalid, repeated, cancelled, partial, restart, recovery) were covered where they could change a verdict.
+- [ ] Side effects and non-effects were read back through a path distinct from the operation's own success response.
+- [ ] The nearest unchanged contract was re-run and still passes.
+- [ ] Each claim carries a confirmed, refuted, or inconclusive verdict with fresh evidence attached.

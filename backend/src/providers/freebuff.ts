@@ -405,7 +405,6 @@ export class FreebuffProvider implements Provider {
     // The credential check above must succeed first; only then do we probe
     // the SDK so that "no creds" stays the primary unavailability reason.
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const sdk = require('@codebuff/sdk') as { CodebuffClient?: unknown };
       if (!sdk || typeof sdk.CodebuffClient !== 'function') {
         providerLog.debug(

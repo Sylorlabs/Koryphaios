@@ -343,20 +343,16 @@ export class AnthropicProvider implements Provider {
         // unknown values to medium, so new provider tiers keep working.
         const effort = level || 'medium';
         if (effort === 'max' && isSonnet46) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SDK types lag behind API; output_config not yet typed
           (params as unknown as Record<string, unknown>).output_config = { effort: 'high' };
         } else {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SDK types lag behind API; output_config not yet typed
           (params as unknown as Record<string, unknown>).output_config = { effort };
         }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SDK types lag behind API; thinking not yet typed
         (params as unknown as Record<string, unknown>).thinking = { type: 'adaptive' };
       } else if (isHaiku45) {
         // Haiku 4.5: extended thinking with budget_tokens (same API as other Claude 4).
         const budget =
           level === '0' || level === 'off' ? 0 : Math.max(0, parseInt(level, 10) || 8192);
         if (budget > 0) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SDK types lag behind API; thinking not yet typed
           (params as unknown as Record<string, unknown>).thinking = {
             type: 'enabled',
             budget_tokens: budget,
@@ -380,7 +376,6 @@ export class AnthropicProvider implements Provider {
           thinkingBudget = Number(level);
         }
         if (thinkingBudget > 0) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SDK types lag behind API; thinking not yet typed
           (params as unknown as Record<string, unknown>).thinking = {
             type: 'enabled',
             budget_tokens: thinkingBudget,
@@ -405,6 +400,7 @@ export class AnthropicProvider implements Provider {
       let currentToolCallId = '';
       let currentToolName = '';
       let toolInputBuffer = '';
+      let inThinkingBlock = false;
       let observedInputTokens: number | undefined;
       let observedCacheReadTokens = 0;
       let observedCacheWriteTokens = 0;
@@ -423,6 +419,7 @@ export class AnthropicProvider implements Provider {
                 toolName: block.name,
               };
             } else if (block.type === 'thinking') {
+              inThinkingBlock = true;
               yield { type: 'thinking_delta', thinking: block.thinking };
             }
             break;
@@ -447,6 +444,10 @@ export class AnthropicProvider implements Provider {
           }
 
           case 'content_block_stop': {
+            if (inThinkingBlock) {
+              inThinkingBlock = false;
+              yield { type: 'thinking_stop' };
+            }
             if (currentToolCallId) {
               yield {
                 type: 'tool_use_stop',

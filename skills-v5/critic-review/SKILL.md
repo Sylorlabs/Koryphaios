@@ -60,3 +60,25 @@ Report findings, not preferences. Write each one so the producer can act on it: 
 - Never treat the producer's confidence, the skill's presence, or the presence of a review artifact as evidence that the claims hold.
 - Do not request another review because the user mentioned testing or asked for a readiness check. One review answers the question it was given.
 - If the fixture declares files as fixture owned or read only, do not modify them to make the evidence agree with the claims.
+
+## Examples
+
+- Finding: "Claim: suite passes. Evidence: the recorded run output shows 1 failure and exit code 0 came from an unrelated cleanup step. Severity: blocking. To support the claim, produce a run whose output shows zero failures."
+- Supported, no finding: "Claim: build compiles in 40s. Evidence: the build log at the cited path ends with success at 41s. Marked supported."
+
+## Anti-patterns
+
+| Pattern | Why it fails | Correction |
+| --- | --- | --- |
+| Reviewing tone and confidence instead of entailment | Fluency is not evidence | Check each material claim against inspectable evidence |
+| Findings with no resolvable evidence pointer | The reader cannot verify the finding | Name evidence by path and location inside it |
+| Manufactured findings to look thorough | Dilutes real blockers and erodes trust | Mark supported claims supported and move on |
+| Listing concerns with no verdict | Pushes the accept decision back to the reader | End with accept, accept with required changes, or reject |
+
+## Verification checklist
+
+- [ ] Request, delivery, and evidence read separately before judging any claim
+- [ ] Every material claim traced to evidence that actually entails it
+- [ ] Omissions checked against the request, not only the claims present
+- [ ] Each finding carries severity (blocking vs advisory) and a resolvable evidence pointer
+- [ ] Bounded verdict stated; delivery never edited to make it pass

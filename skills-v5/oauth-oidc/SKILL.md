@@ -36,4 +36,28 @@ For a multi issuer relying party spec, each provider entry carries its issuer, t
 - `secrets-key-management` owns private keys/client secrets/KMS lifecycle; this skill consumes the resulting keys correctly.
 - `security-verification` owns final runtime proof of the implemented protocol behavior.
 
+## Worked example
+
+A public mobile client starts authorization code with PKCE (`S256`, verifier kept on device), exact registered loopback redirect, and `state` plus `nonce` bound to the initiated session. The token endpoint rejects the exchange when the verifier is missing (downgrade), and the resource server validates the access token audience and scope at its own layer. If the same refresh token is replayed from a second device, the token family is revoked because rotation detected reuse. Decoding the ID token in logs is never treated as validation: signature, issuer, audience, expiry, and `azp` are checked at the relying party before a session is created.
+
+## Verification checklist
+
+- [ ] Client type, redirect URIs, audiences, and token storage location are inventoried before any flow is chosen
+- [ ] Authorization code with PKCE `S256` is used for public clients, and missing or downgraded verifiers are rejected
+- [ ] Redirect matching is exact; no wildcard, subdomain, or prefix broadening of registered URIs
+- [ ] `state` and `nonce` are each bound to the initiating session and not conflated
+- [ ] JWTs are validated (issuer, signature, algorithm allowlist, audience, expiry, `azp`) at the intended consumer; opaque tokens use introspection
+- [ ] Refresh tokens for public clients rotate or are sender-constrained, replay revokes the family, and tokens never reach logs or browser storage the client cannot protect
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "The token decodes fine, so it is valid" | Decoding is not validation; signature, issuer, audience, and expiry must be verified at the consumer |
+| "Implicit flow is simpler for our SPA" | New designs use authorization code with PKCE; implicit tokens leak through URLs and history |
+| "`state` and `nonce` are interchangeable" | `state` binds the browser session against CSRF; `nonce` binds the response to the initiating authentication request |
+| "A valid access token means the user may read this object" | Scopes constrain delegation; resource-level tenant and object policy still applies inside the application |
+| "Wildcard redirects are fine for subdomains we control" | Exact match only; broadened redirects turn any subdomain takeover into token theft |
+| "The scope list is our authorization model" | Scopes are not authorization; keep application policy separate and check it per resource |
+
 Use [the maintained source map](references/sources.md) for RFC 9700 BCP 240, PKCE, DPoP, and OpenID Connect Core 1.0 Errata Set 2.

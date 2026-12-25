@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import { visibleInterval } from '$lib/utils/visible-interval';
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { useNow } from '$lib/utils/now-signal.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { shortcutStore } from '$lib/stores/shortcuts.svelte';
@@ -18,6 +18,7 @@
     projectStore,
     projectDisplayName,
   } from '$lib/stores/project.svelte';
+  import { sameProjectPath } from '$lib/utils/project-path';
   import { collaborationStore } from '$lib/stores/collaboration.svelte';
   import JoinedTeamTree from './JoinedTeamTree.svelte';
   import { deviceStore } from '$lib/stores/devices.svelte';
@@ -36,6 +37,7 @@
     projectSidebarPrefs,
     projectOrderPrefs,
     chatOrderPrefs,
+    workspaceOrderPrefs,
   } from '$lib/stores/project-sidebar-prefs.svelte';
   import WorkspaceIconContextMenu from './WorkspaceIconContextMenu.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -64,10 +66,12 @@
   import { createCostPopover } from './sidebar/cost-popover.svelte';
   import { createStatusPopover } from './sidebar/status-popover.svelte';
   import {
+    dropEdgeForPointer,
     isSessionStopped,
     projectIconMenuId,
-    reorderChatIds,
+    reorderIdsByEdge,
     workspaceIconMenuId,
+    type DropEdge,
   } from './sidebar/sidebar-utils';
   import type {
     ProjectIconMenuState,
@@ -101,11 +105,32 @@
   let deleteChatsProjectPath = $state<string>('');
   let deleteChatsProjectName = $state<string>('');
   let deleteChatsCount = $state<number>(0);
-  // Drag-and-drop reordering state.
+  // Press-and-hold drag reordering state. A normal primary press that is held
+  // (or moved) starts a drag; right-clicks are ignored. Every level of the
+  // sidebar tree — workspaces, projects and chats — shares this controller.
+  type DragItem =
+    | { kind: 'chat'; projectPath: string; sessionId: string }
+    | { kind: 'project'; workspacePath: string; projectPath: string }
+    | { kind: 'workspace'; workspacePath: string };
+  interface DragOverChat {
+    projectPath: string;
+    sessionId: string;
+    edge: DropEdge;
+  }
+  interface DragOverProject {
+    path: string;
+    edge: DropEdge;
+  }
+  interface DragOverWorkspace {
+    path: string;
+    edge: DropEdge;
+  }
   let draggedProjectPath = $state<string | null>(null);
-  let dragOverProjectPath = $state<string | null>(null);
+  let dragOverProject = $state<DragOverProject | null>(null);
   let draggedChat = $state<{ projectPath: string; sessionId: string } | null>(null);
-  let dragOverChatId = $state<string | null>(null);
+  let dragOverChat = $state<DragOverChat | null>(null);
+  let draggedWorkspacePath = $state<string | null>(null);
+  let dragOverWorkspace = $state<DragOverWorkspace | null>(null);
   let chatActionsMenu = $state<{
     id: string;
     sessionId: string;
@@ -474,7 +499,9 @@
         continue;
       }
 
-      const knownProject = projectStore.workspaceProjects?.find((project) => project.path === path);
+      const knownProject = projectStore.workspaceProjects?.find((project) =>
+        sameProjectPath(project.path, path),
+      );
       const workspaceLabel = workspaceRoot ? projectDisplayName(workspaceRoot) : 'Workspace';
       sessionsByProject.set(key, {
         label: knownProject?.name || projectDisplayName(path) || workspaceLabel,
@@ -491,7 +518,7 @@
       if (
         !project.isWorkspaceRoot &&
         project.sessions.length === 0 &&
-        project.path !== projectStore.currentPath &&
+        !sameProjectPath(project.path, projectStore.currentPath) &&
         !projectStore.isProjectOpened(project.path)
       ) {
         sessionsByProject.delete(key);
@@ -550,8 +577,8 @@
           if (li !== -1) return -1;
           if (ri !== -1) return 1;
         }
-        if (left.path === projectStore.currentPath) return -1;
-        if (right.path === projectStore.currentPath) return 1;
+        if (sameProjectPath(left.path, projectStore.currentPath)) return -1;
+        if (sameProjectPath(right.path, projectStore.currentPath)) return 1;
         return right.latestActivity - left.latestActivity;
       });
   });
@@ -729,78 +756,393 @@
     }
   }
 
-  // Drag-and-drop reordering handlers.
-  function onProjectDragStart(event: DragEvent, path: string) {
-    draggedProjectPath = path;
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', path);
-    }
-  }
-  function onProjectDragOver(event: DragEvent, path: string) {
-    if (!draggedProjectPath || draggedProjectPath === path) return;
-    event.preventDefault();
-    dragOverProjectPath = path;
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-  }
-  function onProjectDrop(event: DragEvent, path: string) {
-    event.preventDefault();
-    if (!draggedProjectPath || draggedProjectPath === path) return;
-    const order = [...projectOrderPrefs.getOrder()];
-    // Seed order with current project paths if empty.
-    const allPaths = projectGroups.map((p) => p.path);
-    const base = order.length ? order : allPaths;
-    const fromIdx = base.indexOf(draggedProjectPath);
-    const toIdx = base.indexOf(path);
-    if (fromIdx === -1 || toIdx === -1) {
-      draggedProjectPath = null;
-      dragOverProjectPath = null;
-      return;
-    }
-    const next = [...base];
-    next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, draggedProjectPath);
-    projectOrderPrefs.setOrder(next);
-    draggedProjectPath = null;
-    dragOverProjectPath = null;
-  }
-  function onProjectDragEnd() {
-    draggedProjectPath = null;
-    dragOverProjectPath = null;
+  // Press-and-hold drag reordering. The library-level drag events on the rows
+  // were unreliable because the rows are buttons with full-size overlays, so
+  // this uses pointer events instead: press (primary button only), hold or
+  // move past a small threshold, then drop before/after the row under the
+  // pointer. A click that never moved is left alone.
+  const PRESS_DRAG_HOLD_MS = 180;
+  const PRESS_DRAG_START_DISTANCE_PX = 6;
+  const DRAG_AUTOSCROLL_EDGE_PX = 28;
+  const DRAG_AUTOSCROLL_STEP_PX = 10;
+
+  interface PressState {
+    item: DragItem;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    active: boolean;
+    moved: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+    scrollContainer: HTMLElement | null;
+    autoScrollFrame: number | null;
   }
 
-  function onChatDragStart(event: DragEvent, projectPath: string, sessionId: string) {
-    draggedChat = { projectPath, sessionId };
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', sessionId);
+  let pressState: PressState | null = null;
+  let previousBodyUserSelect: string | null = null;
+  let previousBodyCursor: string | null = null;
+  let swallowClickHandler: ((event: MouseEvent) => void) | null = null;
+  let swallowClickTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function cleanupClickSwallow() {
+    if (swallowClickHandler) {
+      window.removeEventListener('click', swallowClickHandler, true);
+      swallowClickHandler = null;
+    }
+    if (swallowClickTimer) {
+      clearTimeout(swallowClickTimer);
+      swallowClickTimer = null;
     }
   }
-  function onChatDragOver(event: DragEvent, sessionId: string) {
-    if (!draggedChat) return;
-    if (draggedChat.sessionId === sessionId) return;
-    event.preventDefault();
-    dragOverChatId = sessionId;
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+
+  /** After a real drag, the browser still fires a click on the row that was
+   *  pressed. Swallow that one click so rearranging never also opens a chat or
+   *  collapses a project. */
+  function swallowNextClick() {
+    cleanupClickSwallow();
+    const handler = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      cleanupClickSwallow();
+    };
+    swallowClickHandler = handler;
+    window.addEventListener('click', handler, true);
+    swallowClickTimer = setTimeout(cleanupClickSwallow, 500);
   }
-  function onChatDrop(event: DragEvent, projectPath: string, sessionId: string) {
-    event.preventDefault();
-    if (!draggedChat || draggedChat.projectPath !== projectPath) return;
-    const sessions = projectGroups.find((p) => p.path === projectPath)?.sessions ?? [];
-    const next = reorderChatIds(
-      sessions.map((s) => s.id),
-      chatOrderPrefs.getOrder(projectPath),
-      draggedChat.sessionId,
-      sessionId,
+
+  function clearDropTargets() {
+    dragOverChat = null;
+    dragOverProject = null;
+    dragOverWorkspace = null;
+  }
+
+  function setDraggedVisual(item: DragItem | null) {
+    draggedChat =
+      item?.kind === 'chat'
+        ? { projectPath: item.projectPath, sessionId: item.sessionId }
+        : null;
+    draggedProjectPath = item?.kind === 'project' ? item.projectPath : null;
+    draggedWorkspacePath = item?.kind === 'workspace' ? item.workspacePath : null;
+  }
+
+  function updateDropTarget(clientX: number, clientY: number) {
+    const state = pressState;
+    if (!state || !state.active) return;
+    const element =
+      typeof document.elementFromPoint === 'function'
+        ? document.elementFromPoint(clientX, clientY)
+        : null;
+    const target =
+      element instanceof Element
+        ? element.closest<HTMLElement>('[data-sidebar-drag-kind]')
+        : null;
+    if (!target) {
+      clearDropTargets();
+      return;
+    }
+    const kind = target.dataset.sidebarDragKind;
+    const rect = target.getBoundingClientRect();
+    const edge = dropEdgeForPointer(clientY, rect.top, rect.height);
+    const item = state.item;
+
+    if (item.kind === 'chat') {
+      if (kind !== 'chat') {
+        clearDropTargets();
+        return;
+      }
+      const projectPath = target.dataset.sidebarDragProject ?? '';
+      const sessionId = target.dataset.sidebarDragId ?? '';
+      if (projectPath !== item.projectPath || sessionId === item.sessionId) {
+        clearDropTargets();
+        return;
+      }
+      dragOverProject = null;
+      dragOverWorkspace = null;
+      dragOverChat = { projectPath, sessionId, edge };
+      return;
+    }
+
+    if (item.kind === 'project') {
+      if (kind !== 'project') {
+        clearDropTargets();
+        return;
+      }
+      const workspacePath = target.dataset.sidebarDragWorkspace ?? '';
+      const projectPath = target.dataset.sidebarDragId ?? '';
+      if (workspacePath !== item.workspacePath || projectPath === item.projectPath) {
+        clearDropTargets();
+        return;
+      }
+      dragOverChat = null;
+      dragOverWorkspace = null;
+      dragOverProject = { path: projectPath, edge };
+      return;
+    }
+
+    if (kind !== 'workspace') {
+      clearDropTargets();
+      return;
+    }
+    const workspacePath = target.dataset.sidebarDragId ?? '';
+    if (workspacePath === item.workspacePath) {
+      clearDropTargets();
+      return;
+    }
+    dragOverChat = null;
+    dragOverProject = null;
+    dragOverWorkspace = { path: workspacePath, edge };
+  }
+
+  function applyDrop(item: DragItem) {
+    if (item.kind === 'chat') {
+      const target = dragOverChat;
+      if (!target) return;
+      const group = projectGroups.find((project) => project.path === item.projectPath);
+      const liveIds = group?.sessions.map((session) => session.id) ?? [];
+      const next = reorderIdsByEdge(
+        liveIds,
+        chatOrderPrefs.getOrder(item.projectPath),
+        item.sessionId,
+        target.sessionId,
+        target.edge,
+      );
+      if (next) chatOrderPrefs.setOrder(item.projectPath, next);
+      return;
+    }
+
+    if (item.kind === 'project') {
+      const target = dragOverProject;
+      if (!target) return;
+      const livePaths = projectGroups
+        .filter((project) => !project.isWorkspaceRoot)
+        .map((project) => project.path);
+      const next = reorderIdsByEdge(
+        livePaths,
+        projectOrderPrefs.getOrder(),
+        item.projectPath,
+        target.path,
+        target.edge,
+      );
+      if (next) projectOrderPrefs.setOrder(next);
+      return;
+    }
+
+    const target = dragOverWorkspace;
+    if (!target) return;
+    const livePaths = projectStore.workspaceRoot ? [projectStore.workspaceRoot] : [];
+    const next = reorderIdsByEdge(
+      livePaths,
+      workspaceOrderPrefs.getOrder(),
+      item.workspacePath,
+      target.path,
+      target.edge,
     );
-    if (next) chatOrderPrefs.setOrder(projectPath, next);
-    draggedChat = null;
-    dragOverChatId = null;
+    if (next) workspaceOrderPrefs.setOrder(next);
   }
-  function onChatDragEnd() {
-    draggedChat = null;
-    dragOverChatId = null;
+
+  function startAutoScroll(state: PressState) {
+    if (state.autoScrollFrame !== null || typeof requestAnimationFrame !== 'function') return;
+    const tick = () => {
+      if (pressState !== state || !state.active) {
+        state.autoScrollFrame = null;
+        return;
+      }
+      const container = state.scrollContainer;
+      if (container) {
+        const rect = container.getBoundingClientRect();
+        let delta = 0;
+        if (state.lastY >= rect.top && state.lastY < rect.top + DRAG_AUTOSCROLL_EDGE_PX) {
+          delta = -DRAG_AUTOSCROLL_STEP_PX;
+        } else if (
+          state.lastY <= rect.bottom &&
+          state.lastY > rect.bottom - DRAG_AUTOSCROLL_EDGE_PX
+        ) {
+          delta = DRAG_AUTOSCROLL_STEP_PX;
+        }
+        if (delta !== 0) {
+          const before = container.scrollTop;
+          container.scrollTop += delta;
+          if (container.scrollTop !== before) {
+            updateDropTarget(state.lastX, state.lastY);
+          }
+        }
+      }
+      state.autoScrollFrame = requestAnimationFrame(tick);
+    };
+    state.autoScrollFrame = requestAnimationFrame(tick);
   }
+
+  function stopAutoScroll(state: PressState) {
+    if (state.autoScrollFrame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(state.autoScrollFrame);
+    }
+    state.autoScrollFrame = null;
+  }
+
+  function beginPressDrag(state: PressState) {
+    if (state.active) return;
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+    state.active = true;
+    setDraggedVisual(state.item);
+    previousBodyUserSelect = document.body.style.userSelect;
+    previousBodyCursor = document.body.style.cursor;
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'grabbing';
+    window.getSelection?.()?.removeAllRanges?.();
+    startAutoScroll(state);
+    updateDropTarget(state.lastX, state.lastY);
+  }
+
+  function endPress(shouldSwallowClick: boolean) {
+    const state = pressState;
+    if (!state) return;
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+    stopAutoScroll(state);
+    if (state.active) {
+      if (shouldSwallowClick) swallowNextClick();
+      if (previousBodyUserSelect !== null) document.body.style.userSelect = previousBodyUserSelect;
+      if (previousBodyCursor !== null) document.body.style.cursor = previousBodyCursor;
+      previousBodyUserSelect = null;
+      previousBodyCursor = null;
+      setDraggedVisual(null);
+    }
+    clearDropTargets();
+    pressState = null;
+    window.removeEventListener('pointermove', handlePressMove);
+    window.removeEventListener('pointerup', handlePressUp);
+    window.removeEventListener('pointercancel', handlePressCancel);
+    window.removeEventListener('keydown', handlePressKeydown);
+    window.removeEventListener('blur', handleWindowBlur);
+  }
+
+  function handlePressMove(event: PointerEvent) {
+    const state = pressState;
+    if (!state || event.pointerId !== state.pointerId) return;
+    state.lastX = event.clientX;
+    state.lastY = event.clientY;
+    if (!state.active) {
+      const dx = event.clientX - state.startX;
+      const dy = event.clientY - state.startY;
+      if (Math.hypot(dx, dy) <= PRESS_DRAG_START_DISTANCE_PX) return;
+      beginPressDrag(state);
+    }
+    if (!state.active) return;
+    state.moved = true;
+    event.preventDefault();
+    updateDropTarget(event.clientX, event.clientY);
+  }
+
+  function handlePressUp(event: PointerEvent) {
+    const state = pressState;
+    if (!state || event.pointerId !== state.pointerId) return;
+    if (state.active) {
+      updateDropTarget(event.clientX, event.clientY);
+      if (state.moved) {
+        applyDrop(state.item);
+        endPress(true);
+        return;
+      }
+    }
+    endPress(false);
+  }
+
+  function handlePressCancel(event: PointerEvent) {
+    const state = pressState;
+    if (!state || event.pointerId !== state.pointerId) return;
+    endPress(Boolean(state.active && state.moved));
+  }
+
+  function handlePressKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !pressState) return;
+    event.preventDefault();
+    endPress(Boolean(pressState.active));
+  }
+
+  function handleWindowBlur() {
+    if (pressState) endPress(Boolean(pressState.active && pressState.moved));
+  }
+
+  function isInteractiveDragControl(target: EventTarget | null, allowedClass: string | null): boolean {
+    if (!(target instanceof Element)) return false;
+    const control = target.closest('button, [role="button"], a, input, textarea, select');
+    if (!control) return false;
+    if (control.hasAttribute('data-chat-open')) return false;
+    if (allowedClass && control.classList.contains(allowedClass)) return false;
+    return true;
+  }
+
+  function beginPressTracking(
+    event: PointerEvent,
+    item: DragItem,
+    element: HTMLElement | null,
+  ) {
+    if (event.button !== 0 || event.isPrimary === false) return;
+    if (pressState) endPress(Boolean(pressState.active && pressState.moved));
+    cleanupClickSwallow();
+    const state: PressState = {
+      item,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      active: false,
+      moved: false,
+      timer: null,
+      scrollContainer: element?.closest<HTMLElement>('.session-tree') ?? null,
+      autoScrollFrame: null,
+    };
+    state.timer = setTimeout(() => {
+      if (pressState === state && !state.active) beginPressDrag(state);
+    }, PRESS_DRAG_HOLD_MS);
+    pressState = state;
+    window.addEventListener('pointermove', handlePressMove, { passive: false });
+    window.addEventListener('pointerup', handlePressUp);
+    window.addEventListener('pointercancel', handlePressCancel);
+    window.addEventListener('keydown', handlePressKeydown);
+    window.addEventListener('blur', handleWindowBlur);
+  }
+
+  function onChatPointerDown(event: PointerEvent, projectPath: string, sessionId: string) {
+    if (editingId === sessionId) return;
+    if (isInteractiveDragControl(event.target, null)) return;
+    beginPressTracking(
+      event,
+      { kind: 'chat', projectPath, sessionId },
+      event.currentTarget as HTMLElement | null,
+    );
+  }
+
+  function onProjectPointerDown(event: PointerEvent, projectPath: string) {
+    if (isInteractiveDragControl(event.target, 'project-row')) return;
+    beginPressTracking(
+      event,
+      { kind: 'project', workspacePath: projectStore.workspaceRoot ?? '', projectPath },
+      event.currentTarget as HTMLElement | null,
+    );
+  }
+
+  function onWorkspacePointerDown(event: PointerEvent, workspacePath: string) {
+    if (isInteractiveDragControl(event.target, 'workspace-row')) return;
+    beginPressTracking(
+      event,
+      { kind: 'workspace', workspacePath },
+      event.currentTarget as HTMLElement | null,
+    );
+  }
+
+  onDestroy(() => {
+    endPress(false);
+    cleanupClickSwallow();
+  });
 
   function openWorkspaceIconContextMenu(event: MouseEvent, returnFocus?: HTMLElement | null) {
     const workspacePath = projectStore.workspaceRoot;
@@ -913,7 +1255,7 @@
     untrack(() => {
       if (!path) return;
       const active = sessionStore.sessions.find((s) => s.id === sessionStore.activeSessionId);
-      if (!active || active.workingDirectory !== path) {
+      if (!active || !sameProjectPath(active.workingDirectory, path)) {
         const forProject = sessionStore.sessionsForProject(path);
         if (forProject.length > 0) {
           const latest = forProject.reduce((a, b) => (a.updatedAt >= b.updatedAt ? a : b));
@@ -1100,7 +1442,7 @@
       bind:editError
       {unreadSessionIds}
       {draggedChat}
-      {dragOverChatId}
+      {dragOverChat}
       {chatActionsMenu}
       {goalClock}
       {sessionBilling}
@@ -1118,10 +1460,7 @@
       onOpenActionsMenu={openChatActionsMenu}
       onActionsContextMenu={openChatActionsContextMenu}
       onActionsMenuKey={openChatActionsMenuFromKeyboard}
-      {onChatDragStart}
-      {onChatDragOver}
-      {onChatDrop}
-      {onChatDragEnd}
+      onChatPointerDown={onChatPointerDown}
       onOpenBillingSettings={openBillingSettings}
     />
   {/snippet}
@@ -1230,11 +1569,11 @@
       onRequestWorkspaceNewChat={requestWorkspaceNewChat}
       {onAction}
       {draggedProjectPath}
-      {dragOverProjectPath}
-      {onProjectDragStart}
-      {onProjectDragOver}
-      {onProjectDrop}
-      {onProjectDragEnd}
+      {dragOverProject}
+      {onProjectPointerDown}
+      {draggedWorkspacePath}
+      {dragOverWorkspace}
+      {onWorkspacePointerDown}
       {sessionRow}
     />
 

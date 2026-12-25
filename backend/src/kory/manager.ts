@@ -180,7 +180,10 @@ import {
   estimateOccupiedContextTokenUpperBound,
   textTokenUpperBound,
 } from './prompts';
-import { supportsKoryControlPlaneTools } from '../providers/provider-harness';
+import {
+  getProviderHarnessCapabilities,
+  supportsKoryControlPlaneTools,
+} from '../providers/provider-harness';
 ('../tools/interaction');
 import type { DelegateToWorkerOptions } from '../tools/registry';
 ('../collaboration/manager');
@@ -3142,7 +3145,18 @@ export class KoryManager implements WorkerPipelineHost {
     }
   }
 
-  /** Ask the selected model for a 3-6 word title. Returns null on probe failure. */
+  /**
+   * Ask a model for a 3-6 word title. Returns null on probe failure.
+   *
+   * Naming must work for EVERY provider, including CLI/desktop harnesses that
+   * cannot call rename_session and whose own streamResponse is a poor title
+   * probe (slow process spawn, single-flight queues like deepai-code, or an
+   * auth failure that would poison the fallback). So the probe prefers the
+   * pinned turn model only when it is a managed (non-native) provider — the
+   * fast API path — and otherwise routes through the general model
+   * assignment. When no suitable provider answers, generateInitialSessionTitle
+   * still persists the deterministic fallback, so the chat is always named.
+   */
   private async askForTitle(
     userMessage: string,
     workingDirectory = this.workingDirectory,
@@ -3150,14 +3164,22 @@ export class KoryManager implements WorkerPipelineHost {
     preferredModel?: string,
   ): Promise<string | null> {
     if (signal?.aborted) return null;
+    const pinnedProvider = preferredModel?.includes(':')
+      ? preferredModel.slice(0, preferredModel.indexOf(':'))
+      : undefined;
+    const pinnedIsLightweight =
+      !!preferredModel &&
+      !!pinnedProvider &&
+      !getProviderHarnessCapabilities(pinnedProvider).mode.startsWith('native') &&
+      supportsKoryControlPlaneTools(pinnedProvider);
     let routing;
     try {
       routing = this.resolveActiveRouting(
-        preferredModel,
+        pinnedIsLightweight ? preferredModel : undefined,
         'general',
         true,
         undefined,
-        preferredModel ? undefined : true,
+        true,
         workingDirectory,
       );
     } catch (err: unknown) {
@@ -3169,6 +3191,10 @@ export class KoryManager implements WorkerPipelineHost {
     }
     const provider = await this.providers.resolveProvider(routing.model, routing.provider);
     if (!provider || signal?.aborted) return null;
+    // A native CLI harness as the resolved general route is still a bad probe
+    // (spawn cost, serialized turns, missing client tools). Skip it and let
+    // the deterministic fallback name the chat instead of waiting on it.
+    if (getProviderHarnessCapabilities(provider.name).mode.startsWith('native')) return null;
 
     const systemPrompt =
       'You generate short chat titles. Output ONLY the title, no quotes, no punctuation ' +
@@ -3530,7 +3556,8 @@ export class KoryManager implements WorkerPipelineHost {
             ctx,
             reasoningLevel,
           ),
-        toProviderMessages: (messages) => this.toProviderMessages(messages),
+        toProviderMessages: (messages, targetProvider) =>
+          this.toProviderMessages(messages, targetProvider),
       },
     }));
   }
@@ -5538,6 +5565,7 @@ export class KoryManager implements WorkerPipelineHost {
           const media = m.role === 'user' ? attachmentInputBlocks(m.attachments) : [];
           return {
             role: (m.role === 'system' ? 'user' : m.role) as InternalMessage['role'],
+            producerProvider: m.role === 'assistant' ? m.provider : undefined,
             reasoningContent: m.role === 'assistant' ? m.reasoningContent : undefined,
             content:
               media.length > 0
@@ -5905,8 +5933,8 @@ export class KoryManager implements WorkerPipelineHost {
   }
 
   /** Build provider messages with tool_call_id for role "tool" and tool_calls for assistant so APIs accept tool results. */
-  private toProviderMessages(messages: InternalMessage[]): ProviderMessage[] {
-    return this.agentLane.toProviderMessages(messages);
+  private toProviderMessages(messages: InternalMessage[], targetProvider?: string): ProviderMessage[] {
+    return this.agentLane.toProviderMessages(messages, targetProvider);
   }
 
   abortManagerRun(sessionId: string): void {

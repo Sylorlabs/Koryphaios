@@ -4,17 +4,29 @@ import type { AgentIdentity, AgentStatus } from '@koryphaios/shared';
 
 const tool = vi.hoisted(() => ({
   current: undefined as undefined | { name: string; input?: Record<string, unknown> },
+  queue: [] as Array<{
+    id: string;
+    sessionId: string;
+    agentId: string;
+    content: string;
+    status: 'queued' | 'dispatching' | 'running';
+    position: number;
+    createdAt: number;
+    updatedAt: number;
+  }>,
 }));
 vi.mock('$lib/stores/agents.svelte', () => ({
   agentStore: {
-    getAgentSteeringQueue: () => [],
+    getAgentSteeringQueue: () => tool.queue,
     loadAgentSteeringQueue: async () => {},
     getAgentCurrentTool: () => tool.current,
     applySessionFeedVisibility: vi.fn(),
     setAgentSteeringQueue: vi.fn(),
   },
 }));
-vi.mock('$lib/stores/websocket.svelte', () => ({ wsStore: { isLoadingSession: false } }));
+vi.mock('$lib/stores/websocket.svelte', () => ({
+  wsStore: { isLoadingSession: false, providers: [] },
+}));
 vi.mock('$lib/stores/feed.svelte', () => ({ feedStore: { deleteEntry: vi.fn() } }));
 vi.mock('$lib/stores/sessions.svelte', () => ({ sessionStore: { activeSessionId: 's' } }));
 vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { error: vi.fn() } }));
@@ -63,6 +75,24 @@ describe('AgentThreadFeed header and empty state', () => {
     });
     expect(screen.getByTestId('agent-thread-status').textContent).toMatch(/Done\s*·\s*1m 05s/);
     expect(screen.getByRole('button', { name: /Close worker/ })).toBeTruthy();
+  });
+
+  it('shows only still-waiting messages in the steering cue, never one already running', () => {
+    const base = {
+      sessionId: 's',
+      agentId: 'w',
+      position: 1,
+      createdAt: 1_000,
+      updatedAt: 1_000,
+    };
+    tool.queue = [{ ...base, id: 'cmd-run', content: 'Already sent', status: 'running' }];
+    render(AgentThreadFeed, { props: { agent: agent('thinking'), feed: [] } });
+    expect(screen.queryByText('Steering queue')).toBeNull();
+    tool.queue = [{ ...base, id: 'cmd-wait', content: 'Still waiting', status: 'queued' }];
+    render(AgentThreadFeed, { props: { agent: agent('thinking'), feed: [] } });
+    expect(screen.getByText('Steering queue')).toBeTruthy();
+    expect(screen.getByText('Still waiting')).toBeTruthy();
+    tool.queue = [];
   });
 
   it('uses a one-line empty state that offers the next step, not a hero card', () => {

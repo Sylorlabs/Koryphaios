@@ -27,6 +27,11 @@ export interface OAuthCallbackListener {
   redirectUri: string;
   /** Resolves with the first callback that carries a code or an error. */
   result: Promise<OAuthCallbackResult>;
+  /**
+   * The captured callback result once the redirect has landed, else null.
+   * Lets a polling caller observe completion without blocking on the promise.
+   */
+  readonly resultIfSettled: OAuthCallbackResult | null;
   /** Idempotent teardown. Safe to call while a flow is still pending. */
   close(): Promise<void>;
 }
@@ -60,6 +65,7 @@ export async function startOAuthCallbackListener(
   options: { expectedState: string; lifetimeMs?: number } = { expectedState: '' },
 ): Promise<OAuthCallbackListener> {
   let settle: ((value: OAuthCallbackResult) => void) | null = null;
+  let settledResult: OAuthCallbackResult | null = null;
   let closed = false;
 
   const result = new Promise<OAuthCallbackResult>((resolve) => {
@@ -67,6 +73,8 @@ export async function startOAuthCallbackListener(
   });
 
   const finish = (value: OAuthCallbackResult): void => {
+    if (settledResult) return;
+    settledResult = value;
     if (settle) {
       const resolve = settle;
       settle = null;
@@ -174,6 +182,9 @@ export async function startOAuthCallbackListener(
   return {
     redirectUri: `http://127.0.0.1:${port}/callback`,
     result,
+    get resultIfSettled() {
+      return settledResult;
+    },
     close: async () => {
       await close();
       mcpLog.info({ port, closed }, 'MCP OAuth callback listener closed');

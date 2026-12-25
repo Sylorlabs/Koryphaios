@@ -15,6 +15,7 @@
     projectDisplayName,
   } from '$lib/stores/project.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
+  import { sameProjectPath } from '$lib/utils/project-path';
   import ProjectIcon from './ProjectIcon.svelte';
   import FolderPlus from 'lucide-svelte/icons/folder-plus';
   import FolderTree from 'lucide-svelte/icons/folder-tree';
@@ -55,7 +56,7 @@
 
   const allFolders = $derived.by((): FolderOption[] => {
     return (projectStore.workspaceProjects ?? [])
-      .filter((project) => project.path !== root)
+      .filter((project) => !sameProjectPath(project.path, root))
       .map((project) => {
         const chats = sessionStore.sessionsForProject(project.path);
         const lastChat = chats.reduce((latest, session) => Math.max(latest, session.updatedAt), 0);

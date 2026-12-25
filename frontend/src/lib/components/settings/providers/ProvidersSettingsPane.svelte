@@ -16,7 +16,6 @@
   import { shouldRemaskSecrets } from '$lib/utils/secret-visibility';
   import { visibleInterval } from '$lib/utils/visible-interval';
   import SettingsPage from '../SettingsPage.svelte';
-  import AgentRegistrySettings from '../AgentRegistrySettings.svelte';
   import DetectedCliSummary from './DetectedCliSummary.svelte';
   import CustomProviderForm from './CustomProviderForm.svelte';
   import ProviderCard from './ProviderCard.svelte';
@@ -240,6 +239,5 @@
         {/each}
       </div>
     {/if}
-    <AgentRegistrySettings {active} />
   </div>
 </SettingsPage>

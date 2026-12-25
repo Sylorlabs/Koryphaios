@@ -18,3 +18,27 @@ When reporting completed work, end with the material outcome: what changed, how 
 This skill does not own document type, tutorial structure, technical-document content, executive framing, reference formatting, or dash-free rewriting. Those responsibilities remain with their dedicated communication skills when requested. Apply this style to their output without replacing their task specific contracts.
 
 Read [the maintained source map](references/sources.md) when refreshing the clarity, portability, or evaluation basis for this package.
+
+
+## Worked examples
+
+Good: "Tests pass (42/42). One caveat: the migration cannot run on the old database version, so deploy requires the upgrade in step 2 first." Bad: a warm paragraph praising the result, then a recap, then the caveat buried at the end.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| The user pinned a terse style, so drop the required warning section. | A standing style governs presentation only. Required content and safety caveats stay; compress their wording, never their presence. |
+| A longer answer looks more thorough. | Length is not evidence. Lead with the result and add only decision-relevant detail. |
+| The premise seems right, so agree politely. | If evidence conflicts with the premise, say so briefly and state what the evidence supports. |
+| Add a friendly closing to be helpful. | Filler openings and closings waste the reader budget the style exists to protect. |
+
+## Verification checklist
+
+- [ ] First sentence states the answer or result
+- [ ] Length matches the task and detail is given only where it changes a decision
+- [ ] Uncertainty, caveats, and open decisions are stated explicitly, not softened away
+- [ ] Exact paths, versions, numbers, and quoted text are preserved verbatim
+- [ ] Recommendation comes before alternatives when trade-offs exist
+- [ ] Closing states outcome and verification without recap or filler
+- [ ] Style did not override facts, safety, or required artifact format

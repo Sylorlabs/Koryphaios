@@ -129,7 +129,7 @@ class DrizzleSessionStore implements SessionStore {
   }
 
   async update(id: string, updates: Partial<Session>): Promise<void> {
-    const sets: any = {};
+    const sets: Partial<typeof authSessions.$inferInsert> = {};
     if (updates.lastActivityAt) sets.lastActivityAt = new Date(updates.lastActivityAt);
     if (updates.expiresAt) sets.expiresAt = new Date(updates.expiresAt);
     if (Object.keys(sets).length > 0)
@@ -168,7 +168,7 @@ class DrizzleSessionStore implements SessionStore {
       .where(eq(authSessions.id, id));
   }
 
-  private dbToSession(row: any): Session {
+  private dbToSession(row: typeof authSessions.$inferSelect): Session {
     return {
       id: row.id,
       userId: row.userId,

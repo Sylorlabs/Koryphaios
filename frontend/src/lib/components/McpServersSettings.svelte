@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
   import Check from 'lucide-svelte/icons/check';
+  import ChevronLeft from 'lucide-svelte/icons/chevron-left';
+  import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import Globe from 'lucide-svelte/icons/globe';
   import KeyRound from 'lucide-svelte/icons/key-round';
   import LogOut from 'lucide-svelte/icons/log-out';
@@ -46,6 +48,8 @@
   let envLoading = $state(false);
   /** Server whose OAuth consent screen is open in the user's browser. */
   let awaitingConsent = $state<string | null>(null);
+  /** Authorization URL for the pending flow, offered as a clickable fallback. */
+  let consentUrl = $state<string | null>(null);
   let consentPollMs = 600;
   /** Server whose own-app-credential form is open. */
   let manualClientFor = $state<string | null>(null);
@@ -58,6 +62,8 @@
   type McpView = 'list' | 'browse' | 'form';
   let view = $state<McpView>('list');
   let registrySearchInput = $state('');
+  let registryPageInput = $state('1');
+  let registrySearchTimer: ReturnType<typeof setTimeout> | null = null;
   /** Entries whose derived icon failed to load fall back to the transport glyph. */
   let failedRegistryIcons = $state<Record<string, true>>({});
 
@@ -88,6 +94,10 @@
     void mcpServersStore.loadAll();
   });
 
+  onDestroy(() => {
+    clearRegistrySearchTimer();
+  });
+
   // ─── Form helpers ─────────────────────────────────────────────────────────
   function resetForm(): void {
     formName = '';
@@ -115,26 +125,64 @@
     void mcpServersStore.loadFeatured();
   }
 
+  function clearRegistrySearchTimer(): void {
+    if (registrySearchTimer !== null) {
+      clearTimeout(registrySearchTimer);
+      registrySearchTimer = null;
+    }
+  }
+
   function closeBrowse(): void {
+    clearRegistrySearchTimer();
     view = 'list';
     mcpServersStore.clearRegistry();
     registrySearchInput = '';
   }
 
-  function handleRegistrySearch(): void {
+  /** Run the current search immediately (Enter, Search button, or debounce). */
+  function runRegistrySearch(): void {
+    clearRegistrySearchTimer();
     const q = registrySearchInput.trim();
     mcpServersStore.registryQuery = q;
     void mcpServersStore.searchRegistry(q);
   }
 
-  function loadMoreRegistry(): void {
-    if (mcpServersStore.registryNextCursor) {
-      void mcpServersStore.searchRegistry(
-        mcpServersStore.registryQuery,
-        mcpServersStore.registryNextCursor,
-      );
+  /** Search as the user types. Clearing the field returns to the featured list. */
+  function handleRegistrySearchInput(raw: string): void {
+    clearRegistrySearchTimer();
+    const q = raw.trim();
+    if (!q) {
+      mcpServersStore.registryQuery = '';
+      void mcpServersStore.searchRegistry('');
+      return;
     }
+    registrySearchTimer = setTimeout(() => {
+      registrySearchTimer = null;
+      mcpServersStore.registryQuery = q;
+      void mcpServersStore.searchRegistry(q);
+    }, 300);
   }
+
+  function goToRegistryPage(page: number): void {
+    if (!Number.isFinite(page) || page < 1) return;
+    void mcpServersStore.goToRegistryPage(page);
+  }
+
+  async function submitRegistryPage(): Promise<void> {
+    const parsed = Number.parseInt(registryPageInput.trim(), 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      registryPageInput = String(mcpServersStore.registryPage);
+      return;
+    }
+    await mcpServersStore.goToRegistryPage(parsed);
+    registryPageInput = String(mcpServersStore.registryPage);
+  }
+
+  $effect(() => {
+    if (view === 'browse') {
+      registryPageInput = String(mcpServersStore.registryPage);
+    }
+  });
 
   function addFromRegistry(result: McpRegistrySearchResult): void {
     resetForm();
@@ -313,7 +361,8 @@
     const url = await mcpServersStore.startAuthorization(name, manualClient);
     if (!url) return;
     awaitingConsent = name;
-    openExternalUrl(url);
+    consentUrl = url;
+    void openExternalUrl(url);
     const deadline = Date.now() + 5 * 60_000;
     while (awaitingConsent === name && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, consentPollMs));
@@ -323,11 +372,13 @@
       // flow succeeds or the deadline passes.
       if (await mcpServersStore.completeAuthorization(name)) {
         awaitingConsent = null;
+        consentUrl = null;
         return;
       }
     }
     if (awaitingConsent === name) {
       awaitingConsent = null;
+      consentUrl = null;
       await mcpServersStore.cancelAuthorization(name);
       toastStore.warning('Authorization was not completed');
     }
@@ -400,9 +451,35 @@
     return server.auth?.kind ?? 'unknown';
   }
 
-  function openExternalUrl(url: string): void {
+  async function openExternalUrl(url: string): Promise<void> {
     if (typeof window === 'undefined') return;
+    // The desktop webview ignores window.open for external URLs, so open the
+    // system browser through the shell plugin like the provider sign-in flow.
+    const inTauri = '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
+    if (inTauri) {
+      try {
+        const { open } = await import('@tauri-apps/plugin-shell');
+        await open(url);
+        return;
+      } catch (err) {
+        console.error('[Koryphaios] Failed to open authorization page via shell:', err);
+      }
+    }
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  /**
+   * Whether OAuth discovery failed for this server, so the user needs another
+   * way in (usually a static credential header).
+   */
+  function oauthBlockedFor(server: { name: string }): boolean {
+    const blocker = mcpServersStore.authBlocker;
+    if (blocker?.server !== server.name) return false;
+    return (
+      blocker.code === 'resource_metadata_unavailable' ||
+      blocker.code === 'authorization_server_metadata_unavailable' ||
+      blocker.code === 'pkce_unsupported'
+    );
   }
 
   const formValid = $derived(formName.trim().length > 0);
@@ -414,6 +491,10 @@
   const softBtn = `flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-surface-2)] px-3 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-50 ${focusRing}`;
   const softSurfaceBtn = `flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-surface-1)] px-3 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-3)] ${focusRing}`;
   const primaryBtn = `flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-surface-3)] disabled:text-[var(--color-text-muted)] disabled:shadow-none ${focusRing}`;
+  const pageBtn = `flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)] disabled:opacity-40 ${focusRing}`;
+  const pageActiveBtn = `flex h-8 min-w-[32px] items-center justify-center rounded-lg bg-[var(--color-accent)] px-2 text-xs font-semibold text-[var(--color-on-accent)] disabled:opacity-60 ${focusRing}`;
+  const pageArrowBtn = `flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)] disabled:opacity-40 ${focusRing}`;
+  const pageJumpBtn = `flex h-8 items-center justify-center rounded-lg bg-[var(--color-surface-2)] px-2.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-3)] disabled:opacity-40 ${focusRing}`;
 
   /**
    * How a browse-list entry should present its sign-in requirement. A user
@@ -451,6 +532,35 @@
       group.servers.push(server);
     }
     return groups;
+  });
+
+  const registryLastKnownPage = $derived(
+    mcpServersStore.registryLastPage ??
+      Math.max(
+        mcpServersStore.registryMaxPage,
+        mcpServersStore.registryPage + (mcpServersStore.registryNextCursor ? 1 : 0),
+      ),
+  );
+
+  const registryPageItems = $derived.by(() => {
+    const current = mcpServersStore.registryPage;
+    const last = Math.max(1, registryLastKnownPage);
+    const wanted = new Set<number>([1, last, current - 1, current, current + 1]);
+    if (current <= 3) {
+      for (const p of [2, 3, 4]) wanted.add(p);
+    }
+    if (last - current <= 2) {
+      for (const p of [last - 1, last - 2, last - 3]) wanted.add(p);
+    }
+    const pages = [...wanted].filter((p) => p >= 1 && p <= last).sort((a, b) => a - b);
+    const items: Array<number | 'ellipsis'> = [];
+    let previous = 0;
+    for (const page of pages) {
+      if (page - previous > 1) items.push('ellipsis');
+      items.push(page);
+      previous = page;
+    }
+    return items;
   });
 </script>
 
@@ -807,7 +917,12 @@
                           >
                             <Pencil size={13} /> Add credential
                           </button>
-                        {:else if kind === 'unknown'}
+                        {:else if kind === 'unknown' || oauthBlockedFor(server)}
+                          {#if oauthBlockedFor(server)}
+                            <p class="mt-3 ml-[22px] text-xs leading-relaxed text-[var(--color-error)]">
+                              {mcpServersStore.authBlocker?.message}
+                            </p>
+                          {/if}
                           <button
                             type="button"
                             onclick={() => startEdit(server)}
@@ -828,6 +943,16 @@
                               <KeyRound size={13} /> Authorize
                             {/if}
                           </button>
+                          {#if awaitingConsent === server.name && consentUrl}
+                            <a
+                              href={consentUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="mt-2 ml-[22px] inline-block text-xs text-[var(--color-accent)] underline underline-offset-2"
+                            >
+                              Open sign-in page
+                            </a>
+                          {/if}
                         {/if}
                       </div>
                     {/if}
@@ -908,7 +1033,7 @@
           <form
             onsubmit={(e) => {
               e.preventDefault();
-              handleRegistrySearch();
+              runRegistrySearch();
             }}
             class="flex items-center gap-2"
           >
@@ -920,6 +1045,8 @@
               <input
                 type="text"
                 bind:value={registrySearchInput}
+                oninput={(e) => handleRegistrySearchInput(e.currentTarget.value)}
+                autocomplete="off"
                 aria-label="Search MCP registry"
                 placeholder="Search servers…"
                 class="h-10 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] pl-9 pr-4 text-sm text-[var(--color-text-primary)] outline-none transition-all placeholder:text-[var(--color-text-muted)] focus-visible:border-[var(--color-accent)]"
@@ -952,7 +1079,9 @@
             >
               <LoaderCircle size={16} class="animate-spin" /> Searching the registry…
             </div>
-          {:else if mcpServersStore.registryResults.length === 0 && featuredGroups.length > 0}
+          {:else if !mcpServersStore.registryQuery &&
+          mcpServersStore.registryResults.length === 0 &&
+          featuredGroups.length > 0}
             <!-- ─── Featured (curated) catalog ─────────────────────────── -->
             <div class="space-y-6">
               {#each featuredGroups as group (group.category)}
@@ -971,14 +1100,14 @@
               {/each}
             </div>
           {:else if mcpServersStore.registryResults.length === 0}
-            <div class="px-4 py-12 text-center">
+            <div class="px-4 py-12 text-center" role="status">
               <Search size={26} class="mx-auto text-[var(--color-text-muted)]" />
               <h4 class="mt-3 text-sm font-semibold text-[var(--color-text-primary)]">
-                {mcpServersStore.registryQuery ? 'No servers found' : 'Search for MCP servers'}
+                {mcpServersStore.registryQuery ? 'No results found' : 'Search for MCP servers'}
               </h4>
               <p class="mt-1 text-xs text-[var(--color-text-muted)]">
                 {mcpServersStore.registryQuery
-                  ? `No results for "${mcpServersStore.registryQuery}". Try a different keyword.`
+                  ? `No servers match "${mcpServersStore.registryQuery}". Try a different keyword.`
                   : 'Type a keyword above to search the official MCP registry.'}
               </p>
             </div>
@@ -987,22 +1116,82 @@
               {#each mcpServersStore.registryResults as result (result.id)}
                 {@render registryRow(result)}
               {/each}
-              {#if mcpServersStore.registryNextCursor}
-                <div class="flex justify-center pt-3">
-                  <button
-                    type="button"
-                    disabled={mcpServersStore.registrySearching}
-                    onclick={loadMoreRegistry}
-                    class={softBtn}
-                  >
-                    {#if mcpServersStore.registrySearching}
-                      <LoaderCircle size={13} class="animate-spin" /> Loading…
-                    {:else}
-                      Load more
-                    {/if}
-                  </button>
-                </div>
-              {/if}
+            </div>
+            <div
+              class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)]/60 pt-4"
+            >
+              <span class="text-xs text-[var(--color-text-muted)]">
+                Page {mcpServersStore.registryPage}{#if mcpServersStore.registryLastPage} of {mcpServersStore.registryLastPage}{/if}
+              </span>
+              <div
+                class="flex flex-wrap items-center gap-1"
+                role="navigation"
+                aria-label="Registry pages"
+              >
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  disabled={mcpServersStore.registryPage <= 1 || mcpServersStore.registrySearching}
+                  onclick={() => goToRegistryPage(mcpServersStore.registryPage - 1)}
+                  class={pageArrowBtn}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                {#each registryPageItems as item, index (index)}
+                  {#if item === 'ellipsis'}
+                    <span
+                      class="px-1.5 text-xs text-[var(--color-text-muted)]"
+                      aria-hidden="true">…</span
+                    >
+                  {:else}
+                    <button
+                      type="button"
+                      aria-label={`Page ${item}`}
+                      aria-current={item === mcpServersStore.registryPage ? 'page' : undefined}
+                      disabled={mcpServersStore.registrySearching}
+                      onclick={() => goToRegistryPage(item)}
+                      class={item === mcpServersStore.registryPage ? pageActiveBtn : pageBtn}
+                    >
+                      {item}
+                    </button>
+                  {/if}
+                {/each}
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  disabled={!mcpServersStore.registryNextCursor ||
+                    mcpServersStore.registrySearching}
+                  onclick={() => goToRegistryPage(mcpServersStore.registryPage + 1)}
+                  class={pageArrowBtn}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+              <form
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  void submitRegistryPage();
+                }}
+                class="flex items-center gap-1.5"
+              >
+                <label for="mcp-registry-page" class="text-xs text-[var(--color-text-muted)]">
+                  Go to page
+                </label>
+                <input
+                  id="mcp-registry-page"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  bind:value={registryPageInput}
+                  aria-label="Go to page"
+                  class="h-8 w-14 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-1)] px-2 text-center text-xs text-[var(--color-text-primary)] outline-none transition-all focus-visible:border-[var(--color-accent)]"
+                />
+                <button
+                  type="submit"
+                  disabled={mcpServersStore.registrySearching}
+                  class={pageJumpBtn}>Go</button
+                >
+              </form>
             </div>
           {/if}
         </section>

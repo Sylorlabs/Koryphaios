@@ -40,4 +40,25 @@ On Android, run TalkBack and Switch Access as separate input configurations wher
 - `functional-verification` owns correctness of business state. Accessibility verification proves the same outcome remains operable and understandable through alternate interaction and semantics.
 - `visual-verification` can establish rendered clipping or focus appearance, but semantic order and assistive technology behavior require this skill.
 
+## Worked example
+
+Modal dialog check: Tab in from the invoking button, Shift+Tab back out and confirm containment, press Escape (focus returns to the invoker), reopen, cancel with pending state announced, confirm successfully, and confirm focus lands on the named logical fallback if the invoker was removed. Record the actual return target after each exit, not the intended one.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Scanner pass reported as conformance | Zero automated findings says nothing about spoken output or task completion; reconcile with manual AT sessions |
+| Accessibility tree treated as announced speech | A tree node proves exposure, not what a screen reader said; capture the actual announcement |
+| Narrow viewport substituted for browser zoom | CSS layout at small width is not 200% browser zoom with reflow; test the real setting |
+| Overall pass with a blocked live boundary | A simulated or blocked required environment keeps the live verdict blocked |
+
+## Completion checklist
+
+- [ ] Task traversed without the default pointer, including escape/cancel and focus restoration
+- [ ] Exposed name, role, state, and announcements match the visible interaction
+- [ ] Zoom or text scaling exercised at the real setting, with operation retained
+- [ ] Scanner results reported with tool, version, and run, or marked not run
+- [ ] Overall verdict stays blocked/unverified for any required live boundary not observed
+
 Use [the maintained source map](references/sources.md) only for the medium it governs; WCAG and ARIA do not automatically define behavior on native platforms.

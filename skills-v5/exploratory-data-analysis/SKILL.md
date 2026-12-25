@@ -42,4 +42,28 @@ Publish a data-quality profile, transformation log, representative examples, exp
 - Verify the highest-value invalid, partial, compatibility, interruption, or recovery path for the actual environment.
 - Do not claim success from compilation, a screenshot, a happy-path example, or source documentation alone when runtime or operational evidence is required.
 
+## Worked example
+
+Input: an unfamiliar orders export arrives with no dictionary, and the requester wants "find patterns" before any analysis.
+
+Output: record provenance, observation unit and denominator (order line, order, or customer) as observed facts or unresolved questions before computing any headline summary. Profile completeness, ranges, distributions, duplicates, retries and time coverage, and inspect actual records, not only aggregates. Keep zero, missing and unknown distinct. Deliver a data-quality profile and transformation log, label every pattern a hypothesis, and state which dimensions could not be assessed from the packet supplied. Do not present an exploratory correlation as a confirmed effect.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Silently drop missing values or unknowns | Absence, zero and unknown are different states; dropping them biases every summary |
+| Treat event rows as people, or rows as the denominator by field name | Establish the observation unit from evidence before aggregating |
+| Compare raw counts with unequal exposure or time coverage | Normalize by the denominator and window that actually generated the rows |
+| Overfit a story to one outlier or visual surprise | Label discoveries hypotheses and check cleaning sensitivity before believing them |
+| Present exploratory correlations as confirmed effects | Exploration generates hypotheses; confirmation needs a designed test |
+
+## Completion checklist
+
+- [ ] Provenance, observation unit, denominator, units, time coverage and transformations are recorded or marked unresolved.
+- [ ] Completeness, cardinality, ranges, distributions, duplicates and subgroup balance were profiled from records, not only summaries.
+- [ ] Zero, missing and unknown are kept distinct, and cleaning choices were sensitivity-checked.
+- [ ] Every discovery is labeled observed, computed, hypothesis or unavailable.
+- [ ] A data-quality profile, transformation log and open questions are delivered, with unassessable dimensions stated.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

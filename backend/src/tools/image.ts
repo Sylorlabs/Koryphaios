@@ -6,10 +6,12 @@
 // next provider turn can see it. The frontend renders the image inline in the
 // chat feed via /api/workspace/raw.
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join, extname, isAbsolute } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, extname, isAbsolute, basename } from 'node:path';
 import type { Tool, ToolContext, ToolCallInput, ToolCallOutput } from './registry';
 import { validateFileToolPath } from './external-paths';
+import { canonicalizePath, isContainedBy } from '../runtime/platform';
 
 export const IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -28,6 +30,28 @@ export interface ViewImageResult {
   mimeType: string;
   sizeBytes: number;
   note: string;
+  /** Durable copy inside the workspace, set when `path` is an ephemeral file
+   *  (e.g. a staged CLI attachment deleted when the turn ends). */
+  previewPath?: string;
+}
+
+/** Copy an image that lives outside the workspace into a persistent project
+ *  cache so the chat preview still loads after the turn's temp files are gone. */
+function persistPreview(ctx: ToolContext, absPath: string): string | undefined {
+  try {
+    if (isContainedBy(canonicalizePath(ctx.workingDirectory), canonicalizePath(absPath))) {
+      return undefined;
+    }
+    const bytes = readFileSync(absPath);
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+    const dir = join(ctx.workingDirectory, '.koryphaios', 'view-image-cache');
+    mkdirSync(dir, { recursive: true });
+    const target = join(dir, `${hash}-${basename(absPath)}`);
+    if (!existsSync(target)) copyFileSync(absPath, target);
+    return target;
+  } catch {
+    return undefined; // Best-effort; the live path still works.
+  }
 }
 
 export class ViewImageTool implements Tool {
@@ -71,11 +95,13 @@ export class ViewImageTool implements Tool {
       return fail(`Image too large (${Math.round(sizeBytes / 1024 / 1024)}MB > 10MB): ${absPath}`);
     }
 
+    const previewPath = persistPreview(ctx, absPath);
     const result: ViewImageResult = {
       path: absPath,
       mimeType,
       sizeBytes,
       note: 'Image attached to the conversation as a vision input; also rendered in the chat.',
+      ...(previewPath ? { previewPath } : {}),
     };
     return {
       callId: call.id,

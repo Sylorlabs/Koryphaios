@@ -41,4 +41,34 @@ Failure boundaries: Do not assume PostgreSQL semantics transfer directly, ignore
 - Representative plan and locking evidence for changed queries or indexes.
 - Migration and compatibility results, with replication claims left explicit when unverified.
 
+## Worked example
+
+Input: speed up an order lookup filtered by tenant and status, sorted by creation time.
+
+```text
+Good: version, SQL mode, charset, and collation recorded first; composite index ordered tenant, status, created_at to serve equality then ordering; EXPLAIN shows the index with plausible row estimates against a realistic distribution; a constrained EXPLAIN ANALYZE run in a bounded test environment confirms actual rows.
+Bad: one index per predicate column, reliance on implicit date/string coercion, and a PostgreSQL-style assumption that a missing-leading-column query still uses the composite.
+```
+
+## Verification checklist
+
+- [ ] MySQL version, storage engine, SQL mode, charset, and collation recorded before relying on semantics
+- [ ] Composite index order justified by equality, range, ordering, and covering needs; leftmost-prefix limits checked
+- [ ] Redundant indexes evaluated against write amplification and optimizer benefit before retention
+- [ ] EXPLAIN captured for representative parameters and distributions; EXPLAIN ANALYZE used only where execution is authorized and bounded
+- [ ] Implicit coercion avoided; generated columns, JSON, and timestamp behaviour verified on the target version
+- [ ] Locking checked where contention matters: next-key and gap-lock behaviour reproduced in concurrent transactions
+- [ ] Collation-sensitive comparisons and strict-mode failures tested on the target version
+- [ ] Replica lag or topology claims marked unverified unless measured in that environment
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "It worked in PostgreSQL, so MySQL matches." | Locking, coercion, collation, and optimizer rules differ. Verify on the target version and mode. |
+| "EXPLAIN ANALYZE is just a detailed plan." | It executes the statement. Use an authorized, bounded environment. |
+| "Add every predicate column to one index." | Leftmost-prefix rules mean trailing columns may never be reachable. Order from the access pattern. |
+| "Implicit conversion makes types flexible." | Coercion hides index and comparison defects. Use explicit types and constraints. |
+| "More indexes, faster queries." | Redundant indexes amplify write cost and storage. Prove optimizer benefit per index. |
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

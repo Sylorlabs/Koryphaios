@@ -21,6 +21,7 @@ export * from './critic-mode';
 //
 // ─────────────────────────────────────────────────────────────────────────────
 
+export * from './model-id-matching';
 export * from './computer-use';
 export * from './terminal';
 export * from './git-workspace';
@@ -401,7 +402,7 @@ export type {
 } from './types/VoiceTypes';
 
 // ============== Chat Media ==============
-export { MAX_CHAT_MEDIA_BYTES, chatMediaMimeType, chatMediaKind } from './media';
+export { MAX_CHAT_MEDIA_BYTES, chatMediaMimeType, chatMediaKind, chatTextMimeType, LARGE_PASTE_ATTACHMENT_CHARS, largePasteThreshold } from './media';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Backward Compatibility Re-exports

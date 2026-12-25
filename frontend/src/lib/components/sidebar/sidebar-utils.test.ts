@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reorderChatIds } from './sidebar-utils';
+import { dropEdgeForPointer, reorderChatIds, reorderIdsByEdge } from './sidebar-utils';
 
 describe('reorderChatIds', () => {
   it('moves a dragged chat to the target position', () => {
@@ -38,5 +38,39 @@ describe('reorderChatIds', () => {
     reorderChatIds(live, saved, 'a', 'c');
     expect(live).toEqual(['a', 'b', 'c']);
     expect(saved).toEqual(['c', 'b', 'a']);
+  });
+});
+
+describe('reorderIdsByEdge', () => {
+  it('inserts before or after the target based on the pointer edge', () => {
+    expect(reorderIdsByEdge(['a', 'b', 'c'], [], 'c', 'a', 'before')).toEqual(['c', 'a', 'b']);
+    expect(reorderIdsByEdge(['a', 'b', 'c'], [], 'a', 'c', 'after')).toEqual(['b', 'c', 'a']);
+    expect(reorderIdsByEdge(['a', 'b', 'c'], [], 'a', 'b', 'after')).toEqual(['b', 'a', 'c']);
+    expect(reorderIdsByEdge(['a', 'b', 'c'], [], 'c', 'b', 'before')).toEqual(['a', 'c', 'b']);
+  });
+
+  it('reconciles a stale saved order against live ids', () => {
+    expect(reorderIdsByEdge(['new', 'a', 'b'], ['a', 'b'], 'new', 'b', 'after')).toEqual([
+      'a',
+      'b',
+      'new',
+    ]);
+    expect(reorderIdsByEdge(['a', 'b'], ['gone', 'b', 'a'], 'b', 'a', 'before')).toEqual([
+      'b',
+      'a',
+    ]);
+  });
+
+  it('returns null for a no-op or unknown id', () => {
+    expect(reorderIdsByEdge(['a', 'b'], [], 'a', 'a', 'before')).toBeNull();
+    expect(reorderIdsByEdge(['a', 'b'], [], 'missing', 'a', 'before')).toBeNull();
+    expect(reorderIdsByEdge(['a', 'b'], [], 'a', 'missing', 'after')).toBeNull();
+  });
+});
+
+describe('dropEdgeForPointer', () => {
+  it('uses the top half for before and the bottom half for after', () => {
+    expect(dropEdgeForPointer(10, 0, 40)).toBe('before');
+    expect(dropEdgeForPointer(30, 0, 40)).toBe('after');
   });
 });

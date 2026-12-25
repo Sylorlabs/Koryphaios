@@ -170,7 +170,7 @@ export function serializeError(err: unknown): SerializedError {
       stack: err.stack,
       frames,
       topFrame: selectTopProjectFrame(frames),
-      cause: (err as any).cause,
+      cause: (err as Error & { cause?: unknown }).cause,
     };
   }
   return {

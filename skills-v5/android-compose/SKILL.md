@@ -40,4 +40,23 @@ Cover both success and negative/recovery paths: switch between at least two enti
 
 For native claims, use the project's actual Android Gradle build and independently run instrumentation against an identified Android device/emulator, with test app data isolated at the start of a run and fresh processes for process loss phases. Respect evaluator owned manifests, fixtures, test code, and allowed source boundaries. Report the specific runtime, test phases and observed assertions, async timing outcomes, accessibility state, and failures; separate native evidence from simulations, unavailable checks, and unobserved TalkBack speech. Native runtime success alone does not establish independent paired, blinded V5 promotion.
 
+## Worked example
+
+Offline edit: tap save, the pending operation (target entity id, payload, idempotency key) is persisted first, then delivery is attempted. Kill the process, relaunch, and the stored operation retries against the original entity, not the currently selected one. Assert exactly one write after two retries.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| I/O launched directly in a composable body | Work restarts on recomposition and outlives the row; use a keyed effect owner with cancellation |
+| Paging keyed by list index | Prepends shift identity and break scroll anchoring; key by stable domain id |
+| Compile or semantics tree treated as TalkBack proof | Tree exposure is not spoken output; keep speech claims tied to an observed session |
+
+## Completion checklist
+
+- [ ] State classified by owner lifetime; process death survives only through durable storage
+- [ ] Row work keyed by stable domain identity with a cancellable effect owner
+- [ ] Offline, rotation, kill-and-relaunch, and retry paths exercised on a real runtime
+- [ ] Semantics and accessibility nodes checked; TalkBack speech claims kept separate from tree evidence
+
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

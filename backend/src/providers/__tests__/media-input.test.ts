@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { attachmentInputBlocks, mediaInputAdmissionError } from '../media-input';
+import { attachmentInputBlocks, base64ToText, mediaInputAdmissionError } from '../media-input';
 import { ProviderRegistry } from '../registry';
 import type { Provider, ProviderEvent, ProviderMessage } from '../types';
 
@@ -23,6 +23,35 @@ describe('native chat media admission', () => {
     expect(mediaInputAdmissionError({ name: 'openai' }, messages)).toContain(
       'cannot deliver video input',
     );
+  });
+
+  test('text attachments reach the model as decoded text blocks', () => {
+    const text = 'hello logs\nsecond line';
+    const blocks = attachmentInputBlocks([
+      {
+        type: 'file',
+        name: 'pasted-text-120000.txt',
+        mimeType: 'text/plain',
+        data: Buffer.from(text, 'utf8').toString('base64'),
+      },
+      {
+        type: 'file',
+        name: 'notes.md',
+        data: Buffer.from('# Title', 'utf8').toString('base64'),
+      },
+    ]);
+    expect(blocks).toEqual([
+      {
+        type: 'text',
+        text: `--- Attached text file: pasted-text-120000.txt ---\n${text}\n--- End of pasted-text-120000.txt ---`,
+      },
+      {
+        type: 'text',
+        text: '--- Attached text file: notes.md ---\n# Title\n--- End of notes.md ---',
+      },
+    ]);
+    expect(base64ToText(Buffer.from('ok').toString('base64'))).toBe('ok');
+    expect(base64ToText('%%not-base64%%')).toBeNull();
   });
 
   test('rejects empty, mismatched, and oversized inline media', () => {

@@ -1597,7 +1597,9 @@ function refreshBridgeGrantScope(config: ReturnType<typeof parseArgs>): void {
     const scope = readBridgeGrantScopeFromFile(config.authFile);
     config.sessionId = scope.sessionId;
     config.role = scope.role;
-  } catch {}
+  } catch {
+    // An unreadable grant file leaves the parsed CLI arguments in effect.
+  }
 }
 
 // ─── Backend proxy ─────────────────────────────────────────────────────────

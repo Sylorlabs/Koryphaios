@@ -78,6 +78,14 @@ const EXPOSURE_HINTS: Readonly<Record<string, string>> = Object.freeze({
   get_model_pricing: 'Read per-model prices before choosing a route. params: models, provider',
   get_usage_summary: 'Read spend so far, spend caps and quota states. params: scope, sessionId',
   load_skill_detail: 'Load the full instructions for one skill. params: name',
+  remember:
+    'Save a durable fact, user preference, or rule to local universal/project memory without asking permission. params: text, scope (universal/project/session), kind (memory/rules/preferences), document?, section?, triggers?',
+  recall:
+    'Search local universal/project memory, rules, and preferences (plus optional external memory). params: query, scope?, kind?, limit?',
+  forget:
+    'Remove outdated local memory/rule/preference entries by text, delete a custom doc, or delete external ids. params: text?, scope?, kind?, document?, deleteDocument?, ids?',
+  manage_memory:
+    'List, read, write, edit, or delete local universal/project memory, rules, and preferences files. params: action (list/read/write/edit/delete), scope?, kind?, document?, content?, old_str?, new_str?',
   recall_notes: 'Load full bodies for selected notes. params: query, titles, ids',
   retrieve_note_context:
     'Retrieve bounded note excerpts with related graph evidence. params: query',

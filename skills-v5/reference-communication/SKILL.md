@@ -43,4 +43,37 @@ Optimize for exact retrieval, not narrative teaching. A reference is trustworthy
 - If examples cannot be validated, label them illustrative and avoid claiming they are executable.
 - If multiple supported versions differ materially, split or annotate entries by version rather than hiding compatibility differences.
 
+## Worked example
+
+Documenting a configuration key `retry.limit` for release 2.4:
+
+- Source of truth: the generated schema declares the field and its type. The active validator owns the default (computed when the profile is `strict`, absent otherwise) and the handler owns the runtime error when the value exceeds the cap.
+- Entry written from those layers without flattening them: name `retry.limit`, type integer, optional, default rule stated as computed-by-profile rather than frozen to one observed value, constraint (0 to 10), error `E_RETRY_RANGE` on violation, minimal example validated against the parser for release 2.4.
+- Coverage check: the key is enumerated from the schema inventory, so its presence in the reference is proven against the source list, not remembered from prose docs.
+- Stale-material accounting: an older prose guide mentions `retry.count`, a renamed key. The reference records it as ignored stale material instead of silently dropping it or publishing a duplicate canonical entry.
+
+Version boundary is stated in the heading scope: these facts describe release 2.4 only.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "The example uses 3 everywhere, so 3 is the default" | Repeated example values are not defaults. Read the active source before transforming anything. |
+| "Schema and docs disagree, average them" | Establish the authoritative precedence, document the conflict, and lower confidence where runtime evidence is missing. |
+| "A plausible example is good enough" | Validate examples against the real schema, parser, CLI, or a test fixture where practical. Label unvalidated ones illustrative. |
+| "One timeless table for all versions" | Split or annotate by version when supported versions differ materially. |
+| "Omitted, null, and empty are the same thing" | They are distinct states when the system distinguishes them. Preserve the system's actual representation. |
+| "Coverage is complete because the doc is long" | Enumerate coverage from the source of truth so omissions are detectable. |
+
+## Verification checklist
+
+- [ ] Reference surface and version boundary stated (API, CLI, schema dialect, edition, commit or tag)
+- [ ] Source-of-truth hierarchy applied layer by layer, conflicts flagged not averaged
+- [ ] Coverage inventoried from the source of truth before writing
+- [ ] Each item captured with name, type, required status, default kind, constraints, lifecycle, and errors
+- [ ] `omitted`, `null`, empty, defaulted, and inferred kept distinct as the system distinguishes them
+- [ ] Examples validated against the real schema, parser, CLI, or fixture, or labeled illustrative
+- [ ] Stale-only fields, aliases, and examples explicitly accounted for
+- [ ] Coverage and fidelity review run: documented units exist, match source, and stay version-scoped
+
 Use [the maintained source map](references/sources.md) when refreshing API/schema/reference or skill-authoring guidance.

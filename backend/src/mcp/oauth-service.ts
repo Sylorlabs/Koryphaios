@@ -19,6 +19,7 @@ import {
   exchangeAuthorizationCode,
   generatePkce,
   generateState,
+  probeAuthorizationChallenge,
   refreshAccessToken,
   resolveAuthorizationChallenge,
   revokeToken,
@@ -104,10 +105,15 @@ export async function beginAuthorization(options: {
   let listener: OAuthCallbackListener | undefined;
   try {
     listener = await startOAuthCallbackListener({ expectedState: state });
+    // A live client's challenge is the best hint. When the server has never
+    // connected (a fresh manual entry, or a failed first connect) probe it once
+    // so discovery can use the metadata URL the server itself advertises.
+    const wwwAuthenticate =
+      options.wwwAuthenticate ?? (await probeAuthorizationChallenge(options.resourceUrl));
     const resolved = await resolveAuthorizationChallenge({
       resourceUrl: options.resourceUrl,
       redirectUri: listener.redirectUri,
-      wwwAuthenticate: options.wwwAuthenticate,
+      wwwAuthenticate,
       clientName: `Koryphaios (${options.serverName})`,
       pkce,
       state,
@@ -162,14 +168,16 @@ export async function beginAuthorization(options: {
 }
 
 /**
- * Await the browser redirect, exchange the code, and persist the tokens.
- * The flow is consumed exactly once, so a repeat call reports that nothing is
- * pending rather than exchanging a code twice.
+ * Check whether the browser redirect has landed, exchange the code, and persist
+ * the tokens. Returns null while the user is still consenting in the browser;
+ * the flow stays pending so the next poll can finish it. The flow is consumed
+ * exactly once, so a repeat call after success reports that nothing is pending
+ * rather than exchanging a code twice.
  */
 export async function completeAuthorization(options: {
   projectRoot: string;
   serverName: string;
-}): Promise<McpOAuthGrantSummary> {
+}): Promise<McpOAuthGrantSummary | null> {
   const flow = pendingFlows.get(options.serverName);
   if (!flow) {
     throw new McpOAuthError(
@@ -177,6 +185,10 @@ export async function completeAuthorization(options: {
       'authorization_denied',
     );
   }
+  // Do not block the HTTP request on the user finishing consent: that held a
+  // request open past the client's timeout, which then consumed the flow and
+  // left every later poll answering "nothing is in progress".
+  if (!flow.listener.resultIfSettled) return null;
   pendingFlows.delete(options.serverName);
 
   let callback: Awaited<typeof flow.listener.result>;

@@ -75,12 +75,36 @@ if (!requestedSkill || !requestedScenario) {
   throw new Error('--skill and --scenario are required');
 }
 
+function hydrateScenario(
+  skillPackage: ReturnType<typeof loadPackage>['skillPackage'],
+  task: ReturnType<typeof loadPackage>['task'],
+) {
+  return {
+    id: task.id,
+    skill: skillPackage.sidecar.name,
+    category: 'full-task' as const,
+    prompt: task.prompt,
+    expectedSelection: true,
+    expectedSkills: [] as string[],
+    forbiddenSkills: [] as string[],
+    heldOut: true,
+    adjacentSkills: [] as string[],
+    tags: ['held-out', 'full-task'],
+    environment: task.environment,
+    falsifiableChecks: task.falsifiableChecks,
+    scorers: task.scorers,
+    requiredEvidence: task.requiredEvidence,
+    requiredArtifacts: task.requiredArtifacts,
+  };
+}
+
 function contractHashFor(
   skillPackage: ReturnType<typeof loadPackage>['skillPackage'],
   task: ReturnType<typeof loadPackage>['task'],
 ) {
+  const scenario = hydrateScenario(skillPackage, task);
   const materializerIds = BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((item) =>
-    item.matches(task as never),
+    item.matches(scenario as never),
   )
     .map((item) => item.id)
     .sort();
@@ -141,9 +165,12 @@ async function prepareMode(): Promise<void> {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
   }
-  const materializer = BUILTIN_SKILL_EVAL_MATERIALIZERS.find((item) => item.matches(task as never));
+  const scenario = hydrateScenario(skillPackage, task);
+  const materializer = BUILTIN_SKILL_EVAL_MATERIALIZERS.find((item) =>
+    item.matches(scenario as never),
+  );
   if (!materializer) throw new Error(`No materializer for ${task.id}`);
-  materializer.materialize(base, task);
+  await materializer.materialize(base, scenario as never);
   cpSync(base, withDir, { recursive: true });
   cpSync(base, withoutDir, { recursive: true });
   const pairId = `${task.id}:${randomUUID()}`;
@@ -246,19 +273,31 @@ async function recordMode(): Promise<void> {
       }
       const start = Date.now();
       startedAt.set(variant, start);
+      const baseDir = join(pairDir, 'base');
       const files = listFiles(source);
       const changed: Array<{ path: string; sha256: string }> = [];
+      let responseText: string | null = null;
       for (const file of files) {
+        if (file === 'final-response.txt') {
+          responseText = readFileSync(join(source, file), 'utf8');
+          continue;
+        }
         if (applied.has(`${variant}:${file}`)) continue;
         applied.add(`${variant}:${file}`);
         const bytes = readFileSync(join(source, file));
+        const basePath = join(baseDir, file);
+        if (existsSync(basePath) && bytes.equals(readFileSync(basePath))) {
+          continue;
+        }
         const target = join(input.workingDirectory, file);
         mkdirSync(dirname(target), { recursive: true });
         writeFileSync(target, bytes);
         changed.push({ path: file, sha256: createHash('sha256').update(bytes).digest('hex') });
       }
       return {
-        output: `Subagent worker (${WORKER_PROVIDER}/${WORKER_MODEL}) completed ${variant} arm in ${source}; ${changed.length} file(s) present at handoff.`,
+        output:
+          responseText ??
+          `Subagent worker (${WORKER_PROVIDER}/${WORKER_MODEL}) completed ${variant} arm in ${source}; ${changed.length} file(s) present at handoff.`,
         evidence: [
           `subagent worker variant: ${variant}`,
           `subagent work directory: ${source}`,

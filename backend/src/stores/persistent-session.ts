@@ -119,13 +119,11 @@ export class PersistentSessionStore {
       messageCount: number;
     }>
   > {
-    let q = db.select().from(persistentSessions);
+    let q = db.select().from(persistentSessions).$dynamic();
     if (options?.active)
-      q = q.where(
-        gt(persistentSessions.lastActivity, new Date(Date.now() - 24 * 60 * 60 * 1000)),
-      ) as any;
-    q = q.orderBy(desc(persistentSessions.lastActivity)) as any;
-    if (options?.limit) q = q.limit(options.limit) as any;
+      q = q.where(gt(persistentSessions.lastActivity, new Date(Date.now() - 24 * 60 * 60 * 1000)));
+    q = q.orderBy(desc(persistentSessions.lastActivity));
+    if (options?.limit) q = q.limit(options.limit);
     const rows = await q;
     return rows.map((r) => ({
       id: r.id,

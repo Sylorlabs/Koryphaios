@@ -5,7 +5,7 @@ description: Govern secrets and keys through custody, delivery, rotation, revoca
 
 # Secrets and Key Management
 
-Treat keys and credentials as stateful security assets with an explicit owner, purpose, custody boundary, consumers, version, lifecycle, compromise blast radius, and recovery path. “Stored in a secret manager” is only one part of the design.
+Treat keys and credentials as stateful security assets with an explicit owner, purpose, custody boundary, consumers, version, lifecycle, compromise blast radius, and recovery path. "Stored in a secret manager" is only one part of the design.
 
 ## Lifecycle workflow
 
@@ -28,3 +28,27 @@ Treat keys and credentials as stateful security assets with an explicit owner, p
 - `security-verification` owns final runtime proof of key/secret controls.
 
 Use [the maintained source map](references/sources.md) for NIST key lifecycle guidance, cloud KMS operational guidance, and OWASP secret-management patterns.
+
+
+## Worked examples
+
+Worked case: services hold a database password in CI variables. Good: inventory the credential and its consumers, move delivery to workload identity or short-lived credentials, rotate with a staged dual-valid window, verify every consumer on the new credential, then retire the old one. Bad: copy the same password into a secret manager and call rotation done while old copies stay live.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| It is in a secret manager now, so custody is solved. | Storage is one step. Ownership, grants, rotation, revocation, and recovery are the lifecycle. |
+| Rotation is enabled, so old keys are retired. | Enabling rotation changes new writes. Old ciphertext and stale consumers need explicit cutover proof. |
+| Share one broad decrypt role for convenience. | Administrators and using workloads need separate, narrow grants. Broad roles widen every compromise. |
+| Delete the old key version right after rotating. | Retained ciphertext may still need it. Prove migration completed before destruction. |
+
+## Verification checklist
+
+- [ ] Inventory records owner, purpose, consumers, custody, rotation trigger, and blast radius per secret or key
+- [ ] Root and wrapping keys are non-exportable and administered separately from workloads that use them
+- [ ] Envelope hierarchy persists the exact key version needed to decrypt historical data
+- [ ] Rotation distinguishes new-write keys, rewrap of old data, and credential replacement at consumers
+- [ ] Compromise response names dependents to invalidate, propagation time, and recovery path
+- [ ] Backup, recovery, deletion waiting period, and destruction cover replicas and cached copies
+- [ ] Administration and use are both audited, with audit protected from the observed principals

@@ -34,7 +34,10 @@ interface Candidate {
   provider: ProviderName;
   tier: ModelTier | undefined;
   canReason: boolean;
-  costPerMInput: number;
+  /** Undefined when the provider catalog publishes no price. Unknown is NOT
+   *  free: scoring must not reward it, and it must never be labelled free
+   *  (this is how a paid Capy model was presented as a free model). */
+  costPerMInput: number | undefined;
   isFree: boolean;
   /** Provider earned explicit trust (verified credential or user-owned
    *  endpoint). Auto-detected material ranks below trusted providers, the
@@ -242,7 +245,7 @@ export class SmartRouterService {
         (c.trusted ? 0 : 10_000) +
         tierRank(c.tier) * 100 +
         (c.isFree ? -10 : 0) +
-        c.costPerMInput * 0.01,
+        (c.costPerMInput ?? 0) * 0.01,
     }));
 
     scored.sort((a, b) => a.score - b.score);
@@ -289,8 +292,10 @@ export class SmartRouterService {
           provider: status.name,
           tier: def.tier,
           canReason: def.canReason ?? false,
-          costPerMInput: def.costPerMInputTokens ?? 0,
-          isFree: (def.costPerMInputTokens ?? 0) === 0,
+          costPerMInput: def.costPerMInputTokens,
+          // Only an explicitly reported $0 price is free. A missing price
+          // (catalog publishes none) is unknown, not free.
+          isFree: def.costPerMInputTokens === 0,
           trusted:
             typeof this.providers.isTrustedForRouting === 'function'
               ? this.providers.isTrustedForRouting(status.name)

@@ -12,6 +12,49 @@ export type UsageRangeSelection =
   | { kind: 'preset'; key: UsageWindowKey }
   | { kind: 'custom'; range: UsageDateRange };
 export type UsageViewMode = 'cost' | 'tokens' | 'limits';
+
+/** The slice of a provider status row the usage provider filter reads. */
+export interface ProviderConnectionStatusLike {
+  name: string;
+  connectionState?: string;
+  verificationScope?: string;
+}
+
+/**
+ * Whether a provider earns the Connected presentation, matching the
+ * provider-card badge: a verified connection, or a custom endpoint whose
+ * model catalog was confirmed. Custom endpoints can never reach the
+ * verified state, so a catalog-confirmed custom provider is connected
+ * even though its state stays detected.
+ */
+export function isConnectedProviderStatus(status: ProviderConnectionStatusLike): boolean {
+  return (
+    status.connectionState === 'verified' ||
+    (status.connectionState === 'detected' &&
+      status.verificationScope === 'catalog' &&
+      status.name.startsWith('custom:'))
+  );
+}
+
+/**
+ * Keeps only connected providers from the candidate names billing data
+ * carries. Providers with no connected status row drop out here even if
+ * a stale payload still names them.
+ */
+export function filterToConnectedProviders(
+  candidates: Iterable<string>,
+  statuses: readonly ProviderConnectionStatusLike[],
+): string[] {
+  const connected = new Set(
+    statuses.filter(isConnectedProviderStatus).map((status) => status.name),
+  );
+  const kept = new Set<string>();
+  for (const candidate of candidates) {
+    if (candidate && candidate !== 'gemini' && connected.has(candidate)) kept.add(candidate);
+  }
+  return [...kept];
+}
+
 export type UsageBreakdownTab = 'model' | 'time';
 
 export interface NormalizedSeriesPoint {
@@ -181,8 +224,98 @@ export function formatBucketDetailLabel(
   }).format(start);
 }
 
+export interface RawUsageModel {
+  model: string;
+  displayName?: string;
+  spendUsd?: number;
+  spendCents?: number;
+  apiEquivalentUsd?: number;
+  apiValueUsd?: number;
+  inferenceValueUsd?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+  hasKnownCost?: boolean;
+  pricingIncomplete?: boolean;
+}
+
+export interface RawUsageProvider {
+  name: string;
+  spendUsd?: number;
+  spendCents?: number;
+  apiEquivalentUsd?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+  subscription?: boolean;
+  hasKnownCost?: boolean;
+  pricingIncomplete?: boolean;
+  models?: RawUsageModel[];
+}
+
+export interface RawUsageWindowEntry {
+  period?: string;
+  tokensIn?: number;
+  tokensOut?: number;
+  cacheRead?: number;
+  activeDays?: number;
+  apiValueUsd?: number;
+  inferenceValueUsd?: number;
+  byModel?: RawUsageModel[];
+}
+
+export interface RawCliUsage {
+  provider?: string;
+  windows?: RawUsageWindowEntry[];
+  dailyUsage?: Array<{ date: string; tokens: number }>;
+  apiValueUsd?: number;
+  byModel?: RawUsageModel[];
+}
+
+export interface RawUsageSeriesBucket {
+  ts: number;
+  endTs?: number;
+  costUsd?: number;
+  tokens?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+  cacheReadTokens?: number;
+  sessionCount?: number;
+}
+
+export interface RawUsageAnalyticsWindow {
+  startTs?: number;
+  endTs?: number;
+  granularity?: string;
+  byProvider?: NormalizedProviderRow[];
+  byModel?: NormalizedModelRow[];
+  totals?: {
+    processedTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
+    outputTokens?: number;
+    cacheSavingsUsd?: number;
+  };
+  costByType?: { inputUsd?: number; cacheReadUsd?: number; outputUsd?: number };
+  series?: RawUsageSeriesBucket[];
+  sessionCount?: number;
+  hasKnownSpend?: boolean;
+  pricingIncomplete?: boolean;
+}
+
+export interface BillingCreditsRaw {
+  analytics?: {
+    range?: RawUsageAnalyticsWindow;
+    windows?: Partial<Record<UsageWindowKey, RawUsageAnalyticsWindow>>;
+  };
+  byProvider?: RawUsageProvider[];
+  cliUsage?: RawCliUsage[];
+  availableBillingProviders?: string[];
+  hasKnownSpend?: boolean;
+  pricingIncomplete?: boolean;
+  [key: string]: unknown;
+}
+
 export function deriveUsageWindowView(
-  billingCredits: any,
+  billingCredits: BillingCreditsRaw | null | undefined,
   window: UsageRangeKey,
   providerFilter: string = 'all',
   now = Date.now(),
@@ -290,31 +423,48 @@ export function deriveUsageWindowView(
 
   // 2. Supplement with CLI subscription usage reports for any CLI provider not yet in the map
   const aliases = window === 'custom' ? [] : cliPeriodAliases(window);
+  const startDateStr = new Date(startTs).toISOString().slice(0, 10);
+  const endDateStr = new Date(endTs).toISOString().slice(0, 10);
   for (const cli of billingCredits?.cliUsage ?? []) {
     if (!cli?.provider || !matchesFilter(cli.provider)) continue;
+    const cliWindows = Array.isArray(cli.windows) ? cli.windows : [];
     const winEntry =
-      (cli.windows ?? []).find((w: any) => aliases.includes(String(w.period).toLowerCase())) ??
-      cli.windows?.[cli.windows.length - 1];
+      window === 'custom'
+        ? undefined
+        : cliWindows.find((w) => aliases.includes(String(w.period).toLowerCase())) ??
+          (cliWindows.length === 1 ? cliWindows[0] : undefined);
     const cliTokensIn = Number(winEntry?.tokensIn ?? 0);
     const cliTokensOut = Number(winEntry?.tokensOut ?? 0);
     const cliCacheRead = Number(winEntry?.cacheRead ?? 0);
     const cliTokens = cliTokensIn + cliTokensOut;
-    if (cliTokens <= 0 && (!cli.byModel || cli.byModel.length === 0)) continue;
+    if (cliTokens <= 0) continue;
 
+    const hasLargerWindow = cliWindows.some(
+      (w) => Number(w?.tokensIn ?? 0) + Number(w?.tokensOut ?? 0) > cliTokens,
+    );
     const cliApiValue =
-      typeof cli.apiValueUsd === 'number'
-        ? cli.apiValueUsd
+      typeof winEntry?.apiValueUsd === 'number'
+        ? winEntry.apiValueUsd
         : typeof winEntry?.inferenceValueUsd === 'number'
           ? winEntry.inferenceValueUsd
-          : null;
+          : !hasLargerWindow && typeof cli.apiValueUsd === 'number'
+            ? cli.apiValueUsd
+            : null;
+    const windowedActiveDays =
+      typeof winEntry?.activeDays === 'number'
+        ? winEntry.activeDays
+        : (cli.dailyUsage ?? []).filter(
+            (d) =>
+              d.tokens > 0 &&
+              typeof d.date === 'string' &&
+              d.date >= startDateStr &&
+              d.date <= endDateStr,
+          ).length;
     const existingProv = providerMap.get(cli.provider);
     if (!existingProv || existingProv.tokens === 0) {
       providerMap.set(cli.provider, {
         name: cli.provider,
-        sessionCount: Math.max(
-          existingProv?.sessionCount ?? 0,
-          (cli.dailyUsage ?? []).filter((d: any) => d.tokens > 0).length || 1,
-        ),
+        sessionCount: Math.max(existingProv?.sessionCount ?? 0, windowedActiveDays || 1),
         spendUsd: 0,
         apiEquivalentUsd:
           cliApiValue != null && cliApiValue > 0
@@ -334,7 +484,12 @@ export function deriveUsageWindowView(
       existingProv.apiEquivalentUsd = cliApiValue;
     }
 
-    for (const m of cli.byModel ?? []) {
+    const windowModels = Array.isArray(winEntry?.byModel)
+      ? winEntry.byModel
+      : !hasLargerWindow
+        ? (cli.byModel ?? [])
+        : [];
+    for (const m of windowModels) {
       const key = `${cli.provider}::${m.model}`;
       const existing = modelMap.get(key);
       const cliApiEq =
@@ -383,7 +538,7 @@ export function deriveUsageWindowView(
     0,
   );
   const processedTokens =
-    rawWindow && filterNorm === 'all' && rawWindow.totals?.processedTokens > 0
+    rawWindow && filterNorm === 'all' && (rawWindow.totals?.processedTokens ?? 0) > 0
       ? Math.max(
           rawWindow.totals.processedTokens,
           providers.reduce((sum, p) => sum + p.tokens, 0),
@@ -400,7 +555,7 @@ export function deriveUsageWindowView(
 
   const totalTokensIn = providers.reduce((sum, p) => sum + p.tokensIn, 0);
   const outputTokens =
-    rawWindow && filterNorm === 'all' && rawWindow.totals?.outputTokens > 0
+    rawWindow && filterNorm === 'all' && (rawWindow.totals?.outputTokens ?? 0) > 0
       ? Math.max(
           rawWindow.totals.outputTokens,
           providers.reduce((sum, p) => sum + p.tokensOut, 0),
@@ -465,8 +620,9 @@ export function deriveUsageWindowView(
   }
 
   let series: NormalizedSeriesPoint[] = [];
-  if (Array.isArray(rawWindow?.series) && rawWindow.series.length > 0) {
-    series = rawWindow.series.map((b: any) => ({
+  const rawSeries = rawWindow?.series;
+  if (Array.isArray(rawSeries) && rawSeries.length > 0) {
+    series = rawSeries.map((b) => ({
       ts: b.ts,
       endTs: b.endTs ?? b.ts + bucketMs,
       label: formatBucketLabel(b.ts, granularity),
@@ -509,7 +665,7 @@ export function deriveUsageWindowView(
   }
 
   const sessionCount =
-    rawWindow && filterNorm === 'all' && rawWindow.sessionCount > 0
+    rawWindow && filterNorm === 'all' && (rawWindow.sessionCount ?? 0) > 0
       ? rawWindow.sessionCount
       : providers.reduce((sum, p) => sum + p.sessionCount, 0);
 

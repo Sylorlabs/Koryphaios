@@ -17,7 +17,8 @@ export type SettingsTab =
   | 'experimental'
   | 'images'
   | 'video'
-  | 'mcp';
+  | 'mcp'
+  | 'agents';
 
 export type SettingsGroup =
   'Intelligence' | 'Workspace' | 'Knowledge' | 'Experience' | 'Operations';
@@ -145,6 +146,15 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogEntry[] = [
     scope: 'This app',
     group: 'Workspace',
     keywords: ['mcp', 'tools', 'model context protocol', 'external', 'plugin', 'stdio', 'sse'],
+  },
+  {
+    id: 'agents',
+    label: 'Agents',
+    description:
+      'Agent Client Protocol agents found on this machine, from the registry, or added yourself.',
+    scope: 'This app',
+    group: 'Workspace',
+    keywords: ['acp', 'agent client protocol', 'cli agent', 'registry', 'installed agents'],
   },
   {
     id: 'teams',

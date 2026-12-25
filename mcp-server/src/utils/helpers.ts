@@ -15,7 +15,7 @@ export function generateId(prefix?: string): string {
 /**
  * Debounce function calls
  */
-export function debounce<T extends (...args: any[]) => any>(
+export function debounce<T extends (...args: never[]) => unknown>(
   func: T,
   wait: number
 ): (...args: Parameters<T>) => void {
@@ -27,7 +27,7 @@ export function debounce<T extends (...args: any[]) => any>(
     }
 
     timeout = setTimeout(() => {
-      func(...args);
+      (func as (...args: Parameters<T>) => unknown)(...args);
     }, wait);
   };
 }
@@ -35,7 +35,7 @@ export function debounce<T extends (...args: any[]) => any>(
 /**
  * Throttle function calls
  */
-export function throttle<T extends (...args: any[]) => any>(
+export function throttle<T extends (...args: never[]) => unknown>(
   func: T,
   limit: number
 ): (...args: Parameters<T>) => void {
@@ -43,7 +43,7 @@ export function throttle<T extends (...args: any[]) => any>(
 
   return (...args: Parameters<T>) => {
     if (!inThrottle) {
-      func(...args);
+      (func as (...args: Parameters<T>) => unknown)(...args);
       inThrottle = true;
       setTimeout(() => {
         inThrottle = false;
@@ -285,7 +285,7 @@ export function formatError(error: Error | unknown): string {
     if (additionalProps.length > 0) {
       formatted += '\nAdditional properties:';
       for (const prop of additionalProps) {
-        const value = (error as any)[prop];
+        const value = (error as unknown as Record<string, unknown>)[prop];
         formatted += `\n  ${prop}: ${JSON.stringify(value)}`;
       }
     }

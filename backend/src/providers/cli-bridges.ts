@@ -749,6 +749,102 @@ export class WorkBuddyDesktopCliBridge extends ManagedCliBridge implements CliBr
   }
 }
 
+// ─── Freecode Desktop bridge ─────────────────────────────────────────────────
+
+/**
+ * Freecode Desktop runs in-process through the installed app's headless
+ * `app/local/runtime.mjs` (zero Electron imports), which drives the bundled
+ * OpenCode v2 engine over its local HTTP API. Unlike WorkBuddy Desktop there
+ * is no `--mcp-config` lever to inject the kory MCP server through, so this
+ * bridge honestly declares `supportsMcp: false` — it exists for registry
+ * parity and to carry the harness note / permission scopes in the agent
+ * config the provider folds into its prompt (`formatFreecodePrompt`).
+ * Registering it must not make `koryMcpServerIdentity` claim a kory MCP
+ * surface for Freecode turns.
+ */
+export class FreecodeDesktopCliBridge extends ManagedCliBridge implements CliBridge {
+  readonly provider: ProviderName = 'freecode-desktop' as const;
+  preferredTransport: 'acp' | 'agent-config' | 'legacy' = 'legacy';
+
+  getCapabilities(): CliCapabilities {
+    return {
+      ...EMPTY_CLI_CAPABILITIES,
+      supportsAgentConfig: true, // system prompt + approval mode folded into the runtime prompt
+      supportsSandbox: false, // the runtime's own approval mode confines the engine
+      supportsExport: false,
+      supportsPermissionMode: true, // session approvalMode (ask / auto / full)
+      supportsAcp: false,
+      supportsMcp: false, // no MCP config lever on the runtime.mjs surface
+      supportsRules: false,
+      supportsSkills: false,
+      supportsHooks: false,
+      version: null,
+      probedAt: 0,
+    };
+  }
+
+  buildPermissionScopes(ctx: CliBridgeContext): CliPermissionScopes {
+    return sandboxToScopes(ctx.sandbox, ctx.role);
+  }
+
+  buildAgentConfig(ctx: CliBridgeContext): CliAgentConfig | null {
+    return {
+      systemInstructions: [ctx.systemPrompt?.trim() ?? '', KORY_HARNESS_NOTE_EXTENDED].filter(
+        Boolean,
+      ),
+      allowedTools: koryToolWhitelistForContext(ctx),
+      permissions: this.buildPermissionScopes(ctx),
+      extensions: koryProvenanceExtensions(ctx),
+    };
+  }
+}
+
+// ─── DeepAI Code bridge ──────────────────────────────────────────────────────
+
+/**
+ * DeepAI Code runs through the installed desktop app and its CLI shim. There
+ * is no MCP config lever on that surface, so this bridge honestly declares
+ * `supportsMcp: false` — it exists for registry parity and to carry the
+ * harness note / permission scopes in the agent config. Zero credential
+ * copying: the app owns its sign-in.
+ */
+export class DeepAiCodeCliBridge extends ManagedCliBridge implements CliBridge {
+  readonly provider: ProviderName = 'deepai-code' as const;
+  preferredTransport: 'acp' | 'agent-config' | 'legacy' = 'legacy';
+
+  getCapabilities(): CliCapabilities {
+    return {
+      ...EMPTY_CLI_CAPABILITIES,
+      supportsAgentConfig: true,
+      supportsSandbox: false,
+      supportsExport: false,
+      supportsPermissionMode: true,
+      supportsAcp: false,
+      supportsMcp: false, // no MCP flag on the DeepAI Code CLI surface
+      supportsRules: false,
+      supportsSkills: false,
+      supportsHooks: false,
+      version: null,
+      probedAt: 0,
+    };
+  }
+
+  buildPermissionScopes(ctx: CliBridgeContext): CliPermissionScopes {
+    return sandboxToScopes(ctx.sandbox, ctx.role);
+  }
+
+  buildAgentConfig(ctx: CliBridgeContext): CliAgentConfig | null {
+    return {
+      systemInstructions: [ctx.systemPrompt?.trim() ?? '', KORY_HARNESS_NOTE_EXTENDED].filter(
+        Boolean,
+      ),
+      allowedTools: koryToolWhitelistForContext(ctx),
+      permissions: this.buildPermissionScopes(ctx),
+      extensions: koryProvenanceExtensions(ctx),
+    };
+  }
+}
+
 // ─── Claude Code bridge ──────────────────────────────────────────────────────
 
 export class ClaudeCodeCliBridge extends ManagedCliBridge implements CliBridge {
@@ -1599,6 +1695,12 @@ export function getCliBridge(provider: ProviderName): CliBridge | null {
       break;
     case 'workbuddy-desktop':
       bridge = new WorkBuddyDesktopCliBridge();
+      break;
+    case 'freecode-desktop':
+      bridge = new FreecodeDesktopCliBridge();
+      break;
+    case 'deepai-code':
+      bridge = new DeepAiCodeCliBridge();
       break;
     case 'omnirush':
       bridge = new OmnirushCliBridge();

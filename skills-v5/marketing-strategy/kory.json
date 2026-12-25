@@ -105,10 +105,10 @@
   },
   "sources": [
     {
-      "url": "https://www.ftc.gov/business-guidance/resources/advertising-faqs-guide-small-business",
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2024-title16-vol1/xml/CFR-2024-title16-vol1-part233.xml",
       "sourceType": "official-docs",
       "versionScope": "FTC HTML FAQ sections on express/implied claims and substantiation inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-24",
       "staleAfterDays": 90,
       "notes": "Adopt claim-to-evidence and material-omission checks. US jurisdiction guidance, not a universal rule or permission to publish."
     },

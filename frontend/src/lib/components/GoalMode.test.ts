@@ -389,6 +389,57 @@ describe('Goal Mode steering bar', () => {
     expect(screen.queryByLabelText('Goal details')).toBeNull();
   });
 
+  it('renders no empty steering bar when only an error is present', async () => {
+    respondWith([]);
+    render(GoalMode);
+    await goalStore.refresh();
+
+    window.dispatchEvent(
+      new CustomEvent('kory:goal-action', { detail: { action: 'goal_pause', source: 'slash' } }),
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No eligible active goal is available in this context.');
+    // The bordered steering shell used to render empty above this error.
+    expect(screen.queryByRole('button', { name: /Open goal in its chat:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pause goal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close goal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Expand goal details' })).toBeNull();
+  });
+
+  it('dismisses the error bar with its close control', async () => {
+    respondWith([]);
+    render(GoalMode);
+    await goalStore.refresh();
+
+    window.dispatchEvent(
+      new CustomEvent('kory:goal-action', { detail: { action: 'goal_pause', source: 'slash' } }),
+    );
+    expect(await screen.findByRole('alert')).toBeVisible();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss goal error' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Nothing left to show, so the whole Goal Mode group goes away too.
+    expect(screen.queryByRole('group', { name: 'Goal Mode' })).toBeNull();
+  });
+
+  it('opens the composer for a bare /goal when no goal is active', async () => {
+    respondWith([]);
+    render(GoalMode);
+    await goalStore.refresh();
+
+    const created: string[] = [];
+    window.addEventListener('kory:goal-action', (event) =>
+      created.push((event as CustomEvent<string>).detail),
+    );
+    window.dispatchEvent(
+      new CustomEvent('kory:goal-action', { detail: { action: 'goal_open', source: 'slash' } }),
+    );
+
+    expect(created).toContain('goal_create');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps goal detail out of the session sidebar', async () => {
     const { existsSync, readFileSync } = await import('node:fs');
     // The left rail is pure navigation; cross-chat goals read as navigation

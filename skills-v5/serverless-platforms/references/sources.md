@@ -55,7 +55,7 @@
 
 ## Interpretation rules
 
-- Resolve provider, product/compute mode, runtime/compatibility version and invocation source before applying any serverless rule. “Lambda,” “functions,” and “edge functions” are not one execution model.
+- Resolve provider, product/compute mode, runtime/compatibility version and invocation source before applying any serverless rule. "Lambda," "functions," and "edge functions" are not one execution model.
 - Retry semantics belong to the full invocation path. Direct API calls, asynchronous queues, event-source pollers, Eventarc/Pub/Sub, schedules and durable workflows can retry/acknowledge differently.
 - Build duplicate-safe effects even when retries look bounded. A function may commit externally and then time out or lose acknowledgement.
 - Treat idempotency claims as unproven until the deduplication claim and the business effect share an atomic durable boundary, or a durable outbox/recovery protocol is shown; warm memory, `/tmp`, and in-memory test doubles do not establish cross-instance correctness.

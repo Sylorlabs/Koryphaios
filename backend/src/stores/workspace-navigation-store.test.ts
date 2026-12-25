@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, parse } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { isWindows } from '../runtime/platform';
 import { WorkspaceNavigationStore } from './workspace-navigation-store';
 
 const roots: string[] = [];
@@ -207,6 +208,38 @@ describe('WorkspaceNavigationStore', () => {
     expect(reopened.projects.map((entry) => entry.name)).toEqual(['alpha', 'beta']);
     expect(reopened.hiddenProjects).toEqual([]);
     expect(reopened.openedProjects).toContain(project);
+    database.close();
+  });
+
+  test('closing through a symlink alias hides the canonical project from the listing', () => {
+    if (isWindows()) return;
+    const rawRoot = join(tmpdir(), `kory-workspace-${crypto.randomUUID()}`);
+    roots.push(rawRoot);
+    mkdirSync(join(rawRoot, 'real', 'alpha'), { recursive: true });
+    mkdirSync(join(rawRoot, 'real', 'beta'), { recursive: true });
+    const alias = join(rawRoot, 'alias');
+    symlinkSync(join(rawRoot, 'real'), alias, 'dir');
+    const root = canonicalRoot(join(rawRoot, 'real'));
+    const alphaCanonical = join(root, 'alpha');
+    const alphaAlias = join(alias, 'alpha');
+    const { database, store } = createStore();
+    store.openWorkspace(root);
+
+    // The sidebar identifies a chat-derived project by its raw working
+    // directory, which can be an unresolved symlink spelling.
+    const closed = store.closeProject(alphaAlias);
+    expect(closed.hiddenProjects).toContain(alphaAlias);
+    expect(closed.hiddenProjects).toContain(alphaCanonical);
+    expect(closed.projects.map((entry) => entry.name)).toEqual(['beta']);
+    expect(
+      new WorkspaceNavigationStore(database)
+        .snapshot()
+        .projects.map((entry) => entry.name),
+    ).toEqual(['beta']);
+
+    const reopened = store.selectProject(alphaCanonical);
+    expect(reopened.projects.map((entry) => entry.name)).toEqual(['alpha', 'beta']);
+    expect(reopened.hiddenProjects).toEqual([]);
     database.close();
   });
 

@@ -135,7 +135,7 @@ function setQuestion(value: KoryAskUserPayload | null, fromSnapshot = false) {
     answerResponses = next;
   }
 }
-function applySnapshot(result: any, request: SnapshotTicket): boolean {
+function applySnapshot(result: unknown, request: SnapshotTicket): boolean {
   if (
     !ownsChat(request.owner) ||
     request.request < appliedSnapshot ||
@@ -143,16 +143,20 @@ function applySnapshot(result: any, request: SnapshotTicket): boolean {
     typeof result !== 'object'
   )
     return false;
+  const remote = result as Partial<RemoteSnapshot> & { run?: RemoteSnapshot['run'] | undefined };
   const chat = request.owner.chat;
-  if (result.chat && (result.chat.id !== chat.id || result.chat.deviceId !== chat.deviceId))
+  if (remote.chat && (remote.chat.id !== chat.id || remote.chat.deviceId !== chat.deviceId))
     return false;
   appliedSnapshot = request.request;
-  const run = result.run;
+  const run = remote.run;
+  const hasRevision = run != null && typeof run.revision === 'number';
   let acceptedRun = false;
   if (
     run &&
     typeof run.phase === 'string' &&
     typeof run.status === 'string' &&
+    hasRevision &&
+    run.revision !== undefined &&
     Number.isSafeInteger(run.revision) &&
     run.revision >= latestRunRevision
   ) {
@@ -172,8 +176,8 @@ function applySnapshot(result: any, request: SnapshotTicket): boolean {
     acceptedRun = true;
   }
   if (request.question === questionEvents) {
-    const parsed = readQuestion(result.question);
-    if (result.question === null || parsed) {
+    const parsed = readQuestion(remote.question);
+    if (remote.question === null || parsed) {
       setQuestion(parsed, true);
       wsStore.ingestLinkedMessage({
         type: parsed ? 'kory.ask_user' : 'kory.ask_user_resolved',
@@ -185,12 +189,13 @@ function applySnapshot(result: any, request: SnapshotTicket): boolean {
   }
   if (request.review === reviewEvents) {
     const key = deviceSessionKey(chat);
-    if (result.review === null) wsStore.resolveReview(key, { status: 'not_pending' });
-    else if (readReview(result.review)) wsStore.publishReview(key, result.review, true);
+    const reviewed = readReview(remote.review);
+    if (remote.review === null) wsStore.resolveReview(key, { status: 'not_pending' });
+    else if (reviewed) wsStore.publishReview(key, reviewed, true);
   }
   snapshot = {
     chat,
-    messages: Array.isArray(result.messages) ? result.messages : (snapshot?.messages ?? []),
+    messages: Array.isArray(remote.messages) ? remote.messages : (snapshot?.messages ?? []),
     run: currentRun,
     question,
     review: wsStore.sessionReviews.get(deviceSessionKey(chat)) ?? null,
@@ -211,7 +216,7 @@ function applySnapshot(result: any, request: SnapshotTicket): boolean {
   error = '';
   return true;
 }
-async function request(path = '', method = 'GET', body?: unknown): Promise<any> {
+async function request<T = unknown>(path = '', method = 'GET', body?: unknown): Promise<T> {
   const response = await apiFetch(
     apiUrl(`/api/devices${path}`),
     {
@@ -224,7 +229,7 @@ async function request(path = '', method = 'GET', body?: unknown): Promise<any> 
   );
   const result = await parseJsonResponse(response);
   if (!response.ok || !result.ok) throw new Error(result.error || 'Device request failed');
-  return result.data;
+  return result.data as T;
 }
 function listen() {
   if (listening || typeof window === 'undefined') return;
@@ -351,31 +356,31 @@ export const deviceStore = {
   async load() {
     listen();
     try {
-      status = await request();
+      status = await request<DeviceStatus>();
     } catch (e) {
       error = e instanceof Error ? e.message : 'Could not load devices';
     }
   },
   async rename(name: string) {
-    status = await request('/name', 'PATCH', { name });
+    status = await request<DeviceStatus>('/name', 'PATCH', { name });
   },
   async configureRelay(url: string) {
-    status = await request('/relay', 'PATCH', { url });
+    status = await request<DeviceStatus>('/relay', 'PATCH', { url });
   },
   async configureAccountWideDeviceAccess(enabled: boolean) {
-    status = await request('/access', 'PATCH', { enabled });
+    status = await request<DeviceStatus>('/access', 'PATCH', { enabled });
   },
-  invite() {
+  invite(): Promise<{ code: string; qrUrl: string; expiresAt: number }> {
     return request('/pairing', 'POST');
   },
-  stopInvite() {
+  stopInvite(): Promise<unknown> {
     return request('/pairing', 'DELETE');
   },
-  pair(code: string) {
+  pair(code: string): Promise<{ identity: { name: string; id: string }; check: string }> {
     return request('/pair', 'POST', { code });
   },
   async decide(id: string, approved: boolean) {
-    status = await request('/decision', 'POST', { id, approved });
+    status = await request<DeviceStatus>('/decision', 'POST', { id, approved });
   },
   async unlink(id: string) {
     await request(`/${id}`, 'DELETE');
@@ -383,19 +388,19 @@ export const deviceStore = {
     await this.load();
   },
   async grants(id: string, allowAgents: boolean, agentRouting: boolean) {
-    status = await request(`/${id}/grants`, 'PATCH', { allowAgents, agentRouting });
+    status = await request<DeviceStatus>(`/${id}/grants`, 'PATCH', { allowAgents, agentRouting });
   },
-  rpc(id: string, operation: string, input: Record<string, unknown> = {}) {
-    return request(`/${id}/rpc`, 'POST', { operation, input });
+  rpc<T = unknown>(id: string, operation: string, input: Record<string, unknown> = {}): Promise<T> {
+    return request<T>(`/${id}/rpc`, 'POST', { operation, input });
   },
   workspaces(id: string): Promise<DeviceWorkspace[]> {
-    return this.rpc(id, 'workspaces');
+    return this.rpc<DeviceWorkspace[]>(id, 'workspaces');
   },
   folders(id: string, workspaceId: string): Promise<DeviceWorkspace[]> {
-    return this.rpc(id, 'folders', { workspaceId });
+    return this.rpc<DeviceWorkspace[]>(id, 'folders', { workspaceId });
   },
   browseFolders(id: string, workspaceId?: string): Promise<DeviceFolderListing> {
-    return this.rpc(id, 'browse_folders', workspaceId ? { workspaceId } : {});
+    return this.rpc<DeviceFolderListing>(id, 'browse_folders', workspaceId ? { workspaceId } : {});
   },
   async openChat(chat: DeviceChat) {
     if (activeChat)

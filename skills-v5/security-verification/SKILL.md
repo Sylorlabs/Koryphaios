@@ -25,3 +25,26 @@ Prove security properties at the layer that can enforce them. A hidden button, c
 - `oauth-oidc` owns protocol-specific OAuth/OIDC semantics. Compose it when token issuance, PKCE, redirect handling, audience, or OAuth threat mitigations are themselves under test.
 
 Use [the maintained source map](references/sources.md) for the applicable control taxonomy and testing method. Keep testing scoped to systems the task authorizes.
+
+## Worked examples
+
+Worked case: verify tenant isolation on an update endpoint. Good: send an allowed request as the owning tenant, then denied requests as another tenant, another user in the same role, and without credentials through the real API boundary, then read the object back through an independent path and confirm no partial mutation, queued side effect, or leaked data was created. Bad: log in as an administrator, confirm the admin UI hides the other tenant record, and report isolation verified.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| The denied response looked right, so nothing leaked. | Response shape is not proof. Re-read protected state independently for partial mutation and side effects. |
+| The UI hides the control, so enforcement holds. | A hidden button or client-side check is not enforcement. Exercise the real server or resource boundary. |
+| Positive tests pass, so the matrix is covered. | The claim lives in the denied cases. Build the allow and deny matrix before running anything. |
+| The dependency was down and it still worked, so it fails safe. | Test the documented stale-decision window and fail-closed behavior explicitly. Silent widening is a finding. |
+
+## Verification checklist
+
+- [ ] Claim names asset, actor, operation, object or tenant scope, trust boundary, and expected allow or deny result
+- [ ] Matrix includes allowed control plus meaningful denied cases: unauthenticated, wrong role, different user or object, different tenant, missing scope, expired or revoked credential
+- [ ] Requests exercised the enforcing boundary in an owned or disposable environment, not a hidden client control
+- [ ] Denied non-effects confirmed through an independent read-back path
+- [ ] Revocation and dependency-failure behavior tested where authorization depends on them
+- [ ] Audit evidence confirmed without credentials, tokens, or protected payloads in errors or logs
+- [ ] Verdict bounded to identities, roles, objects, tenants, variants, and failure states actually tested

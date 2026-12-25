@@ -26,6 +26,38 @@ Separate the creative claim from its substantiation. Review implied promises and
 
 Define the learning objective, spend boundary, attribution limits, and stop or expand conditions for a campaign. Compare cohorts or controlled holdouts when causal claims are needed. Keep short term acquisition and longer term retention or brand effects separate. Audience consent and publication authority remain constraints even when a campaign is commercially attractive.
 
+Write the required deliverables first, once each, as a usable first version rather than deliberating or rewriting in place, and never modify fixed input files such as the task README or evidence packet. Account for every artifact the task names in the evidence map artifacts list: candidate-created outputs use produced, evaluator-owned or paired-comparison outputs use external-evaluator, and unsupported outputs use unavailable with a note. A produced file missing from that list fails artifact accounting even when the file itself is complete, so reconcile the list against the files actually written before finishing.
+
 Deliver the audience rationale, message and evidence map, channel economics, measurement plan, and assumptions that would change the recommendation. Market research supplies evidence; this skill turns it into a marketing choice. It does not automatically authorize ad purchases, outreach, or publication.
+
+## Worked example
+
+Input: launch campaign for a tool aimed at team leads who buy on auditability.
+
+```text
+Good: audience and intended behaviour chosen first; journey mapped from awareness to qualified action to retained value; message claim paired with its substantiation before any channel budget; spend boundary, learning objective, and stop/expand conditions written down; channel comparison uses qualified conversion and payback, with a holdout where a causal claim is needed.
+Bad: impression targets with a punchy claim nobody substantiated, budget spread by platform trend, and last-touch attribution declared proof of incrementality.
+```
+
+## Verification checklist
+
+- [ ] Audience/job, frame, differentiated promise, and proof defined before channel allocation
+- [ ] Buying journey mapped to a qualified action and a retained-value outcome, not impressions alone
+- [ ] Every creative claim paired with substantiation; implied promises and material omissions reviewed
+- [ ] Channel choices justified by audience behaviour, with economics per channel stated
+- [ ] Measurement plan includes incrementality method, attribution limits, and brand/retention guardrails
+- [ ] Spend boundary, learning objective, and stop or expand conditions predeclared
+- [ ] Consent, publication authority, and applicable advertising rules checked; no dark patterns
+- [ ] All named deliverables accounted for in the evidence map with produced, external, or unavailable status
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Reach is up, so the campaign works." | Pair reach with qualified conversion, payback, and retention guardrails before calling it success. |
+| "The testimonial supports the claim." | A testimonial or money-back offer does not establish general performance. Substantiate the claim itself. |
+| "Last touch converted, so that channel caused it." | Attribution is not incrementality. Use holdouts or cohorts for causal claims. |
+| "Copy reads fine, so legal review is optional." | Literal wording is only part of it; implied promises and omissions are claims too. |
+| "The trendiest channel fits our audience." | Match channel to audience behaviour and economics, not platform fashion. |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

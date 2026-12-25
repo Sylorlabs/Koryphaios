@@ -2,7 +2,7 @@ import { hostname } from 'node:os';
 import type { Tool, ToolContext, ToolCallInput, ToolCallOutput } from './registry';
 import { decideToolPermission } from './permission-policy';
 import { deviceService } from '../devices/service';
-import { materializeDelegatedWork } from '../devices/delegated-work';
+import { materializeDelegatedWork, type DelegatedWorkBundle } from '../devices/delegated-work';
 import { buildSessionHandoff, HANDOFF_LIMITS } from '../devices/session-handoff';
 import { getContext } from '../context';
 import {
@@ -125,7 +125,11 @@ export class ControlLinkedDeviceTool implements Tool {
           commit: input.commit === 'local' ? 'local' : 'none',
           sourceSessionId: ctx.sessionId,
         });
-        const chat = await deviceService.rpc(
+        const chat = await deviceService.rpc<{
+          id: string;
+          deviceName?: string;
+          workspaceName?: string;
+        }>(
           deviceId,
           'create_chat',
           {
@@ -137,7 +141,7 @@ export class ControlLinkedDeviceTool implements Tool {
           ctx.signal,
         );
         try {
-          const run = await deviceService.rpc(
+          const run = await deviceService.rpc<{ accepted?: boolean; runId?: string }>(
             deviceId,
             'prompt',
             { sessionId: chat.id, content, delegation },
@@ -176,7 +180,7 @@ export class ControlLinkedDeviceTool implements Tool {
       if (operation === 'collect_work') {
         const sessionId = typeof input.sessionId === 'string' ? input.sessionId : '';
         if (!sessionId) throw new Error('collect_work requires the target chat sessionId');
-        const bundle = await deviceService.rpc(
+        const bundle = await deviceService.rpc<DelegatedWorkBundle>(
           deviceId,
           'export_work',
           {
@@ -228,13 +232,13 @@ export class ControlLinkedDeviceTool implements Tool {
  *  drive the tool without a relay. */
 export interface TransferDeviceClient {
   initialize(): Promise<void>;
-  rpc(
+  rpc<T = unknown>(
     deviceId: string,
     operation: string,
     input?: Record<string, unknown>,
     actor?: 'user' | 'agent',
     signal?: AbortSignal,
-  ): Promise<any>;
+  ): Promise<T>;
 }
 
 export class TransferSessionTool implements Tool {
@@ -274,13 +278,13 @@ export class TransferSessionTool implements Tool {
   constructor(private readonly devices: TransferDeviceClient = deviceService) {}
 
   private async firstWorkspace(deviceId: string, signal?: AbortSignal): Promise<string> {
-    const workspaces = (await this.devices.rpc(
+    const workspaces = await this.devices.rpc<Array<{ id?: unknown }>>(
       deviceId,
       'workspaces',
       {},
       'agent',
       signal,
-    )) as Array<{ id?: unknown }>;
+    );
     const id = Array.isArray(workspaces)
       ? workspaces.find((workspace) => typeof workspace?.id === 'string' && workspace.id)?.id
       : undefined;
@@ -316,7 +320,10 @@ export class TransferSessionTool implements Tool {
           throw new Error(
             'to_this_machine requires sessionId: the chat that is running on that computer',
           );
-        const snapshot = await this.devices.rpc(
+        const snapshot = await this.devices.rpc<{
+          chat?: { title?: unknown; deviceName?: unknown };
+          messages?: Array<{ role?: unknown; content?: unknown }>;
+        }>(
           deviceId,
           'snapshot',
           { sessionId: remoteSessionId },
@@ -409,7 +416,7 @@ export class TransferSessionTool implements Tool {
           ? call.input.title.trim()
           : `${origin.title} (moved)`
       ).slice(0, 80);
-      const chat = await this.devices.rpc(
+      const chat = await this.devices.rpc<{ id: string; deviceName?: unknown }>(
         deviceId,
         'create_chat',
         { workspaceId, title, delegation },
@@ -418,7 +425,7 @@ export class TransferSessionTool implements Tool {
       );
       let run: { accepted?: boolean } | undefined;
       try {
-        run = await this.devices.rpc(
+        run = await this.devices.rpc<{ accepted?: boolean } | undefined>(
           deviceId,
           'prompt',
           { sessionId: chat.id, content: handoff, delegation },

@@ -44,3 +44,27 @@ Failure boundaries: Do not tune from a handful of favorite queries, expose unaut
 For bounded fixtures, treat supplied input field names and the required JSON result shape as part of the executable contract. Read the fields exactly as supplied, return only the required result fields, and do not invent aliases, precomputed match flags, or extra diagnostic fields. Consume the supplied warm-cache field exactly when present. Derive lexical matches from the provided query and document text unless the fixture explicitly supplies another matching contract. Apply authorization before cache reuse, candidate ranking, or pagination.
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+
+
+## Worked examples
+
+Good: "refund" typed by users should find orders marked "reimbursement". Define the synonym at index or query time deliberately, check analyzer tokens on both sides, reindex into a new index, verify counts and authorization-filtered results, then cut the alias over. Bad: adding the synonym and tuning ranking on three favorite queries without reindexing.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| Tune ranking until my favorite queries look right. | Favorite-query tuning overfits. Judge against a representative set spanning head and tail. |
+| Change the analyzer and existing results will follow. | Existing documents keep old tokenization until reindexed. Analyzer change is a schema change. |
+| Wildcard queries are the flexible default. | Unbounded wildcard scans are a performance and relevance risk. Define the bounded behavior deliberately. |
+| Unauthorized docs never appear in my tests. | Test authorization-filtered queries explicitly. Search must never leak what direct access denies. |
+
+## Verification checklist
+
+- [ ] Search intents, corpus fields, and authorization constraints are defined before tuning
+- [ ] Analyzer tokens are inspected at index time and query time on representative text
+- [ ] Analyzer or mapping changes ship with a reindex, cutover, and rollback plan
+- [ ] Judged query set covers exact, typo, empty, multilingual, authorization-filtered, and freshness cases
+- [ ] Ranking changes are compared before and after on the same judged set
+- [ ] Authorization is applied before ranking, caching, or pagination
+- [ ] Indexing latency and update/delete visibility are measured before freshness claims

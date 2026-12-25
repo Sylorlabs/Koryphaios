@@ -33,7 +33,7 @@
   - Use: validated outbound destinations, DNS rebinding and parser disagreement, destination enforcement through the actual connection, redirects, and network controls.
   - Verified: 2026-11-07; refresh after 120 days.
 - **OWASP Logging Cheat Sheet**: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
-  - Scope: maintained guidance inspected 2026-10-17, especially “Data to exclude”, “Event collection”, and “Verification”.
+  - Scope: maintained guidance inspected 2026-10-17, especially "Data to exclude", "Event collection", and "Verification".
   - Use: exclude credentials/session identifiers, sanitize untrusted event data for the log format, bound resource consumption, and exercise logging failures.
   - Verified: 2026-11-07; refresh after 120 days.
 

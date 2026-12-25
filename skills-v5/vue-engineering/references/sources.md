@@ -46,7 +46,7 @@
 - Adapted: Vue routing is based on reactivity and component semantics, while Nuxt server data and hydration claims require evidence specific to Nuxt.
 - Rejected: the external repository's full engineering workflow is not copied into this skill because issue flow and TDD orchestration are outside the Vue specialist boundary.
 - Primary-source concepts adopted: computed values remain pure derived state; watchers perform reactive side effects; reactive proxies and destructuring have identity/tracking consequences; Nuxt `useFetch` and `useAsyncData` preserve server-fetched data through hydration and differ from plain `$fetch`.
-- Vue native fixture contract: `backend/src/kory/skill-eval-vue-browser-runtime.ts` intentionally resolves a delayed request after abort, records disposal of watchers and resources, and checks browser history, error recovery, and focus. Its child draft fixture checks a parent refresh of the same identity, ID reuse, reset, cancel, validation focus, and exactly one commit emit. These are test contracts, not fresh campaign or browser results.
+- Vue native fixture contract: the host evaluation harness Vue browser fixture intentionally resolves a delayed request after abort, records disposal of watchers and resources, and checks browser history, error recovery, and focus. Its child draft fixture checks a parent refresh of the same identity, ID reuse, reset, cancel, validation focus, and exactly one commit emit. These are test contracts, not fresh campaign or browser results.
 
 ## Interpretation rules
 

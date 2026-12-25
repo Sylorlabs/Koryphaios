@@ -19,6 +19,12 @@ const SUBPROTOCOL = 'workbuddy.local-rpc.v2';
 const CALL_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 300;
 
+type RpcRecord = Record<string, unknown>;
+
+function asRpcRecord(value: unknown): RpcRecord {
+  return typeof value === 'object' && value !== null ? (value as RpcRecord) : {};
+}
+
 interface EdgeRpcEndpoint {
   pid: number;
   port: number;
@@ -162,7 +168,7 @@ class EdgeSyncLocalRpcClient {
   private nextId = 1;
   private readonly pending = new Map<
     string,
-    { resolve: (value: any) => void; reject: (error: Error) => void }
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
   >();
   private readonly clientNonce = randomBytes(16).toString('base64url');
   private endpointUrl = '';
@@ -195,9 +201,9 @@ class EdgeSyncLocalRpcClient {
         );
       });
       ws.addEventListener('message', (event) => {
-        let frame: any;
+        let frame: RpcRecord;
         try {
-          frame = JSON.parse(String(event.data));
+          frame = asRpcRecord(JSON.parse(String(event.data)));
         } catch {
           return;
         }
@@ -240,7 +246,9 @@ class EdgeSyncLocalRpcClient {
         this.pending.delete(String(frame.id));
         if (frame.error)
           pending.reject(
-            new Error(String(frame.error.message ?? 'WorkBuddy local RPC call failed')),
+            new Error(
+              String(asRpcRecord(frame.error).message ?? 'WorkBuddy local RPC call failed'),
+            ),
           );
         else pending.resolve(frame.result);
       });
@@ -264,40 +272,42 @@ class EdgeSyncLocalRpcClient {
     });
   }
 
-  call(method: string, params: unknown, timeoutMs = CALL_TIMEOUT_MS): Promise<any> {
+  call(method: string, params: unknown, timeoutMs = CALL_TIMEOUT_MS): Promise<unknown> {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error('WorkBuddy local RPC is not connected'));
     }
     const id = `kory-${this.nextId++}`;
-    const promise = new Promise<any>((resolveCall, rejectCall) => {
+    const promise = new Promise<unknown>((resolveCall, rejectCall) => {
       this.pending.set(id, { resolve: resolveCall, reject: rejectCall });
     });
     this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params, timeout_ms: timeoutMs }));
     return promise;
   }
 
-  async invokeWb(channel: string, args: unknown[], timeoutMs = CALL_TIMEOUT_MS): Promise<any> {
-    const response = await this.call(
-      'edge-sync/invokeWbAny',
-      {
-        channel,
-        argsJson: JSON.stringify(args),
-      },
-      timeoutMs,
+  async invokeWb(channel: string, args: unknown[], timeoutMs = CALL_TIMEOUT_MS): Promise<unknown> {
+    const response = asRpcRecord(
+      await this.call(
+        'edge-sync/invokeWbAny',
+        {
+          channel,
+          argsJson: JSON.stringify(args),
+        },
+        timeoutMs,
+      ),
     );
-    if (response?.ok !== true)
-      throw new Error(String(response?.error ?? `WorkBuddy invoke failed: ${channel}`));
-    return response.data?.result;
+    if (response.ok !== true)
+      throw new Error(String(response.error ?? `WorkBuddy invoke failed: ${channel}`));
+    return asRpcRecord(response.data).result;
   }
 
   async invokeExtension(
     method: string,
     params: unknown,
     timeoutMs = CALL_TIMEOUT_MS,
-  ): Promise<any> {
-    const response = await this.call(`edge-sync/${method}`, params, timeoutMs);
-    if (response?.ok !== true)
-      throw new Error(String(response?.error ?? `WorkBuddy extension call failed: ${method}`));
+  ): Promise<unknown> {
+    const response = asRpcRecord(await this.call(`edge-sync/${method}`, params, timeoutMs));
+    if (response.ok !== true)
+      throw new Error(String(response.error ?? `WorkBuddy extension call failed: ${method}`));
     return response.data;
   }
 
@@ -311,41 +321,46 @@ class EdgeSyncLocalRpcClient {
   }
 }
 
-function assistantParts(request: any): {
+function assistantParts(request: unknown): {
   text: string;
   thinking: string;
   state: string;
-  usage: any;
+  usage: RpcRecord | undefined;
 } {
-  const latest = Array.isArray(request?.requests)
-    ? request.requests[request.requests.length - 1]
-    : request;
-  const content = latest?.assistantMessage?.content;
-  const items = Array.isArray(content) ? content : [];
+  const record = asRpcRecord(request);
+  const requests = Array.isArray(record.requests) ? record.requests : null;
+  const latest = requests ? asRpcRecord(requests[requests.length - 1]) : record;
+  const content = asRpcRecord(latest.assistantMessage).content;
+  const items = Array.isArray(content) ? content.map(asRpcRecord) : [];
   const text = items
-    .filter((part: any) => part?.type === 'text' && typeof part.text === 'string')
-    .map((part: any) => part.text)
+    .filter((part) => part.type === 'text' && typeof part.text === 'string')
+    .map((part) => String(part.text))
     .join('');
   const thinking = items
-    .filter((part: any) => part?.type === 'reasoning' && typeof part.text === 'string')
-    .map((part: any) => part.text)
+    .filter((part) => part.type === 'reasoning' && typeof part.text === 'string')
+    .map((part) => String(part.text))
     .join('');
+  const usage = latest.usage;
   return {
     text,
     thinking,
-    state: String(latest?.state ?? ''),
-    usage: latest?.usage,
+    state: String(latest.state ?? ''),
+    usage: typeof usage === 'object' && usage !== null ? (usage as RpcRecord) : undefined,
   };
 }
 
-function errorFromConversationInfo(info: any): string | undefined {
+function errorFromConversationInfo(info: unknown): string | undefined {
+  const record = asRpcRecord(info);
+  const error = asRpcRecord(record.error);
+  const lastError = asRpcRecord(record.lastError);
+  const runtimeError = asRpcRecord(record.runtimeError);
   const candidates = [
-    info?.error?.message,
-    info?.error,
-    info?.lastError?.message,
-    info?.lastError,
-    info?.runtimeError?.message,
-    info?.runtimeError,
+    error.message,
+    record.error,
+    lastError.message,
+    record.lastError,
+    runtimeError.message,
+    record.runtimeError,
   ];
   for (const candidate of candidates) {
     if (typeof candidate === 'string' && candidate.trim()) return candidate;
@@ -414,8 +429,9 @@ export async function* runWorkBuddyLocalRpcTurn(
       createParams,
       options: { mode: 'craft', _skipPromptDispatched: true },
     });
+    const sentRecord = asRpcRecord(sent);
     conversationId = String(
-      sent?.conversationId ?? sent?.newConversationId ?? conversationId ?? '',
+      sentRecord.conversationId ?? sentRecord.newConversationId ?? conversationId ?? '',
     );
     if (!conversationId) throw new Error('WorkBuddy did not return a conversation id');
 
@@ -424,7 +440,7 @@ export async function* runWorkBuddyLocalRpcTurn(
     let emittedThinking = '';
     let completed = false;
     let terminalError: string | undefined;
-    let finalUsage: any;
+    let finalUsage: RpcRecord | undefined;
     while (Date.now() < deadline) {
       if (input.signal?.aborted) {
         await client
@@ -432,8 +448,8 @@ export async function* runWorkBuddyLocalRpcTurn(
           .catch(() => undefined);
         return { conversationId, reused };
       }
-      let entries: any;
-      let info: any;
+      let entries: unknown;
+      let info: unknown;
       try {
         entries = await client.invokeWb(
           'wb:conversations:requestEntries',
@@ -461,8 +477,9 @@ export async function* runWorkBuddyLocalRpcTurn(
         if (delta) yield { type: 'thinking_delta', thinking: delta };
       }
       if (parts.usage) finalUsage = parts.usage;
-      const state = String(info?.info?.state ?? '');
-      terminalError = errorFromConversationInfo(info?.info) ?? terminalError;
+      const infoRecord = asRpcRecord(asRpcRecord(info).info);
+      const state = String(infoRecord.state ?? '');
+      terminalError = errorFromConversationInfo(infoRecord) ?? terminalError;
       if (parts.state === 'completed') completed = true;
       if (state === 'error' || state === 'cancelled' || parts.state === 'error') {
         terminalError ??= `WorkBuddy conversation entered ${state || parts.state}`;
@@ -480,18 +497,19 @@ export async function* runWorkBuddyLocalRpcTurn(
         typeof finalUsage.inputTokens === 'number' ? finalUsage.inputTokens : undefined;
       const tokensOut =
         typeof finalUsage.outputTokens === 'number' ? finalUsage.outputTokens : undefined;
+      const details = asRpcRecord(finalUsage.details);
       if (tokensIn !== undefined || tokensOut !== undefined) {
         yield {
           type: 'usage_update',
           tokensIn,
           tokensOut,
           tokensCacheRead:
-            typeof finalUsage.details?.promptCacheHitTokens === 'number'
-              ? finalUsage.details.promptCacheHitTokens
+            typeof details.promptCacheHitTokens === 'number'
+              ? details.promptCacheHitTokens
               : undefined,
           tokensCacheWrite:
-            typeof finalUsage.details?.promptCacheWriteTokens === 'number'
-              ? finalUsage.details.promptCacheWriteTokens
+            typeof details.promptCacheWriteTokens === 'number'
+              ? details.promptCacheWriteTokens
               : undefined,
           estimated: false,
         };

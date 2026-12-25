@@ -105,11 +105,49 @@ export class TurnTranscriptRecorder {
   }
 }
 
+function textOf(parts: readonly TranscriptPart[]): string {
+  return parts.map((part) => (part.kind === 'text' ? part.text : '')).join('');
+}
+
 /**
- * Make the persisted text authoritative. Text parts must concatenate to exactly
- * `toPersist` (which covers deferred responses, withheld responses and stops);
- * when they do not, text parts are replaced by one text part holding `toPersist`.
- * Reasoning and tool parts keep their order.
+ * Work out whether the live transcript's trailing answer must be rewritten so
+ * the displayed text and the persisted content agree. Returns `null` when no
+ * change is needed, otherwise the replacement for the text parts after the
+ * last non-text part (an empty string removes them).
+ *
+ * `toPersist` is the assistant message content. A multi-round API turn
+ * persists only its final answer while the live parts still hold narration
+ * before the last tool part. A CLI harness performs its whole turn in one
+ * provider call, so `toPersist` already contains that narration too. Comparing
+ * the tail alone against the whole content made every CLI turn look changed:
+ * the final reconciliation cleared the answer and re-emitted the entire
+ * response as one delta at the end, duplicating the narration the reader had
+ * already seen.
+ */
+export function reconcileFinalText(
+  parts: readonly TranscriptPart[],
+  toPersist: string,
+): string | null {
+  if (textOf(parts) === toPersist) return null;
+  let lastNonText = -1;
+  parts.forEach((part, index) => {
+    if (part.kind !== 'text') lastNonText = index;
+  });
+  const head = parts.slice(0, lastNonText + 1);
+  const tailText = textOf(parts.slice(lastNonText + 1));
+  const headText = textOf(head);
+  // When the persisted content repeats the streamed narration, only its tail
+  // is the part that replaces (or extends) the trailing answer.
+  const target = toPersist.startsWith(headText) ? toPersist.slice(headText.length) : toPersist;
+  return target === tailText ? null : target;
+}
+
+/**
+ * Make the persisted text authoritative. Text parts plus prior narration must
+ * concatenate to exactly `toPersist` (which covers deferred responses,
+ * withheld responses and stops); when the trailing answer differs, only the
+ * text after the last non-text part is replaced. Reasoning and tool parts keep
+ * their order, and narration written before a tool call is never dropped.
  */
 export function finalizeParts(
   parts: readonly TranscriptPart[],
@@ -119,29 +157,37 @@ export function finalizeParts(
   // A persisted turn is over: reasoning a cancelled or failed turn left open
   // (no complete event) never renders as live. It ends at its last reasoning
   // token, falling back to persistence time only when no token was recorded.
-  const closed = parts.map((part) => {
-    if (part.kind !== 'reasoning') return part;
-    const { lastTokenAt, ...rest } = part;
-    if (rest.endedAt !== undefined) return rest;
-    return { ...rest, endedAt: Math.max(rest.startedAt, lastTokenAt ?? createdAt) };
-  });
-  const textOf = (list: readonly TranscriptPart[]) =>
-    list.map((part) => (part.kind === 'text' ? part.text : '')).join('');
-  if (toPersist !== '' && textOf(closed) === toPersist) return closed;
-
-  // Only the final answer — the text after the last reasoning or tool part —
-  // is reconciled with the persisted content. Text the model wrote earlier in
-  // the turn (narration before a tool call) is part of the transcript and is
-  // never dropped: the reader saw it stream, and it must survive the swap to
-  // persisted rows and every reload.
+  // The same zero-span rule as the reducer applies: a block that never spanned
+  // time (its start marker and last token share a millisecond, or it was
+  // opened only by the persistence fallback) is time-unknown, never a 0ms
+  // duration the UI must guess at — and a part that never gained text is
+  // dropped, exactly as the reducer drops it on close.
+  const closed = parts
+    .map((part) => {
+      if (part.kind !== 'reasoning') return part;
+      const { lastTokenAt, ...rest } = part;
+      if (rest.endedAt !== undefined) return rest;
+      const endedAt = Math.max(rest.startedAt, lastTokenAt ?? createdAt);
+      const unknown = rest.timeUnknown === true || endedAt <= rest.startedAt;
+      return {
+        ...rest,
+        endedAt,
+        ...(unknown ? { timeUnknown: true as const } : {}),
+      };
+    })
+    .filter(
+      (part) =>
+        !(part.kind === 'reasoning' && part.text === '' && part.thinkingTokens === undefined),
+    );
+  const target = reconcileFinalText(closed, toPersist);
+  if (target === null) return closed;
   let lastNonText = -1;
   closed.forEach((part, index) => {
     if (part.kind !== 'text') lastNonText = index;
   });
   const head = closed.slice(0, lastNonText + 1);
+  if (target === '') return head;
   const tail = closed.slice(lastNonText + 1);
-  if (textOf(tail) === toPersist) return closed;
-  if (toPersist === '') return head;
   const startedAt = tail[0]?.startedAt ?? createdAt;
-  return [...head, { kind: 'text', text: toPersist, startedAt }];
+  return [...head, { kind: 'text', text: target, startedAt }];
 }

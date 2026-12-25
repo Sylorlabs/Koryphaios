@@ -113,7 +113,7 @@ export function parseCriticVerdict(content: string): boolean {
 
 /** Format message list for critic prompt; truncate to maxLength to avoid token overflow. */
 export function formatMessagesForCritic(
-  messages: Array<{ role: string; content: string | any[] }>,
+  messages: Array<{ role: string; content: string | unknown[] }>,
   maxLength: number = 12_000,
 ): string {
   const raw = messages

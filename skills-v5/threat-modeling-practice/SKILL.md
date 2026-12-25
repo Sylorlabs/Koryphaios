@@ -29,4 +29,25 @@ Produce a system/trust-boundary representation, assumptions and attacker-capabil
 - `application-security`, `authorization-security`, `secure-authentication`, `cloud-security`, `embedded-device-security`, and other specialist skills own detailed control design inside their domains. Threat modeling owns cross-system attack paths, assumptions, priorities, and handoffs.
 - Avoid diagram-only output, generic STRIDE lists detached from the system, exhaustive theoretical threat catalogs without prioritization, and mitigation claims with no enforcing component.
 
+## Worked examples
+
+**Example: STRIDE list with no system.** Anchor each scenario in actors, flows, stores, and trust boundaries that actually exist. State attacker starting capability and prerequisites per threat instead of assuming an omnipotent attacker.
+**Example: mitigation named but nothing enforces it.** Map each material mitigation to the enforcing component, its invariant, failure behavior, and owner. UI copy and policy text do not count as enforcement.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| A diagram is a threat model. | A model supports decisions: scope, assets, abuse paths, priorities, residual risk, and verification handoff. Diagram only output decides nothing. |
+| Exhaustive catalog equals thorough. | Unprioritized theoretical catalogs hide the reachable paths. Rank by reachability, prerequisites, impact, and control strength. |
+| Naming a control proves it works. | Threat modeling specifies what to verify. Security verification owns executed proof. |
+
+## Verification checklist
+
+- [ ] Scope, assets, non-goals, and decision to support recorded
+- [ ] Actors, flows, entry points, privileged paths, and trust boundaries modeled as operated
+- [ ] Attacker capabilities and prerequisites stated per threat
+- [ ] Threats prioritized with residual risk dispositions explicit
+- [ ] Every material mitigation mapped to an enforcing component and verification case
+
 Use [the maintained source map](references/sources.md) for OWASP's maintained methodology-neutral threat model guidance and current NIST SSDF status.

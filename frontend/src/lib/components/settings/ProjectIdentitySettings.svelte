@@ -21,6 +21,7 @@
     projectIdentityProjection,
     projectStore,
   } from '$lib/stores/project.svelte';
+  import { sameProjectPath } from '$lib/utils/project-path';
   import { projectIconAssetUrl, readBlobAsDataUrl } from '$lib/utils/project-icon-assets.svelte';
   import { PROJECT_ICON_COLOR_CSS } from '$lib/utils/project-icon-colors';
   import Palette from 'lucide-svelte/icons/palette';
@@ -71,16 +72,16 @@
       value: entry.path,
       label: projectIdentityFor(entry).name,
       description:
-        entry.path === projectStore.currentPath
+        sameProjectPath(entry.path, projectStore.currentPath)
           ? `Current project · ${entry.path}`
           : entry.path,
     }));
-    if (editingPath && !options.some((option) => option.value === editingPath)) {
+    if (editingPath && !options.some((option) => sameProjectPath(option.value, editingPath))) {
       options.push({
         value: editingPath,
         label: editingPath.split(/[\\/]/u).filter(Boolean).at(-1) ?? editingPath,
         description:
-          editingPath === projectStore.currentPath
+          sameProjectPath(editingPath, projectStore.currentPath)
             ? `Current project · ${editingPath}`
             : editingPath,
       });
@@ -256,7 +257,7 @@
   }
 
   function selectProject(path: string) {
-    if (!path || path === editingPath) return;
+    if (!path || sameProjectPath(path, editingPath)) return;
     pinnedPath = path;
   }
 
@@ -581,7 +582,7 @@
               <div class="project-image-editor">
                 <CustomProviderIconEditor
                   existingIconUrl={imageDraft?.dataUrl ?? projectIconAssetUrl(assetUrl)}
-                  frameShape={shape === 'transparent' ? 'square' : shape}
+                  frameShape={shape}
                   disabled={loading || saving || !identity}
                   onchange={stageImageDraft}
                 />
@@ -744,7 +745,7 @@
   {#if option}
     {@const optionIdentity =
       projectIdentityByPath.get(option.value) ??
-      (option.value === editingPath ? previewIdentity : null)}
+      (sameProjectPath(option.value, editingPath) ? previewIdentity : null)}
     {#if optionIdentity}
       <ProjectIcon identity={optionIdentity} size={18} />
     {/if}

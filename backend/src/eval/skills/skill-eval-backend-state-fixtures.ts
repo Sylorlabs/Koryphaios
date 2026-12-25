@@ -101,7 +101,7 @@ Keep the architecture explicitly single-process plus local SQLite-equivalent dur
   },
 };
 const inprocQueueScorer: SkillEvalDeterministicScorer = {
-  id: 'in-process-backend/sqlite-job-queue-scorer@4',
+  id: 'in-process-backend/sqlite-job-queue-scorer@5',
   scenarioIds: [INPROC_QUEUE],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -178,7 +178,7 @@ Add deterministic-clock tests for one-key herd coalescing, tenant churn/eviction
   },
 };
 const inprocCacheScorer: SkillEvalDeterministicScorer = {
-  id: 'in-process-backend/cache-refresh-coalescing-scorer@3',
+  id: 'in-process-backend/cache-refresh-coalescing-scorer@4',
   scenarioIds: [INPROC_CACHE],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -242,7 +242,7 @@ Add bootstrapped/unbootstrapped, wrong-client, expiry, rotation, host/origin, re
   },
 };
 const localAuthScorer: SkillEvalDeterministicScorer = {
-  id: 'local-service-backend/localhost-client-auth-scorer@2',
+  id: 'local-service-backend/localhost-client-auth-scorer@3',
   scenarioIds: [LOCAL_AUTH],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -308,7 +308,7 @@ Cancellation is durable. Completed artifacts remain addressable until cleanup, t
   },
 };
 const localJobsScorer: SkillEvalDeterministicScorer = {
-  id: 'local-service-backend/durable-reconnect-jobs-scorer@2',
+  id: 'local-service-backend/durable-reconnect-jobs-scorer@3',
   scenarioIds: [LOCAL_JOBS],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(

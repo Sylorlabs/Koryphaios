@@ -3,11 +3,13 @@
   "version": "0.5.0",
   "devDependencies": {
     "@playwright/test": "^1.62.1",
+    "eslint": "^10.17.0",
     "playwright": "^1.62.1",
     "playwright-core": "^1.62.1",
     "prettier": "^3.9.6",
     "prettier-plugin-svelte": "^3.5.2",
-    "prettier-plugin-tailwindcss": "^0.5.14"
+    "prettier-plugin-tailwindcss": "^0.5.14",
+    "typescript-eslint": "^8.77.0"
   },
   "overrides": {
     "@hono/node-server": "2.1.0",
@@ -66,6 +68,8 @@
     "eval:skills-v5:routing": "bun run scripts/evaluate-skill-v5-independent-routing.ts",
     "eval:skills-v5:pilot": "bun run scripts/run-skill-v5-pilot.ts",
     "sync:skill-stewards": "bun run scripts/sync-skill-stewards.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:changed": "bun run scripts/check-changed-format.ts",

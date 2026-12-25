@@ -22,7 +22,12 @@
   import { toolbarCollapse } from '$lib/utils/toolbar-density';
   import { agentSettingsStore } from '$lib/stores/agent-settings.svelte';
   import { skillInvocationStore } from '$lib/stores/skill-invocations.svelte';
-  import { buildReasoningConfigFromLevels, resolveReasoningLevel } from '@koryphaios/shared';
+  import {
+    buildReasoningConfigFromLevels,
+    findModelByTolerantId,
+    largePasteThreshold,
+    resolveReasoningLevel,
+  } from '@koryphaios/shared';
   import ImageInputFallbackDialog from './ImageInputFallbackDialog.svelte';
   import FallbackChainButton from './fallback-chain/FallbackChainButton.svelte';
   import { buildModelPickerOptions, providerDisplayLabel } from '$lib/utils/model-picker-options';
@@ -594,7 +599,9 @@
           aliases?: string[];
         }>
       | undefined;
-    return catalog?.find((m) => m.id === model || m.aliases?.includes(model));
+    // Tolerant fallback: `:free` routes, a provider name inside the id, and
+    // dot/dash/underscore variants all resolve to the catalog entry.
+    return findModelByTolerantId(catalog, model, [provider]);
   }
 
   function effectiveReasoningConfig(provider: string, model: string | undefined) {
@@ -951,26 +958,54 @@
       void media.pasteImageFromClipboard();
       return;
     }
+    // Mod+Shift+T → turn the current selection (or a huge draft) into a text
+    // attachment chip, keeping the field readable. Inverse of the chip's
+    // "Put back in text field".
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.shiftKey &&
+      (e.key === 't' || e.key === 'T') &&
+      inputRef &&
+      inputRef.selectionStart !== inputRef.selectionEnd
+    ) {
+      e.preventDefault();
+      const selected = value.slice(inputRef.selectionStart, inputRef.selectionEnd);
+      if (media.addTextAttachment(selected)) {
+        value =
+          value.slice(0, inputRef.selectionStart) + value.slice(inputRef.selectionEnd);
+        toastStore.info('Selected text moved to a text attachment.');
+        void tick().then(autoResize);
+      }
+      return;
+    }
 
     if (isStopping) {
       e.preventDefault();
       return;
     }
-    if (isRunning && shortcutStore.matches('send', e)) {
-      e.preventDefault();
-      if (canSend) void send();
-      else stop();
-      return;
-    }
-    if (shortcutStore.matches('send', e)) {
-      e.preventDefault();
-      send();
-    } else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      if (isRunning) {
+    const plainEnter = e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+    // While a run is alive, Enter steers by default. Mod+Enter queues instead:
+    // Command+Enter on macOS and Control+Enter on every platform (including
+    // macOS, where Control is not the platform primary modifier).
+    const queueEnter = e.key === 'Enter' && !e.shiftKey && !e.altKey && (e.ctrlKey || e.metaKey);
+    if (isRunning) {
+      if (plainEnter) {
+        e.preventDefault();
+        if (canSend) void send(true);
+        else stop();
+        return;
+      }
+      if (queueEnter || shortcutStore.matches('send', e)) {
+        e.preventDefault();
         if (canSend) void send();
         else stop();
-      } else send();
+        return;
+      }
+      return;
+    }
+    if (shortcutStore.matches('send', e) || plainEnter) {
+      e.preventDefault();
+      send();
     }
   }
 
@@ -1041,7 +1076,10 @@
     contextPreview.invalidate();
     let accepted = false;
     try {
-      const submit = steerNow && isRunning && canSend && onSteer ? onSteer : onSend;
+      // `send()` sets image.pending before dispatch, which makes the derived
+      // canSend false. The handler already admitted this send, so steering must
+      // not re-check canSend here or it silently falls back to queueing.
+      const submit = steerNow && isRunning && onSteer ? onSteer : onSend;
       accepted =
         (await submit(
           trimmed,
@@ -1165,7 +1203,7 @@
   function primaryAction() {
     if (isStopping) return;
     if (isRunning || isWaiting) {
-      if (canSend) void send();
+      if (canSend) void send(isRunning);
       else stop();
     } else void send();
   }
@@ -1358,6 +1396,15 @@
 
     const converted = e.clipboardData ? clipboardMarkdown(e.clipboardData) : null;
     if (converted !== null && inputRef) {
+      // A huge rich paste becomes a text attachment too — same rule as plain
+      // text below — so a copied document never floods the composer.
+      if (converted.length > largePasteThreshold() && media.addTextAttachment(converted)) {
+        e.preventDefault();
+        inputRef.focus();
+        toastStore.info('Large paste added as a text attachment. Use “Show text” on it or “Put back in text field” to edit inline.');
+        autoResize();
+        return;
+      }
       e.preventDefault();
       inputRef.focus();
       // insertText preserves browser undo history. Unsupported webviews use a
@@ -1384,7 +1431,19 @@
 
     // A copied document may also offer an image representation. If its rich
     // structure cannot be recovered, preserve text rather than attach a bitmap.
-    if (e.clipboardData?.getData('text/plain')) return;
+    const plainText = e.clipboardData?.getData('text/plain') ?? '';
+    if (plainText) {
+      // Huge plain pastes detach into a text-file attachment chip instead of
+      // bloating the draft (threshold tunable via localStorage
+      // kory.largePasteChars; 0 disables). The chip can expand back inline.
+      if (plainText.length > largePasteThreshold() && media.addTextAttachment(plainText)) {
+        e.preventDefault();
+        inputRef?.focus();
+        toastStore.info('Large paste added as a text attachment. Use “Show text” on it or “Put back in text field” to edit inline.');
+        autoResize();
+      }
+      return;
+    }
     const imageFiles = media.clipboardImageFiles(e.clipboardData);
     if (imageFiles.length > 0) {
       e.preventDefault();
@@ -1492,7 +1551,18 @@
       <ComposerPickerMenu {picker} />
 
       <!-- Attachments Preview -->
-      <ComposerAttachments {media} {voice} admissionPending={image.pending} />
+      <ComposerAttachments
+        {media}
+        {voice}
+        admissionPending={image.pending}
+        onExpandText={({ name, text }) => {
+          const restored = media.takeTextAttachment(name) ?? text;
+          const caret = inputRef?.selectionStart ?? value.length;
+          value = value.slice(0, caret) + restored + value.slice(caret);
+          void focusComposer();
+          void tick().then(autoResize);
+        }}
+      />
 
       <textarea
         bind:this={inputRef}
@@ -1667,6 +1737,26 @@
             disabled={disabled || image.pending || !!configurationWarning}
             onPickMediaFiles={(files) => media.queueMediaFiles(files)}
             insertReference={insertFileReference}
+            onAttachTextSelection={() => {
+              const start = inputRef?.selectionStart ?? 0;
+              const end = inputRef?.selectionEnd ?? value.length;
+              const selected =
+                start !== end ? value.slice(start, end) : value.trim() ? value : '';
+              if (!selected) {
+                toastStore.info('Select text first, or type a message, then attach it as a file.');
+                return;
+              }
+              if (media.addTextAttachment(selected)) {
+                if (start !== end) {
+                  value = value.slice(0, start) + value.slice(end);
+                } else {
+                  value = '';
+                }
+                toastStore.info('Text moved to a text attachment.');
+                void tick().then(autoResize);
+                void focusComposer();
+              }
+            }}
           />
           <button
             type="button"
@@ -1740,18 +1830,18 @@
         {#if isRunning && canSend && !isStopping && onSteer}
           <button
             type="button"
-            data-testid="composer-steer-now"
-            onclick={() => void send(true)}
+            data-testid="composer-queue-now"
+            onclick={() => void send()}
             disabled={disabled || image.pending}
-            class="btn steer-btn flex shrink-0 items-center justify-center gap-1.5"
+            class="btn btn-secondary flex shrink-0 items-center justify-center gap-1.5"
             style="height: 36px; padding: 0 12px; font-size: 13px; {disabled || image.pending
               ? 'opacity: 0.5; cursor: not-allowed;'
               : ''}"
-            aria-label="Interrupt current turn and steer immediately"
-            title="Interrupt the running turn and send this message right away"
+            aria-label="Add message to the queue"
+            title={`Queue this message to run next (${formatShortcut('Mod+Enter')})`}
           >
-            <Zap size={15} aria-hidden="true" />
-            <span data-collapse-rank="4">Steer</span>
+            <Send size={15} aria-hidden="true" />
+            <span data-collapse-rank="4">Queue</span>
           </button>
         {/if}
 
@@ -1766,7 +1856,7 @@
           class="btn flex shrink-0 items-center justify-center gap-2 {isStopping ||
           ((isRunning || isWaiting) && !canSend)
             ? 'stop-btn'
-            : isWaiting && canSend
+            : (isRunning && canSend && onSteer) || (isWaiting && canSend)
               ? 'steer-btn'
               : isWaiting
                 ? 'waiting-btn'
@@ -1781,44 +1871,51 @@
             ? 'Stopping the current run'
             : image.pending
               ? 'Checking image input support'
-              : isRunning && canSend
-                ? 'Add message to the queue'
-                : isFinalizing
-                  ? 'Answer complete, finishing follow-up work. Stop'
-                  : isRunning
-                  ? 'Stop the running model'
-                  : isWaiting && canSend
-                    ? 'Send message and cancel the wait'
-                    : isWaiting
-                      ? 'Kory is waiting. Click to cancel'
-                      : 'Send message'}
+              : isRunning && canSend && onSteer
+                ? 'Interrupt current turn and steer immediately'
+                : isRunning && canSend
+                  ? 'Add message to the queue'
+                  : isFinalizing
+                    ? 'Answer complete, finishing follow-up work. Stop'
+                    : isRunning
+                      ? 'Stop the running model'
+                      : isWaiting && canSend
+                        ? 'Send message and cancel the wait'
+                        : isWaiting
+                          ? 'Kory is waiting. Click to cancel'
+                          : 'Send message'}
           title={isStopping
             ? 'Waiting for the current run to stop'
             : image.pending
               ? 'Checking active image context before sending'
-              : isRunning && canSend
-                ? 'Queue this message to run next (Enter). Use Steer to interrupt now'
-                : isFinalizing
-                  ? 'The answer is complete; Kory is finishing follow-up work such as review and checkpoints. Click to stop (Esc)'
-                  : isRunning
-                  ? 'Stop (Esc)'
-                  : isWaiting && canSend
-                    ? 'Send message and cancel the wait'
-                    : isWaiting
-                      ? waitingLabel
-                        ? `${waitingLabel}. Click to cancel`
-                        : 'Kory is waiting. Click to cancel'
-                    : !canSend
-                      ? 'Type a message to send'
-                      : configurationWarning
-                        ? 'Run a local command, or open Settings to configure a provider'
-                        : 'Send (Enter)'}
+              : isRunning && canSend && onSteer
+                ? `Steer the running turn (${formatShortcut('Enter')}). Use Queue to run next (${formatShortcut('Mod+Enter')})`
+                : isRunning && canSend
+                  ? `Queue this message to run next (${formatShortcut('Mod+Enter')})`
+                  : isFinalizing
+                    ? 'The answer is complete; Kory is finishing follow-up work such as review and checkpoints. Click to stop (Esc)'
+                    : isRunning
+                      ? 'Stop (Esc)'
+                      : isWaiting && canSend
+                        ? 'Send message and cancel the wait'
+                        : isWaiting
+                          ? waitingLabel
+                            ? `${waitingLabel}. Click to cancel`
+                            : 'Kory is waiting. Click to cancel'
+                          : !canSend
+                            ? 'Type a message to send'
+                            : configurationWarning
+                              ? 'Run a local command, or open Settings to configure a provider'
+                              : `Send (${formatShortcut('Enter')})`}
         >
           {#if isStopping}
             <span class="stop-pulse" aria-hidden="true">
               <Square size={10} fill="currentColor" strokeWidth={0} />
             </span>
             <span>Stopping…</span>
+          {:else if isRunning && canSend && onSteer}
+            <Zap size={16} aria-hidden="true" />
+            <span data-collapse-rank="4">Steer</span>
           {:else if isRunning && canSend}
             <Send size={16} aria-hidden="true" />
             <span data-collapse-rank="4">Queue</span>

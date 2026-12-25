@@ -1,6 +1,7 @@
 <script lang="ts">
   import { providersStore } from '$lib/stores/providers.svelte';
   import { providersPane } from './providers-pane-state.svelte';
+  import { isDesktopAppProvider } from './provider-pane-utils';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
 </script>
 
@@ -18,8 +19,8 @@
         type="button"
         class="p-1 rounded-md transition-colors hover:bg-[var(--color-surface-3)]"
         style="color: var(--color-text-muted);"
-        title="Re-check providers and installed CLIs"
-        aria-label="Re-check providers and installed CLIs"
+        title="Re-check providers and installed apps"
+        aria-label="Re-check providers and installed apps"
         onclick={providersPane.refreshProviderSection}
       >
         <RefreshCw size={12} />
@@ -49,7 +50,9 @@
               <span
                 class="text-[11px] px-1.5 py-0.5 rounded-full font-medium"
                 style="background: var(--color-success-bg); color: var(--color-success);"
-                >Connected · CLI verified</span
+                >Connected · {cli.provider && isDesktopAppProvider(cli.provider)
+                  ? 'Desktop verified'
+                  : 'CLI verified'}</span
               >
             {:else if cli.autoEnabled}
               <span

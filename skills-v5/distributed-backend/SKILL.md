@@ -23,7 +23,7 @@ Minimize cross boundary coordination and preserve debuggability. Document each i
 Design multi node coordination around partial failure, independent clocks, and split ownership. Treat the following as separate decisions:
 
 - **Authority:** identify the writer, quorum, lease/fencing mechanism, or reconciliation rule. A lease is not authority merely because a local wall clock says it has expired. Encode the fencing decision as an explicit boolean admission predicate at the write or dispatch entry point, so `true` means the caller still holds authority and `false` means it was fenced or rejected. Keep the committed command record, token, and any diagnostic detail on a separate accessor or result object: a caller that only wants to know whether its write was admitted must not have to parse a payload to find out, and a fenced writer must receive `false` rather than a successful-looking record.
-- **Consistency:** state the read and write guarantee for each operation, including what is rejected or stale during a partition. Do not use one global label such as “eventual” to hide stronger or weaker operations.
+- **Consistency:** state the read and write guarantee for each operation, including what is rejected or stale during a partition. Do not use one global label such as "eventual" to hide stronger or weaker operations.
 - **Delivery:** assume loss, duplication, delay, and reordering unless the transport contract proves otherwise. Define the acknowledgement boundary and the effect boundary separately.
 - **Identity:** carry a stable command or event identity, origin, version, and causal or fencing metadata through retries and replay. Scope deduplication keys to the operation and retention window.
 - **Retry ownership:** choose one layer to retry a remote operation, cap attempts and total work, use backoff with jitter, and surface an unknown outcome for reconciliation when the response is lost after the effect may have committed.
@@ -68,7 +68,7 @@ When the task supplies a repository fixture and explicit acceptance checks, trea
 - Do not let two nodes become authority without an explicit reconciliation or fencing rule.
 - Do not treat clean cluster tests as evidence for partition, failover, replay, or mixed version behavior.
 - When deduplication identities expire or compact, define the shared replay/retention boundary first. Preserve settled contribution separately from retained identities so merge, restart, and failover cannot count old work again or resurrect inputs that are already outside the replay window.
-- Do not infer that a timeout means “not committed.” Query a durable operation record or reconcile by identity before issuing a new effect.
+- Do not infer that a timeout means "not committed." Query a durable operation record or reconcile by identity before issuing a new effect.
 - Do not declare recovery complete when replicas merely reconnect. Verify convergence, stale writer rejection, replay accounting, and the resumed write gate.
 
 ### Evidence required before completion
@@ -103,5 +103,27 @@ When the task supplies a repository fixture and explicit acceptance checks, trea
 - `local-service-backend` owns a single-host process or IPC boundary. `in-process-backend` owns coordination that does not cross a process boundary.
 
 Routing, hierarchy selection, and paired skill/no skill provenance are evaluator-owned. Do not spend the task budget creating meta-level selection narratives or claiming paired-run evidence as agent-observed work. Package-local checks validate metadata and bounded trigger behavior only; they do not establish a live broker, quorum, storage engine, clock, partition, failover, or production guarantee.
+
+## Worked example
+
+Two writers can both claim authority after a lease expires on a skewed clock. Encode fencing as a boolean admission predicate at the write entry point, separate the committed record from the admission answer, and test the handoff under partition, replay, and mixed versions. Recovery is complete only when convergence, stale writer rejection, and the first accepted post-recovery write are each observed.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Use wall clock expiry as authority | Clocks skew; two leaders emerge | Fence with tokens checked at the write boundary |
+| Retry at every layer | Attempts multiply duplicate effects | Assign one retry owner with an end to end budget |
+| Treat a timeout as "not committed" | The effect may have landed | Reconcile by stable identity before reissuing |
+| Call clean cluster tests partition evidence | The failure modes were never exercised | Inject loss, delay, duplication, and partition faults |
+| Promise exactly once without a boundary | The claim hides where it can break | State ack and effect boundaries separately |
+
+## Verification checklist
+
+- [ ] Per-operation consistency, ordering, and partition behavior are stated
+- [ ] Stable identity, deduplication scope, and retention boundary are defined
+- [ ] One retry owner with caps, backoff, and unknown-outcome handling is assigned
+- [ ] Fault injection covers loss, duplication, reordering, partition, failover, and restart as applicable
+- [ ] Recovery proves authority transition, replay accounting, and the resumed write gate
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

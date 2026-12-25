@@ -439,7 +439,7 @@ export const PROVIDER_MANIFEST: readonly ProviderManifestEntry[] = [
   },
   {
     name: 'ollamacloud',
-    baseUrl: 'https://ollama.com/api',
+    baseUrl: 'https://api.ollama.com/v1',
     authMode: 'api_key',
     envKeys: ['OLLAMA_CLOUD_API_KEY'],
   },
@@ -849,6 +849,32 @@ export const PROVIDER_MANIFEST: readonly ProviderManifestEntry[] = [
     baseUrl: '',
     authMode: 'auth_only',
     envKeys: [],
+  },
+  {
+    // Freecode desktop app (preferred) or standalone CLI: runs the bundled
+    // `app/local/runtime.mjs` headless with zero Electron imports (or reuses
+    // the CLI's bundled `opencode.exe` engine on a persistent XDG root).
+    name: 'freecode-desktop',
+    baseUrl: '',
+    authMode: 'auth_only',
+    envKeys: [],
+  },
+  {
+    // DeepAI Code desktop app: local runtime, no base URL (the app owns the
+    // endpoint). The desktop app's own sign-in is used; no credential copying.
+    name: 'deepai-code',
+    baseUrl: '',
+    authMode: 'auth_only',
+    envKeys: [],
+  },
+  {
+    // Capy's hosted OpenAI-compatible API: a user-minted `capy_…` API key
+    // (Capy → Settings → API). API-key-only integration — no desktop app
+    // detection or local session access.
+    name: 'capy',
+    baseUrl: 'https://api.capy.ai/api/v1',
+    authMode: 'api_key',
+    envKeys: ['CAPY_API_KEY'],
   },
   {
     name: 'github-models',

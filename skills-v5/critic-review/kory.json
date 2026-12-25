@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "critic-review",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "skillKind": "verification",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
@@ -98,10 +98,10 @@
     {
       "url": "https://nodis3.gsfc.nasa.gov/displayDir.cfm?Internal_ID=N_PR_7150_002D_&page_name=Chapter4",
       "sourceType": "spec",
-      "versionScope": "NASA NPR 7150.2D, Chapter 4 software testing and verification requirements, as available 2026-11-18",
+      "versionScope": "NASA NPR 7150.2D, Chapter 4 software testing and verification requirements, as available 2026-12-24",
       "staleAfterDays": 180,
       "notes": "Primary formal source for requirements-linked review, independent verification evidence, and recorded results rather than producer assertion.",
-      "verifiedAt": "2026-11-18"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://csrc.nist.gov/pubs/ir/8397/final",
@@ -109,15 +109,15 @@
       "versionScope": "NISTIR 8397 final, Guidelines on Minimum Standards for Developer Verification of Software, October 2021",
       "staleAfterDays": 365,
       "notes": "Authoritative source for matching a verification technique to the failure class it can actually reveal, which is the test a reviewer applies to a claimed check.",
-      "verifiedAt": "2026-11-18"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://google.github.io/eng-practices/review/",
       "sourceType": "community-pattern",
-      "versionScope": "Google Engineering Practices, The Standard of Code Review, as published 2026-11-18",
+      "versionScope": "Google Engineering Practices, The Standard of Code Review, as published 2026-12-24",
       "staleAfterDays": 365,
       "notes": "Practical statement of review purpose, blocking versus non blocking findings, and why a review ends in a decision about whether the change may proceed.",
-      "verifiedAt": "2026-11-18"
+      "verifiedAt": "2026-12-24"
     }
   ],
   "authoringMaturity": "individual"

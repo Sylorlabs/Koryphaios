@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { isUnix } from '../runtime/platform';
+import { terminateChildProcess } from '../providers/terminate-child';
 import { onComputerUseStop, stopComputerUse } from './control';
 import { revokeComputerAuthority } from './authority';
 
@@ -126,12 +127,7 @@ export class NativeComputerController {
     // First let the native controller release held input and its indicator.
     child.stdin.end(JSON.stringify({ kind: 'stop' }) + '\n');
     const timer = setTimeout(() => {
-      try {
-        if (isUnix() && child.pid) process.kill(-child.pid, 'SIGKILL');
-        else child.kill();
-      } catch {
-        /* Already exited. */
-      }
+      void terminateChildProcess(child, { label: 'computer-use', graceMs: 0 });
     }, 250);
     timer.unref();
     child.once('close', () => clearTimeout(timer));

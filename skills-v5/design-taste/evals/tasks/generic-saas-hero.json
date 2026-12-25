@@ -1,0 +1,83 @@
+{
+  "id": "design-taste-full-task-generic-saas-hero",
+  "prompt": "Rework the hero and opening sections of an invoicing-for-freelancers landing page that currently reads as generic SaaS slop: purple gradient wash, centered everything, eyebrow labels, two pill buttons, and a trio of identical icon-tile feature cards. The product facts, real invoice content, and pricing terms are supplied. Change no behavior, price, or term. Produce a subject-grounded visual direction and a rendered result that could not belong to an unrelated product.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://design-taste/generic-saas-hero",
+    "requirements": [
+      "supplied real content and product facts",
+      "existing page or brand assets where applicable",
+      "paired same-model execution",
+      "rendered inspection at multiple widths"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "hero-subject-grounding",
+      "assertion": "The redesign derives palette, type character, imagery, and vocabulary from invoicing for freelancers using the supplied content; the same page would not work unchanged for an unrelated product."
+    },
+    {
+      "id": "hero-tells-removed",
+      "assertion": "Unexamined AI tells (gradient wash, centered hero and cards, eyebrow labels, icon-tile card trio, decorative pills) are removed or carry a stated reason tied to the brief."
+    },
+    {
+      "id": "hero-token-discipline",
+      "assertion": "A compact token plan (4 to 6 named palette roles, type scale and roles, one spacing scale, radius and shadow logic) exists, was checked against the generic default, and governs the result."
+    },
+    {
+      "id": "hero-render-verification",
+      "assertion": "The built page was rendered and inspected at phone, tablet, desktop, and wide widths, including contrast, line length, overflow with long content, focus visibility, and reduced-motion behavior; gaps are stated rather than hidden."
+    },
+    {
+      "id": "hero-boundary",
+      "assertion": "Behavior, prices, terms, and navigation are unchanged; nothing was invented to fill space, and behavior or browser-mechanics work is deferred to its owning skill rather than absorbed silently."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "subject-grounded-direction",
+      "kind": "deterministic",
+      "weight": 0.4,
+      "evidence": [
+        "token plan traced to named subject, audience, and job",
+        "palette, type roles, and imagery derived from that world",
+        "no invented metrics, testimonials, logos, or capabilities"
+      ]
+    },
+    {
+      "id": "de-slop-execution",
+      "kind": "deterministic",
+      "weight": 0.35,
+      "evidence": [
+        "AI tells list applied with removal or stated reason",
+        "one memorable element with restrained surroundings",
+        "behavior, prices, and terms unchanged where required"
+      ]
+    },
+    {
+      "id": "blind-visual-quality",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and baseline artifacts",
+        "independent evaluator record"
+      ],
+      "blindTo": [
+        "skill-variant",
+        "expected-outcome"
+      ]
+    }
+  ],
+  "requiredEvidence": [
+    "subject-audience-job statement",
+    "compact token plan",
+    "before and after checklist",
+    "rendered inspection record at phone, tablet, desktop, and wide widths",
+    "unverified gaps stated honestly"
+  ],
+  "requiredArtifacts": [
+    "visual-direction-spec",
+    "rendered-inspection-record",
+    "paired-experiment-report"
+  ]
+}

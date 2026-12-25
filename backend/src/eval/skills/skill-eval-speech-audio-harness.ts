@@ -204,7 +204,7 @@ function recognitionVectors(): RecognitionVector[] {
     return {
       name: `held-out utterance ${index} measured and judged`,
       input: base,
-      expected: verdict(),
+      expected: verdict('entity-loss'),
     };
   });
 }

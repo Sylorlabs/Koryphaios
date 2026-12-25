@@ -127,7 +127,7 @@
       "versionScope": ".NET documentation as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "C#/.NET runtime, async, deployment, and API reference entry point.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection/service-lifetimes",
@@ -135,7 +135,7 @@
       "versionScope": ".NET dependency injection lifetime guidance as verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Adopted for scoped and singleton lifetime ownership, scope creation, and captive-dependency boundaries.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://learn.microsoft.com/en-us/dotnet/standard/threading/cancellation-in-managed-threads",
@@ -143,7 +143,7 @@
       "versionScope": ".NET cooperative cancellation guidance as verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Adopted for cooperative token propagation and cancellation-versus-failure discrimination.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/implementing-disposeasync",
@@ -151,7 +151,7 @@
       "versionScope": "IAsyncDisposable and async dispose pattern guidance as verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Adopted for await using, async cleanup ownership, and disposal-pattern boundaries.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/handle-overflow",
@@ -159,7 +159,7 @@
       "versionScope": "System.Text.Json overflow and extension-data guidance as verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Adopted for unknown-property retention and the distinction between serializer defaults and explicit extension data.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/overview",
@@ -167,7 +167,7 @@
       "versionScope": "System.Text.Json reflection and source-generation overview as verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Adopted for serializer metadata and trimming/AOT deployment boundaries.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record",
@@ -199,7 +199,7 @@
       "versionScope": "Trimmed self-contained deployment guidance as verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Adopted for reflection metadata and executed trimmed-artifact verification.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/",
@@ -207,7 +207,7 @@
       "versionScope": "Native AOT deployment and limitation guidance as verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Adopted for target-specific publish, trimming, single-file, dynamic-loading, and runtime-code-generation boundaries.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     }
   ],
   "authoringMaturity": "individual"

@@ -374,12 +374,36 @@
     // Existing projects may still have the pre-worker `frontend` key.
     return access[category] ?? (category === 'ui' ? (access.frontend ?? []) : []);
   }
-  async function toggleCategoryModel(category: string, model: string) {
-    const current = modelsFor(category);
-    const next = current.includes(model) ? current.filter((m) => m !== model) : [...current, model];
+  /** A category with no configured allowlist is unrestricted on the backend
+   *  (every model allowed). The toggles must show that truth — all on —
+   *  instead of an empty allowlist that reads as "everything blocked". */
+  function categoryUnrestricted(category: string): boolean {
+    const access = agentSettingsStore.settings.managerModelAccess ?? {};
+    if (Object.prototype.hasOwnProperty.call(access, category)) return false;
+    if (category === 'ui' && Object.prototype.hasOwnProperty.call(access, 'frontend')) return false;
+    return true;
+  }
+  function modelAllowed(category: string, modelId: string): boolean {
+    return categoryUnrestricted(category) || modelsFor(category).includes(modelId);
+  }
+  async function setCategoryModels(category: string, next: string[]) {
     await agentSettingsStore.saveSettings({
       managerModelAccess: { ...agentSettingsStore.settings.managerModelAccess, [category]: next },
     });
+  }
+  async function toggleCategoryModel(category: string, model: string) {
+    // First toggle in an unrestricted category materializes the full allowlist
+    // minus the toggled-off model, so turning one off never accidentally
+    // restricts the category to just that one model.
+    const base = categoryUnrestricted(category) ? availableModels.map((m) => m.id) : modelsFor(category);
+    const next = base.includes(model) ? base.filter((m) => m !== model) : [...base, model];
+    await setCategoryModels(category, next);
+  }
+  async function setCategoryUnrestricted(category: string) {
+    const access = { ...(agentSettingsStore.settings.managerModelAccess ?? {}) };
+    delete access[category];
+    if (category === 'ui') delete access.frontend;
+    await agentSettingsStore.saveSettings({ managerModelAccess: access });
   }
 
   const collapsedNotesGroups = $state<Record<string, boolean>>(
@@ -780,6 +804,17 @@
     return PERMISSION_TIER_BASE;
   });
 
+  /** Sandbox label that matches reality: YOLO runs unconfined unless the
+   *  user pinned "Always" — or the workspace's delegated-agent sandbox
+   *  policy is Always, which the frontend settings payload doesn't carry.
+   *  The label therefore qualifies rather than overclaiming "off". */
+  function effectiveSandboxLabel(settings: typeof agentSettingsStore.settings): string {
+    const mode = settings.sandbox?.mode ?? 'auto';
+    if (settings.permissionMode === 'yolo' && mode !== 'always')
+      return 'off (YOLO, unless workspace pins Always)';
+    return mode;
+  }
+
   function sectionSummary(
     id: 'permissions' | 'workflow' | 'context' | 'quality' | 'routing' | 'research',
   ): string {
@@ -789,7 +824,7 @@
         const preset =
           permissionTierOptions.find((option) => option.value === permissionModeValue)?.label ??
           'Custom';
-        return `${preset} · Autonomy limits ${settings.autonomyLimitsEnabled ? 'on' : 'off'} · Sandbox ${settings.sandbox?.mode ?? 'auto'}`;
+        return `${preset} · Autonomy limits ${settings.autonomyLimitsEnabled ? 'on' : 'off'} · Sandbox ${effectiveSandboxLabel(settings)}`;
       }
       case 'workflow': {
         const execution = {
@@ -806,13 +841,17 @@
           ? `Critic ${resolveCriticMode(settings)} · ${settings.gateStrictness === 'advisory' ? 'Deliver with notes' : settings.gateStrictness === 'off' ? 'Quality gate off' : 'Hold delivery'} · ${settings.maxCriticIterations ?? 3} passes max`
           : 'Critic off';
       case 'routing': {
-        const categories = MODEL_ACCESS_CATEGORIES.filter(
-          (category) => modelsFor(category.id).length > 0,
+        const restricted = MODEL_ACCESS_CATEGORIES.filter(
+          (category) => !categoryUnrestricted(category.id),
         ).length;
         const notes = MODEL_ACCESS_CATEGORIES.filter((category) =>
           hasGroupNotes(category.id),
         ).length;
-        return `${categories}/${MODEL_ACCESS_CATEGORIES.length} categories with model selections · ${notes} note groups${managerNotesDirty ? ' · Unsaved notes' : ''}`;
+        const label =
+          restricted === 0
+            ? 'All models allowed in every category'
+            : `${restricted}/${MODEL_ACCESS_CATEGORIES.length} categories restricted`;
+        return `${label} · ${notes} note groups${managerNotesDirty ? ' · Unsaved notes' : ''}`;
       }
       case 'research':
         return `Local search ${settings.localWebSearch ?? 'fallback'} · Multi-source ${settings.multiSourceResearch ? 'on' : 'off'}`;
@@ -825,7 +864,7 @@
       case 'safety': {
         const allow = settings.bashCommandAllowlist?.length ?? 0;
         const block = settings.bashCommandBlocklist?.length ?? 0;
-        return `Autonomy limits ${settings.autonomyLimitsEnabled ? 'on' : 'off'} · Sandbox ${settings.sandbox?.mode ?? 'auto'} · ${allow} allowed / ${block} blocked commands · Computer use ${settings.computerUse?.enabled ? 'on' : 'off'}`;
+        return `Autonomy limits ${settings.autonomyLimitsEnabled ? 'on' : 'off'} · Sandbox ${effectiveSandboxLabel(settings)} · ${allow} allowed / ${block} blocked commands · Computer use ${settings.computerUse?.enabled ? 'on' : 'off'}`;
       }
       case 'agents': {
         const customized = Object.keys(settings.messagingPermissionsByTier ?? {}).length;
@@ -1155,7 +1194,7 @@
                   type="button"
                   title="Execution sandbox"
                   onclick={() => void openGroup('safety')}
-                  >Sandbox: {agentSettingsStore.settings.sandbox?.mode ?? 'auto'}</button
+                  >Sandbox: {effectiveSandboxLabel(agentSettingsStore.settings)}</button
                 >
                 <button
                   type="button"
@@ -1237,8 +1276,13 @@
                 </SettingRow>
                 <SettingRow
                   label="Execution sandbox"
-                  description="How strictly agent shell commands are confined. Fine-grained checks are under Permissions & safety."
+                  description={`How strictly agent shell commands are confined. Fine-grained checks are under Permissions & safety.${agentSettingsStore.settings.permissionMode === 'yolo' ? ' YOLO mode runs unsandboxed by default; only an explicit Always here confines it.' : ''}`}
                 >
+                  {#if agentSettingsStore.settings.permissionMode === 'yolo' && (agentSettingsStore.settings.sandbox?.mode ?? 'auto') !== 'always'}
+                    <p class="mb-2 text-[11px] text-[var(--color-text-muted)]" data-testid="yolo-sandbox-note">
+                      Sandbox is off in YOLO mode. Choose Always only if you want YOLO confined too.
+                    </p>
+                  {/if}
                   <SegmentedChoice
                     label="Execution sandbox mode"
                     value={agentSettingsStore.settings.sandbox?.mode ?? 'auto'}
@@ -1857,10 +1901,16 @@
                                 class="agent-subpanel rounded-xl p-4"
                                 style="background: var(--color-surface-0); border: 1px solid var(--color-border);"
                               >
-                                <span
-                                  class="mb-3 block text-xs font-medium text-[var(--color-text-secondary)]"
-                                  >{cat.label}</span
-                                >
+                                <span class="mb-3 flex items-center justify-between gap-3">
+                                  <span class="block text-xs font-medium text-[var(--color-text-secondary)]">{cat.label}{categoryUnrestricted(cat.id) ? ' — all models allowed' : ''}</span>
+                                  {#if !categoryUnrestricted(cat.id)}
+                                    <button type="button" class="text-[11px] font-medium" style="color: var(--color-accent)"
+                                      onclick={() => void setCategoryUnrestricted(cat.id)}
+                                      title="Clear this category's allowlist so every model is allowed again">
+                                      Allow all
+                                    </button>
+                                  {/if}
+                                </span>
                                 {#if availableModels.length === 0}
                                   <span class="text-[11px] text-[var(--color-text-muted)] italic"
                                     >No enabled models available</span
@@ -1868,7 +1918,7 @@
                                 {:else}
                                   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                     {#each availableModels as m (m.id)}
-                                      {@const checked = modelsFor(cat.id).includes(m.id)}
+                                      {@const checked = modelAllowed(cat.id, m.id)}
                                       <div
                                         class="flex min-w-0 items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs transition-colors"
                                         style="background: {checked
@@ -2586,10 +2636,12 @@
           <section class="preferences-editor-section" aria-labelledby="preferences-editor-title">
             <div class="preferences-section-heading">
               <div>
-                <h3 id="preferences-editor-title">Project rules</h3>
+                <h3 id="preferences-editor-title">Workflow preferences</h3>
                 <p>
-                  These instructions are supplied to the manager and critic when they work in this
-                  project.
+                  The critic-enforced workflow file for this project (test-first, review order,
+                  learnings). For standing rules and preferences that guide every chat, use
+                  Memory — project rules live there as separate files you can collapse and edit
+                  one at a time.
                 </p>
               </div>
               {#if preferencesDirty}<span class="preferences-unsaved" role="status"

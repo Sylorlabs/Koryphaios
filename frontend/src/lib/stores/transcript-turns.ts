@@ -21,6 +21,10 @@ export interface PartsToFeedEntriesInput {
   messageMetadata?: Record<string, unknown>;
   /** The message's source recorded no clock time; every row says "Time unknown". */
   timeUnknown?: boolean;
+  /** True once the manager turn has finished (stream.complete or persisted history). */
+  turnCompleted?: boolean;
+  /** Server timestamp when the manager turn completed, if known. */
+  turnCompletedAt?: number;
 }
 
 /** Feed text for a finished tool call, matching the live stream.tool_result path. */
@@ -39,7 +43,17 @@ export function turnRowId(messageId: string, index: number): string {
 }
 
 export function partsToFeedEntries(input: PartsToFeedEntriesInput): FeedEntry[] {
-  const { sessionId, messageId, parts, agentName, glowClass, messageMetadata, timeUnknown } = input;
+  const {
+    sessionId,
+    messageId,
+    parts,
+    agentName,
+    glowClass,
+    messageMetadata,
+    timeUnknown,
+    turnCompleted,
+    turnCompletedAt,
+  } = input;
   if (!messageId) return [];
   const rows = parts.map((part, index): FeedEntry => {
     const base = {
@@ -49,17 +63,23 @@ export function partsToFeedEntries(input: PartsToFeedEntriesInput): FeedEntry[] 
       glowClass,
       ...(timeUnknown ? { timeUnknown: true as const } : {}),
     };
-    const rowMetadata: Record<string, unknown> = { sessionId, turnMessageId: messageId };
+    const rowMetadata: Record<string, unknown> = {
+      sessionId,
+      turnMessageId: messageId,
+      ...(turnCompleted ? { turnCompleted: true } : {}),
+      ...(turnCompletedAt !== undefined ? { turnCompletedAt } : {}),
+    };
 
     switch (part.kind) {
       case 'reasoning': {
         const ended = part.endedAt !== undefined;
+        const elapsedMs = ended ? (part.endedAt as number) - part.startedAt : undefined;
         const metadata: Record<string, unknown> = { ...rowMetadata };
         if (part.thinkingTokens !== undefined) metadata.thinkingTokens = part.thinkingTokens;
         if (part.stepMs !== undefined) metadata.stepMs = part.stepMs;
-        if (part.timeUnknown) {
-          // No recorded duration: the block is over (it came from a source, not a
-          // live stream) and carries no duration a renderer could show as 0.0s.
+        if (part.timeUnknown || (ended && (elapsedMs as number) <= 0)) {
+          // No recorded duration: the block is over (it came from a source or a
+          // single buffered event) and carries no duration a renderer could show as 0.0s.
           return {
             ...base,
             timestamp: part.startedAt,
@@ -78,7 +98,7 @@ export function partsToFeedEntries(input: PartsToFeedEntriesInput): FeedEntry[] 
           text: part.text,
           thinkingStartedAt: part.startedAt,
           thinkingFinalized: ended,
-          ...(ended ? { durationMs: (part.endedAt as number) - part.startedAt } : {}),
+          ...(ended ? { durationMs: elapsedMs } : {}),
           metadata,
         };
       }

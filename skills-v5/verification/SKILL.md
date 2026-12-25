@@ -9,7 +9,7 @@ Own the final claim-to-evidence boundary. Turn the requested outcome and accepta
 
 ## Evidence loop
 
-1. State each material claim, target environment, and observable pass/fail discriminator. “The command exited 0” is not proof of the effect the command was meant to cause.
+1. State each material claim, target environment, and observable pass/fail discriminator. "The command exited 0" is not proof of the effect the command was meant to cause.
 2. Choose the narrowest trustworthy oracle. Prefer repository-supported checks and direct inspection of resulting state. `testing-engineering` owns test strategy; this skill owns whether the completion claim is actually proven.
 3. Use fresh evidence after the latest relevant edit/build/deployment/state change. Exercise the real consumer-facing boundary when practical, not only a helper or mock.
 4. Treat tool success messages as reported evidence, not independent proof. For consequential mutations, read resulting state through an independent path when practical; validate surprising absence/zero readings with a known-hit probe or second view.
@@ -21,6 +21,36 @@ Before completion, validate the claim to oracle artifact. Every material claim n
 Persist the claim-to-oracle map in the task-designated report artifact when one is requested, even for read-only verification. Include the exact focused-check commands and results, the real consumer command and observed output or its unavailable status, the independent discriminator, and the overall verdict; a prose-only answer does not replace the report.
 
 Preserve the requested report format and location. When JSON is requested, validate its syntax and required fields, including every material claim, its oracle and observed result, and the overall verdict. A passing focused test cannot override a failed consumer observation. A failing required claim refutes completion; missing or stale proof makes it inconclusive. Apply the same bounded verdict in the final response and the persisted artifact.
+
+## Worked example
+
+A claim-to-oracle record for one material claim:
+
+| Claim | Oracle | Observed | Verdict |
+|---|---|---|---|
+| After saving, a reload shows the new title | Save via the real settings form, then reload the page and read the title from the rendered heading | Heading showed the new title after reload | confirmed |
+| The old title is gone from the public API response | GET the record through the public API (independent path) | API still returned the old title; the save had only updated local state | refuted |
+
+The second row is why the independent read matters: the first check alone would have confirmed a claim the real consumer could not observe.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "The command exited 0, so it worked" | Exit status proves the tool ran, not that the intended effect happened. Observe the resulting state. |
+| "It passed before my last edit" | Evidence is stale after the latest change and proves nothing about the current artifact. Re-run after the final edit. |
+| "My own test script passes, so the contract holds" | A self-written checker proves only its own assertions. Read the artifact independently and compare with the source contract. |
+| "The mock returned the right value" | Mocked evidence never becomes real-runtime proof. Exercise the real consumer boundary or mark the claim inconclusive. |
+| "One green check covers the whole claim" | A passing focused test cannot override a failed consumer observation. Every material claim needs its own oracle. |
+
+## Completion checklist
+
+- [ ] Every material claim has an observable pass/fail discriminator and a named target environment
+- [ ] Each claim has a fresh oracle result gathered after the latest relevant change
+- [ ] Consequential mutations were read back through an independent path, and surprising zeros were probed with a known-hit check
+- [ ] Each claim is marked `confirmed`, `refuted`, or `inconclusive` with its exact check and environment
+- [ ] The overall verdict agrees with unresolved material claims, and unavailable evidence is named, not promoted
+- [ ] Any requested report artifact exists at its declared path and carries the same verdicts
 
 ## Specialist boundaries
 

@@ -239,7 +239,7 @@ describe('FeedEntry response variant actions', () => {
       expectedProviderConversationRevision: 4,
     });
 
-    await fireEvent.click(screen.getByTitle('Delete the response currently shown'));
+    await fireEvent.click(screen.getByTitle("Delete from your view and the agent's context"));
     expect(mocks.onDelete).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({

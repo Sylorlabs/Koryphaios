@@ -47,3 +47,26 @@ Use this skill when Rust ownership, async runtime behavior, Cargo features, unsa
 - Consumer evidence when the public or foreign boundary changes
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+
+
+## Worked examples
+
+Worked case: an iterator holds a mutable borrow across the next call and the borrow checker rejects it. Good fix: restructure ownership so the item is produced and dropped before the next mutable borrow, with no unsafe added. Bad fix: wrap the collection in Arc and Mutex to silence the compiler.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| Add Arc<Mutex<_>> until it compiles. | That pays synchronization cost for a modeling problem. Redesign ownership first. |
+| unsafe impl Send fixes the trait error. | It is a correctness promise about reachable state. If the promise is false, the code is unsound, not fixed. |
+| The default features pass, so consumers are fine. | Feature unification means consumers build other combinations. Test the combinations they can select. |
+| Cancel the task whenever; drop cleans up. | Drop runs no rollback. State visible at an await point must survive cancellation by design. |
+
+## Verification checklist
+
+- [ ] Every unsafe block names the invariant safe Rust cannot express and who maintains it
+- [ ] Unsafe Send and Sync impls are treated as promises about all reachable state
+- [ ] Ownership choices (clone, Arc, mutex, borrow) follow actual sharing needs, not compiler convenience
+- [ ] Async cancellation at await points leaves externally visible state recoverable
+- [ ] Supported feature combinations are compiled and tested, not only the default set
+- [ ] Crate public API changes are treated as semver decisions

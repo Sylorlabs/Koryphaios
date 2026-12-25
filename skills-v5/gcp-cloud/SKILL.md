@@ -31,4 +31,31 @@ Record organization/folder/project identity, acting principal/service account, e
 - `serverless-platforms` owns Cloud Run functions/function-handler retries, duplicates, concurrency, cold starts, and runtime behavior; this skill owns surrounding project/IAM/VPC/KMS/logging/quota semantics.
 - `finops-cloud-cost` owns allocation, commitments, rightsizing programs, and realized-savings measurement; cost is only one provider-design constraint here.
 
+## Worked example
+
+Situation: a workload in project `app-prod` must call a storage bucket owned by `app-data`, with no long-lived keys.
+
+- Identity pass: the workload runs as a scoped service account in `app-prod`; grant `app-data` storage roles to that service account only, and record who may impersonate it under workload identity federation. No service-account key is created.
+- Network pass: confirm the Shared VPC path, private service access, and egress rules, then prove one allowed read and one denied cross-project path from the real workload identity.
+- Evidence record: principal, effective bindings including inherited policy, allowed and denied results, locations and quotas, audit-log routing, and the recovery path. Cost drivers (egress, storage, logging retention) are priced from current billing or pricing evidence, not assumed.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "The project is separate, so it is isolated" | Project names prove nothing. Isolation comes from IAM bindings, network topology, and key ownership; verify effective access, including inherited policy and impersonation chains. |
+| "A service-account key is simplest for deployment" | Long-lived keys bypass the identity discipline. Prefer short-lived credentials, impersonation, or workload identity federation. |
+| "Replication is configured, so recovery works" | Configured replication is not measured recovery. Exercise restore or failover against target-region quota, keys, DNS, and data copies, or label it unverified. |
+| "The role name says what access exists" | Effective access is bindings plus inheritance plus conditions plus impersonation. Trace the concrete chain and test allowed and denied cases. |
+| "Console changes are fine, they took effect" | Unrecorded console drift defeats review and rollback. Reconcile manual changes into a reviewed diff with a recovery path. |
+
+## Verification checklist
+
+- [ ] Owning organization, folder, project, billing account, and acting principal are recorded for every changed resource.
+- [ ] Workforce and workload identities are separated, and impersonation or federation chains are traced, not assumed.
+- [ ] Effective IAM was verified with at least one allowed and one denied result from the real principal.
+- [ ] Network reachability and denied paths were proven through the actual VPC, endpoint, and firewall configuration.
+- [ ] Regional or zonal behavior, quotas, scaling, and recovery were exercised, or explicitly labeled unverified.
+- [ ] Audit-log routing, key and secret ownership, material cost drivers, and the reviewed change plus rollback artifact are recorded.
+
 Use [the maintained source map](references/sources.md) for current Google Cloud framework and IAM guidance.

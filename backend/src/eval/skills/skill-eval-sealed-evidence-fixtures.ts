@@ -86,7 +86,16 @@ const procurementVendorEvaluationScenarioIds = new Set<string>(
   PROCUREMENT_VENDOR_EVALUATION_SCENARIOS,
 );
 const v2ScenarioIds = new Set<string>([EXPERIMENTATION_AB_TESTING_SCENARIO_2]);
-const v3ScenarioIds = new Set<string>([PLANNING_SCENARIO_1]);
+const v3ScenarioIds = new Set<string>([]);
+const v5ScenarioIds = new Set<string>([
+  'content-error-design-full-task-compiler-diagnostics',
+  'content-error-design-full-task-offline-sync-language',
+  'human-experience-full-task-cross-channel-recovery',
+  'human-experience-full-task-operator-interruption-recovery',
+  PLANNING_SCENARIO_1,
+  'pricing-monetization-full-task-1-individual',
+  'pricing-monetization-full-task-2-individual',
+]);
 // Exploratory data analysis is the one sealed-evidence skill whose README offered a candidate two
 // readings for the evaluator-owned paired artifact: mark it `unavailable` because the packet holds
 // no paired run, or mark it `external-evaluator` because the outer harness owns it. The scorer only
@@ -118,6 +127,7 @@ const v1ScenarioIds = new Set<string>(
     (id) =>
       !v2ScenarioIds.has(id) &&
       !v3ScenarioIds.has(id) &&
+      !v5ScenarioIds.has(id) &&
       !procurementVendorEvaluationScenarioIds.has(id) &&
       !EXPLORATORY_SCENARIO_IDS.has(id) &&
       !PAIRED_ARTIFACT_OWNERSHIP_SCENARIO_IDS.has(id),
@@ -498,6 +508,19 @@ export const SEALED_EVIDENCE_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixture
       writeFixtureFile(root, 'evidence-map.json', MAP_STARTER);
     },
   },
+  {
+    id: 'sealed-evidence/professional-judgment@5',
+    matches: (scenario) =>
+      v5ScenarioIds.has(scenario.id) && scenario.environment.kind === 'synthetic',
+    materialize: (root, scenario) => {
+      for (const [path, content] of Object.entries(fixedFiles(scenario))) {
+        writeFixtureFile(root, path, content);
+      }
+      writeFixtureFile(root, 'result.md', RESULT_STARTER);
+      writeFixtureFile(root, 'verification.md', VERIFICATION_STARTER);
+      writeFixtureFile(root, 'evidence-map.json', MAP_STARTER);
+    },
+  },
 ];
 
 export const SEALED_EVIDENCE_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] = [
@@ -534,6 +557,12 @@ export const SEALED_EVIDENCE_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministic
   {
     id: 'sealed-evidence/professional-judgment-scorer@4',
     scenarioIds: [...procurementVendorEvaluationScenarioIds],
+    score: ({ scenario, workingDirectory }) =>
+      scoreSealedEvidenceFixture(scenario, workingDirectory),
+  },
+  {
+    id: 'sealed-evidence/professional-judgment-scorer@5',
+    scenarioIds: [...v5ScenarioIds],
     score: ({ scenario, workingDirectory }) =>
       scoreSealedEvidenceFixture(scenario, workingDirectory),
   },

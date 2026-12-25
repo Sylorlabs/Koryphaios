@@ -30,4 +30,25 @@ When the task supplies a concrete contract, required fields, or artifact schema,
 - `container-engineering` owns the image/runtime contract; this skill owns when/how the image is built, tested, stored and promoted.
 - Cloud/Kubernetes skills own target-platform correctness after deployment.
 
+## Examples
+
+- Good: a deployment job gets a short-lived federated identity only after environment protection passes, and promotes the exact artifact digest built from one commit; a canceled predecessor cannot delete a successor's deployment.
+- Bad: rebuilding mutable branch state separately for production and calling it the same release as staging. The promoted artifact is not the tested artifact.
+
+## Anti-patterns
+
+| Excuse | Reality |
+| --- | --- |
+| "Cache hit means the inputs matched" | Cache keys must include lockfile, architecture, and toolchain/runtime version |
+| "Green job, so the release is verified" | A green job evidences only the exact revision, inputs, runner, and artifact it exercised |
+| "Retry the failed deploy" | First prove the retry cannot deploy a different revision or reuse stale privileged state |
+| "Fork PRs need the deploy secret to test" | Untrusted code never receives privileged secrets; validation runs read-only |
+
+## Verification checklist
+
+- [ ] Trust boundary, triggering events, and per-phase permissions recorded, including in any evidence artifact
+- [ ] Artifact bound to an immutable commit/digest and promoted unchanged between environments
+- [ ] Failure paths exercised: test failure, cancellation, missing credentials, gate rejection, rollback
+- [ ] Ownership boundaries (release-planning, supply-chain-security, IaC) stated inside the deliverable, not only in prose
+
 Use [the maintained source map](references/sources.md) for current GitHub Actions and GitLab CI/CD semantics.

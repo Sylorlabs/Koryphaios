@@ -119,7 +119,7 @@
       "versionScope": "dbt incremental-model documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "Incremental filters, unique keys, schema-change behavior, and full-refresh semantics.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://docs.getdbt.com/docs/build/data-tests",
@@ -127,7 +127,7 @@
       "versionScope": "dbt data-test documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "Data-test assertions and failing-record semantics.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://docs.getdbt.com/docs/build/snapshots",
@@ -135,7 +135,7 @@
       "versionScope": "dbt snapshot documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "Snapshot behavior for change history and point-in-time state.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     }
   ],
   "authoringMaturity": "individual"

@@ -56,7 +56,9 @@ function createOnboardingStore() {
     try {
       if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       else localStorage.removeItem(STORAGE_KEY);
-    } catch {}
+    } catch {
+      // Storage is best effort here; a quota or privacy-mode failure must not break the UI.
+    }
   }
 
   function finish(outcome: OnboardingOutcome) {

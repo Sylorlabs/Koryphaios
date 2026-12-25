@@ -38,6 +38,7 @@
   import VideoSettings from './VideoSettings.svelte';
   import WelcomeSettings from './WelcomeSettings.svelte';
   import McpServersSettings from './McpServersSettings.svelte';
+  import AgentRegistrySettings from './settings/AgentRegistrySettings.svelte';
   import ArchivedChatsSettings from './ArchivedChatsSettings.svelte';
   import ScheduledTasksSettings from './ScheduledTasksSettings.svelte';
   import LinkDevicePanel from './LinkDevicePanel.svelte';
@@ -99,6 +100,7 @@
     devices: MonitorSmartphone,
     providers: Key,
     agent: Bot,
+    agents: Users,
     memory: Brain,
     notes: StickyNote,
     skills: Layers,
@@ -127,7 +129,7 @@
   // AppearanceSettings owns the pick targets; the modal renders here at the
   // drawer root like every other overlay.
   let showColorPicker = $state(false);
-  let colorPickerTarget = $state<'primary' | 'secondary'>('primary');
+  let colorPickerTarget = $state<'primary' | 'secondary' | 'theme'>('primary');
   let colorPickerScheme = $state<'dark' | 'light'>('dark');
 
   let skillsHaveUnsavedChanges = $state(false);
@@ -501,6 +503,11 @@
             <McpServersSettings />
           </div>
         {/if}
+        {#if open && settingsShell.visitedTabs.has('agents')}
+          <div class={activeTab === 'agents' ? 'flex-1 min-h-0 overflow-y-auto' : 'hidden'}>
+            <AgentRegistrySettings active={activeTab === 'agents'} />
+          </div>
+        {/if}
 
         {#if open && settingsShell.visitedTabs.has('appearance')}
           <div class={activeTab === 'appearance' ? 'flex-1 min-h-0 overflow-y-auto' : 'hidden'}>
@@ -602,16 +609,14 @@
 
 <ProvidersSettingsOverlays />
 
-{#if showColorPicker}
-  <ColorPickerModal
-    open={showColorPicker}
-    target={colorPickerTarget}
-    scheme={colorPickerScheme}
-    onClose={() => {
-      showColorPicker = false;
-    }}
-  />
-{/if}
+<ColorPickerModal
+  open={showColorPicker}
+  target={colorPickerTarget}
+  scheme={colorPickerScheme}
+  onClose={() => {
+    showColorPicker = false;
+  }}
+/>
 
 <ConfirmDialog
   open={showUnsavedEditsCloseConfirmation}

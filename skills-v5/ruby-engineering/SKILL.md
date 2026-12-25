@@ -51,3 +51,27 @@ Treat request context as owned by the request, not the reusable thread. Clear it
 - Dependency-state evidence for Bundler or gem behavior
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+
+
+## Worked examples
+
+Good: a bare `rescue` around a StandardError with `ensure` releasing the connection, and a `retry` bounded to two attempts. Bad: rescuing Exception, retrying without a bound, and mutating a shared collection from threads instead of using a synchronized queue.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| Rescue everything so nothing crashes visibly. | Broad rescue hides faults and swallows signals. Rescue the errors the contract handles. |
+| Retry until it works. | Unbounded retry turns a fault into a hang or a retry storm. Bound attempts and surface the final failure. |
+| My tests pass with monkey patches, so the design is fine. | Metaprogramming that patches behavior makes reasoning about callers impossible. Prefer explicit objects. |
+| Threads will sort out the shared array. | Use a synchronized queue or lock. Unsynchronized mutation is a race waiting for load. |
+
+## Verification checklist
+
+- [ ] Ruby version in use is confirmed before relying on version-sensitive syntax or semantics
+- [ ] Bare rescue scope is understood to cover StandardError only, and broader rescues are deliberate
+- [ ] Every retry or job retry has an explicit bound and a failure path
+- [ ] Shared mutable state across threads goes through a synchronization-aware primitive
+- [ ] Metaprogramming is justified by a demonstrated need, not used for ordinary structure
+- [ ] Background threads and jobs have named lifecycle ownership and shutdown behavior
+- [ ] Public library surface stays explicit about dependencies and requirements

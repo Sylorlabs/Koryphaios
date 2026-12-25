@@ -33,4 +33,26 @@ The repeatability record must be tied to executed assertions, not a plan or a pr
 
 Report a compact **Concurrency timeline**, **Violated invariant**, actual correction/diff, and **Stress regression** with commands, observed outcomes, and evidence limits. Within Stress regression, distinguish an executed bounded repeatability loop over named deterministic schedules from any genuinely varied scheduling stress. For an evidence JSON artifact, include a clearly named `stressRegression` or `repeatabilityRegression` object with numeric `iterations`, the tested orders, and observed outcomes; calling a test "bounded replay" without this record can hide whether it actually executed repeated assertions. If original execution or a detector was unavailable, say so rather than inventing a passing observation.
 
+## Examples
+
+- Good: two writers are paused after both read the same revision, both commit orders are driven, the losing update appears in exactly one order, and the fix makes read/validate/commit atomic per entity with a repeated-replay regression asserting the invariant every iteration.
+- Bad: adding a sleep or a longer timeout until the hang disappears. Timing masks the schedule; it does not remove the conflicting interleaving.
+
+## Anti-patterns
+
+| Excuse | Reality |
+| --- | --- |
+| "No race-detector finding, so no race" | A logical race across `await` on one thread produces no sanitizer finding |
+| "Both tasks reached `await`, so order is proven" | Log order and timestamps do not prove happens-before |
+| "Fixed schedule repeated 100 times is stress coverage" | Fixed-schedule repetition is repeatability evidence, not varied-scheduling stress |
+| "Remove the lock, the deadlock is gone" | Removing synchronization trades deadlock for lost updates unless the boundary is redesigned |
+
+## Verification checklist
+
+- [ ] Observable contract, actors, shared objects, and enforcing boundary named before editing
+- [ ] Original conflicting schedule forced and recorded for both commit orders where applicable
+- [ ] Regression fails before the fix and passes after, across each relevant opposite order plus a non-overlapping control
+- [ ] Repeatability/stress record carries numeric iterations, schedule IDs, and per-iteration outcomes in a named object
+- [ ] Recovery path exercised: valid work proceeds on the same entity after conflict, cancellation, or teardown
+
 Read [the incident evidence and schedule playbook](references/incident-evidence.md) for reproducible trace fields, schedule harnesses, causal examples, deadlock graphs, and verification traps. Use [the maintained source map](references/sources.md) for authoritative tool/evidence limits. Parent `debugging` owns the general root cause, fix, and regression flow; use `deterministic-debugging` for defects on a single path, `distributed-debugging` for causality across services, and `performance-debugging` for resource/latency investigation without a concurrency correctness failure.

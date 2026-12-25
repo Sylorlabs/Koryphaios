@@ -12,6 +12,14 @@ export type AppearanceThemePreset =
   | 'gruvbox'
   | 'tokyo'
   | 'solarized'
+  | 'obsidian'
+  | 'espresso'
+  | 'everforest'
+  | 'rose-pine'
+  | 'bordeaux'
+  | 'cobalt'
+  | 'amethyst'
+  | 'custom-dark'
   | 'kintsugi-light'
   | 'light'
   | 'nord-light'
@@ -20,7 +28,14 @@ export type AppearanceThemePreset =
   | 'everforest-light'
   | 'gruvbox-light'
   | 'rose-pine-dawn'
-  | 'catppuccin-latte';
+  | 'catppuccin-latte'
+  | 'coffee'
+  | 'apricot'
+  | 'mint'
+  | 'sakura'
+  | 'cerulean'
+  | 'slate-mist'
+  | 'custom-light';
 
 /** v1-only preset sentinel: adaptive mode is `mode: 'system'` in v2. */
 export type AppearanceThemePresetV1 = AppearanceThemePreset | 'system';
@@ -55,6 +70,7 @@ export interface AppearanceModeSettings {
   secondaryAccent: AppearanceAccent;
   customAccent?: AppearanceAccentValue;
   customSecondaryAccent?: AppearanceAccentValue;
+  customBaseColor?: string;
 }
 
 /** v2: separate light/dark appearances plus an explicit mode. */

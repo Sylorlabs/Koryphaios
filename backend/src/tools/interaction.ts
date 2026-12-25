@@ -280,7 +280,7 @@ export class AskUserTool implements Tool {
   readonly name = 'ask_user';
   readonly role = 'manager' as const;
   readonly description =
-    "Ask the user a question and wait for their answer. Use it whenever you are unsure, the request is ambiguous, or a decision would materially change the result. Provide 2-4 short options with your recommendation first; the UI always offers a custom-answer box, so do not add an 'Other' option. The question and every option render as chat Markdown, so when the choice is visual (icons, colors, charts, layouts) show it inline: a fenced html block in the question for a sketch, [text]{color=accent} or ==highlights== in options, and a color or chart block for swatches and data. Always size visual html blocks to their actual rendered height with ```html height=<px> (80-1200, e.g. ```html height=240 flush) or <meta name=\"kory-height\" content=\"<px>\"> and use responsive widths (100% / grid / flex, balanced padding, no overflowing fixed widths) so the full visual fits cleanly without scrolling or clipped text. The answer you receive is the option's raw text.";
+    "Ask the user a question and wait for their answer. Use it whenever you are unsure, the request is ambiguous, or a decision would materially change the result. Provide 2-4 short options with your recommendation first; the UI always offers a custom-answer box, so do not add an 'Other' option. The question and every option render as chat Markdown, so when the choice is visual (icons, colors, charts, layouts) show it inline: a fenced html block in the question for a sketch, [text]{color=accent} or ==highlights== in options, and a color or chart block for swatches and data. Fenced html blocks render seamlessly on the chat surface with a transparent canvas, automatic content height (no outer border or scrollbar by default), and injected theme CSS variables (--color-surface-0..4, --color-border, --color-text-primary, --color-text-secondary, --color-text-muted, --color-accent, --font-sans, --font-mono). Leave html and body transparent with zero outer padding, use those theme tokens for UI chrome instead of hardcoding a dark or light background (use literal colors only for actual swatches, theme mockups, or artwork), use responsive widths (100% / grid / flex), and keep previews concise so they blend naturally into the chat. The answer you receive is the option's raw text.";
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -638,7 +638,7 @@ export class AskManagerTool implements Tool {
       name: this.name,
       output: JSON.stringify({
         type: 'INTERVENTION_REQUEST',
-        question: (call.input as any).question,
+        question: call.input.question,
       }),
       isError: false,
       durationMs: 0,

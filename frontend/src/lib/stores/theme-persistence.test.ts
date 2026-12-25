@@ -201,4 +201,50 @@ describe('theme mode and scheme behaviour', () => {
     expect(theme.dark.preset).toBe('kintsugi');
     expect(theme.light.preset).toBe('kintsugi-light');
   });
+
+  it('persists and applies custom theme base colors per scheme', async () => {
+    theme.setMode('dark');
+    theme.setModeCustomTheme('dark', '#2e5a44');
+    theme.setModeCustomTheme('light', '#c49a6c');
+
+    expect(theme.dark.preset).toBe('custom-dark');
+    expect(theme.dark.customBaseColor).toBe('#2E5A44');
+    expect(theme.light.preset).toBe('custom-light');
+    expect(theme.light.customBaseColor).toBe('#C49A6C');
+
+    const local = JSON.parse(localStorage.getItem('koryphaios-theme') ?? '{}');
+    expect(local.dark.preset).toBe('custom-dark');
+    expect(local.dark.customBaseColor).toBe('#2E5A44');
+    expect(local.light.preset).toBe('custom-light');
+    expect(local.light.customBaseColor).toBe('#C49A6C');
+
+    const expectedDarkPalette = theme.paletteFor('custom-dark', '#2E5A44');
+    expect(document.documentElement.style.getPropertyValue('--color-surface-0')).toBe(
+      expectedDarkPalette?.['--color-surface-0'],
+    );
+
+    // Reloading preserves custom presets and base colors.
+    const reloaded = await freshStore(local);
+    expect(reloaded.dark.preset).toBe('custom-dark');
+    expect(reloaded.dark.customBaseColor).toBe('#2E5A44');
+    expect(reloaded.light.preset).toBe('custom-light');
+    expect(reloaded.light.customBaseColor).toBe('#C49A6C');
+  });
+
+  it('ignores invalid custom base colors and strips malformed stored hex', async () => {
+    theme.setModeCustomTheme('dark', 'not-a-color');
+    expect(theme.dark.preset).toBe('kintsugi');
+    expect(theme.dark.customBaseColor).toBeUndefined();
+
+    const reloaded = await freshStore({
+      version: 2,
+      mode: 'light',
+      font: 'inter',
+      dark: { preset: 'obsidian', accent: 'gold', secondaryAccent: 'gold', customBaseColor: 'bad' },
+      light: { preset: 'coffee', accent: 'gold', secondaryAccent: 'gold' },
+    });
+    expect(reloaded.dark.preset).toBe('obsidian');
+    expect(reloaded.dark.customBaseColor).toBeUndefined();
+    expect(reloaded.light.preset).toBe('coffee');
+  });
 });

@@ -3,6 +3,14 @@
 
 import { serverLog } from '../../logger';
 import type { KMSProvider } from '../types';
+import type {
+  KMSClient,
+  DescribeKeyCommand as DescribeKeyCommandType,
+  GenerateDataKeyCommand as GenerateDataKeyCommandType,
+  DecryptCommand as DecryptCommandType,
+  GetKeyRotationStatusCommand as GetKeyRotationStatusCommandType,
+  EnableKeyRotationCommand as EnableKeyRotationCommandType,
+} from '@aws-sdk/client-kms';
 
 export interface AWSKMSConfig {
   /** AWS region */
@@ -18,21 +26,6 @@ export interface AWSKMSConfig {
   /** Custom endpoint for VPC endpoints or LocalStack testing */
   endpoint?: string;
 }
-
-// AWS SDK types (for type checking without requiring the package)
-// @ts-ignore
-type KMSClientType = typeof import('@aws-sdk/client-kms').KMSClient;
-// @ts-ignore
-type DescribeKeyCommandType = typeof import('@aws-sdk/client-kms').DescribeKeyCommand;
-// @ts-ignore
-type GenerateDataKeyCommandType = typeof import('@aws-sdk/client-kms').GenerateDataKeyCommand;
-// @ts-ignore
-type DecryptCommandType = typeof import('@aws-sdk/client-kms').DecryptCommand;
-// @ts-ignore
-type GetKeyRotationStatusCommandType =
-  typeof import('@aws-sdk/client-kms').GetKeyRotationStatusCommand;
-// @ts-ignore
-type EnableKeyRotationCommandType = typeof import('@aws-sdk/client-kms').EnableKeyRotationCommand;
 
 /**
  * AWS KMS Provider
@@ -60,7 +53,7 @@ type EnableKeyRotationCommandType = typeof import('@aws-sdk/client-kms').EnableK
 export class AWSKMSProvider implements KMSProvider {
   readonly name = 'aws-kms';
   private config: AWSKMSConfig;
-  private client: any = null;
+  private client: KMSClient | null = null;
 
   constructor(config: AWSKMSConfig) {
     this.config = config;
@@ -69,19 +62,18 @@ export class AWSKMSProvider implements KMSProvider {
   async initialize(): Promise<void> {
     try {
       // Dynamic import to avoid bundling AWS SDK when not needed
-      let KMSClient: KMSClientType;
-      let DescribeKeyCommand: DescribeKeyCommandType;
+      let KMSClientCtor: typeof KMSClient;
+      let DescribeKeyCommandCtor: typeof DescribeKeyCommandType;
 
       try {
-        // @ts-ignore - Optional dependency
         const awsSdk = await import('@aws-sdk/client-kms');
-        KMSClient = awsSdk.KMSClient;
-        DescribeKeyCommand = awsSdk.DescribeKeyCommand;
+        KMSClientCtor = awsSdk.KMSClient;
+        DescribeKeyCommandCtor = awsSdk.DescribeKeyCommand;
       } catch (importError) {
         throw new Error('AWS SDK not found. Install it with: npm install @aws-sdk/client-kms');
       }
 
-      const clientConfig: any = {
+      const clientConfig: ConstructorParameters<typeof KMSClient>[0] = {
         region: this.config.region,
       };
 
@@ -99,11 +91,11 @@ export class AWSKMSProvider implements KMSProvider {
         };
       }
 
-      this.client = new KMSClient(clientConfig);
+      this.client = new KMSClientCtor(clientConfig);
 
       // Verify key exists and we have access
       await this.client.send(
-        new DescribeKeyCommand({
+        new DescribeKeyCommandCtor({
           KeyId: this.config.keyId,
         }),
       );
@@ -124,7 +116,6 @@ export class AWSKMSProvider implements KMSProvider {
     }
 
     try {
-      // @ts-ignore - Optional dependency
       const { GenerateDataKeyCommand } = await import('@aws-sdk/client-kms');
 
       const response = await this.client.send(
@@ -159,7 +150,6 @@ export class AWSKMSProvider implements KMSProvider {
     }
 
     try {
-      // @ts-ignore - Optional dependency
       const { DecryptCommand } = await import('@aws-sdk/client-kms');
 
       const ciphertextBlob = Buffer.from(encryptedDek, 'base64');
@@ -188,7 +178,6 @@ export class AWSKMSProvider implements KMSProvider {
     }
 
     try {
-      // @ts-ignore - Optional dependency
       const { DescribeKeyCommand } = await import('@aws-sdk/client-kms');
 
       const response = await this.client.send(
@@ -222,7 +211,6 @@ export class AWSKMSProvider implements KMSProvider {
     }
 
     try {
-      // @ts-ignore - Optional dependency
       const { GetKeyRotationStatusCommand, EnableKeyRotationCommand } =
         await import('@aws-sdk/client-kms');
 
@@ -255,7 +243,6 @@ export class AWSKMSProvider implements KMSProvider {
     }
 
     try {
-      // @ts-ignore - Optional dependency
       const { DescribeKeyCommand } = await import('@aws-sdk/client-kms');
 
       await this.client.send(
@@ -280,7 +267,6 @@ export class AWSKMSProvider implements KMSProvider {
     }
 
     try {
-      // @ts-ignore - Optional dependency
       const { DescribeKeyCommand } = await import('@aws-sdk/client-kms');
 
       const response = await this.client.send(

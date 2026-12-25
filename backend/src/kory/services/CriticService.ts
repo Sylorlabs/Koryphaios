@@ -92,6 +92,24 @@ const CRITIC_MAX_ROUTE_ATTEMPTS = 3;
 // again so a transiently broken Critic is not banned forever.
 const CRITIC_ROUTE_FAILURE_TTL_MS = 10 * 60 * 1000;
 
+/** Manager-facing guidance for invoking the Critic: routes that recently
+ *  failed to run, with a short reason, so the manager does not pin them again.
+ *  Returns undefined when nothing failed inside the TTL. */
+export function buildCriticRoutingNotes(
+  failed: ReadonlyMap<string, { failedAt: number; error: string }> | undefined,
+  now: number = Date.now(),
+): string | undefined {
+  if (!failed) return undefined;
+  const lines = [...failed.entries()]
+    .filter(([, entry]) => now - entry.failedAt < CRITIC_ROUTE_FAILURE_TTL_MS)
+    .map(([route, entry]) => {
+      const reason = entry.error.replace(/\s+/g, ' ').trim().slice(0, 160);
+      return `- ${route} failed to run (${reason}). Do not prioritize it; pick another Critic.`;
+    });
+  if (!lines.length) return undefined;
+  return `Critic routing notes (recent failures in this chat):\n${lines.join('\n')}`;
+}
+
 export interface CriticGateResult {
   passed: boolean;
   skipped?: boolean;

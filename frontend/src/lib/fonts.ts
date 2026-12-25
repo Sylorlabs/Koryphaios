@@ -10,8 +10,12 @@
 
 import type { FontFamily } from './stores/theme.svelte';
 
-// Map each FontFamily id to its @fontsource package name.
-// berkeley-mono has no @fontsource package — it falls back to JetBrains Mono.
+// Map each FontFamily id to its @fontsource package name. Every id in the
+// picker must have an entry here (or a documented fallback below) — otherwise
+// the picker offers a font that silently renders as the system fallback.
+// berkeley-mono and sf-mono have no @fontsource package: berkeley falls back
+// to JetBrains Mono, sf-mono to the ui-monospace system stack (both stacks
+// in theme.svelte.ts carry those fallbacks explicitly).
 const FONT_PACKAGE: Partial<Record<FontFamily, string>> = {
   inter: 'inter',
   geist: 'geist-sans',
@@ -26,6 +30,16 @@ const FONT_PACKAGE: Partial<Record<FontFamily, string>> = {
   'fira-code': 'fira-code',
   'source-serif': 'source-serif-4',
   'roboto-slab': 'roboto-slab',
+  lora: 'lora',
+  merriweather: 'merriweather',
+  'noto-serif': 'noto-serif',
+  playfair: 'playfair-display',
+  'open-sans': 'open-sans',
+  lato: 'lato',
+  montserrat: 'montserrat',
+  nunito: 'nunito',
+  poppins: 'poppins',
+  'roboto-mono': 'roboto-mono',
 };
 
 const WEIGHTS = ['300', '400', '500', '600', '700'];

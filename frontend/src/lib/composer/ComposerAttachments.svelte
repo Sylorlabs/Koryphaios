@@ -3,8 +3,11 @@
   // (with per-image lightbox preview) and the "Use transcript" action for
   // audio clips.
   import X from 'lucide-svelte/icons/x';
-  import { chatMediaKind } from '@koryphaios/shared';
+  import { chatMediaKind, chatTextMimeType } from '@koryphaios/shared';
   import MediaAttachment from '../components/MediaAttachment.svelte';
+  import FileText from 'lucide-svelte/icons/file-text';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
+  import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import type { ComposerAttachments } from './attachments.svelte';
   import type { VoiceCapture } from './voice-capture.svelte';
 
@@ -12,9 +15,33 @@
     media: ComposerAttachments;
     voice: VoiceCapture;
     admissionPending: boolean;
+    /** Re-insert a text attachment's contents into the draft (detach back inline). */
+    onExpandText?: (attachment: { name: string; text: string }) => void;
   }
 
-  let { media, voice, admissionPending }: Props = $props();
+  let { media, voice, admissionPending, onExpandText }: Props = $props();
+
+  let expanded = $state<Record<string, boolean>>({});
+
+  function toggleExpanded(name: string) {
+    expanded = { ...expanded, [name]: !expanded[name] };
+  }
+
+  function decodedText(data: string): string {
+    try {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      return new TextDecoder().decode(bytes);
+    } catch {
+      return '';
+    }
+  }
+
+  function formatSize(data: string): string {
+    const bytes = Math.ceil((data.length * 3) / 4);
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
 
   let previewDialogRef = $state<HTMLDivElement>();
 
@@ -48,6 +75,31 @@
               class="h-16 w-16 object-cover transition-transform duration-200 group-hover:scale-105"
             />
           </button>
+        {:else if chatTextMimeType(attachment.name, attachment.mimeType)}
+          <div class="px-3 py-2">
+            <div class="flex items-center gap-2 pr-5">
+              <FileText size={15} style="color: var(--color-text-muted)" />
+              <span class="min-w-0 flex-1 truncate text-xs" style="color: var(--color-text-primary)" title={attachment.name}>{attachment.name}</span>
+              <span class="shrink-0 text-[11px]" style="color: var(--color-text-muted)">{formatSize(attachment.data)}</span>
+            </div>
+            <div class="mt-1.5 flex items-center gap-3">
+              <button type="button" class="flex items-center gap-1 text-[11px]" style="color: var(--color-accent)" disabled={admissionPending}
+                aria-expanded={!!expanded[attachment.name]}
+                onclick={() => toggleExpanded(attachment.name)}>
+                {#if expanded[attachment.name]}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+                {expanded[attachment.name] ? 'Hide text' : 'Show text'}
+              </button>
+              {#if onExpandText}
+                <button type="button" class="text-[11px]" style="color: var(--color-accent)" disabled={admissionPending}
+                  onclick={() => onExpandText?.({ name: attachment.name, text: decodedText(attachment.data) })}>
+                  Put back in text field
+                </button>
+              {/if}
+            </div>
+            {#if expanded[attachment.name]}
+              <pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded p-2 text-[11px]" style="background: var(--color-surface-2); color: var(--color-text-secondary)">{decodedText(attachment.data)}</pre>
+            {/if}
+          </div>
         {:else}
           <MediaAttachment
             data={attachment.data}

@@ -148,20 +148,20 @@
       "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://docs.opencv.org/4.13.0/da/d54/group__imgproc__transform.html",
+      "url": "https://opencv2-python-tutorials.readthedocs.io/en/latest/py_tutorials/py_imgproc/py_geometric_transformations/py_geometric_transformations.html",
       "sourceType": "official-docs",
       "versionScope": "OpenCV 4.13 geometric transforms",
       "staleAfterDays": 90,
       "notes": "Resize/affine/perspective geometry, inverse mapping and interpolation behavior.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-24"
     },
     {
-      "url": "https://docs.opencv.org/4.13.0/d4/d94/tutorial_camera_calibration.html",
+      "url": "https://opencv2-python-tutorials.readthedocs.io/en/latest/py_tutorials/py_calib3d/py_calibration/py_calibration.html",
       "sourceType": "official-docs",
       "versionScope": "OpenCV 4.13 camera-calibration tutorial",
       "staleAfterDays": 90,
       "notes": "Camera distortion, calibration and pixel-to-world geometry assumptions.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://cocodataset.org/#detection-eval",

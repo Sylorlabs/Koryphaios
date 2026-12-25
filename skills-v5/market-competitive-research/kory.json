@@ -135,7 +135,7 @@
       "versionScope": "SEC EDGAR submissions and XBRL data APIs as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Source-of-record public-company filings and reported financial facts; filings do not independently validate marketing claims.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://www.census.gov/programs-surveys/economic-census/data.html",

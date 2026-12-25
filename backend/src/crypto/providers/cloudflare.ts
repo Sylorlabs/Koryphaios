@@ -22,7 +22,7 @@ interface KVResponse {
   success: boolean;
   errors?: { message: string }[];
   messages?: string[];
-  result?: any;
+  result?: unknown;
 }
 
 export class CloudflareKMSProvider implements KMSProvider {

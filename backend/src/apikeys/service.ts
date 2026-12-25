@@ -26,7 +26,7 @@ export interface ApiKey {
   usageCount: number;
   isActive: boolean;
   createdAt: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface ApiKeyWithPlaintext extends ApiKey {
@@ -39,7 +39,7 @@ export interface CreateApiKeyInput {
   scopes?: ApiKeyScope[];
   rateLimitTier?: string;
   expiresInDays?: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface ApiKeyValidationResult {
@@ -51,7 +51,7 @@ export interface ApiKeyValidationResult {
 export class ApiKeyService {
   private audit = createAuditLogService();
 
-  async create(input: any): Promise<ApiKeyWithPlaintext> {
+  async create(input: CreateApiKeyInput): Promise<ApiKeyWithPlaintext> {
     const plaintextKey = `${KEY_PREFIX}${crypto.randomBytes(KEY_LENGTH).toString('base64url')}`;
     const prefix = plaintextKey.slice(0, 8);
     const hashedKey = crypto.createHash('sha256').update(plaintextKey).digest('hex');
@@ -162,7 +162,7 @@ export class ApiKeyService {
     return false;
   }
 
-  private rowToApiKey(row: any): ApiKey {
+  private rowToApiKey(row: typeof apiKeys.$inferSelect): ApiKey {
     return {
       id: row.id,
       userId: row.userId,
@@ -170,10 +170,10 @@ export class ApiKeyService {
       prefix: row.prefix,
       hashedKey: row.hashedKey,
       scopes: JSON.parse(row.scopes),
-      rateLimitTier: row.rateLimitTier,
+      rateLimitTier: row.rateLimitTier ?? 'free',
       expiresAt: row.expiresAt ? row.expiresAt.getTime() : null,
       lastUsedAt: row.lastUsedAt ? row.lastUsedAt.getTime() : null,
-      usageCount: row.usageCount,
+      usageCount: row.usageCount ?? 0,
       isActive: row.isActive === 1,
       createdAt: row.createdAt.getTime(),
       metadata: row.metadata ? JSON.parse(row.metadata) : undefined,

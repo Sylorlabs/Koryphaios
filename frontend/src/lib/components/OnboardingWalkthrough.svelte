@@ -79,7 +79,7 @@
   let direction = $state<1 | -1>(1);
   let dialog = $state<HTMLDivElement | null>(null);
   let accentPickerOpen = $state(false);
-  let accentPickerTarget = $state<'primary' | 'secondary'>('primary');
+  let accentPickerTarget = $state<'primary' | 'secondary' | 'theme'>('primary');
   let accentPickerScheme = $state<ThemeScheme>('dark');
   let cliImportPanel = $state<CliChatImportPanel | null>(null);
   let portedChatsCount = $state(0);
@@ -275,6 +275,12 @@
     accentPickerOpen = true;
   }
 
+  function openThemePicker(scheme: ThemeScheme) {
+    accentPickerScheme = scheme;
+    accentPickerTarget = 'theme';
+    accentPickerOpen = true;
+  }
+
   function handleKeydown(event: KeyboardEvent) {
     const target = event.target as HTMLElement | null;
     const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
@@ -444,7 +450,11 @@
                   Changes apply instantly. You can revisit them in Settings, Appearance.
                 </p>
                 <div class="mt-5">
-                  <ThemeModeEditor compact onChooseAccent={openAccentPicker} />
+                  <ThemeModeEditor
+                    compact
+                    onChooseAccent={openAccentPicker}
+                    onChooseCustomTheme={openThemePicker}
+                  />
                 </div>
               {:else if step.id === 'style'}
                 <h2 id="walkthrough-title" class="slide-title">How should Kory work with you?</h2>

@@ -66,7 +66,7 @@ const readyGate = (): SkillPromotionGate => ({
 });
 
 describe('V5 skill audit ledger', () => {
-  test('initializes all bundled skills and marks the 183 V5 packages as candidates', () => {
+  test('initializes all bundled skills and marks the 184 V5 packages as candidates', () => {
     const root = mkdtempSync(join(tmpdir(), 'kory-v5-audit-'));
     roots.push(root);
     const definitionAudit = auditBundledSkillDefinitions();
@@ -80,10 +80,10 @@ describe('V5 skill audit ledger', () => {
         now: new Date('2026-09-01T12:00:00Z'),
       },
     );
-    expect(ledger.librarySize).toBe(185);
-    expect(ledger.records).toHaveLength(185);
+    expect(ledger.librarySize).toBe(186);
+    expect(ledger.records).toHaveLength(186);
     expect(ledger.records.filter((record) => record.cohort === 'base')).toHaveLength(38);
-    expect(ledger.records.filter((record) => record.cohort === 'professional')).toHaveLength(47);
+    expect(ledger.records.filter((record) => record.cohort === 'professional')).toHaveLength(48);
     expect(ledger.records.filter((record) => record.cohort === 'specialist-v4')).toHaveLength(100);
     for (const skillPackage of V5_SKILL_PACKAGE_CATALOG.packages) {
       expect(
@@ -102,7 +102,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.2.6',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(migrated.steward).toBe('ChatGPT web — skill-authoring-evaluation');
+    expect(migrated.steward).toBe('ChatGPT web: skill-authoring-evaluation');
     const routing = ledger.records.find((record) => record.skill === 'task-routing')!;
     expect(routing).toMatchObject({
       v5Status: 'candidate',
@@ -110,7 +110,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.1.0',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(routing.steward).toBe('ChatGPT web — task-routing');
+    expect(routing.steward).toBe('ChatGPT web: task-routing');
     const repositoryDiscovery = ledger.records.find(
       (record) => record.skill === 'repository-environment-discovery',
     )!;
@@ -120,7 +120,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.1',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(repositoryDiscovery.steward).toBe('ChatGPT web — repository-environment-discovery');
+    expect(repositoryDiscovery.steward).toBe('ChatGPT web: repository-environment-discovery');
     const planMode = ledger.records.find((record) => record.skill === 'plan-mode')!;
     expect(planMode).toMatchObject({
       v5Status: 'candidate',
@@ -128,7 +128,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.2.1',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(planMode.steward).toBe('ChatGPT web — plan-mode');
+    expect(planMode.steward).toBe('ChatGPT web: plan-mode');
     const humanExperience = ledger.records.find((record) => record.skill === 'human-experience')!;
     expect(humanExperience).toMatchObject({
       v5Status: 'candidate',
@@ -136,7 +136,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.1',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(humanExperience.steward).toBe('ChatGPT web — human-experience');
+    expect(humanExperience.steward).toBe('ChatGPT web: human-experience');
     const userResearch = ledger.records.find((record) => record.skill === 'user-research')!;
     expect(userResearch).toMatchObject({
       v5Status: 'candidate',
@@ -144,7 +144,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.0',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(userResearch.steward).toBe('ChatGPT web — user-research');
+    expect(userResearch.steward).toBe('ChatGPT web: user-research');
     const interactionDesign = ledger.records.find(
       (record) => record.skill === 'interaction-design',
     )!;
@@ -154,7 +154,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.1.0',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(interactionDesign.steward).toBe('ChatGPT web — interaction-design');
+    expect(interactionDesign.steward).toBe('ChatGPT web: interaction-design');
     const informationArchitecture = ledger.records.find(
       (record) => record.skill === 'information-architecture',
     )!;
@@ -164,7 +164,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.2',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(informationArchitecture.steward).toBe('ChatGPT web — information-architecture');
+    expect(informationArchitecture.steward).toBe('ChatGPT web: information-architecture');
     const visualInterfaceDesign = ledger.records.find(
       (record) => record.skill === 'visual-interface-design',
     )!;
@@ -174,7 +174,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.2',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(visualInterfaceDesign.steward).toBe('ChatGPT web — visual-interface-design');
+    expect(visualInterfaceDesign.steward).toBe('ChatGPT web: visual-interface-design');
     const contentErrorDesign = ledger.records.find(
       (record) => record.skill === 'content-error-design',
     )!;
@@ -184,7 +184,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.1',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(contentErrorDesign.steward).toBe('ChatGPT web — content-error-design');
+    expect(contentErrorDesign.steward).toBe('ChatGPT web: content-error-design');
     const accessibilityPractice = ledger.records.find(
       (record) => record.skill === 'accessibility-practice',
     )!;
@@ -194,7 +194,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.2',
       routing: { positive: 6, negative: 6, ambiguous: 4, adversarial: 4 },
     });
-    expect(accessibilityPractice.steward).toBe('ChatGPT web — accessibility-practice');
+    expect(accessibilityPractice.steward).toBe('ChatGPT web: accessibility-practice');
     const usabilityEvaluation = ledger.records.find(
       (record) => record.skill === 'usability-evaluation',
     )!;
@@ -204,7 +204,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.3',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(usabilityEvaluation.steward).toBe('ChatGPT web — usability-evaluation');
+    expect(usabilityEvaluation.steward).toBe('ChatGPT web: usability-evaluation');
     const developerExperience = ledger.records.find(
       (record) => record.skill === 'developer-experience',
     )!;
@@ -214,7 +214,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.0',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(developerExperience.steward).toBe('ChatGPT web — developer-experience');
+    expect(developerExperience.steward).toBe('ChatGPT web: developer-experience');
     const frontendEngineering = ledger.records.find(
       (record) => record.skill === 'frontend-engineering',
     )!;
@@ -224,7 +224,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.2',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(frontendEngineering.steward).toBe('ChatGPT web — frontend-engineering');
+    expect(frontendEngineering.steward).toBe('ChatGPT web: frontend-engineering');
     const webInterface = ledger.records.find((record) => record.skill === 'web-interface')!;
     expect(webInterface).toMatchObject({
       v5Status: 'candidate',
@@ -232,7 +232,7 @@ describe('V5 skill audit ledger', () => {
       packageVersion: '5.0.7',
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
     });
-    expect(webInterface.steward).toBe('ChatGPT web — web-interface');
+    expect(webInterface.steward).toBe('ChatGPT web: web-interface');
     const nativeInterface = ledger.records.find((record) => record.skill === 'native-interface')!;
     expect(nativeInterface).toMatchObject({
       v5Status: 'candidate',
@@ -241,7 +241,7 @@ describe('V5 skill audit ledger', () => {
       routing: { positive: 5, negative: 5, ambiguous: 3, adversarial: 3 },
       taskMaturity: { individual: 2, scaffold: 0 },
     });
-    expect(nativeInterface.steward).toBe('ChatGPT web — native-interface');
+    expect(nativeInterface.steward).toBe('ChatGPT web: native-interface');
     const typescriptJavascript = ledger.records.find(
       (record) => record.skill === 'typescript-javascript-engineering',
     )!;
@@ -249,7 +249,7 @@ describe('V5 skill audit ledger', () => {
       taskMaturity: { individual: 2, scaffold: 0 },
       nextAction: 'run held-out routing and paired full-task V5 evaluation suite',
     });
-    expect(ledger.records.filter((record) => record.v5Status === 'candidate')).toHaveLength(183);
+    expect(ledger.records.filter((record) => record.v5Status === 'candidate')).toHaveLength(184);
     // The two runtime Critic controls are bundled for host workflow prompts,
     // but have no V5 package and therefore remain outside the 182-package
     // qualification inventory.

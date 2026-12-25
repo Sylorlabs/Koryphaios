@@ -77,7 +77,9 @@ function writeDrafts(drafts: StoredDrafts, storage: Storage | undefined = safeSt
       .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
       .slice(0, MAX_RECORDS);
     storage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(sorted)));
-  } catch {}
+  } catch {
+    // Storage is best effort here; a quota or privacy-mode failure must not break the UI.
+  }
 }
 
 export function loadAgentEditorDraft(scope: string | null | undefined): AgentEditorDraft {

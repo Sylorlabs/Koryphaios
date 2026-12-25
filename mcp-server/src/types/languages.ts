@@ -24,7 +24,7 @@ export interface LanguageHandler {
   getDebugCapabilities(): LanguageDebugCapabilities;
   createDebugSession(config: LanguageDebugConfig): Promise<LanguageDebugSession>;
   analyzePerformance(source: string): Promise<PerformanceAnalysis>;
-  on(event: string, listener: (...args: any[]) => void): this;
+  on(event: string, listener: (...args: unknown[]) => void): this;
 }
 
 export interface DetectionOptions {

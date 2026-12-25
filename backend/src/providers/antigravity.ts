@@ -44,6 +44,7 @@ import {
 import { join, dirname } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import {
+  contextMovedSinceNativeTurn,
   type Provider,
   type ProviderEvent,
   type ProviderMessage,
@@ -1317,8 +1318,17 @@ export class AntigravityProvider implements Provider {
       canResumeNativeConversation && request.sessionId
         ? sessionConversations.get(conversationKey)
         : undefined;
+    // Cross-provider handoff: if the last assistant reply came from another
+    // provider, the cached agy transcript never saw it. Resuming would send
+    // only the new user turn and silently lose that reply — force a fresh
+    // conversation so the full canonical history is replayed.
+    const handedOffFromAnotherProvider = contextMovedSinceNativeTurn(
+      request.messages,
+      this.name,
+    );
     let convId =
       canResumeNativeConversation &&
+      !handedOffFromAnotherProvider &&
       canResumeAntigravityConversation(
         cachedConversation,
         providerConversationRevision,
@@ -1330,7 +1340,8 @@ export class AntigravityProvider implements Provider {
     if (
       request.sessionId &&
       cachedConversation &&
-      (request.forceFreshConversation ||
+      (handedOffFromAnotherProvider ||
+        request.forceFreshConversation ||
         cachedConversation.providerConversationRevision !== providerConversationRevision ||
         cachedConversation.contextFingerprint !== contextFingerprint)
     ) {

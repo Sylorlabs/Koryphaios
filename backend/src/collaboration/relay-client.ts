@@ -21,6 +21,20 @@ interface RelayConfig {
 
 type EventHandler = (msg: Record<string, unknown>) => void;
 
+interface RelaySessionResponse {
+  ok?: boolean;
+  error?: string;
+  sessionId: string;
+  sessionToken: string;
+  joinCode: string;
+}
+
+interface RelayInviteResponse {
+  ok?: boolean;
+  error?: string;
+  inviteUrl: string;
+}
+
 class HybridPeerTransport {
   private peers = new Map<
     string,
@@ -248,7 +262,7 @@ export class RelayClient {
     });
 
     if (!res.ok) throw new Error(`Relay rejected session create: ${res.status}`);
-    const data = (await res.json()) as any;
+    const data = (await res.json()) as RelaySessionResponse;
     if (!data.ok) throw new Error(data.error || 'Relay error');
 
     this.sessionId = data.sessionId;
@@ -290,7 +304,7 @@ export class RelayClient {
       body: JSON.stringify({ tierId }),
     });
     if (!res.ok) throw new Error(`Failed to create invite: ${res.status}`);
-    const data = (await res.json()) as any;
+    const data = (await res.json()) as RelayInviteResponse;
     if (!data.ok) throw new Error(data.error || 'Relay error');
     return data.inviteUrl as string;
   }

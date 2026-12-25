@@ -283,7 +283,10 @@ export class PHPHandler extends BaseLanguageHandler {
       const errors: LanguageError[] = [];
 
       if (result.files) {
-        for (const file of Object.values(result.files) as any[]) {
+        const files = Object.values(result.files) as Array<{
+          messages?: Array<{ message: string; line?: number }>;
+        }>;
+        for (const file of files) {
           for (const message of file.messages || []) {
             errors.push(this.createError(message.message, filePath, message.line || 1, 1, 'error'));
           }
@@ -302,7 +305,16 @@ export class PHPHandler extends BaseLanguageHandler {
       const errors: LanguageError[] = [];
 
       if (result.files) {
-        for (const file of Object.values(result.files) as any[]) {
+        const files = Object.values(result.files) as Array<{
+          messages?: Array<{
+            message: string;
+            line?: number;
+            column?: number;
+            type?: string;
+            source?: string;
+          }>;
+        }>;
+        for (const file of files) {
           for (const message of file.messages || []) {
             errors.push(
               this.createError(

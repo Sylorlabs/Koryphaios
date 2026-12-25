@@ -509,6 +509,47 @@ export const PROVIDER_DISPLAY: Partial<Record<ProviderName, ProviderDisplayMeta>
       'Install WorkBuddy AI and it is ready. kory__ MCP tools (context, notes, ' +
       'delegation) are injected into every turn automatically.',
   },
+  'freecode-desktop': {
+    label: 'Freecode Desktop',
+    deployment: 'local',
+    description:
+      'Hooks directly into the Freecode desktop app installed on this machine — NOT the CLI. ' +
+      'Runs the desktop app’s bundled runtime.mjs and OpenCode v2 engine headless (no window ' +
+      'needed), reusing one warm server for fast turns, the full funded model catalog, ' +
+      '200k/32k limits, and live daily /usage quota telemetry.',
+    credentialUrl: 'https://freecode.sh/download',
+    managerHint:
+      'Download the Freecode desktop app at https://freecode.sh/download, sign in once, and click Check.',
+  },
+  'deepai-code': {
+    label: 'DeepAI Code',
+    deployment: 'local',
+    description:
+      'Hooks directly into the DeepAI Code desktop app installed on this machine — NOT a cloud API key. ' +
+      'Runs the installed app and its CLI shim headless, reading the 37-model catalog (free 0-theos models ' +
+      'plus paid models) from the app-owned caches/deepai.json cache. Sign in once inside the DeepAI Code ' +
+      'app; Koryphaios never copies, reads, or asks for your credentials.',
+    managerHint:
+      'Install the DeepAI Code desktop app, sign in once inside the app (no credential copying), and click Check.',
+  },
+  capy: {
+    label: 'Capy',
+    // Capy exposes no raw inference endpoint — only cloud-agent threads that
+    // run Capy's own tools. Text-only thread turns work; Koryphaios tool
+    // turns are refused honestly by the provider (never silently swapped).
+    deployment: 'api',
+    iconPath: '/provider-icons/capy-color.svg',
+    description:
+      'Uses your own capy_… API key (minted in Capy under Settings → API) to run text-only ' +
+      'conversations in Capy cloud threads. Capy has no raw inference API and no way to run ' +
+      'Koryphaios tools — its threads always use Capy’s built-in tools — so tool-using turns ' +
+      'are refused with an explanation rather than silently substituted. The free "-ads" ' +
+      'models are web/desktop-only and are refused by Capy’s API, so they are not listed here. ' +
+      'Per-token prices are not published by Capy’s API, so they are shown as unknown rather than guessed.',
+    credentialUrl: 'https://docs.capy.ai/api-reference/authentication',
+    managerHint:
+      'Mint a capy_… API key in Capy → Settings → API and paste it here (service user + spend cap recommended).',
+  },
   autoclaw: {
     label: 'AutoClaw',
     iconPath: '/provider-icons/autoclaw.svg',

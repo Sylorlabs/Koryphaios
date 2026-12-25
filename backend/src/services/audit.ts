@@ -16,7 +16,7 @@ export interface AuditLogEntry {
   userAgent?: string;
   success: boolean;
   reason?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   timestamp: number;
 }
 
@@ -164,17 +164,17 @@ export class AuditLogService {
     return { suspicious: reasons.length > 0, reasons };
   }
 
-  private rowToEntry(row: any): AuditLogEntry {
+  private rowToEntry(row: typeof auditLogs.$inferSelect): AuditLogEntry {
     return {
       id: row.id,
       userId: row.userId,
       action: row.action,
-      resourceType: row.resourceType,
-      resourceId: row.resourceId,
-      ipAddress: row.ipAddress,
-      userAgent: row.userAgent,
+      resourceType: row.resourceType ?? undefined,
+      resourceId: row.resourceId ?? undefined,
+      ipAddress: row.ipAddress ?? undefined,
+      userAgent: row.userAgent ?? undefined,
       success: row.success === 1,
-      reason: row.reason,
+      reason: row.reason ?? undefined,
       metadata: row.metadata ? JSON.parse(row.metadata) : undefined,
       timestamp: row.timestamp.getTime(),
     };

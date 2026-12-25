@@ -202,6 +202,11 @@ export interface CollectProviderEventsOptions {
   signal?: AbortSignal;
   /** Called before each retry with the provider's reason, for logging. */
   onRetry?: (attempt: number, reason: string) => void;
+  /** Called live for each event of the current attempt, before buffering.
+   *  Observational only: a throwing callback is logged and ignored so a
+   *  progress reporter can never break collection. A retried attempt restarts
+   *  delivery, so consumers must tolerate a reset between attempts. */
+  onEvent?: (event: ProviderEvent, attempt: number) => void;
 }
 
 /**
@@ -234,6 +239,14 @@ export async function collectProviderEvents(
           break;
         }
         events.push(event);
+        if (options.onEvent) {
+          try {
+            options.onEvent(event, attempt);
+          } catch {
+            // Observational hook: never let a reporter break collection.
+            options.onEvent = undefined;
+          }
+        }
       }
     } catch (error: unknown) {
       // A throw mid-stream is the same class of failure as an error event.

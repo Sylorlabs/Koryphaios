@@ -31,4 +31,38 @@ Diagnose the running system before editing it. Linux symptoms are often produced
 - `observability-sre` owns service-level reliability/telemetry programs. This skill uses host journals/kernel/process/resource evidence to diagnose a Linux fault.
 - `shell-cli-engineering` owns shell script/CLI implementation. This skill owns what Linux state the commands must observe or change.
 
+## Worked example
+
+Input: a service that fails to write its data file only under systemd, while manual runs succeed. Shape that satisfies this skill:
+
+```text
+Read-only evidence first: exact failure, exit status, journal lines with timestamps, before any restart or edit.
+Effective definition: loaded unit plus every drop-in and environment file, not the single unit file on disk. Confirm daemon-reload actually happened; an edited file is not a loaded definition.
+Process view: PID and start time, parent chain, executable, cwd, credentials, capabilities, namespaces, cgroup, and open descriptors of the supervised process (accounting for PID reuse and same-named processes).
+Filesystem view: the process mount namespace, mount options, free blocks and inodes, read-only state, and deleted-but-open files. df, du, and the process view may legitimately disagree.
+Permission resolution: owner, group, mode, parent-directory execute bit, ACLs, capabilities, and MAC context at the service user identity. Least-scoped fix; no chmod 777, no global MAC disable, no running as root to hide the cause.
+Recovery proof: original failure path rerun from a clean state, with restart and reboot behavior verified and diagnostic leftovers removed.
+```
+
+## Verification checklist
+
+- [ ] Distribution, kernel, architecture, init system, container or VM context, cgroup version, and namespaces recorded
+- [ ] Original failure captured read-only (command, exit status, logs, timestamps) before any restart, kill, or edit
+- [ ] Process traced by PID and start time with ancestry, executable, cwd, credentials, capabilities, namespaces, cgroup, and limits
+- [ ] Effective service definition read from the loaded unit, all drop-ins, and environment sources, kept separate from runtime observations
+- [ ] Reload, restart, and reboot persistence distinguished and each relevant path verified
+- [ ] Filesystem and mount state checked in the process namespace, including deleted-open files and free inodes
+- [ ] Permissions resolved precisely (mode, parent execute bit, ACLs, capabilities, MAC context, umask) before any fix
+- [ ] Recovery rerun from a clean state with service state, logs, and leftover diagnostic state accounted for
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Restart it and see if the error goes away." | Restarting before capture destroys the evidence that distinguishes the fault from your own changes. Read-only evidence first. |
+| "The unit file says X, so the service does X." | The loaded definition is the unit plus drop-ins plus environment, after a reload. Declared config is not observed behavior. |
+| "chmod 777 to unblock the write." | Broad mode fixes hide the cause and widen exposure. Resolve owner, group, ACLs, capabilities, and MAC context at the service identity. |
+| "kill -9 the stuck process." | Indiscriminate SIGKILL prevents graceful cleanup and erases failure behavior. Verify signal propagation and shutdown semantics first. |
+| "df shows free space, so the filesystem is fine." | Deleted-open files and namespaces make process views disagree with df. Check inodes and the process mount namespace. |
+
 Use [the maintained source map](references/sources.md) before relying on version-sensitive kernel, systemd, namespace or cgroup behavior.

@@ -60,4 +60,35 @@ For Streams, distinguish pending ownership, last delivery time, application effe
 - Explicit unknowns for failover, cluster topology, and production key distribution when not tested.
 - Only report successful tests, builds, and metadata validation for commands whose actual execution evidence is available. Identify unavailable or simulated checks explicitly.
 
+## Worked example
+
+A worker publishes a derived record after acquiring a refresh lease. Two failure shapes to avoid:
+
+- Lease release race: worker A acquires the lease, stalls past expiry, worker B acquires it. A resumes and deletes B's lease by key alone. Correct shape: acquire with a unique token via `SET key token NX PX ttl`, and release only with a compare-and-delete in the same Redis operation (for example `DELEX key IFEQ token` on Redis 8.4+, or a compare-and-delete script earlier). Renewal likewise compares token and expiry.
+- Stale publisher: even with a correct release, A can still write after losing the lease. The publication boundary needs fencing: an ordered fence or source revision that the destination atomically checks, rejecting values older than the last accepted one. A random ownership token cannot establish which worker is newer.
+
+Streams variant: a consumer crashes after applying the effect but before `XACK`. The entry stays pending, becomes reclaimable after the idle threshold via `XAUTOCLAIM`, and the replayed delivery converges through the idempotency key stored at the effect store, without a second effect.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "`GET` then `DEL` releases the lock safely" | Separate operations race with expiry and reassignment. Compare and delete in one Redis operation. |
+| "Expiry alone stops the old holder from publishing" | A paused holder can resume and write. Protect the effect with fencing at the real side-effect boundary. |
+| "Redis transactions give rollback on errors" | Transactions serialize queued commands. They do not roll back after runtime command errors. |
+| "`XACK` confirms the business effect happened" | `XACK` removes the pending entry only. Persist the idempotency key at the effect store before acknowledging. |
+| "Use `KEYS` to find stale keys in production" | `KEYS` blocks the server. Use cursor iteration and design key shape and slotting deliberately. |
+| "The lock command timed out, so acquisition failed" | Timeout means unknown outcome. Reconcile before acting, never assume either result. |
+
+## Verification checklist
+
+- [ ] Redis role classified (cache, coordination, queue, stream, rate limiter, authoritative) with matching durability contract
+- [ ] Eviction and TTL policy derived from the data-loss contract, with a concrete upper bound on lease TTL
+- [ ] Lock acquire, release, and renew are single-operation compare-token forms, token and fence kept distinct
+- [ ] External effects fenced by an ordered value the destination checks atomically
+- [ ] Cluster slotting and hot-key risk modeled before assuming scale-out fixes contention
+- [ ] Streams: pending ownership, idle reclaim, and poison-message budget exercised, including crash after effect before `XACK`
+- [ ] Consumer removal verified at zero pending entries before `XGROUP DELCONSUMER`
+- [ ] Server version, topology, and script support confirmed before relying on atomicity or failover behavior
+
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

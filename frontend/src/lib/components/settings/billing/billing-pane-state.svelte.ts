@@ -9,14 +9,14 @@ import { apiUrl } from '$lib/utils/api-url';
 import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { settingsShell } from '../settings-shell-state.svelte';
-import type { UsageViewMode } from '$lib/utils/usage-analytics';
+import type { BillingCreditsRaw, UsageViewMode } from '$lib/utils/usage-analytics';
 import { formatProbeAge as formatProbeAgeUtil } from '$lib/utils/usage-analytics';
 import { visibleInterval } from '$lib/utils/visible-interval';
 
 function createBillingPaneState() {
   let billingSummaryLoading = $state(false);
   let billingLiveLoading = $state(false);
-  let billingCredits = $state<any>(null);
+  let billingCredits = $state<BillingCreditsRaw | null>(null);
   // Environment scope belongs to the billing dashboard, where it filters real
   // usage data. It is intentionally not a global Settings-header control.
   let settingsEnvironmentScope = $state('all');
@@ -190,10 +190,10 @@ function createBillingPaneState() {
   // data (spend, analytics, accounts) and /live the slower CLI/balance probes.
   // Each merges into billingCredits as it arrives so the fast part is never
   // held back by the slow one.
-  function mergeBillingPayload(data: any) {
+  function mergeBillingPayload(data: BillingCreditsRaw | null | undefined) {
     const providers = new Set<string>([
-      ...((billingCredits?.availableBillingProviders as string[] | undefined) ?? []),
-      ...((data?.availableBillingProviders as string[] | undefined) ?? []),
+      ...(billingCredits?.availableBillingProviders ?? []),
+      ...(data?.availableBillingProviders ?? []),
     ]);
     billingCredits = {
       ...(billingCredits ?? {}),

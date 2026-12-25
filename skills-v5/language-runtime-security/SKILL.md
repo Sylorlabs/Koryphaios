@@ -5,7 +5,7 @@ description: Secure compilers, interpreters, validators, module loaders, and hos
 
 # Language Runtime Security
 
-Start by writing down the exact guarantee the runtime is expected to provide and the boundary that is supposed to enforce it. “Memory safe,” “sandboxed,” or “validated bytecode” is not enough: a runtime can preserve memory safety while still granting filesystem/network authority, miscompile a security check, exhaust the host, load an untrusted native library, or expose a capability through FFI. An in-process runtime boundary is not an operating system isolation boundary unless that stronger claim is separately demonstrated.
+Start by writing down the exact guarantee the runtime is expected to provide and the boundary that is supposed to enforce it. "Memory safe," "sandboxed," or "validated bytecode" is not enough: a runtime can preserve memory safety while still granting filesystem/network authority, miscompile a security check, exhaust the host, load an untrusted native library, or expose a capability through FFI. An in-process runtime boundary is not an operating system isolation boundary unless that stronger claim is separately demonstrated.
 
 ## Operating contract
 
@@ -75,5 +75,38 @@ Breadth is part of the artifact, not decoration. Enumerate every supplied corpus
 - `supply-chain-security` owns provenance and integrity of compiler/runtime artifacts and dependencies; this skill owns security behavior once the runtime/compiler is executing.
 - `security-review` owns synthesis of review-only findings; `security-verification` can independently prove a finished runtime control.
 - `container-engineering` or `infrastructure-security` owns general container/host hardening; this skill owns whether the runtime's guest and host-capability contract is preserved at that boundary.
+
+## Worked example
+
+Input: an embeddable runtime that loads guest modules and exposes host file and network imports. Contract shape that satisfies this skill:
+
+```text
+Guarantee scope: memory and type safety, control-flow safety, capability isolation, resource bounds, and failure semantics stated independently. Memory-safe does not imply no filesystem authority.
+Boundary: in-process worker with named identity, inherited descriptors enumerated, environment and cwd controlled, executable memory policy stated. In-process is not an OS isolation claim.
+Capabilities: every host import allowlisted with canonicalized resources, identity, argument and cost limits, and denial behavior. Untrusted code gets no ambient authority by default.
+Resources: per-execution and cumulative limits for memory, stack, code size, fuel or epochs, wall time, host calls, output bytes, and concurrency, with the terminal outcome (trap, interrupt, kill) and cleanup named.
+Evidence: exact runtime and compiler identity, target and ABI, feature set, optimization and JIT mode, module digest, interpreter versus JIT comparison, and a recovery read after denial. Unexercised boundaries are labeled unverified, never filled from another runtime.
+```
+
+## Verification checklist
+
+- [ ] Guarantee scope, isolation boundary, capability contract, resource contract, and evidence status recorded as separate fields
+- [ ] Exact runtime, embedder, OS, architecture, target or ABI, feature gates, and optimization or JIT mode resolved before any claim
+- [ ] Security behavior traced across parser, lowering, IR, optimizer, validation, serialization, loader, execution, and FFI, with the property surviving each transition
+- [ ] Validator and executor agree on the identical immutable bytes, decoding, typing, and feature gates; no post-validation mutation or stale cache
+- [ ] Every host import and native call mediated by an allowlist with identity, canonical paths, and bounded cost
+- [ ] Resource limits enforced at a named point with an observable terminal outcome, not merely configured
+- [ ] Failure battery exercised: malformed modules, capability denial, path escapes, exhaustion, cancellation, crash, trap after staged write, and a later permitted success
+- [ ] Findings scoped to the exact build and stages inspected; unexercised surfaces carry their own unverified entries
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "It is memory safe, so the sandbox holds." | Memory safety does not bound filesystem, network, or process authority, miscompilation, or resource exhaustion. State each guarantee independently. |
+| "The validator approved these bytes." | Unless the identical immutable bytes are executed, a parser differential, mutation, or stale cache voids the verdict. |
+| "The limit is in the configuration." | A configured limit is not an enforced limit. Name the enforcement point and the observable terminal outcome. |
+| "Another runtime behaves this way, so ours does too." | Borrowed behavior fills nothing. Mark the unexercised boundary unverified. |
+| "The trap fired, so nothing committed." | Inspect durable state. A trap after a staged write must leave no unaccounted committed effect. |
 
 Use [the maintained source map](references/sources.md) for current WebAssembly Core status and LLVM's explicit undefined-behavior/security boundaries.

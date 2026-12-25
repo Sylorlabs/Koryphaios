@@ -320,7 +320,7 @@ export function syncV5AuditLedger(
       skill: definition.name,
       cohort: cohortForIndex(index, options.baseCount, options.professionalCount),
       v5Status: preserveProgress(prior, baselineStatus),
-      steward: `ChatGPT web — ${definition.name}`,
+      steward: `ChatGPT web: ${definition.name}`,
       adjacentSkills: adjacentSkills(definition, definitions),
       sources: skillPackage ? [...skillPackage.sidecar.sources] : (prior?.sources ?? []),
       routing,

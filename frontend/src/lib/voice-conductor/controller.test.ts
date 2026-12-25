@@ -225,13 +225,35 @@ describe('confirmation flow', () => {
 
   it('expires after five seconds and then ignores a late yes', async () => {
     const { controller, actions } = setup();
-    await controller.handleUtterance('stop');
+    await controller.handleUtterance('stop everything');
     vi.advanceTimersByTime(CONFIRM_WINDOW_MS + 1);
     expect(controller.awaitingConfirmation).toBe(false);
     expect(controller.state.hud?.title).toBe('Not confirmed — nothing changed');
     await controller.handleUtterance('yes');
     expect(actions.cancelSession).not.toHaveBeenCalled();
     expect(controller.state.hud?.title).toBe('Nothing is waiting for confirmation');
+  });
+
+  it('bare "stop" fires onStopRequested (host disarms) and cancels nothing', async () => {
+    const { actions } = setup();
+    const onStopRequested = vi.fn();
+    const states: ConductorState[] = [];
+    const controller = createConductorController(
+      actions,
+      (s) => states.push(s),
+      undefined,
+      { onStopRequested },
+    );
+    // A pending destructive confirmation must be cleared by the stop.
+    await controller.handleUtterance('stop everything');
+    expect(controller.awaitingConfirmation).toBe(true);
+    await controller.handleUtterance('stop');
+    expect(onStopRequested).toHaveBeenCalledTimes(1);
+    expect(controller.awaitingConfirmation).toBe(false);
+    expect(controller.state.hud?.title).toBe('Voice conductor stopped');
+    expect(actions.cancelSession).not.toHaveBeenCalled();
+    expect(actions.cancelAgent).not.toHaveBeenCalled();
+    controller.dispose();
   });
 
   it('a spoken "no" or a dismiss cancels', async () => {
@@ -256,7 +278,7 @@ describe('confirmation flow', () => {
 
   it('a new command replaces a pending question', async () => {
     const { controller, actions } = setup();
-    await controller.handleUtterance('stop');
+    await controller.handleUtterance('stop everything');
     await controller.handleUtterance('open notes');
     expect(controller.awaitingConfirmation).toBe(false);
     await controller.confirm();
@@ -333,7 +355,7 @@ describe('undo', () => {
     expect(controller.state.hud?.canUndo).toBe(false);
     await controller.undo();
     expect(controller.state.hud?.title).toBe('Nothing to undo');
-    await controller.handleUtterance('stop');
+    await controller.handleUtterance('stop everything');
     await controller.confirm();
     expect(controller.state.hud?.canUndo).toBe(false);
     expect(actions.cancelSession).toHaveBeenCalledTimes(1);

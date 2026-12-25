@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { UserCredential } from '../../../services';
-import { configuredAccounts, summarizeProviderBalances, withDetectedCliAccounts } from '../billing';
+import {
+  connectedBillingProviders,
+  configuredAccounts,
+  isConnectedBillingProvider,
+  summarizeProviderBalances,
+  withDetectedCliAccounts,
+} from '../billing';
 
 function credential(overrides: Partial<UserCredential>): UserCredential {
   return {
@@ -99,6 +105,52 @@ describe('billing configured accounts', () => {
     // providers, but the loading inventory must not use that lossy view.
     expect(withDetectedCliAccounts([], detectedAccounts)).toHaveLength(2);
     expect(detectedAccounts).toHaveLength(4);
+  });
+});
+
+describe('billing connected providers', () => {
+  test('presents verified providers and catalog-confirmed custom providers as connected', () => {
+    expect(isConnectedBillingProvider({ name: 'openai', connectionState: 'verified' })).toBe(true);
+    expect(
+      isConnectedBillingProvider({
+        name: 'custom:banjos',
+        connectionState: 'detected',
+        verificationScope: 'catalog',
+      }),
+    ).toBe(true);
+    // A catalog-only detection on a built-in provider is not Connected.
+    expect(
+      isConnectedBillingProvider({
+        name: 'openai',
+        connectionState: 'detected',
+        verificationScope: 'catalog',
+      }),
+    ).toBe(false);
+    // A custom endpoint without catalog confirmation is not connected yet.
+    expect(
+      isConnectedBillingProvider({
+        name: 'custom:banjos',
+        connectionState: 'detected',
+        verificationScope: 'credential',
+      }),
+    ).toBe(false);
+    expect(isConnectedBillingProvider({ name: 'openai', connectionState: 'failed' })).toBe(false);
+    expect(isConnectedBillingProvider({ name: 'openai', connectionState: 'not_configured' })).toBe(
+      false,
+    );
+  });
+
+  test('lists each connected provider once, sorted, without catalog stubs', () => {
+    expect(
+      connectedBillingProviders([
+        { name: 'anthropic', connectionState: 'verified' },
+        { name: '100millionseek', connectionState: 'not_configured' },
+        { name: 'custom:banjos', connectionState: 'detected', verificationScope: 'catalog' },
+        { name: 'anthropic', connectionState: 'verified' },
+        { name: 'gemini', connectionState: 'verified' },
+        { name: 'devin', connectionState: 'detected' },
+      ]),
+    ).toEqual(['anthropic', 'custom:banjos']);
   });
 });
 

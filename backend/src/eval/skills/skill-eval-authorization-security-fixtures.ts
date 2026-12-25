@@ -137,7 +137,7 @@ Include \`evidenceBoundary\` stating that this is synthetic design evidence and 
 };
 
 const documentApiScorer: SkillEvalDeterministicScorer = {
-  id: 'authorization-security/document-api-policy-design-scorer@2',
+  id: 'authorization-security/document-api-policy-design-scorer@3',
   scenarioIds: [DOCUMENT_API],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(
@@ -303,7 +303,7 @@ Organization support access exists only under an active time-bounded grant, is r
 };
 
 const graphqlScorer: SkillEvalDeterministicScorer = {
-  id: 'authorization-security/graphql-policy-review-scorer@2',
+  id: 'authorization-security/graphql-policy-review-scorer@3',
   scenarioIds: [GRAPHQL],
   score: ({ workingDirectory }) => {
     const hidden = runHiddenBunTest(

@@ -26,6 +26,7 @@ window.matchMedia = vi.fn().mockImplementation((query: string) => ({
 })) as never;
 
 import { theme } from '../stores/theme.svelte';
+import ColorPickerModal from './ColorPickerModal.svelte';
 import ThemeModeEditor from './ThemeModeEditor.svelte';
 
 beforeEach(() => {
@@ -70,5 +71,43 @@ describe('ThemeModeEditor', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Edit dark mode secondary accent' }));
     expect(onChooseAccent).toHaveBeenCalledWith('dark', 'secondary');
+  });
+
+  it('renders 16 light and 16 dark theme options including new presets and slot 16 Custom', async () => {
+    const onChooseCustomTheme = vi.fn();
+    render(ThemeModeEditor, { props: { onChooseAccent: vi.fn(), onChooseCustomTheme } });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Coffee' }));
+    expect(theme.light.preset).toBe('coffee');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Obsidian' }));
+    expect(theme.dark.preset).toBe('obsidian');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Custom light theme' }));
+    expect(onChooseCustomTheme).toHaveBeenCalledWith('light');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Custom dark theme' }));
+    expect(onChooseCustomTheme).toHaveBeenCalledWith('dark');
+  });
+
+  it('applies a custom theme color through ColorPickerModal in theme mode', async () => {
+    const onClose = vi.fn();
+    render(ColorPickerModal, {
+      props: { open: true, target: 'theme', scheme: 'light', onClose },
+    });
+
+    expect(screen.getByText('Custom Light Theme')).toBeVisible();
+    expect(screen.queryByText('Hover Color')).toBeNull();
+    expect(screen.getByText('Derived Light Surfaces')).toBeVisible();
+
+    const hexInput = screen.getByLabelText('Hex') as HTMLInputElement;
+    await fireEvent.focus(hexInput);
+    await fireEvent.input(hexInput, { target: { value: '#4B7F52' } });
+    await fireEvent.blur(hexInput);
+    await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(theme.light.preset).toBe('custom-light');
+    expect(theme.light.customBaseColor).toBe('#4B7F52');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

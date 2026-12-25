@@ -57,6 +57,14 @@ describe('Codex CLI Kory control-plane bridge', () => {
     for (const provider of ['codex', 'claude', 'grok', 'antigravity', 'cursor', 'devin', 'cline']) {
       expect(supportsKoryControlPlaneTools(provider)).toBe(true);
     }
+    // No client-tool surface exists for these today: freecode-desktop has no
+    // MCP-config lever on runtime.mjs, deepai-code is a single serialized
+    // prompt, and capy's Thread API has no tool schemas at all. Claiming
+    // control-plane support would tell their models to call tools that can
+    // never execute (and, for capy, every tool-bearing turn is refused).
+    for (const provider of ['freecode-desktop', 'deepai-code', 'capy', 'qoder', 'hermes']) {
+      expect(supportsKoryControlPlaneTools(provider)).toBe(false);
+    }
   });
 
   it('forwards the provider context-window override to model_context_window', () => {

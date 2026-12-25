@@ -692,11 +692,16 @@
       >
         <AudioLines size={16} class="shrink-0 text-[var(--color-info)]" aria-hidden="true" />
         Voice conductor
+        <span
+          class="rounded-full border border-[var(--color-border-bright)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
+          >Beta</span
+        >
       </h4>
       <p class="text-xs leading-relaxed text-[var(--color-text-muted)]">
-        Speak to control the workspace instead of dictating: “status”, “stop worker two”, “tell
-        the manager to …”, “new chat about …”, “open notes”, “note that …”, “read the last reply”.
-        Stopping or deleting always asks you to confirm first.
+        Experimental: speak to control the workspace instead of dictating: “status”, “stop worker
+        two”, “tell the manager to …”, “new chat about …”, “open notes”, “note that …”, “read the
+        last reply”. Saying a plain “stop” while the conductor is listening turns the conductor
+        off; targeted stops (“stop the critic”) still ask you to confirm first.
       </p>
       <div class="divide-y divide-[var(--color-border)] border-y border-[var(--color-border)]">
         <SettingsSwitch

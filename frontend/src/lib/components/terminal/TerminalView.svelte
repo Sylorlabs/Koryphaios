@@ -28,6 +28,19 @@
   let restoreNote = $state('');
   let loadError = $state('');
   let fitFrame = 0;
+  // The `visible` effect fires before the async xterm init resolves; remember
+  // the user wants focus and apply it once the instance exists (and on every
+  // later tab activation), instead of a one-shot microtask that no-ops.
+  let wantFocus = $state(false);
+
+  function focusIfWanted(): void {
+    if (wantFocus && term) term.focus();
+  }
+
+  function handleHostPointerDown(): void {
+    wantFocus = true;
+    term?.focus();
+  }
 
   function scheduleFit(): void {
     if (fitFrame || !fit || !host) return;
@@ -195,7 +208,7 @@
           attributes: true,
           attributeFilter: ['style', 'data-theme', 'class'],
         });
-        if (visible) instance.focus();
+        focusIfWanted();
       } catch (error) {
         loadError = error instanceof Error ? error.message : 'Could not start the terminal view';
       }
@@ -218,8 +231,13 @@
 
   $effect(() => {
     if (visible) {
+      wantFocus = true;
       scheduleFit();
-      queueMicrotask(() => term?.focus());
+      // Retry across rAF frames so focus lands even while xterm is still
+      // initializing or the host is mid-layout when the panel opens.
+      requestAnimationFrame(() => requestAnimationFrame(focusIfWanted));
+    } else {
+      wantFocus = false;
     }
   });
 </script>
@@ -230,7 +248,12 @@
   {:else if restoreNote}
     <p class="terminal-note" role="status">{restoreNote}</p>
   {/if}
-  <div class="terminal-host" bind:this={host}></div>
+  <div
+    class="terminal-host"
+    bind:this={host}
+    onpointerdown={handleHostPointerDown}
+    role="presentation"
+  ></div>
   {#if exited}
     <p class="terminal-note" role="status">The shell exited. Close this tab or open a new terminal.</p>
   {/if}

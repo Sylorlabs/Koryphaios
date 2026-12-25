@@ -1,22 +1,33 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { theme, type CustomAccent, type ThemeScheme } from '$lib/stores/theme.svelte';
+  import {
+    DEFAULT_CUSTOM_BASE_COLOR,
+    deriveCustomThemePalette,
+    theme,
+    type CustomAccent,
+    type ThemeScheme,
+  } from '$lib/stores/theme.svelte';
+  import { readableForeground } from '$lib/theme-contrast';
   import X from 'lucide-svelte/icons/x';
   import Check from 'lucide-svelte/icons/check';
   import Pipette from 'lucide-svelte/icons/pipette';
   import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
   import NumberStepper from './NumberStepper.svelte';
+  import ThemePreview from './ThemePreview.svelte';
 
   interface Props {
     open: boolean;
     onClose: () => void;
-    target?: 'primary' | 'secondary';
-    /** When set, the picker edits that mode's accent slot instead of the active one. */
+    target?: 'primary' | 'secondary' | 'theme';
+    /** When set, the picker edits that mode's slot instead of the active one. */
     scheme?: ThemeScheme;
     onApply?: (hex: string) => void;
   }
 
   let { open, onClose, target = 'primary', scheme, onApply }: Props = $props();
+
+  const isThemeMode = $derived(target === 'theme');
+  const effectiveScheme = $derived<ThemeScheme>(scheme ?? theme.activeScheme);
 
   // ---- Color state (HSV internally, hex as the canonical exchange format) ----
   // Start from the current effective accent so the picker opens on a sensible value.
@@ -161,6 +172,26 @@
   let contrastOnBg = $derived(contrastRatio(currentHex, surfaceBg).toFixed(2));
   let contrastOnAccent = $derived(contrastRatio(textPrimary, currentHex).toFixed(2));
   let contrastHoverOnBg = $derived(contrastRatio(effectiveHover, surfaceBg).toFixed(2));
+  let derivedThemePalette = $derived(
+    isThemeMode ? deriveCustomThemePalette(currentHex, effectiveScheme) : null,
+  );
+  let themePrimaryContrast = $derived(
+    derivedThemePalette
+      ? contrastRatio(
+          derivedThemePalette['--color-text-primary'],
+          derivedThemePalette['--color-surface-4'],
+        ).toFixed(2)
+      : '0.00',
+  );
+  let themeMutedContrast = $derived(
+    derivedThemePalette
+      ? contrastRatio(
+          derivedThemePalette['--color-text-muted'],
+          derivedThemePalette['--color-surface-4'],
+        ).toFixed(2)
+      : '0.00',
+  );
+  let applyForeground = $derived(readableForeground(currentHex));
 
   // ---- Canvas drawing ----
   function drawWheel() {
@@ -286,8 +317,11 @@
 
   // Eyedropper (where supported)
   async function pickFromScreen() {
-    // @ts-expect-error EyeDropper is not in lib.dom yet
-    const EyeDropper = window.EyeDropper;
+    const EyeDropper = (
+      window as unknown as {
+        EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> };
+      }
+    ).EyeDropper;
     if (!EyeDropper) return;
     try {
       const result = await new EyeDropper().open();
@@ -303,9 +337,23 @@
     }
   }
 
-  // Initialize from current accent when opening
+  // Initialize from current accent or custom theme base color when opening
   $effect(() => {
     if (!open) return;
+    if (target === 'theme') {
+      const startHex = theme.customBaseColorFor(effectiveScheme);
+      const rgb = hexToRgb(startHex);
+      if (rgb) {
+        const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+        hue = h;
+        sat = s;
+        val = v;
+      }
+      hexInput = startHex.toUpperCase();
+      hoverAuto = true;
+      hoverHex = deriveHover(startHex).toUpperCase();
+      return;
+    }
     const cur = scheme
       ? theme.accentFor(scheme, target)
       : target === 'secondary'
@@ -337,6 +385,11 @@
       onClose();
       return;
     }
+    if (target === 'theme') {
+      theme.setModeCustomTheme(effectiveScheme, currentHex);
+      onClose();
+      return;
+    }
     const custom: CustomAccent = { main: currentHex, hover: effectiveHover };
     if (scheme) theme.setModeCustomAccent(scheme, target, custom);
     else if (target === 'secondary') theme.setCustomSecondaryAccent(custom);
@@ -345,18 +398,19 @@
   }
 
   function reset() {
-    // Reset the picker to the default gold accent without closing the modal
-    const defaultAccent = theme.accents[0]; // gold
-    const rgb = hexToRgb(defaultAccent.color);
+    // Reset the picker to the default color without closing the modal
+    const defaultHex =
+      target === 'theme' ? DEFAULT_CUSTOM_BASE_COLOR[effectiveScheme] : theme.accents[0].color;
+    const rgb = hexToRgb(defaultHex);
     if (rgb) {
       const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
       hue = h;
       sat = s;
       val = v;
     }
-    hexInput = defaultAccent.color.toUpperCase();
+    hexInput = defaultHex.toUpperCase();
     hoverAuto = true;
-    hoverHex = deriveHover(defaultAccent.color).toUpperCase();
+    hoverHex = deriveHover(defaultHex).toUpperCase();
   }
 
   function handleKey(e: KeyboardEvent) {
@@ -386,31 +440,39 @@
 
 {#if open}
   <div
-    class="fixed inset-0 z-[140] flex items-start justify-center pt-[8vh] px-4 backdrop-blur-sm"
+    class="fixed inset-0 z-[var(--z-modal)] flex items-start justify-center pt-[8vh] px-4 backdrop-blur-sm"
     data-scrollbar-overlay
     style="background: rgba(0,0,0,0.5);"
     onmousedown={onClose}
     role="presentation"
   >
     <div
-      class="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden"
+      class="flex max-h-[84vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border shadow-2xl"
       style="background: var(--color-surface-1); border-color: var(--color-border);"
       onmousedown={(e) => e.stopPropagation()}
       role="presentation"
     >
       <!-- Header -->
       <div
-        class="flex items-center justify-between px-5 py-4 border-b"
+        class="flex shrink-0 items-center justify-between border-b px-5 py-4"
         style="border-color: var(--color-border);"
       >
         <div class="flex items-center gap-2.5">
           <Pipette size={16} style="color: var(--color-accent);" />
           <div>
             <div class="text-sm font-bold" style="color: var(--color-text-primary);">
-              Custom {target === 'secondary' ? 'Secondary' : 'Primary'} Accent
+              {#if isThemeMode}
+                Custom {effectiveScheme === 'light' ? 'Light' : 'Dark'} Theme
+              {:else}
+                Custom {target === 'secondary' ? 'Secondary' : 'Primary'} Accent
+              {/if}
             </div>
             <div class="text-[11px]" style="color: var(--color-text-muted);">
-              Pick any color with the wheel, hex, or eyedropper
+              {#if isThemeMode}
+                Pick any color to derive surfaces, borders, and readable text
+              {:else}
+                Pick any color with the wheel, hex, or eyedropper
+              {/if}
             </div>
           </div>
         </div>
@@ -425,7 +487,7 @@
       </div>
 
       <!-- Body -->
-      <div class="p-5 space-y-5">
+      <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
         <!-- Wheel + value bar -->
         <div class="flex gap-4 items-start justify-center">
           <div class="relative" style={wheelStyle}>
@@ -478,6 +540,18 @@
                 id="cp-hex"
                 bind:value={hexInput}
                 onfocus={() => (typingHex = true)}
+                oninput={() => {
+                  const trimmed = hexInput.trim();
+                  if (/^#?[0-9a-f]{6}$/i.test(trimmed)) {
+                    const rgb = hexToRgb(trimmed);
+                    if (rgb) {
+                      const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+                      hue = h;
+                      sat = s;
+                      val = v;
+                    }
+                  }
+                }}
                 onblur={() => {
                   typingHex = false;
                   commitHexInput();
@@ -558,172 +632,207 @@
           </div>
         </div>
 
-        <!-- Hover color -->
-        <div class="pt-3 border-t" style="border-color: var(--color-border);">
-          <div class="flex items-center justify-between mb-2">
-            <span
-              class="text-[10px] font-bold uppercase tracking-wider"
-              style="color: var(--color-text-muted);">Hover Color</span
-            >
-            <button
-              type="button"
-              class="text-[11px] px-2 py-1 rounded-md border transition-colors flex items-center gap-1"
-              style="background: var(--color-surface-2); border-color: var(--color-border); color: {hoverAuto
-                ? 'var(--color-accent)'
-                : 'var(--color-text-secondary)'};"
-              onclick={() => {
-                hoverAuto = !hoverAuto;
-                if (hoverAuto) hoverHex = deriveHover(currentHex).toUpperCase();
-              }}
-              title="Toggle auto-derive from main color"
-            >
-              {hoverAuto ? 'Auto' : 'Manual'}
-            </button>
-          </div>
-          <div class="flex items-center gap-3">
-            <div
-              class="w-10 h-10 rounded-lg border shadow-inner shrink-0"
-              style="background:{effectiveHover};border-color: var(--color-border);"
-            ></div>
-            <input
-              type="text"
-              bind:value={hoverHex}
-              onfocus={() => {
-                typingHover = true;
-                hoverAuto = false;
-              }}
-              onblur={() => {
-                typingHover = false;
-                commitHoverHex();
-              }}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') {
-                  (e.target as HTMLInputElement).blur();
-                }
-              }}
-              class="flex-1 px-3 py-2 rounded-lg text-sm font-mono border outline-none transition-colors"
-              style="background: var(--color-surface-2); border-color: var(--color-border); color: var(--color-text-primary);"
-              maxlength="7"
-              spellcheck="false"
+        {#if isThemeMode && derivedThemePalette}
+          <!-- Derived theme preview & surface ramp -->
+          <div class="space-y-3 border-t pt-3" style="border-color: var(--color-border);">
+            <div class="flex items-center justify-between gap-2">
+              <span
+                class="text-[10px] font-bold uppercase tracking-wider"
+                style="color: var(--color-text-muted);"
+              >
+                Derived {effectiveScheme === 'light' ? 'Light' : 'Dark'} Surfaces
+              </span>
+              <span class="font-mono text-[11px]" style="color: var(--color-success);">
+                AA {themePrimaryContrast}:1 / {themeMutedContrast}:1
+              </span>
+            </div>
+            <ThemePreview
+              palette={derivedThemePalette}
+              accent={theme.accentFor(effectiveScheme, 'primary').main}
+              secondary={theme.accentFor(effectiveScheme, 'secondary').main}
+              label="Custom {effectiveScheme} theme preview"
             />
+            <div class="grid grid-cols-5 gap-1.5">
+              {#each ['--color-surface-0', '--color-surface-1', '--color-surface-2', '--color-surface-3', '--color-surface-4'] as token, index (token)}
+                <div class="flex flex-col items-center gap-1">
+                  <div
+                    class="h-6 w-full rounded-md border"
+                    style="background:{derivedThemePalette[token]};border-color:{derivedThemePalette[
+                      '--color-border'
+                    ]};"
+                  ></div>
+                  <span class="font-mono text-[9px]" style="color: var(--color-text-muted);">
+                    S{index}
+                  </span>
+                </div>
+              {/each}
+            </div>
           </div>
-          {#if hoverAuto}
-            <p class="text-[11px] mt-1.5" style="color: var(--color-text-muted);">
-              Derived from the main color. Click the hex field or switch to Manual to customize.
-            </p>
-          {/if}
-        </div>
+        {:else}
+          <!-- Hover color -->
+          <div class="pt-3 border-t" style="border-color: var(--color-border);">
+            <div class="flex items-center justify-between mb-2">
+              <span
+                class="text-[10px] font-bold uppercase tracking-wider"
+                style="color: var(--color-text-muted);">Hover Color</span
+              >
+              <button
+                type="button"
+                class="text-[11px] px-2 py-1 rounded-md border transition-colors flex items-center gap-1"
+                style="background: var(--color-surface-2); border-color: var(--color-border); color: {hoverAuto
+                  ? 'var(--color-accent)'
+                  : 'var(--color-text-secondary)'};"
+                onclick={() => {
+                  hoverAuto = !hoverAuto;
+                  if (hoverAuto) hoverHex = deriveHover(currentHex).toUpperCase();
+                }}
+                title="Toggle auto-derive from main color"
+              >
+                {hoverAuto ? 'Auto' : 'Manual'}
+              </button>
+            </div>
+            <div class="flex items-center gap-3">
+              <div
+                class="w-10 h-10 rounded-lg border shadow-inner shrink-0"
+                style="background:{effectiveHover};border-color: var(--color-border);"
+              ></div>
+              <input
+                type="text"
+                bind:value={hoverHex}
+                onfocus={() => {
+                  typingHover = true;
+                  hoverAuto = false;
+                }}
+                onblur={() => {
+                  typingHover = false;
+                  commitHoverHex();
+                }}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter') {
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                class="flex-1 px-3 py-2 rounded-lg text-sm font-mono border outline-none transition-colors"
+                style="background: var(--color-surface-2); border-color: var(--color-border); color: var(--color-text-primary);"
+                maxlength="7"
+                spellcheck="false"
+              />
+            </div>
+            {#if hoverAuto}
+              <p class="text-[11px] mt-1.5" style="color: var(--color-text-muted);">
+                Derived from the main color. Click the hex field or switch to Manual to customize.
+              </p>
+            {/if}
+          </div>
 
-        <!-- Contrast checker -->
-        <div class="pt-3 border-t" style="border-color: var(--color-border);">
-          <div
-            class="text-[10px] font-bold uppercase tracking-wider mb-2"
-            style="color: var(--color-text-muted);"
-          >
-            Contrast (WCAG)
-          </div>
-          <div class="grid grid-cols-3 gap-2">
+          <!-- Contrast checker -->
+          <div class="pt-3 border-t" style="border-color: var(--color-border);">
             <div
-              class="rounded-lg p-2.5 border"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
+              class="text-[10px] font-bold uppercase tracking-wider mb-2"
+              style="color: var(--color-text-muted);"
             >
-              <div class="text-[11px] mb-1" style="color: var(--color-text-muted);">On surface</div>
-              <div
-                class="text-base font-bold font-mono"
-                style="color: {Number(contrastOnBg) >= 4.5
-                  ? 'var(--color-success)'
-                  : Number(contrastOnBg) >= 3
-                    ? 'var(--color-warning)'
-                    : 'var(--color-error)'};"
-              >
-                {contrastOnBg}
-              </div>
-              <div class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
-                {Number(contrastOnBg) >= 4.5
-                  ? 'AAA'
-                  : Number(contrastOnBg) >= 3
-                    ? 'AA Large'
-                    : 'Fail'}
-              </div>
+              Contrast (WCAG)
             </div>
-            <div
-              class="rounded-lg p-2.5 border"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-            >
-              <div class="text-[11px] mb-1" style="color: var(--color-text-muted);">
-                Text on accent
+            <div class="grid grid-cols-3 gap-2">
+              <div
+                class="rounded-lg p-2.5 border"
+                style="background: var(--color-surface-2); border-color: var(--color-border);"
+              >
+                <div class="text-[11px] mb-1" style="color: var(--color-text-muted);">On surface</div>
+                <div
+                  class="text-base font-bold font-mono"
+                  style="color: {Number(contrastOnBg) >= 4.5
+                    ? 'var(--color-success)'
+                    : Number(contrastOnBg) >= 3
+                      ? 'var(--color-warning)'
+                      : 'var(--color-error)'};"
+                >
+                  {contrastOnBg}
+                </div>
+                <div class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
+                  {Number(contrastOnBg) >= 4.5
+                    ? 'AAA'
+                    : Number(contrastOnBg) >= 3
+                      ? 'AA Large'
+                      : 'Fail'}
+                </div>
               </div>
               <div
-                class="text-base font-bold font-mono"
-                style="color: {Number(contrastOnAccent) >= 4.5
-                  ? 'var(--color-success)'
-                  : Number(contrastOnAccent) >= 3
-                    ? 'var(--color-warning)'
-                    : 'var(--color-error)'};"
+                class="rounded-lg p-2.5 border"
+                style="background: var(--color-surface-2); border-color: var(--color-border);"
               >
-                {contrastOnAccent}
-              </div>
-              <div class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
-                {Number(contrastOnAccent) >= 4.5
-                  ? 'AAA'
-                  : Number(contrastOnAccent) >= 3
-                    ? 'AA Large'
-                    : 'Fail'}
-              </div>
-            </div>
-            <div
-              class="rounded-lg p-2.5 border"
-              style="background: var(--color-surface-2); border-color: var(--color-border);"
-            >
-              <div class="text-[11px] mb-1" style="color: var(--color-text-muted);">
-                Hover on surf.
+                <div class="text-[11px] mb-1" style="color: var(--color-text-muted);">
+                  Text on accent
+                </div>
+                <div
+                  class="text-base font-bold font-mono"
+                  style="color: {Number(contrastOnAccent) >= 4.5
+                    ? 'var(--color-success)'
+                    : Number(contrastOnAccent) >= 3
+                      ? 'var(--color-warning)'
+                      : 'var(--color-error)'};"
+                >
+                  {contrastOnAccent}
+                </div>
+                <div class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
+                  {Number(contrastOnAccent) >= 4.5
+                    ? 'AAA'
+                    : Number(contrastOnAccent) >= 3
+                      ? 'AA Large'
+                      : 'Fail'}
+                </div>
               </div>
               <div
-                class="text-base font-bold font-mono"
-                style="color: {Number(contrastHoverOnBg) >= 4.5
-                  ? 'var(--color-success)'
-                  : Number(contrastHoverOnBg) >= 3
-                    ? 'var(--color-warning)'
-                    : 'var(--color-error)'};"
+                class="rounded-lg p-2.5 border"
+                style="background: var(--color-surface-2); border-color: var(--color-border);"
               >
-                {contrastHoverOnBg}
-              </div>
-              <div class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
-                {Number(contrastHoverOnBg) >= 4.5
-                  ? 'AAA'
-                  : Number(contrastHoverOnBg) >= 3
-                    ? 'AA Large'
-                    : 'Fail'}
+                <div class="text-[11px] mb-1" style="color: var(--color-text-muted);">
+                  Hover on surf.
+                </div>
+                <div
+                  class="text-base font-bold font-mono"
+                  style="color: {Number(contrastHoverOnBg) >= 4.5
+                    ? 'var(--color-success)'
+                    : Number(contrastHoverOnBg) >= 3
+                      ? 'var(--color-warning)'
+                      : 'var(--color-error)'};"
+                >
+                  {contrastHoverOnBg}
+                </div>
+                <div class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
+                  {Number(contrastHoverOnBg) >= 4.5
+                    ? 'AAA'
+                    : Number(contrastHoverOnBg) >= 3
+                      ? 'AA Large'
+                      : 'Fail'}
+                </div>
               </div>
             </div>
-          </div>
-          <!-- Live preview -->
-          <div
-            class="mt-3 rounded-lg p-3 flex items-center gap-3"
-            style="background: var(--color-surface-0);"
-          >
-            <button
-              type="button"
-              class="px-3 py-1.5 rounded-lg text-xs font-bold"
-              style="background:{currentHex};color:{Number(contrastOnAccent) >= 3
-                ? 'var(--color-surface-0)'
-                : 'var(--color-text-primary)'};">Primary</button
+            <!-- Live preview -->
+            <div
+              class="mt-3 rounded-lg p-3 flex items-center gap-3"
+              style="background: var(--color-surface-0);"
             >
-            <button
-              type="button"
-              class="px-3 py-1.5 rounded-lg text-xs font-bold"
-              style="background:{effectiveHover};color:{Number(contrastHoverOnBg) >= 3
-                ? 'var(--color-surface-0)'
-                : 'var(--color-text-primary)'};">Hover</button
-            >
-            <span class="text-xs ml-auto" style="color: var(--color-text-secondary);">Preview</span>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold"
+                style="background:{currentHex};color:{applyForeground};">Primary</button
+              >
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold"
+                style="background:{effectiveHover};color:{readableForeground(effectiveHover)};"
+                >Hover</button
+              >
+              <span class="text-xs ml-auto" style="color: var(--color-text-secondary);">Preview</span>
+            </div>
           </div>
-        </div>
+        {/if}
       </div>
 
       <!-- Footer -->
       <div
-        class="flex items-center justify-between px-5 py-4 border-t"
+        class="flex shrink-0 items-center justify-between border-t px-5 py-4"
         style="border-color: var(--color-border);"
       >
         <button
@@ -746,9 +855,7 @@
           <button
             type="button"
             class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-transform active:scale-95"
-            style="background:{currentHex};color:{Number(contrastOnAccent) >= 3
-              ? 'var(--color-surface-0)'
-              : 'var(--color-text-primary)'};"
+            style="background:{currentHex};color:{applyForeground};"
             onclick={apply}
           >
             <Check size={13} strokeWidth={3} /> Apply

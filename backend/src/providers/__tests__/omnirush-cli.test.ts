@@ -1232,7 +1232,7 @@ else process.exit(1);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('test bridge did not bind');
-    const artifact = createOmnirushKoryToolsArtifact(
+    const artifact = await createOmnirushKoryToolsArtifact(
       [
         {
           name: 'kory__read_file',

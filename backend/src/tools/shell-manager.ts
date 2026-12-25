@@ -14,7 +14,7 @@ export interface BackgroundProcess {
   stderr: string;
   startTime: number;
   endTime?: number;
-  proc: any; // Bun process
+  proc: ReturnType<typeof Bun.spawn>;
 }
 
 export class ShellManager {

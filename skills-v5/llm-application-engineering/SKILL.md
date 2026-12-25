@@ -33,4 +33,38 @@ For each shipped inference path, retain an inspectable contract record: provider
 - `ai-safety-evaluation` owns dedicated red team and safety assessment; refusals and authorization at the application level remain product requirements here.
 - `fine-tuning-training` owns training/fine-tuning workflows; selecting or integrating a trained model belongs here.
 
+## Worked example
+
+Input: a support-triage feature where the model drafts a routing decision and tool calls. Shape that satisfies this skill:
+
+```text
+Product contract before prompt: allowed and disallowed outcomes, model or model class pinned, input sources, structured output shape, latency and cost budget. Authorization and business rules stay deterministic application logic, never prose only the model enforces.
+Output: schema-constrained mode for data code consumes, revalidated at the application boundary. Refusal, truncation, and provider errors handled explicitly; arbitrary model text is never deserialized into a privileged operation.
+Tools as proposals: narrow schema per tool; the application validates arguments, authorization, current state, idempotency, rate and budget, and required confirmation before any mutation. Confirmation is bound to current state and a stored operation receipt is reconciled before re-execution.
+Fallback parity: primary and fallback outputs normalize into the same envelope and pass the same validation. A fallback never returns a provider-specific shape directly to a consumer, and no eligible evidence means an explicit unavailable result, not a vacuous success.
+Instrumentation: request ID, provider and model snapshot, prompt and schema revisions, latency, usage and cost, validation failures, and the final user-visible outcome, without logging sensitive content unnecessarily.
+```
+
+## Verification checklist
+
+- [ ] Product contract states task, allowed and disallowed outcomes, provider and model, input sources, output shape, and latency and cost budget
+- [ ] Decisions that must stay deterministic (authorization, business rules) are application logic, not prompt prose
+- [ ] Provider, model snapshot, tool and structured-output mode, and relevant decoding controls pinned and recorded
+- [ ] Machine-checkable output contract enforced, with revalidation at the application boundary and explicit refusal, truncation, and provider-error handling
+- [ ] Tool calls treated as proposals: arguments, authorization, state, idempotency, budget, and confirmation validated before execution
+- [ ] Context provenance and freshness preserved; prompt caching treated as optimization, not memory or correctness evidence
+- [ ] Failure behavior specified for malformed output, refusal, timeout, rate limit, outage, overflow, and budget exhaustion, preferring abstention or bounded retry over fabrication
+- [ ] Primary and fallback normalized to one envelope under identical validation; representative release regression set passes on the real caller entry point
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "The prompt says not to do that, so it cannot happen." | Prose the model alone enforces is not authorization. Keep business rules and permissions in deterministic application logic. |
+| "Parse the model reply with a fallback regex and proceed." | Prefer supported structured-output modes, then revalidate at the boundary. Never deserialize arbitrary model text into privileged operations. |
+| "Execute the tool call, then validate the result." | Tool calls are proposals. Validate arguments, authorization, state, idempotency, and confirmation before any mutation. |
+| "The fallback returned something, so the request succeeded." | Normalize primary and fallback into the same envelope under the same validation, or return an explicit unavailable result. |
+| "Prompt caching means the context persists correctly." | Caching is a cost and latency optimization, not persistent memory or correctness evidence. |
+| "Retry until it works." | Bound retries and prefer explicit abstention, human handoff, or deterministic fallback over fabricating completion. |
+
 Use [the maintained source map](references/sources.md) for current provider contracts. Provider-specific semantics change quickly; re-fetch the relevant official page whenever a task depends on a current API default or feature.

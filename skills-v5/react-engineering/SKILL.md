@@ -93,4 +93,36 @@ Report the observed runtime and version, state owners, specialist boundary, succ
 
 When a task supplies a verification artifact schema, write it with the exact field names, version strings, check identifiers, and terminal status it lists. Set the status from what you actually ran: a check you performed carries its observed result, and a check you could not run stays unverified with the reason recorded. Never leave a placeholder status after performing the work, and never claim a check you did not run.
 
+## Worked example
+
+A cart badge shows the number of distinct items. Two shapes:
+
+- Wrong: store `count` in state and update it in an effect whenever `items` changes. The effect is a second source of truth that can lag a render and invites sync bugs.
+- Right: derive during render: `const count = items.length` from current props or state. No effect, no stored copy.
+
+Effect-shaped work that genuinely belongs in an effect: subscribing to an external store, focusing a DOM node on mount, or syncing with a browser API, each with cleanup that handles stale completions (a cancelled flag or AbortController checked before applying results).
+
+State placement check: interaction state lives at the lowest owner that needs it. Lifting state up is justified by a second consumer, not by anticipation.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "Sync this prop into state with an effect" | Derived values belong in render. A stored copy is a second source of truth that drifts. |
+| "Put everything in Context to avoid props" | Context is a distribution mechanism, not a default. Place state at the lowest owner that needs it. |
+| "The effect runs after mount, so stale data is impossible" | Async completions can arrive out of order. Ignore obsolete completions explicitly. |
+| "Keys are only a console warning" | Identity follows position and keys. Preserve domain IDs across list reordering instead of relying on index. |
+| "It renders correctly in the fixture, ship it" | Verify runtime behavior in the closest supported environment, including cleanup and failure paths. |
+
+## Verification checklist
+
+- [ ] Every stored value checked: derivable during render, or genuinely independent state
+- [ ] Effects limited to external synchronization, with cleanup and stale-completion handling
+- [ ] Event logic kept in handlers, not effects
+- [ ] State placed at the lowest owner that needs it, lifted only for a real second consumer
+- [ ] List items keyed by stable domain identity, preserved across reordering
+- [ ] Refs used for imperative handles and identity, not as a render data path
+- [ ] Cleanup verified on unmount and on dependency change
+- [ ] Installed React version confirmed before relying on version-specific behavior; Next.js concerns routed to `nextjs-engineering`
+
 Use [the maintained source map](references/sources.md) when a React behavior is sensitive to the version or when framework behavior may override a generic React assumption.

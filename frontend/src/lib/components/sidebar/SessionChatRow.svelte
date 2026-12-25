@@ -32,6 +32,7 @@
     isSessionStopped,
     sessionCostLabel,
     statusLabel,
+    type DropEdge,
   } from './sidebar-utils';
   import type { CostPopoverController } from './cost-popover.svelte';
   import type { SessionBillingSummary } from './types';
@@ -47,7 +48,7 @@
     editError: boolean;
     unreadSessionIds: ReadonlySet<string>;
     draggedChat: { projectPath: string; sessionId: string } | null;
-    dragOverChatId: string | null;
+    dragOverChat: { sessionId: string; edge: DropEdge } | null;
     chatActionsMenu: { id: string; sessionId: string } | null;
     goalClock: number;
     sessionBilling: Record<string, SessionBillingSummary>;
@@ -65,11 +66,7 @@
     onOpenActionsMenu: (event: MouseEvent, session: Session) => void;
     onActionsContextMenu: (event: MouseEvent, session: Session) => void;
     onActionsMenuKey: (event: KeyboardEvent, session: Session) => void;
-    onChatDragStart: (event: DragEvent, projectPath: string, sessionId: string) => void;
     onChatPointerDown?: (event: PointerEvent, projectPath: string, sessionId: string) => void;
-    onChatDragOver: (event: DragEvent, sessionId: string) => void;
-    onChatDrop: (event: DragEvent, projectPath: string, sessionId: string) => void;
-    onChatDragEnd: () => void;
     onOpenBillingSettings: () => void;
   }
 
@@ -82,7 +79,7 @@
     editError = $bindable(false),
     unreadSessionIds,
     draggedChat,
-    dragOverChatId,
+    dragOverChat,
     chatActionsMenu,
     goalClock,
     sessionBilling,
@@ -100,11 +97,7 @@
     onOpenActionsMenu,
     onActionsContextMenu,
     onActionsMenuKey,
-    onChatDragStart,
     onChatPointerDown = undefined,
-    onChatDragOver,
-    onChatDrop,
-    onChatDragEnd,
     onOpenBillingSettings,
   }: Props = $props();
 
@@ -130,18 +123,16 @@
   data-lineage-depth={lineage?.depth ?? 0}
   data-session-id={session.id}
   data-project-path={projectPath}
+  data-sidebar-drag-kind={projectPath !== undefined ? 'chat' : undefined}
+  data-sidebar-drag-project={projectPath !== undefined ? projectPath : undefined}
+  data-sidebar-drag-id={projectPath !== undefined ? session.id : undefined}
   onpointerdown={(event) => projectPath && onChatPointerDown?.(event, projectPath, session.id)}
   class:active-session={sessionStore.activeSessionId === session.id &&
     !collaborationStore.activeJoinedSession}
   class:has-unread={unreadSessionIds.has(session.id)}
-  draggable={projectPath !== undefined}
-  ondragstart={(event) =>
-    projectPath && onChatDragStart(event, projectPath, session.id)}
-  ondragover={(event) => onChatDragOver(event, session.id)}
-  ondrop={(event) =>
-    projectPath && onChatDrop(event, projectPath, session.id)}
-  ondragend={onChatDragEnd}
-  class:drag-over={dragOverChatId === session.id}
+  class:drag-over={dragOverChat?.sessionId === session.id}
+  class:drag-before={dragOverChat?.sessionId === session.id && dragOverChat?.edge === 'before'}
+  class:drag-after={dragOverChat?.sessionId === session.id && dragOverChat?.edge === 'after'}
   class:dragging={draggedChat?.sessionId === session.id}
   role="treeitem"
   tabindex="-1"
@@ -748,6 +739,25 @@
   .session-row.drag-over {
     border-color: var(--color-accent);
     background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-2));
+  }
+  .session-row.drag-before::after,
+  .session-row.drag-after::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent);
+    pointer-events: none;
+    z-index: 30;
+  }
+  .session-row.drag-before::after {
+    top: -1px;
+  }
+  .session-row.drag-after::after {
+    bottom: -1px;
   }
   .session-row.dragging {
     opacity: 0.5;

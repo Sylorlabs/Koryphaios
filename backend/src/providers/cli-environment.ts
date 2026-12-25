@@ -19,6 +19,8 @@ export type NativeCliProvider =
   | 'omnirush'
   | 'codebuddy'
   | 'workbuddy-desktop'
+  | 'freecode-desktop'
+  | 'deepai-code'
   | 'opencode'
   | 'qoder'
   | 'hermes';
@@ -145,6 +147,24 @@ const PROVIDER_ENV_KEYS: Record<NativeCliProvider, readonly string[]> = {
     'ACC_PRODUCT_CONFIG_PATH',
     'WORKBUDDY_DESKTOP_APP_PATH',
   ],
+  // Freecode Desktop is never spawned by Koryphaios: turns run in-process
+  // through the app's headless `runtime.mjs`, which owns its child engine and
+  // reads Freecode's own `session.json` login (never copied into Kory env).
+  // This allowlist exists so a future spawn of the bundled engine inherits
+  // only the runtime selector keys `buildFreecodeRuntimeEnv` sets — no bearer
+  // token crosses to a child.
+  'freecode-desktop': [
+    'FREECODE_CLIENT',
+    'FREECODE_ENGINE_BINARY',
+    'FREECODE_RELEASE_VERSION',
+    'FREECODE_LOCAL_PORT',
+    'FREECODE_BUNDLED_TOOL_PATH',
+    'FREECODE_TUI_PLUGIN',
+    'XDG_DATA_HOME',
+  ],
+  // DeepAI Code authenticates through the installed app's own sign-in; no
+  // credential is ever copied into the child environment.
+  'deepai-code': [],
   // Authentication is copied into the PTY adapter's private HOME. Never pass
   // the Freebuff credential through process.env.
   freebuff: [],

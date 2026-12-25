@@ -14,7 +14,7 @@
 {#if providersPane.showRotateDialog && providersPane.rotateProvider}
   {@const rotateProvider = providersPane.rotateProvider}
   <div
-    class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+    class="fixed inset-0 bg-black/80 flex items-center justify-center z-[var(--z-modal)] p-4 backdrop-blur-sm"
   >
     <div
       class="bg-[var(--color-surface-1)] rounded-3xl p-8 w-full max-w-md border border-[var(--color-border)] shadow-2xl"

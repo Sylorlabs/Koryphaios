@@ -20,6 +20,11 @@ export class TokenService {
     this.validateSecrets();
   }
 
+  /** Refresh-token lifetime in seconds, read by session creation and refresh. */
+  get refreshTokenExpiry(): number {
+    return this.config.refreshTokenExpiry || 604800;
+  }
+
   private validateSecrets(): void {
     if (this.config.mode === 'jwt') {
       if (!this.config.jwtSecret || this.config.jwtSecret.length < 32) {

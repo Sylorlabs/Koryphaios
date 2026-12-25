@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildUsageChartGeometry, deriveUsageWindowView, formatProbeAge } from './usage-analytics';
+import {
+  buildUsageChartGeometry,
+  deriveUsageWindowView,
+  filterToConnectedProviders,
+  formatProbeAge,
+  isConnectedProviderStatus,
+} from './usage-analytics';
 
 describe('usage-analytics', () => {
   it('synthesizes T3-style usage analytics from legacy billingCredits and cliUsage', () => {
@@ -117,6 +123,165 @@ describe('usage-analytics', () => {
 
     expect(view.totalSpendUsd).toBeCloseTo(1.5);
     expect(view.totalApiEquivalentUsd).toBeCloseTo(622.25);
+  });
+
+  it('omits zero-token CLI providers in Past 24h instead of leaking 30d totals and sessions', () => {
+    const now = Date.UTC(2026, 11, 21, 18, 0, 0);
+    const view = deriveUsageWindowView(
+      {
+        analytics: {
+          windows: {
+            '24h': {
+              startTs: now - 24 * 3_600_000,
+              endTs: now,
+              sessionCount: 3,
+              byProvider: [
+                {
+                  name: 'antigravity',
+                  sessionCount: 3,
+                  spendUsd: 0,
+                  apiEquivalentUsd: 1.2,
+                  sharePercent: 0,
+                  tokenSharePercent: 100,
+                  tokens: 150_000,
+                  tokensIn: 120_000,
+                  tokensOut: 30_000,
+                  cacheReadTokens: 0,
+                  hasKnownCost: true,
+                  pricingIncomplete: false,
+                  subscription: true,
+                },
+              ],
+              byModel: [],
+              totals: { processedTokens: 150_000, cachedInputTokens: 0, outputTokens: 30_000 },
+              series: [],
+            },
+          },
+        },
+        cliUsage: [
+          {
+            provider: 'claude',
+            apiValueUsd: 7019.59,
+            windows: [
+              { period: 'day', tokensIn: 0, tokensOut: 0, cacheRead: 0, activeDays: 0, apiValueUsd: 0, byModel: [] },
+              { period: 'month', tokensIn: 50_000_000, tokensOut: 2_000_000, cacheRead: 45_000_000, activeDays: 15, apiValueUsd: 7019.59 },
+            ],
+            dailyUsage: Array.from({ length: 15 }, (_, i) => ({
+              date: new Date(now - (i + 3) * 86_400_000).toISOString().slice(0, 10),
+              tokens: 1_000_000,
+            })),
+            byModel: [
+              { model: 'claude-sonnet-4-5', tokensIn: 50_000_000, tokensOut: 2_000_000, apiValueUsd: 7019.59 },
+            ],
+          },
+        ],
+      },
+      '24h',
+      'all',
+      now,
+    );
+
+    expect(view.byProvider.map((p) => p.name)).toEqual(['antigravity']);
+    expect(view.byModel).toEqual([]);
+    expect(view.totalApiEquivalentUsd).toBeCloseTo(1.2);
+    expect(view.sessionCount).toBe(3);
+  });
+
+  it('uses per-window CLI apiValueUsd, activeDays, and byModel instead of 30d aggregates', () => {
+    const now = Date.UTC(2026, 11, 21, 18, 0, 0);
+    const view = deriveUsageWindowView(
+      {
+        cliUsage: [
+          {
+            provider: 'claude',
+            apiValueUsd: 700,
+            windows: [
+              {
+                period: 'day',
+                tokensIn: 10_000,
+                tokensOut: 1_000,
+                cacheRead: 8_000,
+                activeDays: 1,
+                apiValueUsd: 0.25,
+                byModel: [
+                  { model: 'claude-sonnet-4-5', tokensIn: 10_000, tokensOut: 1_000, apiValueUsd: 0.25 },
+                ],
+              },
+              {
+                period: 'month',
+                tokensIn: 5_000_000,
+                tokensOut: 500_000,
+                cacheRead: 4_000_000,
+                activeDays: 15,
+                apiValueUsd: 700,
+              },
+            ],
+            dailyUsage: Array.from({ length: 15 }, (_, i) => ({
+              date: new Date(now - i * 86_400_000).toISOString().slice(0, 10),
+              tokens: 50_000,
+            })),
+            byModel: [
+              { model: 'claude-sonnet-4-5', tokensIn: 3_000_000, tokensOut: 300_000, apiValueUsd: 400 },
+              { model: 'claude-opus-4-5', tokensIn: 2_000_000, tokensOut: 200_000, apiValueUsd: 300 },
+            ],
+          },
+        ],
+      },
+      '24h',
+      'all',
+      now,
+    );
+
+    expect(view.byProvider).toHaveLength(1);
+    expect(view.byProvider[0]?.apiEquivalentUsd).toBeCloseTo(0.25);
+    expect(view.byProvider[0]?.sessionCount).toBe(1);
+    expect(view.totalApiEquivalentUsd).toBeCloseTo(0.25);
+    expect(view.byModel.map((m) => m.model)).toEqual(['claude-sonnet-4-5']);
+    expect(view.byModel[0]?.tokens).toBe(11_000);
+    expect(view.byModel[0]?.apiEquivalentUsd).toBeCloseTo(0.25);
+  });
+});
+
+describe('connected provider filter', () => {
+  it('treats verified providers and catalog-confirmed custom providers as connected', () => {
+    expect(isConnectedProviderStatus({ name: 'openai', connectionState: 'verified' })).toBe(true);
+    expect(
+      isConnectedProviderStatus({
+        name: 'custom:banjos',
+        connectionState: 'detected',
+        verificationScope: 'catalog',
+      }),
+    ).toBe(true);
+    expect(
+      isConnectedProviderStatus({
+        name: 'openai',
+        connectionState: 'detected',
+        verificationScope: 'catalog',
+      }),
+    ).toBe(false);
+    expect(
+      isConnectedProviderStatus({
+        name: 'custom:banjos',
+        connectionState: 'detected',
+        verificationScope: 'credential',
+      }),
+    ).toBe(false);
+    expect(isConnectedProviderStatus({ name: 'openai', connectionState: 'failed' })).toBe(false);
+  });
+
+  it('keeps only connected candidates and drops stale payload names', () => {
+    const statuses = [
+      { name: 'anthropic', connectionState: 'verified' },
+      { name: 'custom:banjos', connectionState: 'detected', verificationScope: 'catalog' },
+      { name: 'devin', connectionState: 'detected' },
+      { name: 'gemini', connectionState: 'verified' },
+    ];
+    expect(
+      filterToConnectedProviders(
+        ['100millionseek', 'anthropic', 'custom:banjos', 'devin', 'gemini', 'anthropic'],
+        statuses,
+      ),
+    ).toEqual(['anthropic', 'custom:banjos']);
   });
 });
 

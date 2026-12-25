@@ -142,7 +142,7 @@
       "versionScope": "Protocol Buffers encoding guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Field tags, wire types, packed values, and serialized representation.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://protobuf.dev/programming-guides/enum/",
@@ -150,7 +150,7 @@
       "versionScope": "Protocol Buffers enum behavior guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Open and closed enum behavior and unknown numeric preservation.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://grpc.io/docs/guides/deadlines/",
@@ -182,7 +182,7 @@
       "versionScope": "gRPC interceptor guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Per-RPC interceptors, policy use cases, and order-dependent behavior.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://grpc.io/docs/guides/flow-control/",
@@ -190,7 +190,7 @@
       "versionScope": "gRPC flow-control guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Receiver-driven streaming flow control and application write semantics.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://grpc.io/docs/guides/auth/",
@@ -198,7 +198,7 @@
       "versionScope": "gRPC authentication guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "TLS, mTLS, channel credentials, call credentials, and server validation.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://grpc.io/docs/guides/metadata/",
@@ -206,7 +206,7 @@
       "versionScope": "gRPC metadata guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Metadata headers and trailers, reserved keys, and header-size considerations.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://grpc.io/docs/guides/error/",
@@ -214,7 +214,7 @@
       "versionScope": "gRPC error handling guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Caller-visible status handling and structured error details.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://grpc.io/docs/guides/service-config/",
@@ -222,7 +222,7 @@
       "versionScope": "gRPC service-config guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Target-scoped method configuration, retry, deadlines, and load balancing.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://grpc.io/docs/guides/custom-name-resolution/",
@@ -230,7 +230,7 @@
       "versionScope": "gRPC custom-name-resolution guide as available 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Target schemes, resolver ownership, service discovery, and resolver configuration.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     }
   ],
   "authoringMaturity": "individual"

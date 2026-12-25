@@ -104,4 +104,53 @@ describe('appearance routes', () => {
     expect(put.response.status).toBeGreaterThanOrEqual(400);
     expect(put.response.status).toBeLessThan(500);
   });
+
+  test('new presets and custom base colors round-trip through GET', async () => {
+    const put = await request('/api/appearance', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...v2Body,
+        dark: {
+          preset: 'custom-dark',
+          accent: 'gold',
+          secondaryAccent: 'cyan',
+          customBaseColor: '#2E5A44',
+        },
+        light: {
+          preset: 'coffee',
+          accent: 'amber',
+          secondaryAccent: 'rose',
+        },
+      }),
+    });
+    expect(put.response.status).toBe(200);
+    expect(put.body.data.dark.preset).toBe('custom-dark');
+    expect(put.body.data.dark.customBaseColor).toBe('#2E5A44');
+    expect(put.body.data.light.preset).toBe('coffee');
+
+    const get = await request('/api/appearance');
+    expect(get.response.status).toBe(200);
+    expect(get.body.data.dark.preset).toBe('custom-dark');
+    expect(get.body.data.dark.customBaseColor).toBe('#2E5A44');
+    expect(get.body.data.light.preset).toBe('coffee');
+  });
+
+  test('an invalid customBaseColor is rejected', async () => {
+    const put = await request('/api/appearance', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...v2Body,
+        dark: {
+          preset: 'custom-dark',
+          accent: 'gold',
+          secondaryAccent: 'gold',
+          customBaseColor: 'not-hex',
+        },
+      }),
+    });
+    expect(put.response.status).toBeGreaterThanOrEqual(400);
+    expect(put.response.status).toBeLessThan(500);
+  });
 });

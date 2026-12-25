@@ -214,7 +214,7 @@ describe('update simulation: manifest to user-visible state', () => {
     });
 
     const failed = await loadStore();
-    expect(failed.updater.error).toBe('download stalled');
+    expect(failed.updater.error).toBe('The update did not complete. Try again later.');
     expect(failed.updater.launchInstalling).toBe(false);
 
     // Nothing was installed, so the next launch is allowed to try again.
@@ -289,7 +289,7 @@ describe('update simulation: manifest to user-visible state', () => {
 
     invoke.mockRejectedValueOnce(new Error('signature mismatch'));
     expect(await updater.installUpdateAndRestart()).toBe(false);
-    expect(updater.error).toBe('signature mismatch');
+    expect(updater.error).toContain('could not be verified');
     // A failed install must not leave a frozen partial bar behind. The reset
     // happens at the top of installUpdateAndRestart, so it holds regardless of
     // which catch path runs.
@@ -461,7 +461,34 @@ describe('update simulation: manifest to user-visible state', () => {
 
     // A user-initiated check surfaces the failure.
     expect(await updater.checkForUpdates(false)).toBeNull();
-    expect(updater.error).toBe('network unreachable');
+    expect(updater.error).toContain('Could not reach the update server');
+  });
+
+  it('retries a failed launch check once before installing', async () => {
+    launchAutoUpdate = true;
+    vi.useFakeTimers();
+    try {
+      let checks = 0;
+      invoke.mockImplementation(async (command: string) => {
+        if (command === 'should_auto_update_at_launch') return true;
+        if (command === 'check_for_updates') {
+          checks++;
+          if (checks === 1) throw new Error('network unreachable');
+          return { available: true, version: '0.6.0', notes: 'x', pub_date: null };
+        }
+        if (command === 'install_update') return undefined;
+        return undefined;
+      });
+      const pending = loadStore();
+      await vi.waitFor(() => expect(checks).toBeGreaterThanOrEqual(1));
+      await vi.advanceTimersByTimeAsync(5000);
+      const { updater } = await pending;
+      expect(checks).toBeGreaterThanOrEqual(2);
+      expect(invoke).toHaveBeenCalledWith('install_update');
+      expect(updater.updateAvailable).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps an install error through a background check that fails', async () => {
@@ -475,11 +502,11 @@ describe('update simulation: manifest to user-visible state', () => {
     const { updater } = await loadStore();
     await updater.checkForUpdates(true);
     await updater.installUpdateAndRestart();
-    expect(updater.error).toBe('signature mismatch');
+    expect(updater.error).toContain('could not be verified');
 
     invoke.mockRejectedValueOnce(new Error('network unreachable'));
     await updater.checkForUpdates(true);
-    expect(updater.error).toBe('signature mismatch');
+    expect(updater.error).toContain('could not be verified');
   });
 });
 

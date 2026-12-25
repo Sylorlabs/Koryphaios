@@ -374,7 +374,6 @@ describe('provider synthetic request-shape conformance', () => {
       .sort((a, b) => a.provider.localeCompare(b.provider))
       .map((row) => `  ${row.provider.padEnd(18)} ${row.kind.padEnd(34)} ${row.evidence}`)
       .join('\n');
-    // eslint-disable-next-line no-console
     console.log(
       `\nPROVIDER SYNTHETIC REQUEST-SHAPE REPORT — ${counts['dedicated-shape']} dedicated, ${counts['openai-compatible-family-shape']} OpenAI-family, ${counts['external-suite']} delegated, ${counts.unavailable} unavailable; 0 live provider calls.\n` +
         'PASS means only that a local adapter emitted the categorized request shape and parsed a canned response. It does not prove credential correctness, authentication, account/model entitlement, quota, service availability, or end-to-end generation.\n' +

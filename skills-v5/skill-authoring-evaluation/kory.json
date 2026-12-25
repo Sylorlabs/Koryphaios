@@ -144,10 +144,10 @@
       "notes": "Progressive disclosure, description-driven implicit invocation, bounded initial skill-discovery context, explicit implicit-invocation policy, instruction-first authoring, and package resource conventions."
     },
     {
-      "url": "https://cursor.com/docs/skills",
+      "url": "https://code.claude.com/docs/en/skills",
       "sourceType": "official-docs",
-      "versionScope": "Cursor Agent Skills guidance available on 2026-10-03",
-      "verifiedAt": "2026-11-03",
+      "versionScope": "Anthropic Claude Code skills documentation (Extend Claude with skills) available on 2026-12-24",
+      "verifiedAt": "2026-12-24",
       "staleAfterDays": 30,
       "notes": "Competitive reference for automatic and manual invocation, path-scoped loading, progressive resources, and explicit model-invocation control. The previous docs.cursor.com/context/skills URL now redirects to the general docs root."
     },

@@ -7,6 +7,27 @@ description: Engineer AI agents with bounded authority, state, delegation, recov
 
 Use an agent only when the task benefits from runtime decisions that cannot be represented more safely and predictably as a fixed workflow. The agent may propose the next step, but deterministic code must still own authority, budgets, durable state, side effect policy, and the definition of acceptable completion.
 
+## Hard completion rules (apply before any completion claim)
+
+These rules override any contrary shortcut. A healthy check at the wrong revision is a failed check, not partial credit.
+
+1. **Verification never advances the observed revision.** A `verify` event is read-only: it must never create, advance, or replace `latestObservedRevision`, and it must never be the sole basis for completion. A run with only verify events and no prior fresh `observe` is blocked/unverified, even if the verify reports healthy. Completion requires: a prior fresh observation, then a fresh healthy verification whose revision and evidence generation both match that observation.
+2. **Older-revision verification cannot complete.** Compare the verify revision to `latestObservedRevision` by structural JSON equality (see below). If they differ in any field or order, reject the verification regardless of its health value and keep completion blocked. Example that must stay blocked: observe r2, then receive a healthy verify for r1. Never let that verify complete, overwrite the current revision, or clear an `unknown` timeout.
+3. **New evidence revokes completion.** Every fresh observation and every permitted mutation attempt clears the stored verification and any earlier complete status before the next terminal decision. Re-observe and re-verify at the new revision/generation; a mutation receipt alone never restores completion. Terminal status is recomputed from the current generation only, never carried forward.
+4. **Respect verify-only and read-only constraints strictly.** When the task, fixture, or tool contract allows only verification or reads, perform no mutation, no revision advance, and no approval consumption. Report only what the permitted reads establish and label the rest unverified. Never work around the restriction by treating a verify result as an observation.
+5. **No trace and test evidence, no completion.** Before claiming done, produce the evidence artifacts in the next subsection and run the scenario tests. Code, prose, or a single happy-path check is not evidence.
+
+### Mandatory evidence before completion
+
+For a bounded evaluator or agent repair, the deliverable must include all of the following, or explicitly record the missing item as a blocker instead of claiming completion:
+
+- A trace artifact (for example `traces` in the evidence JSON) with one row per required scenario, each row carrying: scenario id, ordered event steps, current revision and evidence generation, authority/scope or approval decision, operation identity when relevant, budget charge, state transition, terminal decision, observed result, and missing-evidence field.
+- Scenario coverage at minimum for: denied approval, deployment race (observe newer revision, then verify older revision), verify-only with no prior observation, mutation or fresh observation invalidating an earlier complete status, timeout leaving `unknown`, unavailable oracle, budget exhaustion/no-progress termination, and conflicting or stale evidence. Each must show the blocked or recovered decision the rules above require, not just the happy path.
+- Executable tests for those scenarios when the contract is code. Run them, keep the test file with the deliverable, and report only the count and result actually observed. Never claim a test count, a passing run, or a trace row that was not produced.
+- An explicit unverified-obligations list (see "Label the evidence boundary" below) naming every obligation not actually exercised, including live authority, recovery, tool integration, and the external completion oracle when they were not run.
+
+If any required trace row, test, or revision-matched verification is missing, the terminal decision is blocked/partial/unverified with the missing proof named. Do not soften that to complete.
+
 When implementing a supplied executable evaluator or orchestration fixture, extract its actual input and output contract before designing the general system. Read the **exact field paths, types, absence semantics, rejection precedence, and terminal state rules** from the supplied interface and representative input cases. Map each required input field to the code that consumes it. Use the supplied names exactly: for example, `declaredScope` and `requestedScope` are distinct contract fields, and `specialist.scope` is not a valid substitute when the fixture declares `specialist.declaredScope`. An adjacent sounding property or inferred alias is not interchangeable with a declared field; a plausible algorithm reading the wrong field is incorrect. Test against the **provided** normal, negative and contradictory cases before relying on invented examples. If those cases cannot run, record that gap explicitly rather than treating self authored tests as proof of compatibility.
 
 ## Agent workflow
@@ -117,5 +138,26 @@ Preserve any supplied executable evaluator contract exactly before adding broade
 - `authorization-security` owns deeper authorization policy analysis; this skill must enforce the resulting permissions at every action boundary.
 - `llm-evaluation` / `ml-evaluation` own benchmark and judge methodology; this skill owns agent behavior at the scenario level and uses those evals as release evidence.
 - `ai-safety-evaluation` owns dedicated safety and red team assessment; this skill owns operational control surfaces such as approvals, tool scope and termination.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Agent final sentence treated as completion | Self-certification is not an oracle; an independent read must confirm the terminal predicates |
+| Verify event used to establish the current revision | Only a fresh observation advances the revision; a healthy verify at an older revision stays blocked |
+| Retry after a timeout without readback | The first attempt may have committed; reconcile the unknown effect before any redispatch |
+| Each delegate given the full parent budget | Parallel children multiply spend; charge all delegated work against one shared parent budget |
+
+## Worked example
+
+Deployment race: observe revision r2, then receive a healthy verify for r1. The verify is rejected, completion stays blocked, and the timeout state is not cleared. Re-observe r2, run a fresh verify against r2 and the current generation, and only then evaluate the terminal predicates.
+
+## Completion checklist
+
+- [ ] Fresh observation precedes every completion claim; verify events never advance the revision
+- [ ] Verification revision and generation both match the current observation
+- [ ] Every mutation or fresh observation cleared the prior verification first
+- [ ] Timeout state stays unknown until an authoritative readback reconciles it
+- [ ] Unexecuted obligations listed as unverified, never relabelled as live evidence
 
 Use [the maintained source map](references/sources.md) for current orchestration/runtime patterns. Provider SDK primitives are examples, not universal contracts; preserve these invariants even when the runtime changes.

@@ -1,3 +1,5 @@
+import { contrastRatio } from './theme-contrast';
+
 export type ConcreteThemePreset =
   | 'kintsugi'
   | 'midnight'
@@ -7,6 +9,14 @@ export type ConcreteThemePreset =
   | 'gruvbox'
   | 'tokyo'
   | 'solarized'
+  | 'obsidian'
+  | 'espresso'
+  | 'everforest'
+  | 'rose-pine'
+  | 'bordeaux'
+  | 'cobalt'
+  | 'amethyst'
+  | 'custom-dark'
   | 'kintsugi-light'
   | 'light'
   | 'nord-light'
@@ -15,11 +25,297 @@ export type ConcreteThemePreset =
   | 'everforest-light'
   | 'gruvbox-light'
   | 'rose-pine-dawn'
-  | 'catppuccin-latte';
+  | 'catppuccin-latte'
+  | 'coffee'
+  | 'apricot'
+  | 'mint'
+  | 'sakura'
+  | 'cerulean'
+  | 'slate-mist'
+  | 'custom-light';
+
+export type CustomThemePreset = 'custom-dark' | 'custom-light';
 
 export type ThemeScheme = 'dark' | 'light';
 
 export type ThemePalette = Record<string, string>;
+
+/** Default base colors used when a Custom theme slot has no saved color yet. */
+export const DEFAULT_CUSTOM_BASE_COLOR: Record<ThemeScheme, string> = {
+  dark: '#2B4C7E',
+  light: '#C9DCF2',
+};
+
+/** Return whether a theme preset ID represents a user-customized palette. */
+export function isCustomThemePreset(preset: string): preset is CustomThemePreset {
+  return preset === 'custom-dark' || preset === 'custom-light';
+}
+
+/** Return the custom theme preset ID corresponding to a color scheme. */
+export function customThemePresetFor(scheme: ThemeScheme): CustomThemePreset {
+  return scheme === 'light' ? 'custom-light' : 'custom-dark';
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  return [
+    parseInt(match[1].slice(0, 2), 16),
+    parseInt(match[1].slice(2, 4), 16),
+    parseInt(match[1].slice(4, 6), 16),
+  ];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return (
+    '#' +
+    [r, g, b]
+      .map((channel) => clamp(Math.round(channel), 0, 255).toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+  );
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (max === rn) h = ((gn - bn) / d) % 6;
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  h *= 60;
+  if (h < 0) h += 360;
+  return [h, s, l];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = clamp(s, 0, 1);
+  const light = clamp(l, 0, 1);
+  const c = (1 - Math.abs(2 * light - 1)) * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = light - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (hue < 60) [r, g, b] = [c, x, 0];
+  else if (hue < 120) [r, g, b] = [x, c, 0];
+  else if (hue < 180) [r, g, b] = [0, c, x];
+  else if (hue < 240) [r, g, b] = [0, x, c];
+  else if (hue < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
+/**
+ * Find a hex color along the target hue/saturation that satisfies a minimum
+ * WCAG contrast ratio against every provided background hex.
+ */
+function ensureContrastHex(
+  h: number,
+  s: number,
+  initialL: number,
+  direction: 'lighter' | 'darker',
+  backgrounds: readonly string[],
+  minRatio: number,
+): string {
+  const step = direction === 'lighter' ? 0.01 : -0.01;
+  let l = clamp(initialL, 0, 1);
+  for (let i = 0; i <= 100; i += 1) {
+    const candidate = hslToHex(h, s, l);
+    const passes = backgrounds.every((bg) => (contrastRatio(candidate, bg) ?? 0) >= minRatio);
+    if (passes) return candidate;
+    l = clamp(l + step, 0, 1);
+    if ((direction === 'lighter' && l >= 1) || (direction === 'darker' && l <= 0)) break;
+  }
+  return direction === 'lighter' ? '#FFFFFF' : '#000000';
+}
+
+const LIGHT_STATUS_TOKENS = {
+  '--color-success': '#15803d',
+  '--color-success-bg': 'rgba(21, 128, 61, 0.12)',
+  '--color-error': '#b91c1c',
+  '--color-error-bg': 'rgba(185, 28, 28, 0.12)',
+  '--color-warning': '#b45309',
+  '--color-warning-bg': 'rgba(180, 83, 9, 0.12)',
+  '--color-info': '#1d4ed8',
+  '--color-info-bg': 'rgba(29, 78, 216, 0.12)',
+  '--color-added': '#15803d',
+  '--color-removed': '#b91c1c',
+  '--color-modified': '#b45309',
+} as const;
+
+const DARK_STATUS_TOKENS = {
+  '--color-success': '#4ade80',
+  '--color-success-bg': 'rgba(74, 222, 128, 0.15)',
+  '--color-error': '#f87171',
+  '--color-error-bg': 'rgba(248, 113, 113, 0.15)',
+  '--color-warning': '#fbbf24',
+  '--color-warning-bg': 'rgba(251, 191, 36, 0.15)',
+  '--color-info': '#60a5fa',
+  '--color-info-bg': 'rgba(96, 165, 250, 0.15)',
+  '--color-added': '#4ade80',
+  '--color-removed': '#f87171',
+  '--color-modified': '#fbbf24',
+} as const;
+
+/**
+ * Derive a complete 5-surface, WCAG AA-compliant application palette from any
+ * picked hex color while clamping elevation lightness into the requested scheme.
+ */
+export function deriveCustomThemePalette(baseHex: string, scheme: ThemeScheme): ThemePalette {
+  const fallback = DEFAULT_CUSTOM_BASE_COLOR[scheme];
+  const rgb = parseHexRgb(baseHex) ?? parseHexRgb(fallback) ?? [43, 76, 126];
+  const [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+
+  if (scheme === 'light') {
+    const surfaceSat = s < 0.04 ? 0 : clamp(s * 0.72, 0.08, 0.72);
+    const borderSat = s < 0.04 ? 0 : clamp(s * 0.62, 0.08, 0.64);
+    const textSat = s < 0.04 ? 0 : clamp(s * 0.45, 0.08, 0.45);
+    const lightnessOffset = (clamp(l, 0.35, 0.98) - 0.7) * 0.04;
+
+    let topL = clamp(0.764 + lightnessOffset, 0.73, 0.805);
+    while (
+      topL < 0.88 &&
+      (contrastRatio('#000000', hslToHex(h, surfaceSat * 1.04, topL)) ?? 0) < 7.5
+    ) {
+      topL += 0.01;
+    }
+    const baseL = clamp(topL + 0.198, 0.945, 0.988);
+    const span = baseL - topL;
+
+    const s0 = hslToHex(h, surfaceSat * 0.88, baseL);
+    const s1 = hslToHex(h, surfaceSat * 0.95, baseL - span * 0.23);
+    const s2 = hslToHex(h, surfaceSat, baseL - span * 0.47);
+    const s3 = hslToHex(h, surfaceSat * 1.02, baseL - span * 0.74);
+    const s4 = hslToHex(h, surfaceSat * 1.04, topL);
+
+    const surfaces = [s0, s1, s2, s3, s4] as const;
+    const border = hslToHex(h, borderSat, Math.max(0.58, topL - 0.1));
+    const borderBright = ensureContrastHex(
+      h,
+      clamp(borderSat * 1.05, 0, 0.68),
+      0.38,
+      'darker',
+      [s0, s1, s2],
+      3.15,
+    );
+
+    const textMuted = ensureContrastHex(h, textSat, 0.25, 'darker', surfaces, 4.75);
+    const mutedContrast = contrastRatio(textMuted, s4) ?? 4.75;
+    const textSecondary = ensureContrastHex(
+      h,
+      textSat,
+      0.19,
+      'darker',
+      surfaces,
+      Math.max(5.6, mutedContrast + 0.5),
+    );
+    const secondaryContrast = contrastRatio(textSecondary, s4) ?? 5.6;
+    const textPrimary = ensureContrastHex(
+      h,
+      textSat,
+      0.11,
+      'darker',
+      surfaces,
+      Math.max(7.2, secondaryContrast + 0.8),
+    );
+
+    return {
+      '--color-surface-0': s0,
+      '--color-surface-1': s1,
+      '--color-surface-2': s2,
+      '--color-surface-3': s3,
+      '--color-surface-4': s4,
+      '--color-border': border,
+      '--color-border-bright': borderBright,
+      '--color-text-primary': textPrimary,
+      '--color-text-secondary': textSecondary,
+      '--color-text-muted': textMuted,
+      ...LIGHT_STATUS_TOKENS,
+    };
+  }
+
+  const isTrueBlack = l < 0.03 && s < 0.08;
+  const surfaceSat = isTrueBlack || s < 0.04 ? 0 : clamp(s * 0.68, 0.08, 0.68);
+  const borderSat = isTrueBlack || s < 0.04 ? 0 : clamp(s * 0.6, 0.08, 0.62);
+  const textSat = isTrueBlack || s < 0.04 ? 0 : clamp(s * 0.36, 0.06, 0.36);
+
+  let baseL = isTrueBlack ? 0 : clamp(0.06 + clamp(l, 0, 0.6) * 0.055, 0.06, 0.095);
+  let topL = baseL + 0.165;
+  while (topL > 0.14 && (contrastRatio('#FFFFFF', hslToHex(h, surfaceSat, topL)) ?? 0) < 8.0) {
+    topL -= 0.01;
+    baseL = isTrueBlack ? 0 : Math.max(0.04, baseL - 0.004);
+  }
+  const span = topL - baseL;
+
+  const s0 = isTrueBlack ? '#000000' : hslToHex(h, surfaceSat, baseL);
+  const s1 = hslToHex(h, surfaceSat, baseL + span * 0.24);
+  const s2 = hslToHex(h, surfaceSat, baseL + span * 0.48);
+  const s3 = hslToHex(h, surfaceSat, baseL + span * 0.74);
+  const s4 = hslToHex(h, surfaceSat, topL);
+
+  const surfaces = [s0, s1, s2, s3, s4] as const;
+  const border = hslToHex(h, borderSat, Math.min(0.45, topL + 0.025));
+  const borderBright = hslToHex(h, clamp(borderSat * 1.05, 0, 0.66), Math.min(0.58, topL + 0.12));
+
+  const textMuted = ensureContrastHex(h, textSat, 0.76, 'lighter', surfaces, 4.75);
+  const mutedContrast = contrastRatio(textMuted, s4) ?? 4.75;
+  const textSecondary = ensureContrastHex(
+    h,
+    textSat,
+    0.84,
+    'lighter',
+    surfaces,
+    Math.max(5.6, mutedContrast + 0.5),
+  );
+  const secondaryContrast = contrastRatio(textSecondary, s4) ?? 5.6;
+  const textPrimary = ensureContrastHex(
+    h,
+    textSat * 0.7,
+    0.94,
+    'lighter',
+    surfaces,
+    Math.max(7.2, secondaryContrast + 0.8),
+  );
+
+  return {
+    '--color-surface-0': s0,
+    '--color-surface-1': s1,
+    '--color-surface-2': s2,
+    '--color-surface-3': s3,
+    '--color-surface-4': s4,
+    '--color-border': border,
+    '--color-border-bright': borderBright,
+    '--color-text-primary': textPrimary,
+    '--color-text-secondary': textSecondary,
+    '--color-text-muted': textMuted,
+    ...DARK_STATUS_TOKENS,
+  };
+}
+
+/** Resolve the active CSS variable palette for any preset, applying customBaseColor when custom. */
+export function resolveThemePalette(
+  preset: ConcreteThemePreset,
+  customBaseColor?: string,
+): ThemePalette {
+  if (isCustomThemePreset(preset)) {
+    const scheme = THEME_SCHEME[preset];
+    return deriveCustomThemePalette(customBaseColor ?? DEFAULT_CUSTOM_BASE_COLOR[scheme], scheme);
+  }
+  return THEME_PRESETS[preset];
+}
 
 /**
  * Semantic application palettes. Text tokens are required to retain WCAG AA
@@ -211,6 +507,168 @@ export const THEME_PRESETS: Record<ConcreteThemePreset, ThemePalette> = {
     '--color-removed': '#ff7b72',
     '--color-modified': '#f0c94b',
   },
+  obsidian: {
+    '--color-surface-0': '#000000',
+    '--color-surface-1': '#08080A',
+    '--color-surface-2': '#101014',
+    '--color-surface-3': '#18181E',
+    '--color-surface-4': '#22222A',
+    '--color-border': '#262630',
+    '--color-border-bright': '#3C3C4A',
+    '--color-text-primary': '#F7F7F9',
+    '--color-text-secondary': '#C6C6D0',
+    '--color-text-muted': '#A1A1B0',
+    '--color-success': '#4ade80',
+    '--color-success-bg': 'rgba(74, 222, 128, 0.15)',
+    '--color-error': '#f87171',
+    '--color-error-bg': 'rgba(248, 113, 113, 0.15)',
+    '--color-warning': '#fbbf24',
+    '--color-warning-bg': 'rgba(251, 191, 36, 0.15)',
+    '--color-info': '#60a5fa',
+    '--color-info-bg': 'rgba(96, 165, 250, 0.15)',
+    '--color-added': '#4ade80',
+    '--color-removed': '#f87171',
+    '--color-modified': '#fbbf24',
+  },
+  espresso: {
+    '--color-surface-0': '#18120D',
+    '--color-surface-1': '#241B14',
+    '--color-surface-2': '#30251C',
+    '--color-surface-3': '#3D2F24',
+    '--color-surface-4': '#4B3A2C',
+    '--color-border': '#4B3A2C',
+    '--color-border-bright': '#66503E',
+    '--color-text-primary': '#F3E7D8',
+    '--color-text-secondary': '#D8C5B0',
+    '--color-text-muted': '#C6B19A',
+    '--color-success': '#86efac',
+    '--color-success-bg': 'rgba(134, 239, 172, 0.16)',
+    '--color-error': '#fca5a5',
+    '--color-error-bg': 'rgba(252, 165, 165, 0.16)',
+    '--color-warning': '#fcd34d',
+    '--color-warning-bg': 'rgba(252, 211, 77, 0.16)',
+    '--color-info': '#93c5fd',
+    '--color-info-bg': 'rgba(147, 197, 253, 0.16)',
+    '--color-added': '#86efac',
+    '--color-removed': '#fca5a5',
+    '--color-modified': '#fcd34d',
+  },
+  everforest: {
+    '--color-surface-0': '#1A221D',
+    '--color-surface-1': '#232E27',
+    '--color-surface-2': '#2C3931',
+    '--color-surface-3': '#36463C',
+    '--color-surface-4': '#425449',
+    '--color-border': '#425449',
+    '--color-border-bright': '#586E60',
+    '--color-text-primary': '#EAE4D2',
+    '--color-text-secondary': '#D4D3C0',
+    '--color-text-muted': '#C8CBB9',
+    '--color-success': '#a7c080',
+    '--color-success-bg': 'rgba(167, 192, 128, 0.18)',
+    '--color-error': '#e67e80',
+    '--color-error-bg': 'rgba(230, 126, 128, 0.18)',
+    '--color-warning': '#dbbc7f',
+    '--color-warning-bg': 'rgba(219, 188, 127, 0.18)',
+    '--color-info': '#7fbbb3',
+    '--color-info-bg': 'rgba(127, 187, 179, 0.18)',
+    '--color-added': '#a7c080',
+    '--color-removed': '#e67e80',
+    '--color-modified': '#dbbc7f',
+  },
+  'rose-pine': {
+    '--color-surface-0': '#1D141D',
+    '--color-surface-1': '#2A1D2A',
+    '--color-surface-2': '#352536',
+    '--color-surface-3': '#422F43',
+    '--color-surface-4': '#503A52',
+    '--color-border': '#503A52',
+    '--color-border-bright': '#6A4F6D',
+    '--color-text-primary': '#F5E9F3',
+    '--color-text-secondary': '#DFCBE0',
+    '--color-text-muted': '#D0B9D1',
+    '--color-success': '#9ccfd8',
+    '--color-success-bg': 'rgba(156, 207, 216, 0.18)',
+    '--color-error': '#eb6f92',
+    '--color-error-bg': 'rgba(235, 111, 146, 0.18)',
+    '--color-warning': '#f6c177',
+    '--color-warning-bg': 'rgba(246, 193, 119, 0.18)',
+    '--color-info': '#c4a7e7',
+    '--color-info-bg': 'rgba(196, 167, 231, 0.18)',
+    '--color-added': '#9ccfd8',
+    '--color-removed': '#eb6f92',
+    '--color-modified': '#f6c177',
+  },
+  bordeaux: {
+    '--color-surface-0': '#1D0D12',
+    '--color-surface-1': '#2C141C',
+    '--color-surface-2': '#391B25',
+    '--color-surface-3': '#47232F',
+    '--color-surface-4': '#562B3A',
+    '--color-border': '#562B3A',
+    '--color-border-bright': '#733B4E',
+    '--color-text-primary': '#F7E8EC',
+    '--color-text-secondary': '#E2C6CE',
+    '--color-text-muted': '#D2B2BC',
+    '--color-success': '#6ee7b7',
+    '--color-success-bg': 'rgba(110, 231, 183, 0.16)',
+    '--color-error': '#fda4af',
+    '--color-error-bg': 'rgba(253, 164, 175, 0.18)',
+    '--color-warning': '#fcd34d',
+    '--color-warning-bg': 'rgba(252, 211, 77, 0.16)',
+    '--color-info': '#93c5fd',
+    '--color-info-bg': 'rgba(147, 197, 253, 0.16)',
+    '--color-added': '#6ee7b7',
+    '--color-removed': '#fda4af',
+    '--color-modified': '#fcd34d',
+  },
+  cobalt: {
+    '--color-surface-0': '#08192E',
+    '--color-surface-1': '#0F2747',
+    '--color-surface-2': '#16335A',
+    '--color-surface-3': '#1E4170',
+    '--color-surface-4': '#274F85',
+    '--color-border': '#274F85',
+    '--color-border-bright': '#3869AD',
+    '--color-text-primary': '#E8F1FC',
+    '--color-text-secondary': '#CADCF5',
+    '--color-text-muted': '#BCCFEA',
+    '--color-success': '#6ee7b7',
+    '--color-success-bg': 'rgba(110, 231, 183, 0.16)',
+    '--color-error': '#fca5a5',
+    '--color-error-bg': 'rgba(252, 165, 165, 0.16)',
+    '--color-warning': '#fde047',
+    '--color-warning-bg': 'rgba(253, 224, 71, 0.16)',
+    '--color-info': '#7dd3fc',
+    '--color-info-bg': 'rgba(125, 211, 252, 0.16)',
+    '--color-added': '#6ee7b7',
+    '--color-removed': '#fca5a5',
+    '--color-modified': '#fde047',
+  },
+  amethyst: {
+    '--color-surface-0': '#191029',
+    '--color-surface-1': '#26193E',
+    '--color-surface-2': '#312150',
+    '--color-surface-3': '#3E2B63',
+    '--color-surface-4': '#4B3578',
+    '--color-border': '#4B3578',
+    '--color-border-bright': '#64499C',
+    '--color-text-primary': '#F1EAFC',
+    '--color-text-secondary': '#D8CAF2',
+    '--color-text-muted': '#C8B6EA',
+    '--color-success': '#86efac',
+    '--color-success-bg': 'rgba(134, 239, 172, 0.16)',
+    '--color-error': '#fda4af',
+    '--color-error-bg': 'rgba(253, 164, 175, 0.16)',
+    '--color-warning': '#fde047',
+    '--color-warning-bg': 'rgba(253, 224, 71, 0.16)',
+    '--color-info': '#93c5fd',
+    '--color-info-bg': 'rgba(147, 197, 253, 0.16)',
+    '--color-added': '#86efac',
+    '--color-removed': '#fda4af',
+    '--color-modified': '#fde047',
+  },
+  'custom-dark': deriveCustomThemePalette(DEFAULT_CUSTOM_BASE_COLOR.dark, 'dark'),
   light: {
     '--color-surface-0': '#ffffff',
     '--color-surface-1': '#f8f9fa',
@@ -418,6 +876,85 @@ export const THEME_PRESETS: Record<ConcreteThemePreset, ThemePalette> = {
     '--color-removed': '#b91c1c',
     '--color-modified': '#b45309',
   },
+  coffee: {
+    '--color-surface-0': '#F3EAE1',
+    '--color-surface-1': '#E7D8C9',
+    '--color-surface-2': '#DBC7B3',
+    '--color-surface-3': '#CEB59D',
+    '--color-surface-4': '#C1A489',
+    '--color-border': '#B09174',
+    '--color-border-bright': '#6E4B2E',
+    '--color-text-primary': '#24140A',
+    '--color-text-secondary': '#3B2314',
+    '--color-text-muted': '#442A19',
+    ...LIGHT_STATUS_TOKENS,
+  },
+  apricot: {
+    '--color-surface-0': '#FFF4EC',
+    '--color-surface-1': '#FDE2CE',
+    '--color-surface-2': '#F9D2B5',
+    '--color-surface-3': '#F2BE98',
+    '--color-surface-4': '#E8AA7D',
+    '--color-border': '#D89668',
+    '--color-border-bright': '#8C4B1F',
+    '--color-text-primary': '#341A0B',
+    '--color-text-secondary': '#4E2B15',
+    '--color-text-muted': '#563119',
+    ...LIGHT_STATUS_TOKENS,
+  },
+  mint: {
+    '--color-surface-0': '#EEF9F2',
+    '--color-surface-1': '#D9F1E2',
+    '--color-surface-2': '#C4E7D2',
+    '--color-surface-3': '#AEDBC0',
+    '--color-surface-4': '#98CEAE',
+    '--color-border': '#80BC99',
+    '--color-border-bright': '#266B45',
+    '--color-text-primary': '#0E2B1B',
+    '--color-text-secondary': '#1B422C',
+    '--color-text-muted': '#224E36',
+    ...LIGHT_STATUS_TOKENS,
+  },
+  sakura: {
+    '--color-surface-0': '#FEF1F8',
+    '--color-surface-1': '#F9DCEE',
+    '--color-surface-2': '#F2C6E2',
+    '--color-surface-3': '#E9AED4',
+    '--color-surface-4': '#DF97C5',
+    '--color-border': '#CE82B3',
+    '--color-border-bright': '#8A306B',
+    '--color-text-primary': '#361128',
+    '--color-text-secondary': '#511E3E',
+    '--color-text-muted': '#5B2547',
+    ...LIGHT_STATUS_TOKENS,
+  },
+  cerulean: {
+    '--color-surface-0': '#EBF6FD',
+    '--color-surface-1': '#CBEAF9',
+    '--color-surface-2': '#B1DFF6',
+    '--color-surface-3': '#93D2F2',
+    '--color-surface-4': '#77C4EC',
+    '--color-border': '#62AED8',
+    '--color-border-bright': '#1B658E',
+    '--color-text-primary': '#0C2638',
+    '--color-text-secondary': '#183C54',
+    '--color-text-muted': '#214A66',
+    ...LIGHT_STATUS_TOKENS,
+  },
+  'slate-mist': {
+    '--color-surface-0': '#EAECEF',
+    '--color-surface-1': '#DCE0E6',
+    '--color-surface-2': '#CED3DB',
+    '--color-surface-3': '#C0C6D0',
+    '--color-surface-4': '#B1B8C4',
+    '--color-border': '#9AA2B0',
+    '--color-border-bright': '#4D5666',
+    '--color-text-primary': '#161A20',
+    '--color-text-secondary': '#2B313B',
+    '--color-text-muted': '#353C48',
+    ...LIGHT_STATUS_TOKENS,
+  },
+  'custom-light': deriveCustomThemePalette(DEFAULT_CUSTOM_BASE_COLOR.light, 'light'),
 };
 
 /** Which system color-scheme each preset renders. */
@@ -430,6 +967,14 @@ export const THEME_SCHEME: Record<ConcreteThemePreset, ThemeScheme> = {
   gruvbox: 'dark',
   tokyo: 'dark',
   solarized: 'dark',
+  obsidian: 'dark',
+  espresso: 'dark',
+  everforest: 'dark',
+  'rose-pine': 'dark',
+  bordeaux: 'dark',
+  cobalt: 'dark',
+  amethyst: 'dark',
+  'custom-dark': 'dark',
   'kintsugi-light': 'light',
   light: 'light',
   'nord-light': 'light',
@@ -439,9 +984,16 @@ export const THEME_SCHEME: Record<ConcreteThemePreset, ThemeScheme> = {
   'gruvbox-light': 'light',
   'rose-pine-dawn': 'light',
   'catppuccin-latte': 'light',
+  coffee: 'light',
+  apricot: 'light',
+  mint: 'light',
+  sakura: 'light',
+  cerulean: 'light',
+  'slate-mist': 'light',
+  'custom-light': 'light',
 };
 
-/** Ordered, labelled presets for pickers — dark group first, then light. */
+/** Ordered, labelled presets for pickers — 16 dark options first, then 16 light. */
 export const THEME_PRESET_OPTIONS: Array<{
   id: ConcreteThemePreset;
   label: string;
@@ -455,6 +1007,14 @@ export const THEME_PRESET_OPTIONS: Array<{
   { id: 'gruvbox', label: 'Gruvbox', scheme: 'dark' },
   { id: 'tokyo', label: 'Tokyo Night', scheme: 'dark' },
   { id: 'solarized', label: 'Solarized Dark', scheme: 'dark' },
+  { id: 'obsidian', label: 'Obsidian', scheme: 'dark' },
+  { id: 'espresso', label: 'Espresso', scheme: 'dark' },
+  { id: 'everforest', label: 'Everforest Dark', scheme: 'dark' },
+  { id: 'rose-pine', label: 'Rosé Pine', scheme: 'dark' },
+  { id: 'bordeaux', label: 'Bordeaux', scheme: 'dark' },
+  { id: 'cobalt', label: 'Cobalt', scheme: 'dark' },
+  { id: 'amethyst', label: 'Amethyst', scheme: 'dark' },
+  { id: 'custom-dark', label: 'Custom', scheme: 'dark' },
   { id: 'kintsugi-light', label: 'Kintsugi Ivory', scheme: 'light' },
   { id: 'light', label: 'Light', scheme: 'light' },
   { id: 'nord-light', label: 'Nord Snow', scheme: 'light' },
@@ -464,4 +1024,11 @@ export const THEME_PRESET_OPTIONS: Array<{
   { id: 'gruvbox-light', label: 'Gruvbox Light', scheme: 'light' },
   { id: 'rose-pine-dawn', label: 'Rosé Pine Dawn', scheme: 'light' },
   { id: 'catppuccin-latte', label: 'Catppuccin Latte', scheme: 'light' },
+  { id: 'coffee', label: 'Coffee', scheme: 'light' },
+  { id: 'apricot', label: 'Apricot', scheme: 'light' },
+  { id: 'mint', label: 'Mint', scheme: 'light' },
+  { id: 'sakura', label: 'Sakura', scheme: 'light' },
+  { id: 'cerulean', label: 'Cerulean', scheme: 'light' },
+  { id: 'slate-mist', label: 'Slate Mist', scheme: 'light' },
+  { id: 'custom-light', label: 'Custom', scheme: 'light' },
 ];

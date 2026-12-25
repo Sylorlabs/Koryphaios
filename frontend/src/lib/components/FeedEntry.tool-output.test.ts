@@ -156,8 +156,9 @@ describe('FeedEntry tool output panel', () => {
     container.addEventListener(EXPAND_ANCHOR_EVENT, onAnchor);
     container.addEventListener(READER_RESIZE_EVENT, onReaderResize);
     const toggle = screen.getByRole('button', { name: 'Ran git diff' });
-    expect(toggle.querySelector('.tool-name')?.textContent).toBe('bash');
-    expect(toggle).toHaveAccessibleDescription('bash');
+    expect(toggle.querySelector('.tool-name')).toBeNull();
+    expect(toggle).not.toHaveTextContent('bash');
+    expect(toggle).not.toHaveAttribute('aria-describedby');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('region', { name: 'Tool details' })).toBeNull();
     expect(container.querySelector('pre')).toBeNull();
@@ -227,19 +228,19 @@ describe('FeedEntry tool output panel', () => {
       });
       const toggle = screen.getByRole('button', { name: 'Running git diff' });
       expect(toggle).toHaveTextContent('1.0 s');
-      expect(toggle).toHaveAccessibleDescription('bash 1.0 s');
+      expect(toggle).toHaveAccessibleDescription('1.0 s');
 
       await vi.advanceTimersByTimeAsync(1000);
       expect(screen.getByRole('button', { name: 'Running git diff' })).toBe(toggle);
       expect(toggle).toHaveTextContent('2.0 s');
-      expect(toggle).toHaveAccessibleDescription('bash 2.0 s');
+      expect(toggle).toHaveAccessibleDescription('2.0 s');
 
       await rerender({ entry: completed });
       expect(screen.getByRole('button', { name: 'Ran git diff' })).toBe(toggle);
       expect(toggle).toHaveTextContent('1.2 s');
-      expect(toggle).toHaveAccessibleDescription('bash 1.2 s');
+      expect(toggle).toHaveAccessibleDescription('1.2 s');
       await vi.advanceTimersByTimeAsync(1000);
-      expect(toggle).toHaveAccessibleDescription('bash 1.2 s');
+      expect(toggle).toHaveAccessibleDescription('1.2 s');
       unmount();
     } finally {
       vi.useRealTimers();
@@ -435,7 +436,7 @@ describe('FeedEntry tool output panel', () => {
         toolResult: { name: 'call_mcp_tool', output: 'Open issues: 3', isError: false },
       }),
     );
-    const toggle = screen.getByRole('button', { name: 'Used github MCP · list_issues' });
+    const toggle = screen.getByRole('button', { name: 'Used GitHub integration list_issues' });
     expect(toggle).not.toHaveTextContent('call_mcp_tool');
     await fireEvent.click(toggle);
     expect(screen.getByRole('region', { name: 'Tool details' })).toHaveTextContent(
@@ -464,6 +465,34 @@ describe('FeedEntry tool output panel', () => {
       expect(screen.getByLabelText('Tool output')).toHaveTextContent('Readme');
     },
   );
+
+  it('shows a native Antigravity read_file as Read and the file name without repeating the tool name', async () => {
+    renderEntry(
+      toolResultEntry({
+        toolCall: {
+          name: 'read_file',
+          input: {
+            Path: '/Users/micah/.gemini/antigravity-cli/brain/run/steps/17/output.txt',
+            StartLine: 1,
+            EndLine: 350,
+          },
+        },
+        toolResult: {
+          name: 'read_file',
+          output: 'file contents',
+          isError: false,
+          durationMs: 13_000,
+        },
+      }),
+    );
+    const toggle = screen.getByRole('button', { name: 'Read output.txt' });
+    expect(toggle).toHaveTextContent('Read output.txt');
+    expect(toggle).not.toHaveTextContent('read_file');
+    expect(toggle.querySelector('.tool-name')).toBeNull();
+    expect(toggle).toHaveAccessibleDescription('13.0 s');
+    await fireEvent.click(toggle);
+    expect(screen.getByLabelText('Tool output')).toHaveTextContent('file contents');
+  });
 
   it.each([
     'rename_session',

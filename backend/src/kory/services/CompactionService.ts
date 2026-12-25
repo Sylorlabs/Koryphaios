@@ -30,6 +30,7 @@ import type { Provider, ProviderRegistry } from '../../providers';
 import { isModelEnabledInCatalog } from '../../providers/model-availability';
 import { createPromptCachePlan } from '../../providers/prompt-cache';
 import { collectProviderEvents } from '../../providers/provider-retry';
+import { CLI_HARNESS_PROVIDERS } from '../../providers/provider-taxonomy';
 import type { IMessageStore } from '../../stores/message-store';
 import type { ISessionStore } from '../../stores/session-store';
 import {
@@ -45,8 +46,17 @@ import {
   touchContextProjectionCheckpoint,
   writeContextProjectionCheckpoint,
 } from '../../cache/context-projection-store';
+import { laneInterval } from '../../runtime/lanes';
 import { isAutoCompactCoolingDown, withAutoCompactRetry } from '../auto-compact';
 import { parseCheckpointJson } from '../compaction-json';
+import {
+  advanceCompactionProgress,
+  bandProgress,
+  COMPACTION_STAGE_BANDS,
+  CompactionProgressTracker,
+  expectedCompactionOutputTokens,
+  summarizerCallProgress,
+} from '../compaction-progress';
 import { MANAGER_OUTPUT_TOKEN_LIMIT, TOKEN_CHARS } from '../prompts';
 import type { ManagerRunHandle, ManagerRunLifecycle } from './ManagerRunLifecycle';
 import type { SessionRuntimeRegistry } from './SessionRuntime';
@@ -110,6 +120,95 @@ export interface CompactionServiceDependencies {
    *  same ambient run context the manager installs for every other run. */
   runContext: AsyncLocalStorage<ManagerRunHandle>;
   host: CompactionHost;
+}
+
+function stringifyProjectableContent(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((block) => {
+        if (!block || typeof block !== 'object') return String(block ?? '');
+        const item = block as Record<string, unknown>;
+        if (item.type === 'text' && typeof item.text === 'string') return item.text;
+        if (item.type === 'tool_use') {
+          const name = typeof item.toolName === 'string' ? item.toolName : 'tool';
+          return `[Tool call: ${name}]`;
+        }
+        if (item.type === 'tool_result') {
+          const name = typeof item.toolName === 'string' ? ` (${item.toolName})` : '';
+          const body =
+            typeof item.toolOutput === 'string'
+              ? item.toolOutput
+              : typeof item.text === 'string'
+                ? item.text
+                : '';
+          return `[Tool result${name}]${body ? ` ${body}` : ''}`;
+        }
+        if (item.type === 'image') return '[Earlier attached image omitted]';
+        return '';
+      })
+      .filter(Boolean)
+      .join(' ');
+  }
+  try {
+    return JSON.stringify(content) ?? '';
+  } catch {
+    return String(content ?? '');
+  }
+}
+
+/**
+ * Deterministic, loss-averse structured handoff used when projecting oversized
+ * history into a Freebuff PTY target without spinning up Freebuff PTY sessions
+ * just to summarize history (or when an auxiliary API summarizer fails).
+ */
+export function buildDeterministicProjectionSummary(
+  messages: readonly ProjectableContextMessage[],
+  priorMemory: string,
+  budgetChars: number,
+): string {
+  const safeBudget = Math.max(1_200, budgetChars);
+  const header =
+    '# Model-Switch Context Checkpoint\n\n' +
+    'Earlier conversation was condensed deterministically without invoking a Freebuff PTY summarizer. ' +
+    'The canonical transcript remains intact in session history.';
+  const memorySection = priorMemory.trim()
+    ? `\n\n## Durable Session Memory\n${priorMemory.trim().slice(0, Math.floor(safeBudget * 0.25))}`
+    : '';
+  const bodyHeader = '\n\n## Earlier Conversation (Condensed)\n';
+  const footer =
+    '\n\n## Confidence and Risk\nDeterministic local handoff from canonical history; verify exact file contents before making edits.';
+  const availableForEntries = Math.max(
+    400,
+    safeBudget - header.length - memorySection.length - bodyHeader.length - footer.length,
+  );
+
+  const perMessageCap = 420;
+  const entries: string[] = [];
+  let used = 0;
+  // Walk newest-to-oldest so the most relevant recent context prior to the
+  // exact tail is preserved verbatim within the budget.
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]!;
+    const role = message.role.toUpperCase();
+    const raw = stringifyProjectableContent(message.content).replace(/\s+/g, ' ').trim();
+    if (!raw) continue;
+    const clipped =
+      raw.length > perMessageCap ? `${raw.slice(0, perMessageCap - 1)}…` : raw;
+    const line = `- **${role}**: ${clipped}`;
+    const cost = line.length + (entries.length > 0 ? 1 : 0);
+    if (used + cost > availableForEntries) break;
+    entries.unshift(line);
+    used += cost;
+  }
+
+  const omitted = messages.length - entries.length;
+  const omittedNote =
+    omitted > 0
+      ? `- (${omitted} older message${omitted === 1 ? '' : 's'} omitted from this condensed view)\n`
+      : '';
+  const body = entries.length > 0 ? `${omittedNote}${entries.join('\n')}` : '- No earlier text messages recorded.';
+  return `${header}${memorySection}${bodyHeader}${body}${footer}`;
 }
 
 export class CompactionService {
@@ -205,12 +304,25 @@ export class CompactionService {
 
     const compactionId = nanoid(12);
     const automatic = input.automatic === true;
+    // Reported progress is monotonic and step-capped: every emission runs
+    // through advanceCompactionProgress, so the bar can never jump to 30%
+    // on entry, leap between phases, or reach 100 before the terminal
+    // complete event. Live summarizer output drives the summarizing band;
+    // a lane ticker keeps it moving through silent gaps.
+    const tracker = new CompactionProgressTracker();
+    let lastEmittedProgress = -1;
     const emit = (
       phase: 'preparing' | 'summarizing' | 'validating' | 'committing' | 'complete' | 'failed',
       progress: number,
       message: string,
       extra: Record<string, unknown> = {},
-    ) =>
+    ) => {
+      const terminal = phase === 'complete';
+      const next = terminal
+        ? 100
+        : advanceCompactionProgress(lastEmittedProgress < 0 ? 0 : lastEmittedProgress, progress);
+      if (!terminal && next === lastEmittedProgress) return;
+      lastEmittedProgress = next;
       this.host.emitWSMessage(
         input.sessionId,
         phase === 'preparing'
@@ -224,7 +336,7 @@ export class CompactionService {
           compactionId,
           sessionId: input.sessionId,
           phase,
-          progress,
+          progress: phase === 'failed' ? Math.max(0, lastEmittedProgress) : next,
           provider: providerName,
           model,
           automatic,
@@ -232,10 +344,11 @@ export class CompactionService {
           ...extra,
         },
       );
+    };
 
     await this.host.updateWorkflowState(input.sessionId, 'compacting');
     try {
-      emit('preparing', 10, 'Preparing the current conversation revision');
+      emit('preparing', bandProgress(COMPACTION_STAGE_BANDS.preparing, 0), 'Preparing the current conversation revision');
       const source = await messages.getContextMessages(input.sessionId, 1000);
       const conversational = source.filter(
         (message) => message.role !== 'system' || message.content.startsWith('[KORY_COMPACTION]'),
@@ -245,7 +358,8 @@ export class CompactionService {
         messages.map((message) => `${message.role.toUpperCase()}: ${message.content}`).join('\n\n');
       const transcript = buildTranscript(conversational);
       const sourceTokens = Math.ceil(transcript.length / 4);
-      emit('summarizing', 30, 'Summarizing with a fresh selected-model context', {
+      tracker.reportAbsolute(bandProgress(COMPACTION_STAGE_BANDS.preparing, 1));
+      emit('summarizing', bandProgress(COMPACTION_STAGE_BANDS.summarizing, 0), 'Summarizing with a fresh selected-model context', {
         sourceMessages: conversational.length,
         sourceTokens,
       });
@@ -277,6 +391,11 @@ export class CompactionService {
         priorMemory,
         sourceTokensFloor: sourceTokens,
         abort,
+        onProgress: (progress: number) =>
+          emit('summarizing', progress, 'Summarizing with a fresh selected-model context', {
+            sourceMessages: conversational.length,
+            sourceTokens,
+          }),
       };
       let raw: string;
       let tokensIn = sourceTokens;
@@ -292,7 +411,7 @@ export class CompactionService {
       } else {
         emit(
           'summarizing',
-          35,
+          bandProgress(COMPACTION_STAGE_BANDS.summarizing, 0.04),
           'Transcript exceeds a single summarizer call; compacting in halves then merging',
           { sourceMessages: conversational.length, sourceTokens },
         );
@@ -313,7 +432,7 @@ export class CompactionService {
         const secondCheckpoint = parseCheckpointJson(secondHalf.raw);
         this.validateCompactionCheckpoint(firstCheckpoint);
         this.validateCompactionCheckpoint(secondCheckpoint);
-        emit('summarizing', 60, 'Merging half-checkpoints into a single continuation checkpoint', {
+        emit('summarizing', bandProgress(COMPACTION_STAGE_BANDS.summarizing, 0.8), 'Merging half-checkpoints into a single continuation checkpoint', {
           sourceMessages: conversational.length,
           sourceTokens,
         });
@@ -328,7 +447,8 @@ export class CompactionService {
       }
       abort.signal.throwIfAborted();
 
-      emit('validating', 75, 'Validating the continuation checkpoint', {
+      tracker.reachBandEnd();
+      emit('validating', bandProgress(COMPACTION_STAGE_BANDS.validating, 0.25), 'Validating the continuation checkpoint', {
         sourceMessages: conversational.length,
         sourceTokens,
       });
@@ -356,7 +476,7 @@ export class CompactionService {
       if (summary.length < 200)
         throw new Error('The compaction checkpoint was too small; original history was preserved');
 
-      emit('committing', 90, 'Committing the new context revision', {
+      emit('committing', bandProgress(COMPACTION_STAGE_BANDS.committing, 0.3), 'Committing the new context revision', {
         sourceMessages: conversational.length,
         sourceTokens,
       });
@@ -461,7 +581,7 @@ export class CompactionService {
       return { compactionId, sourceMessages: conversational.length, checkpointTokens };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      emit('failed', 100, 'Compaction failed; the original conversation remains active', {
+      emit('failed', lastEmittedProgress, 'Compaction failed; the original conversation remains active', {
         error: message,
       });
       throw error;
@@ -514,6 +634,9 @@ export class CompactionService {
     priorMemory: string;
     sourceTokensFloor: number;
     abort: AbortController;
+    /** Live progress callback (0..100) for the durable compaction bar.
+     *  Absent for context-projection calls, which report no progress. */
+    onProgress?: (progress: number) => void;
   }): Promise<{ raw: string; tokensIn: number; tokensOut: number }> {
     const compactionSystemPrompt =
       'You are a loss-averse conversation compactor. Produce valid JSON only. This is a fresh, read-only context boundary. Do not use em dashes or en dashes; use commas, periods, or hyphens instead.';
@@ -521,10 +644,40 @@ export class CompactionService {
     let raw = '';
     let tokensIn = input.sourceTokensFloor;
     let tokensOut = 0;
+    // Live progress for the durable compaction bar: measured from output
+    // characters streamed so far, blended with an eased silent-gap estimate
+    // from a lane ticker so the bar keeps moving during provider pauses.
+    // A retry resets the per-attempt counters; the reporter's monotonic
+    // clamp keeps the displayed value from ever going backwards.
+    const expectedTokens = expectedCompactionOutputTokens(
+      Math.max(input.sourceTokensFloor, Math.ceil(input.transcript.length / 4)),
+    );
+    const callTracker = input.onProgress ? new CompactionProgressTracker() : null;
+    let outputChars = 0;
+    let callStartedAt = Date.now();
+    let lastReported = -1;
+    let stopped = false;
+    const reportLive = () => {
+      if (!input.onProgress || !callTracker || stopped) return;
+      const ratio = summarizerCallProgress(outputChars, expectedTokens, Date.now() - callStartedAt);
+      const progress = callTracker.reportRatio(ratio);
+      if (progress !== lastReported) {
+        lastReported = progress;
+        input.onProgress(progress);
+      }
+    };
+    const ticker = input.onProgress
+      ? laneInterval('compaction-progress', 500, () => {
+          if (input.abort.signal.aborted) return;
+          reportLive();
+        })
+      : null;
     // Retried on a transient provider failure: compaction is the one auxiliary
     // call whose failure is visible to the user, and losing a whole session's
     // summary to a single upstream blip is the worst possible outcome.
-    const collected = await collectProviderEvents(
+    let collected: Awaited<ReturnType<typeof collectProviderEvents>>;
+    try {
+      collected = await collectProviderEvents(
       input.provider,
       {
         model: input.model,
@@ -548,14 +701,34 @@ export class CompactionService {
       },
       {
         signal: input.abort.signal,
-        onRetry: (attempt, reason) =>
+        onRetry: (attempt, reason) => {
+          outputChars = 0;
+          callStartedAt = Date.now();
           koryLog.warn(
             { sessionId: input.sessionId, provider: input.provider.name, attempt, reason },
             'Compaction hit a transient provider error — retrying',
-          ),
+          );
+        },
+        onEvent: (event, attempt) => {
+          if (attempt === 0 && outputChars === 0) callStartedAt = Date.now();
+          if (event.type === 'content_delta') {
+            outputChars += (event.content ?? '').length;
+            reportLive();
+          }
+        },
       },
-    );
+      );
+    } finally {
+      stopped = true;
+      ticker?.stop();
+    }
     if (collected.failed) throw new Error(collected.error ?? 'Compaction model failed');
+    // The call finished: advance to the end of the summarizing band so the
+    // validating stage starts from a steady value, not a leap.
+    if (callTracker && input.onProgress) {
+      const progress = callTracker.reachBandEnd();
+      if (progress !== lastReported) input.onProgress(progress);
+    }
     for (const event of collected.events) {
       if (event.type === 'content_delta') raw += event.content ?? '';
       if (event.type === 'usage_update') {
@@ -565,6 +738,36 @@ export class CompactionService {
     }
     input.abort.signal.throwIfAborted();
     return { raw, tokensIn, tokensOut };
+  }
+
+  /**
+   * Choose the summarizer used for non-destructive model-switch projections.
+   * Freebuff runs through a single-slot Docker/tmux PTY loop where auxiliary
+   * sessions have no MCP bridge tools, so spinning up N+M Freebuff PTY turns
+   * just to condense history before the real turn is slow and fragile. For
+   * Freebuff targets, prefer any available non-CLI provider; if none exists,
+   * return null so the caller uses the deterministic structured handoff.
+   */
+  private resolveProjectionSummarizer(
+    targetProvider: Provider,
+    targetModelId: string,
+  ): { provider: Provider; model: string; fallbackAllowed: boolean } | null {
+    if (targetProvider.name !== 'freebuff') {
+      return { provider: targetProvider, model: targetModelId, fallbackAllowed: false };
+    }
+    const candidates = this.deps.providers.getStatus();
+    for (const status of candidates) {
+      if (status.name === 'freebuff') continue;
+      if (CLI_HARNESS_PROVIDERS.has(status.name)) continue;
+      if (!status.adapterAvailable || status.models.length === 0) continue;
+      const modelId = status.models[0];
+      if (!modelId) continue;
+      const resolved = this.deps.providers.resolveProvider(modelId, status.name);
+      if (resolved) {
+        return { provider: resolved, model: modelId, fallbackAllowed: true };
+      }
+    }
+    return null;
   }
 
   /**
@@ -670,97 +873,142 @@ export class CompactionService {
     const checkpointReused = cached !== undefined;
     if (!cached) {
       const priorMemory = readSessionMemory(projectRoot, input.sessionId).content;
-      const summarizerChunkBudget = Math.max(
-        4_096,
-        Math.min(64_000, Math.floor(targetWindow * 0.45)),
+      const summarizer = this.resolveProjectionSummarizer(input.provider, input.modelId);
+      const deterministicBudgetChars = Math.max(
+        2_400,
+        Math.min(24_000, plan.checkpointBudgetTokens * TOKEN_CHARS),
       );
-      const transcripts = chunkProjectionTranscript(plan.checkpointSource, summarizerChunkBudget);
-      if (transcripts.length === 0) return input.messages;
-      const projectionId = plan.checkpointKey.slice(0, 16);
-      const partials: Record<string, unknown>[] = [];
+      let summary = '';
       let observedSourceTokens = 0;
       let observedCheckpointTokens = 0;
-      for (let index = 0; index < transcripts.length; index++) {
-        input.abort.signal.throwIfAborted();
-        const transcript = transcripts[index]!;
-        const summarized = await this.runCompactionSummarizer({
-          provider: input.provider,
-          model: input.modelId,
-          reasoningLevel: input.reasoningLevel,
-          projectRoot,
-          sessionId: input.sessionId,
-          compactionId: `projection-${projectionId}-${index}`,
-          transcript,
-          priorMemory: index === 0 ? priorMemory : '',
-          sourceTokensFloor: Math.ceil(transcript.length / TOKEN_CHARS),
-          abort: input.abort,
-        });
-        observedSourceTokens += summarized.tokensIn;
-        observedCheckpointTokens += summarized.tokensOut;
-        const parsed = parseCheckpointJson(summarized.raw);
-        this.validateCompactionCheckpoint(parsed);
-        partials.push(parsed);
-      }
 
-      // Pairwise merges keep each summarizer request bounded even for very
-      // large source histories.
-      let mergeRound = 0;
-      let current = partials;
-      while (current.length > 1) {
-        const next: Record<string, unknown>[] = [];
-        for (let index = 0; index < current.length; index += 2) {
-          const left = current[index]!;
-          const right = current[index + 1];
-          if (!right) {
-            next.push(left);
-            continue;
-          }
-          const mergeTranscript =
-            `Merge the following two partial session checkpoints into ONE checkpoint with exactly the required keys. ` +
-            `Preserve concrete truth from both; never invent completion or verification.\n\n` +
-            `PARTIAL CHECKPOINT A:\n${JSON.stringify(left)}\n\n` +
-            `PARTIAL CHECKPOINT B:\n${JSON.stringify(right)}`;
-          const merged = await this.runCompactionSummarizer({
-            provider: input.provider,
-            model: input.modelId,
-            reasoningLevel: input.reasoningLevel,
-            projectRoot,
+      if (!summarizer) {
+        koryLog.info(
+          {
             sessionId: input.sessionId,
-            compactionId: `projection-${projectionId}-merge-${mergeRound}-${index / 2}`,
-            transcript: mergeTranscript,
-            priorMemory: '',
-            sourceTokensFloor: Math.ceil(mergeTranscript.length / TOKEN_CHARS),
-            abort: input.abort,
-          });
-          observedCheckpointTokens += merged.tokensOut;
-          const parsed = parseCheckpointJson(merged.raw);
-          this.validateCompactionCheckpoint(parsed);
-          next.push(parsed);
-        }
-        current = next;
-        mergeRound++;
-      }
-
-      const parsed = current[0]!;
-      const section = (title: string, values: unknown) =>
-        `## ${title}\n${(values as unknown[]).map((value) => `- ${String(value)}`).join('\n') || '- None recorded'}`;
-      const summary = [
-        '# Model-Switch Context Checkpoint',
-        String(parsed.projectBrief),
-        section('Decisions', parsed.decisions),
-        section('Files and Code State', parsed.filesAndCodeState),
-        section('Completed Work', parsed.completedWork),
-        section('Active Work', parsed.activeWork),
-        section('Open Issues', parsed.openIssues),
-        section('Next Actions', parsed.nextActions),
-        section('Critical Context', parsed.criticalContext),
-        `## Confidence and Risk\n${String(parsed.confidenceAndRisk)}`,
-        `## Durable Session Memory\n${String(parsed.durableMemory)}`,
-      ].join('\n\n');
-      if (summary.length < 200) {
-        throw new Error(
-          'The model-switch checkpoint was too small; canonical history was preserved',
+            provider: input.provider.name,
+            model: input.modelId,
+            checkpointSourceMessages: plan.checkpointSource.length,
+          },
+          'Using deterministic projection handoff to avoid Freebuff PTY summarization',
         );
+        summary = buildDeterministicProjectionSummary(
+          plan.checkpointSource,
+          priorMemory,
+          deterministicBudgetChars,
+        );
+      } else {
+        try {
+          const summarizerChunkBudget = Math.max(
+            4_096,
+            Math.min(64_000, Math.floor(targetWindow * 0.45)),
+          );
+          const transcripts = chunkProjectionTranscript(plan.checkpointSource, summarizerChunkBudget);
+          if (transcripts.length === 0) return input.messages;
+          const projectionId = plan.checkpointKey.slice(0, 16);
+          const partials: Record<string, unknown>[] = [];
+          for (let index = 0; index < transcripts.length; index++) {
+            input.abort.signal.throwIfAborted();
+            const transcript = transcripts[index]!;
+            const summarized = await this.runCompactionSummarizer({
+              provider: summarizer.provider,
+              model: summarizer.model,
+              reasoningLevel: input.reasoningLevel,
+              projectRoot,
+              sessionId: input.sessionId,
+              compactionId: `projection-${projectionId}-${index}`,
+              transcript,
+              priorMemory: index === 0 ? priorMemory : '',
+              sourceTokensFloor: Math.ceil(transcript.length / TOKEN_CHARS),
+              abort: input.abort,
+            });
+            observedSourceTokens += summarized.tokensIn;
+            observedCheckpointTokens += summarized.tokensOut;
+            const parsed = parseCheckpointJson(summarized.raw);
+            this.validateCompactionCheckpoint(parsed);
+            partials.push(parsed);
+          }
+
+          // Pairwise merges keep each summarizer request bounded even for very
+          // large source histories.
+          let mergeRound = 0;
+          let current = partials;
+          while (current.length > 1) {
+            const next: Record<string, unknown>[] = [];
+            for (let index = 0; index < current.length; index += 2) {
+              const left = current[index]!;
+              const right = current[index + 1];
+              if (!right) {
+                next.push(left);
+                continue;
+              }
+              const mergeTranscript =
+                `Merge the following two partial session checkpoints into ONE checkpoint with exactly the required keys. ` +
+                `Preserve concrete truth from both; never invent completion or verification.\n\n` +
+                `PARTIAL CHECKPOINT A:\n${JSON.stringify(left)}\n\n` +
+                `PARTIAL CHECKPOINT B:\n${JSON.stringify(right)}`;
+              const merged = await this.runCompactionSummarizer({
+                provider: summarizer.provider,
+                model: summarizer.model,
+                reasoningLevel: input.reasoningLevel,
+                projectRoot,
+                sessionId: input.sessionId,
+                compactionId: `projection-${projectionId}-merge-${mergeRound}-${index / 2}`,
+                transcript: mergeTranscript,
+                priorMemory: '',
+                sourceTokensFloor: Math.ceil(mergeTranscript.length / TOKEN_CHARS),
+                abort: input.abort,
+              });
+              observedCheckpointTokens += merged.tokensOut;
+              const parsed = parseCheckpointJson(merged.raw);
+              this.validateCompactionCheckpoint(parsed);
+              next.push(parsed);
+            }
+            current = next;
+            mergeRound++;
+          }
+
+          const parsed = current[0]!;
+          const section = (title: string, values: unknown) =>
+            `## ${title}\n${(values as unknown[]).map((value) => `- ${String(value)}`).join('\n') || '- None recorded'}`;
+          summary = [
+            '# Model-Switch Context Checkpoint',
+            String(parsed.projectBrief),
+            section('Decisions', parsed.decisions),
+            section('Files and Code State', parsed.filesAndCodeState),
+            section('Completed Work', parsed.completedWork),
+            section('Active Work', parsed.activeWork),
+            section('Open Issues', parsed.openIssues),
+            section('Next Actions', parsed.nextActions),
+            section('Critical Context', parsed.criticalContext),
+            `## Confidence and Risk\n${String(parsed.confidenceAndRisk)}`,
+            `## Durable Session Memory\n${String(parsed.durableMemory)}`,
+          ].join('\n\n');
+          if (summary.length < 200) {
+            throw new Error(
+              'The model-switch checkpoint was too small; canonical history was preserved',
+            );
+          }
+        } catch (error) {
+          if (!summarizer.fallbackAllowed || input.abort.signal.aborted) {
+            throw error;
+          }
+          koryLog.warn(
+            {
+              error,
+              sessionId: input.sessionId,
+              targetProvider: input.provider.name,
+              summarizerProvider: summarizer.provider.name,
+            },
+            'Auxiliary projection summarizer failed for Freebuff target; falling back to deterministic handoff',
+          );
+          summary = buildDeterministicProjectionSummary(
+            plan.checkpointSource,
+            priorMemory,
+            deterministicBudgetChars,
+          );
+          observedCheckpointTokens = 0;
+        }
       }
       cached = {
         summary,
@@ -797,7 +1045,13 @@ export class CompactionService {
     const checkpointMessage = buildProjectionCheckpointMessage(
       plan as ContextWindowProjectionPlan<ProjectableContextMessage>,
       cached.summary,
-    );
+    ) as ProjectableContextMessage & { producerProvider?: string };
+    // Stamp the *target* provider: after a model-switch projection the
+    // canonical boundary is this checkpoint, and resumable native adapters
+    // (workbuddy/antigravity) must treat it as context they never saw when
+    // the last real assistant came from elsewhere. The summarizer that
+    // actually wrote the summary is recorded in the projection log below.
+    checkpointMessage.producerProvider = input.provider.name;
     koryLog.info(
       {
         sessionId: input.sessionId,

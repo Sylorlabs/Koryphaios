@@ -5,7 +5,12 @@
 // Text paste stays in CommandInput (it owns the textarea draft); everything
 // that turns a File/Blob into a staged `ComposerAttachment` lives here.
 
-import { chatMediaKind, chatMediaMimeType, MAX_CHAT_MEDIA_BYTES } from '@koryphaios/shared';
+import {
+  chatMediaKind,
+  chatMediaMimeType,
+  chatTextMimeType,
+  MAX_CHAT_MEDIA_BYTES,
+} from '@koryphaios/shared';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { blobBase64 } from './audio';
 
@@ -41,12 +46,13 @@ export function createComposerAttachments(deps: ComposerAttachmentsDeps) {
     for (const file of files) {
       const mimeType = chatMediaMimeType(file.name, file.type);
       const kind = chatMediaKind(mimeType);
-      if (!kind) {
-        toastStore.error(`Unsupported media file: ${file.name}`);
+      const textMime = kind ? undefined : chatTextMimeType(file.name, file.type);
+      if (!kind && !textMime) {
+        toastStore.error(`Unsupported file: ${file.name}`);
         continue;
       }
       if (!file.size) {
-        toastStore.error(`The media file is empty: ${file.name}`);
+        toastStore.error(`The file is empty: ${file.name}`);
         continue;
       }
       const existingBytes = items.reduce(
@@ -54,7 +60,7 @@ export function createComposerAttachments(deps: ComposerAttachmentsDeps) {
         0,
       );
       if (existingBytes + file.size > MAX_CHAT_MEDIA_BYTES) {
-        toastStore.error('Chat media attachments must total 15 MB or less. Choose a smaller clip.');
+        toastStore.error('Chat attachments must total 15 MB or less. Choose a smaller file.');
         continue;
       }
       try {
@@ -62,11 +68,57 @@ export function createComposerAttachments(deps: ComposerAttachmentsDeps) {
         if (deps.sessionId() !== sessionId || deps.draftKey() !== draft) return;
         items = [
           ...items,
-          { type: kind === 'image' ? 'image' : 'file', data, name: file.name, mimeType },
+          textMime && !kind
+            ? { type: 'file', data, name: file.name, mimeType: textMime }
+            : { type: kind === 'image' ? 'image' : 'file', data, name: file.name, mimeType },
         ];
       } catch (error) {
         toastStore.error(error instanceof Error ? error.message : `Could not read ${file.name}`);
       }
+    }
+  }
+
+  /** Stage raw text (a huge paste, or the selected composer text) as a text
+   *  file attachment instead of bloating the draft. Distinct names keep
+   *  repeated pastes from colliding in history rendering. */
+  function addTextAttachment(text: string, baseName = 'pasted-text'): boolean {
+    if (deps.queueBlocked() || !text) return false;
+    const existingBytes = items.reduce(
+      (sum, attachment) => sum + Math.ceil((attachment.data.length * 3) / 4),
+      0,
+    );
+    const bytes = new TextEncoder().encode(text).length;
+    if (existingBytes + bytes > MAX_CHAT_MEDIA_BYTES) {
+      toastStore.error('Chat attachments must total 15 MB or less.');
+      return false;
+    }
+    const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+    let name = `${baseName}-${stamp}.txt`;
+    let n = 2;
+    while (items.some((item) => item.name === name)) {
+      name = `${baseName}-${stamp}-${n++}.txt`;
+    }
+    const bytesArr = new TextEncoder().encode(text);
+    let binary = '';
+    for (let i = 0; i < bytesArr.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytesArr.subarray(i, i + 0x8000));
+    }
+    const data = btoa(binary);
+    items = [...items, { type: 'file', data, name, mimeType: 'text/plain' }];
+    return true;
+  }
+
+  /** Remove a text attachment and hand its contents back to the caller. */
+  function takeTextAttachment(name: string): string | null {
+    const index = items.findIndex((item) => item.name === name);
+    if (index < 0) return null;
+    const attachment = items[index];
+    items = items.filter((_, i) => i !== index);
+    try {
+      const bytes = Uint8Array.from(atob(attachment.data), (c) => c.charCodeAt(0));
+      return new TextDecoder().decode(bytes);
+    } catch {
+      return null;
     }
   }
 
@@ -273,6 +325,8 @@ export function createComposerAttachments(deps: ComposerAttachmentsDeps) {
     },
     queueMediaFiles,
     handleMediaDrop,
+    addTextAttachment,
+    takeTextAttachment,
     pendingAttachmentReads,
     removeAttachment,
     openPreview,

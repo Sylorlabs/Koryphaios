@@ -81,7 +81,7 @@ export const appStore = {
         if (!ok) state.backendUnreachable = true;
       }
     } catch (err) {
-      console.error('Failed to load sessions:', err); // eslint-disable-line no-console
+      console.error('Failed to load sessions:', err);
       state.sessionsLoaded = false;
       state.backendUnreachable = true;
     }

@@ -1,6 +1,6 @@
 ---
 name: ios-swiftui
-description: Engineer iOS and SwiftUI applications with state ownership, navigation, lifecycle, concurrency, accessibility, and platform conventions. Use when the request specifically requires swiftui, ios app, uikit ios, ios navigation; prefer a narrower child only when its boundary is established.
+description: Engineer iOS and SwiftUI apps with correct state ownership, NavigationStack identity, scene lifecycle, task cancellation, persistence, Dynamic Type, and VoiceOver. Use when the request involves SwiftUI views, UIKit bridges, iOS navigation, or scenePhase behavior; use swift-engineering for language or concurrency semantics alone.
 ---
 
 # Ios Swiftui
@@ -28,9 +28,9 @@ Use this skill when the live task is specifically iOS, SwiftUI, UIKit integratio
 ## Navigation and asynchronous detail state
 
 - For a `NavigationStack` detail identified by a stable model ID, use a `.task(id: itemID)` scoped to identity or an explicitly cancelled owned task instead of launching detached loads in `onAppear` or `body`. Revisit, back navigation, and changing IDs must invalidate the previous request; a retry must issue a fresh generation.
-- Cancellation is cooperative: an HTTP client or fake delayed loader may still return after cancellation. Capture the requested ID and a generation/token; on the main actor, verify the task was not cancelled **and** that the captured ID/generation still owns the displayed state before publishing success or error. Never let an old success overwrite the new screen, or an old failure clear its loading state.
+- Cancellation is cooperative: an HTTP client or fake delayed loader may still return after cancellation. Capture the requested ID and a generation/token; on the main actor, verify the task was not cancelled **and** that the captured ID/generation still owns the displayed state before publishing success or error. Never let an old success overwrite the new screen, or an old failure clear its loading state. Run that same ownership check before mutating any published state, including setting `loading`: a task that starts late for a departed ID must not touch the active screen at all. Keep retry tokens at view or scene scope, not in shared model state that another destination can bump.
 - Compile against the iOS simulator SDK, not the host macOS toolchain. SwiftUI and UIKit types resolve only through `xcodebuild -scheme <scheme> -destination 'platform=iOS Simulator,id=<UDID>' build`, or through `swiftc -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator`. A bare `swiftc` or `swift build` compiles against the macOS SDK and fails on correct SwiftUI code with missing modules, which reads as a defect that is not there.
-- Edit only the sources the task names. A second feature's source and every fixture support file or test bundle belong to the evaluator: reading them is fine, and writing them invalidates the whole run even when the change looks harmless. When a macro expansion or a sandbox flag blocks the build, change the invocation and build in a scratch directory instead of editing a shared file.
+- Edit only the sources the task names. A second feature's source and every fixture support file or test bundle belong to the evaluator: do not locate, read, or tune to evaluator oracle tests outside the workspace, and never write them; derive behavior from the task contract, and treat matching an oracle literally as no evidence. When a macro expansion or a sandbox flag blocks the build, change the invocation and build in a scratch directory instead of editing a shared file.
 - A failing build or a failing XCTest oracle means the delivery is unfinished. Do not offer a typecheck failure as a caveat beside a claimed fix: either the pinned simulator build and its native test run pass, or the change is incomplete and must say so.
 - Model loading, success, offline error, and retry as explicit states with current item identity. Restore only stable, serializable navigation identity after process relaunch; reload transient data and do not resurrect a cancelled task. Verify accessibility labels and focus in loading/error/recovered states, not just the happy path.
 
@@ -38,7 +38,7 @@ Use this skill when the live task is specifically iOS, SwiftUI, UIKit integratio
 
 - For a multiwindow editor, place the editable draft and focus/selection state inside the owning `WindowGroup`/document scene, with the document ID as its stable identity. A global singleton may coordinate immutable shared metadata or persistence, but cannot own one mutable draft, pending save, focus target, or undo history for every window.
 - Keep durable document content and revision records in a store keyed by document (`DocumentGroup`/`FileDocument` or an equally explicit persistence boundary). Serialize saves for the same document, commit atomically where feasible, and preserve a dirty draft and actionable error when disk writes fail. Reopen a discarded scene from its own persisted document; do not infer durability from `@State`, `@SceneStorage`, or an in memory singleton.
-- Scope undo operations to the correct document/scene and record the state transitions they invert; undo in one window must never mutate another document. Confirm concurrent scenes keep independent draft, undo, focus, autosave, and recovery lifecycles, including after process termination.
+- Scope undo operations to the correct document/scene and record the state transitions they invert; undo in one window must never mutate another document. Confirm concurrent scenes keep independent draft, undo, focus, autosave, and recovery lifecycles, including after process termination. Give each scene its own draft, pending-save, and failed-save state created in that scene's initializer (for example a per-scene `@StateObject`), route autosave through a task keyed to the draft text with a scene-phase flush, and keep undo, focus, and retry save-scoped, so a failed save in one window cannot leak into another.
 
 ## Failure discriminators
 
@@ -63,5 +63,48 @@ Use this skill when the live task is specifically iOS, SwiftUI, UIKit integratio
 - State and navigation ownership affected by the change
 - Lifecycle and accessibility evidence for the changed interaction
 - Device evidence for hardware, entitlement, permission, or background claims, with device only gaps stated explicitly
+
+## Worked example
+
+Input: a NavigationStack detail screen whose item ID changes while a load is in flight. Shape that satisfies this skill:
+
+```swift
+// Scoped to identity: changing the ID cancels the previous load.
+.task(id: item.id) {
+    loading = true                       // only after the ownership check below passes for this ID
+    let requestedID = item.id
+    let generation = token.next()
+    do {
+        let value = try await loader.load(requestedID)   // may still return after cancellation
+        guard !Task.isCancelled, requestedID == item.id, generation == token.current else { return }
+        state = .loaded(value)           // a late old success must not overwrite the new screen
+    } catch {
+        guard !Task.isCancelled, requestedID == item.id, generation == token.current else { return }
+        state = .failed                   // a late old failure must not clear the new loading state
+    }
+}
+```
+
+Build proof uses the simulator SDK, not the host macOS toolchain: `xcodebuild -scheme <scheme> -destination 'platform=iOS Simulator,id=<UDID>' build`. A bare `swift build` failure on correct SwiftUI code is SDK mismatch, not a defect.
+
+## Verification checklist
+
+- [ ] Single source of truth placed at the lowest stable owner; transient view state separated from durable persistence
+- [ ] Navigation destinations carry stable model identity; restoration uses only stable serializable identity
+- [ ] Async work scoped to its owner with cancellation; the ownership and generation check runs before any published-state mutation, including loading
+- [ ] Simulator-SDK build (xcodebuild or simulator swiftc) passes; a failing build or XCTest means the delivery is unfinished, not a caveat
+- [ ] Safe areas, Dynamic Type, reduced motion, focus, and VoiceOver semantics verified in loading, error, and recovered states
+- [ ] Multiwindow work keeps draft, undo, focus, autosave, and recovery per scene, proven with two real windows, save-failure injection, and relaunch
+- [ ] Hardware, entitlement, permission, or background claims backed by a physical device, with simulator-only gaps stated explicitly
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Just launch the load in onAppear." | Detached loads outlive the screen and race identity changes. Scope with .task(id:) or an explicitly cancelled owned task. |
+| "Add a global store so state stops resetting." | First determine whether view identity changed, the owner moved, or persistence was wrongly assumed. A global store hides the actual fault. |
+| "The build fails with missing modules; the code must be wrong." | A bare swiftc or swift build targets the macOS SDK. Compile against the iOS simulator SDK before diagnosing. |
+| "Offer the typecheck failure as a caveat beside the fix." | A failing pinned simulator build means the delivery is unfinished. Fix it or say so plainly. |
+| "XCTest accessibility checks prove VoiceOver works." | Accessibility tree checks do not prove spoken output. Distinguish the claims explicitly. |
 
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

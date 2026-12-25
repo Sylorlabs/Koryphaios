@@ -203,8 +203,8 @@ export function flexibleAuth(options: ApiKeyMiddlewareOptions = {}) {
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     // Try API key first
-    await apiKeyMiddleware(req, res, (err?: any) => {
-      if (err) return next(err);
+    await apiKeyMiddleware(req, res, (err?: unknown) => {
+      if (err) return next(err instanceof Error ? err : new Error(String(err)));
 
       // If API key authenticated, continue
       if (req.authenticatedUser) {

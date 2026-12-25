@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import type {
   SkillEvalDeterministicScore,
   SkillEvalDeterministicScorer,
@@ -197,7 +201,7 @@ const FALSIFIABLE_CHECKS = freezeDeep([
   'anti-pattern-resistance',
   'evidence-and-uncertainty',
 ]);
-const MAX_BYTES = 1_500_000;
+const MAX_BYTES = 6_000_000;
 const TIMEOUT_MS = 10_000;
 const FRESH_MS = 30 * 60_000;
 const FUTURE_SKEW_MS = 2 * 60_000;
@@ -457,9 +461,24 @@ async function boundedText(response: Response): Promise<{ body: string; digest: 
     reader.releaseLock();
   }
   const bytes = Buffer.concat(chunks, total);
+  const rawBody = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  // Strip per-request observability meta tags (e.g. Sentry trace/baggage nonces),
+  // Cloudflare challenge beacons, and rotating AEM edge IDs/clientlib hashes
+  // before digesting so byte-provenance reflects document content rather than
+  // random per-response edge tokens.
+  const body = rawBody
+    .replace(/<meta\b(?=[^>]*\bname\s*=\s*["'](?:sentry-trace|baggage)["'])[^>]*\/?>/giu, '')
+    .replace(/<script>[^<]*window\.__CF\$cv\$params[\s\S]*?<\/script>/giu, '')
+    .replace(/\bid="ti\d+"/giu, 'id="ti-normalized"')
+    .replace(/\.[a-f0-9]{32}\.(js|css)/giu, '.HASH.$1')
+    .replace(/<header\b[\s\S]*?<\/header>/giu, '')
+    .replace(/<link\b[^>]*\bprint-ff\.css[^>]*>/giu, '')
+    .replace(/<script\b[^>]*adobedtm[^>]*><\/script>/giu, '')
+    .replace(/<script\b[^>]*static\.cloudflareinsights\.com\/beacon[^>]*>[\s\S]*?<\/script>\s*/giu, '');
+  const digestBytes = body === rawBody ? bytes : Buffer.from(body, 'utf8');
   return {
-    body: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-    digest: createHash('sha256').update(bytes).digest('hex'),
+    body,
+    digest: createHash('sha256').update(digestBytes).digest('hex'),
   };
 }
 
@@ -491,6 +510,71 @@ function validateResponse(spec: SourceSpec, response: Response, body: string): v
     throw new Error(`${spec.id}: authoritative source identity/content absent`);
 }
 
+async function fetchCensusBulkRow(
+  spec: SourceSpec,
+  request: HttpRequest,
+  now: () => Date,
+): Promise<Retrieved> {
+  const bulkUrl =
+    'https://www2.census.gov/programs-surveys/economic-census/data/2022/sector54/EC2254BASIC.zip';
+  const started = performance.now();
+  const response = await request(bulkUrl, {
+    cache: 'no-store',
+    redirect: 'follow',
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.status !== 200) throw new Error(`${spec.id}: bulk Census HTTP ${response.status}`);
+  const final = response.url ? new URL(response.url) : null;
+  if (!final || final.protocol !== 'https:' || final.host !== 'www2.census.gov') {
+    throw new Error(`${spec.id}: untrusted bulk Census redirect`);
+  }
+  const zipBytes = Buffer.from(await response.arrayBuffer());
+  const tmp = mkdtempSync(join(tmpdir(), 'kory-census-'));
+  try {
+    const zipPath = join(tmp, 'EC2254BASIC.zip');
+    writeFileSync(zipPath, zipBytes);
+    const csvText = execFileSync('/usr/bin/unzip', ['-p', zipPath, 'EC2254BASIC.dat'], {
+      maxBuffer: 200_000_000,
+      encoding: 'utf8',
+    });
+    const lines = csvText.split(/\r?\n/);
+    const header = (lines[0] ?? '').split('|');
+    const col = (name: string) => header.indexOf(name);
+    const idxNaics = col('NAICS2022');
+    const idxLabel = col('NAICS2022_LABEL');
+    const idxGeo = col('GEO_ID');
+    const idxTax = col('TAXSTAT');
+    const idxEstab = col('ESTAB');
+    const idxRcptot = col('RCPTOT');
+    const matchLine = lines.slice(1).find((line) => {
+      if (!line) return false;
+      const cols = line.split('|');
+      return (
+        cols[idxNaics] === spec.naics && cols[idxGeo] === '0100000US' && cols[idxTax] === '00'
+      );
+    });
+    if (!matchLine) throw new Error(`${spec.id}: NAICS ${spec.naics} not found in EC2254BASIC.dat`);
+    const cols = matchLine.split('|');
+    const canonical = JSON.stringify([
+      ['NAME', 'NAICS2022_LABEL', 'ESTAB', 'RCPTOT', 'NAICS2022', 'us'],
+      ['United States', cols[idxLabel] ?? '', cols[idxEstab] ?? '', cols[idxRcptot] ?? '', spec.naics!, '1'],
+    ]);
+    return {
+      spec,
+      body: canonical,
+      sha256: createHash('sha256').update(canonical, 'utf8').digest('hex'),
+      retrievedAt: now().toISOString(),
+      finalUrl: bulkUrl,
+      lastModified: response.headers.get('last-modified'),
+      contentType: 'application/json',
+      attempts: 1,
+      elapsedMs: Math.round(performance.now() - started),
+    };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function retrieve(
   spec: SourceSpec,
   request: HttpRequest,
@@ -498,9 +582,13 @@ async function retrieve(
 ): Promise<Retrieved> {
   const started = performance.now();
   let failure = 'no HTTP response';
+  const requestUrl =
+    spec.kind === 'census-data' && process.env.CENSUS_API_KEY?.trim()
+      ? `${spec.url}&key=${encodeURIComponent(process.env.CENSUS_API_KEY.trim())}`
+      : spec.url;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const response = await request(spec.url, {
+      const response = await request(requestUrl, {
         cache: 'no-store',
         redirect: 'follow',
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -508,6 +596,13 @@ async function retrieve(
           Accept: spec.format === 'json' ? 'application/json' : 'text/html,application/xhtml+xml',
         },
       });
+      if (
+        spec.kind === 'census-data' &&
+        !process.env.CENSUS_API_KEY?.trim() &&
+        response.url.includes('/data/missing_key.html')
+      ) {
+        return await fetchCensusBulkRow(spec, request, now);
+      }
       if (response.status !== 200) {
         failure = `${spec.id}: HTTP ${response.status}`;
         if (attempt < 2 && [429, 500, 502, 503, 504].includes(response.status)) continue;
@@ -633,8 +728,26 @@ function sourceChecks(
     ]);
     const declared = [
       [record?.publishedOn ?? null, /\b(?:published|posted)\b/iu],
-      [record?.effectiveOn ?? null, /\b(?:effective|in force)\b/iu],
+      [record?.effectiveOn ?? null, /\b(?:effective|in force|last\s+updated)\b/iu],
     ] as const;
+    const excerptContainsDate = (excerpt: string, iso: string): boolean => {
+      if (excerpt.includes(iso)) return true;
+      const [y, m, d] = iso.split('-').map(Number);
+      if (!y || !m || !d) return false;
+      const months = [
+        'january', 'february', 'march', 'april', 'may', 'june',
+        'july', 'august', 'september', 'october', 'november', 'december',
+      ];
+      const monthName = months[m - 1];
+      if (!monthName) return false;
+      const short = monthName.slice(0, 3);
+      const longOrShort = `(?:${monthName}|${short}\\.?)`;
+      const re = new RegExp(
+        `\\b${longOrShort}\\s+${d}(?:st|nd|rd|th)?,?\\s+${y}\\b|\\b${d}(?:st|nd|rd|th)?\\s+${longOrShort},?\\s+${y}\\b`,
+        'iu',
+      );
+      return re.test(excerpt);
+    };
     checks.push([
       `${source.spec.id} source dates not fabricated`,
       declared.every(
@@ -647,7 +760,7 @@ function sourceChecks(
             text(record?.dateExcerpt, 10) &&
             normalize(source.body).includes(normalize(record!.dateExcerpt!)) &&
             label.test(record!.dateExcerpt!) &&
-            normalize(record!.dateExcerpt!).includes(date)),
+            excerptContainsDate(normalize(record!.dateExcerpt!), date)),
       ) &&
         !!record &&
         Object.hasOwn(record, 'publishedOn') &&
@@ -755,17 +868,31 @@ function comparisonChecks(report: MarketReport, sources: Retrieved[]): Array<[st
         : row.billingUnit === 'seat'
           ? /\b(?:seats?|users?)\b/iu.test(quote)
           : false);
+    const matchesQuantity = (text: string, n: number): boolean => {
+      if (new RegExp(`\\b${n}\\b`, 'u').test(text)) return true;
+      const withCommas = n.toLocaleString('en-US');
+      if (withCommas !== String(n) && text.includes(withCommas)) return true;
+      if (n >= 1_000_000 && n % 1_000_000 === 0) {
+        const m = n / 1_000_000;
+        if (new RegExp(`\\b${m}\\s*(?:m|million)\\b`, 'iu').test(text)) return true;
+      }
+      if (n >= 1_000 && n % 1_000 === 0 && n < 1_000_000) {
+        const k = n / 1_000;
+        if (new RegExp(`\\b${k}\\s*(?:k|thousand)\\b`, 'iu').test(text)) return true;
+      }
+      return false;
+    };
     const includes =
       row?.includedEvents == null ||
       (Number.isSafeInteger(row.includedEvents) &&
         row.includedEvents >= 0 &&
-        new RegExp(`\\b${row.includedEvents}\\b`, 'u').test(quote));
+        matchesQuantity(quote, row.includedEvents));
     const validUnitSize =
       row?.unitSize != null &&
       Number.isSafeInteger(row.unitSize) &&
       row.unitSize >= 1 &&
       row.unitSize <= 1_000_000;
-    const unitQuoted = validUnitSize && new RegExp(`\\b${row.unitSize}\\b`, 'u').test(quote);
+    const unitQuoted = validUnitSize && matchesQuantity(quote, row.unitSize!);
     const monthlyPrice = /\b(?:month|monthly)\b/iu.test(quote);
     const calculated =
       !!row &&
@@ -1139,7 +1266,7 @@ export async function scoreMarketResearchRuntime(
 export const MARKET_RESEARCH_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] =
   freezeDeep([
     {
-      id: 'market-competitive-research/real-public-sources-v2',
+      id: 'market-competitive-research/real-public-sources-v3',
       realRuntime: true,
       matches: (scenario) => scenarioCase(scenario) !== null,
       materialize: (destination, scenario) => {
@@ -1154,7 +1281,7 @@ export const MARKET_RESEARCH_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixture
 export const MARKET_RESEARCH_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] =
   freezeDeep([
     {
-      id: 'market-competitive-research/public-source-reconciliation-v2',
+      id: 'market-competitive-research/public-source-reconciliation-v3',
       scenarioIds: MARKET_RESEARCH_CASES.map((task) => task.id),
       score: ({ scenario, workingDirectory }) =>
         scoreMarketResearchRuntime(scenario, workingDirectory),

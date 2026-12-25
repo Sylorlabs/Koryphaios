@@ -617,6 +617,9 @@ export function trajectoryToEvents(t: CliTrajectory): ProviderEvent[] {
     if (step.source !== 'agent') continue;
     if (step.reasoning?.trim()) {
       events.push({ type: 'thinking_delta', thinking: step.reasoning });
+      // Exported ATIF trajectories report completed reasoning post-hoc without
+      // a thinking span; mark the stop unknown so the UI never renders 0.0s.
+      events.push({ type: 'thinking_stop', timeUnknown: true });
     }
     for (const call of step.toolCalls ?? []) {
       events.push({

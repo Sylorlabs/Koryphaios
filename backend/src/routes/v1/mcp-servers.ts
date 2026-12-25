@@ -239,6 +239,17 @@ export const mcpServerRoutes = new Elysia({ prefix: '/api/v1/mcp-servers' })
         projectRoot,
         serverName: params.name,
       });
+      // The user has not finished consenting yet; the caller keeps polling.
+      if (!summary) {
+        return {
+          ok: true,
+          data: {
+            pending: true,
+            oauth: authorizationStatus(projectRoot, params.name),
+            server: statusFor(projectRoot, params.name),
+          },
+        };
+      }
       // Reconnect so the new token is exercised immediately and tools register.
       await reloadServer(projectRoot, params.name).catch(() => undefined);
       return { ok: true, data: { oauth: summary, server: statusFor(projectRoot, params.name) } };

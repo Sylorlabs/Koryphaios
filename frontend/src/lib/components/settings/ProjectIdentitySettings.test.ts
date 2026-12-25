@@ -358,6 +358,29 @@ describe('ProjectIdentitySettings', () => {
     expect(form.get('shape')).toBe('square');
   });
 
+  it('uses a transparent crop frame when the background is None', async () => {
+    mockBackend({
+      '/workspace/alpha': {
+        id: 'a',
+        name: 'Alpha',
+        icon: { mode: 'image', assetId: 'asset_old' },
+        assetUrl: '/api/workspace/project-icon/asset_old',
+      },
+    });
+    seedWorkspace(['/workspace/alpha']);
+    const { container } = render(ProjectIdentitySettings);
+    await screen.findByTestId('stub-crop-change');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    await waitFor(() =>
+      expect(
+        container
+          .querySelector('[data-testid="stub-icon-editor"]')
+          ?.getAttribute('data-frame-shape'),
+      ).toBe('transparent'),
+    );
+  });
+
   it('disables None for color-only tiles and resets a transparent shape', async () => {
     mockBackend({});
     seedWorkspace(['/workspace/alpha']);

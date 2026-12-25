@@ -66,4 +66,28 @@ Synchronize the durable plan note to the same state rather than leaving it as a 
 
 Run the host readiness validator before declaring readiness and let it decide. Only when it reports ready, end the response with `<!-- KORY_PLAN_READY -->` on its own line, emitted exactly once, and repeat it exactly once at the end of the durable artifact. Never emit that marker in an interim checkpoint, in either surface twice, or while a decision-changing question remains unanswered. The host uses the marker to unlock implementation and Goal handoff actions.
 
+## Worked example
+
+A user invokes Plan mode for a billing migration. Discovery confirms the current contracts and the eight required sections, but the rollback-after-cutover question is still open. That question is asked as a direct question in the response and written into the durable checkpoint with its options, while the inferred answer from repository evidence stays an assumption, never a confirmed decision. Only after the user decides, the validator reports ready, and the same complete plan is written to both surfaces with the readiness marker emitted exactly once in each.
+
+## Verification checklist
+
+- [ ] No project files modified, no write-capable commands run, and no implementation delegated while Plan mode is active
+- [ ] Observed facts are separated from assumptions, hypotheses, preferences, and unresolved questions
+- [ ] Decision-changing questions are asked early, in small batches, each with why it matters and a recommended default where useful
+- [ ] Unanswered compatibility, rollback, downgrade, and rollout decisions stay in the open-decision list, never written as confirmed
+- [ ] The durable plan note is synchronized and readable by a resuming agent without the conversation
+- [ ] The final plan appears in both the response and the named durable artifact with all eight sections, and the readiness marker is emitted exactly once in each only after the validator reports ready
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Just start implementing, the plan is obvious" | Plan mode is a discovery engagement; an obvious step that skips decision questions produces an unvalidated plan |
+| "Ask everything up front in one long interview" | Two to four decision-changing questions at a time; a resumable checkpoint carries the rest |
+| "Repository evidence suggests the answer, mark it decided" | Inferred product decisions must not become constraints; only what the user decided is confirmed |
+| "Summarize the plan and point at the artifact" | The same complete plan goes to both surfaces; a summary or pointer is not a handoff |
+| "Emit the ready marker to unlock the next step" | The marker is emitted once, in both surfaces, only after the validator reports ready and no question remains unanswered |
+| "Reshape the host decision identifiers into richer entries" | Keep the host note schema intact; put options and trade-offs beside the identifiers, not inside them |
+
 For source-sensitive planning, instruction discovery, and package boundaries, read [references/sources.md](references/sources.md).

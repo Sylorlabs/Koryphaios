@@ -1618,12 +1618,12 @@ export const BROWSER_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterial
 
 export const BROWSER_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'web-interface/async-console-real-browser-scorer@1',
+    id: 'web-interface/async-console-real-browser-scorer@2',
     scenarioIds: [ASYNC_CONSOLE],
     score: ({ workingDirectory }) => scoreAsyncConsole(workingDirectory),
   },
   {
-    id: 'web-interface/content-led-real-browser-scorer@1',
+    id: 'web-interface/content-led-real-browser-scorer@2',
     scenarioIds: [CONTENT_PAGE],
     score: ({ workingDirectory }) => scoreContentPage(workingDirectory),
   },

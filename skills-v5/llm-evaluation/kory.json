@@ -185,7 +185,7 @@
       "versionScope": "Rolling OpenAI evaluation best-practices documentation inspected 2026-11-07",
       "staleAfterDays": 14,
       "notes": "Task-specific eval design, representative datasets, automation, human calibration, continuous evaluation and model-judge practices; not a platform-retirement authority.",
-      "verifiedAt": "2026-11-30"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/graders",
@@ -193,7 +193,7 @@
       "versionScope": "Rolling OpenAI grader documentation as available 2026-11-07; legacy Evals lifecycle is tracked separately",
       "staleAfterDays": 14,
       "notes": "Current deterministic/text/model grader types, grader-prompt iteration, calibration examples and reward/grader-hacking cautions.",
-      "verifiedAt": "2026-11-30"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/agent-evals",
@@ -201,7 +201,7 @@
       "versionScope": "Rolling OpenAI agent-evaluation documentation as available 2026-11-07",
       "staleAfterDays": 14,
       "notes": "Trace grading, workflow-level evidence, datasets and repeatable eval runs for agent systems.",
-      "verifiedAt": "2026-11-30"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://developers.openai.com/api/docs/deprecations",
@@ -209,7 +209,7 @@
       "versionScope": "OpenAI official platform deprecations inspected 2026-11-07",
       "staleAfterDays": 14,
       "notes": "OpenAI legacy Evals platform announced deprecated June 3, 2026; read-only from October 31, 2026; dashboard/API scheduled to shut down November 30, 2026. Distinguishes legacy Evals APIs from current Datasets and trace workflows.",
-      "verifiedAt": "2026-11-30"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://developers.openai.com/cookbook/examples/evaluation/moving-from-openai-evals-to-promptfoo",

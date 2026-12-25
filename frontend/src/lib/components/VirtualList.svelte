@@ -703,11 +703,9 @@
         if (measurementFrame !== null) return;
         measurementFrame = requestAnimationFrame(() => {
             measurementFrame = null;
-            const entries = [...pendingRowSizes.values()];
             pendingRowSizes.clear();
             const viewportHeight = pendingClientHeight;
             pendingClientHeight = null;
-            for (const entry of entries) rowResizeHandlers.get(entry.target)?.([entry]);
             if (viewportHeight !== null) clientHeight = viewportHeight;
             if (pendingDeltas.length > 0) heightsVersion++;
         });
@@ -717,7 +715,18 @@
         rowResizeHandlers.set(element, handler);
         if (!rowObserver) {
             rowObserver = new ResizeObserver((entries) => {
-                for (const entry of entries) pendingRowSizes.set(entry.target, entry);
+                // Measure and compensate in this callback, which runs after
+                // layout and *before* paint. Deferring the scroll correction to
+                // the next animation frame painted one frame with the row at
+                // its new height and the offset uncorrected: a visible lurch on
+                // every unmeasured row scrolled into view, which is the chunky
+                // stutter when reading upward through unmeasured history. Only
+                // non-reactive state changes here (the height cache and
+                // `scrollTop`), so it cannot feed the resize loop the commit
+                // frame exists to avoid.
+                const firstNew = pendingDeltas.length;
+                for (const entry of entries) rowResizeHandlers.get(entry.target)?.([entry]);
+                applyImmediateCompensation(firstNew);
                 scheduleMeasurements();
             });
         }
@@ -732,7 +741,9 @@
 
     // Height changes measured since the compensation pass last ran. Filled by the
     // per-row observers, drained by the effect below.
-    let pendingDeltas: { id: string; amount: number }[] = [];
+    // `applied` marks a delta whose scroll compensation already ran in the
+    // resize callback, so the commit effect must not apply it a second time.
+    let pendingDeltas: { id: string; amount: number; applied?: boolean }[] = [];
 
     // Measure item heights after render.
     //
@@ -815,7 +826,22 @@
             return;
         }
 
+        const pending = deltas.filter((delta) => !delta.applied);
+        if (pending.length === 0) return;
         const viewportTop = containerEl.scrollTop;
+        const shift = compensationShift(pending, viewportTop);
+        if (shift === 0) return;
+        containerEl.scrollTop = viewportTop + shift;
+        // Read back: the browser clamps to the real max scrollTop, and that
+        // clamped value is what the resulting scroll event will report.
+        anchoredTop = containerEl.scrollTop;
+    });
+
+    /** Net scroll correction for a batch of height changes. */
+    function compensationShift(
+        deltas: { id: string; amount: number }[],
+        viewportTop: number,
+    ): number {
         const viewportBottom = viewportTop + clientHeight;
         let shift = 0;
         for (const delta of deltas) {
@@ -825,12 +851,9 @@
             if (position.top < viewportTop) {
                 shift += delta.amount;
             } else if (expandAnchors.has(delta.id) && position.top < viewportBottom) {
-                // Growth the reader asked for — an expanded reasoning panel or
-                // tool output — in a row they can see. Scrolling by the growth
-                // keeps everything *below* the expansion exactly where it was
-                // and slides the transcript up into the new space, instead of
-                // dropping the messages below the viewport. Rows scrolled out of
-                // view are left alone: the reader is reading something else.
+                // Growth the reader asked for, in a row they can see. Scrolling
+                // by the growth keeps everything below the expansion where it
+                // was instead of dropping those messages below the viewport.
                 const amount = delta.amount > 0 ? Math.min(delta.amount, anchorBudget) : delta.amount;
                 shift += amount;
                 if (amount > 0) {
@@ -839,12 +862,21 @@
                 }
             }
         }
+        return shift;
+    }
+
+    /** Correct the offset for rows measured in the current resize callback. */
+    function applyImmediateCompensation(firstNew: number) {
+        if (follow || !containerEl || openingRestore) return;
+        const batch = pendingDeltas.slice(firstNew);
+        if (batch.length === 0) return;
+        const viewportTop = containerEl.scrollTop;
+        const shift = compensationShift(batch, viewportTop);
+        for (const delta of batch) delta.applied = true;
         if (shift === 0) return;
         containerEl.scrollTop = viewportTop + shift;
-        // Read back: the browser clamps to the real max scrollTop, and that
-        // clamped value is what the resulting scroll event will report.
         anchoredTop = containerEl.scrollTop;
-    });
+    }
     
     // Resize observer for client height
     onMount(() => {
@@ -889,12 +921,21 @@
         }
     }
     
+    export function getItemTop(id: string): number | undefined {
+        const idx = indexById.get(id);
+        return idx === undefined ? undefined : positions[idx]?.top;
+    }
+
     export function scrollToItem(id: string) {
         const idx = indexById.get(id);
         if (idx !== undefined && containerEl) {
             const pos = positions[idx];
             if (pos) {
-                containerEl.scrollTo({ top: pos.top, behavior: 'smooth' });
+                const reducedMotion =
+                    typeof window !== 'undefined' &&
+                    typeof window.matchMedia === 'function' &&
+                    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                containerEl.scrollTo({ top: pos.top, behavior: reducedMotion ? 'auto' : 'smooth' });
             }
         }
     }

@@ -362,7 +362,8 @@ export class DebugSessionManager extends EventEmitter {
         return callStack.map(frame => ({
           id: `frame-${frame.id || Math.random()}`,
           name: frame.name,
-          file: (frame as any).source?.path || frame.name || 'unknown',
+          file:
+            (frame as { source?: { path?: string } }).source?.path || frame.name || 'unknown',
           line: frame.line,
           column: frame.column,
           variables: [], // Would need to fetch variables separately

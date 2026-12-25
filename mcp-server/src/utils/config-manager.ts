@@ -484,7 +484,7 @@ export class ConfigManager {
     };
 
     // Add backward compatibility alias
-    (config as any).detectors = config.detection;
+    Object.assign(config, { detectors: config.detection });
 
     return config;
   }

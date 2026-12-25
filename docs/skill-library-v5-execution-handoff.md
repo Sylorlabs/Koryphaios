@@ -2,6 +2,18 @@
 
 **Status: active resumable handoff.** Use this file to resume the skill-quality program without needing the originating conversation.
 
+> **SUPERSEDING POLICY (2026-12-24): There is no official blind-review agent,
+> model, or vendor.** Any independent subagent/reviewer the operator directs
+> may perform blind reviews, and any directed capable subagent may do
+> skill research/authoring. Dated sections below claiming reviewers/subagents
+> must be `chatgpt-web/...` (or that only `chatgpt-web` identity counts) are
+> historical campaign state and are **superseded**; do not follow them as
+> current policy. Eligibility is independence from the candidate's author, a
+> sealed/blinded assignment, and recorded real provenance
+> (`isEligibleBlindReviewerProvenance` in `backend/src/kory/skill-stewards.ts`).
+> `chatgpt-web` and `inferhub` adapters remain available but neither is
+> required or privileged.
+
 ## Goal
 
 Execute `docs/skill-library-v5-masterplan.md` until all current skills are individually researched, rewritten where warranted, benchmarked, and qualified. The objective is measurable skill quality, not catalog size.
@@ -380,14 +392,21 @@ Resume with the missing high-value runtime adapters or the next blocked domain, 
 
 ## Non-negotiable subagent policy
 
-The user explicitly requires skill-work subagents to be actual ChatGPT Web agents.
+**There is no official blind-review agent, model, or vendor.** The operator
+may direct any independent subagent/reviewer to do blind reviews, and any
+capable directed subagent may do skill research/authoring. (This section
+supersedes the earlier ChatGPT-Web-only wording; see the superseding-policy
+note at the top of this file.)
 
-- Only delegate skill research/authoring/review to a model whose actual identity is `chatgpt-web/...`.
-- Skill worker display labels: `ChatGPT web — <skill-name>`.
-- Never silently substitute GPT-5.6 Sol, Codex, Claude, or another model as the requested skill steward.
-- If ChatGPT Web is unavailable or the browser concurrency cap blocks delegation, do the work in the main agent.
-- A skill author may not blind-grade its own candidate. Use a separate ChatGPT Web evaluator when delegation is available.
-- Keep concurrency below the live ChatGPT Web browser-turn limit so one slot remains for evaluator/coordination work.
+- Blind-review eligibility is independence from the candidate's author, a
+  sealed/blinded assignment, and recorded real provenance — never a specific
+  vendor/model such as `chatgpt-web` or `inferhub`.
+- Record the actual provider/model/agent that did the work; never relabel
+  another channel as `chatgpt-web`.
+- A skill author may not blind-grade its own candidate. Use a separate
+  independent evaluator (any directed subagent/reviewer).
+- Respect the selected adapter's live concurrency ceiling so capacity remains
+  for evaluator/coordination work.
 
 ## Read first
 

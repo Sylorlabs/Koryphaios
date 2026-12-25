@@ -71,6 +71,51 @@ export function workspaceIconMenuId(path: string): string {
   return `workspace-icon-menu-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 }
 
+export type DropEdge = 'before' | 'after';
+
+/** Which side of a row the pointer is over: the top half inserts before it,
+ *  the bottom half inserts after it. */
+export function dropEdgeForPointer(
+  clientY: number,
+  top: number,
+  height: number,
+): DropEdge {
+  return clientY < top + height / 2 ? 'before' : 'after';
+}
+
+/**
+ * Reorder `draggedId` next to `targetId` on the requested side.
+ *
+ * `savedOrder` is the persisted preference and may be stale: items created
+ * since it was written are missing, and items deleted since are still in it.
+ * Reconciling against `liveIds` first is what makes a drop involving a new
+ * item actually move it instead of silently doing nothing. Returns null when
+ * either id is unknown or the drop is a no-op. Inputs are never mutated.
+ */
+export function reorderIdsByEdge(
+  liveIds: readonly string[],
+  savedOrder: readonly string[],
+  draggedId: string,
+  targetId: string,
+  edge: DropEdge,
+): string[] | null {
+  if (draggedId === targetId) return null;
+  const known = new Set(liveIds);
+  const base = savedOrder.length
+    ? [
+        ...savedOrder.filter((id) => known.has(id)),
+        ...liveIds.filter((id) => !savedOrder.includes(id)),
+      ]
+    : [...liveIds];
+  const fromIdx = base.indexOf(draggedId);
+  if (fromIdx === -1 || base.indexOf(targetId) === -1) return null;
+  base.splice(fromIdx, 1);
+  let insertIdx = base.indexOf(targetId);
+  if (edge === 'after') insertIdx += 1;
+  base.splice(insertIdx, 0, draggedId);
+  return base;
+}
+
 /**
  * The chat order after dragging `draggedId` onto `targetId`.
  *
@@ -101,9 +146,13 @@ export function reorderChatIds(
   const fromIdx = base.indexOf(draggedId);
   const toIdx = base.indexOf(targetId);
   if (fromIdx === -1 || toIdx === -1) return null;
-  base.splice(fromIdx, 1);
-  base.splice(toIdx, 0, draggedId);
-  return base;
+  return reorderIdsByEdge(
+    liveIds,
+    savedOrder,
+    draggedId,
+    targetId,
+    fromIdx < toIdx ? 'after' : 'before',
+  );
 }
 
 /** The one actual-money price string for a session. The sidebar row and the

@@ -28,4 +28,26 @@ Separate proposed, accepted, delivered, and customer verified outcomes. A featur
 
 Before a renewal or expansion recommendation, reconcile product evidence, unresolved incidents, contractual commitments, and the customer's stated priorities. Make gaps and ownership visible in the handoff. Use a cadence that supports these decisions; do not impose a vendor's CRM, quarterly ritual, or account tier scheme on every organization. Outreach, account changes, and commercial commitments still require authorization.
 
+## Examples
+
+- Good: a health view shows activation milestones, weekly active workflows per team, two unresolved support gaps, and a sponsor change, each component inspectable, leading to a revised milestone plan with a named owner and review date.
+- Bad: a single opaque health score of 72 driven by login counts, presented at renewal with no components and no action attached. Logins are not value, and the score hides the contradiction between light usage and an enthusiastic sponsor.
+
+## Anti-patterns
+
+| Pattern | Why it fails | Correction |
+| --- | --- | --- |
+| Optimizing touch count (calls, emails sent) | Activity substitutes for outcome evidence | Track milestone completion and customer-verified outcomes |
+| Treating feature availability as adoption | Shipped is not used, and used is not valuable | Separate proposed, accepted, delivered, and customer-verified states |
+| Hiding product gaps behind relationship management | Renewal risk compounds silently | Surface gaps with ownership in the handoff |
+| Imposing a vendor CRM ritual or tier scheme universally | Cadence becomes theater | Match cadence to the decisions it must support |
+
+## Verification checklist
+
+- [ ] Desired outcome, baseline, success criteria, owner, and review point agreed
+- [ ] Health signals shown with components and recent changes, never one opaque score
+- [ ] Adoption barriers traced to a specific workflow, stakeholder, gap, or dependency
+- [ ] Renewal/expansion recommendation reconciles product evidence, incidents, commitments, and customer priorities
+- [ ] Plan revisited on sponsor, user, objective, or environment change
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

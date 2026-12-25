@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ThinkingBlock from './ThinkingBlock.svelte';
@@ -44,6 +44,57 @@ describe('ThinkingBlock stale freeze', () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(screen.queryByText('Thinking…')).toBeNull();
     expect(stopwatchText(container)).toBe(frozen);
+  });
+
+  it('keeps ticking past 15s while reasoning tokens still arrive (no server duration ever)', async () => {
+    // A provider that sends only stream.thinking deltas never reports a
+    // duration. Before the fix the stale watchdog keyed only on durationMs,
+    // so the block froze and relabeled itself 15s after mount mid-stream.
+    const startedAt = Date.now();
+    const { container, rerender } = render(ThinkingBlock, {
+      props: { text: 'considering…', agentName: 'Kory', thinkingStartedAt: startedAt, finalized: false },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('Thinking…')).toBeTruthy();
+    expect(stopwatchText(container)).toBe('0.0s');
+
+    // Tokens keep arriving (each re-render ahead of the 1.5s idle freeze, as
+    // a real stream does): past 15s it must still be live and ticking.
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rerender({ text: 'considering more…' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rerender({ text: 'considering even more…' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('Thinking…')).toBeTruthy();
+    expect(stopwatchText(container)).toBe('20.0s');
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    await rerender({ text: 'considering nearly done…' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByText('Thinking…')).toBeTruthy();
+    expect(stopwatchText(container)).toBe('22.0s');
+  });
+
+  it('freezes on idle at the server-reported duration, not the client-clock span', async () => {
+    // Server says 3s of reasoning (its own timestamps); the client clock span
+    // from the server start is 60s. Freezing must keep the server number.
+    const startedAt = Date.now() - 60_000;
+    const { container } = render(ThinkingBlock, {
+      props: {
+        text: 'done',
+        agentName: 'Kory',
+        thinkingStartedAt: startedAt,
+        durationMs: 3_000,
+        finalized: false,
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('Thinking…')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(2_000); // idle freeze fires
+    expect(screen.getByText('Thought for')).toBeTruthy();
+    expect(stopwatchText(container)).toBe('3.0s');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(stopwatchText(container)).toBe('3.0s');
   });
 
   it('stops the stopwatch when reasoning tokens stop, without waiting for the next action', async () => {

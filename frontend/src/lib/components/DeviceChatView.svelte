@@ -4,8 +4,10 @@
   import { deviceStore, type DeviceChatSelection } from '$lib/stores/devices.svelte';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { deviceSessionKey } from '$lib/stores/device-routing.svelte';
+  import { theme } from '$lib/stores/theme.svelte';
   import { capturedClick, capturedSubmit } from '$lib/utils/captured-click';
   import { renderChatMarkdown } from '$lib/utils/chat-markdown';
+  import { fitHtmlSandboxes } from '$lib/utils/html-sandbox';
   import Monitor from 'lucide-svelte/icons/monitor';
   import ArrowLeft from 'lucide-svelte/icons/arrow-left';
   import Send from 'lucide-svelte/icons/send';
@@ -79,11 +81,15 @@
               ? 'Kory'
               : message.role}</span
         >
-        <div class="chat-markdown markdown-content">{@html renderChatMarkdown(message.content)}</div>
+        <div class="chat-markdown markdown-content" use:fitHtmlSandboxes>
+          {@html renderChatMarkdown(message.content, undefined, theme.renderKey)}
+        </div>
       </article>{/each}
     {#each Object.entries(deviceStore.drafts) as [agent, text] (agent)}{#if text}<article>
           <span class="who">{agent === 'kory-manager' ? 'Kory' : agent} · live</span>
-          <div class="chat-markdown markdown-content">{@html renderChatMarkdown(text)}</div>
+          <div class="chat-markdown markdown-content" use:fitHtmlSandboxes>
+            {@html renderChatMarkdown(text, undefined, theme.renderKey)}
+          </div>
         </article>{/if}{/each}
     {#if snapshot && !snapshot.messages.length && !Object.keys(deviceStore.drafts).length}<div
         class="loading"

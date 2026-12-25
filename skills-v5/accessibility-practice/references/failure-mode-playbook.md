@@ -62,7 +62,7 @@ For a bounded JSON deliverable, cross-check the source's exact task and channel 
 }
 ```
 
-This is **one incomplete fragment**, not a substitute for all tasks, channels, platforms, alternate input paths or recovery probes in the actual scope. A game channel record likewise needs `channelId`, what that channel communicates, a separate usable alternative and `deliveryBehavior` that preserves direction, urgency and response time when audio is muted. For example, a directional alarm requires a persistent on-screen source/direction and urgency cue with a usable lead time, rather than an undifferentiated caption saying “sound.” A remap contract must describe how Confirm/Back/Pause conflicts are rejected before saving and how the player can reset without the lost control.
+This is **one incomplete fragment**, not a substitute for all tasks, channels, platforms, alternate input paths or recovery probes in the actual scope. A game channel record likewise needs `channelId`, what that channel communicates, a separate usable alternative and `deliveryBehavior` that preserves direction, urgency and response time when audio is muted. For example, a directional alarm requires a persistent on-screen source/direction and urgency cue with a usable lead time, rather than an undifferentiated caption saying "sound." A remap contract must describe how Confirm/Back/Pause conflicts are rejected before saving and how the player can reset without the lost control.
 
 ### Evidence status review
 

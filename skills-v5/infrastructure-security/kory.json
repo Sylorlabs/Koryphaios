@@ -158,7 +158,7 @@
       "versionScope": "Kubernetes NetworkPolicy documentation for pod ingress/egress isolation, verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Workload traffic policy, additive ingress/egress behavior, default-deny construction, and the need to verify enforcement by the installed network provider.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://kubernetes.io/docs/concepts/security/security-checklist/",
@@ -166,7 +166,7 @@
       "versionScope": "Kubernetes Security Checklist documentation verified 2026-10-17",
       "staleAfterDays": 60,
       "notes": "Official cluster and workload security checklist covering API exposure, service accounts, pod policy, network policy, audit, nodes, and runtime assumptions.",
-      "verifiedAt": "2026-10-17"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final",

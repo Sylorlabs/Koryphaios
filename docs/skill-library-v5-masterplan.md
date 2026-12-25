@@ -342,28 +342,40 @@ No skill is considered V5-qualified until all applicable gates pass.
 - Imported resources retain source/license provenance.
 - External skill scripts are never trusted merely because the skill is popular.
 
-## ChatGPT Web steward operating model
+## Steward operating model
 
 Every logical skill keeps one persistent expert owner, but workers remain ephemeral.
 
 Non-negotiable policy for this project:
 
-- Skill-authoring/deep-review subagents must be actual `chatgpt-web/...` agents.
-- Display names begin `ChatGPT web — <skill-name>`.
-- Never substitute GPT-5.6 Sol, Codex, or another provider when a ChatGPT Web steward was requested.
-- If ChatGPT Web delegation is unavailable, the main agent performs the work itself.
+- There is **no official blind-review agent, model, or vendor**. Any independent
+  subagent/reviewer the operator directs may perform blind reviews, provided it did
+  not author the candidate, receives the sealed/blinded assignment, and its real
+  provider/model/agent identity is recorded as provenance. `chatgpt-web`,
+  `inferhub`, Codex, OpenCode, FreeCode subagents, and native reviewers are all
+  acceptable adapters; none is required or privileged.
+- Skill-authoring/deep-review subagents may be any capable agent the operator
+  directs. Record the actual provider/model used; do not relabel another channel
+  as `chatgpt-web`.
+- Historical steward display labels (`ChatGPT web — <skill-name>`) are names for
+  that logical owner record, not a requirement that a specific vendor produce the
+  work or a blind review. New blind-review provenance uses the reviewer's real
+  `<provider> reviewer — <skill>` label.
 - The author does not grade its own candidate.
-- Use a separate ChatGPT Web blind evaluator for promotion evidence.
-- Respect the live browser concurrency ceiling; keep one slot available for evaluation/coordination rather than saturating every slot with authors.
+- Use a separate, independent blind evaluator (any directed subagent/reviewer)
+  for promotion evidence.
+- Respect the selected adapter's live concurrency ceiling; keep capacity
+  available for evaluation/coordination rather than saturating every slot with
+  authors.
 
 Recommended per-skill loop:
 
-1. `ChatGPT web — <skill>` receives the current skill, source map, adjacent skills, raw eval failures, and representative repo/runtime evidence.
+1. The skill's steward (any directed agent) receives the current skill, source map, adjacent skills, raw eval failures, and representative repo/runtime evidence.
 2. Steward researches primary sources first, then selected community references.
 3. Steward writes a candidate package and source manifest.
 4. Deterministic validator checks structure, links, scripts, routing fixtures, context budget, and graph integrity.
 5. Candidate runs against held-out full tasks and routing cases.
-6. Separate ChatGPT Web evaluator receives randomized candidate/baseline artifacts without the intended answer or variant label.
+6. A separate independent blind evaluator (any directed subagent/reviewer, never the author) receives randomized candidate/baseline artifacts without the intended answer or variant label.
 7. Promotion gate requires measured uplift and no unresolved regression.
 8. Failure becomes a permanent regression case and steward backlog item.
 

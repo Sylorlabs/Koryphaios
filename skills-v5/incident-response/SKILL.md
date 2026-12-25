@@ -13,7 +13,7 @@ When the task supplies a concrete contract, required fields, or artifact schema,
 
 1. **Declare and bound.** Record declaration time, severity, affected users/regions/functions, first known symptom, current service state, and the criteria that would raise or lower severity. Declare early when coordination overhead is already material.
 2. **Establish command and stop competing changes.** Name one incident commander (IC), an operations executor, a communications owner, and a scribe or timeline owner before authorizing more production mutations. The IC explicitly holds any combined or unfilled role. Announce and timestamp a freeze on independent flag edits, deploys, restarts, and failovers; capture actions already in progress. The IC makes the next change decision and assigns one operator. Subject specialists investigate within that control.
-3. **Create a live incident record and preserve the prior state.** Timestamp observations, hypotheses, decisions, changes, owners, outcomes, and next checkpoints. Distinguish “we observed X” from “we think Y caused X.” Capture the rollout and version, current flags and routing, audit history from the control plane, impact telemetry, and relevant logs and traces _before_ rollback or restart. For a queue outage, also capture offsets, acknowledgements, messages in flight, retry and dead letter state, deduplication keys and windows, and observable downstream writes. When a snapshot is unsafe or unavailable, record that limitation and its consequence before acting.
+3. **Create a live incident record and preserve the prior state.** Timestamp observations, hypotheses, decisions, changes, owners, outcomes, and next checkpoints. Distinguish "we observed X" from "we think Y caused X." Capture the rollout and version, current flags and routing, audit history from the control plane, impact telemetry, and relevant logs and traces _before_ rollback or restart. For a queue outage, also capture offsets, acknowledgements, messages in flight, retry and dead letter state, deduplication keys and windows, and observable downstream writes. When a snapshot is unsafe or unavailable, record that limitation and its consequence before acting.
 4. **Stabilize with one reversible action at a time.** Prefer rollback, traffic shift, feature disablement, capacity relief, dependency isolation, or load shedding that reduces user impact. Before executing through an authorized control, record the IC decision, sole operator, start time, intended effect and numeric success threshold, risks, and undo path. Execute the chosen mitigation, record its completion time and returned configuration, then measure the observed result before considering another mutation. Do not substitute a proposed action for an executed one.
 5. **Communicate facts and cadence.** State measured user impact, mitigation status, known facts, unknowns, and the next update time or trigger. Do not publish a speculative root cause as fact or claim rollback or failover finished before its recorded completion. Keep customer communications aligned with the command record.
 6. **Verify recovery from independent signals over the recurrence window.** Compare impact after mitigation with baseline and acceptance thresholds using user errors, latency, service and dependency health, representative transactions, and backlog or state convergence as applicable. Observe at and after the expected recurrence or replay point; a single green graph does not prove resolution. Keep monitoring until the defined window passes without recurrence.
@@ -41,5 +41,32 @@ Use one unit convention throughout the record: state whether rates are fractions
 - `reliability-verification` owns planned fault, recovery, and soak qualification and release verdicts, not command of a live outage.
 - `verification` owns the broader completion verdict after evidence exists; incident-response owns the operational recovery decision and watch window.
 - `mlops`, `database-performance`, networking, cloud, security, or other specialists may execute/diagnose their subsystem under the incident command structure.
+
+## Worked example
+
+Situation: checkout 5xx jumps to 28 percent minutes after a rollout.
+
+- Declare and bound: severity raised on user impact (28 percent of checkout attempts), affected region and function named, first symptom tied to the rollout window. One incident commander, one communications owner, one scribe, all timestamped on one clock.
+- Preserve, then act once: capture rollout version, flags, routing, audit history, and impact telemetry before any rollback. The single mitigation is a rollback by one named operator, recorded before execution with intended effect ("5xx below 2 percent within ten minutes"), risks, and undo path. Measure the result before considering a second mutation.
+- Verify and communicate: recovery is checked on user errors, latency, and representative transactions over the recurrence window, not one green graph. Updates state measured impact, mitigation status, facts, and unknowns on cadence, and never claim the rollback finished before its recorded completion. Closure separates resolution from residual risk: a temporary flag divergence stays owned with a watch signal and trigger.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "Everyone saw the graph, command structure can wait" | Unowned response produces competing changes. Name the IC, ops executor, communications owner, and scribe, announce the freeze, and timestamp it before deep diagnosis expands. |
+| "Roll it back quickly, capture evidence later" | Rollback destroys the prior state you need to learn from. Snapshot version, flags, routing, audit history, and telemetry first, or record the limitation and its consequence. |
+| "The metric improved, so we are resolved" | One favorable reading is not recovery. Verify independent signals against baseline and thresholds across the recurrence window, and keep monitoring until it passes. |
+| "Post the likely root cause so people stop asking" | A speculative cause published as fact corrupts the record. Separate observation, hypothesis, decision, and action, and state unknowns plainly. |
+| "Close it, the follow-ups are obvious" | An item without an owner, watch signal, trigger, and checkpoint is not a handoff. Name residual risk and divergent configuration at closure. |
+
+## Verification checklist
+
+- [ ] Declaration, severity criteria, affected users or regions or functions, and current service state are recorded with timestamps on one stated clock.
+- [ ] Incident command roles are named (IC holds any combined role explicitly) and the mutation freeze is announced before further production changes.
+- [ ] Prior state (version, flags, routing, audit history, telemetry, queue offsets and in-flight work where relevant) was captured before rollback or restart, or its absence recorded.
+- [ ] Each mitigation names one operator, start time, intended effect with a numeric success threshold, risks, undo path, result, and observation time, and only one reversible action runs at a time.
+- [ ] Recovery was verified from independent signals against baseline and thresholds over the recurrence window, including duplicate side-effect checks where replay is involved.
+- [ ] Closure records residual risk, temporary divergence, watch signals and triggers, and a named owner with a checkpoint for every open item.
 
 Use [the maintained source map](references/sources.md) for incident command roles, coordination, timelines, communication, and security incident guidance.

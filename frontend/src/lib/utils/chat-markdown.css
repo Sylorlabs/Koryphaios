@@ -644,30 +644,40 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
-.markdown-content .kory-html-frame {
+.kory-html-frame {
   display: block;
   width: 100%;
-  /* Height comes from the fit estimate on the element; this is only the
-     floor when a block arrives without one. Never reserve a fixed box. */
+  /* Initial height comes from the estimate or hint; fitHtmlSandboxes refines
+     it to exact rendered content height so previews blend directly into the
+     chat without nested scrollbars or outer box chrome. */
   height: auto;
-  min-height: 48px;
+  min-height: 24px;
   max-width: 100%;
-  margin: 0.75rem 0;
-  overflow: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl, 14px);
-  /* Let the chat surface show through: the document owns its own colors. */
+  margin: 0.5rem 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-lg, 10px);
+  /* Let the chat surface show through seamlessly. */
   background: transparent;
-  resize: vertical;
+  color-scheme: inherit;
+  resize: none;
 }
-.markdown-content .kory-html-frame--flush {
+.kory-html-frame--flush {
   margin: 0.35rem 0;
   border: 0;
   border-radius: var(--radius-lg, 10px);
   background: transparent;
   resize: none;
 }
-.markdown-content .kory-html-error {
+.kory-html-frame--framed {
+  margin: 0.75rem 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl, 14px);
+}
+.kory-html-frame--scrollable {
+  overflow: auto;
+}
+.kory-html-error {
   margin: 1rem 0;
   padding: 10px 12px;
   border: 1px solid var(--color-border);
@@ -692,7 +702,7 @@
   .markdown-content .kory-color-grid {
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   }
-  .markdown-content .kory-html-frame {
+  .kory-html-frame {
     min-height: 48px;
   }
 }

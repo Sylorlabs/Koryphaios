@@ -132,7 +132,7 @@ export async function main(): Promise<void> {
       logger.error('Server error:', error);
     });
 
-    server.on('server:started', (info: any) => {
+    server.on('server:started', info => {
       logger.info('Server started successfully', info);
     });
 

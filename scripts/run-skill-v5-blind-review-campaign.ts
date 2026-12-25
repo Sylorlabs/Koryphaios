@@ -39,6 +39,11 @@ if (
 ) {
   await assertPackagedEvalBackend();
 }
+// No vendor is required for blind reviews: any independent subagent/reviewer
+// adapter is valid. 'chatgpt-web' remains the built-in default adapter only
+// because it is the pre-existing Codex-route implementation with its own
+// readiness checks; pass --reviewer-adapter=<any executable or named adapter>
+// (or KORY_SKILL_BLIND_REVIEWER_ADAPTER) to use any other independent reviewer.
 const reviewerAdapter =
   process.argv
     .find((argument) => argument.startsWith('--reviewer-adapter='))

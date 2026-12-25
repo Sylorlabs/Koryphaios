@@ -102,7 +102,7 @@
       "versionScope": "Next.js documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "App Router, rendering, data, caching, routing, and deployment behavior.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://nextjs.org/docs/app/getting-started/server-and-client-components",
@@ -110,7 +110,7 @@
       "versionScope": "Next.js server/client component documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "Server and Client Component boundaries, use client module graph, serialization, and server-only separation.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://nextjs.org/docs/app/getting-started/revalidating",
@@ -118,7 +118,7 @@
       "versionScope": "Next.js revalidation documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "cacheLife and on-demand revalidation with revalidateTag, updateTag, and revalidatePath.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://github.com/mattpocock/skills",

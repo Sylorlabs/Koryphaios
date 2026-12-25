@@ -74,7 +74,8 @@ describe('ScheduledTasksSettings', () => {
     render(ScheduledTasksSettings);
     expect(screen.getByRole('heading', { name: 'Scheduled tasks' })).toBeVisible();
     const rows = await screen.findAllByTestId('schedule-row');
-    expect(mocks.apiFetch).toHaveBeenCalledWith('/api/schedules');
+    // Finished/cancelled schedules are shown by default (inactivity visible).
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/api/schedules?includeInactive=1');
     expect(rows).toHaveLength(1);
     expect(rows[0]!.textContent).toContain('Watch alpha deploys');
     expect(rows[0]!.textContent).toContain('Every 30 minutes');
@@ -83,12 +84,10 @@ describe('ScheduledTasksSettings', () => {
     expect(mocks.openSession).toHaveBeenCalledWith('a1');
   });
 
-  it('asks for finished and cancelled schedules through the switch', async () => {
+  it('hides finished and cancelled schedules when the switch is turned off', async () => {
     render(ScheduledTasksSettings);
     await screen.findAllByTestId('schedule-row');
     await fireEvent.click(screen.getByRole('switch', { name: 'Show finished and cancelled' }));
-    await vi.waitFor(() =>
-      expect(mocks.apiFetch).toHaveBeenCalledWith('/api/schedules?includeInactive=1'),
-    );
+    await vi.waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledWith('/api/schedules'));
   });
 });

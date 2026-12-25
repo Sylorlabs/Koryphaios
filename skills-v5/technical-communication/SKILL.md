@@ -35,4 +35,25 @@ When the repository supplies a structured design artifact or acceptance contract
 - If an example cannot be executed in the target environment, mark it illustrative and avoid claiming validation.
 - If a diagram would be stale or unverifiable, prefer a smaller text/table trace tied to source evidence.
 
+## Worked examples
+
+**Example: postmortem blames the deploy.** Separate observations, measurements, hypotheses, and causal conclusions. Timeline correlation is labelled correlation, and the remediation carries residual risk.
+**Example: RFC hides rejected options.** Record alternatives considered, decision drivers, rejected options with evidence, migration and rollback, and unresolved decisions. Do not fabricate consensus.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| The diagram explains it so prose is optional. | Diagrams go stale. Tie every claim to code, tests, measurements, or cited sources and keep fact, proposal, and inference separate. |
+| Examples look right so they are validated. | Unexecuted examples are illustrative. Label them or validate them in the target environment. |
+| Readers can infer the decision. | Name the chosen alternative identifier exactly and preserve sibling identifiers when the contract defines them. |
+
+## Verification checklist
+
+- [ ] Document type, audience, goal, and evidence boundary stated
+- [ ] Current state separated from proposal, and observation from causal conclusion
+- [ ] Alternatives, rejected options, migration, and rollback recorded with evidence
+- [ ] Examples validated or explicitly labelled illustrative
+- [ ] Fact, proposal, inference, and open questions distinguishable throughout
+
 Use [the maintained source map](references/sources.md) when refreshing technical-writing and documentation-architecture guidance.

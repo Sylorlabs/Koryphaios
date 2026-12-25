@@ -64,9 +64,10 @@ describe('TurnTranscriptRecorder', () => {
     observe(recorder, 'stream.thinking', { agentId: MANAGER, thinking: 'more' }, 40);
     observe(recorder, 'stream.delta', { agentId: MANAGER, content: 'Done' }, 50);
     // Reasoning ends at its last token, not at the action the CLI reports
-    // after running it (the tool call at 20 and the answer at 50).
+    // after running it (the tool call at 20 and the answer at 50). A single
+    // buffered chunk has a 0ms span and is marked timeUnknown instead of 0.0s.
     expect(recorder.snapshotParts(SESSION)).toEqual([
-      { kind: 'reasoning', text: 'plan', startedAt: 10, endedAt: 10 },
+      { kind: 'reasoning', text: 'plan', startedAt: 10, endedAt: 10, timeUnknown: true },
       {
         kind: 'tool',
         callId: 'c1',
@@ -78,7 +79,7 @@ describe('TurnTranscriptRecorder', () => {
         durationMs: 5,
         endedAt: 30,
       },
-      { kind: 'reasoning', text: 'more', startedAt: 40, endedAt: 40 },
+      { kind: 'reasoning', text: 'more', startedAt: 40, endedAt: 40, timeUnknown: true },
       { kind: 'text', text: 'Done', startedAt: 50 },
     ]);
   });
@@ -203,13 +204,41 @@ describe('finalizeParts', () => {
     expect(finalizeParts(parts, 'Hello', 99)).toEqual(parts);
   });
 
-  test('closes reasoning a cancelled turn left open at persistence time', () => {
+  test('closes reasoning a cancelled turn left open at its last token, marked unknown when zero-span', () => {
     const open: TranscriptPart = { kind: 'reasoning', text: 'thinking', startedAt: 1 };
+    // No token was ever recorded: persistence time is the only end, and the
+    // span counts as recorded rather than invented-unknown.
     expect(finalizeParts([open], '', 50)).toEqual([{ ...open, endedAt: 50 }]);
     expect(finalizeParts([open, { kind: 'text', text: 'Hi', startedAt: 5 }], 'Hi', 50)).toEqual([
       { ...open, endedAt: 50 },
       { kind: 'text', text: 'Hi', startedAt: 5 },
     ]);
+    // A token recorded at the same millisecond as the start: zero measured
+    // span is time-unknown, exactly as the reducer marks it — never 0ms.
+    const lastToken: TranscriptPart = {
+      kind: 'reasoning',
+      text: 'thinking',
+      startedAt: 10,
+      lastTokenAt: 10,
+    };
+    expect(finalizeParts([lastToken], '', 50)).toEqual([
+      { kind: 'reasoning', text: 'thinking', startedAt: 10, endedAt: 10, timeUnknown: true },
+    ]);
+    // A multi-token span ends at the last token, not at persistence time.
+    const spanned: TranscriptPart = {
+      kind: 'reasoning',
+      text: 'thinking',
+      startedAt: 10,
+      lastTokenAt: 40,
+    };
+    expect(finalizeParts([spanned], '', 50)).toEqual([
+      { kind: 'reasoning', text: 'thinking', startedAt: 10, endedAt: 40 },
+    ]);
+  });
+
+  test('drops a start marker that never gained reasoning text', () => {
+    const marker: TranscriptPart = { kind: 'reasoning', text: '', startedAt: 10, lastTokenAt: 10 };
+    expect(finalizeParts([marker], '', 50)).toEqual([]);
   });
 
   test('keeps narration written before a tool call when the final answer differs', () => {
@@ -230,6 +259,29 @@ describe('finalizeParts', () => {
       answer,
     ];
     expect(finalizeParts(parts, 'It returns 43.', 99)).toEqual(parts);
+  });
+
+  test('keeps a CLI turn whose persisted content includes its narration unchanged', () => {
+    // A CLI harness runs its own tools inside one provider turn, so the
+    // persisted content holds the narration as well as the final answer.
+    const narration: TranscriptPart = { kind: 'text', text: 'Reading a.ts first.', startedAt: 3 };
+    const answer: TranscriptPart = { kind: 'text', text: 'It returns 43.', startedAt: 9 };
+    const parts: TranscriptPart[] = [reasoning, narration, tool, answer];
+    expect(finalizeParts(parts, 'Reading a.ts first.It returns 43.', 99)).toEqual(parts);
+  });
+
+  test('a CLI turn notice appends only the suffix to the trailing answer', () => {
+    const narration: TranscriptPart = { kind: 'text', text: 'Reading a.ts first.', startedAt: 3 };
+    const answer: TranscriptPart = { kind: 'text', text: 'It returns 43.', startedAt: 9 };
+    const parts: TranscriptPart[] = [reasoning, narration, tool, answer];
+    expect(
+      finalizeParts(parts, 'Reading a.ts first.It returns 43.\n\nUNVERIFIED: notice', 99),
+    ).toEqual([
+      reasoning,
+      narration,
+      tool,
+      { kind: 'text', text: 'It returns 43.\n\nUNVERIFIED: notice', startedAt: 9 },
+    ]);
   });
 
   test('replaces only the final answer when the persisted text differs (withheld or rewritten)', () => {

@@ -30,7 +30,7 @@ Deliver a value and segment rationale, transparent packaging, boundary bill exam
 
 ## Execute and verify the decision
 
-Build the requested deliverables early, then refine them with the available evidence. When a task names specific result, verification or evidence map artifacts, create each one once with a usable first version rather than spending the entire execution budget deliberating. Respect the caller's requested fields and artifact paths. Write one output path per edit operation; if a batched edit is rejected, switch to independent writes instead of retrying the same patch. Reopen the required outputs before claiming completion.
+Build the requested deliverables early, then refine them with the available evidence. Never modify fixed input files such as the task README or evidence packet, and produce each candidate-owned output directly, once, without iterative rewrites of the same file; a tampered fixed input fails integrity even when the analysis is sound. When a task names specific result, verification or evidence map artifacts, create each one once with a usable first version rather than spending the entire execution budget deliberating. Respect the caller's requested fields and artifact paths. Write one output path per edit operation; if a batched edit is rejected, switch to independent writes instead of retrying the same patch. Reopen the required outputs before claiming completion.
 
 Account for every artifact the task names in the evidence map `artifacts` array. Outputs the candidate creates use `produced`, artifacts owned by the evaluator or by the paired comparison use `external-evaluator`, and anything the packet cannot support uses `unavailable` with a note. A produced file that is missing from that array fails required artifact accounting even when the file itself is complete. Keep the final decision, the verification performed, and the unavailable checks distinct; a local self review is not independent proof of a business outcome.
 
@@ -47,5 +47,29 @@ For **trial length or paywall changes**:
 3. Track paid conversion alongside activation, qualified enterprise opportunities, retention, complaints, refunds, usage, contribution and support load. Specify a stop rule, a negative-path probe (billing/entitlement mismatch, cancellation or segment regression), and a concrete rollback that honors existing users' terms. Label outcomes **not measured** until the actual test runs.
 
 In every artifact, attach each assertion to a source, dated measurement, contract or a clearly marked assumption. Show the calculation or test needed to overturn the decision. If only a synthetic packet exists, report a reproducible **design and verification plan**, with unperformed customer tests and live billing checks explicitly unavailable; never call a planned test a completed experiment.
+
+## Worked example
+
+A usage tier redesign computes, for every existing customer, the bill under the status quo and under each candidate at the individual level. Boundary customers just above a volume threshold are listed by name segment, because a volume tier can reprice all units when crossing it while a graduated tier cannot. Grandfathered contracts and discounts are preserved per cohort, heavy users whose cost-to-serve exceeds the new price are surfaced rather than averaged away, and the recommendation is conditional on a willingness-to-pay and retention test with a stated stop rule. Unperformed customer tests are labeled unavailable, never reported as a completed experiment.
+
+## Verification checklist
+
+- [ ] Value metric, segments, alternatives, cost-to-serve, and fairness implications are identified before any numbers
+- [ ] Representative bills are computed for small, typical, and heavy use, including minimums, discounts, overages, and renewal terms
+- [ ] Volume versus graduated behavior is distinguished at every tier boundary, and adverse tail customers are modeled explicitly
+- [ ] Willingness to pay rests on observed behavior or a stated sample with uncertainty, not on interview enthusiasm alone
+- [ ] Experiments that change two variables use separate arms or a factorial design, with a stop rule and a rollback that honors existing terms
+- [ ] Every artifact named by the task is accounted for in the evidence map before completion is claimed
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Price at the competitor average plus margin" | Competitor averages and cost-plus ignore value, segment, and behavior; model the customer's alternatives |
+| "The average account works, so the model works" | Customers made uneconomic by the proposal are part of the decision, not rounding errors |
+| "Users said they would pay, demand is proven" | An interview answer is stated preference; compare it with conversion, retention, and alternatives |
+| "Change trial length and the paywall together, faster learning" | Bundled changes cannot attribute lift to either component; use separate arms or a factorial design |
+| "Hide the unavoidable fee; mention it at checkout" | Hidden fees break trust and fairness; price the full bill transparently |
+| "The local self review confirms the economics" | A self review is not independent proof of a business outcome; label unexecuted checks unavailable |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

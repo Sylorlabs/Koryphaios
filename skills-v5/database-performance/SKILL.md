@@ -54,4 +54,26 @@ Report the actual environment, target symptom, measured evidence, root-cause hyp
 3. A successful case, a negative or stress case, and abort/recovery evidence when applicable. For synthetic tasks, identify the fixture checks that ran and the real checks that remain unavailable.
 4. The selected hierarchy boundary and composed specialist rationale, including `gpu-compute: not selected` for ordinary relational tuning and `mongodb-engineering: not applicable` for relational migrations.
 
+## Worked example
+
+A tenant skewed query shows a healthy median and a p99 blowout for the largest tenant. Compare estimated and actual rows for ordinary and worst case bind values, check the prepared statement generic versus custom plan decision, and segment p50, p95, and p99 by tenant before proposing an index. If a generic plan cannot use tenant specific selectivity, the supported fix may be at the statement or statistics level rather than a new global index. Verify before and after under the same bind distribution and cache condition, and check neighboring writes for regression.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Add an index because one exists | Unmeasured benefit, real write and storage cost | Rank interventions against measured side effects |
+| Judge success from estimated cost | Estimates can be wrong where it matters | Compare actual plans and repeated latency distributions |
+| Run EXPLAIN ANALYZE on production writes | It executes the statement and its side effects | Use it only on an authorized safe target |
+| Trust a small staging rehearsal | Lock safety does not scale down | Record the staging to production size ratio and write rate |
+| Tune the median only | One tenant tail stays broken | Segment tail latency by the parameter that regressed |
+
+## Verification checklist
+
+- [ ] Engine, actual version, authorization, and evidence class are recorded
+- [ ] Estimated versus actual cardinality was compared for ordinary and worst case parameters
+- [ ] Before and after use the same bind distribution, cache condition, and concurrency
+- [ ] Main read, small and large parameter cases, representative writes, and an adjacent query were checked
+- [ ] Any migration case includes lock, abort, resume, and constraint validity evidence, or is labeled unavailable
+
 Use [the maintained source map](references/sources.md) to verify claims sensitive to engine or version. Source documentation and a synthetic fixture support a falsifiable plan; they do not substitute for authorized evidence from the target workload.

@@ -30,4 +30,34 @@ For a retrieval change, persist query IDs and corpus/configuration revisions, au
 - `llm-application-engineering` owns the surrounding model/API schema, authorization of actions, retries, fallback and product-level inference contract.
 - `llm-evaluation` owns general benchmark/judge methodology; this skill owns retrieval-specific qrels, ranking metrics, citation lineage, ACL/freshness cases and evidence-pipeline regressions.
 
+## Worked example
+
+Query: "refund window for annual plans". Corpus contains a current policy doc (revision 7, ACL: support team), a superseded revision 6 with a different window, and a deleted draft.
+
+- Eligibility runs before ranking: the deleted draft and revision 6 (superseded by verified lineage) are excluded, so they cannot displace valid evidence in the top-k.
+- The support doc is retrieved lexically on "refund window" and semantically on paraphrases. Its chunk carries document ID, revision 7, and locator.
+- The answer cites that locator. A separate check verifies the generated answer actually used the retrieved chunk, rather than merely that retrieval returned it.
+- If the only matching policy were ACL-revoked for the caller, the contract returns the bounded no-answer result. Model memory does not fill the gap.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "Retrieve first, filter unauthorized chunks later" | Post-filtering lets ineligible evidence displace valid results and can leak into context. Enforce authorization at retrieval, before fusion and top-k. |
+| "Redact the answer after generation" | Post-generation redaction is not a retrieval security model. Missing ACL metadata fails closed. |
+| "Tune chunk size until answers feel better" | Chunking, fusion weights, and thresholds come from a versioned judged query set, with per-query regressions inspected. |
+| "The answer is fluent, so retrieval worked" | Classify failures separately: retrieval miss, authorization fault, ranking fault, citation fault, or generation fault. A bad answer does not identify its own cause. |
+| "No evidence found, answer from memory" | Return the bounded abstention result. Filling gaps from model memory breaks the grounding contract. |
+
+## Verification checklist
+
+- [ ] Corpus contract recorded: authority, tenant and ACL rules, canonical IDs, revisions, tombstones, freshness target
+- [ ] Ingestion reproducible: parser, chunker, embedding, and index versions recorded, failures surfaced
+- [ ] Eligibility (ACL, lifecycle, deletion, metadata validity) applied before ranking and truncation
+- [ ] Candidate generation, fusion, and reranking observable as separate stages
+- [ ] Ranking tuned on a versioned judged query set with Recall@k plus a rank metric at the deployed cutoff
+- [ ] Citations map to retrieved locators, and generation use of evidence checked separately from retrieval
+- [ ] No-answer, revoked, stale, deleted, and metadata-missing cases exercised deterministically
+- [ ] Same judged suite rerun on any corpus, parser, embedding, filter, or reranker change
+
 Use [the maintained source map](references/sources.md) for current provider/search-engine behavior. Refresh product-specific chunking, ranking, consistency and filtering semantics before depending on them.

@@ -8,6 +8,7 @@
   import SettingsScopeBar from './settings/SettingsScopeBar.svelte';
   import '$lib/styles/document.css';
   import { notesStore } from '$lib/stores/notes.svelte';
+  import { theme } from '$lib/stores/theme.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { apiUrl } from '$lib/utils/api-url';
   import { apiFetch } from '$lib/api.svelte';
@@ -326,7 +327,11 @@
     };
   });
 
-  let htmlPreview = $derived(buildHtmlNotePreview(contentInput, currentNote?.format));
+  let htmlPreview = $derived.by(() => {
+    // Re-snapshot theme tokens whenever the active light/dark preset or accent changes.
+    void theme.renderKey;
+    return buildHtmlNotePreview(contentInput, currentNote?.format);
+  });
 
   // ── Load on mount ─────────────────────────────────────────────────────────
   onMount(() => {

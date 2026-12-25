@@ -173,6 +173,14 @@
     // Both WorkBuddy surfaces (cloud API + desktop app) share the official mark.
     workbuddy: ['workbuddy'],
     'workbuddy-desktop': ['workbuddy'],
+    // Freecode publishes no LobeHub-set asset; its official mark is served from
+    // freecode.sh/icon.svg, wired as a remote official icon below.
+    'freecode-desktop': ['freecode'],
+    // DeepAI Code reuses the bundled LobeHub DeepAI mark.
+    'deepai-code': ['deepai'],
+    // Capy publishes no LobeHub-set asset; its official mark ships bundled
+    // as capy-color.svg (copied unmodified from https://capy.ai/favicon.svg).
+    capy: ['capy'],
   };
 
   // All monochrome (currentColor) SVGs render black inside an <img> tag
@@ -252,6 +260,11 @@
     wandb: 'https://cdn.simpleicons.org/weightsandbiases',
     // Omnirush's first-party compact mark.
     omnirush: 'https://omnirush.ai/brand/icon.png',
+    // Freecode's first-party mark (also the site's SVG favicon).
+    'freecode-desktop': 'https://freecode.sh/icon.svg',
+    // Capy's first-party mark. The bundled capy-color.svg is the offline
+    // fallback (tried after this remote first choice).
+    capy: 'https://capy.ai/favicon.svg',
     respan: 'https://www.respan.ai/favicon.ico',
   };
 

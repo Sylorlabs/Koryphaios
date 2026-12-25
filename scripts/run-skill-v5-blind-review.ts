@@ -111,7 +111,7 @@ if (ingestPath && validateOnlyPath) {
 }
 if (!dryRun && !prepareOnly && !ingestPath && !validateOnlyPath && !summaryOnly) {
   throw new Error(
-    'Direct V5 blind judging is disabled. Use --prepare-only, delegate the anonymous assignment to an actual chatgpt-web/... reviewer, then use --validate-only=<result.json> or --ingest=<result.json>.',
+    'Direct V5 blind judging is disabled. Use --prepare-only, delegate the anonymous assignment to any independent blind subagent/reviewer (no specific vendor/model is required; the reviewer must not be the candidate author), then use --validate-only=<result.json> or --ingest=<result.json>.',
   );
 }
 if (

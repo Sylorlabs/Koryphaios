@@ -99,11 +99,42 @@ function firstStringArray(...values: unknown[]): string[] | undefined {
   return undefined;
 }
 
+/**
+ * Effort tiers from a `supported_reasoning_levels`-style array. Ollama Cloud
+ * reports objects (`{ effort, description }`), other gateways report bare
+ * strings; both spellings name the same ladder. An empty or malformed array
+ * is silence, not a claim of no reasoning.
+ */
+function effortLevelsFrom(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const levels: string[] = [];
+  for (const item of value) {
+    const effort =
+      typeof item === 'string'
+        ? item
+        : item && typeof item === 'object'
+          ? (item as Record<string, unknown>).effort
+          : undefined;
+    if (typeof effort === 'string' && effort.trim()) {
+      levels.push(effort.trim().toLowerCase());
+    }
+  }
+  return levels.length > 0 ? [...new Set(levels)] : undefined;
+}
+
 export function enrichFromRemoteMetadata(raw: unknown, def: ModelDef): ModelDef {
   if (!raw || typeof raw !== 'object') return def;
   const r = raw as Record<string, unknown>;
   recordProviderModelPricing(def.provider, def.apiModelId ?? def.id, raw);
   const caps = (r.capabilities ?? {}) as Record<string, unknown>;
+  // Ollama's native tags shape carries `capabilities` as a string list
+  // (`completion`, `thinking`, `vision`, `tools`, …) instead of the object
+  // other gateways send. Read the list form without disturbing the object one.
+  const capabilityList = Array.isArray(r.capabilities)
+    ? r.capabilities
+        .filter((c): c is string => typeof c === 'string')
+        .map((c) => c.trim().toLowerCase())
+    : undefined;
   const limits = (caps.limits ?? {}) as Record<string, unknown>;
   const supports = (caps.supports ?? {}) as Record<string, unknown>;
   const topProvider = (r.top_provider ?? {}) as Record<string, unknown>;
@@ -130,7 +161,19 @@ export function enrichFromRemoteMetadata(raw: unknown, def: ModelDef): ModelDef 
       : typeof r.name === 'string' && r.name.trim() && r.name !== def.id
         ? (r.name as string).trim()
         : undefined;
-  const vision = typeof supports.vision === 'boolean' ? (supports.vision as boolean) : undefined;
+  // Vision from the heads-up fields alone: an object `supports.vision`, a
+  // native capability list naming `vision`, or an `input_modalities` list
+  // carrying `image` (Ollama Cloud's rich rows). First stated answer wins;
+  // silence stays unknown instead of becoming a false.
+  const inputModalities = firstStringArray(r.input_modalities);
+  const vision =
+    typeof supports.vision === 'boolean'
+      ? (supports.vision as boolean)
+      : capabilityList?.includes('vision')
+        ? true
+        : inputModalities?.includes('image')
+          ? true
+          : undefined;
   // Output modalities, only when the provider states them: OpenRouter sends
   // `architecture.output_modalities`, models.dev sends `modalities.output`, and
   // other OpenAI-compatible gateways send a flat `output_modalities`. Never
@@ -148,6 +191,7 @@ export function enrichFromRemoteMetadata(raw: unknown, def: ModelDef): ModelDef 
     supports.supports_reasoning,
     caps.reasoning,
     caps.supports_reasoning,
+    capabilityList?.includes('thinking'),
   );
   // Discrete reasoning effort tiers, when the provider's own catalog reports
   // them (e.g. gateways mirroring the models.dev `reasoning_options` shape or
@@ -162,15 +206,20 @@ export function enrichFromRemoteMetadata(raw: unknown, def: ModelDef): ModelDef 
       ? (r.reasoning as Record<string, unknown>)
       : undefined;
   const nestedEfforts = firstStringArray(nestedReasoning?.supported_efforts);
-  const reasoningLevels = firstStringArray(
-    nestedEfforts,
-    r.reasoning_levels,
-    r.supported_reasoning_efforts,
-    r.reasoning_efforts,
-    r.supported_reasoning_levels,
-    caps.supported_reasoning_efforts,
-    Array.isArray(effortValues) ? effortValues : undefined,
-  );
+  const reasoningLevels =
+    effortLevelsFrom(r.supported_reasoning_levels) ??
+    firstStringArray(
+      nestedEfforts,
+      r.reasoning_levels,
+      r.supported_reasoning_efforts,
+      r.reasoning_efforts,
+      r.supported_reasoning_levels,
+      caps.supported_reasoning_efforts,
+      Array.isArray(effortValues) ? effortValues : undefined,
+    );
+  // A reported ladder with a real effort above `none` is reasoning support
+  // even when the row carries no separate boolean (Ollama Cloud rich rows).
+  const reasoningFromLevels = reasoningLevels?.some((level) => level !== 'none') ? true : undefined;
   // OpenRouter-style parameter reporting: `supported_parameters` names the
   // request keys the gateway forwards and `default_parameters` carries the
   // model's own default values (null = unknown). Filtered to the keys
@@ -207,7 +256,7 @@ export function enrichFromRemoteMetadata(raw: unknown, def: ModelDef): ModelDef 
     ...(maxOut !== undefined ? { maxOutputTokens: maxOut } : {}),
     ...(reasoning !== undefined
       ? { canReason: reasoning }
-      : nestedEfforts?.length
+      : nestedEfforts?.length || reasoningFromLevels
         ? { canReason: true }
         : {}),
     ...(reasoningLevels !== undefined ? { reasoningLevels } : {}),

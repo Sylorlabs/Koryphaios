@@ -234,6 +234,21 @@ export const PROVIDER_SUPPORT: Readonly<Record<string, ProviderSupportRecord>> =
     'cli-contract',
     "WorkBuddy Desktop runs the installed WorkBuddy AI app's own host runtime (bundled CLI in --serve mode, ACP over HTTP SSE). It is a separate product from the standalone CodeBuddy CLI and carries the desktop app's limits and login context. The model catalog is read from the app bundle's product.json; the app must be installed for the provider to be available.",
   ),
+  'freecode-desktop': preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    'Freecode Desktop drives the installed Freecode desktop app headless via its bundled zero-Electron runtime.mjs and OpenCode v2 engine (no desktop window needed), falling back to a standalone CLI install when the desktop app is absent. Exposes funded model catalog, flat 200k/32k limits, and live /usage quota telemetry; funded models currently have no upstream reasoning-effort selector.',
+  ),
+  'deepai-code': preview(
+    ['chat', 'coding-agent'],
+    'cli-contract',
+    'DeepAI Code drives the installed DeepAI Code desktop app and its CLI shim headless, reading the model catalog from the app-owned caches/deepai.json cache (37-model catalog: free 0-theos models plus paid models). Zero credential copying: sign in once inside the DeepAI Code app and Koryphaios reuses that session; no token is ever read, copied, or requested.',
+  ),
+  capy: preview(
+    ['chat', 'coding-agent'],
+    'openai-compatible-contract',
+    'Capy is an inference-only API integration: Koryphaios runs the agent loop locally and uses a user-minted capy_… API key (Capy → Settings → API) only for model inference at https://api.capy.ai/api/v1 — it does not create Capy cloud threads or machines. The free "-ads" models are web/desktop-only and are refused by Capy\'s API, so they are excluded from the catalog. Capy\'s API publishes no per-token prices, so no price is guessed; the two verified baseline prices come from Capy\'s published model pricing.',
+  ),
   antigravity: preview(
     ['chat', 'coding-agent'],
     'cli-contract',

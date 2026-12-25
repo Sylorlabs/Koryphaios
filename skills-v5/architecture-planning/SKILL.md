@@ -44,4 +44,24 @@ Keep the decision artifact compact enough to remain complete. When the caller de
 
 Do not activate for a small already designed code edit, implementation only work, or an explanation of an architecture concept with no decision to make.
 
+## Worked example
+
+Decision: add a queue between webhook ingestion and aggregation. Quality scenario: burst of 5,000 deliveries in one minute, duplicates expected, worker outage of ten minutes tolerated with no loss. Incumbent (synchronous handling) fails the outage scenario; the queue alternative passes it at higher operability cost. Record the revisit trigger: sustained volume below the burst threshold.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Catalog of fashionable components | Names components without a decision; start from the decision that needs making |
+| Optimizing for hypothetical scale | Unstated scenarios justify complexity nobody needs; require a falsifiable scenario |
+| Irreversible choice left unmarked | Costly-to-reverse decisions need explicit marking and a rollback note |
+
+## Completion checklist
+
+- [ ] Decision, stakeholders, and demonstrated constraints stated; speculation separated
+- [ ] Incumbent/minimal option compared against materially different alternatives on one criteria set
+- [ ] Quality scenarios falsifiable: stimulus, environment, expected response, threshold
+- [ ] Irreversible or expensive decisions marked with revisit triggers
+- [ ] Verification needed before commitment named, plus migration and rollback implications
+
 Use [the maintained source map](references/sources.md) for architecture description and tradeoff guidance.

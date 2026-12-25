@@ -2,20 +2,23 @@
   // Per-scheme theme editor: one card for Light mode and one for Dark mode,
   // each with its own preset + accents, under a shared mode switch. Editing a
   // card for the inactive scheme never flips the mode.
-  import { theme, type ThemeScheme } from '$lib/stores/theme.svelte';
+  import { isCustomThemePreset, theme, type ThemeScheme } from '$lib/stores/theme.svelte';
   import type { ConcreteThemePreset } from '$lib/theme-palette';
   import ThemeModeSwitcher from './ThemeModeSwitcher.svelte';
   import ThemePreview from './ThemePreview.svelte';
   import Sun from 'lucide-svelte/icons/sun';
   import Moon from 'lucide-svelte/icons/moon';
   import Check from 'lucide-svelte/icons/check';
+  import Pipette from 'lucide-svelte/icons/pipette';
 
   let {
     compact = false,
     onChooseAccent,
+    onChooseCustomTheme,
   }: {
     compact?: boolean;
     onChooseAccent: (scheme: ThemeScheme, which: 'primary' | 'secondary') => void;
+    onChooseCustomTheme?: (scheme: ThemeScheme) => void;
   } = $props();
 
   const schemes: Array<{ scheme: ThemeScheme; title: string; icon: typeof Sun }> = [
@@ -33,17 +36,35 @@
     return { inUse: false, note: `Not used while Always ${theme.mode}` };
   }
 
-  function presetSwatch(preset: ConcreteThemePreset): {
+  function presetSwatch(
+    preset: ConcreteThemePreset,
+    customBaseColor?: string,
+  ): {
     bg: string;
     panel: string;
     text: string;
   } {
-    const palette = theme.paletteFor(preset) ?? {};
+    const palette = theme.paletteFor(preset, customBaseColor) ?? {};
     return {
       bg: palette['--color-surface-1'] ?? '#000',
       panel: palette['--color-surface-3'] ?? '#000',
       text: palette['--color-text-primary'] ?? '#fff',
     };
+  }
+
+  function activePresetLabel(scheme: ThemeScheme, preset: ConcreteThemePreset, customBaseColor?: string): string {
+    if (isCustomThemePreset(preset) && customBaseColor) {
+      return `Custom (${customBaseColor})`;
+    }
+    return theme.presetsFor(scheme).find((p) => p.id === preset)?.label ?? preset;
+  }
+
+  function handlePresetClick(scheme: ThemeScheme, preset: ConcreteThemePreset) {
+    if (isCustomThemePreset(preset) && onChooseCustomTheme) {
+      onChooseCustomTheme(scheme);
+      return;
+    }
+    theme.setModePreset(scheme, preset);
   }
 </script>
 
@@ -57,7 +78,7 @@
       {@const slot = theme.modeAppearance(entry.scheme)}
       {@const status = slotStatus(entry.scheme)}
       {@const Icon = entry.icon}
-      {@const palette = theme.paletteFor(slot.preset)}
+      {@const palette = theme.paletteFor(slot.preset, slot.customBaseColor)}
       <section class="flex min-w-0 flex-col gap-3" aria-label="{entry.title} theme">
         <div class="flex items-center justify-between gap-2">
           <span
@@ -92,44 +113,70 @@
               >Theme</span
             >
             <span class="text-[11px] font-medium text-[var(--color-text-secondary)]"
-              >{theme.presetsFor(entry.scheme).find((p) => p.id === slot.preset)?.label}</span
+              >{activePresetLabel(entry.scheme, slot.preset, slot.customBaseColor)}</span
             >
           </div>
           <div class="grid grid-cols-4 gap-1.5">
             {#each theme.presetsFor(entry.scheme) as option (option.id)}
-              {@const swatch = presetSwatch(option.id)}
+              {@const isCustom = isCustomThemePreset(option.id)}
+              {@const swatch = presetSwatch(option.id, isCustom ? slot.customBaseColor : undefined)}
               {@const selected = slot.preset === option.id}
               <button
                 type="button"
                 aria-pressed={selected}
-                aria-label={option.label}
-                title={option.label}
-                onclick={() => theme.setModePreset(entry.scheme, option.id)}
+                aria-label={isCustom ? `Custom ${entry.scheme} theme` : option.label}
+                title={isCustom
+                  ? slot.customBaseColor
+                    ? `Custom (${slot.customBaseColor}) — click to pick a color`
+                    : 'Custom — pick any color'
+                  : option.label}
+                onclick={() => handlePresetClick(entry.scheme, option.id)}
                 class="relative flex h-7 min-w-0 items-stretch gap-px overflow-hidden rounded-md border outline-none transition-all
                        {selected
                   ? 'border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]/60'
                   : 'border-[var(--color-border)] hover:border-[var(--color-text-muted)]'}
                        focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
               >
-                <span class="h-full flex-1" style="background: {swatch.bg};" aria-hidden="true"
-                ></span>
-                <span
-                  class="h-full w-2.5"
-                  style="background: {swatch.panel};"
-                  aria-hidden="true"
-                ></span>
-                <span
-                  class="h-full w-1"
-                  style="background: {swatch.text};"
-                  aria-hidden="true"
-                ></span>
-                {#if selected}
+                {#if isCustom && !slot.customBaseColor}
                   <span
-                    class="absolute inset-0 flex items-center justify-center"
+                    class="flex h-full w-full items-center justify-center"
+                    style="background: conic-gradient(from 45deg, #f43f5e, #f59e0b, #10b981, #38bdf8, #8b5cf6, #f43f5e);"
                     aria-hidden="true"
                   >
-                    <Check size={11} strokeWidth={3} style="color: {swatch.text};" />
+                    <span
+                      class="flex h-4 w-4 items-center justify-center rounded-full border border-white/40 bg-black/75 text-white"
+                    >
+                      <Pipette size={9} strokeWidth={2.5} />
+                    </span>
                   </span>
+                {:else}
+                  <span class="h-full flex-1" style="background: {swatch.bg};" aria-hidden="true"
+                  ></span>
+                  <span
+                    class="h-full w-2.5"
+                    style="background: {swatch.panel};"
+                    aria-hidden="true"
+                  ></span>
+                  <span
+                    class="h-full w-1"
+                    style="background: {swatch.text};"
+                    aria-hidden="true"
+                  ></span>
+                  {#if isCustom}
+                    <span
+                      class="absolute inset-0 flex items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      <Pipette size={11} strokeWidth={2.5} style="color: {swatch.text};" />
+                    </span>
+                  {:else if selected}
+                    <span
+                      class="absolute inset-0 flex items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      <Check size={11} strokeWidth={3} style="color: {swatch.text};" />
+                    </span>
+                  {/if}
                 {/if}
               </button>
             {/each}

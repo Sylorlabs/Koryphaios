@@ -14,9 +14,18 @@
 // routes/v1/__tests__/providers.test.ts.
 
 import { describe, test, expect, beforeEach, afterEach, afterAll } from 'bun:test';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { isWindows } from '../../runtime/platform';
 
 // Reopen the shared `db` singleton at a temp file BEFORE importing
 // SessionStore, so SessionStore's module-level `import { db } from '../db'`
@@ -64,15 +73,32 @@ describe('SessionStore optimistic locking (expectedVersion)', () => {
       store.create('local-user', 'A', undefined, source),
       store.create('local-user', 'B', undefined, source),
     ]);
-    expect(a.workingDirectory).toBe(source);
-    expect(b.workingDirectory).toBe(source);
+    const canonicalSource = realpathSync(source);
+    expect(a.workingDirectory).toBe(canonicalSource);
+    expect(b.workingDirectory).toBe(canonicalSource);
     expect(a.gitWorkspace).toBeUndefined();
     expect(b.gitWorkspace).toBeUndefined();
-    expect(a.workingDirectory).toBe(source);
-    expect(b.workingDirectory).toBe(source);
+    expect(a.workingDirectory).toBe(canonicalSource);
+    expect(b.workingDirectory).toBe(canonicalSource);
     writeFileSync(join(source, 'draft.txt'), 'A only');
     expect(readFileSync(join(source, 'draft.txt'), 'utf8')).toBe('A only');
     expect((await new SessionStore().get(a.id))?.gitWorkspace).toEqual(a.gitWorkspace);
+  });
+
+  test('stores the canonical working directory when a chat is created or rebound through a symlink alias', async () => {
+    if (isWindows()) return;
+    const real = join(tempDir, 'real-project');
+    mkdirSync(real, { recursive: true });
+    const alias = join(tempDir, 'alias-project');
+    symlinkSync(real, alias, 'dir');
+    const canonical = realpathSync(real);
+
+    const created = await store.create('local-user', 'Alias chat', undefined, alias);
+    expect(created.workingDirectory).toBe(canonical);
+
+    const other = await store.create('local-user', 'Other chat');
+    const updated = await store.update(other.id, { workingDirectory: alias });
+    expect(updated?.workingDirectory).toBe(canonical);
   });
 
   beforeEach(async () => {

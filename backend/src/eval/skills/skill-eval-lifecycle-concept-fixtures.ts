@@ -1052,12 +1052,12 @@ export async function scoreAngularRuntimeFixture(root: string, number: 1 | 2) {
 
 const ANGULAR_RUNTIME_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'angular-engineering/route-signal-form-aot-chromium-scorer@5',
+    id: 'angular-engineering/route-signal-form-aot-chromium-scorer@6',
     scenarioIds: [ANGULAR_FORM],
     score: ({ workingDirectory }) => scoreAngularRuntimeFixture(workingDirectory, 1),
   },
   {
-    id: 'angular-engineering/feature-injector-aot-chromium-scorer@5',
+    id: 'angular-engineering/feature-injector-aot-chromium-scorer@6',
     scenarioIds: [ANGULAR_SCOPE],
     score: ({ workingDirectory }) => scoreAngularRuntimeFixture(workingDirectory, 2),
   },

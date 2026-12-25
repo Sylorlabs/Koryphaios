@@ -55,7 +55,10 @@ const UPSTREAM_DETAIL_MAX_CHARS = 220;
 const SECRET_PATTERNS: RegExp[] = [
   /\b(?:sk|xai|rk|gsk|co|ghp|gho|github_pat|AIza)[-_][A-Za-z0-9_-]{8,}/g,
   /\bBearer\s+\S+/gi,
-  /\b(?:api[_-]?key|access[_-]?token|authorization)["'=:\s]+\S+/gi,
+  /\b(?:api[_-]?key|access[_-]?token)["'=:\s]+\S+/gi,
+  // Only a header/assignment carries a credential. Plain prose such as
+  // "requires authorization before it can be used" must not be redacted.
+  /\bauthorization["']?\s*[:=]\s*["']?(?:Bearer\s+|Basic\s+)?\S+/gi,
 ];
 
 /**
@@ -494,6 +497,9 @@ function providerLabel(provider: string): string {
     zai: 'Z.ai',
     workbuddy: 'WorkBuddy',
     'workbuddy-desktop': 'WorkBuddy Desktop',
+    'freecode-desktop': 'Freecode Desktop',
+    'deepai-code': 'DeepAI Code',
+    capy: 'Capy',
   };
   return labels[provider] ?? provider;
 }

@@ -64,13 +64,13 @@ test('permission errors never masquerade as a stopped native process', () => {
 test('trusted driver receives no API keys or unrelated application secrets', () => {
   const restricted = limitedDriverEnvironment({
     PATH: '/usr/bin',
-    HOME: '/Users/runner',
+    HOME: '/home/runner',
     OPENAI_API_KEY: 'hidden',
     KORY_SKILL_EVAL_TAURI_REVIEWED_DRIVER_SHA256: 'hidden',
     GITHUB_TOKEN: 'hidden',
     AWS_SECRET_ACCESS_KEY: 'hidden',
   });
-  assert.deepEqual(restricted, { PATH: '/usr/bin', HOME: '/Users/runner' });
+  assert.deepEqual(restricted, { PATH: '/usr/bin', HOME: '/home/runner' });
 });
 
 test('reviewed hash pin required, mismatched pin refused, exact pin is only attempt readiness', async () => {

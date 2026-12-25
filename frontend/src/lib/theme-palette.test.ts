@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { THEME_PRESETS, THEME_PRESET_OPTIONS } from './theme-palette';
+import {
+  THEME_PRESETS,
+  THEME_PRESET_OPTIONS,
+  deriveCustomThemePalette,
+  isCustomThemePreset,
+} from './theme-palette';
 
 type Rgb = [number, number, number];
 
@@ -95,5 +100,98 @@ describe('theme palette accessibility contracts', () => {
       expect(primary, `${themeName} primary hierarchy`).toBeGreaterThanOrEqual(secondary);
       expect(secondary, `${themeName} secondary hierarchy`).toBeGreaterThanOrEqual(muted);
     }
+  });
+
+  it('exposes exactly 16 light and 16 dark options with Custom in slot 16', () => {
+    const lightOptions = THEME_PRESET_OPTIONS.filter((entry) => entry.scheme === 'light');
+    const darkOptions = THEME_PRESET_OPTIONS.filter((entry) => entry.scheme === 'dark');
+
+    expect(lightOptions).toHaveLength(16);
+    expect(darkOptions).toHaveLength(16);
+    expect(lightOptions[15]?.id).toBe('custom-light');
+    expect(darkOptions[15]?.id).toBe('custom-dark');
+    expect(isCustomThemePreset(lightOptions[15]!.id)).toBe(true);
+    expect(isCustomThemePreset(darkOptions[15]!.id)).toBe(true);
+
+    // Every built-in preset has a distinct primary surface color.
+    const builtInSurfaces = THEME_PRESET_OPTIONS.filter(
+      (entry) => !isCustomThemePreset(entry.id),
+    ).map((entry) => THEME_PRESETS[entry.id]['--color-surface-1'].toLowerCase());
+    expect(new Set(builtInSurfaces).size).toBe(builtInSurfaces.length);
+  });
+
+  it('derives WCAG AA palettes for any picked custom color in both schemes', () => {
+    const sampleHexes = [
+      '#000000',
+      '#FFFFFF',
+      '#808080',
+      '#FF0000',
+      '#FF7F00',
+      '#FFFF00',
+      '#00FF00',
+      '#00FFFF',
+      '#0000FF',
+      '#8B5CF6',
+      '#FF00FF',
+      '#6F4E37',
+      '#1A4D3E',
+      '#E8B4A0',
+      '#123456',
+      'invalid-fallback',
+    ];
+
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const hex of sampleHexes) {
+        const palette = deriveCustomThemePalette(hex, scheme);
+        const surfaces = [
+          '--color-surface-0',
+          '--color-surface-1',
+          '--color-surface-2',
+          '--color-surface-3',
+          '--color-surface-4',
+        ] as const;
+
+        for (const token of surfaces) {
+          const bg = parseHex(palette[token]);
+          for (const textToken of [
+            '--color-text-primary',
+            '--color-text-secondary',
+            '--color-text-muted',
+          ] as const) {
+            const ratio = contrastRatio(parseColor(palette[textToken], bg), bg);
+            expect(
+              ratio,
+              `${scheme} custom(${hex}) ${textToken} on ${token} = ${ratio.toFixed(2)}:1`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+
+        const topBg = parseHex(palette['--color-surface-4']);
+        const primary = contrastRatio(parseColor(palette['--color-text-primary'], topBg), topBg);
+        const secondary = contrastRatio(
+          parseColor(palette['--color-text-secondary'], topBg),
+          topBg,
+        );
+        const muted = contrastRatio(parseColor(palette['--color-text-muted'], topBg), topBg);
+        expect(primary).toBeGreaterThanOrEqual(secondary);
+        expect(secondary).toBeGreaterThanOrEqual(muted);
+
+        if (scheme === 'light') {
+          for (const token of [
+            '--color-surface-0',
+            '--color-surface-1',
+            '--color-surface-2',
+          ] as const) {
+            const bg = parseHex(palette[token]);
+            expect(
+              contrastRatio(parseColor(palette['--color-border-bright'], bg), bg),
+              `light custom(${hex}) border-bright on ${token}`,
+            ).toBeGreaterThanOrEqual(3);
+          }
+        }
+      }
+    }
+
+    expect(deriveCustomThemePalette('#000000', 'dark')['--color-surface-0']).toBe('#000000');
   });
 });

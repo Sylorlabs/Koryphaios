@@ -45,14 +45,31 @@ import {
 import { serverLog } from '../logger';
 import { detectFreebuffCLILogin, discoverFreebuffAccounts } from '../providers/auth-utils';
 import { fetchAntigravityQuotaGroups } from '../providers/antigravity-quota';
+import { getFreecodeUsageSnapshot } from '../providers/freecode-desktop';
+import {
+  FREECODE_BASELINE_DESKTOP_MODELS,
+  FREECODE_DEFAULT_CONTEXT_WINDOW,
+  locateFreecodeInstallation,
+} from '../providers/freecode-desktop-runtime';
 import { getDevinAccountSnapshot } from '../providers/devin-account';
 import {
   getOpenRouterPricingCatalog,
   quoteOpenRouterInput,
   quoteOpenRouterUsage,
   resolveOpenRouterModelPricing,
+  type OpenRouterModelPricing,
   type OpenRouterPricingCatalog,
 } from '../providers/openrouter-pricing';
+
+export interface UsageWindowModel {
+  model: string;
+  displayName?: string;
+  tokensIn: number;
+  tokensOut: number;
+  apiEquivalent?: string;
+  apiProvider?: string;
+  apiValueUsd?: number;
+}
 
 export interface UsageWindow {
   /** 'hour' | 'day' | 'week' | 'month' */
@@ -60,6 +77,12 @@ export interface UsageWindow {
   tokensIn: number;
   tokensOut: number;
   cacheRead: number;
+  /** Number of calendar days with token activity inside this window. */
+  activeDays?: number;
+  /** Equivalent raw-API value for this window only. Never an actual subscription charge. */
+  apiValueUsd?: number;
+  /** Per-model usage scoped strictly to this window. */
+  byModel?: UsageWindowModel[];
 }
 
 export interface QuotaWindow {
@@ -284,18 +307,37 @@ function* walkJsonl(root: string, newerThan: number): Generator<string> {
   }
 }
 
-function windowsFromSamples(samples: UsageSample[], now: number): UsageWindow[] {
+export function windowsFromSamples(samples: UsageSample[], now: number): UsageWindow[] {
   return WINDOWS_MS.map(([period, ms]) => {
     let tokensIn = 0,
       tokensOut = 0,
       cacheRead = 0;
+    const activeDaySet = new Set<string>();
+    const perModel = new Map<string, { in: number; out: number }>();
     for (const s of samples) {
       if (now - s.ts > ms || !isReportedModel(s.model)) continue;
       tokensIn += s.tokensIn;
       tokensOut += s.tokensOut;
       cacheRead += s.cacheRead;
+      if (s.tokensIn + s.tokensOut > 0) {
+        activeDaySet.add(new Date(s.ts).toISOString().slice(0, 10));
+        const m = perModel.get(s.model) ?? { in: 0, out: 0 };
+        m.in += s.tokensIn;
+        m.out += s.tokensOut;
+        perModel.set(s.model, m);
+      }
     }
-    return { period, tokensIn, tokensOut, cacheRead };
+    const byModel: UsageWindowModel[] = [...perModel.entries()]
+      .map(([model, t]) => ({ model, tokensIn: t.in, tokensOut: t.out }))
+      .sort((a, b) => b.tokensIn + b.tokensOut - (a.tokensIn + a.tokensOut));
+    return {
+      period,
+      tokensIn,
+      tokensOut,
+      cacheRead,
+      activeDays: activeDaySet.size,
+      byModel,
+    };
   });
 }
 
@@ -327,10 +369,10 @@ function windowsFromDailyUsage(
   const today = new Date(now).toISOString().slice(0, 10);
   return WINDOWS_MS.map(([period, ms]) => {
     const cutoff = new Date(now - ms).toISOString().slice(0, 10);
-    const tokens = dailyUsage
-      .filter((entry) => entry.date >= cutoff && entry.date <= today)
-      .reduce((sum, entry) => sum + entry.tokens, 0);
-    return { period, tokensIn: tokens, tokensOut: 0, cacheRead: 0 };
+    const inRange = dailyUsage.filter((entry) => entry.date >= cutoff && entry.date <= today);
+    const tokens = inRange.reduce((sum, entry) => sum + entry.tokens, 0);
+    const activeDays = inRange.filter((entry) => entry.tokens > 0).length;
+    return { period, tokensIn: tokens, tokensOut: 0, cacheRead: 0, activeDays };
   });
 }
 
@@ -458,6 +500,10 @@ export function applyOpenRouterEquivalentPricingFromCatalog(
   report.apiProviderName = 'openrouter';
   const cutoff = now - 30 * DAY_MS;
   const outputKnown = report.usagePrecision !== 'input-context-only';
+  const resolvedByModel = new Map<
+    string,
+    { official: OpenRouterModelPricing; displayName?: string }
+  >();
   report.byModel = report.byModel.map((entry) => {
     const providerHint = entry.apiProvider;
     const candidates = [...new Set([entry.apiEquivalent, entry.model].filter(Boolean))] as string[];
@@ -467,6 +513,7 @@ export function applyOpenRouterEquivalentPricingFromCatalog(
     if (!official) {
       return { ...entry, apiEquivalent: undefined, apiProvider: 'openrouter' };
     }
+    resolvedByModel.set(entry.model, { official, displayName: entry.displayName });
 
     const requests = samples
       .filter(
@@ -480,22 +527,25 @@ export function applyOpenRouterEquivalentPricingFromCatalog(
       }));
     const quote = quoteOpenRouterUsage(official, requests);
     const coversOutput = outputKnown && quote.coversOutput;
+    const freshValueUsd = coversOutput ? quote.freshValueUsd : quote.freshInputUsd;
+    const cacheAdjustedValueUsd =
+      quote.cacheReadAdjustedValueUsd !== undefined
+        ? coversOutput
+          ? quote.cacheReadAdjustedValueUsd
+          : quote.cacheReadAdjustedValueUsd - (quote.outputUsd ?? 0)
+        : undefined;
     return {
       ...entry,
       apiEquivalent: official.id,
       apiProvider: 'openrouter',
-      apiValueUsd: coversOutput ? quote.freshValueUsd : quote.freshInputUsd,
+      apiValueUsd: cacheAdjustedValueUsd ?? freshValueUsd,
       apiValueCoverage: coversOutput ? ('full' as const) : ('input-only' as const),
       apiValueMinUsd: coversOutput ? quote.minimumValueUsd : quote.minimumInputUsd,
       apiValueMaxUsd: coversOutput ? quote.maximumValueUsd : quote.maximumInputUsd,
       apiFreshInputValueUsd: quote.freshInputUsd,
-      apiFreshValueUsd: coversOutput ? quote.freshValueUsd : quote.freshInputUsd,
-      ...(quote.cacheReadAdjustedValueUsd !== undefined
-        ? {
-            apiCacheAdjustedValueUsd: coversOutput
-              ? quote.cacheReadAdjustedValueUsd
-              : quote.cacheReadAdjustedValueUsd - (quote.outputUsd ?? 0),
-          }
+      apiFreshValueUsd: freshValueUsd,
+      ...(cacheAdjustedValueUsd !== undefined
+        ? { apiCacheAdjustedValueUsd: cacheAdjustedValueUsd }
         : {}),
       promptUsdPerMillion: quote.promptUsdPerMillion,
       ...(quote.completionUsdPerMillion !== undefined
@@ -518,6 +568,77 @@ export function applyOpenRouterEquivalentPricingFromCatalog(
     samples.length > 0 && samples.every((sample) => sample.cacheReadEvidence)
       ? 'provider-reported'
       : 'unavailable';
+
+  const windowDurationByPeriod = new Map<string, number>(WINDOWS_MS);
+  report.windows = report.windows.map((win) => {
+    const ms = windowDurationByPeriod.get(win.period);
+    if (!ms) return win;
+    const winCutoff = now - ms;
+    const baseModels: UsageWindowModel[] =
+      win.byModel ??
+      (() => {
+        const perModel = new Map<string, { in: number; out: number }>();
+        for (const s of samples) {
+          if (now - s.ts > ms || !isReportedModel(s.model) || s.tokensIn + s.tokensOut <= 0)
+            continue;
+          const m = perModel.get(s.model) ?? { in: 0, out: 0 };
+          m.in += s.tokensIn;
+          m.out += s.tokensOut;
+          perModel.set(s.model, m);
+        }
+        return [...perModel.entries()]
+          .map(([model, t]) => ({ model, tokensIn: t.in, tokensOut: t.out }))
+          .sort((a, b) => b.tokensIn + b.tokensOut - (a.tokensIn + a.tokensOut));
+      })();
+
+    const pricedWinModels: UsageWindowModel[] = baseModels.map((m) => {
+      const resolved = resolvedByModel.get(m.model);
+      if (!resolved) return m;
+      const winRequests = samples
+        .filter(
+          (sample) => sample.model === m.model && sample.ts >= winCutoff && sample.tokensIn >= 0,
+        )
+        .map((sample) => ({
+          tokensIn:
+            sample.tokensIn + (sample.cacheReadIncludedInTokensIn === false ? sample.cacheRead : 0),
+          tokensOut: sample.tokensOut,
+          ...(sample.cacheReadEvidence ? { cacheReadTokens: sample.cacheRead } : {}),
+        }));
+      const winQuote = quoteOpenRouterUsage(resolved.official, winRequests);
+      const winCoversOutput = outputKnown && winQuote.coversOutput;
+      const winFresh = winCoversOutput ? winQuote.freshValueUsd : winQuote.freshInputUsd;
+      const winCacheAdj =
+        winQuote.cacheReadAdjustedValueUsd !== undefined
+          ? winCoversOutput
+            ? winQuote.cacheReadAdjustedValueUsd
+            : winQuote.cacheReadAdjustedValueUsd - (winQuote.outputUsd ?? 0)
+          : undefined;
+      return {
+        ...m,
+        ...(resolved.displayName ? { displayName: resolved.displayName } : {}),
+        apiEquivalent: resolved.official.id,
+        apiProvider: 'openrouter',
+        apiValueUsd: winCacheAdj ?? winFresh,
+      };
+    });
+
+    const pricedModelsInWin = pricedWinModels.filter((m) => m.apiValueUsd !== undefined);
+    const winApiValueUsd =
+      win.tokensIn + win.tokensOut <= 0
+        ? priced.length > 0
+          ? 0
+          : undefined
+        : pricedModelsInWin.length > 0
+          ? pricedModelsInWin.reduce((sum, m) => sum + m.apiValueUsd!, 0)
+          : undefined;
+
+    return {
+      ...win,
+      ...(winApiValueUsd !== undefined ? { apiValueUsd: winApiValueUsd } : {}),
+      byModel: pricedWinModels,
+    };
+  });
+
   if (priced.length === 0) return;
   report.apiValueUsd = priced.reduce((sum, entry) => sum + entry.apiValueUsd!, 0);
   report.apiValueMinUsd = priced.reduce((sum, entry) => sum + entry.apiValueMinUsd!, 0);
@@ -1265,6 +1386,74 @@ async function readAntigravity(now: number): Promise<CliUsageReport> {
   );
 }
 
+async function readFreecodeDesktop(now: number): Promise<CliUsageReport | null> {
+  const install = locateFreecodeInstallation();
+  if (!install) return null;
+
+  let samples: UsageSample[] = [];
+  try {
+    const rows = getUsageSamplesByProvider('freecode-desktop', now - SCAN_HORIZON_MS);
+    samples = rows.map((r) => ({
+      ts: r.ts,
+      model: r.model,
+      tokensIn: r.tokensIn,
+      tokensOut: r.tokensOut,
+      cacheRead: 0,
+    }));
+  } catch (err: unknown) {
+    serverLog.debug(
+      { err: err instanceof Error ? err.message : String(err) },
+      'readFreecodeDesktop: credit DB unavailable',
+    );
+  }
+
+  const quotas: QuotaWindow[] = [];
+  let dailyUsage = dailyUsageFromSamples(samples, now);
+  try {
+    const live = await getFreecodeUsageSnapshot();
+    if (live) {
+      if (typeof live.dailyUsedPercent === 'number') {
+        quotas.push({
+          label: 'Daily quota',
+          usedPercent: live.dailyUsedPercent,
+          resetsAt: live.dailyResetsAt ?? null,
+          windowMinutes: 24 * 60,
+        });
+      }
+      if (dailyUsage.length === 0 && live.days.length > 0) {
+        dailyUsage = live.days.map((d) => ({ date: d.day, tokens: d.tokens }));
+      }
+    }
+  } catch (err: unknown) {
+    serverLog.debug(
+      { err: err instanceof Error ? err.message : String(err) },
+      'readFreecodeDesktop: live /usage probe failed',
+    );
+  }
+
+  return withPricingSamples(
+    {
+      provider: 'freecode-desktop',
+      available: hasReportedUsage(samples) || quotas.length > 0 || install.hasSessionFile,
+      attribution: 'account',
+      ...(hasReportedUsage(samples) ? { usageSource: 'local-session-history' as const } : {}),
+      ...(quotas.length > 0 ? { quotaSource: 'live-cli-account' as const } : {}),
+      windows: windowsFromSamples(samples, now),
+      dailyUsage,
+      quotas,
+      byModel: byModelFromSamples(samples, now, makeApiEquivalentResolver('freecode-desktop')),
+      modelCatalog: FREECODE_BASELINE_DESKTOP_MODELS.map((m) => ({
+        model: m.id,
+        name: m.label,
+        contextWindow: FREECODE_DEFAULT_CONTEXT_WINDOW,
+        contextVerified: true,
+      })),
+      updatedAt: now,
+    },
+    samples,
+  );
+}
+
 // ── Cursor CLI ────────────────────────────────────────────────────────────────
 // Cursor's agent-transcripts (~/.cursor/projects/<cwd>/agent-transcripts/<uuid>/*.jsonl)
 // carry user/assistant messages and turn_ended events but NO per-turn token
@@ -1676,6 +1865,10 @@ async function readFreebuff(
   // come from the installed Freebuff picker above.
   const pricingCatalog = await getOpenRouterPricingCatalog();
   const monthCutoff = now - 30 * DAY_MS;
+  const freebuffResolvedByModel = new Map<
+    string,
+    { official: OpenRouterModelPricing; displayName?: string }
+  >();
   const byModel = byModelFromSamples(samples, now).map((entry) => {
     const catalogModel = models.find(
       (model) => model.id === entry.model || model.apiModelId === entry.model,
@@ -1685,6 +1878,9 @@ async function readFreebuff(
     const official = pricingCatalog
       ? resolveFreebuffOpenRouterPricing(pricingCatalog, pickerModelId, displayName)
       : null;
+    if (official) {
+      freebuffResolvedByModel.set(entry.model, { official, displayName });
+    }
     const requestTokens = samples
       .filter(
         (sample) => sample.model === entry.model && sample.ts >= monthCutoff && sample.tokensIn > 0,
@@ -1761,6 +1957,44 @@ async function readFreebuff(
     });
   }
 
+  const windowDurationByPeriod = new Map<string, number>(WINDOWS_MS);
+  const windows = windowsFromSamples(samples, now).map((win) => {
+    const ms = windowDurationByPeriod.get(win.period);
+    if (!ms) return win;
+    const winCutoff = now - ms;
+    const pricedWinModels: UsageWindowModel[] = (win.byModel ?? []).map((m) => {
+      const resolved = freebuffResolvedByModel.get(m.model);
+      if (!resolved) return m;
+      const winRequestTokens = samples
+        .filter(
+          (sample) => sample.model === m.model && sample.ts >= winCutoff && sample.tokensIn > 0,
+        )
+        .map((sample) => sample.tokensIn);
+      const quote = quoteOpenRouterInput(resolved.official, winRequestTokens);
+      return {
+        ...m,
+        ...(resolved.displayName ? { displayName: resolved.displayName } : {}),
+        apiEquivalent: quote.officialModelId,
+        apiProvider: 'openrouter',
+        apiValueUsd: quote.freshInputUsd,
+      };
+    });
+    const pricedInWin = pricedWinModels.filter((m) => m.apiValueUsd !== undefined);
+    const winApiValueUsd =
+      win.tokensIn + win.tokensOut <= 0
+        ? pricedRows.length > 0
+          ? 0
+          : undefined
+        : pricedInWin.length > 0
+          ? pricedInWin.reduce((sum, m) => sum + m.apiValueUsd!, 0)
+          : undefined;
+    return {
+      ...win,
+      ...(winApiValueUsd !== undefined ? { apiValueUsd: winApiValueUsd } : {}),
+      byModel: pricedWinModels,
+    };
+  });
+
   const accountSnapshot = await accountSnapshotJob;
   return {
     provider: 'freebuff',
@@ -1789,7 +2023,7 @@ async function readFreebuff(
           apiFreshValueUsd: apiFreshInputValueUsd,
         }
       : {}),
-    windows: windowsFromSamples(samples, now),
+    windows,
     dailyUsage: dailyUsageFromSamples(samples, now),
     quotas: [],
     byModel,
@@ -1856,6 +2090,7 @@ async function collectCliUsageReports(opts?: {
     readCopilot,
     readGrok,
     readAntigravity,
+    readFreecodeDesktop,
     ...cursorReaders,
     ...devinReaders,
     ...kimiReaders,

@@ -50,4 +50,29 @@ Compose when both outputs are requested, but keep study validity separate from d
 
 Do not infer causality from correlation or a single-group pre/post comparison, hide failed randomization or attrition, choose a model only because it produces significance, ignore cluster dependence, treat a quasi-experimental label as proof of identification, or report precise effects when the design assumptions or effective sample do not support them.
 
+## Worked example
+
+Input: a training program rolled out to some regions, and leadership asks whether it caused the productivity gain.
+
+Output: state the causal question, estimand, units, treatment timing and comparison group before interpreting outcomes. If using difference-in-differences, show pre-period parallel-trends evidence and check anticipation, composition change and spillover. Report the effect with units, baseline, uncertainty interval and effective sample size, plus a placebo check such as a false pre-period intervention date. If the design is a single-group pre/post change, say plainly it is not causal evidence, because time is an uncontrolled confounder.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Infer causality from correlation or a single-group pre/post change | Neither controls for time or selection; name the identification strategy or downgrade the claim |
+| Pick the model that produces significance | Predeclare the primary outcome and analysis; model shopping manufactures false effects |
+| Ignore clustering, interference or attrition | Dependence and dropout change both the estimand and the effective sample size |
+| Treat a quasi-experimental label as proof of identification | Each design carries falsifiable assumptions; test them with placebos and sensitivity checks |
+| Report precise effects from a weak design | Uncertainty must reflect the design assumptions and effective sample, not only the regression output |
+
+## Completion checklist
+
+- [ ] Causal question, estimand, units, intervention, comparator and decision are framed before outcomes are inspected.
+- [ ] Randomization or identification strategy is named with its falsifiable assumptions.
+- [ ] Smallest meaningful effect and precision or power target are defined for the design.
+- [ ] Balance, attrition, missingness, interference and protocol deviations are diagnosed before interpretation.
+- [ ] Design-specific falsification checks ran, such as pre-trends, placebo dates, negative controls or bandwidth sensitivity.
+- [ ] Results report effect size with units, interval, effective sample size and practical significance.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts. Keep this skill inside its declared responsibility; adjacent skills may compose with it but do not erase its evidence boundary.

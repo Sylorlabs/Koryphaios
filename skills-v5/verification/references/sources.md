@@ -49,7 +49,7 @@
 - Revision inspected: `b36e0829c6d0140e93cfef2ca599b1b07d4a7797`
 - License: MIT.
 - Applied pattern: require fresh evidence for the exact completion claim; do not infer one gate from another; where a new regression test is part of the evidence, establish that it meaningfully distinguishes the failure from the corrected state.
-- Additional operational signal: Superpowers issue #1754 documented a concrete false-verification pattern where HTTP 200 did not prove that a provider switch actually took effect. Kory generalizes the lesson to “verify the observable discriminator, not merely transport success.”
+- Additional operational signal: Superpowers issue #1754 documented a concrete false-verification pattern where HTTP 200 did not prove that a provider switch actually took effect. Kory generalizes the lesson to "verify the observable discriminator, not merely transport success."
 - Boundary: community workflow evidence is useful for failure modes and operating discipline, never authority over project contracts or official specifications.
 - Refresh: 90 days.
 
@@ -69,5 +69,5 @@
 - Prefer the NASA/NIST formal principles when a community convention conflicts with them; prefer current first-party product documentation for provider-specific behavior.
 - A passing test proves only the behavior, environment, and surface it exercised. It is not automatically a release, deployment, accessibility, security, reliability, visual, or performance verdict.
 - Fresh evidence means evidence collected after the latest relevant state change. Stored success text, another agent's report, or a prior run is provenance, not current proof.
-- “Real target surface” is claim-dependent: the shipped CLI for a CLI claim, the actual state store for a persistence claim, the rendered runtime for a presentation claim, and so on.
+- "Real target surface" is claim-dependent: the shipped CLI for a CLI claim, the actual state store for a persistence claim, the rendered runtime for a presentation claim, and so on.
 - When the relevant surface is unavailable or the oracle cannot distinguish the claimed outcome, record the result as inconclusive rather than weakening the claim.

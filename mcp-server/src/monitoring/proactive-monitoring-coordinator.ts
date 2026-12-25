@@ -178,7 +178,7 @@ export class ProactiveMonitoringCoordinator extends EventEmitter {
       this.handleDetectedError(error);
     });
 
-    this.detectorManager.on('detector-error', (event: any) => {
+    this.detectorManager.on('detector-error', (event: unknown) => {
       this.logger.warn('Detector error in proactive monitoring', event);
     });
   }

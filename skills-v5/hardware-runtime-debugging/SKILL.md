@@ -5,7 +5,7 @@ description: Localize device, firmware, driver, and GPU failures using hardware 
 
 # Hardware Runtime Debugging
 
-Debug the observed failure without collapsing the stack into “hardware.” Record the exact board/device/GPU, revision, firmware or image hash, host OS/kernel, driver, runtime/API, debugger/probe, topology, clocks/power mode, workload, and whether a debugger or simulator changes timing or reset behavior.
+Debug the observed failure without collapsing the stack into "hardware." Record the exact board/device/GPU, revision, firmware or image hash, host OS/kernel, driver, runtime/API, debugger/probe, topology, clocks/power mode, workload, and whether a debugger or simulator changes timing or reset behavior.
 
 ## Evidence ladder
 
@@ -31,5 +31,32 @@ Debug the observed failure without collapsing the stack into “hardware.” Rec
 - `concurrency-debugging` owns thread/task/race causality when the failure reproduces independently of hardware-specific behavior.
 - `performance-debugging` owns causal diagnosis of latency/throughput/resource regressions rather than crashes/hangs/corruption.
 - `embedded-firmware`, `gpu-compute`, or other implementation skills own the eventual code change once evidence localizes the defect.
+
+## Worked example
+
+Situation: a Cortex-M4 board hard-faults intermittently in the field and the team guesses at the crashing instruction.
+
+- Preserve first: capture the stacked frame and fault status/address registers, firmware image hash, exact board revision, driver and probe identity, and reset reason before any reset or reflash. Smart move reads: which fault-address registers are valid for this fault class, and whether the fault is precise or imprecise.
+- Interpret from the same image: resolve stacked PC and LR against the crashing build's symbol table, name one changeable cause, and keep board, firmware, and workload fixed while changing one variable at a time.
+- Proof: rebuild the changed source, run the original failing stimulus on the same board until the path completes, and add a targeted perturbation case that would still fail if the suspected layer were wrong. A simulator pass narrows hypotheses but does not prove the physical fix.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "It is probably the driver" | "Hardware" is not a layer. Partition into application/firmware, runtime/API misuse, driver, transport, power/clock/thermal, and device, then choose an observation that discriminates two layers. |
+| "I reproduced a crash, so I reproduced the bug" | A different crash signature is a different failure. Hold identity fixed and record whether the signature matches the original. |
+| "Symbols from my patched build explain the fault" | A record captured on one image cannot be explained by another image's symbols. Resolve against the exact crashing image and report register values verbatim first. |
+| "It passes in the simulator now" | Simulation cannot establish a physical-device fix where timing, power, or production drivers matter. Re-run on the real target. |
+| "I power-cycled to clear it, then investigated" | Resetting first destroys the artifact. Preserve registers, logs, dumps, and workload input before any state-changing recovery. |
+
+## Verification checklist
+
+- [ ] Exact board or device, revision, firmware or image hash, host, driver, runtime, probe, clocks, and workload are recorded.
+- [ ] The failure artifact was preserved before reset, reflash, or power-cycling, with missing evidence marked rather than reconstructed.
+- [ ] Hypotheses per stack layer were discriminated by an observation, with one variable changed at a time and signatures compared.
+- [ ] Captured exception records report register values verbatim and resolve symbols against the exact crashing image.
+- [ ] The repair was built and run on the same target until the original failure path completes, plus a negative or perturbation case.
+- [ ] Safety state was enforced and any authorized device mutation has a known-good image and recovery evidence.
 
 Use [the maintained source map](references/sources.md) for debugger behavior, Cortex-M postmortem patterns, Vulkan device-loss/validation semantics, and vendor diagnostic interpretation.

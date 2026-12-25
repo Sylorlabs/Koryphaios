@@ -52,4 +52,30 @@ Failure boundaries: Do not store raw card secrets, compute money in binary float
 - Test-mode results for success, failure, retry, webhook, and refund paths that were actually exercised.
 - Reconciliation evidence, including provider object/report identity and event/audit identity, plus explicit production-only unknowns for any unexercised refund, dispute, fee, tax, settlement, or account behavior.
 
+## Worked example
+
+A checkout persists the payment operation (order identity, integer minor units plus currency code, idempotency key bound to a request fingerprint) before calling the provider. The provider timeout leaves the outcome unknown, so the record stays pending and is reconciled by provider lookup rather than retried blind. A signed webhook later confirms capture; a duplicate delivery of the same event ID is deduplicated, and marking the order paid from the client redirect alone never happens. A partial refund against the captured amount is derived from immutable ledger facts, and a second refund that would exceed the capture is rejected.
+
+## Verification checklist
+
+- [ ] Money is stored in exact minor units with its currency code; no binary floating point anywhere in amounts
+- [ ] The durable payment operation (identity, fingerprint, provider IDs, last evidence) is written before any success is exposed
+- [ ] Unknown, transport-failed, or unrecognized provider outcomes default to pending/reconciliation, never to paid
+- [ ] Idempotency keys are bound to one logical operation and cannot be reused with different parameters
+- [ ] Webhook signatures are verified against the actual payload before any state change; rejected deliveries do not block later verified ones
+- [ ] Captures, refunds, reversals, and disputes are distinct immutable facts, and partial refunds cannot exceed the captured amount
+- [ ] Restart from pending and failed states converges on later provider evidence without issuing a duplicate charge
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "The redirect says success, so mark it paid" | Redirects are client-return evidence, not proof of captured funds; require authoritative provider state |
+| "Just retry the charge on timeout" | A timeout outcome is unknown; reconcile first or you may charge twice |
+| "Reuse this idempotency key for the corrected request" | A key bound to different parameters is a correctness error, not a retry |
+| "Store the amount as a float; cents are close enough" | Binary floating point loses money; use integer minor units or an exact currency type |
+| "The webhook payload says paid, trust it" | Verify the signature first; an unverified payload is untrusted even when it claims success |
+| "Update the order row to reflect the refund" | Keep immutable financial facts and derive balances; a refund reversal must remain representable |
+| "Local state says terminal, skip reconciliation" | Later authoritative events can still correct facts; recovery paths must keep reconciling |
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

@@ -32,6 +32,15 @@ import {
 import { isSuppliedArtifactOnlyTask, routingClauses, routingRelevantText } from './routing-text';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { loadV5SkillPackages, type V5CompiledSkillPackage } from './skill-packages';
+import {
+  classifySkillUpdate,
+  countChoosableSections,
+  diffSkillSections,
+  mergeSkillSections,
+  type SkillSectionChoice,
+  type SkillSectionDiff,
+  type SkillUpdateConflict,
+} from './skill-update-conflicts';
 
 export type SkillSource = 'personal' | 'project';
 export type SkillState = 'active' | 'draft';
@@ -147,6 +156,13 @@ export interface SkillRevision {
   };
   /** True when a newer bundled version exists and the local copy has user edits. */
   bundledUpdateAvailable?: boolean;
+  /**
+   * Update classification against the bundled version. Present when a
+   * bundled counterpart exists. `isConflict` means the installed copy has
+   * local edits AND the shipped version moved, so nothing may overwrite it
+   * without an explicit user choice.
+   */
+  updateConflict?: SkillUpdateConflict;
 }
 
 export interface SkillInvocationCatalogEntry {
@@ -1952,6 +1968,31 @@ function contentFingerprint(content: string): string {
   return sha256(content.replace(/^\s*baseHash:\s*.+$/m, '    baseHash: __BASE_HASH__'));
 }
 
+/**
+ * Classify one installed personal skill against the bundled version now
+ * shipped. The stored `baseHash` is the fingerprint of the bundled bytes the
+ * copy was seeded from, so all three sides are comparable: a conflict is
+ * exactly the case where local edits and a shipped update both happened.
+ */
+function bundledUpdateConflict(
+  localContent: string,
+  metadataBaseHash: string | undefined,
+  bundledContent: string,
+): SkillUpdateConflict {
+  const localFingerprint = contentFingerprint(localContent);
+  const bundledFingerprint = contentFingerprint(bundledContent);
+  return classifySkillUpdate({
+    baseFingerprint: metadataBaseHash || null,
+    localFingerprint,
+    bundledFingerprint,
+  });
+}
+
+function localBodyOf(content: string): string {
+  const match = content.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/);
+  return (match?.[1] ?? content).trim();
+}
+
 export function personalRoot(): string {
   return process.env.KORYPHAIOS_SKILLS_HOME || join(homedir(), '.koryphaios', 'skills');
 }
@@ -2574,6 +2615,10 @@ function revisionFromContent(
     validation.errors.push(`Unavailable in Koryphaios runtime: ${compatibility.reason}`);
     validation.valid = false;
   }
+  const bundledNow =
+    !compatibility && source === 'personal' && state === 'active' && name
+      ? getBundledSkillContent(name)
+      : null;
   return {
     name,
     description: scalar(frontmatter, 'description'),
@@ -2617,6 +2662,9 @@ function revisionFromContent(
       source === 'personal' &&
       state === 'active' &&
       isBundledUpdateAvailable(scalar(frontmatter, 'name'), content),
+    updateConflict: bundledNow
+      ? bundledUpdateConflict(content, scalar(frontmatter, 'baseHash'), bundledNow)
+      : undefined,
   };
 }
 
@@ -2941,6 +2989,10 @@ function revisionFromV2(
       errors.length === 0 && bundledContent
         ? metadata.baseHash !== contentFingerprint(bundledContent)
         : false,
+    updateConflict:
+      errors.length === 0 && bundledContent
+        ? bundledUpdateConflict(coreInstructions, metadata.baseHash, bundledContent)
+        : undefined,
   };
 }
 
@@ -4986,7 +5038,7 @@ export function compareSkillRevisions(
  * whenever the user has an edited active skill and a newer bundled version
  * is available.
  */
-export function compareBundledSkill(name: string): {
+export interface BundledSkillComparison {
   localHash: string;
   bundledHash: string;
   changed: boolean;
@@ -4994,7 +5046,14 @@ export function compareBundledSkill(name: string): {
   bundled: string;
   localDocument: SkillDocumentSpec;
   bundledDocument: SkillDocumentSpec;
-} | null {
+  /** Three-way classification. `isConflict` requires an explicit user choice. */
+  updateConflict: SkillUpdateConflict;
+  /** Per-section diff between the installed body and the bundled body. */
+  sections: SkillSectionDiff[];
+  choosableSectionCount: number;
+}
+
+export function compareBundledSkill(name: string): BundledSkillComparison | null {
   const local = scan(personalRoot(), 'personal').find(
     (skill) => skill.name === name && skill.state === 'active',
   );
@@ -5002,6 +5061,9 @@ export function compareBundledSkill(name: string): {
   const localContent = local.sourceContent;
   const bundledContent = getBundledSkillContent(name);
   if (!bundledContent) return null;
+  const localBody = local.storageVersion === 2 ? local.coreInstructions : localBodyOf(localContent);
+  const bundledBody = localBodyOf(bundledContent);
+  const sections = diffSkillSections(localBody, bundledBody);
   return {
     localHash: sha256(localContent),
     bundledHash: sha256(bundledContent),
@@ -5010,7 +5072,40 @@ export function compareBundledSkill(name: string): {
     bundled: bundledContent,
     localDocument: local.document,
     bundledDocument: LEGACY_MARKDOWN_DOCUMENT,
+    updateConflict:
+      local.updateConflict ??
+      bundledUpdateConflict(localContent, local.metadata.baseHash, bundledContent),
+    sections,
+    choosableSectionCount: countChoosableSections(sections),
   };
+}
+
+/** Every installed personal skill whose update needs a user decision. */
+export function listSkillUpdateConflicts(): Array<{
+  name: string;
+  hash: string;
+  updateConflict: SkillUpdateConflict;
+  choosableSectionCount: number;
+}> {
+  const root = personalRoot();
+  if (!existsSync(root)) return [];
+  const conflicts: Array<{
+    name: string;
+    hash: string;
+    updateConflict: SkillUpdateConflict;
+    choosableSectionCount: number;
+  }> = [];
+  for (const skill of scan(root, 'personal').filter((entry) => entry.state === 'active')) {
+    if (!skill.updateConflict?.isConflict) continue;
+    const comparison = compareBundledSkill(skill.name);
+    conflicts.push({
+      name: skill.name,
+      hash: skill.hash,
+      updateConflict: skill.updateConflict,
+      choosableSectionCount: comparison?.choosableSectionCount ?? 0,
+    });
+  }
+  return conflicts;
 }
 
 /**
@@ -5027,13 +5122,19 @@ export function countBundledUpdates(): number {
   return count;
 }
 
-export type DefaultUpdateChoice = 'replace' | 'merge' | 'keep-local' | 'merge-with-agent';
+export type DefaultUpdateChoice =
+  | 'replace'
+  | 'merge'
+  | 'keep-local'
+  | 'merge-with-agent'
+  | 'cherry-pick';
 
 export function applyDefaultUpdate(
-  projectRoot: string,
+  _projectRoot: string,
   name: string,
   choice: DefaultUpdateChoice,
   expectedHash?: string,
+  sectionChoices?: readonly SkillSectionChoice[],
 ): SkillRevision {
   if (INCOMPATIBLE_EXTERNAL_SKILL_RESOURCES.has(name)) {
     throw new Error(
@@ -5050,7 +5151,7 @@ export function applyDefaultUpdate(
       throw new SkillRevisionConflictError(name);
     }
     if (
-      choice === 'merge' &&
+      (choice === 'merge' || choice === 'cherry-pick') &&
       scan(personalRoot(), 'personal').some(
         (skill) => skill.name === name && skill.state === 'draft',
       )
@@ -5097,6 +5198,41 @@ export function applyDefaultUpdate(
       const merged = `${bundled.trim()}\n\n## Preserved local additions\n\n${local.instructions}\n`;
       atomicWrite(join(personalRoot(), name, 'DRAFT.md'), merged);
       return readRevision(join(personalRoot(), name, 'DRAFT.md'), 'personal', 'draft')!;
+    } else if (choice === 'cherry-pick') {
+      const localBody =
+        local.storageVersion === 2 ? local.coreInstructions : localBodyOf(local.sourceContent);
+      const bundledBody = localBodyOf(bundled);
+      const mergedBody = mergeSkillSections(localBody, bundledBody, sectionChoices ?? []);
+      if (!mergedBody.trim()) throw new Error('Cherry-pick produced an empty skill body');
+      if (local.storageVersion === 1) {
+        const frontmatter =
+          bundled.match(/^---\n[\s\S]*?\n---\n?/)?.[0] ??
+          (local.sourceContent.match(/^---\n[\s\S]*?\n---\n?/)?.[0] ?? '');
+        const next = `${frontmatter}# ${name}\n\n${mergedBody}\n`;
+        if (!validateSkillContent(next).valid) {
+          throw new Error('Cherry-picked skill content is invalid');
+        }
+        atomicWrite(join(personalRoot(), name, 'DRAFT.md'), next);
+        return readRevision(join(personalRoot(), name, 'DRAFT.md'), 'personal', 'draft')!;
+      }
+      const title = local.document.renderer === 'markdown' ? `# ${name}\n\n` : '';
+      const mergedSource =
+        local.document.renderer === 'html'
+          ? `${local.sourceContent.trim()}\n\n<!-- Cherry-picked update draft -->\n`
+          : `${title}${mergedBody}\n`;
+      writeV2Revision(
+        directory,
+        'draft',
+        {
+          name: local.name,
+          description: local.description,
+          document: local.document,
+          coreInstructions: mergedBody,
+          metadata: local.metadata,
+        },
+        mergedSource,
+      );
+      return revisionFromV2(directory, 'personal', 'draft')!;
     }
     // keep-local: do nothing, return the existing revision
     // merge-with-agent: handled by the route handler which has provider access

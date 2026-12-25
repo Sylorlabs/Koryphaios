@@ -55,7 +55,7 @@ live trigger.
   Pair it with `concurrency-debugging` for diagnosis only work, and with
   `testing-engineering` or `verification` when the request is test strategy or
   evidence only and no Go implementation is requested.
-- Do not activate on “go or no go”, “go to market”, a quoted or historical Go
+- Do not activate on "go or no go", "go to market", a quoted or historical Go
   mention, a pasted `go.mod` or test log transformation, or a request that
   explicitly forbids changing or testing the Go package.
 
@@ -71,7 +71,7 @@ live trigger.
 - Add to a `sync.WaitGroup` before starting a goroutine, call `Done` on every
   exit path, and wait from the owner. Do not copy a mutex, wait group, or other
   synchronization value after first use. Prefer explicit ownership over a
-  shared “fire and forget” helper.
+  shared "fire and forget" helper.
 - Let the sending side or resource owner close a channel exactly once. A
   receiver that has finished consuming must not close a channel it does not
   own. A result channel may remain open if its owner does not promise closure,
@@ -162,3 +162,29 @@ live trigger.
 
 Use [the maintained source map](references/sources.md) for version sensitive
 facts, freshness policy, and source conflicts.
+## Worked example
+
+Situation: a background worker occasionally leaks goroutines when requests are cancelled.
+
+- Diagnosis: the worker reads from a shared channel with no stop condition owned by the request, derived contexts are created without calling `cancel` on the error path, and one downstream call ignores its context and blocks forever.
+- Repair: give the worker an owner and a done channel joined with `WaitGroup.Add` before `start`, call `defer cancel()` at every derivation site, and put a real deadline on the blocking dependency or isolate it behind a killable boundary.
+- Evidence: `go test -race` over a cancellation-during-blocked-call test using synchronization signals (not sleeps), a repeated-shutdown test, and goroutine observation paired with the owned completion signal. A wrapper goroutine that lets the caller return is not counted as termination.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "I wrapped the call in a goroutine, so cancellation works" | A wrapper lets the caller return while the blocked call still runs. Enforce a real deadline, fix the dependency, or isolate it, and label stall cleanup unproven until observed. |
+| "The race detector was clean once" | A clean run proves only the paths exercised. Drive the actual shared state, cancellation, delivery, and shutdown paths under `-race`. |
+| "Tests hang, so I added a timeout" | A timeout masks blocked ownership. Distinguish channel ownership, missing cancellation, lock ordering, and a missing join before adding guards. |
+| "I returned a typed nil error, callers check loosely" | A typed nil inside `error` is non-nil and breaks caller checks unpredictably. Return literal nil on success and test identity at the boundary. |
+| "`main` exited, so background work finished" | Process exit does not prove owned work completed. Wait from the owner and observe terminal signals for every goroutine. |
+
+## Verification checklist
+
+- [ ] `gofmt` applied and `go vet` run for affected packages, with unavailable tools stated rather than claimed.
+- [ ] Focused package tests pass, plus race-enabled runs for concurrent changes over the exercised paths.
+- [ ] Cancellation was tested before work, while blocked, and during result delivery; shutdown was repeated.
+- [ ] Error identity (sentinel or typed condition via `errors.Is` or `errors.As`) is asserted, not error text.
+- [ ] Module, build-tag, generated-code, and public API diffs were checked against a standalone consumer at the declared minimum Go version.
+- [ ] Every goroutine has a named owner, stop condition, and terminal observation path in the evidence.

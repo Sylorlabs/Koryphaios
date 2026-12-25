@@ -1,6 +1,6 @@
 ---
 name: interaction-design
-description: Design behavior. Use when a task needs interaction design, task flow, state transitions, undo, or recovery.
+description: Design behavior and state transitions before visual treatment: task flows, preconditions, feedback, progress, cancel, undo, recovery, and handoffs. Use when a task needs interaction design, task flow, state transitions, undo, or recovery; not for navigation/findability, visual styling, copy, or accessibility conformance alone.
 ---
 
 # Interaction design
@@ -20,5 +20,38 @@ Verify the transition model rather than only the happy path screen. Walk represe
 Respect established product behavior and control conventions unless the task or evidence establishes a reason to change them. Do not redesign adjacent flows, add confirmation steps, or introduce new interaction states merely to make the solution look more comprehensive. Keep every added state tied to a user decision, system fact, or recovery need.
 
 Keep organization/findability with `information-architecture`, visual hierarchy with `visual-interface-design`, language with `content-error-design`, accessibility requirements with `accessibility-practice`, and observed task performance with `usability-evaluation`.
+
+## Worked example
+
+Input: a bulk-delete action in a file manager. Interaction contract before any visual treatment:
+
+```text
+Precondition: selection is non-empty; confirm the exact items and count the person selected.
+Action: Delete (irreversible, no undo path invented).
+Immediate feedback: progress with count completed, per-item failure state, and a Cancel that stops remaining items without pretending completed deletions are undone.
+Partial state: some items deleted, some failed; the list shows which, and Retry targets only the failures.
+Terminal states: success (selection cleared, undo unavailable stated plainly), failure (inline reason plus recovery), interrupted (offline: queued or blocked, stated, not silently dropped).
+Handoff: a collaborator who owns some items sees a request, not a deletion; the requester's intermediate "submitted" state is not the outcome.
+```
+
+## Verification checklist
+
+- [ ] Goal, current state, available actions, constraints, and consequences modeled before visual treatment
+- [ ] Each consequential flow written as precondition, action, feedback, processing or partial state, completion or failure, cancel/undo/recovery
+- [ ] Relevant initial, empty, loading, partial, invalid, blocked, success, failure, interrupted, offline, restored, and irreversible states covered only where they change what the person can do
+- [ ] Cancellation, reversal, confirmation, or safe recovery proportional to consequence and reversibility; no invented undo for irreversible operations
+- [ ] Cross-role flows followed through each handoff to the human outcome, not stopped at submission
+- [ ] AI or generated output modeled with provenance, inspect/edit/reject/confirm controls, and the side-effecting action named
+- [ ] Transition model walked on success, error, cancel, retry, interruption, and recovery paths; implementation gaps surfaced as contract gaps
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Add undo everywhere for safety." | Never invent undo for an irreversible operation. Make the consequence clear before commitment instead. |
+| "The request was submitted, so the flow is done." | Submission is an intermediate state. Follow the handoff to the intended human outcome for each role. |
+| "More states and confirmations look more thorough." | Add a state only when it changes what the person can understand or do. Decoration is not completeness. |
+| "Confidence scores and explanations prove the output." | They are interface signals, not proof. Show provenance and let the person inspect, edit, reject, or confirm. |
+| "The happy-path screen demonstrates the design." | Walk error, cancel, retry, interruption, and recovery; check feedback reflects actual system state. |
 
 [Sources](references/sources.md).

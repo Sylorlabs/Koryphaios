@@ -38,4 +38,25 @@ When the caller supplies required artifacts, acceptance checks, or a time/tool/o
 
 Review actual outcomes against assumptions, including overdue ownership, delivery reliability, hiring capacity, and runway sensitivity. A recommendation to hire, spend, or reorganize does not authorize the transaction. Planning owns dependency and acceptance discipline; finance, legal, and people specialists own their respective regulated or professional judgments.
 
+## Worked examples
+
+**Example: should we hire a third engineer.** State the active constraint, owner, and dated cash envelope first. Test the full dated commitment including start timing and recurring cost against the minimum runway threshold. Pipeline does not satisfy a cash gate, so a breach means hold.
+**Example: weekly status meeting produces nothing.** Give the meeting a consumer and a decision, or replace it with a smaller durable record. Remove rituals whose information is unused.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| We need a framework before we decide. | Start with the decision and bottleneck. Imported process for a problem the team does not have is status theater. |
+| Average burn covers the hiring decision. | Averages hide renewals, delayed receipts, and start dates. Use dated scenarios for anything hard to reverse. |
+| Founders approve everything so nothing slips. | Founders as permanent routing layer caps decision speed. Assign owners and escalation triggers instead. |
+
+## Verification checklist
+
+- [ ] Active constraint, owner, decision rights, and escalation trigger named
+- [ ] Dated cash or capacity envelope tested for hard to reverse commitments
+- [ ] Each recurring meeting or report has a consumer and an intended decision
+- [ ] Overdue ownership and runway sensitivity reviewed against actual outcomes
+- [ ] Unknown material inputs left unresolved, not turned into defaults
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

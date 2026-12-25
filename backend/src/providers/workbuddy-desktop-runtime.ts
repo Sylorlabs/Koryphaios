@@ -260,6 +260,19 @@ interface ProductModelEntry {
  * values the runtime's `thought_level` session config option offers over ACP.
  * Models with a fixed effort and no ladder report none (no picker).
  */
+const NON_CHAT_MODEL_ID_PATTERN =
+  /(?:^|[-_/])(?:image|video|img2img|txt2img|txt2vid|img2vid|seedance|kling)(?:[-_/]|$)/i;
+
+function isNonChatMediaModel(id: string, entry: ProductModelEntry): boolean {
+  if (NON_CHAT_MODEL_ID_PATTERN.test(id)) return true;
+  const maxInputTokens =
+    typeof entry.maxInputTokens === 'number' && Number.isFinite(entry.maxInputTokens)
+      ? entry.maxInputTokens
+      : 0;
+  if (entry.supportsToolCall !== true && maxInputTokens <= 0) return true;
+  return false;
+}
+
 export function modelsFromWorkBuddyProductJson(parsed: unknown): ModelDef[] {
   const models = (parsed as { models?: ProductModelEntry[] } | null)?.models;
   if (!Array.isArray(models)) return [];
@@ -269,7 +282,7 @@ export function modelsFromWorkBuddyProductJson(parsed: unknown): ModelDef[] {
       id: typeof entry.id === 'string' ? entry.id.trim() : '',
       name: typeof entry.name === 'string' ? entry.name.trim() : '',
     }))
-    .filter(({ id, name }) => !!id && !!name);
+    .filter(({ id, name, entry }) => !!id && !!name && !isNonChatMediaModel(id, entry));
   // The bundled product.json reuses display names for distinct model ids:
   // WorkBuddy AI 5.9.4 ships two "Deepseek-V4.1-Flash" entries, one free and
   // one at "x0.03 credits". Every other reported field is identical, so the
@@ -359,7 +372,7 @@ function readProductCatalogFile(productFile: string): ModelDef[] {
  * Cache files are local non-secret JSON; choosing the newest parseable catalog
  * mirrors the app's own most recent successful product-config refresh.
  */
-function readCachedWorkBuddyProductCatalog(configDir: string): ModelDef[] {
+export function readCachedWorkBuddyProductCatalog(configDir: string): ModelDef[] {
   const cacheDir = join(configDir, 'cache');
   try {
     const candidates = readdirSync(cacheDir)

@@ -94,7 +94,9 @@ function writeAll(preferences: Record<string, ModelPreference>): void {
   try {
     const capped = Object.fromEntries(Object.entries(preferences).slice(-MAX_MODELS));
     local.setItem(STORAGE_KEY, JSON.stringify(capped));
-  } catch {}
+  } catch {
+    // Storage is best effort here; a quota or privacy-mode failure must not break the UI.
+  }
 }
 
 function safeModel(model: string): string {

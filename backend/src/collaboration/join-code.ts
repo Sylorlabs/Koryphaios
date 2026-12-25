@@ -95,14 +95,15 @@ export async function resolveTeamJoinCode(
     sharedFolders: Array.isArray(data.sharedFolders)
       ? data.sharedFolders
           .slice(0, 24)
-          .flatMap((folder: any) =>
-            typeof folder?.id === 'string' &&
-            typeof folder?.name === 'string' &&
-            folder.name.trim() &&
-            !/[\\/]/.test(folder.name)
-              ? [{ id: folder.id.slice(0, 64), name: folder.name.slice(0, 160) }]
-              : [],
-          )
+          .flatMap((folder: unknown) => {
+            const entry = folder as { id?: unknown; name?: unknown } | null;
+            return typeof entry?.id === 'string' &&
+              typeof entry?.name === 'string' &&
+              entry.name.trim() &&
+              !/[\\/]/.test(entry.name)
+              ? [{ id: entry.id.slice(0, 64), name: entry.name.slice(0, 160) }]
+              : [];
+          })
       : [],
   };
 }

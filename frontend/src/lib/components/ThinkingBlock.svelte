@@ -59,6 +59,12 @@
   let staleAt = $state(0);
   $effect(() => {
     void durationMs;
+    // A reasoning token is also proof of life: a provider that sends only
+    // `stream.thinking` deltas (no server duration ever) would go "stale"
+    // 15s after mount even mid-stream, freezing the timer and relabeling
+    // the still-streaming block as finished.
+    void text;
+    void thinkingTokens;
     if (finalized) return;
     staleAt = 0;
     const t = setTimeout(() => (staleAt = Date.now()), 15_000);
@@ -104,7 +110,14 @@
     const timer = setTimeout(() => {
       reasoningIdle = true;
       if (thinkingStartedAt !== undefined) {
-        frozenMs = Math.max(frozenMs, clampLiveTick(lastTokenAt - thinkingStartedAt));
+        // Prefer the server-reported duration when one exists: the client
+        // clock against a server start is the less honest number, and the
+        // two can disagree enough to move the frozen label backwards.
+        const serverMs = durationMs ?? 0;
+        frozenMs = Math.max(
+          frozenMs,
+          serverMs > 0 ? serverMs : clampLiveTick(lastTokenAt - thinkingStartedAt),
+        );
       }
     }, REASONING_IDLE_MS);
     return () => clearTimeout(timer);
@@ -132,6 +145,10 @@
       : Math.max(peakMs, durationMs ?? 0, frozenMs, isLive && thinkingStartedAt ? clampLiveTick(now - thinkingStartedAt) : 0),
   );
 
+  // A finished/frozen block with zero measurable elapsed time (e.g. a single
+  // buffered CLI event or legacy persisted 0ms row) never renders as "0.0s".
+  let effectiveTimeUnknown = $derived(timeUnknown || (!isLive && displayMs <= 0));
+
   /** Last-resort bound for the client-side live tick. Normal live ticks never
    *  approach this (the stale freeze stops them ~15s after the last server
    *  update); it only bites when the start timestamp is corrupt or ancient. */
@@ -142,7 +159,8 @@
     return Math.min(ms, MAX_LIVE_TICK_MS);
   }
 
-  function formatDuration(ms: number): string {
+  function formatDuration(ms: number, live = false): string {
+    if (!live && ms > 0 && ms < 1000) return `${Math.round(ms)}ms`;
     const s = ms / 1000;
     if (s < 60) return `${s.toFixed(1)}s`;
     const m = Math.floor(s / 60);
@@ -191,23 +209,23 @@
 >
   {#if isLive}
     <span class="label shimmer">Thinking…</span>
-  {:else if timeUnknown}
+  {:else if effectiveTimeUnknown}
     <span class="label done">Thought</span>
   {:else}
     <span class="label done">Thought for</span>
   {/if}
-  {#if timeUnknown}
+  {#if effectiveTimeUnknown}
     {#if stepMs}
       <span
         class="stopwatch tabular-nums"
         title="Thinking time was not recorded. This is the whole step, including tools."
-        >· step {formatDuration(stepMs)}</span
+        >· step {formatDuration(stepMs, false)}</span
       >
     {:else}
       <span class="stopwatch time-unknown">· time unknown</span>
     {/if}
   {:else}
-    <span class="stopwatch tabular-nums" class:live={isLive}>{formatDuration(displayMs)}</span>
+    <span class="stopwatch tabular-nums" class:live={isLive}>{formatDuration(displayMs, isLive)}</span>
   {/if}
   {#if thinkingTokens && thinkingTokens > 0}
     <span class="thinking-tokens tabular-nums">{formatCompactTokens(thinkingTokens)} tokens</span>

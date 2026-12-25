@@ -58,7 +58,9 @@ async function processImageMessage(
       // old await made a title-model probe (and its retries/403) sit directly
       // on the user's first-token path. Let it refine the default title in the
       // background and keep failures out of the response turn.
-      void kory.generateSessionTitle(sessionId, prompt, undefined, signal).catch((error) => {
+      // Not tied to the turn signal: cancelling image generation must not
+      // leave the chat permanently unnamed (deletion still aborts naming).
+      void kory.generateSessionTitle(sessionId, prompt, undefined).catch((error) => {
         serverLog.debug(
           { sessionId, error: error instanceof Error ? error.message : String(error) },
           'Background session title generation failed',

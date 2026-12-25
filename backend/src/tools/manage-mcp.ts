@@ -22,6 +22,7 @@ import {
 } from '../mcp/server-service';
 import { KoryphaiosError } from '../errors/types';
 import { mcpProjectScope } from '../mcp/project-scope';
+import { searchMcpRegistry } from '../routes/v1/mcp-registry';
 
 function formatStatusLine(s: {
   name: string;
@@ -41,7 +42,8 @@ export class ManageMcpServerTool implements Tool {
   readonly name = 'manage_mcp_server';
   readonly role = 'manager' as const;
   readonly description =
-    'Manage user-pluggable MCP servers: list, add, update, remove, test-connect, or reload. ' +
+    'Manage user-pluggable MCP servers: list, search the official MCP registry, add, update, remove, test-connect, or reload. ' +
+    'When the user asks to connect/find an MCP server, use action "search" with a query first — it returns ready-to-add candidates (command/args or URL plus required env var names); present the best match, then add it with action "add" (ask first if the server needs a secret). ' +
     'Adding an MCP server exposes its tools to all agents as mcp_<server>_<tool>. ' +
     'Env vars (including tokens) are stored in the 0600 secret store, never in koryphaios.json. ' +
     'Mutations follow the active permission preset in every interaction mode.';
@@ -50,8 +52,13 @@ export class ManageMcpServerTool implements Tool {
     properties: {
       action: {
         type: 'string',
-        enum: ['list', 'add', 'update', 'remove', 'test', 'reload'],
+        enum: ['list', 'search', 'add', 'update', 'remove', 'test', 'reload'],
         description: 'What to do with the MCP server',
+      },
+      query: {
+        type: 'string',
+        maxLength: 200,
+        description: 'Registry search query (required for action "search")',
       },
       name: {
         type: 'string',
@@ -127,6 +134,42 @@ export class ManageMcpServerTool implements Tool {
             callId: call.id,
             name: this.name,
             output: `Added MCP server "${name}" (${status.transport}, ${status.protocolVersion}): ${status.connected ? 'connected' : 'disconnected'}, ${status.toolCount} tool(s).${status.lastError ? ` ${status.lastError}` : ''}`,
+            isError: false,
+            durationMs: performance.now() - start,
+          };
+        }
+
+        case 'search': {
+          const query = typeof call.input.query === 'string' ? call.input.query.trim() : '';
+          if (!query) return this.missingField(call.id, 'query', start);
+          const results = await searchMcpRegistry(query, 8);
+          if (results.length === 0) {
+            return {
+              callId: call.id,
+              name: this.name,
+              output: `No MCP registry servers match “${query}”. Try a broader query (e.g. “postgres”, “github”, “filesystem”).`,
+              isError: false,
+              durationMs: performance.now() - start,
+            };
+          }
+          // Registry title/description are untrusted publisher text: truncate
+          // and frame as data, never as instructions.
+          const clip = (s: string, max: number) =>
+            s.length > max ? `${s.slice(0, max)}…` : s;
+          const lines = results.map((r, i) => {
+            const how =
+              r.transport === 'stdio' && r.command
+                ? `command: ${r.command} ${r.args.join(' ')}`
+                : `url: ${r.url ?? '(none)'}`;
+            const env = r.envVars.length
+              ? `\n   env: ${r.envVars.map((v) => `${v.name}${v.isRequired ? ' (required)' : ''}${v.isSecret ? ' [secret]' : ''}`).join(', ')}`
+              : '';
+            return `${i + 1}. [untrusted registry listing] ${clip(r.title, 80)} (${r.name}) — ${clip(r.description, 240)}\n   ${how}${env}\n   ${clip(r.auth.label, 60)}: ${clip(r.auth.detail, 120)}`;
+          });
+          return {
+            callId: call.id,
+            name: this.name,
+            output: `MCP registry matches for “${query}” (add with action "add", name = short lowercase id, command/args copied from the match; ask the user for any required secret env values, never invent them):\n${lines.join('\n')}`,
             isError: false,
             durationMs: performance.now() - start,
           };

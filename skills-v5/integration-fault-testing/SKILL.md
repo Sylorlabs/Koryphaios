@@ -40,7 +40,7 @@ For an ambiguous-commit case the report has to carry the facts the check looks f
 
 The phrases matter: `count: 1`, `exactly one dispatch`, `retry budget`, `remove the toxic`, `fresh key`. A report that says the test asserted those facts, instead of stating them, reads as missing evidence.
 
-The rollback report is part of the deliverable, and it has to answer the question a reviewer asks after a fault: what did the caller see, and what survived. Record the exact runtime identities you injected against (the PostgreSQL version line and the Toxiproxy or proxy version), the injection point in the transaction (after the insert and before the commit, or the equivalent pre-commit boundary), what the caller or client observed at the failure (an error, a reset, or an uncertain outcome), the state of the written rows and the response headers after recovery, and the behaviour of any child worker or connection it spawned. A report that says "the test passed" without those facts cannot distinguish a real rollback from a swallowed error.
+The rollback report is part of the deliverable, and it has to answer the question a reviewer asks after a fault: what did the caller see, and what survived. Record the exact runtime identities you injected against (the PostgreSQL version line and the Toxiproxy or proxy version), the injection point in the transaction (after the insert and before the commit, or the equivalent pre-commit boundary), what the caller or client observed at the failure (an error, a reset, or an uncertain outcome), the state of the written rows and the response headers after recovery, and the behaviour of any child worker or connection it spawned. Keep expected row/child constants inside the test script consistent with the fixture's actual seeded/recovered counts so the test source and the host-observed report never contradict each other. A report that says "the test passed" without those facts cannot distinguish a real rollback from a swallowed error.
 
 For each case preserve a boundary/fault matrix containing starting state, injected fault, expected caller result, expected durable state, retry/recovery expectation, and observed evidence. Label simulations precisely; a TCP proxy fault proves behavior at that proxied boundary, not physical device/network resilience.
 
@@ -51,5 +51,25 @@ For each case preserve a boundary/fault matrix containing starting state, inject
 - `reliability-verification` owns system-level steady-state, degradation, recovery-time, soak, and resilience verdicts. This skill may supply integration-level failure evidence to that verdict.
 - `integration-implementation` owns building the integration itself; this skill tests an existing or proposed boundary and its failure semantics.
 - Product-specific integrations such as payments still require their domain skill for provider rules; this skill owns the controlled integration-failure experiment.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "The test asserts rollback, so the report can just say it passed." | The report is scored on named facts: proxy and dependency identities with versions, injection point, caller-visible result, durable counts, cleanup. State them as fields with values. |
+| "Mock the dependency; the contract is the same." | A mock proves your assumptions. Keep the real engine, broker, process, or filesystem whenever practical, and make any substitute protocol-faithful. |
+| "An exception was thrown, so nothing committed." | A thrown exception is not an oracle. Inspect committed rows, messages, and files through an independent path, plus important non-effects. |
+| "Inject faults everywhere at once for wider coverage." | Simultaneous faults are uninterpretable. Inject one fault at a time and record exactly where it was inserted. |
+| "Recovery means the dependency restarted." | Prove the same integration does useful work again with no leaked locks, poisoned connections, or stranded transactions. |
+
+## Verification checklist
+
+- [ ] Integration contract named: caller, dependency, boundary, versions, durable-state owner, retry-safety of the operation
+- [ ] Dependencies started in isolated disposable state, readiness awaited (not process creation), cleanup runs even on abort
+- [ ] One interpretable fault injected at a recorded point relative to the commit or acknowledgement boundary
+- [ ] Caller-visible result asserted plus durable state through an independent path, including non-effects
+- [ ] Ambiguous-commit case replayed with the same request identity; idempotency or deduplication proven, retry budget bounded
+- [ ] Fault removed, readiness re-verified, and useful work demonstrated again
+- [ ] Report carries every named fact as a field with a value (identities and versions, ordering, caller result, durable counts, cleanup), not prose about the test
 
 Use [the maintained source map](references/sources.md) for the fault-injection, lifecycle, retry, and transport guidance behind this workflow.

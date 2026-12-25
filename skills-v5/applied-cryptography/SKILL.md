@@ -27,4 +27,24 @@ Prefer a well-reviewed protocol or library construction over assembling primitiv
 - `networking-systems` owns TLS/QUIC connectivity and secure-channel configuration; use `application-security` when assessing the channel's trust boundary rather than designing a cryptographic construction.
 - `security-verification` owns final runtime proof of the cryptographic behavior.
 
+## Worked example
+
+Encrypted record envelope: AEAD with a per-purpose derived key, a nonce whose uniqueness rule is stated for restart and concurrency, and associated data binding tenant id, record id, and format version. Tamper one byte of ciphertext or swap records between tenants; both must fail authentication before any plaintext is processed.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Random nonce assumed safe under one long-lived key | Birthday collisions become plausible at volume; state the allocation and rotation rule |
+| Checksum offered as tamper protection | Detects corruption, authenticates nothing; use AEAD, MAC, or signature |
+| Bespoke padding or handshake invented in-house | Unreviewed constructions fail silently; compose standard ones |
+
+## Completion checklist
+
+- [ ] Security property and attacker model stated before construction choice
+- [ ] Standard AEAD/signature/KDF constructions only; no invented modes or encodings
+- [ ] Key separation by purpose; nonce rules survive restart, cloning, and concurrency
+- [ ] Authenticated bytes specified exactly, including associated data and field order
+- [ ] Migration and downgrade rules versioned; auth failures release no plaintext
+
 Use [the maintained source map](references/sources.md) for AES, GCM, signature, KDF, and key-management boundaries.

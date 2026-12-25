@@ -59,8 +59,9 @@ export class EventStore {
       .select()
       .from(replayEvents)
       .where(eq(replayEvents.sessionId, sessionId))
-      .orderBy(asc(replayEvents.sequence));
-    if (options?.limit) q = q.limit(options.limit) as any;
+      .orderBy(asc(replayEvents.sequence))
+      .$dynamic();
+    if (options?.limit) q = q.limit(options.limit);
     const rows = await q;
     return rows.map((r) => this.rowToEvent(r));
   }
@@ -114,7 +115,7 @@ export class EventStore {
       .where(eq(replayEvents.sessionId, sessionId));
     return {
       totalEvents: total?.val ?? 0,
-      eventsByType: {} as any,
+      eventsByType: {} as Record<AgentEventType, number>,
       firstEventAt: 0,
       lastEventAt: 0,
     };
@@ -144,7 +145,7 @@ export class EventStore {
     return events.length;
   }
 
-  private rowToEvent(row: any): AgentEvent {
+  private rowToEvent(row: typeof replayEvents.$inferSelect): AgentEvent {
     return {
       id: row.id,
       sessionId: row.sessionId,

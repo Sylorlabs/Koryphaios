@@ -193,6 +193,10 @@ function replaceAt(
  * a tool call only after running it, so the action's timestamp can be minutes
  * past the reasoning. An explicit provider stop (`endAtEvent` true) is evidence
  * about the reasoning block itself and keeps its own timestamp.
+ *
+ * When a closed reasoning part has zero elapsed milliseconds (`endedAt <= startedAt`),
+ * the source delivered the reasoning in a single buffered event/tick rather than
+ * measuring a real thinking span; mark it `timeUnknown` so the UI never renders `0.0s`.
  */
 function closeOpenReasoning(
   parts: readonly TranscriptPart[],
@@ -201,18 +205,27 @@ function closeOpenReasoning(
   stepMs?: number,
   endAtEvent = false,
 ): TranscriptPart[] {
-  return parts.map((part) => {
-    if (!isOpenReasoning(part)) return part;
-    const { lastTokenAt, ...open } = part;
-    const endedAt =
-      timeUnknown || endAtEvent ? timestamp : Math.max(part.startedAt, lastTokenAt ?? timestamp);
-    return {
-      ...open,
-      endedAt,
-      ...(timeUnknown ? { timeUnknown: true as const } : {}),
-      ...(timeUnknown && stepMs !== undefined ? { stepMs } : {}),
-    };
-  });
+  return parts
+    .map((part) => {
+      if (!isOpenReasoning(part)) return part;
+      const { lastTokenAt, ...open } = part;
+      const endedAt =
+        timeUnknown || endAtEvent ? timestamp : Math.max(part.startedAt, lastTokenAt ?? timestamp);
+      const unknown = timeUnknown || part.timeUnknown === true || endedAt <= part.startedAt;
+      return {
+        ...open,
+        endedAt,
+        ...(unknown ? { timeUnknown: true as const } : {}),
+        ...(unknown && stepMs !== undefined ? { stepMs } : {}),
+      };
+    })
+    // A start marker that never carried reasoning (empty text, no token
+    // estimate) exists only to stamp `startedAt`; closing drops it instead of
+    // rendering a phantom empty thinking block.
+    .filter(
+      (part) =>
+        !(part.kind === 'reasoning' && part.text === '' && part.thinkingTokens === undefined),
+    );
 }
 
 function maxDefined(a: number | undefined, b: number | undefined): number | undefined {
@@ -226,7 +239,12 @@ function appendReasoning(
   event: Extract<TurnEvent, { type: 'reasoning' }>,
 ): TranscriptPart[] {
   const tokens = event.thinkingTokens;
-  if (event.text === '' && tokens === undefined) return parts.slice();
+  // An empty delta is still a start marker (e.g. Anthropic `content_block_start`
+  // for a thinking block): it stamps `startedAt` before the first real token,
+  // so the measured span — and the live timer — starts when thinking began,
+  // not at the first token. Merging and closing handle the empty case: it
+  // merges into the open part, and a part that never gains text is dropped
+  // when it closes.
 
   const last = parts[parts.length - 1];
   if (last && isOpenReasoning(last)) {

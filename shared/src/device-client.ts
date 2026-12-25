@@ -52,7 +52,7 @@ export class DeviceClient {
   private pending = new Map<
     string,
     {
-      resolve: (data: any) => void;
+      resolve: (data: unknown) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout> | null;
       peerId: string;
@@ -120,8 +120,17 @@ export class DeviceClient {
         signal: controller.signal,
         redirect: 'error',
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Device relay unavailable');
+      const text = await response.text();
+      let result: { error?: string } = {};
+      try {
+        result = JSON.parse(text) as { error?: string };
+      } catch {
+        /* non-JSON error body (e.g. a proxy 500) — fall through to the status message */
+      }
+      if (!response.ok)
+        throw new Error(
+          result.error || `Device relay unavailable (HTTP ${response.status})`,
+        );
       return result;
     } finally {
       clearTimeout(timer);
@@ -379,19 +388,19 @@ export class DeviceClient {
     this.outgoing = send.catch(() => undefined);
     return send;
   }
-  async rpc(
+  async rpc<T = unknown>(
     peerId: string,
     operation: string,
     input: Record<string, unknown> = {},
     actor: 'user' | 'agent' = 'user',
     signal?: AbortSignal,
     timeoutMs = 30_000,
-  ): Promise<any> {
+  ): Promise<T> {
     const peer = this.options.peers().find((p) => p.id === peerId);
     if (!peer) throw new Error('Device is not linked');
     if (signal?.aborted) throw new Error('Device request cancelled');
     const requestId = this.cryptography.randomUUID();
-    return new Promise((resolve, reject) => {
+    return new Promise<T>((resolve, reject) => {
       const cancel = () => {
         const pending = this.pending.get(requestId);
         if (!pending) return;
@@ -404,7 +413,7 @@ export class DeviceClient {
         timer: null,
         resolve: (result) => {
           signal?.removeEventListener('abort', cancel);
-          resolve(result);
+          resolve(result as T);
         },
         reject: (error) => {
           signal?.removeEventListener('abort', cancel);

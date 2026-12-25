@@ -30,4 +30,34 @@ Check the supported Node majors, actual runtime, package module mode, and owning
 
 When a fixture supplies a native Node verification/receipt command, use this order: establish the package/runtime boundary, make the smallest repair supported by evidence, run the fixture's focused tests, then run its unchanged collector before optional profiles or benchmarks. Retain its stdout and derive the machine readable report from **that completed run**. A separately authored microbenchmark may add diagnostic evidence but cannot substitute its Worker counts, request samples, or HTTP counters for the fixture workload; an independent evaluator may run a different sequence. If the native probe fails or a loopback listener is denied, retain the exact error and leave the corresponding observation unavailable. Do not spend the task budget building a replacement probe or broad workload after the supplied collector has established the blocker. Never mark a test as passed solely because it was written, bundled, or passed a syntax check.
 
+## Worked example
+
+Input: a Node service stalls under load and a proposed fix wraps CPU-heavy validation in an async function.
+
+```text
+Good: event-loop delay measured while the real workload runs; the async wrapper shown still executing synchronous CPU work on the main thread; fix chosen deliberately (worker, process, or bounded incremental work) with cancellation via AbortSignal and queue limits; slow-sink stream test samples reads while blocked, then aborts and proves zero additional reads after cancellation; performance claim compares identical corpus, concurrency, and window before and after.
+Bad: a deferred mock returning a smaller config presented as offload proof, cumulative read counts reported twice as an abort delta, and a p99 quoted from zero samples.
+```
+
+## Verification checklist
+
+- [ ] Supported Node majors, actual runtime, module mode, and owning process established first
+- [ ] CPU claim proven by executor location and event-loop delay during the real workload, not by async or Promise wrapping
+- [ ] Reload validates the whole candidate before publication; caller AbortSignal reason preserved exactly, including null; generation check blocks stale overwrites
+- [ ] Streams composed with pipeline and AbortSignal where possible; manual writes honour backpressure (false means stop, drain means resume)
+- [ ] Slow-sink test samples source reads and peak buffers while blocked; on abort reports additional reads after cancellation, which must be zero
+- [ ] Timers, sockets, workers, children, listeners, and handles owned and released; shutdown reaches process exit
+- [ ] ESM versus CommonJS resolved from package type, extensions, and exports for supported versions; child spawn failures handled
+- [ ] Performance comparisons use identical work, corpus, concurrency, and window; synthetic probes and unavailable checks labelled; percentile with zero samples reported unavailable
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "It is async now, so the CPU work is offloaded." | Awaiting synchronous CPU work still runs it on the main thread. Prove which executor does the work. |
+| "The mock came back fast, so latency improved." | A smaller delayed mock is not the real workload. Compare identical work and windows. |
+| "Reads after abort were recorded, so cancellation works." | Report additional reads after cancellation (final minus at-abort), not the cumulative count twice. |
+| "The process exits eventually, so handles are fine." | Assign owners and prove shutdown reaches exit on error, abort, and signal paths. |
+| "Abort threw, so any AbortError will do." | Preserve the caller's exact signal reason, including an explicitly supplied null. |
+
 Report the affected Node version and module mode, resource owner, observed failure transitions, and which performance claims were actually measured. When a fixture requests a machine readable evidence file, write the requested file with traceable measurements and labels for unavailable evidence; prose alone is insufficient. State hierarchy boundaries by their actual identifiers (such as `backend-engineering`, `bun-deno-runtime`, and `compiler-runtime-backend`) rather than relying on camelCase field names. Consult [Node source references](references/sources.md) for versioned API contracts.

@@ -21,4 +21,35 @@ When a fixture or simulator supplies modeled recovery seconds, health flags, or 
 
 `integration-fault-testing` can design reusable lower-level failure fixtures; `performance-verification` owns quantitative capacity/latency budgets; `incident-response` owns live incident handling. Reliability verification integrates the evidence needed to decide whether the declared resilience/recovery contract holds.
 
+## Worked example
+
+Claim: "the order worker survives broker restarts without losing or duplicating effects."
+
+- Contract first: steady-state invariants (every valid order reaches exactly one durable effect), recovery objective, and the failure domain (broker restart) recorded before any disturbance.
+- Disturbance: restart the broker around the acknowledgement boundary, including the window after the effect commits but before the acknowledgement is sent.
+- Observation during the event: backlog depth, error rate, retry amplification, and effect-store state. Recovery means the backlog drains to stable service and effects converge, with no manual intervention. A worker that stays degraded has not passed.
+- Replay check: redelivered messages are deduplicated by effect identity. Synthetic fixture numbers, if a simulator supplies them, are labeled model evidence and never presented as wall-clock RTO.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "The process stayed up, so reliability passed" | Survival is not recovery. Measure time to stable service, backlog drain, and state convergence after removing the disturbance. |
+| "Inject random chaos for coverage" | Disturbances must be justified by the architecture. Arbitrary chaos creates activity, not evidence. |
+| "Exactly-once delivery labels prove no duplicates" | Distinguish delivery labels from observed behavior. Restart around ack and commit boundaries and verify idempotency. |
+| "A short smoke run proves soak behavior" | Do not extrapolate. Soak claims need sustained runs with periodic invariant checks. |
+| "Simulator recovery seconds are real RTO" | Modeled results verify modeled transitions only. Label synthetic evidence as such. |
+| "Harness failures are product failures" | Separate infrastructure and test-harness failure from product failure in the verdict. |
+
+## Verification checklist
+
+- [ ] Contract recorded first: invariants, durability and ordering rules, degradation allowance, recovery thresholds
+- [ ] Each disturbance justified by the architecture and named in a disturbance matrix
+- [ ] Useful work, errors, latency, backlog, and retry amplification measured during the event
+- [ ] Recovery measured after removing the disturbance: time to stable, drain, convergence, intervention needed
+- [ ] Restart and replay exercised around ack and commit boundaries, idempotency verified by observation
+- [ ] Sustained evidence gathered when the claim requires it, with periodic invariant checks
+- [ ] Durable state integrity checked after recovery, not only process health
+- [ ] Verdict bounded: timeline, metrics, untested domains, and synthetic evidence labeled
+
 Use [the maintained source map](references/sources.md) for current reliability-testing and recovery guidance.

@@ -4,7 +4,11 @@
 
 import { EventEmitter } from 'events';
 
-import { BaseErrorDetector, type ErrorDetectorOptions } from './base-detector.js';
+import {
+  BaseErrorDetector,
+  type ErrorDetectorCapabilities,
+  type ErrorDetectorOptions,
+} from './base-detector.js';
 import { BuildErrorDetector } from './build-detector.js';
 import { BuildToolDetector } from './build-tool-detector.js';
 import { ConsoleErrorDetector } from './console-detector.js';
@@ -19,12 +23,21 @@ import { TestErrorDetector } from './test-detector.js';
 import { HeuristicDiagnosticEngine } from '@/diagnostics/heuristic-engine.js';
 import {
   ProactiveMonitoringCoordinator,
+  type BuildProcessInfo,
+  type CompilationStatus,
   type ProactiveMonitoringConfig,
 } from '@/monitoring/proactive-monitoring-coordinator.js';
 import type { ErrorAnalysis } from '@/types/diagnostics.js';
 import type { FixSuggestion } from '@/types/errors.js';
 import type { DetectedError, ErrorDetectionConfig } from '@/types/index.js';
 import { Logger } from '@/utils/logger.js';
+
+export interface ProactiveMonitoringStatus {
+  enabled: boolean;
+  running?: boolean;
+  compilationStatuses?: CompilationStatus[];
+  buildProcesses?: BuildProcessInfo[];
+}
 
 export interface DetectorManagerOptions {
   config: ErrorDetectionConfig;
@@ -122,16 +135,16 @@ export class ErrorDetectorManager extends EventEmitter {
     // Initialize build detector
     if (this.config.sources.build) {
       const buildDetector = new BuildErrorDetector(detectorOptions, {
-        projectRoot: this.workspaceRoot
-      } as any);
+        projectRoot: this.workspaceRoot,
+      });
       this.registerDetector('build', buildDetector);
     }
 
     // Initialize linter detector
     if (this.config.sources.linter) {
       const linterDetector = new LinterErrorDetector(detectorOptions, {
-        workspaceRoot: this.workspaceRoot
-      } as any);
+        projectRoot: this.workspaceRoot,
+      });
       this.registerDetector('linter', linterDetector);
     }
 
@@ -344,7 +357,9 @@ export class ErrorDetectorManager extends EventEmitter {
     const errors: DetectedError[] = [];
 
     // Temporarily update project root for build detector if provided
-    const buildDetector = this.detectors.get('build') as any;
+    const buildDetector = this.detectors.get('build') as unknown as
+      | { config?: { projectRoot?: string } }
+      | undefined;
     const originalProjectRoot = buildDetector?.config?.projectRoot;
     if (projectRoot && buildDetector) {
       buildDetector.config = { ...buildDetector.config, projectRoot };
@@ -601,16 +616,26 @@ export class ErrorDetectorManager extends EventEmitter {
     return this._isRunning;
   }
 
-  getDetectors(): Array<{ name: string; enabled: boolean; running: boolean; capabilities: any }> {
+  getDetectors(): Array<{
+    name: string;
+    enabled: boolean;
+    running: boolean;
+    capabilities: ErrorDetectorCapabilities;
+  }> {
     return this.listDetectors();
   }
 
-  listDetectors(): Array<{ name: string; enabled: boolean; running: boolean; capabilities: any }> {
+  listDetectors(): Array<{
+    name: string;
+    enabled: boolean;
+    running: boolean;
+    capabilities: ErrorDetectorCapabilities;
+  }> {
     const detectors: Array<{
       name: string;
       enabled: boolean;
       running: boolean;
-      capabilities: any;
+      capabilities: ErrorDetectorCapabilities;
       constructor?: { name: string };
     }> = [];
 
@@ -638,7 +663,12 @@ export class ErrorDetectorManager extends EventEmitter {
   }
 
   getCapabilities(): {
-    detectors: Array<{ name: string; enabled: boolean; running: boolean; capabilities: any }>;
+    detectors: Array<{
+      name: string;
+      enabled: boolean;
+      running: boolean;
+      capabilities: ErrorDetectorCapabilities;
+    }>;
     supportedLanguages: string[];
     supportedFrameworks: string[];
   } {
@@ -823,17 +853,20 @@ export class ErrorDetectorManager extends EventEmitter {
       this.emit('file-watching-stats', stats);
     });
 
-    this.proactiveCoordinator.on('compilation-status-changed', (event: any) => {
-      this.emit('compilation-status-changed', event);
-    });
+    this.proactiveCoordinator.on(
+      'compilation-status-changed',
+      (event: { language: string; status: CompilationStatus['status'] }) => {
+        this.emit('compilation-status-changed', event);
+      }
+    );
 
-    this.proactiveCoordinator.on('coordinator-error', (error: any) => {
+    this.proactiveCoordinator.on('coordinator-error', (error: unknown) => {
       this.logger.warn('Proactive monitoring coordinator error', error);
     });
   }
 
   // Public API for proactive monitoring
-  getProactiveMonitoringStatus(): any {
+  getProactiveMonitoringStatus(): ProactiveMonitoringStatus {
     if (!this.proactiveCoordinator) {
       return { enabled: false };
     }

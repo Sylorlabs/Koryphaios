@@ -900,4 +900,5 @@ export const EXISTING_PROVIDER_ICON_PATHS = new Set<string>([
   '/provider-icons/orcarouter-color.png',
   '/provider-icons/apinex-color.png',
   '/provider-icons/gwarden-color.png',
+  '/provider-icons/capy-color.svg',
 ]);

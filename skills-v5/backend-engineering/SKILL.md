@@ -55,4 +55,24 @@ Separate evidence labels in the result: `observed` for an executed boundary, `mo
 
 Routing verdicts, hierarchy scoring, and paired candidate/baseline provenance belong to the evaluator. Report the requested behavior and observed results rather than inventing evaluation artifacts or qualification claims.
 
+## Worked example
+
+Durable job after a lost response: the operation identity is persisted before dispatch; the retry reuses it, so redelivery produces one logical output. Assert the stored identity and effect count from a fresh instance after restart, not just a successful retried response.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| "Exactly once" promised across stores | No single atomic commit spans independent stores; define replay, reconciliation, or compensation |
+| Timeout read as a failed effect | The effect may have committed; reconcile the unknown outcome before repeating an unsafe action |
+| In-process mutex treated as cross-process isolation | One process cannot serialize another; protect the invariant at the durable authority |
+
+## Completion checklist
+
+- [ ] Runtime, topology, trust boundary, and state authority recorded from evidence
+- [ ] Invariants stated per transition: success, denial, cancellation, interruption, retry
+- [ ] Accepted, claimed, effect-applied, recorded, and acknowledged states kept distinct
+- [ ] Duplicate, race, and restart paths exercised at the real commit boundary
+- [ ] Untested boundaries and inferred guarantees labelled, not smoothed over
+
 Use [the maintained source map](references/sources.md) when behavior that is version sensitive or source conflicts affect a decision.

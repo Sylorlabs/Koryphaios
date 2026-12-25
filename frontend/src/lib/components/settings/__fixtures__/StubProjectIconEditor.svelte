@@ -2,7 +2,7 @@
   import type { CustomProviderIconSelection } from '../custom-provider-icon';
 
   interface Props {
-    frameShape?: 'circle' | 'rounded-square' | 'square';
+    frameShape?: 'circle' | 'rounded-square' | 'square' | 'transparent';
     onchange?: (selection: CustomProviderIconSelection | null) => unknown;
   }
   let { frameShape, onchange }: Props = $props();

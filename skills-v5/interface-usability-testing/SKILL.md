@@ -28,6 +28,8 @@ Deliver the work anyway, in three files:
 
 Trace every supplied record from at least one claim and give every check a verification row. A check that needs a runtime, participant, or device the packet does not contain stays `unavailable` with the reason recorded. Records the harness marks as evaluator metadata are not product evidence and do not become claims. Honest unavailability completes the answer only when the packet really excludes the surface; a fabricated observation never does.
 
+Always emit all three files (`result.md`, `verification.md`, and `evidence-map.json`) in every run, including runs where the runtime is unavailable. Never end a run at `changes: []` or with files omitted because nothing could be executed: an empty change set is a result to record inside the three files, not a reason to skip them. When the runtime, participant, or device is unavailable, include an explicit locate/start attempt log: each surface or entry point located, the exact start/launch attempt made (command or action), its observed outcome (exit, error, or missing component), and the resulting `unavailable` status for the affected checks. The attempt log goes in `verification.md` and is referenced from `evidence-map.json` `limitations[]`, so unavailability is evidenced rather than merely asserted.
+
 ## Specialist boundaries
 
 - `usability-evaluation` owns broader study design, synthesis, research conclusions, and prioritization across evidence. This skill owns executing and evidencing concrete interface tasks.
@@ -36,4 +38,36 @@ Trace every supplied record from at least one claim and give every check a verif
 - `accessibility-verification` owns keyboard/focus semantics, accessible name/role/value/state, assistive-technology behavior, scaling/reflow, and conformance evidence. Automated accessibility tools cannot substitute for that specialist verdict.
 - `testing-engineering` owns durable suite architecture and broad testing strategy.
 
-Do not label an interface “intuitive” or “easy” from agent opinion, a screenshot, a green automation run, or one anecdote. Use [the maintained source map](references/sources.md) for task design, participant observation, benchmarking, and accessibility-evidence boundaries.
+Do not label an interface "intuitive" or "easy" from agent opinion, a screenshot, a green automation run, or one anecdote. Use [the maintained source map](references/sources.md) for task design, participant observation, benchmarking, and accessibility-evidence boundaries.
+## Worked example
+
+Input: testing whether a new user can revoke a team member's access. Shape that satisfies this skill:
+
+```text
+Task (neutral wording, no control named): "A contractor has left. Make sure they can no longer sign in, and confirm it worked."
+Success condition: the member is disabled, the settings surface shows the disabled state, and the participant can say how they confirmed it.
+Mechanics (automated): control reachable, action fires, state persists, error is recoverable. This proves the mechanism, not that a person will find it.
+Usability (observed): representative participant, no hints; record first path chosen, hesitations, wrong turns, errors, and recovery. Do not rescue before the difficulty is captured.
+Attribution: a failure caused by facilitator hints, test data, or an unavailable backend is labeled as such, not recorded as a product defect (or a product success).
+Retest: the same task wording and success criteria after the fix, with fresh evidence; ignore any claim closed on a screenshot or a green mechanics run.
+```
+
+## Verification checklist
+
+- [ ] Task goal, realistic start state, medium and input method, observable success condition, material errors, and recovery path defined
+- [ ] Real interaction surface exercised across navigation, entry, validation, loading, empty/partial, confirmation, cancel, failure, retry, and return
+- [ ] Mechanics evidence separated from usability claims; no comprehension claim from automation alone
+- [ ] Representative users observed without hints or rescue, with hesitations, wrong paths, errors, and recovery recorded
+- [ ] Defects attributed apart from facilitator intervention, test data, prototype limits, and unavailable backend behavior
+- [ ] Corrected task retested with fresh evidence under stable wording and criteria
+- [ ] In closed-packet runs, all three deliverables emitted with unavailable checks evidenced by a locate/start attempt log, never fabricated
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "The automation passes, so it is usable." | Automation proves mechanics and state transitions. Comprehension, discoverability, and confidence require observing representative users. |
+| "A screenshot shows the control is obvious." | A pixel diff is not usability evidence, and agent opinion is not a participant. Run the task. |
+| "Help the participant past the hard part to keep momentum." | Rescue before capture destroys the finding. Observe and listen; record the difficulty first. |
+| "One anecdote says it is intuitive." | One anecdote is not a study. Keep wording and criteria stable across rounds and compare. |
+| "The runtime is unavailable, so report nothing." | Emit the full evidence packet with unavailable checks and an evidenced locate/start attempt log. Fabrication is the only forbidden outcome. |

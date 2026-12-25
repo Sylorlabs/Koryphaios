@@ -38,7 +38,14 @@
   import { forkAnchorsForFailedRows, rowIdForMessage } from '$lib/utils/fork-anchors';
   import { messageFocusStore } from '$lib/stores/message-focus.svelte';
   import CompareResultsCard from './CompareResultsCard.svelte';
+  import WorkedSummaryBar from './WorkedSummaryBar.svelte';
+  import ResponseCheckpointRail from './ResponseCheckpointRail.svelte';
   import { compareCardsByAnchor } from '$lib/utils/compare-groups';
+  import {
+    buildTurnDisplayModel,
+    type DisplayFeedItem,
+    type ResponseCheckpoint,
+  } from '$lib/utils/turn-presentation';
   import VirtualList from './VirtualList.svelte';
   import ChatLoading from './ChatLoading.svelte';
   import type { FeedEntryLocal } from '$lib/types';
@@ -50,8 +57,10 @@
     type WelcomeTextColor,
   } from '$lib/utils/welcome-background-contrast';
 
-  let virtualList = $state<VirtualList<FeedEntryLocal>>();
+  let virtualList = $state<VirtualList<DisplayFeedItem>>();
   let expandedGroups = $state<Set<string>>(new Set());
+  let expandedWorkedTurns = $state<Set<string>>(new Set());
+  let activeCheckpointId = $state('');
   let editingSuggestionId = $state<string | null>(null);
   let editingSuggestionText = $state('');
   let welcomeTextColor = $state<WelcomeTextColor | undefined>();
@@ -209,6 +218,9 @@
   });
 
   let filteredFeed = $derived(wsStore.groupedFeed);
+  let turnDisplay = $derived(buildTurnDisplayModel(filteredFeed, expandedWorkedTurns));
+  let displayItems = $derived(turnDisplay.items);
+  let responseCheckpoints = $derived(turnDisplay.checkpoints);
   const forkAnchors = $derived(forkAnchorsForFailedRows(filteredFeed));
 
   // A fork's "Forked from" link asks this chat to show one message. Scroll to it
@@ -218,6 +230,12 @@
     if (!request || wsStore.isLoadingSession || !virtualList) return;
     const rowId = rowIdForMessage(filteredFeed, request.messageId);
     if (!rowId) return;
+    const hiddenTurnKey = turnDisplay.hiddenRowToTurnKey.get(rowId);
+    if (hiddenTurnKey && !expandedWorkedTurns.has(hiddenTurnKey)) {
+      const next = new Set(expandedWorkedTurns);
+      next.add(hiddenTurnKey);
+      expandedWorkedTurns = next;
+    }
     messageFocusStore.complete(request);
     const list = virtualList;
     // Stop following the newest row, or the next delta would scroll away.
@@ -225,8 +243,23 @@
     requestAnimationFrame(() => list.scrollToItem(rowId));
   });
   // Finished compare groups render one card after the row that finished them.
-  // Display only: the virtual list items (and their indexes) are unchanged.
+  // If that row is collapsed inside a "Worked for" summary, anchor the card on
+  // the summary row so the comparison remains immediately visible.
   let compareCards = $derived(compareCardsByAnchor(filteredFeed));
+  let effectiveCompareCards = $derived.by(() => {
+    if (compareCards.size === 0 || turnDisplay.hiddenRowToSummaryId.size === 0) {
+      return compareCards;
+    }
+    const remapped = new Map(compareCards);
+    for (const [anchorId, groups] of compareCards) {
+      const summaryId = turnDisplay.hiddenRowToSummaryId.get(anchorId);
+      if (!summaryId) continue;
+      remapped.delete(anchorId);
+      const existing = remapped.get(summaryId) ?? [];
+      remapped.set(summaryId, [...existing, ...groups]);
+    }
+    return remapped;
+  });
   let isManagerStreaming = $derived(
     wsStore.managerStatus === 'streaming' || wsStore.managerStatus === 'thinking',
   );
@@ -271,6 +304,8 @@
     if (!id) return;
     untrack(() => {
       landedSessionId = '';
+      expandedWorkedTurns = new Set();
+      activeCheckpointId = '';
       // Opening a chat is not following a live agent. The list owns the initial
       // position; autoscroll must not write scrollTop until it has landed.
       autoScrollCtl.setSuspended(true);
@@ -342,8 +377,48 @@
     if (autoScrollCtl.follow) autoScrollCtl.jumpToBottom('instant');
   });
 
-  function estimateFeedHeight(entry: FeedEntryLocal): number {
-    return estimateRowHeight(entry);
+  function estimateDisplayItemHeight(item: DisplayFeedItem): number {
+    if (item.kind === 'worked_summary') return 36;
+    return estimateRowHeight(item.entry);
+  }
+
+  function toggleWorkedTurn(turnKey: string) {
+    const next = new Set(expandedWorkedTurns);
+    if (next.has(turnKey)) next.delete(turnKey);
+    else next.add(turnKey);
+    expandedWorkedTurns = next;
+  }
+
+  function updateActiveCheckpoint() {
+    if (responseCheckpoints.length === 0) {
+      activeCheckpointId = '';
+      return;
+    }
+    if (autoScrollCtl.follow || !scrollEl || !virtualList) {
+      activeCheckpointId = responseCheckpoints[responseCheckpoints.length - 1].id;
+      return;
+    }
+    const probeY = scrollEl.scrollTop + scrollEl.clientHeight * 0.35;
+    let current = responseCheckpoints[0].id;
+    for (const checkpoint of responseCheckpoints) {
+      const top = virtualList.getItemTop(checkpoint.rowId);
+      if (top !== undefined && top <= probeY) {
+        current = checkpoint.id;
+      }
+    }
+    activeCheckpointId = current;
+  }
+
+  $effect(() => {
+    void responseCheckpoints;
+    void autoScrollCtl.follow;
+    untrack(() => updateActiveCheckpoint());
+  });
+
+  function jumpToCheckpoint(checkpoint: ResponseCheckpoint) {
+    activeCheckpointId = checkpoint.id;
+    autoScrollCtl.setFollow(false);
+    virtualList?.scrollToItem(checkpoint.rowId);
   }
 
   function toggleGroup(id: string) {
@@ -491,9 +566,18 @@
                  <div class="grid w-full gap-3 sm:grid-cols-2">
                    {#each suggestions as suggestion (suggestion.id)}
                       <div
-                       class="zen-suggestion-card group relative flex min-h-32 flex-col items-start rounded-lg border px-4 py-4 text-left transition-all duration-200"
-                       style="background: var(--color-surface-1); border-color: var(--color-border);"
-                     >
+                        class="zen-suggestion-card group relative flex min-h-32 flex-col items-start rounded-lg border px-4 py-4 text-left transition-all duration-200"
+                        style="background: var(--color-surface-1); border-color: var(--color-border);"
+
+                        oncontextmenu={(e) => {
+                          // Never yank a card away mid-edit: an unsaved edit
+                          // would be lost with no undo.
+                          if (editingSuggestionId === suggestion.id) return;
+                          e.preventDefault();
+                          welcomePreferencesStore.removeSuggestionCard(suggestion.id);
+                        }}
+                        title="Right-click to delete this preset"
+                      >
                        {#if editingSuggestionId !== suggestion.id}
                          <button
                            type="button"
@@ -593,38 +677,54 @@
       <div class="absolute inset-0">
         <VirtualList
           bind:this={virtualList}
-          items={filteredFeed}
-          estimateHeight={estimateFeedHeight}
+          items={displayItems}
+          estimateHeight={estimateDisplayItemHeight}
           follow={autoScrollCtl.follow}
           resetKey={sessionStore.activeSessionId}
           ready={!wsStore.isLoadingSession}
+          onScroll={updateActiveCheckpoint}
           onScrollNearTop={() => {
             if (!wsStore.isLoadingSession) void feedStore.loadOlderSessionMessages(feedStore.sessionId);
           }}
           onLanded={handleTranscriptLanded}
           onRestoreState={(state) => autoScrollCtl.setFollow(state.follow)}
-          class="h-full p-4 feed-scroll"
+          class="h-full p-4 feed-scroll {responseCheckpoints.length > 0 ? 'pl-8' : ''}"
         >
-          {#snippet row(entry, i)}
+          {#snippet row(item)}
             <!-- Rows share one centered reading column so prose never runs the
                  full width of a wide window; wide tables and code scroll inside. -->
             <div class="feed-reading-column pb-3">
-              <FeedEntry
-                {entry}
-                isSelected={false}
-                isExpanded={expandedGroups.has(entry.id)}
-                isStreaming={streamingRowIndexes.has(i)}
-                onSelect={(e) => handleEntryClick(entry, e)}
-                onToggleGroup={() => toggleGroup(entry.id)}
-                onDelete={(_event, target) => deleteSingle(entry, target?.messageId)}
-                forkAnchorMessageId={forkAnchors.get(entry.id)}
-              />
-              {#each compareCards.get(entry.id) ?? [] as group (group.groupId)}
+              {#if item.kind === 'worked_summary'}
+                <WorkedSummaryBar
+                  row={item}
+                  onToggle={() => toggleWorkedTurn(item.turnKey)}
+                />
+              {:else}
+                <FeedEntry
+                  entry={item.entry}
+                  isSelected={false}
+                  isExpanded={expandedGroups.has(item.entry.id)}
+                  isStreaming={streamingRowIndexes.has(item.originalIndex)}
+                  onSelect={(e) => handleEntryClick(item.entry, e)}
+                  onToggleGroup={() => toggleGroup(item.entry.id)}
+                  onDelete={(_event, target) => deleteSingle(item.entry, target?.messageId)}
+                  forkAnchorMessageId={forkAnchors.get(item.entry.id)}
+                />
+              {/if}
+              {#each effectiveCompareCards.get(item.id) ?? [] as group (group.groupId)}
                 <CompareResultsCard {group} />
               {/each}
             </div>
           {/snippet}
         </VirtualList>
+
+        {#if !showLoadingSurface && responseCheckpoints.length > 0}
+          <ResponseCheckpointRail
+            checkpoints={responseCheckpoints}
+            {activeCheckpointId}
+            onSelect={jumpToCheckpoint}
+          />
+        {/if}
       </div>
     {/if}
 

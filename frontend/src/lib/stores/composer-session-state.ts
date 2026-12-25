@@ -180,7 +180,9 @@ function writeAll(
   if (!storage) return;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(states));
-  } catch {}
+  } catch {
+    // Storage is best effort here; a quota or privacy-mode failure must not break the UI.
+  }
 }
 
 function trimScopes(

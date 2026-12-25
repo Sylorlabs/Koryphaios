@@ -10,9 +10,11 @@
     disabled?: boolean;
     onPickMediaFiles: (files: File[]) => void;
     insertReference: (path: string) => void;
+    /** Turn selected composer text or a huge draft into a text attachment. */
+    onAttachTextSelection?: () => void;
   }
 
-  let { disabled = false, onPickMediaFiles, insertReference }: Props = $props();
+  let { disabled = false, onPickMediaFiles, insertReference, onAttachTextSelection }: Props = $props();
 
   let open = $state(false);
   let mediaFileInputRef: HTMLInputElement;
@@ -102,9 +104,9 @@
 <input
   type="file"
   multiple
-  accept="image/*,audio/*,video/*"
+  accept="image/*,audio/*,video/*,.txt,.md,.markdown,.json,.csv,.log,text/*,application/json"
   class="hidden"
-  aria-label="Attach images, audio, or video"
+  aria-label="Attach images, audio, video, or text files"
   bind:this={mediaFileInputRef}
   onchange={handleMediaInput}
 />
@@ -141,8 +143,22 @@
           mediaFileInputRef?.click();
         }}
       >
-        Attach image, audio, video…
+        Attach image, audio, video, or text…
       </button>
+      {#if onAttachTextSelection}
+        <button
+          type="button"
+          class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--color-surface-3)]"
+          style="color: var(--color-text-primary);"
+          title="Move the selected text (or the whole draft) into a text attachment chip"
+          onclick={() => {
+            open = false;
+            onAttachTextSelection();
+          }}
+        >
+          Attach selected text as file…
+        </button>
+      {/if}
       <button
         type="button"
         class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--color-surface-3)]"

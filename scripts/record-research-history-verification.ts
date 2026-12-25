@@ -23,7 +23,7 @@ const args = process.argv.slice(2);
 const only = args.find((arg) => arg.startsWith('--scenario='))?.split('=')[1];
 const corpusRoot = resolve(
   args.find((arg) => arg.startsWith('--corpus-root='))?.split('=')[1] ??
-    'backend/src/kory/__fixtures__/research-history',
+    'backend/src/eval/skills/__fixtures__/research-history',
 );
 
 const results: string[] = [];

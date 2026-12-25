@@ -70,16 +70,28 @@ describe('reduceTurnParts reasoning', () => {
     ]);
   });
 
-  test('empty text without thinkingTokens is a no-op', () => {
-    expect(reduceTurnEvents([reasoning('', 1)])).toEqual([]);
+  test('an empty delta stamps startedAt as a start marker (first real token does not move it)', () => {
+    const parts = reduceTurnEvents([reasoning('', 1), reasoning('x', 9)]);
+    expect(parts).toEqual([{ kind: 'reasoning', text: 'x', startedAt: 1, lastTokenAt: 9 }]);
+  });
+
+  test('an empty delta after text still opens a part the following token merges into', () => {
     const before: TranscriptPart[] = [{ kind: 'text', text: 'hi', startedAt: 0 }];
-    expect(reduceTurnParts(before, reasoning('', 5))).toEqual(before);
+    expect(reduceTurnParts(before, reasoning('', 5))).toEqual([
+      { kind: 'text', text: 'hi', startedAt: 0 },
+      { kind: 'reasoning', text: '', startedAt: 5, lastTokenAt: 5 },
+    ]);
+  });
+
+  test('a start marker that never gains text is dropped on close, not rendered as an empty block', () => {
+    const parts = reduceTurnEvents([reasoning('', 1), text('answer', 2)]);
+    expect(parts).toEqual([{ kind: 'text', text: 'answer', startedAt: 2 }]);
   });
 
   test('a closed reasoning part is not extended by new reasoning', () => {
     const parts = reduceTurnEvents([reasoning('a', 1), text('t', 2), reasoning('b', 3)]);
     expect(parts).toEqual([
-      { kind: 'reasoning', text: 'a', startedAt: 1, endedAt: 1 },
+      { kind: 'reasoning', text: 'a', startedAt: 1, endedAt: 1, timeUnknown: true },
       { kind: 'text', text: 't', startedAt: 2 },
       { kind: 'reasoning', text: 'b', startedAt: 3, lastTokenAt: 3 },
     ]);
@@ -96,6 +108,16 @@ describe('reduceTurnParts reasoning stop', () => {
     expect(parts).toEqual([
       { kind: 'reasoning', text: 'plan', startedAt: 1, endedAt: 4 },
       { kind: 'tool', callId: 'c1', name: 'bash', input: { cmd: 'ls' }, startedAt: 10 },
+    ]);
+  });
+
+  test('a same-millisecond stop marks buffered reasoning time-unknown instead of 0ms', () => {
+    const parts = reduceTurnEvents([
+      reasoning('buffered', 500),
+      { type: 'reasoning_stop', timestamp: 500 },
+    ]);
+    expect(parts).toEqual([
+      { kind: 'reasoning', text: 'buffered', startedAt: 500, endedAt: 500, timeUnknown: true },
     ]);
   });
 
@@ -135,7 +157,7 @@ describe('reduceTurnParts text', () => {
   test('closes open reasoning and appends to a trailing text part', () => {
     const parts = reduceTurnEvents([reasoning('think', 1), text('He', 2), text('llo', 3)]);
     expect(parts).toEqual([
-      { kind: 'reasoning', text: 'think', startedAt: 1, endedAt: 1 },
+      { kind: 'reasoning', text: 'think', startedAt: 1, endedAt: 1, timeUnknown: true },
       { kind: 'text', text: 'Hello', startedAt: 2 },
     ]);
   });
@@ -153,7 +175,7 @@ describe('reduceTurnParts tool calls', () => {
       toolCall('c1', 'bash', { cmd: 'ls' }, 2),
     ]);
     expect(parts).toEqual([
-      { kind: 'reasoning', text: 'plan', startedAt: 1, endedAt: 1 },
+      { kind: 'reasoning', text: 'plan', startedAt: 1, endedAt: 1, timeUnknown: true },
       { kind: 'tool', callId: 'c1', name: 'bash', input: { cmd: 'ls' }, startedAt: 2 },
     ]);
   });
@@ -253,8 +275,20 @@ describe('ordering guarantee', () => {
       { type: 'complete', timestamp: 6 },
     ]);
     expect(parts.map((p) => p.kind)).toEqual(['reasoning', 'tool', 'reasoning', 'text']);
-    expect(parts[0]).toEqual({ kind: 'reasoning', text: 'first', startedAt: 1, endedAt: 1 });
-    expect(parts[2]).toEqual({ kind: 'reasoning', text: 'second', startedAt: 4, endedAt: 4 });
+    expect(parts[0]).toEqual({
+      kind: 'reasoning',
+      text: 'first',
+      startedAt: 1,
+      endedAt: 1,
+      timeUnknown: true,
+    });
+    expect(parts[2]).toEqual({
+      kind: 'reasoning',
+      text: 'second',
+      startedAt: 4,
+      endedAt: 4,
+      timeUnknown: true,
+    });
     expect(parts[3]).toEqual({ kind: 'text', text: 'answer', startedAt: 5 });
   });
 
@@ -306,7 +340,9 @@ describe('clear_text and complete', () => {
 
   test('complete closes open reasoning at its last token and leaves closed parts alone', () => {
     const parts = reduceTurnEvents([reasoning('r', 1), { type: 'complete', timestamp: 9 }]);
-    expect(parts).toEqual([{ kind: 'reasoning', text: 'r', startedAt: 1, endedAt: 1 }]);
+    expect(parts).toEqual([
+      { kind: 'reasoning', text: 'r', startedAt: 1, endedAt: 1, timeUnknown: true },
+    ]);
   });
 });
 

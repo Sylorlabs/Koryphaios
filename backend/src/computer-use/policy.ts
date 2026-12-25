@@ -30,9 +30,22 @@ export function decideComputerPermission(
     settings.byRole?.[role]?.[capability],
   ];
   if (capability !== 'discover') {
+    // Every non-discover capability needs an identified app target — a
+    // blank appId is never a valid authorization target, in any tier.
+    if (!appId?.trim()) return 'block';
     const grants = settings.apps.filter((app) => app.appId === appId);
-    if (grants.length !== 1) return 'block';
-    gates.push(grants[0].capabilities[capability]);
+    // Duplicate rows are ambiguous authorization state: block in every
+    // tier rather than picking one arbitrarily.
+    if (grants.length > 1) return 'block';
+    if (grants.length === 1) {
+      gates.push(grants[0].capabilities[capability]);
+    } else if (tier !== 'yolo') {
+      // Non-YOLO tiers require an exact per-app grant row (revoking the
+      // row revokes access). YOLO is the standing zero-prompt
+      // authorization: tier/role gates decide, but an explicit per-app
+      // block (a row present with 'block') still wins via the gates check.
+      return 'block';
+    }
   }
   if (gates.some((gate) => gate !== 'allow' && gate !== 'ask')) return 'block';
   // YOLO is explicitly zero-prompt for Kory approvals. It does not override

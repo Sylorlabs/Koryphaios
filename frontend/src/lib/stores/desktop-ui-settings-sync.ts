@@ -35,5 +35,7 @@ export async function hydrateDesktopUiSettings(): Promise<void> {
       return;
     }
     applyDesktopUiSettings(payload.data);
-  } catch {}
+  } catch {
+    // This sync is best effort; a failed push must not surface as a user error.
+  }
 }

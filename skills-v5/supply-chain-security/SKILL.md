@@ -29,7 +29,7 @@ Return evidence that another reviewer can reproduce:
 - exact provenance/signature/attestation verification result with subject digest, builder or signer identity, issuer/trust root, predicate/build type, and policy outcome;
 - compromise containment/rebuild evidence and explicit unresolved unknowns.
 
-Do not convert “scanner clean,” “SBOM generated,” “signature valid,” or “build reproduced” into a broader supply-chain assurance claim than the evidence supports.
+Do not convert "scanner clean," "SBOM generated," "signature valid," or "build reproduced" into a broader supply-chain assurance claim than the evidence supports.
 
 ## Deliverable fidelity
 
@@ -47,5 +47,26 @@ Do not convert “scanner clean,” “SBOM generated,” “signature valid,”
 - `cicd-engineering` owns general pipeline implementation and delivery mechanics; this skill owns the integrity and privilege boundaries of the build/release chain.
 - `container-engineering` owns container construction/runtime mechanics; this skill owns base-image provenance, immutable identity, attestation, and release trust when those are the concern.
 - `secrets-key-management` owns lifecycle design for long-lived secrets and keys; compose it when a supply-chain incident requires key rotation or signer compromise response.
+
+## Worked examples
+
+**Example: signature is valid.** Verify the signer identity, issuer, and subject digest against policy. A valid signature from an unexpected identity is not authorization, so fail closed on mismatch.
+**Example: SBOM exists so components are known.** Reconcile the SBOM root, versions, and scopes against the lockfile and build graph. An inventory alone proves neither completeness nor provenance.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| Scanner clean means the chain is trusted. | Scanners report known vulnerabilities in listed components. They do not prove builder identity, provenance, or that listed components produced the artifact. |
+| Reproducible build proves provenance. | Reproduction corroborates; provenance needs verifier policy over subject, builder, and predicate. |
+| Pinned action tags are immutable. | Tags move. Prefer digests and treat mutable references as findings. |
+
+## Verification checklist
+
+- [ ] Exact source revision and artifact digest frozen against expected trust policy
+- [ ] Lockfile enforced by the build path and reconciled with manifests and SBOM
+- [ ] CI trust boundaries mapped for secrets, tokens, signing, and publishing
+- [ ] Provenance and signatures verified with subject, identity, issuer, and policy outcome
+- [ ] Compromise response preserved evidence and rebuilt before restoration
 
 Use [the maintained source map](references/sources.md) for current SLSA, Sigstore/cosign, SSDF, SBOM, and OpenSSF guidance and for version-sensitive caveats.

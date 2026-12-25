@@ -33,10 +33,12 @@
   aria-label={label}
   {disabled}
   onclick={onchange}
-  class="group flex w-full items-start {minimal
-    ? 'justify-end'
-    : 'justify-between'} gap-4 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60 disabled:cursor-not-allowed disabled:opacity-55 {flat
-    ? 'flat py-3'
+  class="group flex {minimal
+    ? 'w-auto items-center justify-end'
+    : 'w-full items-start justify-between'} gap-4 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60 disabled:cursor-not-allowed disabled:opacity-55 {flat
+    ? minimal
+      ? 'flat py-0.5'
+      : 'flat py-3'
     : `rounded-xl border ${compact ? 'p-3' : 'p-4'}`}"
   style="border-color: {flat
     ? 'transparent'
@@ -57,7 +59,7 @@
     </span>
   {/if}
   <span
-    class="relative mt-0.5 inline-flex shrink-0 items-center rounded-full border transition-all duration-200 {large
+    class="relative {minimal ? '' : 'mt-0.5'} inline-flex shrink-0 items-center rounded-full border transition-all duration-200 {large
       ? 'h-8 w-14'
       : 'h-6 w-11'}"
     style="border-color: {checked

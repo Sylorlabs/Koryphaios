@@ -124,7 +124,7 @@
       "versionScope": "AWS KMS best practices available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "KMS access control, key policy/grant hygiene, rotation/deletion, least privilege, and operational practices for managed keys.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://docs.cloud.google.com/kms/docs/key-management-service",

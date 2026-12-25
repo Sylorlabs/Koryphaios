@@ -21,4 +21,35 @@ Write the requested deliverables once, as complete files, instead of patching th
 
 Label every material claim as observed, sourced, assumption, or hypothesis, and label every required element as produced, external, or unavailable with the reason. When the environment supplies only authored records, treat those records as the whole evidence base: trace each one from a claim, and mark anything that needs an unavailable participant, tree test, or runtime as unavailable rather than omitting it. A complete deliverable that states its gaps is worth more than an unfinished one that hides them.
 
+## Worked example
+
+Input: an admin console where billing, access, integrations, audit history, and workspace controls are scattered and users cannot predict where each lives. Output shape that satisfies this skill:
+
+```text
+Inventory: concepts (workspace, member, role, subscription, integration, audit event), actions (invite, grant, connect, export), audiences (owner, admin, billing contact), lifecycle (member leaves, subscription lapses).
+Hierarchy decision: primary tree by object owned by the workspace (People, Billing, Integrations, Activity), because users think in those nouns; settings that act on the current workspace sit under the object they change, not in one global Settings bucket.
+Labels grounded in support language: "People and access" not "Identity management"; "Audit history" not "Events log".
+Findability check: 5 representative tasks ("Revoke a contractor's access", "Download last month's invoice", "See who changed a role") with expected first click and backtracking recorded; a task that needs two guesses is a labeling failure, not a user failure.
+```
+
+Decision rule shown: organize by the noun users bring to the task, and prove it with tasks worded as users word them, not with stakeholder preference.
+
+## Verification checklist
+
+- [ ] Concept, content, action, and relationship inventory exists and names audiences, permissions, and lifecycle
+- [ ] One hierarchy is used only where a primary parent is truthful; facets or cross-links cover the rest
+- [ ] Labels are user language, distinguishable without hidden context, and orientation is preserved
+- [ ] Findability was checked with representative tasks in realistic wording, with start point, expected path, backtracking, and failure pattern recorded
+- [ ] Interaction behavior, visual treatment, and storage normalization are handed to their owning skills, not absorbed here
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "Mirror the database tables as the navigation." | Storage is an input to inspect, not an organizing principle. Users recognize tasks and objects, not your schema. |
+| "One tree can hold everything if categories are tidy enough." | Unlike things forced under one parent get undiscoverable. Use facets, search, or cross-links where one tree would distort the domain. |
+| "Stakeholders approved these labels, so findability is done." | Preference is not evidence. Run representative tasks with realistic wording and record backtracking. |
+| "Add a top-level Settings page for everything not yet categorized." | A misc bucket hides ownership and lifecycle differences. Place each control under the object it acts on. |
+| "Renaming the label fixes the confusion." | First check whether the hierarchy itself puts the destination in an unpredictable parent. |
+
 [Sources](references/sources.md).

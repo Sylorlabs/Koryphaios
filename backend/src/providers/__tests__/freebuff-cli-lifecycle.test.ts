@@ -94,6 +94,9 @@ function harness(
     readyOnEnterCount?: number;
     dieOnStart?: boolean;
     sessionLostGraceMs?: number;
+    turnIdleTimeoutMs?: number;
+    queueWaitTimeoutMs?: number;
+    waitingHeartbeatMs?: number;
     runtimeAvailable?: boolean;
     catalogVersion?: string;
     refreshedVersion?: string;
@@ -304,6 +307,15 @@ function harness(
     },
     scheduleRuntimeUpdate: () => {},
     sessionLostGraceMs: options.sessionLostGraceMs ?? 30_000,
+    ...(options.turnIdleTimeoutMs !== undefined
+      ? { turnIdleTimeoutMs: options.turnIdleTimeoutMs }
+      : {}),
+    ...(options.queueWaitTimeoutMs !== undefined
+      ? { queueWaitTimeoutMs: options.queueWaitTimeoutMs }
+      : {}),
+    ...(options.waitingHeartbeatMs !== undefined
+      ? { waitingHeartbeatMs: options.waitingHeartbeatMs }
+      : {}),
     forceRuntimeUpdate:
       options.forceUpdate ??
       (async () => {
@@ -574,6 +586,20 @@ describe('Freebuff native TUI evidence', () => {
     expect((error as { transient?: unknown }).transient).toBe(true);
   });
 
+  it('reports the prompt stage while waiting for the receipt', async () => {
+    const stages: string[] = [];
+    let captures = 0;
+    await waitForFreebuffPromptReady(
+      async () => (++captures <= 2 ? 'loading' : 'synthetic text '.repeat(50)),
+      'private',
+      'synthetic text '.repeat(50),
+      undefined,
+      5_000,
+      (stage) => stages.push(stage),
+    ).catch(() => {});
+    expect(stages).toContain('prompt');
+  });
+
   it('classifies a paste receipt timeout as transient, before any submission', async () => {
     const prompt = 'synthetic text '.repeat(50);
     const tmux = mock(async () => READY);
@@ -583,6 +609,39 @@ describe('Freebuff native TUI evidence', () => {
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe('Freebuff TUI did not acknowledge the pasted prompt');
     expect((error as { transient?: unknown }).transient).toBe(true);
+  });
+
+  it('bounds total queued time in startup instead of resetting the deadline forever', async () => {
+    const tmux = mock(async () => 'You are in line, starting soon');
+    const error = await waitForFreebuffStartup(
+      tmux,
+      'private',
+      undefined,
+      60_000,
+      undefined,
+      300,
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('beyond the queue wait limit');
+    expect((error as { transient?: unknown }).transient).toBe(true);
+  });
+
+  it('reports queued and starting stages to the hook while waiting', async () => {
+    const stages: string[] = [];
+    let captures = 0;
+    await waitForFreebuffStartup(
+      async (args) => {
+        if (args[0] !== 'capture-pane') return '';
+        captures += 1;
+        return captures <= 2 ? 'You are in line, starting soon' : READY;
+      },
+      'private',
+      undefined,
+      5_000,
+      (stage) => stages.push(stage),
+      30_000,
+    );
+    expect(stages).toContain('queued');
   });
 
   it('does not spend the startup deadline while the session is queued', async () => {
@@ -1865,6 +1924,109 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
     const error = events.find((event) => event.type === 'error');
     expect(error?.error).toContain('live-session slot is in use by another session');
     expect(error?.errorTransient).toBe(true);
+    expect(fixture.calls).not.toContain('runtime');
+  });
+
+  it('stops a silent turn with no open tool after the idle budget', async () => {
+    const fixture = harness({
+      turnIdleTimeoutMs: 400,
+      rows: [[rootRow()]],
+    });
+    const events = await fixture.collect();
+    const error = events.find((event) => event.type === 'error');
+    expect(error?.error).toContain('produced no activity');
+    expect(error?.errorTransient).toBe(true);
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
+    expect(fixture.calls).toContain('runtime-cleanup');
+    expect(fixture.slotEvents).toEqual(['acquired:fixture', 'released:fixture']);
+  });
+
+  it('does not idle-stop while a tool call is still open', async () => {
+    const fixture = harness({
+      turnIdleTimeoutMs: 300,
+      rows: [
+        [
+          {
+            msg: 'step',
+            data: {
+              toolCalls: [
+                { toolCallId: 'read-1', toolName: 'kory__read_file', input: { path: 'README.md' } },
+              ],
+            },
+          },
+        ],
+        [],
+        [],
+        [
+          {
+            msg: 'step results',
+            data: {
+              toolResults: [{ toolCallId: 'read-1', content: 'file body' }],
+            },
+          },
+          rootRow(),
+          finished(),
+        ],
+      ],
+    });
+    const events = await fixture.collect();
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(events.some((event) => event.type === 'complete')).toBe(true);
+  });
+
+  it('re-emits the waiting state while queued and stops at the queue budget', async () => {
+    const fixture = harness({
+      noReadyMarker: true,
+      pane: 'You are in line, starting soon',
+      panes: [READY],
+      turnIdleTimeoutMs: 300,
+      queueWaitTimeoutMs: 800,
+      waitingHeartbeatMs: 150,
+      rows: [[]],
+    });
+    const events = await fixture.collect();
+    const waiting = events.filter(
+      (event) =>
+        event.type === 'waiting' &&
+        event.waitingReason === 'Freebuff is queued for model session capacity…',
+    );
+    expect(waiting.length).toBeGreaterThanOrEqual(2);
+    const error = events.find((event) => event.type === 'error');
+    expect(error?.error).toContain('stayed queued');
+    expect(error?.errorTransient).toBe(true);
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
+  });
+
+  it('re-emits the waiting state while parked on a busy account slot', async () => {
+    const fixture = harness({
+      slotPrehold: { sessionId: 'another-chat', role: 'manager', releaseAfterMs: 900 },
+      waitingHeartbeatMs: 200,
+    });
+    const events = await fixture.collect();
+    const waiting = events.filter(
+      (event) =>
+        event.type === 'waiting' &&
+        event.waitingReason === "Waiting for the Freebuff account's live session…",
+    );
+    expect(waiting.length).toBeGreaterThanOrEqual(2);
+    expect(events.some((event) => event.type === 'error')).toBe(false);
+    expect(events.some((event) => event.type === 'complete')).toBe(true);
+    expect(fixture.slotEvents).toEqual(['acquired:fixture', 'released:fixture']);
+  });
+
+  it('bounds the account slot wait instead of parking forever', async () => {
+    const fixture = harness({
+      slotPrehold: { sessionId: 'another-chat', role: 'manager', releaseAfterMs: 60_000 },
+      queueWaitTimeoutMs: 500,
+      waitingHeartbeatMs: 200,
+    });
+    const events = await fixture.collect();
+    const waiting = events.filter((event) => event.type === 'waiting');
+    expect(waiting.length).toBeGreaterThanOrEqual(2);
+    const error = events.find((event) => event.type === 'error');
+    expect(error?.error).toContain('live-session slot is in use by another session');
+    expect(error?.errorTransient).toBe(true);
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
     expect(fixture.calls).not.toContain('runtime');
   });
 });

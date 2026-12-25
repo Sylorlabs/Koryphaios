@@ -7,6 +7,29 @@ import { loadLocalFormDraft, saveLocalFormDraft } from '$lib/utils/local-form-dr
 import type { GoalScope } from '@koryphaios/shared';
 import type { GoalActionRequest } from '$lib/utils/goal-actions';
 
+/**
+ * Latest unhandled `goal_create` request, stashed at module level so a
+ * dispatch fired before the composer's listener mounts (cold start, tab
+ * switch) is replayed on mount instead of lost. The composer's live handler
+ * CLEARS this stash when it handles an event — it must never set it, or a
+ * later remount would spontaneously reopen the goal panel (phantom replay).
+ */
+let pendingGoalCreate: GoalActionRequest | null = null;
+let stashListenerInstalled = false;
+
+function installGoalCreateStashListener() {
+  if (stashListenerInstalled || typeof window === 'undefined') return;
+  stashListenerInstalled = true;
+  window.addEventListener('kory:goal-action', (event: Event) => {
+    const detail = (event as CustomEvent<GoalActionRequest | string>).detail;
+    const request: GoalActionRequest =
+      typeof detail === 'string' ? { action: detail as GoalActionRequest['action'] } : detail;
+    if (request.action === 'goal_create') pendingGoalCreate = request;
+  });
+}
+
+installGoalCreateStashListener();
+
 export const goalScopeOptions = [
   { value: 'workspace', label: 'Workspace', description: 'Available from every chat' },
   { value: 'project', label: 'Project', description: 'Restricted to this project' },
@@ -68,12 +91,21 @@ export function createGoalComposer() {
       const request: GoalActionRequest =
         typeof detail === 'string' ? { action: detail as GoalActionRequest['action'] } : detail;
       if (request.action !== 'goal_create') return;
+      // Handled live: clear the module stash so a later remount does not
+      // replay this request and reopen the panel unbidden.
+      pendingGoalCreate = null;
       showComposer = true;
       error = '';
       if (request.objective) objective = request.objective;
       setTimeout(() => inputRef?.focus(), 0);
     };
     window.addEventListener('kory:goal-action', command);
+    // Replay a create dispatched before this listener mounted.
+    if (pendingGoalCreate) {
+      const pending = pendingGoalCreate;
+      pendingGoalCreate = null;
+      command(new CustomEvent('kory:goal-action', { detail: pending }));
+    }
     return () => window.removeEventListener('kory:goal-action', command);
   });
 

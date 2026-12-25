@@ -9,7 +9,12 @@ import { LanguageHandlerManager } from '../languages/language-handler-manager.js
 import { ErrorDetectorManager } from '../detectors/error-detector-manager.js';
 import { Logger } from '../utils/logger.js';
 import { SupportedLanguage } from '../types/languages.js';
-import type { LanguageDebugConfig } from '../types/languages.js';
+import type {
+  LanguageDebugConfig,
+  LanguageError,
+  PerformanceAnalysis,
+} from '../types/languages.js';
+import type { DetectedError } from '../types/errors.js';
 
 export interface DevelopmentEnvironmentConfig {
   enablePerformanceMonitoring?: boolean;
@@ -257,7 +262,7 @@ export class DevelopmentEnvironment extends EventEmitter {
     source: string,
     language?: SupportedLanguage,
     filePath?: string
-  ): Promise<any[]> {
+  ): Promise<Array<LanguageError | DetectedError>> {
     if (!this.config.enableErrorDetection) {
       throw new Error('Error detection is disabled');
     }
@@ -265,7 +270,7 @@ export class DevelopmentEnvironment extends EventEmitter {
     const profileId = this.performanceMonitor.startProfile('error-detection');
 
     try {
-      let errors: any[] = [];
+      let errors: Array<LanguageError | DetectedError> = [];
 
       // Use language manager for error detection
       if (language) {
@@ -295,7 +300,10 @@ export class DevelopmentEnvironment extends EventEmitter {
   /**
    * Analyze performance of source code
    */
-  async analyzePerformance(source: string, language: SupportedLanguage): Promise<any> {
+  async analyzePerformance(
+    source: string,
+    language: SupportedLanguage
+  ): Promise<PerformanceAnalysis | null> {
     const profileId = this.performanceMonitor.startProfile('performance-analysis');
 
     try {

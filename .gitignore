@@ -89,6 +89,11 @@ Thumbs.db
 # part of the Koryphaios source tree.
 config.json
 
+# Personal vault notes kept at the repo root (Memory/, Plans/, Work Notes/) —
+# local working notes, never source. Nothing under the root notes/ is tracked.
+# Anchored: backend/src/notes/ is source and must not match.
+/notes/
+
 # IDE
 .vscode/
 .idea/
@@ -167,3 +172,12 @@ __agent__/
 .tmp-*/
 /artifacts/
 scripts/tmp-*/
+
+# One-off probe artifacts left at repo root (not source)
+/ollama-v1.json
+/playwright.close-repro.config.ts
+/e2e/close-project-repro.spec.ts
+
+# Lint/report scratch at repo root (regenerable output, not source)
+/.eslint-report.*
+/.svelte-check*

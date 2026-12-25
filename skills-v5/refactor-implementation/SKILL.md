@@ -57,4 +57,36 @@ as durable current state plus `commits + 1`. A second transaction must start
 from the committed state, so two commits over `x=1` then `y=2` return
 `{state:{x:1,y:2},commits:2,rollbacks:0}`.
 
+## Worked example
+
+Extract a pricing calculation behind a narrow interface, preserving behavior:
+
+- Before editing, characterize: run the existing calculation on representative inputs (valid basket, empty basket, boundary discount, invalid coupon) and record outputs as the behavior baseline.
+- Trace one representative request across every changed boundary, including callers and consumers, before moving code.
+- Move in dependency order, keeping the system runnable after each coherent increment. The extracted unit carries the whole semantic contract: inputs, success result, failure and rollback behavior, and error propagation visible to callers.
+- Verify the failure path through the new abstraction itself, not only through the old call sites. When old and new routes coexist temporarily, prove both preserve the same transaction and error contract before removing the old route.
+- Finish by removing the superseded path and proving no duplicate authority remains.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "It compiles, so the refactor preserved behavior" | Compilation is not behavior evidence. Characterization checks on success, boundary, denied, and recovery paths are. |
+| "Mix the feature in while we are here" | Simultaneous unrelated features make the diff unreviewable and the behavior claim unprovable. Reject them. |
+| "Extract this interface for future flexibility" | Abstraction for its own sake relocates complexity. The extraction must reduce it measurably. |
+| "The happy path matches, done" | Exercise success, boundary, denied, interrupted, and recovery paths through the new boundary. |
+| "Keep both implementations, harmless" | Duplicate authority remains a defect until the old path is removed and proven gone. |
+| "Generated output looks right in screenshots" | Explain generated or migrated state and preserve exact diffs and test output as evidence. |
+
+## Verification checklist
+
+- [ ] External behavior and compatibility invariants defined before editing
+- [ ] Uncertain behavior characterized with recorded baseline outputs
+- [ ] One representative request traced across every changed boundary
+- [ ] Each increment reviewable and runnable, implemented in dependency order
+- [ ] Semantic unit preserved across the new boundary, including failure and rollback paths
+- [ ] Old and new routes proven equivalent while both exist, old route then removed
+- [ ] No duplicate source of truth, bypassed owner abstraction, or broadened permission introduced
+- [ ] Focused diff reviewed and regression evidence preserved, not only compilation success
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

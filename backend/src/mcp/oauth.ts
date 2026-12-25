@@ -279,6 +279,40 @@ function openIdCandidates(baseUrl: string): string[] {
 
 // ─── Discovery ──────────────────────────────────────────────────────────────
 
+/**
+ * Probe the MCP endpoint once without credentials to capture a 401 challenge.
+ *
+ * Servers advertise their protected-resource metadata URL in the
+ * `WWW-Authenticate` header, which is more reliable than guessing well-known
+ * paths — some deployments publish metadata only at the URL the challenge
+ * names. Used when no live client has recorded a challenge yet (a server that
+ * has never connected, or one the user just added manually).
+ */
+export async function probeAuthorizationChallenge(resourceUrl: string): Promise<string | null> {
+  try {
+    const resp = await fetch(resourceUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'Mcp-Method': 'tools/list',
+        'User-Agent': MCP_OAUTH_USER_AGENT,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      signal: AbortSignal.timeout(METADATA_FETCH_TIMEOUT_MS),
+    });
+    await resp.body?.cancel().catch(() => {});
+    if (resp.status !== 401) return null;
+    return resp.headers.get('www-authenticate');
+  } catch (err: unknown) {
+    mcpLog.debug(
+      { url: safeUrlForLog(resourceUrl), errorType: err instanceof Error ? err.name : typeof err },
+      'MCP authorization challenge probe failed',
+    );
+    return null;
+  }
+}
+
 export async function discoverProtectedResource(
   resourceUrl: string,
   wwwAuthenticate?: string | null,

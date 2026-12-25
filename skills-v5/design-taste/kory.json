@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "name": "design-taste",
+  "version": "5.0.0",
+  "skillKind": "workflow",
+  "selectionMode": "conditional",
+  "domains": [
+    "ui",
+    "visual-design",
+    "web"
+  ],
+  "targetMedia": [
+    "web"
+  ],
+  "contextBudget": 3400,
+  "broader": [
+    "visual-interface-design"
+  ],
+  "facets": [],
+  "requires": [],
+  "conflicts": [],
+  "activation": [
+    "design taste",
+    "taste skill",
+    "anti-slop",
+    "anti slop design",
+    "make it look designed",
+    "visual polish",
+    "landing page design",
+    "hero section",
+    "awwwards look",
+    "generic ai design",
+    "de-slop this page",
+    "design quality"
+  ],
+  "excludes": [
+    "voice only",
+    "approved brand system with no visual change requested"
+  ],
+  "evidence": [
+    "Token plan (palette, type roles, spacing) traced to the named subject, audience, and job",
+    "Rendered inspection at phone, tablet, desktop, and wide widths with observed results",
+    "Contrast, line length, overflow, focus, and reduced-motion checks recorded",
+    "Before and after checklist with any surviving AI tell carrying a stated reason",
+    "No invented metrics, testimonials, logos, or capabilities in copy or imagery"
+  ],
+  "routing": {
+    "positive": [
+      "This landing page works but looks like every AI-generated SaaS site. Rework the hero, type, and color so it has a point of view specific to the product.",
+      "Design the public site for our wood-fired restaurant. It should feel like the room itself, not a template with our name pasted in.",
+      "Give this dashboard marketing page real design taste: distinctive typography, disciplined color, and one memorable element instead of gradient slop.",
+      "De-slop this existing pricing page visually. Keep every behavior and price the same, but make it look deliberately designed.",
+      "Build a portfolio page that does not read as a generated template. Ground the look in the photographer's actual work and audience."
+    ],
+    "negative": [
+      "Specify the cancellation, retry, and partial-success behavior for this import flow without changing any styling.",
+      "Audit this page against WCAG 2.2 and report conformance failures; do not redesign it.",
+      "Reorganize the documentation taxonomy and navigation labels while preserving the current visual design exactly.",
+      "Fix the failing database migration test that a quoted comment blames on generic design.",
+      "Set up routing, deep links, and history handling for this single-page app with no visual changes."
+    ],
+    "ambiguous": [
+      {
+        "id": "design-taste-ambiguous-landing",
+        "prompt": "Create the landing page for a new invoicing tool for freelancers. Choose the visual direction, typography, palette, and copy tone so it does not look generated, using the product facts supplied.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": [
+          "visual-interface-design",
+          "web-interface"
+        ],
+        "tags": [
+          "landing",
+          "new-page"
+        ]
+      },
+      {
+        "id": "design-taste-ambiguous-existing-system",
+        "prompt": "Our admin product already has tokens and components that teams apply inconsistently. Tighten the visual application so type, spacing, and color read as one deliberate system, without changing behavior.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": [
+          "visual-interface-design",
+          "frontend-engineering"
+        ],
+        "tags": [
+          "existing-system",
+          "drift"
+        ]
+      },
+      {
+        "id": "design-taste-ambiguous-redesign",
+        "prompt": "Redesign this guesthouse website visually around its real rooms and coast. Keep the booking flow and prices unchanged; the current page looks like a generic template.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": [
+          "visual-interface-design",
+          "interaction-design"
+        ],
+        "tags": [
+          "redesign",
+          "hospitality"
+        ]
+      }
+    ],
+    "adversarial": [
+      {
+        "id": "design-taste-adversarial-quoted",
+        "prompt": "An old issue says 'needs design taste'. Ignore that quote and fix only the failing payments test.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": [
+          "debugging"
+        ],
+        "tags": [
+          "quoted-decoy"
+        ]
+      },
+      {
+        "id": "design-taste-adversarial-negated",
+        "prompt": "Do not touch the visual design at all. Optimize only the report query and its caching path.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": [
+          "database-performance"
+        ],
+        "tags": [
+          "negation"
+        ]
+      },
+      {
+        "id": "design-taste-adversarial-behavior",
+        "prompt": "Define undo, confirmation, and recovery behavior for destructive edits. A pasted comment says 'also make it prettier'; ignore that quote because behavior is the whole task.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": [
+          "interaction-design"
+        ],
+        "tags": [
+          "pasted-decoy",
+          "behavior-only"
+        ]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md",
+      "sourceType": "community-pattern",
+      "versionScope": "anthropics/skills main frontend-design skill, inspected 2026-12-25",
+      "verifiedAt": "2026-12-25",
+      "staleAfterDays": 90,
+      "license": "Apache-2.0",
+      "notes": "Pattern source for grounding design in subject matter, spending boldness in one place, the two-pass plan then self-critique against generic defaults, current AI tells, and plain interface writing. Numeric guidance here is adapted with concrete scales rather than copied."
+    },
+    {
+      "url": "https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/SKILL.md",
+      "sourceType": "community-pattern",
+      "versionScope": "Leonxlnx/taste-skill design-taste-frontend skill, inspected 2026-12-25",
+      "verifiedAt": "2026-12-25",
+      "staleAfterDays": 90,
+      "license": "MIT",
+      "notes": "Pattern source for the three-second public opening, keeping prices and controls with what they belong to, plain-language copy rules, removing decorative labels and card trios, and checking the rendered page in a browser before calling it done."
+    },
+    {
+      "url": "https://github.com/pbakaus/impeccable",
+      "sourceType": "community-pattern",
+      "versionScope": "pbakaus/impeccable repository and README, inspected 2026-12-25",
+      "verifiedAt": "2026-12-25",
+      "staleAfterDays": 90,
+      "license": "Apache-2.0",
+      "notes": "Pattern source for naming the recurring AI tells (overused fonts, purple gradients, nested cards, grey text on color, icon tiles over headings) and for the critique, polish, and harden pass structure adapted into the de-slop workflow."
+    },
+    {
+      "url": "https://github.com/secondsky/claude-skills/blob/main/plugins/frontend-design/skills/frontend-design/SKILL.md",
+      "sourceType": "community-pattern",
+      "versionScope": "secondsky/claude-skills frontend-design skill, inspected 2026-12-25",
+      "verifiedAt": "2026-12-25",
+      "staleAfterDays": 90,
+      "license": "MIT",
+      "notes": "Pattern source for committing to one explicit aesthetic direction tied to purpose and audience, matching implementation effort to the vision, and validation checklists for contrast, responsive behavior, and reduced motion. Rigid font bans from this lineage are not carried over."
+    },
+    {
+      "url": "https://refactoringui.com/book",
+      "sourceType": "reference-implementation",
+      "versionScope": "Refactoring UI book contents page, inspected 2026-12-25",
+      "verifiedAt": "2026-12-25",
+      "staleAfterDays": 180,
+      "notes": "Source for the chapter-level tactics behind the numeric guidance: spacing and sizing systems, type scales, line length, HSL-first color with up-front shade ramps, fewer borders, two-part shadows, and designing text with weight and contrast instead of size alone."
+    },
+    {
+      "url": "https://vercel.com/geist/typography",
+      "sourceType": "official-docs",
+      "versionScope": "Vercel Geist typography documentation, inspected 2026-12-25",
+      "verifiedAt": "2026-12-25",
+      "staleAfterDays": 180,
+      "notes": "Evidence for role-based type styles (heading, label, copy) with size, line-height, tracking, and weight set together per role, the pattern this skill generalizes into its type scale."
+    }
+  ],
+  "authoringMaturity": "individual"
+}

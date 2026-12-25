@@ -4,6 +4,17 @@
 documentation — dated sections describe the host and ledger as they were at
 that continuation.
 
+> **SUPERSEDING POLICY (2026-12-24): There is no official blind-review agent,
+> model, or vendor.** Any independent subagent/reviewer the operator directs
+> may perform blind reviews. Earlier dated sections below that claim the
+> reviewer "must be" a `chatgpt-web/...` turn (or that only `chatgpt-web`
+> counts) are historical campaign state and are **superseded**; do not follow
+> them as current policy. Eligibility is independence from the candidate's
+> author, a sealed/blinded assignment, and recorded real provenance
+> (`isEligibleBlindReviewerProvenance` in `backend/src/kory/skill-stewards.ts`).
+> `chatgpt-web` and `inferhub` adapters remain available but neither is
+> required or privileged.
+
 ## Current native-host continuation (2026-10-23)
 
 The **182/182 ready and promoted** directive remains active. Continue without

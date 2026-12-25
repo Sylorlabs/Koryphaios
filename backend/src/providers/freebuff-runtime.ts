@@ -865,10 +865,20 @@ export function freebuffDockerRunArgs(
     // already require SYS_ADMIN in the profile. All other syscall restrictions remain.
     '--security-opt',
     `seccomp=${join(root, '.runtime-seccomp.json')}`,
+    // Bounded so one turn can never consume the host: 256 PIDs keeps headroom
+    // for the bwrap exec polls under --init, and memory-swap = memory stops
+    // the container from pushing the host into swap thrash (the freeze class
+    // that stalled the backend's event loop). --shm-size caps the shared-memory
+    // segment a runaway process could allocate outside the cgroup memory limit
+    // accounting on some runtimes.
     '--pids-limit',
     '256',
     '--memory',
     '3g',
+    '--memory-swap',
+    '3g',
+    '--shm-size',
+    '64m',
     '--cpus',
     '2',
     '--user',
@@ -1022,7 +1032,13 @@ async function makeRuntime(
     if (closed) return;
     closed = true;
     if (kind === 'docker') {
-      if (started) await cmd('docker', ['rm', '-f', container], 30_000, dockerEnv).catch(() => {});
+      // Best-effort remove even when `started` never flipped: a timed-out or
+      // killed `docker run -d` can still have created the container, and
+      // leaving it would leak a live session slot that supersedes fresh turns.
+      // `--rm` already removes on clean exit; this covers the failed-startup
+      // path where the daemon may or may not have the container.
+      await cmd('docker', ['rm', '-f', container], 30_000, dockerEnv).catch(() => {});
+      createdContainers.delete(container);
     } else {
       await tmux(['kill-server']).catch(() => {});
       discardTree(controlDir);

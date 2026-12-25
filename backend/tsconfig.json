@@ -14,5 +14,10 @@
     }
   },
   "include": ["src/**/*.ts", "../shared/src/**/*.ts"],
-  "exclude": ["node_modules", "build", "src/**/__tests__/**"]
+  "exclude": [
+    "node_modules",
+    "build",
+    "src/**/__tests__/**",
+    "src/eval/skills/fixtures/react-native-expo-v5/**"
+  ]
 }

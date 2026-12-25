@@ -28,6 +28,10 @@ import {
   buildFreebuffMcpBridgeArtifact,
   freebuffMcpBridgeArtifactPlugin,
 } from '../backend/scripts/build-freebuff-bridge-artifact';
+import {
+  buildOmnirushPluginArtifact,
+  omnirushPluginArtifactPlugin,
+} from '../backend/scripts/build-omnirush-plugin-artifact';
 
 const PROJECT_ROOT = join(import.meta.dir, '..');
 const BACKEND_ENTRY = join(PROJECT_ROOT, 'backend', 'src', 'packaged-entry.ts');
@@ -104,6 +108,7 @@ export interface EmbeddedBackendCompileOptions {
   /** Build-coherent bundle hash baked into the payload's own identity. */
   bundleHash?: string;
   freebuffBridgeArtifact?: string;
+  omnirushPluginArtifact?: string;
 }
 
 /** Shared by the real desktop route and a credential-free native compile smoke. */
@@ -130,6 +135,9 @@ export function embeddedBackendBuildConfig(options: EmbeddedBackendCompileOption
       ...(options.freebuffBridgeArtifact
         ? [freebuffMcpBridgeArtifactPlugin(options.freebuffBridgeArtifact)]
         : []),
+      ...(options.omnirushPluginArtifact
+        ? [omnirushPluginArtifactPlugin(options.omnirushPluginArtifact)]
+        : []),
     ],
   };
 }
@@ -139,8 +147,10 @@ export async function compileEmbeddedBackend(
 ): Promise<void> {
   const freebuffBridgeArtifact =
     options.freebuffBridgeArtifact ?? (await buildFreebuffMcpBridgeArtifact());
+  const omnirushPluginArtifact =
+    options.omnirushPluginArtifact ?? (await buildOmnirushPluginArtifact());
   const result = await Bun.build(
-    embeddedBackendBuildConfig({ ...options, freebuffBridgeArtifact }),
+    embeddedBackendBuildConfig({ ...options, freebuffBridgeArtifact, omnirushPluginArtifact }),
   );
   if (!result.success) {
     throw new AggregateError(

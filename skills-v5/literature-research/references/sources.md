@@ -74,7 +74,7 @@
 
 ## Stewardship conclusions
 
-- A literature review is defined by an evidence question plus scholarly retrieval, selection, and synthesis, not by the presence of the words “paper” or “research”.
+- A literature review is defined by an evidence question plus scholarly retrieval, selection, and synthesis, not by the presence of the words "paper" or "research".
 - Search transparency and publication-status checks are first-class evidence, especially for time-sensitive technical fields where preprints and later versions coexist.
 - Study quality and applicability must be assessed at the study or outcome level before drawing a body-of-evidence conclusion.
 - Systematic-review labels require reproducible search and selection discipline; a fast narrative scan must be labeled as such.

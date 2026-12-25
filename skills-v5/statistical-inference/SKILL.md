@@ -17,4 +17,25 @@ Own inferential claims about a population or effect. `data-analysis` owns the br
 
 Reject pseudo-replication, ignored dependence, undefined denominators, outcome switching, uncorrected multiplicity, confounded comparisons, and sophisticated models used to obscure weak sampling. Return the estimand, assumptions, effect/uncertainty, sensitivity/multiplicity treatment, reproducible calculation, and unresolved limitations.
 
+## Worked examples
+
+**Example: workspace randomized, individual conversion reported.** Randomizing workspaces does not convert the estimand into the average of workspace conversion rates. Restate the population and unit, account for clustering, and report effective sample size.
+**Example: result crosses the threshold.** Report effect size with its interval, practical significance, and sensitivity to exclusions and repeated looks. A threshold crossing within one framework is not proof.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| Large sample means the estimate is trustworthy. | Large samples shrink variance, not bias. Selection, confounding, and dependence survive size. |
+| We ran many outcomes and one was significant. | Uncorrected multiplicity manufactures findings. Predeclare outcomes or correct and disclose the looks. |
+| The model is sophisticated so assumptions matter less. | Sophistication hides weak sampling. State identification assumptions and check sensitivity to alternatives. |
+
+## Verification checklist
+
+- [ ] Estimand defined: population, unit, denominator, weighting, horizon, consequence
+- [ ] Assignment, dependence, selection, missingness, and confounding addressed explicitly
+- [ ] Effect size reported with interval or posterior uncertainty and effective sample size
+- [ ] Multiplicity, repeated looks, exclusions, and transformations disclosed
+- [ ] Data version, analysis choices, diagnostics, and limitations reproducible
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

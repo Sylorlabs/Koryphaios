@@ -9,12 +9,28 @@ import {
   type ErrorDetectorCapabilities,
 } from './base-detector.js';
 
+interface BrowserWindowErrorEvent {
+  message?: string;
+  error?: { name?: string; stack?: string };
+  filename?: string;
+  lineno?: number;
+  colno?: number;
+}
+
+interface BrowserUnhandledRejectionEvent {
+  reason?: unknown;
+}
+
+interface BrowserWindowGlobal {
+  addEventListener(type: string, listener: (event: never) => void): void;
+}
+
 export class ConsoleErrorDetector extends BaseErrorDetector {
   private originalConsoleError: typeof console.error;
   private originalConsoleWarn: typeof console.warn;
-  private capturedLogs: Array<{ level: string; args: any[]; timestamp: Date }> = [];
+  private capturedLogs: Array<{ level: string; args: unknown[]; timestamp: Date }> = [];
   private uncaughtExceptionHandler?: ((error: Error) => void) | undefined;
-  private unhandledRejectionHandler?: ((reason: any) => void) | undefined;
+  private unhandledRejectionHandler?: ((reason: unknown) => void) | undefined;
 
   constructor(options: ErrorDetectorOptions) {
     super(options);
@@ -68,14 +84,14 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
 
   private interceptConsole(): void {
     // Intercept console.error
-    console.error = (...args: any[]) => {
+    console.error = (...args: unknown[]) => {
       this.captureConsoleOutput('error', args);
       this.originalConsoleError(...args);
     };
 
     // Intercept console.warn if warnings are enabled
     if (this.options.includeWarnings) {
-      console.warn = (...args: any[]) => {
+      console.warn = (...args: unknown[]) => {
         this.captureConsoleOutput('warn', args);
         this.originalConsoleWarn(...args);
       };
@@ -86,7 +102,7 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
       this.uncaughtExceptionHandler = (error: Error) => {
         this.handleUncaughtError(error);
       };
-      this.unhandledRejectionHandler = (reason: any) => {
+      this.unhandledRejectionHandler = (reason: unknown) => {
         this.handleUnhandledRejection(reason);
       };
 
@@ -96,12 +112,12 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
 
     // Intercept window errors in browser
     if (typeof globalThis !== 'undefined' && 'window' in globalThis) {
-      const win = globalThis as any;
-      win.window.addEventListener('error', (event: any) => {
+      const win = globalThis as unknown as { window?: BrowserWindowGlobal };
+      win.window?.addEventListener('error', event => {
         this.handleWindowError(event);
       });
 
-      win.window.addEventListener('unhandledrejection', (event: any) => {
+      win.window?.addEventListener('unhandledrejection', event => {
         this.handleUnhandledPromiseRejection(event);
       });
     }
@@ -124,7 +140,7 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
     }
   }
 
-  private captureConsoleOutput(level: string, args: any[]): void {
+  private captureConsoleOutput(level: string, args: unknown[]): void {
     const timestamp = new Date();
     this.capturedLogs.push({ level, args, timestamp });
 
@@ -142,7 +158,7 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
     }
   }
 
-  private looksLikeError(args: any[]): boolean {
+  private looksLikeError(args: unknown[]): boolean {
     const text = args.join(' ').toLowerCase();
     return (
       text.includes('error') ||
@@ -156,7 +172,7 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
 
   private createErrorFromConsoleOutput(
     level: string,
-    args: any[],
+    args: unknown[],
     timestamp: Date
   ): DetectedError | null {
     try {
@@ -205,7 +221,7 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
     }
   }
 
-  private extractStackTrace(args: any[]): ErrorStackFrame[] {
+  private extractStackTrace(args: unknown[]): ErrorStackFrame[] {
     const stackFrames: ErrorStackFrame[] = [];
 
     for (const arg of args) {
@@ -314,7 +330,7 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
     this.addToBuffer(detectedError);
   }
 
-  private handleUnhandledRejection(reason: any): void {
+  private handleUnhandledRejection(reason: unknown): void {
     const message = reason instanceof Error ? reason.message : String(reason);
     const stackTrace =
       reason instanceof Error && reason.stack ? this.parseStackTrace(reason.stack) : [];
@@ -344,19 +360,26 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
     this.addToBuffer(detectedError);
   }
 
-  private handleWindowError(event: any): void {
+  private handleWindowError(event: unknown): void {
+    const errorEvent = event as BrowserWindowErrorEvent;
     const stackTrace =
-      event.error && event.error.stack ? this.parseStackTrace(event.error.stack) : [];
+      errorEvent.error && errorEvent.error.stack
+        ? this.parseStackTrace(errorEvent.error.stack)
+        : [];
 
-    const baseError = this.createBaseError(event.message, event.error?.name || 'Error', stackTrace);
+    const baseError = this.createBaseError(
+      errorEvent.message ?? '',
+      errorEvent.error?.name || 'Error',
+      stackTrace
+    );
 
     const context: ErrorContext = {
       timestamp: new Date(),
       environment: 'browser',
       metadata: {
-        filename: event.filename,
-        lineno: event.lineno,
-        colno: event.colno,
+        filename: errorEvent.filename,
+        lineno: errorEvent.lineno,
+        colno: errorEvent.colno,
       },
     };
 
@@ -370,8 +393,8 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
     this.addToBuffer(detectedError);
   }
 
-  private handleUnhandledPromiseRejection(event: any): void {
-    const reason = event.reason;
+  private handleUnhandledPromiseRejection(event: unknown): void {
+    const reason = (event as BrowserUnhandledRejectionEvent).reason;
     const message = reason instanceof Error ? reason.message : String(reason);
     const stackTrace =
       reason instanceof Error && reason.stack ? this.parseStackTrace(reason.stack) : [];
@@ -401,7 +424,7 @@ export class ConsoleErrorDetector extends BaseErrorDetector {
     this.addToBuffer(detectedError);
   }
 
-  getCapturedLogs(): Array<{ level: string; args: any[]; timestamp: Date }> {
+  getCapturedLogs(): Array<{ level: string; args: unknown[]; timestamp: Date }> {
     return [...this.capturedLogs];
   }
 

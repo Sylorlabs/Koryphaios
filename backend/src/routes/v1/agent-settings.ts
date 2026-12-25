@@ -30,6 +30,7 @@ import {
   createSkillDraft,
   listSkills,
   listSkillInvocationCatalog,
+  listSkillUpdateConflicts,
   resolveSkills,
   saveSkillDraft,
   saveSkillDocumentDraft,
@@ -898,7 +899,9 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
         );
       }
       if (
-        (body.choice === 'merge' || body.choice === 'merge-with-agent') &&
+        (body.choice === 'merge' ||
+          body.choice === 'merge-with-agent' ||
+          body.choice === 'cherry-pick') &&
         listSkills(projectRoot).some(
           (skill) => skill.name === name && skill.source === 'personal' && skill.state === 'draft',
         )
@@ -1009,7 +1012,13 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
       try {
         return {
           ok: true,
-          data: applyDefaultUpdate(projectRoot, name, body.choice, body.expectedHash),
+          data: applyDefaultUpdate(
+            projectRoot,
+            name,
+            body.choice,
+            body.expectedHash,
+            body.sectionChoices ?? [],
+          ),
         };
       } catch (error: unknown) {
         if (
@@ -1028,8 +1037,18 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
           t.Literal('merge'),
           t.Literal('keep-local'),
           t.Literal('merge-with-agent'),
+          t.Literal('cherry-pick'),
         ]),
         expectedHash: t.Optional(t.String({ minLength: 64, maxLength: 64 })),
+        sectionChoices: t.Optional(
+          t.Array(
+            t.Object({
+              section: t.String({ minLength: 1, maxLength: 240 }),
+              source: t.Union([t.Literal('local'), t.Literal('bundled')]),
+            }),
+            { maxItems: 200 },
+          ),
+        ),
       }),
     },
   )
@@ -1045,6 +1064,10 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
   .get('/skills/bundled-updates/count', ({ request, set }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
     return { ok: true, data: { count: countBundledUpdates() } };
+  })
+  .get('/skills/update-conflicts', ({ request, set }) => {
+    if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
+    return { ok: true, data: listSkillUpdateConflicts() };
   })
   .post(
     '/skills/resolve',

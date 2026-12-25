@@ -45,4 +45,36 @@ Failure boundaries: Do not use JSON columns to postpone every modeling decision,
 - Constraint, concurrency, migration, and representative query evidence for the engine in scope.
 - Explicit product-semantic unknowns such as retention, deletion, or historical-time policy.
 
+## Worked example
+
+Modeling orders for a shop where each order has one customer and many lines:
+
+- Identity: surrogate primary key `order_id` for joins, plus a natural unique constraint on the external order reference, because both are durable facts. The surrogate key does not replace natural uniqueness.
+- Ownership and lifecycle: line rows are owned by their order. Deleting an order cascades to lines by domain rule; deleting a customer is restricted while orders exist. The cascade and restrict choices are recorded as domain decisions, not defaults.
+- JSON boundary: line item snapshots are genuinely opaque display data, so a JSON column fits there. Discount eligibility, which must be queried and constrained, stays relational with checks.
+- Preflight: confirm the actual engine, version, and prerequisite parent tables before writing DDL. Validate legacy rows (including timestamp normalization) before enabling each dependent constraint or unique index, and record the ordering used.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "Put it in JSON, decide the model later" | JSON postpones modeling decisions that invariants need now. Known relational facts belong in constrained columns. |
+| "Application validation enforces the invariant" | Another writer bypasses the application. Encode durable invariants in the database when it is the authority. |
+| "Surrogate key exists, uniqueness is handled" | Natural uniqueness is a separate durable fact. Represent both when needed. |
+| "Denormalize now, it will be faster" | Denormalization needs a measured access need plus an explicit refresh, consistency, and repair contract. |
+| "Cascade deletes are convenient" | Deletion behavior comes from domain semantics. Choose cascade, restrict, set-null, or application-managed deliberately. |
+| "Expected SQL behavior counts as a passing test" | Establish prerequisite tables and representative legacy rows, then observe constraint behavior on the target engine. |
+
+## Verification checklist
+
+- [ ] Entities, identities, ownership, lifecycle, cardinality, and deletion behavior modeled before table choices
+- [ ] Natural uniqueness and surrogate keys both represented where each is a durable fact
+- [ ] Durable invariants encoded at the database boundary for every writer that must obey them
+- [ ] Denormalization justified by a measured access need, with a refresh and repair contract
+- [ ] Engine, version, isolation behavior, and prerequisite tables confirmed before DDL
+- [ ] Valid and invalid inserts, updates, and deletes exercised against uniqueness, checks, and referential behavior
+- [ ] Concurrent writes exercised for invariants that can race, on the target engine
+- [ ] Migration ordering recorded: data validated before each dependent constraint or index
+- [ ] High-value query plans inspected on representative data shapes
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

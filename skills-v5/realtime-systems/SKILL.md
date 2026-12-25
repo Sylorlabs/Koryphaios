@@ -52,4 +52,37 @@ Failure boundaries: Do not assume persistent ordered connections, keep unbounded
 
 Routing, hierarchy selection, and paired skill/no skill provenance are evaluator-owned. Do not create meta-level selection narratives or claim paired-run evidence as agent-observed work; keep the deliverable focused on connection behavior, state reconciliation, and concrete transport boundaries.
 
+## Worked example
+
+A chat client reconnects after a network drop. Server retention holds events up to sequence 900. The client cursor is at 500, but event 501 was never delivered, while 502 through 510 were observed before the drop.
+
+- The greatest observed ID (510) is not a safe resume point. The client resumes from its contiguous acknowledged prefix and either replays the gap or resyncs.
+- If retention has expired past 501, the server sends a snapshot anchored at cursor 900. The client atomically installs the snapshot, sets its applied cursor to 900, discards buffered events at or below 900, and applies later events only when the next contiguous sequence arrives. It does not wait for events 1 through 899.
+- A later epoch change (server state rebuilt) makes old sequence numbers incomparable. The snapshot carries a new epoch, and the client requires a fresh snapshot rather than resetting its cursor to zero silently.
+
+Acknowledgement check: the server treats an event as acknowledged only after the client applied it to authoritative state. A lost ACK with replay must not repeat effects, because duplicates are deduplicated by event identity.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "Resume from the highest event ID seen" | The max observed ID can skip gaps. Advance only across a contiguous acknowledged prefix, or reconcile from a snapshot. |
+| "Snapshot is just event number one" | A snapshot is authoritative state anchored at its own cursor and epoch. Install it atomically at that anchor. |
+| "Receipt equals acknowledgement" | Acknowledge after application to client state (and durable persistence where promised), not on receipt. |
+| "One user's devices share a cursor" | Cursor and presence ownership are per authenticated subscription and device, unless the product defines a shared cursor. |
+| "Unbounded queue per slow client is safe" | Bound buffering per client and name the slow-consumer behavior: drop, coalesce, backpressure, or disconnect. |
+| "The connection survived, so state is correct" | Connections are transport, not the only state source. Verify recovery from authoritative state after restart or instance move. |
+
+## Verification checklist
+
+- [ ] Ordering scope, event identity, epoch, and resume position defined before promising continuity
+- [ ] Cursor advances only across a contiguous acknowledged prefix, gaps tracked explicitly
+- [ ] Snapshot resync tested with an anchor far above sequence one, including out-of-order later events
+- [ ] Epoch change tested independently of a same-epoch server restart
+- [ ] Duplicate, missed, and reordered delivery injected and observed, duplicates acknowledged without repeated effects
+- [ ] Slow client throttled against the configured bound, queue growth measured
+- [ ] Credential expiry mid-connection exercised, subscription revalidation verified
+- [ ] Two devices under one user verified not to inherit each other's cursor or presence
+- [ ] Server restart or instance move verified against authoritative state
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

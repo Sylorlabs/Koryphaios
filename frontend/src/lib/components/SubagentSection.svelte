@@ -15,7 +15,9 @@
   import ToolActivity from './ToolActivity.svelte';
   import type { FeedEntryLocal } from '$lib/types';
   import { partsToFeedEntries } from '$lib/stores/transcript-turns';
+  import { theme } from '$lib/stores/theme.svelte';
   import { renderChatMarkdown } from '$lib/utils/chat-markdown';
+  import { fitHtmlSandboxes } from '$lib/utils/html-sandbox';
   import { requestReaderResize } from '$lib/utils/expand-anchor';
   import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
   import { formatModelDisplayName } from '$lib/utils/model-picker-options';
@@ -198,7 +200,9 @@
                       stepMs={row.metadata?.stepMs as number | undefined}
                     />
                   {:else if row.type === 'content'}
-                    <div class="markdown-content nested-content">{@html renderChatMarkdown(row.text)}</div>
+                    <div class="markdown-content nested-content" use:fitHtmlSandboxes>
+                      {@html renderChatMarkdown(row.text, undefined, theme.renderKey)}
+                    </div>
                   {:else}
                     <ToolActivity entry={row} />
                   {/if}

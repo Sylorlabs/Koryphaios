@@ -155,30 +155,50 @@ function activate(windowId) {
 // ---------------------------------------------------------------- the display the guest owns
 function startDisplay() {
   const lock = `/tmp/.X${DISPLAY.replace(':', '')}-lock`;
-  if (existsSync(lock)) return () => {};
-  const server = spawn('Xvfb', [DISPLAY, '-screen', '0', '1600x1100x24', '-nolisten', 'tcp'], {
-    stdio: 'ignore',
-    detached: true,
-  });
-  server.unref();
-  const deadline = Date.now() + 8000;
-  while (Date.now() < deadline && !existsSync(lock)) execFileSync('sleep', ['0.2']);
-  // The application must not start before the server accepts connections, otherwise its first
-  // window is created against a display that is not ready and no dialog can ever follow.
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    if (run('xdpyinfo', ['-display', DISPLAY]).length > 0) break;
-    execFileSync('sleep', ['0.25']);
+  const socket = `/tmp/.X11-unix/X${DISPLAY.replace(':', '')}`;
+  // A lock left by a dead server is not a display. Reuse the server only when it still answers,
+  // and make sure a window manager is present either way: without one nothing can focus the
+  // native picker, so its Return keystroke goes nowhere.
+  const alive = existsSync(lock) && run('xdpyinfo', ['-display', DISPLAY]).length > 0;
+  let server = null;
+  if (!alive) {
+    unlinkSyncSafe(lock);
+    unlinkSyncSafe(socket);
+    server = spawn(
+      'Xvfb',
+      [DISPLAY, '-screen', '0', '1600x1100x24', '-nolisten', 'tcp', '-ac'],
+      {
+        stdio: 'ignore',
+        detached: true,
+      },
+    );
+    server.unref();
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline && !existsSync(lock)) execFileSync('sleep', ['0.2']);
+    // The application must not start before the server accepts connections, otherwise its first
+    // window is created against a display that is not ready and no dialog can ever follow.
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (run('xdpyinfo', ['-display', DISPLAY]).length > 0) break;
+      execFileSync('sleep', ['0.25']);
+    }
   }
-  const wm = spawn('openbox', [], { stdio: 'ignore', detached: true, env: process.env });
-  wm.unref();
+  let wm = null;
+  if (!run('pgrep', ['-x', 'openbox'])) {
+    wm = spawn('openbox', [], { stdio: 'ignore', detached: true, env: process.env });
+    wm.unref();
+  }
   execFileSync('sleep', ['1']);
   return () => {
-    try {
-      process.kill(server.pid, 'SIGTERM');
-    } catch {}
-    try {
-      process.kill(wm.pid, 'SIGTERM');
-    } catch {}
+    if (server) {
+      try {
+        process.kill(server.pid, 'SIGTERM');
+      } catch {}
+    }
+    if (wm) {
+      try {
+        process.kill(wm.pid, 'SIGTERM');
+      } catch {}
+    }
   };
 }
 
@@ -205,7 +225,15 @@ function tauriVersion() {
 function launch() {
   const child = spawn(executablePath(), [], {
     cwd: root,
-    env: { ...process.env, KORY_FIXTURE_ROOT: root },
+    env: {
+      ...process.env,
+      KORY_FIXTURE_ROOT: root,
+      // The guest has no GPU and no DMA-BUF path into the virtual display, so the WebKit
+      // renderer must paint in software or it never answers a control request.
+      LIBGL_ALWAYS_SOFTWARE: process.env.LIBGL_ALWAYS_SOFTWARE || '1',
+      WEBKIT_DISABLE_DMABUF_RENDERER: process.env.WEBKIT_DISABLE_DMABUF_RENDERER || '1',
+      GDK_BACKEND: process.env.GDK_BACKEND || 'x11',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
@@ -264,6 +292,7 @@ function windowGeometry(windowId) {
 const noisy =
   /dconf-WARNING|libEGL warning|DRI3|Failed to commit changes to dconf|dbus|Gtk-WARNING/u;
 const stopDisplay = startDisplay();
+unlinkSyncSafe(join(root, '.kory-status'));
 writeFileSync(join(root, '.kory-control.json'), JSON.stringify({ action: 'idle', nonce }));
 try {
   const binary = executablePath();
@@ -297,10 +326,30 @@ try {
   );
 
   // The renderer answers only once its listeners exist, so the first request is a readiness probe
-  // rather than an assumption that a window on screen also means a live command surface.
-  request('read');
-  const live = await waitFor(() => statusText(), 25_000, 300);
-  if (!live) throw new Error('The renderer never answered a control request');
+  // rather than an assumption that a window on screen also means a live command surface. The
+  // webview may not have registered its listener when the first probe lands, so keep asking
+  // until it answers instead of firing once into the void.
+  let live = '';
+  {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      request('read');
+      live = await waitFor(() => statusText(), 3000, 300);
+      if (live) break;
+    }
+  }
+  if (!live) {
+    throw new Error(
+      'The renderer never answered a control request; app stderr: ' +
+        errors.slice(-12).join(' | ').slice(0, 1500) +
+        '; env: DISPLAY=' +
+        DISPLAY +
+        ' DBUS=' +
+        String(process.env.DBUS_SESSION_BUS_ADDRESS ?? '') +
+        ' XDG=' +
+        String(process.env.XDG_RUNTIME_DIR ?? ''),
+    );
+  }
   activate(windowId);
 
   async function openPicker(directory) {
@@ -349,7 +398,9 @@ try {
    * leaving the run to read whatever the previous choice left behind.
    */
   async function choose(directory, expected) {
-    let last = '';
+    // Snapshot the status before opening so a stale line from the previous interaction is never
+    // mistaken for this picker's answer; only text written after the accept counts.
+    let last = statusText();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await openPicker(directory);
       await acceptDefault(directory);

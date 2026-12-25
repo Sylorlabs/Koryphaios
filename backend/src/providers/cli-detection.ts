@@ -15,6 +15,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import type { ProviderName } from '@koryphaios/shared';
 import { locateWorkBuddyDesktopApp } from './workbuddy-desktop-runtime';
+import { locateFreecodeInstallation } from './freecode-desktop-runtime';
+import { locateDeepAiCodeInstall } from './deepai-code-runtime';
 import {
   detectClaudeCodeLogin,
   detectCodexCLILogin,
@@ -31,6 +33,8 @@ import {
   detectDevinCLILogin,
   createDevinCLIAuthMarker,
   createWorkBuddyDesktopAuthMarker,
+  createFreecodeDesktopAuthMarker,
+  createDeepAiCodeAuthMarker,
   detectKimiCodeCLILogin,
   discoverFreebuffAccounts,
   createFreebuffCLIAuthMarker,
@@ -344,6 +348,14 @@ export function canAutoEnable(provider: ProviderName): boolean {
       // owns the login, so there is no credential to detect. Installed means
       // ready — no token, no login step in Koryphaios.
       return locateWorkBuddyDesktopApp() !== null;
+    case 'freecode-desktop':
+      // Prefer the Freecode desktop app; fall back seamlessly to the standalone CLI.
+      return locateFreecodeInstallation() !== null;
+    case 'deepai-code':
+      // The DeepAI Code desktop app (or its CLI shim) is the whole
+      // configuration: installed means the app-owned sign-in is reused, with
+      // zero credential copying.
+      return locateDeepAiCodeInstall() !== null;
     case 'cursor': {
       const bin = whichBinary('cursor-agent');
       return !!bin && detectCursorCLILogin();
@@ -448,6 +460,10 @@ export function cliAutoEnableCreds(
       // No credential exists to detect: the marker only says "the desktop app
       // is installed, route turns through its runtime".
       return locateWorkBuddyDesktopApp() ? { authToken: createWorkBuddyDesktopAuthMarker() } : null;
+    case 'freecode-desktop':
+      return locateFreecodeInstallation() ? { authToken: createFreecodeDesktopAuthMarker() } : null;
+    case 'deepai-code':
+      return locateDeepAiCodeInstall() ? { authToken: createDeepAiCodeAuthMarker() } : null;
     default:
       return null;
   }

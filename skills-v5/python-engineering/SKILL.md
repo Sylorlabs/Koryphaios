@@ -48,4 +48,35 @@ Use this skill when Python language, packaging, interpreter, typing, or asyncio 
 - Clean-environment installation evidence when package metadata is part of the task
 - Regression results and the hierarchy boundary for adjacent language, framework, or verification work
 
+## Worked example
+
+Async worker shutdown hangs after a deploy:
+
+- Check cancellation first: a broad `except Exception` around an `await` may be swallowing `CancelledError`, which breaks `TaskGroup` and timeout behavior. Cleanup runs, then `CancelledError` must propagate.
+- Check blocking work: synchronous CPU or file work inside a coroutine stalls the loop even though no task is orphaned.
+- Check orphan tasks: tasks created without a tracked owner outlive the shutdown path.
+- Check cleanup: resources released in the wrong owner boundary never close on the exception path.
+
+Contrast: `except Exception` that logs and continues after cancellation is the bug pattern. The correct shape catches the specific expected errors, and re-raises `CancelledError` after cleanup in `finally` or an async context manager at the owner boundary.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "Swallow the cancellation error, the task finished anyway" | Swallowing `CancelledError` breaks structured concurrency, timeouts, and shutdown. Clean up, then propagate. |
+| "It imports in my shell, so packaging is fine" | One environment proves nothing about declared dependencies. Verify install and import from a clean environment when metadata changes. |
+| "Annotate it fully typed and skip runtime checks" | Annotations describe a contract. Untrusted data crossing the boundary still needs runtime validation. |
+| "Module-level state is convenient" | Import-time mutation and globals leak between tests and hide startup semantics. Own state at an explicit boundary. |
+| "Tests pass on my interpreter" | Version-dependent syntax, typing, and asyncio APIs differ. Run affected paths on supported interpreters when behavior can differ. |
+
+## Verification checklist
+
+- [ ] Supported interpreter range resolved before using version-varying syntax or APIs
+- [ ] `CancelledError` propagates after cleanup in async paths
+- [ ] Resource release sits in context managers or `try`/`finally` at the owner boundary, tested on success and exception paths
+- [ ] No import-time network calls, mutation, or global configuration without explicit startup semantics
+- [ ] Clean-environment install or import verified when packaging metadata changed
+- [ ] Async paths exercised for normal completion, cancellation during await, child failure, and cleanup
+- [ ] Environment mismatches checked (interpreter, lockfile, extras, env vars, import path) before editing app logic
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

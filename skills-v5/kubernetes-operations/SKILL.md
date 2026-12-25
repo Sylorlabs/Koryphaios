@@ -35,4 +35,37 @@ Prefer server-side rendered/effective objects, `kubectl get/describe/events`, ro
 - `cicd-engineering` or GitOps-specific work owns delivery automation; this skill owns whether the rendered/applied Kubernetes state behaves correctly.
 - Cloud-provider skills own provider control planes and managed-service specifics; this skill owns Kubernetes semantics once the target cluster and integrations are identified.
 
+## Worked example
+
+Input: a Deployment serving traffic through a Service, where pods restart-loop after a node drain. Shape that satisfies this skill:
+
+```text
+Ownership and version: source of truth (manifests, Helm, GitOps), server and node versions within skew, CNI and ingress implementation actually installed.
+Controller contract: Deployment semantics, rollout strategy, immutable fields, revision history, termination behavior. Readiness gates traffic, liveness restarts, startup protects slow init; probes reflect the intended contract, not mere process-alive.
+Disruption: maxUnavailable and maxSurge reasoned against replicas and PodDisruptionBudget together; a PDB does not protect against every outage and does not make one replica highly available.
+Evidence: server-side effective objects, rollout status and history, events, EndpointSlices, scheduler conditions, and a drained-node recovery observation. Manifest presence alone proves nothing the CNI does not enforce; verify NetworkPolicy with real allow/deny connections.
+Upgrade fixture categories preserved verbatim when supplied (deprecated-api, operator, webhook, cni, csi, control-plane, nodes) with versions in their dedicated fields.
+```
+
+## Verification checklist
+
+- [ ] Server, node, API, distribution, CNI/CSI/ingress, autoscaler, and admission versions recorded within supported skew
+- [ ] Source of truth and controller primitive chosen from workload semantics, with rollout, revision history, and termination behavior stated
+- [ ] Requests, limits, topology, taints, priority, and storage topology explicit; scheduler fit separated from runtime pressure
+- [ ] Startup, readiness, and liveness probes separated and tied to the intended contract without restart storms
+- [ ] Disruption designed with replicas, PodDisruptionBudget, readiness gates, topology spread, and connection draining together
+- [ ] Networking traced end to end (Service, EndpointSlices, DNS, ingress or Gateway, load balancer health) and policy proven with real connections
+- [ ] Storage lifecycle tested against the failure that matters: replacement, node loss, zone loss, reattachment, or restore
+- [ ] Upgrade path inventoried (removed APIs, webhook and CRD compatibility, skew) and exercised on a canary or non-production path with rollback evidence
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "The YAML looks right, so the cluster will run it." | Admission, defaulting, mutation, scheduling, and controllers change the effective config. Reason from observed object state. |
+| "A PodDisruptionBudget means voluntary disruptions are safe." | A PDB does not cover every outage and does not make a single replica highly available. Design replicas and disruption together. |
+| "Liveness and readiness can share one shallow check." | Readiness controls traffic; liveness restarts. A process-alive probe hides an unavailable dependency behind restarts. |
+| "The NetworkPolicy manifest exists, so egress is denied." | Manifest presence is not enforcement. Verify with actual allow and deny connections in the installed CNI. |
+| "Upgrade every component to latest together." | Version-skew rules constrain independent upgrades. Inventory removed APIs and add-on compatibility first. |
+
 Use [the maintained source map](references/sources.md) for the current supported release branches, version-skew policy, workload/disruption semantics, and API guidance.

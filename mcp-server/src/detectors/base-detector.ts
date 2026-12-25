@@ -242,7 +242,7 @@ export abstract class BaseErrorDetector extends EventEmitter {
   protected createBaseError(
     message: string,
     type: string,
-    stackTrace: any[] = []
+    stackTrace: DetectedError['stackTrace'] = []
   ): Omit<DetectedError, 'id' | 'context' | 'source'> {
     const category = this.categorizeError(message, type);
 

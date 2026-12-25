@@ -29,4 +29,25 @@ When Deno is part of the target, run the pinned Deno entrypoint with the exact l
 
 Run the pinned runtime through relevant install/build/test and external behavior paths. Exercise failures, cancellation, signal cleanup, package consumers, denied access, and deployment-sensitive behavior. Keep compatibility deviations and permission failures reproducible. Distinguish actual Bun/Deno execution from policy simulations or records supplied for analysis; a Node test or matching API name does not establish parity. Missing runtime evidence remains a qualification blocker.
 
+## Examples
+
+- Good: a Deno task runs the pinned entrypoint with least-privilege flags, writes an allowed output file, then a denied sibling read and a denied second network origin both fail, and each result is recorded against its grant.
+- Bad: replacing `node` with `bun` in every lifecycle script because Bun is the target. The script was part of the baseline contract; change it only when evidence or the task authorizes that specific command.
+
+## Anti-patterns
+
+| Pattern | Why it fails | Correction |
+| --- | --- | --- |
+| Blanket `--allow-all` to make a check pass | Hides the capability the task actually needs | Derive grants from observed operations; test denied neighbors |
+| Treating a Node test pass as runtime parity | API names match while semantics differ | Run the pinned Bun or Deno entrypoint end to end |
+| Assuming a successful install ran lifecycle scripts | Bun trust policy may have skipped them | Inspect trust state; verify generated outputs exist |
+| Widening permissions to read back a verification file | Permission to write does not imply permission to read | Have an authorized host verify, or record the limit |
+
+## Verification checklist
+
+- [ ] Pinned runtime and entrypoint executed, not simulated
+- [ ] Allowed operation and at least one denied neighbor/origin observed
+- [ ] Shutdown, signal, and child cleanup exercised when a server or subprocess is material
+- [ ] Missing runtime or unavailable operation recorded explicitly, permissions not widened
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

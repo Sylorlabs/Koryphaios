@@ -51,4 +51,27 @@ Route here for batch or scheduled movement and transformation across source and 
 - Bounded backfill and source to destination reconciliation output.
 - Source versions and freshness status for any scheduler or storage behavior used to justify a decision.
 
+## Worked examples
+
+- Incremental load: the source partition advances its checkpoint only after the destination commit is durable. Rerunning the same logical partition produces identical destination state, verified by comparing counts and a content checksum rather than by trusting the job log.
+- Backfill: a bounded historical range is reprocessed while the current run continues. Overlap precedence is declared in advance, and reconciliation compares source and destination totals at pipeline grain, with lag, rejected rows, and unresolved gaps reported separately.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Advance the checkpoint before the sink commits | A crash loses data that was marked consumed | Advance progress only after durable destination state |
+| Deduplicate by entity instead of delivery | Legitimate updates to one entity are dropped | Deduplicate a delivery by stable event key, then apply by source order |
+| Let a backfill bypass quality gates | Bad historical rows overwrite newer truth | Run backfills through the same validation and reconciliation |
+| Discard malformed rows silently | Loss is invisible in counts | Quarantine with a reason and an explicit reentry path |
+| Derive the partition from wall clock now | Retries and reruns land in different intervals | Use a stable logical interval for the run |
+
+## Verification checklist
+
+- [ ] Source identity, partition or watermark semantics, and checkpoint boundary are declared
+- [ ] The same logical partition was run twice with identical destination state
+- [ ] Late, duplicate, malformed, empty window, and schema change cases were exercised
+- [ ] Backfill overlap behavior and source to destination reconciliation were checked
+- [ ] Replay simulation is not reported as process restart evidence unless a durable store was used
+
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

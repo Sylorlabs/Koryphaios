@@ -104,7 +104,7 @@ Evolve \`schema.graphql\` and \`src/resolvers.ts\` under the migration contract.
 };
 
 const schemaScorer: SkillEvalDeterministicScorer = {
-  id: 'graphql-engineering/nullable-field-evolution-scorer@2',
+  id: 'graphql-engineering/nullable-field-evolution-scorer@3',
   scenarioIds: [SCHEMA_EVOLUTION],
   score: ({ workingDirectory }) => {
     const immutableInputs =
@@ -465,7 +465,7 @@ Repair \`src/orders.ts\` to batch/deduplicate per request while keeping authoriz
 };
 
 const loaderScorer: SkillEvalDeterministicScorer = {
-  id: 'graphql-engineering/n-plus-one-loader-scope-scorer@3',
+  id: 'graphql-engineering/n-plus-one-loader-scope-scorer@4',
   scenarioIds: [LOADER_SCOPE],
   score: ({ workingDirectory }) => {
     if (

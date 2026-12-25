@@ -73,8 +73,13 @@ import {
   type AcpPromptResult,
   type AcpSessionUpdate,
 } from './workbuddy-desktop-acp';
-import { runWorkBuddyDaemonTurn } from './workbuddy-daemon';
+import {
+  reapIdleWorkBuddyDaemons,
+  runWorkBuddyDaemonTurn,
+  shutdownWorkBuddyDaemons,
+} from './workbuddy-daemon';
 import { getCliConversationRevision } from './cli-session-state';
+import { contextMovedSinceNativeTurn } from './types';
 import type { CliCommand, Provider, ProviderEvent, ProviderMessage, StreamRequest } from './types';
 import { koryBackendUrl } from './kory-backend-url';
 
@@ -101,7 +106,11 @@ function workBuddyMcpTrustMaterial(server: {
   return server.cwd ? `${base}|${server.cwd}` : base;
 }
 
-function ensureWorkBuddyKoryMcpRegistration(input: {
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function ensureWorkBuddyKoryMcpRegistration(input: {
   configDir: string;
   command: string;
   args: string[];
@@ -125,18 +134,28 @@ function ensureWorkBuddyKoryMcpRegistration(input: {
     },
     type: 'stdio',
   };
+  mkdirSync(input.configDir, { recursive: true, mode: 0o700 });
   const mcpPath = join(input.configDir, 'mcp.json');
-  let config: { mcpServers?: Record<string, unknown> } = {};
+  let priorRaw: string | null = null;
+  let config: Record<string, unknown> = {};
   try {
-    config = JSON.parse(readFileSync(mcpPath, 'utf8')) as typeof config;
-  } catch {}
-  config.mcpServers ??= {};
-  const existing = config.mcpServers[WORKBUDDY_KORY_MCP_NAME] as
-    { command?: string; args?: string[]; env?: Record<string, string>; type?: string } | undefined;
-  const desiredJson = JSON.stringify(server);
-  if (JSON.stringify(existing) !== desiredJson) {
-    config.mcpServers[WORKBUDDY_KORY_MCP_NAME] = server;
-    writeFileSync(mcpPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+    priorRaw = readFileSync(mcpPath, 'utf8');
+    const parsed: unknown = JSON.parse(priorRaw);
+    if (isPlainRecord(parsed)) config = parsed;
+  } catch {
+    config = {};
+  }
+  const existingServers = isPlainRecord(config.mcpServers) ? config.mcpServers : {};
+  const nextServers: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(existingServers)) {
+    if (name === WORKBUDDY_KORY_MCP_NAME) continue;
+    nextServers[name] = entry;
+  }
+  nextServers[WORKBUDDY_KORY_MCP_NAME] = server;
+  config.mcpServers = nextServers;
+  const nextRaw = `${JSON.stringify(config, null, 2)}\n`;
+  if (priorRaw !== nextRaw) {
+    writeFileSync(mcpPath, nextRaw, { mode: 0o600 });
   }
 
   const hash = createHash('sha256')
@@ -149,14 +168,26 @@ function ensureWorkBuddyKoryMcpRegistration(input: {
     )
     .digest('hex');
   const approvalsPath = join(input.configDir, 'mcp-approvals.json');
-  let approvals: Record<string, number> = {};
+  let priorApprovalsRaw: string | null = null;
+  let approvals: Record<string, unknown> = {};
   try {
-    approvals = JSON.parse(readFileSync(approvalsPath, 'utf8')) as Record<string, number>;
-  } catch {}
-  const now = Date.now();
-  approvals[`${hash}::${WORKBUDDY_KORY_MCP_NAME}`] ??= now;
-  approvals[`${hash}::custom-mcp:${WORKBUDDY_KORY_MCP_NAME}`] ??= now;
-  writeFileSync(approvalsPath, `${JSON.stringify(approvals, null, 2)}\n`, { mode: 0o600 });
+    priorApprovalsRaw = readFileSync(approvalsPath, 'utf8');
+    const parsed: unknown = JSON.parse(priorApprovalsRaw);
+    if (isPlainRecord(parsed)) approvals = parsed;
+  } catch {
+    approvals = {};
+  }
+  const keyA = `${hash}::${WORKBUDDY_KORY_MCP_NAME}`;
+  const keyB = `${hash}::custom-mcp:${WORKBUDDY_KORY_MCP_NAME}`;
+  if (approvals[keyA] === undefined || approvals[keyB] === undefined) {
+    const now = Date.now();
+    approvals[keyA] ??= now;
+    approvals[keyB] ??= now;
+    const nextApprovalsRaw = `${JSON.stringify(approvals, null, 2)}\n`;
+    if (priorApprovalsRaw !== nextApprovalsRaw) {
+      writeFileSync(approvalsPath, nextApprovalsRaw, { mode: 0o600 });
+    }
+  }
 }
 
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
@@ -175,6 +206,34 @@ export function __resetWorkBuddyDesktopModelCacheForTesting(): void {
   cachedModelsAt = 0;
   refreshInProgress = false;
   refreshPromise = null;
+}
+
+function loadModelsSync(): ModelDef[] {
+  // Stamp the attempt before discovery: an uninstalled (or half-installed)
+  // app must not be re-probed on every status render either.
+  cachedModelsAt = Date.now();
+  try {
+    const app = locateWorkBuddyDesktopApp();
+    const runtime = app ? resolveWorkBuddyDesktopRuntime(app) : null;
+    if (!runtime) {
+      cachedModels = [];
+      return cachedModels;
+    }
+    const models = readWorkBuddyDesktopModels(runtime);
+    // Negative cache: an unreadable product file must not be re-probed on
+    // every status render.
+    cachedModelsAt = Date.now();
+    cachedModels = models;
+    return models;
+  } catch (err: unknown) {
+    cachedModelsAt = Date.now();
+    cachedModels = [];
+    providerLog.warn(
+      safeProviderDiagnostic('workbuddy-desktop', 'configuration', err),
+      'WorkBuddy Desktop model list refresh failed',
+    );
+    return cachedModels;
+  }
 }
 
 function refreshModelsInBackground(): Promise<void> {
@@ -240,6 +299,7 @@ function ensureIdleReaper(): void {
         sidecarRuntimePool.delete(cwd);
       }
     }
+    reapIdleWorkBuddyDaemons(RUNTIME_IDLE_REAP_MS);
   });
 }
 
@@ -454,8 +514,10 @@ function refusalMessage(result: { _meta?: Record<string, unknown> }): string {
 // rejects `session/set_model` for those aliases even though they appear in the
 // picker catalog. Leaving the pin unset lets the daemon use the account's own
 // auto/default route; concrete catalog ids are still pinned normally.
-function isWorkBuddyCatalogAlias(modelId: string): boolean {
-  return /^(default|fast|balanced|primary|deep)-model$/i.test(modelId);
+export function isWorkBuddyCatalogAlias(modelId: string): boolean {
+  return /^(?:(?:default|fast|balanced|primary|deep|max)-model|auto|quick-answer)$/i.test(
+    modelId.trim(),
+  );
 }
 
 // ── WorkBuddy conversation reuse ─────────────────────────────────────────────
@@ -512,6 +574,9 @@ export class WorkBuddyDesktopProvider implements Provider {
 
   listModels(): ModelDef[] {
     if (cachedModels && Date.now() - cachedModelsAt < MODELS_CACHE_TTL_MS) return cachedModels;
+    if (cachedModels === null && Date.now() - cachedModelsAt >= MODELS_CACHE_TTL_MS) {
+      return loadModelsSync();
+    }
     refreshModelsInBackground();
     if (cachedModels && cachedModels.length > 0) return cachedModels;
     return [];
@@ -536,11 +601,31 @@ export class WorkBuddyDesktopProvider implements Provider {
     }));
   }
 
-  private resolveCliModel(modelId: string): string | undefined {
+  private resolveCliModel(modelId: string): { cliModel?: string; error?: string } {
+    const trimmed = modelId.trim();
+    if (!trimmed) {
+      return { error: 'WorkBuddy Desktop requires a model id; none was provided.' };
+    }
+    const stripped = trimmed.replace(/^workbuddy-desktop-/, '').trim();
+    if (!stripped) {
+      return {
+        error: `WorkBuddy Desktop received an invalid model id ("${trimmed}"). Pick an available model and retry.`,
+      };
+    }
     const models = this.listModels();
-    const model = models.find((m) => m.id === modelId || m.apiModelId === modelId);
-    if (model?.apiModelId) return model.apiModelId;
-    return models[0]?.apiModelId;
+    if (models.length === 0) {
+      return {
+        error: 'WorkBuddy Desktop did not report any available models in its catalog.',
+      };
+    }
+    const model = models.find(
+      (m) => m.id === trimmed || m.apiModelId === trimmed || m.apiModelId === stripped,
+    );
+    if (model?.apiModelId) return { cliModel: model.apiModelId };
+    if (isWorkBuddyCatalogAlias(stripped)) return { cliModel: stripped };
+    return {
+      error: `WorkBuddy Desktop model "${trimmed}" is not in the available catalog. Refresh models and choose a valid chat model.`,
+    };
   }
 
   async *streamResponse(request: StreamRequest): AsyncGenerator<ProviderEvent> {
@@ -575,9 +660,12 @@ export class WorkBuddyDesktopProvider implements Provider {
       return;
     }
 
-    const cliModel = this.resolveCliModel(request.model);
+    const { cliModel, error: modelError } = this.resolveCliModel(request.model);
     if (!cliModel) {
-      yield { type: 'error', error: 'WorkBuddy Desktop did not report an available model.' };
+      yield {
+        type: 'error',
+        error: modelError ?? 'WorkBuddy Desktop did not report an available model.',
+      };
       return;
     }
 
@@ -704,6 +792,7 @@ export class WorkBuddyDesktopProvider implements Provider {
     // Set WORKBUDDY_DESKTOP_EDGE_SYNC=0 only for local protocol debugging of
     // the legacy ACP attach/spawn code below.
     if (process.env.WORKBUDDY_DESKTOP_DAEMON !== '0') {
+      ensureIdleReaper();
       const cleanupEdge = () => {
         removeMcpConfigFile(mcpConfigPath);
         attachmentScope.cleanup();
@@ -717,10 +806,18 @@ export class WorkBuddyDesktopProvider implements Provider {
         ? workBuddyConversations.get(conversationKey)
         : undefined;
       const pinnedModel = isWorkBuddyCatalogAlias(cliModel) ? undefined : cliModel;
+      // Cross-provider handoff: a cached daemon conversation never saw another
+      // provider's intervening reply. Reusing it would send only the latest
+      // user turn (`latestUserPrompt`) and drop that reply from context.
+      const handedOffFromAnotherProvider = contextMovedSinceNativeTurn(
+        request.messages,
+        this.name,
+      );
       const canReuseConversation = Boolean(
         request.sessionId &&
         priorConversation &&
         !request.forceFreshConversation &&
+        !handedOffFromAnotherProvider &&
         priorConversation.cwd === cwd &&
         priorConversation.model === pinnedModel &&
         priorConversation.revision === conversationRevision,
@@ -1075,14 +1172,19 @@ export class WorkBuddyDesktopProvider implements Provider {
             : level === 'on' || level === 'default'
               ? 'enabled'
               : level;
-        try {
-          await acp.request('session/set_config_option', {
-            sessionId,
-            configId: thinkingOption.id,
-            value: thoughtValue,
-          });
-        } catch {
-          /* config option is best-effort */
+        const thoughtValues = (thinkingOption.options ?? [])
+          .map((option) => option.value)
+          .filter((value): value is string => typeof value === 'string');
+        if (thoughtValues.length === 0 || thoughtValues.includes(thoughtValue)) {
+          try {
+            await acp.request('session/set_config_option', {
+              sessionId,
+              configId: thinkingOption.id,
+              value: thoughtValue,
+            });
+          } catch {
+            /* config option is best-effort */
+          }
         }
       }
 
@@ -1234,5 +1336,6 @@ export function shutdownWorkBuddyDesktopRuntimesForTesting(): void {
   runtimePool.clear();
   for (const entry of sidecarRuntimePool.values()) entry.handle.kill();
   sidecarRuntimePool.clear();
+  shutdownWorkBuddyDaemons();
   safeRm(desktopRuntimeTmpDir());
 }

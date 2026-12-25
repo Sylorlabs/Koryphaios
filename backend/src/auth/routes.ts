@@ -84,7 +84,7 @@ export async function handleLogin(req: Request): Promise<Response> {
 
     // Create session
     const now = Date.now();
-    const refreshExpiry = (tokenService as any).config?.refreshTokenExpiry || 604800;
+    const refreshExpiry = tokenService.refreshTokenExpiry;
 
     const session = await sessionStore.create({
       userId: user.id,
@@ -228,7 +228,7 @@ export async function handleRefresh(req: Request): Promise<Response> {
     );
 
     // Update session expiry
-    const refreshExpiry = (tokenService as any).config?.refreshTokenExpiry || 604800;
+    const refreshExpiry = tokenService.refreshTokenExpiry;
     await sessionStore.update(sessionId, {
       expiresAt: Date.now() + refreshExpiry * 1000,
     });

@@ -52,4 +52,29 @@ Compose when the user needs both outputs, but keep model integrity separate from
 
 Do not hard-code outputs into formulas, mix nominal and real values or monthly and annual units, use stale/wrong-period source facts, hide circularity or balancing plugs, double-count cash flows between statements/schedules, assume scenario outputs are predictions, or present unsupported precision where the model inputs are ranges or weak evidence.
 
+## Worked example
+
+Input: build a three-year cash-flow forecast for a subscription business from two years of actuals.
+
+Output: state purpose, horizon, periods, currency, units and nominal/real basis first, and reconcile the historical inputs to the filed or source records before forecasting. Drive the forecast from explicit drivers (customers times ARPU, churn, headcount times compensation) rather than a smooth growth percentage. Link income statement, balance sheet and cash flow so retained earnings and working capital tie without a balancing plug, then run balance, rollforward, units/sign and formula-consistency checks, reporting each as executed, failed or unavailable. Keep base/downside/upside as conditional scenarios, not probability forecasts.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Hard-code a forecast result into a formula region | Outputs must trace to assumption cells another analyst can audit |
+| Balance the sheet with an unexplained plug | A plug hides missing links; the balance must hold for economic reasons |
+| Mix nominal and real values, or monthly and annual units | Inconsistent basis silently corrupts every downstream number |
+| Treat a scenario output as a prediction | Scenarios are conditional cases unless probabilities are separately justified |
+| Present a checklist as reconciliation evidence | Report each check as executed, failed, blocked or unavailable |
+
+## Completion checklist
+
+- [ ] Purpose, horizon, periods, currency, units, basis and scenario set are stated before importing data.
+- [ ] Historical inputs are reconciled to authoritative source records for the correct period definitions.
+- [ ] Forecast drivers are explicit and causal-grained, with assumptions separated from calculations and outputs.
+- [ ] Linked statements balance without a plug, and circularity is explicit where present.
+- [ ] Audit checks (balance, rollforwards, units/sign, dates, scenario switch, formula drift) are reported with executed/failed/blocked status.
+- [ ] Every headline output traces to source data and assumption cells, with limitations and uncertainty preserved.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts. Keep this skill inside its declared responsibility; adjacent skills may compose with it but do not erase its evidence boundary.

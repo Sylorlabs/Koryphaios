@@ -92,6 +92,37 @@ export const PROFESSIONAL_SKILL_DEFINITIONS: SkillDefinition[] = [
     ],
   },
   {
+    name: 'design-taste',
+    description:
+      'Turn generic AI-looking web pages into distinctive, professional interfaces with deliberate typography, color, spacing, imagery, motion, and copy.',
+    domains: ['ui', 'visual-design', 'web'],
+    broader: ['visual-interface-design'],
+    activation: [
+      'design taste',
+      'taste skill',
+      'anti-slop',
+      'anti slop design',
+      'make it look designed',
+      'visual polish',
+      'landing page design',
+      'hero section',
+      'awwwards look',
+      'generic ai design',
+      'de-slop this page',
+      'design quality',
+    ],
+    excludes: ['voice only', 'approved brand system with no visual change requested'],
+    instructions: `Ground every visible decision in the named subject, its audience, and the one job the page must do; if the same design would suit an unrelated product, re-derive it. Write a compact token plan (4 to 6 named palette roles, type scale and roles, one spacing scale, radius and shadow logic) and review it against the generic default before building. Spend boldness in one memorable place, keep prices and controls with what they belong to, and never invent metrics, testimonials, logos, or capabilities. Render the built page at phone, tablet, desktop, and wide widths, check contrast, line length, overflow, focus, and reduced motion, and report what was observed versus what remains unverified. Behavior, browser mechanics, and formal accessibility conformance stay with their owning skills.`,
+    should: ['make this landing page look deliberately designed'],
+    shouldNot: ['change the cancellation behavior without touching styling'],
+    evidence: [
+      'Token plan traced to subject, audience, and job',
+      'Rendered inspection at multiple widths with observed results',
+      'Contrast, overflow, focus, and reduced-motion checks recorded',
+      'Before and after checklist with surviving AI tells carrying a stated reason',
+    ],
+  },
+  {
     name: 'content-error-design',
     description:
       'Design labels, instructions, status, errors, diagnostics, and recovery language that helps people act.',

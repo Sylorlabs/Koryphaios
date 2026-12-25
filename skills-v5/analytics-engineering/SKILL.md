@@ -13,7 +13,7 @@ Treat the caller's deliverables as a hard contract. Complete requested implement
 
 ## Transferable decisions
 
-- State the grain and stable unique key. If no stable key exists, define deduplication and its failure cases before choosing incrementality.
+- State the grain and stable unique key. If no stable key exists, define deduplication and its failure cases before choosing incrementality. Distinguish an exact duplicate delivery (same stable key and same payload: drop idempotently, count once) from a conflicting duplicate (same stable key, different amount/status/payload: reject or quarantine and fail a data test; never last-wins, never silently pick one, and never double count either variant). Test both cases explicitly.
 - Define incremental change predicates, late-arrival/correction behavior, schema changes, and the full-rebuild path. If order is observable, preserve canonical ordering and stable tie-breakers so incremental output matches a clean rebuild.
 - Own each business metric at one semantic boundary; repeated downstream formulas are drift risk.
 - Define metric identity and population semantics at the business entity that persists across periods. Do not compute churn, retention, or cohort movement from row identifiers that are recreated each period.
@@ -45,5 +45,25 @@ Route here when the task is about transformation models, warehouse grain, increm
 - Grain/keys, freshness assumptions, metric ownership, lineage, and material data-test results.
 - Reconciliation to authoritative aggregates and incremental-versus-full evidence when relevant.
 - Late-arrival, correction, or history evidence when those behaviors are in scope.
+
+## Worked example
+
+Model: order totals at order grain. Exact duplicate delivery (same order key, same payload) is dropped and counted once. Conflicting duplicate (same key, different amount) quarantines the row and fails the uniqueness test. Incremental run and full rebuild are compared over a period containing an updated key and a late record; row counts and the aggregate must match.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Last-wins on conflicting duplicates | Silently picks one amount and hides a real data conflict; quarantine and fail a data test |
+| Freshness reported as correctness | Fresh rows can still violate uniqueness, relationships, or ranges; run both checks separately |
+| Incremental result trusted without a rebuild comparison | Late arrivals and corrections drift silently; reconcile incremental output against a full recompute |
+
+## Completion checklist
+
+- [ ] Grain and stable unique key stated; duplicate classes defined before incrementality
+- [ ] Incremental output reconciled against a full rebuild over a representative period
+- [ ] Critical aggregate reconciled to the authoritative source at matching grain and boundary
+- [ ] Freshness reported separately from correctness checks
+- [ ] Regression tests fail on the known broken behavior and pass on the repair
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

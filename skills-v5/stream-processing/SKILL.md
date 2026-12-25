@@ -58,4 +58,25 @@ Failure boundaries: Do not claim global order from partition order, commit offse
 
 Routing, hierarchy selection, and paired skill/no skill provenance are evaluator-owned. Do not create meta-level selection narratives or claim paired-run evidence as agent-observed work; keep the deliverable focused on stream behavior, durable effect boundaries, and concrete broker or sink scope.
 
+## Worked examples
+
+**Example: replay applies a payment twice.** Store the idempotency record at the same durable boundary as the effect, advance the offset only after sink success, and verify with a fresh processor replaying the event that the sink value is unchanged and the method returns the duplicate outcome.
+**Example: old window never expires.** Expire both dedup identities and aggregates once the watermark passes the correction horizon, then verify a large watermark jump leaves only live windows and bounded state.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| Kafka orders records so the stream is ordered. | Ordering holds within a partition only. Keying decides both ordering scope and load distribution. |
+| Exactly once delivery covers duplicates. | Transport guarantees rarely cover the sink. Make effects idempotent at their durable boundary. |
+| Retries will eventually drain a poison event. | Unbounded retry is a silent stall. Quarantine or stop with observable accounting. |
+
+## Verification checklist
+
+- [ ] Partition key, ordering scope, event time, and watermark semantics stated
+- [ ] Duplicate, reorder, restart, and rebalance behavior exercised
+- [ ] Offset advancement proven aligned with durable effects, including failure after sink write
+- [ ] Poison events bounded with observable accounting
+- [ ] Watermark expiry bounds aggregates, dedup state, timers, and buffers separately
+
 Use [the maintained source map](references/sources.md) for facts that depend on versions or conflicting sources.

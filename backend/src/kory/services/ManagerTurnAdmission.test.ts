@@ -1251,11 +1251,12 @@ describe('KoryManager turn admission', () => {
 
       let drainedInput: { userMessage?: string } | undefined;
       const origStart = manager.startSessionTurn.bind(manager);
-      (manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }).startSessionTurn =
-        async (input, ...rest) => {
-          drainedInput = { userMessage: input.userMessage };
-          return origStart(input, ...rest);
-        };
+      (
+        manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }
+      ).startSessionTurn = async (input, ...rest) => {
+        drainedInput = { userMessage: input.userMessage };
+        return origStart(input, ...rest);
+      };
 
       await manager.rejectSessionTurn(owner!, 'test_owner_released');
       for (let attempt = 0; attempt < 50; attempt++) {
@@ -1305,11 +1306,12 @@ describe('KoryManager turn admission', () => {
 
       let drainedAttachments: unknown;
       const origStart = manager.startSessionTurn.bind(manager);
-      (manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }).startSessionTurn =
-        async (input, ...rest) => {
-          drainedAttachments = input.attachments;
-          return origStart(input, ...rest);
-        };
+      (
+        manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }
+      ).startSessionTurn = async (input, ...rest) => {
+        drainedAttachments = input.attachments;
+        return origStart(input, ...rest);
+      };
 
       await manager.rejectSessionTurn(owner!, 'test_owner_released');
       for (let attempt = 0; attempt < 50; attempt++) {
@@ -1318,9 +1320,7 @@ describe('KoryManager turn admission', () => {
       }
       expect(drainedAttachments).toEqual([attachment]);
     } finally {
-      await agentSteeringStore
-        .remove(`usrsteer_${sessionId}_steer-att-cmd`)
-        .catch(() => undefined);
+      await agentSteeringStore.remove(`usrsteer_${sessionId}_steer-att-cmd`).catch(() => undefined);
       await manager.shutdown();
       sqlite.close();
     }
@@ -1356,11 +1356,12 @@ describe('KoryManager turn admission', () => {
 
       const drained: string[] = [];
       const origStart = manager.startSessionTurn.bind(manager);
-      (manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }).startSessionTurn =
-        async (input, ...rest) => {
-          drained.push(input.userMessage);
-          return origStart(input, ...rest);
-        };
+      (
+        manager as unknown as { startSessionTurn: typeof manager.startSessionTurn }
+      ).startSessionTurn = async (input, ...rest) => {
+        drained.push(input.userMessage);
+        return origStart(input, ...rest);
+      };
 
       await manager.sendAgentSteeringNow(sessionId, 'kory-manager', second.steeringCommandId);
 
@@ -1373,6 +1374,73 @@ describe('KoryManager turn admission', () => {
     } finally {
       await agentSteeringStore.remove(`usrsteer_${sessionId}_steer-first`).catch(() => undefined);
       await agentSteeringStore.remove(`usrsteer_${sessionId}_steer-second`).catch(() => undefined);
+      await manager.shutdown();
+      sqlite.close();
+    }
+  });
+
+  test('a steer re-parked by a run that releases mid-drain is retried, not stranded in the cue', async () => {
+    const sessionId = 'steer-repark-retry';
+    const { sqlite, coordinator } = createRunCoordinator(sessionId);
+    const manager = createManager(coordinator);
+    try {
+      const internal = manager as unknown as {
+        runtimes: {
+          get(id: string): {
+            runClaimed: boolean;
+            abort?: AbortController;
+            pendingSteerInputs: Map<string, unknown>;
+          };
+        };
+        drainManagerSteeringQueue(sessionId: string): Promise<{ runId: string } | null>;
+      };
+      const runtime = internal.runtimes.get(sessionId);
+      runtime.runClaimed = true;
+      runtime.abort = new AbortController();
+
+      const command = await agentSteeringStore.enqueue({
+        sessionId,
+        agentId: 'kory-manager',
+        content: 'Steer that must not strand',
+      });
+      runtime.pendingSteerInputs.set(command.id, {
+        sessionId,
+        source: 'user',
+        sourceCommandId: 'repark-retry-cmd',
+        userMessage: 'Steer that must not strand',
+        inputAlreadyPersisted: true,
+      });
+
+      const admissions: string[] = [];
+      (manager as unknown as { startSessionTurn: unknown }).startSessionTurn = async (input: {
+        userMessage: string;
+      }) => {
+        admissions.push(input.userMessage);
+        if (admissions.length === 1) {
+          // The blocking run released while this drain was admitting; its
+          // end-of-run drain already coalesced into the in-flight drain, so
+          // nothing else will re-trigger the re-parked row.
+          runtime.runClaimed = false;
+          runtime.abort = undefined;
+          return { accepted: 'queued', steeringCommandId: command.id, userMessageId: 'u1' };
+        }
+        return {
+          accepted: true,
+          runId: 'run-retry',
+          completion: Promise.resolve({ status: 'completed' }),
+        };
+      };
+
+      await internal.drainManagerSteeringQueue(sessionId);
+      for (let attempt = 0; attempt < 50 && admissions.length < 2; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(admissions.filter((message) => message === 'Steer that must not strand')).toHaveLength(
+        2,
+      );
+      const row = await agentSteeringStore.getById(command.id);
+      expect(row?.status).not.toBe('queued');
+    } finally {
       await manager.shutdown();
       sqlite.close();
     }

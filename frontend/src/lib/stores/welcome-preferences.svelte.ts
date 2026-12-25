@@ -115,7 +115,9 @@ function createWelcomePreferencesStore() {
     if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
-    } catch {}
+    } catch {
+      // Storage is best effort here; a quota or privacy-mode failure must not break the UI.
+    }
   }
 
   async function persistToBackend(snapshot: WelcomePreferences) {
@@ -126,7 +128,9 @@ function createWelcomePreferencesStore() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(snapshot),
       });
-    } catch {}
+    } catch {
+      // This sync is best effort; a failed push must not surface as a user error.
+    }
   }
 
   async function flushBackendSaves() {

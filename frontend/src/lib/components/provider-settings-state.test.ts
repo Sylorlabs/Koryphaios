@@ -98,4 +98,22 @@ describe('provider settings state semantics', () => {
     expect(cliLabels).toContain("'kimicode'");
     expect(providersSource).toContain("'copilot',\n  'codex-auth'");
   });
+
+  it('avoids a duplicate Refresh button in ProviderAccountsSection and refreshes accounts from refreshProvider', () => {
+    const accountsSource = readFileSync(
+      join(process.cwd(), 'src/lib/components/settings/providers/ProviderAccountsSection.svelte'),
+      'utf8',
+    );
+    const providersSource = readFileSync(
+      join(process.cwd(), 'src/lib/stores/providers.svelte.ts'),
+      'utf8',
+    );
+
+    expect(accountsSource).not.toContain('loadProviderAccounts(prov.key, true)');
+    expect(accountsSource).not.toContain('>Refresh<');
+    expect(accountsSource).toContain('submitCliAccountLoginInput');
+    expect(providersSource).toMatch(
+      /async function refreshProvider[\s\S]*?if \(providerAccounts\[name\] !== undefined\)[\s\S]*?await loadProviderAccounts\(name, true\)/,
+    );
+  });
 });

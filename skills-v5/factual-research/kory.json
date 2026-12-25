@@ -168,12 +168,12 @@
       "verifiedAt": "2026-12-06"
     },
     {
-      "url": "https://prod.cursor.com/docs/rules",
+      "url": "https://code.claude.com/docs/en/memory",
       "sourceType": "official-docs",
-      "versionScope": "Cursor Rules documentation as available 2026-09-04",
+      "versionScope": "Anthropic Claude Code memory documentation (How Claude remembers your project: CLAUDE.md and auto memory) as available 2026-12-24",
       "staleAfterDays": 90,
-      "notes": "Focused, actionable, scoped guidance with references instead of duplicated large context.",
-      "verifiedAt": "2026-09-04"
+      "notes": "Focused, actionable project instructions kept in CLAUDE.md/AGENTS.md, with path-scoped .claude/rules/ and auto memory instead of duplicated large context.",
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://github.com/PracticalSwan/agent-skills/blob/main/research/SKILL.md",

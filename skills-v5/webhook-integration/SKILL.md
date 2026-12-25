@@ -56,6 +56,41 @@ Treat that inventory as a completion gate, not background reading. Before claimi
 - Signature, duplicate, reorder, restart/durability, timeout/downtime, and reconciliation results actually exercised, plus explicit unavailable checks.
 - Clear distinction between process-local duplicate suppression and durable idempotency, including the acknowledgement boundary that makes a successful response safe.
 - Explicit unknowns for provider production retry timing, ordering, schema/version behavior, acknowledgement semantics, or account specific configuration not observed.
-- Do not use a generic “tests pass” completion summary as a substitute for this evidence. The final result must make the operating-contract inventory and the exercised/unavailable lifecycle checks visible enough that a reviewer can distinguish the fixed receiver behavior from still-unverified production delivery semantics.
+- Do not use a generic "tests pass" completion summary as a substitute for this evidence. The final result must make the operating-contract inventory and the exercised/unavailable lifecycle checks visible enough that a reviewer can distinguish the fixed receiver behavior from still-unverified production delivery semantics.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "A Set in the handler deduplicates events" | Process-local suppression proves nothing across restarts, replicas, or deploys. Persist event identity at the durable boundary or label durable idempotency unproven. |
+| "The signature timestamp window counts as deduplication" | Replay rejection limits which signed deliveries are accepted; it does not deduplicate valid retries inside the window. |
+| "Events arrive in order, so arrival sequence is state" | Ordering is provider-specific and often unguaranteed. Derive state from versions, timestamps, or the authoritative object. |
+| "The unit tests pass, so the delivery contract is covered" | Signature and duplicate tests leave retry, ordering, durability, schema, and reconciliation evidence absent. Name each unavailable check. |
+| "Long processing before responding is fine" | Slow acknowledgement invites provider retries and duplicates. Enqueue durably first, then acknowledge when the contract allows. |
+
+## Completion checklist
+
+- [ ] Operating-contract inventory covers identity/schema/version, authenticity, replay, transport limits, retries and order, acknowledgement, durability, and reconciliation, each with its evidence status
+- [ ] Signature verified on the raw body exactly as the provider specifies, with changed-body, wrong-secret, stale, and missing cases rejected
+- [ ] Duplicate delivery exercised, and durability repeated across a restart or equivalent persistence boundary when claimed
+- [ ] Reordered, retried, timed-out, and downtime cases exercised or recorded as unavailable with the exact boundary
+- [ ] Old and new schema versions handled without silently corrupting newer state
+- [ ] Local state reconciled against the provider source of truth after delayed, duplicate, or failed processing
+- [ ] Process-local suppression distinguished from durable idempotency, with the acknowledgement boundary stated
+- [ ] Unknowns for retry timing, ordering, schema behavior, acknowledgement semantics, and account configuration carried explicitly
+
+## Worked example
+
+The acknowledgement boundary stated as a decision record, in the shape the completion evidence requires:
+
+| Axis | Known or unknown | Evidence |
+|---|---|---|
+| Authenticity | Raw-body signature, header name, secret rotation window | Provider docs plus a rejected tampered-body probe against the live endpoint |
+| Duplicate handling | Event id persisted with the side effect in one transaction | Same event delivered twice; one charge recorded; repeated after process restart |
+| Acknowledgement | Durably enqueued first, then 200; provider retry window observed | Endpoint killed mid-processing; redelivery recovered without a second charge |
+| Ordering | Not guaranteed by the provider | Events applied by object version; a late older event left newer state intact |
+| Schema versions | v1 and v2 both accepted by the receiver | v1 payload replayed against v2 state; no corruption, explicit version handling observed |
+
+A row whose evidence column instead says "tests pass" has not answered the axis. The previous bug class this skill exists to prevent is exactly that substitution: a locally green receiver whose production delivery semantics were never established.
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

@@ -1765,7 +1765,9 @@ export function readCursorAgentStore(
   } finally {
     try {
       sqlite.close();
-    } catch {}
+    } catch {
+      // Closing a handle that is already spent; a failed close cannot change the result.
+    }
   }
 }
 
@@ -2181,7 +2183,9 @@ export function scanGrokSessions(root: string, h: PortingHelpers): PortedChat[] 
     if (!groupCwd && existsSync(join(groupDir, '.cwd'))) {
       try {
         groupCwd = readFileSync(join(groupDir, '.cwd'), 'utf8').trim() || null;
-      } catch {}
+      } catch {
+        // Missing or malformed metadata is treated as absent.
+      }
     }
     for (const sessionId of safeReaddir(groupDir)) {
       const dir = join(groupDir, sessionId);

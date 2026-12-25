@@ -53,4 +53,23 @@ Re-open the saved file after writing it and confirm each key exists with a concr
 
 When a task supplies a verification artifact schema, write it with the exact field names, version strings, check identifiers, and terminal status it lists. Set the status from what you actually ran: a check you performed carries its observed result, and a check you could not run stays unverified with the reason recorded. Never leave a placeholder status after performing the work, and never claim a check you did not run.
 
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Root provider added to fix an overlay scope bug | Hides the wrong boundary and leaks the feature service application-wide |
+| `Validators.required` treated as non-blank proof | Whitespace-only strings pass; check the trimmed value in the submit path |
+| Constructor route snapshot on a reused component | Later paramMap changes never reach the component; observe the stream |
+
+## Worked example
+
+Feature overlay: `elementInjector` is the feature component's injector, `environmentInjector` stays the app one. Open and close the overlay twice, navigate feature A to B, and confirm the poller started and stopped exactly once per owner and no second service instance resolved.
+
+## Completion checklist
+
+- [ ] Injector lifetime matches ownership; overlays inherit the owning feature injector
+- [ ] Route-identity changes cancel superseded work and guard late writes by generation
+- [ ] Validation, whitespace rejection, and first-invalid focus verified in the rendered form
+- [ ] Build and relevant tests run; unavailable browser checks recorded, not claimed
+
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

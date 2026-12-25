@@ -105,10 +105,10 @@
   },
   "sources": [
     {
-      "url": "https://threejs.org/manual/en/color-management.html",
+      "url": "https://threejs.org/manual/#en/color-management",
       "sourceType": "official-docs",
       "versionScope": "Color-management manual inspected 2026-09-06",
-      "verifiedAt": "2026-09-06",
+      "verifiedAt": "2026-12-24",
       "staleAfterDays": 90,
       "notes": "Adopt distinctions between color and data textures, working space and output conversion. API flags remain version-specific; three.js is not a mandatory renderer."
     },

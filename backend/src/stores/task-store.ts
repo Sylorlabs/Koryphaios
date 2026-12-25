@@ -35,7 +35,7 @@ export class TaskStore implements ITaskStore {
   }
 
   async update(id: string, updates: Partial<KoryTask> & { status?: string; plan?: string }) {
-    const values: any = {};
+    const values: Partial<typeof tasks.$inferInsert> = {};
 
     if (updates.status) values.status = updates.status;
     if (updates.result) values.result = updates.result;
@@ -64,14 +64,14 @@ export class TaskStore implements ITaskStore {
     return rows.map((r) => this.mapRow(r));
   }
 
-  private mapRow(row: any): KoryTask & { sessionId: string; plan?: string } {
+  private mapRow(row: typeof tasks.$inferSelect): KoryTask & { sessionId: string; plan?: string } {
     return {
       id: row.id,
       sessionId: row.sessionId,
       description: row.description,
       domain: row.domain as KoryTask['domain'],
-      assignedModel: row.assignedModel,
-      assignedProvider: row.assignedProvider,
+      assignedModel: row.assignedModel ?? '',
+      assignedProvider: (row.assignedProvider ?? '') as KoryTask['assignedProvider'],
       status: row.status as KoryTask['status'],
       result: row.result ?? undefined,
       error: row.error ?? undefined,

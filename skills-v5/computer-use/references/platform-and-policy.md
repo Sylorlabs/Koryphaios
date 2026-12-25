@@ -4,7 +4,7 @@ Read this reference only when a task depends on current platform support, native
 
 ## Host owned contract
 
-The repository contract is defined by `shared/src/computer-use.ts`, `backend/src/computer-use/tools.ts`, the platform adapters under `backend/src/computer-use/`, and `docs/computer-use.md`. Those local sources own the exact tool vocabulary, permission matrix, application grant semantics, adapter capabilities, and current implementation limits. A skill package cannot expand any of them.
+The host contract defines this surface through its shared computer-use types, tool definitions, platform adapters, and host documentation. Those host sources own the exact tool vocabulary, permission matrix, application grant semantics, adapter capabilities, and current implementation limits. A skill package cannot expand any of them.
 
 Current structured tools include `computer_status`, `computer_list_apps`, `computer_observe`, `computer_click`, `computer_double_click`, `computer_move`, `computer_drag`, `computer_type`, `computer_key`, `computer_scroll`, `computer_wait`, and `computer_focus`. Tool presence is not capability proof. Query the active adapter and preserve an unsupported result.
 

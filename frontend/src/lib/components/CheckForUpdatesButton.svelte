@@ -23,7 +23,7 @@
         toast.success("You're on the latest version!");
       }
     } else if (updater.error) {
-      toast.error("Failed to check for updates");
+      toast.error(updater.error);
     }
   }
 

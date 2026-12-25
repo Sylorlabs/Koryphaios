@@ -47,4 +47,28 @@ Use research, usage data, feasibility evidence, prototypes, experiments, or oper
 
 When the task specifies result, verification, or evidence-map outputs, complete the smallest usable artifact set early and refine it afterward. Target each output path once per edit operation; if a batched edit is rejected, switch to independent writes instead of retrying the same operation across multiple targets. Re-open the outputs before claiming completion. Treat an authored procedure, evidence-map entry, or local checklist as a plan or structural check unless the corresponding command, result, and captured artifact are present. Keep live product, customer, analytics, feasibility, and paired-evaluation checks explicitly unavailable when they were not executed.
 
+## Worked example
+
+A team asks whether to build bulk import. The decision is framed first: target segment (ops admins at 50+ seats), current behavior (CSV by hand, measured support load), and outcome (activation rate and time-to-first-success, with support-contact guardrail). The evidence ledger separates observed facts (support tickets, analytics) from assumptions (stated interest in interviews) and missing evidence (no willingness-to-pay signal). Options include a smaller experiment (guided template plus concierge import for ten accounts) against full build and deferral; opportunity cost is stated by naming what the same capacity displaces. The brief ends with expand, iterate, hold, or stop conditions and the evidence window that will trigger reassessment, not a invented ship date.
+
+## Verification checklist
+
+- [ ] The decision is framed (segment, problem, baseline, constraints, horizon) before any scope is proposed
+- [ ] Evidence ledger separates observed facts, assumptions, confidence, contradictions, and missing evidence
+- [ ] Outcome and guardrail metrics with baselines and decision thresholds precede feature requirements
+- [ ] Credible alternatives (smaller experiment, process change, deferral, no build) are compared, including opportunity cost
+- [ ] The next learning loop states expand, iterate, hold, stop, or rollback conditions and its evidence window
+- [ ] Decision rationale preserves assumptions, rejected alternatives, owners, and the next evidence check
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Customers asked for it, so it is the requirement" | A requested solution is not the framed problem; trace requirements to the problem or a constraint |
+| "High story-point total means high value" | Story points measure delivery size, not user or business value |
+| "Score every input and let the total decide" | Correlated evidence double-counted in a score manufactures false precision |
+| "Roadmap priority implies a date" | Priority is not a schedule; do not invent dates from prioritization alone |
+| "It shipped, so it succeeded" | Compare outcomes to the hypothesis and guardrails; shipping is not success |
+| "Positive topline covers the guardrail breach" | A violated guardrail makes apparent success unacceptable, by definition |
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts. Keep this skill inside its declared responsibility; adjacent skills may compose with it but do not erase its evidence boundary.

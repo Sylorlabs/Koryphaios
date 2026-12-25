@@ -1,12 +1,23 @@
 import { resolve } from 'node:path';
 import { currentV5SkillEvaluationContractsPlugin } from './build-current-v5-contracts';
+import {
+  buildOmnirushPluginArtifact,
+  omnirushPluginArtifactPlugin,
+} from './build-omnirush-plugin-artifact';
+
+// The bundled backend must embed the Omnirush plugin: its source entrypoint
+// is not present beside build/server.js at runtime.
+const omnirushPluginArtifact = await buildOmnirushPluginArtifact();
 
 // Keep the production recipe's entry, target, and output layout unchanged.
 const result = await Bun.build({
   entrypoints: [resolve(import.meta.dir, '../src/server.ts')],
   outdir: resolve(import.meta.dir, '../build'),
   target: 'bun',
-  plugins: [currentV5SkillEvaluationContractsPlugin()],
+  plugins: [
+    currentV5SkillEvaluationContractsPlugin(),
+    omnirushPluginArtifactPlugin(omnirushPluginArtifact),
+  ],
 });
 if (!result.success) throw new AggregateError(result.logs, 'Backend build failed');
 for (const output of result.outputs) console.log(`Built ${output.path} (${output.size} bytes)`);

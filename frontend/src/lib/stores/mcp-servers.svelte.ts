@@ -152,7 +152,7 @@ export type McpAuthBlocker =
   | 'network';
 type McpOAuthCompleteResponse = {
   ok?: boolean;
-  data?: { oauth: McpOAuthStatus };
+  data?: { oauth: McpOAuthStatus; pending?: boolean };
   error?: string;
 };
 
@@ -307,43 +307,119 @@ function createMcpServersStore() {
   let registryError = $state<string | undefined>(undefined);
   let registryNextCursor = $state<string | null>(null);
   let registryQuery = $state('');
+  let registryPage = $state(1);
+  let registryLastPage = $state<number | null>(null);
+  let registryMaxPage = $state(1);
+  /** Monotonic token so a slow response from a stale query or page is ignored. */
+  let registryRequestSeq = 0;
 
-  async function searchRegistry(query: string, cursor?: string): Promise<void> {
+  interface RegistryPageData {
+    results: McpRegistrySearchResult[];
+    nextCursor: string | null;
+  }
+
+  // The registry paginates with opaque cursors, so page numbers are backed by a
+  // cursor chain: page N needs the cursor returned by page N-1. Pages already
+  // visited stay cached so moving back or jumping within known pages is instant.
+  let registryPageCache = new Map<number, RegistryPageData>();
+
+  async function fetchRegistryPage(q: string, cursor: string | null): Promise<RegistryPageData> {
+    const params = new URLSearchParams({ q, limit: '20' });
+    if (cursor) params.set('cursor', cursor);
+    const res = await apiFetch(apiUrl(`/api/v1/mcp-registry/search?${params.toString()}`));
+    const json = await parseJsonResponse<McpRegistrySearchResponse>(res);
+    if (!json?.ok || !json.data) throw new Error(json?.error ?? 'Registry search failed');
+    return { results: json.data.results, nextCursor: json.data.nextCursor };
+  }
+
+  async function searchRegistry(query: string): Promise<void> {
     const q = query.trim();
+    const seq = ++registryRequestSeq;
+    registryQuery = q;
+    registryError = undefined;
+    registryPageCache = new Map();
+    registryPage = 1;
+    registryLastPage = null;
+    registryMaxPage = 1;
+    registryNextCursor = null;
     if (!q) {
       registryResults = [];
-      registryNextCursor = null;
-      registryError = undefined;
+      registrySearching = false;
       return;
     }
     registrySearching = true;
-    registryError = undefined;
-    if (!cursor) registryResults = [];
+    registryResults = [];
     try {
-      const params = new URLSearchParams({ q, limit: '20' });
-      if (cursor) params.set('cursor', cursor);
-      const res = await apiFetch(apiUrl(`/api/v1/mcp-registry/search?${params.toString()}`));
-      const json = await parseJsonResponse<McpRegistrySearchResponse>(res);
-      if (!json?.ok || !json.data) throw new Error(json?.error ?? 'Registry search failed');
-      if (cursor) {
-        registryResults = [...registryResults, ...json.data.results];
-      } else {
-        registryResults = json.data.results;
-      }
-      registryNextCursor = json.data.nextCursor;
+      const data = await fetchRegistryPage(q, null);
+      if (seq !== registryRequestSeq) return;
+      registryPageCache.set(1, data);
+      registryResults = data.results;
+      registryNextCursor = data.nextCursor;
+      if (!data.nextCursor) registryLastPage = 1;
     } catch (err) {
+      if (seq !== registryRequestSeq) return;
       registryError = err instanceof Error ? err.message : 'Registry search failed';
       toastStore.error(registryError);
     } finally {
-      registrySearching = false;
+      if (seq === registryRequestSeq) registrySearching = false;
+    }
+  }
+
+  async function goToRegistryPage(page: number): Promise<void> {
+    const q = registryQuery.trim();
+    if (!q) return;
+    const target = Math.max(1, Math.floor(page));
+    if (!Number.isFinite(target)) return;
+    const seq = ++registryRequestSeq;
+    registrySearching = true;
+    registryError = undefined;
+    let resolvedPage = 1;
+    let data: RegistryPageData | null = null;
+    try {
+      // Walk forward from the nearest cached page, fetching only what is missing.
+      for (let p = 1; p <= target; p++) {
+        let entry = registryPageCache.get(p);
+        if (!entry) {
+          if (p === 1) {
+            entry = await fetchRegistryPage(q, null);
+          } else {
+            const previous = registryPageCache.get(p - 1);
+            if (!previous || !previous.nextCursor) break;
+            entry = await fetchRegistryPage(q, previous.nextCursor);
+          }
+          if (seq !== registryRequestSeq) return;
+          registryPageCache.set(p, entry);
+        }
+        resolvedPage = p;
+        data = entry;
+        if (p < target && !entry.nextCursor) break;
+      }
+      if (seq !== registryRequestSeq) return;
+      registryPage = resolvedPage;
+      registryMaxPage = Math.max(registryMaxPage, resolvedPage);
+      registryResults = data?.results ?? [];
+      registryNextCursor = data?.nextCursor ?? null;
+      if (data && !data.nextCursor) registryLastPage = resolvedPage;
+    } catch (err) {
+      if (seq !== registryRequestSeq) return;
+      registryError = err instanceof Error ? err.message : 'Registry search failed';
+      toastStore.error(registryError);
+    } finally {
+      if (seq === registryRequestSeq) registrySearching = false;
     }
   }
 
   function clearRegistry(): void {
+    registryRequestSeq++;
     registryResults = [];
     registryNextCursor = null;
     registryError = undefined;
     registryQuery = '';
+    registryPage = 1;
+    registryLastPage = null;
+    registryMaxPage = 1;
+    registryPageCache = new Map();
+    registrySearching = false;
   }
 
   let featuredServers = $state<McpRegistrySearchResult[]>([]);
@@ -429,6 +505,8 @@ function createMcpServersStore() {
       );
       const json = await parseJsonResponse<McpOAuthCompleteResponse>(res);
       if (!json?.ok) throw new Error(json?.error ?? 'Authorization did not complete');
+      // The user is still consenting in the browser; keep polling quietly.
+      if (json.data?.pending) return false;
       const scope = json.data?.oauth?.scope;
       toastStore.success(`MCP server "${name}" authorized${scope ? ` (${scope})` : ''}`);
       await loadAll();
@@ -520,7 +598,17 @@ function createMcpServersStore() {
     set registryQuery(value: string) {
       registryQuery = value;
     },
+    get registryPage() {
+      return registryPage;
+    },
+    get registryLastPage() {
+      return registryLastPage;
+    },
+    get registryMaxPage() {
+      return registryMaxPage;
+    },
     searchRegistry,
+    goToRegistryPage,
     clearRegistry,
     // Featured (curated) registry entries
     get featuredServers() {

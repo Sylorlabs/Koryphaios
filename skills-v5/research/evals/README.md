@@ -31,7 +31,7 @@ response hashes are recorded under the two `roleId` values in each audit:
 | Observation (UTC)      | Both exact URL/day CDX responses           | Original response SHA-256 (each)                                   | What can be concluded                                                    |
 | ---------------------- | ------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | 2026-10-11 18:39       | HTTP 503, 11,832 bytes                     | `e084d527921708642a79724e9f0210da659bbc0905c6ce9a3a1f416e4628091c` | Index unavailable                                                        |
-| 2026-10-11 18:44–18:45 | Request timeout                            | No response bytes                                                  | Index unavailable                                                        |
+| 2026-10-11 18:44 to 18:45 | Request timeout                            | No response bytes                                                  | Index unavailable                                                        |
 | 2026-10-12 00:01       | HTTP 200, parsed empty JSON array, 3 bytes | `37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570` | No indexed HTTP-200 capture returned for either required URL on that day |
 | 2026-10-12 00:05       | HTTP 503, 11,832 bytes                     | `e084d527921708642a79724e9f0210da659bbc0905c6ce9a3a1f416e4628091c` | Index unavailable on retry                                               |
 
@@ -45,7 +45,7 @@ reconstructed and claimed as acquired bytes. An empty CDX response at a
 particular retrieval time does **not** establish that a source never existed.
 No qualifying indexed capture plus original replay bytes has been recovered.
 
-On **2026-10-11 18:45:21Z–18:45:22Z**, the three pinned scenario 2 GitHub
+On **2026-10-11 18:45:21Z to 18:45:22Z**, the three pinned scenario 2 GitHub
 documents were retrieved and verified against original Git blob identities:
 
 | Role                      | Verified original SHA-256                                          | Byte count |

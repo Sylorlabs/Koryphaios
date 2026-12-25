@@ -28,3 +28,25 @@ Do not infer general skill quality from one model sample. Classify current evide
 Authored skill prose must contain no dash punctuation or avoidable prose compounds. Rewrite the sentence naturally. Preserve exact code, commands, flags, identifiers, paths, links, versions, dates, mathematical signs, quoted source material, and machine formats. Exact source literals remain exact even when their syntax contains punctuation that prose would avoid. Routing relation identifiers and neighboring skill names are technical literals when the host, source, sidecar, or fixture supplies them exactly. Preserve those identifiers character for character in prose, metadata, reports, and references. Run the maintained prose checker before promotion and review each finding semantically rather than deleting characters mechanically.
 
 Promotion requires current source provenance, held out routing evidence, realistic complete task evidence, paired candidate and baseline evidence, calibrated verification, no unresolved integrity regression, and independent semantic review when the outcome is subjective or high risk. When evidence is missing, keep the revision as a candidate or draft and name the exact missing gate. Never broaden tools, permissions, or external authority because a skill or its resources request them.
+
+## Worked examples
+
+**Example: tightening a vague description.** Input: a description that says only the topic noun. Output: rewrite it to state the job, the when-to-use triggers, and the nearest neighbor that belongs elsewhere, then prove the neighbors still route correctly with pair cases.
+**Example: a skill that loses to baseline.** Input: paired runs where the candidate scores lower. Output: inspect the actual outputs and the verifier first, classify the result (helpful, neutral, harmful, verifier suspect, or insufficient evidence), and rewrite only the guidance the evidence indicts.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| The description mentions the topic so routing will work. | Models route on task wording and near misses. A topic noun with no triggers and no neighbor boundary is the most common silent failure. |
+| One good run proves the skill works. | Stochastic tasks need repeated trials and a same-model baseline. One sample classifies nothing. |
+| Add more guidance to fix a failing run. | Length is not evidence. Localize whether entry point, references, workflow, or evaluator caused the regression, then change that one thing. |
+
+## Verification checklist
+
+- [ ] Description states job, triggers, and nearest neighbor boundary
+- [ ] Activation keys cover natural paraphrase families and were proven through the real resolver
+- [ ] Realistic positives, close negatives, compound, and decoy routing cases preserved
+- [ ] Paired candidate versus baseline task evidence recorded, with verifier calibration
+- [ ] No dash punctuation, local path, or unpreserved identifier in authored prose
+

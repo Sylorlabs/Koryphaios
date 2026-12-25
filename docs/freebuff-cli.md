@@ -152,7 +152,16 @@ are transient, so the registry retries the turn on the same model with a warm
 runtime instead of failing it outright; time in the server waiting room does
 not spend the startup or bridge deadlines. Catalog requests have a short startup deadline;
 executions allow a bounded five-minute window so human approvals are not cut off
-by a thirty-second catalog timeout. Cancellation revokes the turn and tears down
+by a thirty-second catalog timeout. A running turn that produces no log rows
+and no live output for five minutes, with no tool call still open, is stopped
+as a transient idle failure so the bounded same-model retry can restart it
+warm; an open tool call (including one parked on the user) defers that check,
+matching every other CLI harness. The account live-session slot queue and the
+waiting room are legitimate holds behind other work, so they are not idle
+failures: both re-emit their waiting state every minute (which keeps the
+manager stream alive and the wait visible) and both give up as transient
+errors after thirty minutes in queue rather than parking the turn
+indefinitely behind a holder that may never finish. Cancellation revokes the turn and tears down
 its private runtime and relay. Before the forced teardown — including on
 cancellation, where the wait is bounded to three seconds — the adapter sends
 the TUI's own Ctrl-C quit sequence and gives Freebuff's clean-exit path a

@@ -31,7 +31,12 @@ export const CLI_HARNESS_PROVIDERS = new Set<ProviderName>([
 // CLI harness providers that use a managed app-server instead of a CLI binary
 // on PATH. They get the 'local' deployment but don't go through the standard
 // cliAutoEnableCreds flow.
-export const MANAGED_CLI_PROVIDERS = new Set<ProviderName>(['codex-auth', 'workbuddy-desktop']);
+export const MANAGED_CLI_PROVIDERS = new Set<ProviderName>([
+  'codex-auth',
+  'workbuddy-desktop',
+  'freecode-desktop',
+  'deepai-code',
+]);
 
 export const LOCAL_PROVIDER_KEYS = new Set<ProviderName>([
   'local',
@@ -170,6 +175,9 @@ export function generateProviderLabel(name: string): string {
     poe: 'Poe',
     workbuddy: 'WorkBuddy',
     'workbuddy-desktop': 'WorkBuddy Desktop',
+    'freecode-desktop': 'Freecode Desktop',
+    'deepai-code': 'DeepAI Code',
+    capy: 'Capy',
     moark: 'Moark',
     wandb: 'Weights & Biases',
     submodel: 'SubModel',

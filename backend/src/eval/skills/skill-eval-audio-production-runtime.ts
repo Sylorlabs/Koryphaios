@@ -691,12 +691,12 @@ export const AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtur
 
 export const AUDIO_PRODUCTION_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'audio-production/encoded-interview-scorer-v5@2',
+    id: 'audio-production/encoded-interview-scorer-v5@3',
     scenarioIds: [INTERVIEW],
     score: ({ workingDirectory }) => score(INTERVIEW, workingDirectory),
   },
   {
-    id: 'audio-production/encoded-narration-scorer-v5@2',
+    id: 'audio-production/encoded-narration-scorer-v5@3',
     scenarioIds: [NARRATION],
     score: ({ workingDirectory }) => score(NARRATION, workingDirectory),
   },

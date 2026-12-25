@@ -3,6 +3,7 @@
   // Self-contained: depends only on the `theme` store and bindable color-picker
   // state shared with the drawer-level ColorPickerModal.
   import Check from 'lucide-svelte/icons/check';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
   import {
     theme,
@@ -16,15 +17,17 @@
 
   let {
     showColorPicker = $bindable(false),
-    colorPickerTarget = $bindable<'primary' | 'secondary'>('primary'),
+    colorPickerTarget = $bindable<'primary' | 'secondary' | 'theme'>('primary'),
     colorPickerScheme = $bindable<ThemeScheme>('dark'),
   }: {
     showColorPicker?: boolean;
-    colorPickerTarget?: 'primary' | 'secondary';
+    colorPickerTarget?: 'primary' | 'secondary' | 'theme';
     colorPickerScheme?: ThemeScheme;
   } = $props();
 
   const fontCategories = $derived([...new Set(theme.fonts.map((f) => f.category))]);
+  let fontMenuOpen = $state(false);
+  let fontQuery = $state('');
 
   function slotEquals(a: ModeAppearance, b: ModeAppearance): boolean {
     return (
@@ -34,7 +37,8 @@
       a.customAccent?.main === b.customAccent?.main &&
       a.customAccent?.hover === b.customAccent?.hover &&
       a.customSecondaryAccent?.main === b.customSecondaryAccent?.main &&
-      a.customSecondaryAccent?.hover === b.customSecondaryAccent?.hover
+      a.customSecondaryAccent?.hover === b.customSecondaryAccent?.hover &&
+      a.customBaseColor === b.customBaseColor
     );
   }
 
@@ -48,6 +52,12 @@
   function openColorPicker(scheme: ThemeScheme, target: 'primary' | 'secondary') {
     colorPickerScheme = scheme;
     colorPickerTarget = target;
+    showColorPicker = true;
+  }
+
+  function openCustomThemePicker(scheme: ThemeScheme) {
+    colorPickerScheme = scheme;
+    colorPickerTarget = 'theme';
     showColorPicker = true;
   }
 </script>
@@ -80,7 +90,7 @@
         Pick a mode, then give light and dark their own theme and accents.
       </p>
     </div>
-    <ThemeModeEditor onChooseAccent={openColorPicker} />
+    <ThemeModeEditor onChooseAccent={openColorPicker} onChooseCustomTheme={openCustomThemePicker} />
   </section>
 
   <section aria-labelledby="appearance-typography-heading">
@@ -95,47 +105,115 @@
         Choose the font family for the interface.
       </p>
     </div>
-    <div class="space-y-6">
-      {#each fontCategories as category (category)}
-        <div>
-          <p
-            class="mb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--color-text-muted)]"
+    <div class="space-y-4">
+      <div class="relative max-w-sm">
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={fontMenuOpen}
+          onclick={() => (fontMenuOpen = !fontMenuOpen)}
+          class="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] px-3.5 text-left transition-colors hover:border-[var(--color-border-bright)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
+        >
+          <span class="min-w-0">
+            <span
+              class="block truncate text-sm text-[var(--color-text-primary)]"
+              style="font-family: {theme.getFontFamily(theme.font)}"
+            >
+              {theme.fonts.find((f) => f.id === theme.font)?.label ?? theme.font}
+            </span>
+          </span>
+          <ChevronDown
+            size={15}
+            class="shrink-0 text-[var(--color-text-muted)] {fontMenuOpen ? 'rotate-180' : ''} transition-transform"
+          />
+        </button>
+
+        {#if fontMenuOpen}
+          <button
+            type="button"
+            aria-label="Close font menu"
+            class="fixed inset-0 z-10 cursor-default"
+            onclick={() => (fontMenuOpen = false)}
+          ></button>
+          <div
+            role="listbox"
+            aria-label="Font family"
+            class="absolute left-0 top-[calc(100%+6px)] z-20 max-h-80 w-full min-w-64 overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] p-1.5 shadow-xl"
           >
-            {category}
-          </p>
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-            {#each theme.fonts.filter((f) => f.category === category) as f (f.id)}
-              <button
-                type="button"
-                aria-pressed={theme.font === f.id}
-                class="flex flex-col gap-2 rounded-xl border p-4 text-left transition-colors
-                       {theme.font === f.id
-                  ? 'border-[var(--color-accent)] bg-[var(--color-surface-2)]'
-                  : 'border-[var(--color-border)] bg-[var(--color-surface-1)] hover:border-[var(--color-text-muted)] hover:bg-[var(--color-surface-2)]'}"
-                onclick={() => theme.setFont(f.id as FontFamily)}
-              >
-                <span class="text-[11px] font-medium text-[var(--color-text-muted)]">{f.label}</span>
-                <span
-                  class="text-lg leading-tight text-[var(--color-text-primary)]"
-                  style="font-family: {theme.getFontFamily(f.id as FontFamily)}">Koryphaios</span
+            <input
+              type="search"
+              bind:value={fontQuery}
+              placeholder="Search fonts…"
+              aria-label="Search fonts"
+              class="mb-1.5 h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-0)] px-3 text-xs text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-border-bright)]"
+            />
+            {#each fontCategories as category (category)}
+              {@const visible = theme.fonts.filter(
+                (f) =>
+                  f.category === category &&
+                  (!fontQuery.trim() ||
+                    f.label.toLowerCase().includes(fontQuery.trim().toLowerCase())),
+              )}
+              {#if visible.length}
+                <p
+                  class="px-2.5 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-text-muted)]"
                 >
-                <span
-                  class="text-[11px] text-[var(--color-text-secondary)]"
-                  style="font-family: {theme.getFontFamily(f.id as FontFamily)}"
-                  >The quick brown fox</span
-                >
-                {#if theme.font === f.id}
-                  <span
-                    class="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent)]"
+                  {category}
+                </p>
+                {#each visible as f (f.id)}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={theme.font === f.id}
+                    class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors {theme.font ===
+                    f.id
+                      ? 'bg-[var(--color-surface-3)]'
+                      : 'hover:bg-[var(--color-surface-2)]'}"
+                    onclick={() => {
+                      theme.setFont(f.id as FontFamily);
+                      fontMenuOpen = false;
+                      fontQuery = '';
+                    }}
                   >
-                    <Check size={10} strokeWidth={3} /> Active
-                  </span>
-                {/if}
-              </button>
+                    <span
+                      class="truncate text-sm text-[var(--color-text-primary)]"
+                      style="font-family: {theme.getFontFamily(f.id as FontFamily)}"
+                    >
+                      {f.label}
+                    </span>
+                    {#if theme.font === f.id}
+                      <Check size={13} strokeWidth={3} class="shrink-0 text-[var(--color-accent)]" />
+                    {/if}
+                  </button>
+                {/each}
+              {/if}
             {/each}
+            {#if !theme.fonts.some(
+                (f) => !fontQuery.trim() || f.label.toLowerCase().includes(fontQuery.trim().toLowerCase()),
+              )}
+              <p class="px-2.5 py-3 text-xs text-[var(--color-text-muted)]">No fonts match “{fontQuery}”.</p>
+            {/if}
           </div>
-        </div>
-      {/each}
+        {/if}
+      </div>
+
+      <div
+        class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] px-5 py-4"
+        aria-live="polite"
+      >
+        <p
+          class="text-lg leading-snug text-[var(--color-text-primary)]"
+          style="font-family: {theme.getFontFamily(theme.font)}"
+        >
+          Koryphaios — The quick brown fox jumps over the lazy dog.
+        </p>
+        <p
+          class="mt-1 text-[13px] text-[var(--color-text-secondary)]"
+          style="font-family: {theme.getFontFamily(theme.font)}"
+        >
+          AaBbCcDdEeFfGg 0123456789 — preview updates live as you pick.
+        </p>
+      </div>
     </div>
   </section>
 </SettingsPage>

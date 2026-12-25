@@ -3,6 +3,7 @@ import {
   byModelFromSamples,
   applyOpenRouterEquivalentPricingFromCatalog,
   makeApiEquivalentResolver,
+  windowsFromSamples,
   CLI_API_PROVIDER_MAP,
   CLI_QUOTA_TTL_MS,
   codexQuotaLabel,
@@ -208,11 +209,87 @@ describe('OpenRouter equivalent valuation', () => {
     expect(report.apiProviderName).toBe('openrouter');
     expect(report.byModel[0]?.apiEquivalent).toBe('anthropic/claude-sonnet-4.5');
     expect(report.apiValueCoverage).toBe('full');
-    expect(report.apiValueUsd).toBeCloseTo(0.06, 10);
+    expect(report.apiValueUsd).toBeCloseTo(0.0465, 10);
+    expect(report.apiFreshValueUsd).toBeCloseTo(0.06, 10);
     expect(report.apiValueMinUsd).toBeCloseTo(0.0195, 10);
     expect(report.apiValueMaxUsd).toBeCloseTo(0.07125, 10);
     expect(report.apiCacheAdjustedValueUsd).toBeCloseTo(0.0465, 10);
     expect(report.cacheAccounting).toBe('provider-reported');
+  });
+
+  test('computes per-window apiValueUsd and byModel without leaking 30d totals into 24h', () => {
+    const samples: UsageSample[] = [
+      {
+        ...sample(NOW - 10 * DAY, 'claude-sonnet-4-5-20250929', 100_000, 10_000),
+        cacheRead: 90_000,
+        cacheReadIncludedInTokensIn: true,
+        cacheReadEvidence: true,
+      },
+      {
+        ...sample(NOW - 2 * 3_600_000, 'claude-sonnet-4-5-20250929', 10_000, 1_000),
+        cacheRead: 8_000,
+        cacheReadIncludedInTokensIn: true,
+        cacheReadEvidence: true,
+      },
+    ];
+    const report: CliUsageReport = {
+      provider: 'claude',
+      apiProviderName: 'anthropic',
+      available: true,
+      attribution: 'account' as const,
+      windows: windowsFromSamples(samples, NOW),
+      dailyUsage: [],
+      quotas: [],
+      byModel: byModelFromSamples(samples, NOW),
+      updatedAt: NOW,
+    };
+    const catalog = parseOpenRouterPricingCatalog({
+      data: [
+        {
+          id: 'anthropic/claude-sonnet-4.5',
+          canonical_slug: 'anthropic/claude-4.5-sonnet-20250929',
+          pricing: {
+            prompt: '0.000003',
+            completion: '0.000015',
+            input_cache_read: '0.0000003',
+          },
+        },
+      ],
+    });
+
+    applyOpenRouterEquivalentPricingFromCatalog(report, samples, NOW, catalog);
+
+    const dayWin = report.windows.find((w) => w.period === 'day');
+    const monthWin = report.windows.find((w) => w.period === 'month');
+    // 24h: 2,000 fresh * $3/M ($0.006) + 8,000 cache * $0.3/M ($0.0024) + 1,000 out * $15/M ($0.015) = $0.0234
+    expect(dayWin?.apiValueUsd).toBeCloseTo(0.0234, 10);
+    expect(dayWin?.activeDays).toBe(1);
+    expect(dayWin?.byModel).toHaveLength(1);
+    expect(dayWin?.byModel?.[0]?.apiValueUsd).toBeCloseTo(0.0234, 10);
+
+    // 30d: 10d-ago sample (10k*$3/M + 90k*$0.3/M + 10k*$15/M = 0.03 + 0.027 + 0.15 = 0.207) + 0.0234 = 0.2304
+    expect(monthWin?.apiValueUsd).toBeCloseTo(0.2304, 10);
+    expect(monthWin?.activeDays).toBe(2);
+    expect(report.apiValueUsd).toBeCloseTo(0.2304, 10);
+
+    // Zero-token 24h window gets explicit 0, not 30d total
+    const oldOnlySamples: UsageSample[] = [samples[0]!];
+    const oldReport: CliUsageReport = {
+      provider: 'claude',
+      apiProviderName: 'anthropic',
+      available: true,
+      attribution: 'account' as const,
+      windows: windowsFromSamples(oldOnlySamples, NOW),
+      dailyUsage: [],
+      quotas: [],
+      byModel: byModelFromSamples(oldOnlySamples, NOW),
+      updatedAt: NOW,
+    };
+    applyOpenRouterEquivalentPricingFromCatalog(oldReport, oldOnlySamples, NOW, catalog);
+    const emptyDay = oldReport.windows.find((w) => w.period === 'day');
+    expect(emptyDay?.tokensIn).toBe(0);
+    expect(emptyDay?.apiValueUsd).toBe(0);
+    expect(emptyDay?.byModel).toEqual([]);
   });
 });
 

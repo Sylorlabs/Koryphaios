@@ -203,4 +203,29 @@ Route here for sender authentication, SMTP or provider delivery states, bounces,
 - Explicit labels for live, simulated, inferred, stale, unavailable, and unresolved evidence.
 - A completion claim scoped to the controls actually exercised; rows that are unresolved, unavailable, simulated, or not applicable remain explicit instead of being summarized as fully verified.
 
+## Worked example
+
+Input: transactional receipts land in spam at one mailbox provider while another provider is clean, and acceptance rates look healthy.
+
+Output: separate the evidence layers before changing anything. Confirm SPF, DKIM and DMARC pass and align on received headers for the actual `From` and `Return-Path` identities. If authentication is misaligned, fix that first and defer reputation experiments, because the defect confounds placement. Only with authentication stable, run one bounded seed cohort per mailbox provider holding identity, content and volume constant, with a predefined stop condition and rollback to the last known good sending state. Report provider acceptance, mailbox delivery and inbox placement as three separate results.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Call a provider `delivered` event proof of inbox placement | Acceptance, mailbox delivery and placement are different observations; label which one was actually seen |
+| Retry a permanent bounce or resend after an ambiguous timeout | Permanent failure is terminal for that attempt; an unknown outcome needs reconciliation, not a fresh submission |
+| Let failover bypass suppression or unsubscribe state | Failover rechecks suppression, consent and retry budget before any second provider is used |
+| Fix a failed alignment boolean by rewriting DNS identities | An alignment failure can be provider configuration or envelope identity; change DNS only for an identified DNS defect |
+| Collapse transactional and marketing mail into one reputation stream | Separate streams so one class cannot damage the reputation of the other without an explicit reason |
+
+## Completion checklist
+
+- [ ] Logical notification, attempt and provider identities are durable and distinct, with template version and stream recorded.
+- [ ] Suppression, unsubscribe and consent state were checked on every send and failover path, including negative cases.
+- [ ] Authentication evidence comes from received headers for the identities actually used, not from a local alignment boolean.
+- [ ] Bounce, complaint and duplicate paths were exercised, with retry exhaustion and operator review reachable.
+- [ ] Acceptance, delivery and placement results are reported separately, each labeled live, simulated, inferred or unavailable.
+- [ ] Any experiment states baseline, single change, cohort, stop condition and rollback, and rollback was considered before expansion.
+
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

@@ -128,4 +128,21 @@ describe('QuestionCard', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Minimize question' }));
     expect(card.getAttribute('data-collapsed')).toBe('true');
   });
+
+  it('renders sandboxed HTML previews inside option labels with theme injection', () => {
+    mocks.pendingQuestion = {
+      question: 'Choose an icon:',
+      options: ['Option A\n\n```html height=96 flush\n<div>Option A preview</div>\n```', 'Option B'],
+      allowOther: false,
+    };
+    render(QuestionCard);
+
+    const card = screen.getByTestId('question-card');
+    const optionFrame = card.querySelector('.option-label iframe.kory-html-frame');
+    expect(optionFrame).not.toBeNull();
+    expect(optionFrame?.getAttribute('sandbox')).toBe('');
+    expect(optionFrame?.getAttribute('style')).toContain('height: 96px');
+    expect(optionFrame?.getAttribute('srcdoc')).toContain('@layer kory-base');
+    expect(optionFrame?.getAttribute('srcdoc')).toContain('background:transparent');
+  });
 });

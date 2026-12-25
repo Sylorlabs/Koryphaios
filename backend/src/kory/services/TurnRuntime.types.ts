@@ -18,6 +18,10 @@ export interface InternalMessage {
   reasoningContent?: string;
   tool_call_id?: string;
   tool_calls?: CompletedToolCall[];
+  /** Provider that authored an assistant row (loaded from `StoredMessage.provider`
+   *  or stamped when this run appends it). Used only to decide cross-provider
+   *  replay ownership — never sent on the wire. */
+  producerProvider?: string;
 }
 
 export interface TurnStreamUsage {

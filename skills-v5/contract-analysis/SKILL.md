@@ -28,4 +28,26 @@ Trace exceptions around liability caps, indemnities, warranties, termination, re
 
 Return a source linked issue record with the clause, operational consequence, uncertainty, responsible reviewer, and a proposed question or negotiation objective. Separate plain language extraction from jurisdiction dependent enforceability or legal advice. Do not rewrite exact evidence to a house style, invent missing protections, send notices, accept terms, or sign on the basis of an analysis request.
 
+## Examples
+
+- Good: an issue record cites the exact liability-cap clause and its schedule exception, states the operational consequence (notice must be served within the window in section X), flags the ambiguity between the cap and the indemnity carve-out, and routes enforceability to qualified legal review.
+- Bad: summarizing the agreement in friendly prose and concluding the limitation "probably protects us." That mixes extraction with a legal conclusion and hides the exception that decides the risk.
+
+## Anti-patterns
+
+| Pattern | Why it fails | Correction |
+| --- | --- | --- |
+| Ignoring exhibits, schedules, and definitions | Material terms live there; the body alone misstates obligations | Follow every reference before concluding a clause is absent |
+| Treating an unsupplied document as a missing clause | Absence from the bundle is not absence from the contract | Distinguish not-supplied from absent, and say which |
+| Computing a deadline from an assumed trigger date | Counting rules and trigger events decide real deadlines | Calculate only from a known trigger and the stated counting rule |
+| Paraphrasing defined terms into house style | Renames change legal meaning | Keep quotations and defined terms exact |
+
+## Verification checklist
+
+- [ ] Document set, precedence order, parties, jurisdiction, and signature status established
+- [ ] Material obligations mapped to owner, trigger, condition, deadline, and consequence
+- [ ] Defined terms, exhibits, amendments, caps/exceptions, and survival clauses cross-referenced
+- [ ] Extraction separated from jurisdiction-dependent enforceability; legal-review items flagged by owner
+- [ ] Unresolved ambiguities preserved with competing interpretations, not silently resolved
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

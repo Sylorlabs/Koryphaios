@@ -45,7 +45,19 @@ const NATIVE_PROVIDERS = new Set([
 //
 // Qoder and Hermes Agent run headless with their own tool catalogs and no
 // measured MCP/kory-tool wiring yet, so they are explicitly excluded.
-const PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE = new Set<string>(['qoder', 'hermes']);
+// freecode-desktop drives the app's runtime.mjs over HTTP with no MCP-config
+// lever (its bridge honestly declares supportsMcp: false), and deepai-code
+// serializes the turn into one `deepai chat -p` prompt with no client-tool
+// surface — neither can invoke Kory tools today. capy's Thread API likewise
+// has no client-tool surface at all (capy.ts refuses tool-bearing turns), so
+// claiming control-plane support for it is simply false.
+const PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE = new Set<string>([
+  'qoder',
+  'hermes',
+  'freecode-desktop',
+  'deepai-code',
+  'capy',
+]);
 
 export function supportsKoryControlPlaneTools(provider: ProviderName | string): boolean {
   return !PROVIDERS_WITHOUT_KORY_TOOL_BRIDGE.has(String(provider));

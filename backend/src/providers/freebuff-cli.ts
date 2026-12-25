@@ -71,9 +71,20 @@ import { executableSuffixes, findOnPath } from '../runtime/platform';
 import { discardTree } from '../runtime/discard-tree';
 
 const ACCOUNT_PREFIX = 'freebuff-account:';
-/** Turns have no wall-clock limit of their own. This only bounds a wait for the
- * account slot (and stays inside setTimeout's 32-bit range). */
-const UNBOUNDED_SLOT_WAIT_MS = 2_000_000_000;
+/** Silence budget for a running turn, matching every other CLI harness: a turn
+ * that produces no log rows, no live output and has no open tool call for this
+ * long is hung, not working. Queue waits and open tools defer it (below). */
+const FREEBUFF_TURN_IDLE_TIMEOUT_MS = 300_000;
+/** Total bound on legitimate queue waits: the per-account live-session slot and
+ * the server-side waiting room. Both are real queues behind work that can take
+ * minutes, so the bound is generous, but neither may park a turn forever: an
+ * unbounded wait previously outlived the manager's idle abort and surfaced as
+ * an opaque thirty-minute stream timeout instead of an actionable error. */
+const FREEBUFF_QUEUE_WAIT_TIMEOUT_MS = 30 * 60_000;
+/** How often a queued or slot-waiting state is re-emitted. Each emission resets
+ * the manager's stream idle clock, so a legitimate queue wait stays alive and
+ * visible instead of dying silently at that outer deadline. */
+const FREEBUFF_WAITING_HEARTBEAT_MS = 60_000;
 /** Restarts in a row that may end without any output before giving up. */
 const MAX_BARREN_SESSION_RESTARTS = 3;
 /** Hard ceiling on combined session-restart + connection-retry attempts per turn.
@@ -100,6 +111,10 @@ const FREEBUFF_STANDING_OVERHEAD_FLOOR_TOKENS = 8_000;
 const FREEBUFF_STANDING_OVERHEAD_CEILING_TOKENS = 48_000;
 const FREEBUFF_OUTPUT_RESERVE_TOKENS = 8_192;
 const FREEBUFF_MIN_BUDGETABLE_WINDOW_TOKENS = 16_000;
+/** Conservative fallback window when a model (e.g. freebuff/cli-default) does
+ *  not report its own context window, preventing unbounded paste payloads. */
+const FREEBUFF_DEFAULT_FALLBACK_WINDOW_TOKENS = 128_000;
+const FREEBUFF_TOOL_INPUT_SUMMARY_CHARS = 600;
 const FREEBUFF_MIN_TRUNCATED_BLOCK_CHARS = 512;
 const FREEBUFF_BUDGET_LABEL = '[Koryphaios]';
 
@@ -265,9 +280,35 @@ export function fitFreebuffPrompt(
   return prompt;
 }
 
+/** Normalize line endings and strip bracketed-paste delimiters so raw output
+ *  from other providers' tools can never prematurely close the tmux paste frame
+ *  or drift the TUI's character-count receipt. */
+export function sanitizeFreebuffPasteText(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replace(/\x1b\[20[01]~/g, '');
+}
+
+function summarizeFreebuffToolInput(input: unknown): string {
+  if (input === undefined || input === null) return '';
+  try {
+    const serialized = typeof input === 'string' ? input : JSON.stringify(input);
+    if (!serialized || serialized === '{}') return '';
+    return serialized.length > FREEBUFF_TOOL_INPUT_SUMMARY_CHARS
+      ? `${serialized.slice(0, FREEBUFF_TOOL_INPUT_SUMMARY_CHARS)}…`
+      : serialized;
+  } catch {
+    return '';
+  }
+}
+
 /**
- * Keep text and image extraction in one pass so a future refactor cannot
- * advertise image support while silently flattening image blocks again.
+ * Keep text, tool activity, and image extraction in one pass over atomic
+ * message blocks so multi-paragraph messages and cross-provider tool history
+ * are never sliced mid-message when trimming to fit the context window.
+ *
+ * Only images on the active (latest) user message are materialized as live PTY
+ * attachments; images from earlier turns become lightweight text placeholders
+ * so prior vision turns from other providers never break a text-only Freebuff
+ * turn or blow the 5 MB transport cap.
  */
 export function buildFreebuffPtyTurn(
   systemPrompt: string,
@@ -275,36 +316,56 @@ export function buildFreebuffPtyTurn(
   contextWindow?: number,
 ): FreebuffPtyTurn {
   const images: FreebuffPtyImage[] = [];
-  const history = messages
-    .map((message) => {
-      const content =
-        typeof message.content === 'string'
-          ? message.content
-          : message.content
-              .map((block) => {
-                if (block.type !== 'image') return block.text ?? block.toolOutput ?? '';
-                const mimeType = block.imageMimeType?.toLowerCase() ?? '';
-                const extension = FREEBUFF_IMAGE_MIME_EXTENSIONS.get(mimeType);
-                if (!extension) {
-                  throw new Error(
-                    `Freebuff PTY does not support image type ${block.imageMimeType ?? '(missing)'}`,
-                  );
-                }
-                if (!block.imageData?.trim()) {
-                  throw new Error('Freebuff PTY received an image block without image data');
-                }
-                images.push({ data: block.imageData, mimeType, extension });
-                return `[Attached image ${images.length}]`;
-              })
-              .filter(Boolean)
-              .join('\n');
-      return content.trim() ? `${message.role.toUpperCase()}: ${content.trim()}` : '';
-    })
-    .filter(Boolean)
-    .join('\n\n');
-  const blocks = history ? history.split('\n\n') : [];
+  const lastUserIndex = (() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === 'user') return index;
+    }
+    return -1;
+  })();
+
+  const blocks: string[] = [];
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index]!;
+    const isLatestUserMessage = index === lastUserIndex;
+    const content =
+      typeof message.content === 'string'
+        ? message.content
+        : message.content
+            .map((block) => {
+              if (block.type === 'tool_use') {
+                const args = summarizeFreebuffToolInput(block.toolInput);
+                const name = block.toolName ?? 'unknown';
+                return args ? `[Tool call: ${name}] ${args}` : `[Tool call: ${name}]`;
+              }
+              if (block.type === 'tool_result') {
+                const name = block.toolName ? ` (${block.toolName})` : '';
+                const status = block.isError ? ' ERROR' : '';
+                const body = block.toolOutput ?? block.text ?? '';
+                return `[Tool result${name}${status}]${body ? ` ${body}` : ''}`;
+              }
+              if (block.type !== 'image') return block.text ?? block.toolOutput ?? '';
+              if (!isLatestUserMessage) return '[Earlier attached image omitted]';
+              const mimeType = block.imageMimeType?.toLowerCase() ?? '';
+              const extension = FREEBUFF_IMAGE_MIME_EXTENSIONS.get(mimeType);
+              if (!extension) {
+                throw new Error(
+                  `Freebuff PTY does not support image type ${block.imageMimeType ?? '(missing)'}`,
+                );
+              }
+              if (!block.imageData?.trim()) {
+                throw new Error('Freebuff PTY received an image block without image data');
+              }
+              images.push({ data: block.imageData, mimeType, extension });
+              return `[Attached image ${images.length}]`;
+            })
+            .filter(Boolean)
+            .join('\n');
+    const cleaned = sanitizeFreebuffPasteText(content).trim();
+    if (cleaned) blocks.push(`${message.role.toUpperCase()}: ${cleaned}`);
+  }
+
   return {
-    prompt: fitFreebuffPrompt(systemPrompt, blocks, contextWindow),
+    prompt: fitFreebuffPrompt(sanitizeFreebuffPasteText(systemPrompt), blocks, contextWindow),
     images,
   };
 }
@@ -690,13 +751,22 @@ export function freebuffPrivateCliArgs(runRoot: string, workspace: string): stri
   return ['--cwd', workspace, '--trust-agents'];
 }
 
+/** Stage-progress hook for the pre-submission waits. The adapter forwards
+ *  each tick as a `waiting` event so the user sees which stage the turn is
+ *  in instead of silence until the outer manager idle abort. The direct/test
+ *  callers pass nothing and get the old behaviour. */
+export type FreebuffStageHook = (stage: string) => void;
+
 export async function waitForFreebuffStartup(
   tmux: FreebuffTmux,
   session: string,
   signal?: AbortSignal,
   timeoutMs = 45_000,
+  onStage?: FreebuffStageHook,
+  queueTimeoutMs = FREEBUFF_QUEUE_WAIT_TIMEOUT_MS,
 ): Promise<void> {
   let startedAt = Date.now();
+  let queuedSinceAt = 0;
   let lastWelcomeEnterAt = 0;
   // Active time, not wall time: a frozen host must not spend this deadline.
   while (activeElapsedMs(startedAt) < timeoutMs) {
@@ -715,11 +785,30 @@ export async function waitForFreebuffStartup(
     const accountLimit = freebuffAccountLimitError(pane);
     if (accountLimit) throw new FreebuffPtyError(accountLimit);
     // The waiting room is server-side admission, not a stuck TUI: queued time
-    // does not spend the startup deadline, mirroring the bridge loop.
-    if (freebuffSessionQueued(pane)) startedAt = Date.now();
+    // does not spend the startup deadline, mirroring the bridge loop. But the
+    // queue itself is bounded total: an endlessly-queued session used to park
+    // here forever (each poll resetting startedAt) with no event at all,
+    // which is the silent five-then-thirty-minute hang users reported.
+    if (freebuffSessionQueued(pane)) {
+      startedAt = Date.now();
+      if (!queuedSinceAt) queuedSinceAt = Date.now();
+      if (activeElapsedMs(queuedSinceAt) > queueTimeoutMs)
+        throw Object.assign(
+          new FreebuffPtyError(
+            'Freebuff stayed queued for model session capacity beyond the queue wait limit. Retry the turn, or pick another provider if it persists.',
+          ),
+          { transient: true },
+        );
+      onStage?.('queued');
+    } else {
+      queuedSinceAt = 0;
+    }
     switch (freebuffStartupState(pane)) {
       case 'ready':
         return;
+      case 'waiting':
+        onStage?.('starting');
+        break;
       // --trust-agents must have bypassed this for only our generated workspace.
       // Never blindly send Enter/y to arbitrary prompts (including tool approvals).
       case 'trust':
@@ -766,6 +855,16 @@ export function freebuffPromptReceiptMatches(pane: string, promptLength: number)
   const stripped = pane.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
   const compact = stripped.replace(/[,\s]/g, '');
   if (new RegExp(`(?:^|\\D)${promptLength}chars(?:$|\\D)`).test(compact)) return true;
+  // OpenTUI may normalize CRLF or count Unicode code points instead of UTF-16
+  // code units. Accept a displayed integer within a tight 1% (min 5 char) band
+  // so multi-byte emoji never causes a false receipt timeout, while stale
+  // receipts from a different prompt are still rejected.
+  const tolerance = Math.max(5, Math.floor(promptLength * 0.01));
+  const intMatch = /(?:^|\D)(\d{3,})chars(?:$|\D)/.exec(compact);
+  if (intMatch) {
+    const shownInt = Number.parseInt(intMatch[1]!, 10);
+    if (Number.isFinite(shownInt) && Math.abs(shownInt - promptLength) <= tolerance) return true;
+  }
   const compactMatch = /(?:^|\D)((?:\d+(?:\.\d+)?)k)chars(?:$|\D)/i.exec(compact);
   if (!compactMatch) return false;
   const shown = Number.parseFloat(compactMatch[1]!);
@@ -808,12 +907,14 @@ export async function waitForFreebuffPromptReady(
   prompt: string,
   signal?: AbortSignal,
   timeoutMs = 45_000,
+  onStage?: FreebuffStageHook,
 ): Promise<void> {
   const startedAt = Date.now();
   // Active time, not wall time: a frozen host must not spend this deadline.
   while (activeElapsedMs(startedAt) < timeoutMs) {
     checkAbort(signal);
     const pane = await retryOnceOnExec137(() => tmux(['capture-pane', '-p', '-J', '-t', session]));
+    onStage?.('prompt');
     if (freebuffPromptReady(pane, prompt)) return;
     if (['login', 'trust'].includes(freebuffStartupState(pane))) {
       throw new FreebuffPtyError('Freebuff could not accept the prompt in its logged-in composer');
@@ -841,6 +942,7 @@ export async function pasteAndConfirmFreebuffPrompt(
   transportPrompt: string,
   signal?: AbortSignal,
   receiptTimeoutMs?: number,
+  onStage?: FreebuffStageHook,
 ): Promise<void> {
   const pasteOnce = async () => {
     await tmux(['load-buffer', '-b', buffer, promptPath]);
@@ -848,11 +950,25 @@ export async function pasteAndConfirmFreebuffPrompt(
   };
   await pasteOnce();
   try {
-    await waitForFreebuffPromptReady(tmux, session, transportPrompt, signal, receiptTimeoutMs);
+    await waitForFreebuffPromptReady(
+      tmux,
+      session,
+      transportPrompt,
+      signal,
+      receiptTimeoutMs,
+      onStage,
+    );
   } catch (error) {
     if (!(error instanceof FreebuffPtyError) || signal?.aborted) throw error;
     await pasteOnce();
-    await waitForFreebuffPromptReady(tmux, session, transportPrompt, signal, receiptTimeoutMs);
+    await waitForFreebuffPromptReady(
+      tmux,
+      session,
+      transportPrompt,
+      signal,
+      receiptTimeoutMs,
+      onStage,
+    );
   }
 }
 
@@ -861,11 +977,13 @@ async function waitForFreebuffImageReady(
   session: string,
   filename: string,
   signal?: AbortSignal,
+  onStage?: FreebuffStageHook,
 ): Promise<void> {
   const startedAt = Date.now();
   while (activeElapsedMs(startedAt) < 30_000) {
     checkAbort(signal);
     const pane = await retryOnceOnExec137(() => tmux(['capture-pane', '-p', '-J', '-t', session]));
+    onStage?.('image');
     const filenameIndex = pane.indexOf(filename);
     if (filenameIndex >= 0) {
       const region = pane.slice(
@@ -1195,15 +1313,55 @@ export function freebuffSessionEndedPane(pane: string): boolean {
   );
 }
 
+export interface FreebuffContinuationStep {
+  kind: 'text' | 'tool';
+  text: string;
+}
+
+/** Build a bounded continuation summary from structured steps, preserving the
+ *  newest complete steps rather than slicing raw delta text mid-word or mid-JSON. */
+export function formatFreebuffContinuation(
+  steps: readonly FreebuffContinuationStep[],
+  maxChars = FREEBUFF_CONTINUATION_CHARS,
+): string {
+  const kept: string[] = [];
+  let remaining = maxChars;
+  for (let index = steps.length - 1; index >= 0; index -= 1) {
+    const text = steps[index]!.text.trim();
+    if (!text) continue;
+    const cost = text.length + (kept.length > 0 ? 2 : 0);
+    if (cost <= remaining) {
+      kept.unshift(text);
+      remaining -= cost;
+      continue;
+    }
+    if (kept.length === 0 && remaining > FREEBUFF_MIN_TRUNCATED_BLOCK_CHARS) {
+      const shortened = truncateFreebuffBlock(text, remaining);
+      if (shortened) kept.unshift(shortened);
+    }
+    break;
+  }
+  const omitted = steps.length - kept.length;
+  if (omitted > 0 && kept.length > 0) {
+    return `[${omitted} earlier partial step${omitted === 1 ? '' : 's'} omitted]\n\n${kept.join('\n\n')}`;
+  }
+  return kept.join('\n\n');
+}
+
 /** The same turn in a fresh session: what already happened, then "carry on".
  * Kory tool effects are durable, so the new session must not redo them. */
-function freebuffContinuationRequest(request: StreamRequest, progress: string[]): StreamRequest {
+function freebuffContinuationRequest(
+  request: StreamRequest,
+  progress: readonly FreebuffContinuationStep[],
+): StreamRequest {
   if (progress.length === 0) return request;
+  const summary = formatFreebuffContinuation(progress);
+  if (!summary) return request;
   return {
     ...request,
     messages: [
       ...request.messages,
-      { role: 'assistant', content: progress.join('\n').slice(-FREEBUFF_CONTINUATION_CHARS) },
+      { role: 'assistant', content: summary },
       {
         role: 'user',
         content:
@@ -1291,6 +1449,11 @@ const freebuffDependencies = {
   // no following send-message) is declared fatal during bridge readiness.
   sessionLostGraceMs: 30_000,
   connectionRetryDelayMs: 3_000,
+  // Turn idle and queue budgets (see the FREEBUFF_* constants above). Tests
+  // shrink these to keep hang scenarios fast.
+  turnIdleTimeoutMs: FREEBUFF_TURN_IDLE_TIMEOUT_MS,
+  queueWaitTimeoutMs: FREEBUFF_QUEUE_WAIT_TIMEOUT_MS,
+  waitingHeartbeatMs: FREEBUFF_WAITING_HEARTBEAT_MS,
   // Per-account live-session slot: capacity 1, serialized locally because a
   // second Freebuff admission supersedes the first instead of queueing.
   acquireSessionSlot: (
@@ -1769,20 +1932,30 @@ export class FreebuffProvider implements Provider {
     let connectionRetries = 0;
     let totalRecoveryAttempts = 0;
     let current = request;
-    const progress: string[] = [];
+    const progress: FreebuffContinuationStep[] = [];
     for (;;) {
       const state: FreebuffAttemptState = {};
       const before = progress.length;
+      const beforeLastLen = progress.at(-1)?.text.length ?? 0;
       for await (const event of this.streamFreebuffAttempt(current, state)) {
         if (event.type === 'content_delta') {
           emittedPayload = true;
-          progress.push(event.content ?? '');
+          const chunk = event.content ?? '';
+          if (chunk) {
+            const last = progress.at(-1);
+            if (last?.kind === 'text') {
+              last.text += chunk;
+            } else {
+              progress.push({ kind: 'text', text: chunk });
+            }
+          }
         }
         if (event.type === 'tool_executed') {
           emittedPayload = true;
-          progress.push(
-            `[tool ${event.toolName ?? 'unknown'}${event.isError ? ' failed' : ''}] ${(event.toolInput ?? '').slice(0, 600)} => ${(event.toolOutput ?? '').slice(0, 1_500)}`,
-          );
+          progress.push({
+            kind: 'tool',
+            text: `[tool ${event.toolName ?? 'unknown'}${event.isError ? ' failed' : ''}] ${(event.toolInput ?? '').slice(0, 600)} => ${(event.toolOutput ?? '').slice(0, 1_500)}`,
+          });
         }
         yield event;
       }
@@ -1791,7 +1964,9 @@ export class FreebuffProvider implements Provider {
         // A session that emitted partial output resets the barren counter, but
         // it still consumes from the shared total budget — the per-turn ceiling
         // prevents the partial-output feedback loop from running indefinitely.
-        barrenRestarts = progress.length > before ? 0 : barrenRestarts + 1;
+        const madeProgress =
+          progress.length > before || (progress.at(-1)?.text.length ?? 0) > beforeLastLen;
+        barrenRestarts = madeProgress ? 0 : barrenRestarts + 1;
         if (
           barrenRestarts >= MAX_BARREN_SESSION_RESTARTS ||
           totalRecoveryAttempts >= MAX_TOTAL_RECOVERY_ATTEMPTS
@@ -1917,6 +2092,14 @@ export class FreebuffProvider implements Provider {
     const runtimeMs =
       Number.isFinite(requestedLimit) && requestedLimit > 0 ? requestedLimit * 1000 : undefined;
     const attemptStartedAt = Date.now();
+    // Last sign of life inside the TUI: a fresh log row batch, live chat
+    // growth, or the bridge becoming ready. The idle check in the poll loops
+    // measures active time (host freezes do not spend it), matching the other
+    // deadlines in this adapter.
+    let lastActivityAt = attemptStartedAt;
+    const noteActivity = () => {
+      lastActivityAt = Date.now();
+    };
     // The turn's runtime limit is active time, not wall time. A Mac that stops
     // scheduling this process for minutes froze the TUI poll loop; charging
     // that gap to the turn killed turns that had done nothing wrong. Each fire
@@ -1945,6 +2128,65 @@ export class FreebuffProvider implements Provider {
       })();
     };
     signal.addEventListener('abort', onAbort, { once: true });
+    // Pre-submission stage heartbeats: the startup/prompt/image waits are
+    // plain awaits between yields, so without this the user sees silence
+    // (and the manager idle clock runs down) for the whole startup. The
+    // waits record their stage through onStage; withHeartbeats races the
+    // wait against a short poll and re-emits the latest stage as a waiting
+    // event on the heartbeat cadence.
+    let pendingStage: string | undefined;
+    const onStage: FreebuffStageHook = (stage) => {
+      pendingStage = stage;
+    };
+    const stageWaitingReason = (stage: string): string =>
+      stage === 'queued'
+        ? 'Freebuff is queued for model session capacity…'
+        : stage === 'prompt'
+          ? 'Freebuff is receiving your prompt…'
+          : stage === 'image'
+            ? 'Freebuff is attaching your image…'
+            : 'Freebuff is starting its session…';
+    const selfRef = this;
+    async function* withHeartbeats<T>(
+      pending: Promise<T>,
+      fallbackStage: string,
+    ): AsyncGenerator<ProviderEvent, T> {
+      let settled = false;
+      const tracked = pending.then(
+        (value) => {
+          settled = true;
+          return value;
+        },
+        (error: unknown) => {
+          settled = true;
+          throw error;
+        },
+      );
+      // Swallow the tracked rejection until the final await surfaces it, so
+      // the race loop never produces an unhandled rejection.
+      tracked.catch(() => {});
+      let lastYieldAt = 0;
+      while (!settled) {
+        const outcome = await Promise.race([
+          tracked.then(
+            () => 'done' as const,
+            () => 'done' as const,
+          ),
+          waitForFreebuffPoll(Math.min(selfRef.deps.waitingHeartbeatMs, 1_000), signal).then(
+            () => 'tick' as const,
+          ),
+        ]);
+        if (outcome === 'done' || settled) break;
+        if (Date.now() - lastYieldAt < Math.min(selfRef.deps.waitingHeartbeatMs, 5_000)) continue;
+        lastYieldAt = Date.now();
+        noteActivity();
+        yield {
+          type: 'waiting',
+          waitingReason: stageWaitingReason(pendingStage ?? fallbackStage),
+        };
+      }
+      return await tracked;
+    }
     let attemptVersion: string | undefined;
     try {
       checkAbort(signal);
@@ -2068,22 +2310,48 @@ export class FreebuffProvider implements Provider {
           yield { type: 'error', error: FREEBUFF_MANAGER_SLOT_DEADLOCK };
           return;
         }
-        // Every candidate is legitimately busy: park on the first one's slot
-        // for the rest of the attempt's own runtime bound.
+        // Every candidate is legitimately busy: park on the first one's slot.
+        // The wait is bounded by the queue budget (and by an explicit sandbox
+        // runtime limit when one was given), and the waiting state is
+        // re-emitted on the heartbeat cadence while parked: a single emission
+        // followed by silence let the manager's idle abort kill legitimate
+        // queue waits with an opaque stream timeout. The acquire promise is
+        // raced, never restarted, so the FIFO queue place is preserved.
         yield {
           type: 'waiting',
           waitingReason: "Waiting for the Freebuff account's live session…",
         };
+        const slotWaitMs = runtimeMs
+          ? Math.max(
+              1,
+              Math.min(this.deps.queueWaitTimeoutMs, runtimeMs - (Date.now() - attemptStartedAt)),
+            )
+          : this.deps.queueWaitTimeoutMs;
         try {
-          releaseSlot = await this.deps.acquireSessionSlot(candidates[0]!.id, {
+          const acquirePromise = this.deps.acquireSessionSlot(candidates[0]!.id, {
             sessionId: request.sessionId,
             role,
             signal,
-            waitTimeoutMs: runtimeMs
-              ? Math.max(1, runtimeMs - (Date.now() - attemptStartedAt))
-              : UNBOUNDED_SLOT_WAIT_MS,
+            waitTimeoutMs: slotWaitMs,
           });
-          slotAccount = candidates[0];
+          void acquirePromise.catch(() => {});
+          for (;;) {
+            const raced = await Promise.race([
+              acquirePromise.then((release) => ({ release })),
+              waitForFreebuffPoll(Math.max(1, this.deps.waitingHeartbeatMs), signal).then(
+                () => null,
+              ),
+            ]);
+            if (raced) {
+              releaseSlot = raced.release;
+              slotAccount = candidates[0];
+              break;
+            }
+            yield {
+              type: 'waiting',
+              waitingReason: "Waiting for the Freebuff account's live session…",
+            };
+          }
         } catch (error) {
           if (!(error instanceof FreebuffSessionSlotError)) throw error;
           slotErrors.push(error);
@@ -2129,6 +2397,7 @@ export class FreebuffProvider implements Provider {
         return;
       }
       const account = slotAccount;
+      noteActivity();
       slotAccountId = account.id;
       // The per-turn deadline budget runs from the attempt start (slot queuing
       // included), so surface the same clock the abort timer enforces.
@@ -2144,10 +2413,11 @@ export class FreebuffProvider implements Provider {
       // projection already sized the canonical history to it, and this adapter
       // is the last defense for turns that bypassed projection (workers,
       // critics, unknown-window routes).
-      const turnWindow = availableModels.find(
-        (model) =>
-          model.apiModelId === requestedSelection.modelId && model.accountId === account.id,
-      )?.contextWindow;
+      const turnWindow =
+        availableModels.find(
+          (model) =>
+            model.apiModelId === requestedSelection.modelId && model.accountId === account.id,
+        )?.contextWindow ?? FREEBUFF_DEFAULT_FALLBACK_WINDOW_TOKENS;
       let turn: FreebuffPtyTurn;
       try {
         turn = buildFreebuffPtyTurn(request.systemPrompt, request.messages, turnWindow);
@@ -2318,16 +2588,25 @@ export class FreebuffProvider implements Provider {
         writeManagedCliFile(target, rule.content);
       }
       const agentConfig = bridge?.buildAgentConfig(bridgeContext);
-      const transportPrompt = [
+      // Budget the complete header (bridge system instructions + MCP transport
+      // note + Kory system prompt) together with the atomic message history so
+      // the actual payload pasted into OpenTUI cannot overflow the window.
+      const effectiveSystemPrompt = [
         ...(agentConfig?.systemInstructions ?? []),
         'The connected Kory MCP server tools/list catalog defines available tools. Native Freebuff tools affect only this disposable transport workspace, which is mounted read-only for the turn; use Kory MCP tools for the actual session workspace.',
-        turn.prompt,
+        request.systemPrompt,
       ]
         .filter(Boolean)
         .join('\n\n');
+      const budgetedTurn = buildFreebuffPtyTurn(
+        effectiveSystemPrompt,
+        request.messages,
+        turnWindow,
+      );
+      const transportPrompt = budgetedTurn.prompt;
       const promptPath = join(runRoot, 'prompt.txt');
       writeManagedCliFile(promptPath, transportPrompt);
-      const imagePaths = materializeFreebuffImages(turn.images, workspace);
+      const imagePaths = materializeFreebuffImages(budgetedTurn.images, workspace);
 
       phase = 'bridge catalog readiness';
       // The signed catalog prefetch is idempotent; the intermittent in-container
@@ -2347,7 +2626,17 @@ export class FreebuffProvider implements Provider {
       checkAbort(signal);
       phase = 'TUI startup';
       await runtime.start(freebuffPrivateCliArgs(runRoot, workspace));
-      await waitForFreebuffStartup(tmux, session, signal);
+      yield* withHeartbeats(
+        waitForFreebuffStartup(
+          tmux,
+          session,
+          signal,
+          undefined,
+          onStage,
+          this.deps.queueWaitTimeoutMs,
+        ),
+        'starting',
+      );
       phase = 'prompt submission';
       // Freebuff removes its old /image slash command from the free surface,
       // but its real OpenTUI paste handler accepts a single existing image
@@ -2363,15 +2652,23 @@ export class FreebuffProvider implements Provider {
         await tmux(['load-buffer', '-b', buffer, pathInput]);
         await pasteFreebuffBuffer(tmux, session, buffer);
         const filename = basename(imagePath);
-        await waitForFreebuffImageReady(tmux, session, filename, signal);
+        yield* withHeartbeats(
+          waitForFreebuffImageReady(tmux, session, filename, signal, onStage),
+          'image',
+        );
       }
-      await pasteAndConfirmFreebuffPrompt(
-        tmux,
-        session,
-        buffer,
-        promptPath,
-        transportPrompt,
-        signal,
+      yield* withHeartbeats(
+        pasteAndConfirmFreebuffPrompt(
+          tmux,
+          session,
+          buffer,
+          promptPath,
+          transportPrompt,
+          signal,
+          undefined,
+          onStage,
+        ),
+        'prompt',
       );
       await tmux(['send-keys', '-t', session, 'Enter']);
 
@@ -2396,6 +2693,34 @@ export class FreebuffProvider implements Provider {
         requestInputTokens: [],
       };
       const self = this;
+      // A turn with no fresh rows and no live output is hung once the idle
+      // budget is spent, unless something legitimate is in flight: the
+      // waiting room, the account slot queue, or an open tool call whose
+      // result row has not landed yet (that includes a tool parked on the
+      // user). Queue waits are bounded separately by the queue budget and
+      // stay visible through waiting heartbeats.
+      const assertTurnNotIdle = (deferred: boolean) => {
+        if (deferred) return;
+        const idleMs = self.deps.turnIdleTimeoutMs;
+        if (activeElapsedMs(lastActivityAt) <= idleMs) return;
+        const label =
+          idleMs >= 60_000
+            ? `${Math.max(1, Math.round(idleMs / 60_000))} minutes`
+            : `${Math.max(1, Math.round(idleMs / 1_000))} seconds`;
+        throw Object.assign(
+          new FreebuffPtyError(
+            `Freebuff produced no activity for ${label} and was stopped. Retry the turn, or pick another provider if it persists.`,
+          ),
+          { transient: true },
+        );
+      };
+      const queuedTimeoutError = () =>
+        Object.assign(
+          new FreebuffPtyError(
+            'Freebuff stayed queued for model session capacity beyond the queue wait limit. Retry the turn, or pick another provider if it persists.',
+          ),
+          { transient: true },
+        );
       const reasoning = new FreebuffReasoningTracker(
         (seen) => retryOnceOnExec137(() => self.deps.readChatBlocks(runtime!, logsRoot, seen)),
         (ms) => waitForFreebuffPoll(ms, signal),
@@ -2406,6 +2731,7 @@ export class FreebuffProvider implements Provider {
       const processRows = async function* (
         rows: Record<string, unknown>[],
       ): AsyncGenerator<ProviderEvent> {
+        if (rows.length > 0) noteActivity();
         for (const row of rows) {
           const msg = typeof row.msg === 'string' ? row.msg : '';
           const data =
@@ -2559,12 +2885,17 @@ export class FreebuffProvider implements Provider {
       // but wait for actual CLI bridge startup afterward to avoid a deadlock.
       // No completion/content is published until this additional proof exists.
       phase = 'CLI MCP startup';
+      // Staging, container start and prompt submission already happened above
+      // under their own bounded waits; the idle budget runs from submission.
+      noteActivity();
       let bridgeStartedAt = Date.now();
       let sessionConfirmationSent = false;
       let submissionResent = false;
       let promptSubmitted = false;
       let sessionLostAt = 0;
       let queuedAnnounced = false;
+      let queuedSinceAt = 0;
+      let lastQueuedYieldAt = 0;
       while (!existsSync(prepared.readyPath)) {
         checkAbort(signal);
         if (activeElapsedMs(bridgeStartedAt) > 90_000) {
@@ -2611,8 +2942,15 @@ export class FreebuffProvider implements Provider {
         if (queuedNow) {
           sessionLostAt = 0;
           bridgeStartedAt = Date.now();
-          if (!queuedAnnounced) {
+          if (!queuedSinceAt) queuedSinceAt = Date.now();
+          if (activeElapsedMs(queuedSinceAt) > this.deps.queueWaitTimeoutMs)
+            throw queuedTimeoutError();
+          if (
+            !queuedAnnounced ||
+            activeElapsedMs(lastQueuedYieldAt) >= this.deps.waitingHeartbeatMs
+          ) {
             queuedAnnounced = true;
+            lastQueuedYieldAt = Date.now();
             yield {
               type: 'waiting',
               waitingReason: 'Freebuff is queued for model session capacity…',
@@ -2620,7 +2958,9 @@ export class FreebuffProvider implements Provider {
           }
         } else {
           queuedAnnounced = false;
+          queuedSinceAt = 0;
         }
+        assertTurnNotIdle(queuedNow);
         if (!sessionConfirmationSent && freebuffNeedsSessionConfirmation(pane)) {
           await tmux(['send-keys', '-t', session, 'Enter']);
           sessionConfirmationSent = true;
@@ -2681,6 +3021,10 @@ export class FreebuffProvider implements Provider {
       }
 
       phase = 'turn completion';
+      noteActivity();
+      let paneQueued = false;
+      let completionQueuedSinceAt = 0;
+      let lastCompletionQueuedYieldAt = 0;
       let lastSessionCheck = 0;
       let lastLiveReadAt = 0;
 
@@ -2708,6 +3052,7 @@ export class FreebuffProvider implements Provider {
             });
           const accountLimit = freebuffAccountLimitError(pane);
           if (accountLimit) throw new FreebuffPtyError(accountLimit);
+          paneQueued = freebuffSessionQueued(pane);
           if (freebuffSessionEndedPane(pane)) {
             // Drain first: a turn that finished as the session closed is done.
             yield* processRows(await this.deps.readLogRows(runtime!, logsRoot, offsets));
@@ -2729,9 +3074,35 @@ export class FreebuffProvider implements Provider {
         // answer as it is written instead of dumping it at step end.
         if (!complete && Date.now() - lastLiveReadAt >= FREEBUFF_LIVE_POLL_MS) {
           lastLiveReadAt = Date.now();
-          yield* await reasoning.live();
+          const liveEvents = await reasoning.live();
+          if (liveEvents.length > 0) noteActivity();
+          yield* liveEvents;
         }
-        if (!complete) await waitForFreebuffPoll(250, signal);
+        if (!complete) {
+          // A queued stretch is a live hold, not silence: keep it visible on
+          // the heartbeat cadence and bound its total length like the slot
+          // queue. An open tool call defers the idle check because its result
+          // row is the activity that proves the turn is alive.
+          const completionQueuedNow = paneQueued || Date.now() - queuedRowsAt < 15_000;
+          if (completionQueuedNow) {
+            if (!completionQueuedSinceAt) completionQueuedSinceAt = Date.now();
+            if (activeElapsedMs(completionQueuedSinceAt) > this.deps.queueWaitTimeoutMs)
+              throw queuedTimeoutError();
+            if (activeElapsedMs(lastCompletionQueuedYieldAt) >= this.deps.waitingHeartbeatMs) {
+              lastCompletionQueuedYieldAt = Date.now();
+              yield {
+                type: 'waiting',
+                waitingReason: 'Freebuff is queued for model session capacity…',
+              };
+            }
+          } else {
+            completionQueuedSinceAt = 0;
+          }
+          assertTurnNotIdle(
+            completionQueuedNow || pendingToolCalls.size > 0 || pendingToolResults.size > 0,
+          );
+          await waitForFreebuffPoll(250, signal);
+        }
       }
       checkAbort(signal);
       if (!selectedModel)

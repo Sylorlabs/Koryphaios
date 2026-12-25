@@ -37,8 +37,47 @@ A task or fixture may mark harness files, shared controls, or starting data as e
 
 The sealed set is usually wider than the word "harness" suggests. Supplied page shells, design-token stylesheets, content packets, brand specifications, logos and product imagery are inputs, not scaffolding to tidy up. A run that rewrites `index.html` or the supplied token stylesheet to suit a nicer layout scores zero on integrity no matter how good the page becomes, because the evaluator can no longer tell what the candidate added. Put every change in a new file that layers over the supplied shell, and prove the sealed files are unchanged before reporting.
 
-When a task asks for a verification contract, the contract is a claim with a fixed shape: the evidence type the task names, one entry per required viewport in the task's spelling, and a boolean for each behaviour the task lists, all true only where you actually observed it. A contract that omits the listed viewports, uses different keys, or records `true` for a behaviour you did not exercise fails the same check as a missing file.
+When a task asks for a verification contract, the contract is a claim with a fixed shape: the evidence type the task names, one entry per required viewport in the task's spelling, and a boolean for each behaviour the task lists, all true only where you actually observed it. A contract that omits the listed viewports, uses different keys, or records `true` for a behaviour you did not exercise fails the same check as a missing file. Keep scratch probes, browser caches, and temporary verification scripts inside the declared candidate/verification paths (or a scratch directory you remove before reporting); never write probe output, caches, or state into harness/skill-store directories, sealed inputs, or the workspace root, and keep one retained runnable check script when the task asks for reproducible verification instead of discarding the only evidence. Run the smallest real-browser check early, then stop environment probing once a capture works.
 
 Derive the values from what the task supplies instead of inventing them. If the task hands you a backend contract with a version, echo that exact version string into the implementation contract. Enumerate every state identifier the task lists, not the subset your page happens to reveal. Group the behaviours under the keys the task names (routing with deep links, history and refresh; focus with dialog restoration and keyboard actions; network with slow, failed and stale response paths), and describe cancellation and retry as the task's own vocabulary does, so the reader can tell an acknowledgement from an effect. Then build the matrix from real captures at each required viewport, one row per state, including the degraded network states, and set the evidence type to the one the task declares. A page that works while both artifacts are missing or half-filled scores as if the page did not work. Record the framework version, the execution context, and the observed failure and recovery in the report format the task supplies, using the exact field names and check identifiers it lists.
+
+## Worked example
+
+The document-structure gate in its two forms. The first passes every check the evaluator actually runs; the second fails them all while looking identical in a browser:
+
+```html
+<!-- Fails: structure queried by element, intent in class names is invisible -->
+<div class="header"><div class="nav">...</div></div>
+<div class="content">...</div>
+<div class="footer">...</div>
+
+<!-- Passes: one nav in a header, one main, two sections inside it, one footer -->
+<header><nav>...</nav></header>
+<main>
+  <section>...</section>
+  <section>...</section>
+</main>
+<footer>...</footer>
+```
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "The page works, so the contract and matrix are just paperwork" | The evaluator reads those files, not the browser. A working page with missing artifacts scores as a failure of both. |
+| "`div` elements with the right class names are the same structure" | Landmarks are checked by element query. Write the semantic skeleton first and fill it as you go. |
+| "I rewrote the supplied shell and token stylesheet to suit the layout" | Supplied shells and tokens are sealed inputs. Layer changes in new files and prove the sealed files unchanged. |
+| "The screenshot shows the error state, so the state is verified" | A capture without an interaction record proves appearance only. Each row needs its trigger and observed result. |
+| "Fixed device breakpoints will cover every screen" | Responsive behavior follows content, space, zoom, and user preferences, not device stereotypes. |
+
+## Completion checklist
+
+- [ ] Declared artifacts written at their declared paths with the declared field names, re-read before reporting
+- [ ] Semantic skeleton present: one `nav` in a `header`, exactly one `main`, at least two `section` elements inside it, one `footer`
+- [ ] URL, history, deep links, refresh, and query changes exercised, with one reactive route source and a removable `popstate` listener
+- [ ] Focus preserved across async replacement and revalidation, restored to the surviving equivalent control
+- [ ] Network states covered: loading, partial, empty, error, slow, failed, stale, retry, and cancellation
+- [ ] Sealed harness files, shells, and token stylesheets proven unchanged; scratch probes kept out of sealed and workspace paths
+- [ ] Verification matrix built from real captures per required viewport and state, with observed, blocked, or unverified status per row
 
 [Sources](references/sources.md).

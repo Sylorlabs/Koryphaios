@@ -186,7 +186,7 @@
       "versionScope": "Rolling OpenAI embeddings documentation inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "Documented provider/model facts only: current embedding models, dimensions and supported shortening behavior; empirical quality and latency require run receipts.",
-      "verifiedAt": "2026-11-25"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
@@ -194,7 +194,7 @@
       "versionScope": "Rolling OpenAI embeddings API reference inspected 2026-11-08",
       "staleAfterDays": 14,
       "notes": "Documented provider/model facts only: accepted input forms, current per-input/batch token limits, dimensions parameter, batching and response identity.",
-      "verifiedAt": "2026-11-25"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://help.openai.com/en/articles/6824809-embeddings-frequently-asked-questions",
@@ -202,15 +202,15 @@
       "versionScope": "Rolling OpenAI embeddings FAQ inspected 2026-10-12",
       "staleAfterDays": 30,
       "notes": "Documented provider/model fact: L2 normalization of OpenAI API embedding outputs including dimensions-parameter shortening; do not generalize to other providers or manual slicing.",
-      "verifiedAt": "2026-11-25"
+      "verifiedAt": "2026-12-24"
     },
     {
-      "url": "https://ai.google.dev/gemini-api/docs/embeddings",
+      "url": "https://cloud.google.com/vertex-ai/generative-ai/docs/embeddings",
       "sourceType": "official-docs",
       "versionScope": "Gemini API embeddings documentation last updated 2026-10-09, rechecked 2026-11-01",
       "staleAfterDays": 14,
       "notes": "Documented provider/model facts: current Gemini Embedding 2 multimodal shared-space behavior, 3072 default dimensions with 768/1536 truncation, normalization for non-default dimensions, and taskType differences versus embedding-001.",
-      "verifiedAt": "2026-11-25"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/embeddings/task-types",

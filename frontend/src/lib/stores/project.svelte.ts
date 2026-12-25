@@ -1,4 +1,5 @@
 import { resolveProjectIcon, type ProjectIdentity, type ProjectIconSpec } from '@koryphaios/shared';
+import { normalizeProjectPath, sameProjectPath } from '../utils/project-path';
 import { loadSessionScope, saveSessionScope } from './navigation-preferences';
 
 export type SessionScope = 'project' | 'all';
@@ -71,7 +72,7 @@ export function projectIdentityProjection(
 
 export function currentProjectIdentity(): ProjectIdentity | null {
   if (!currentPath) return null;
-  const entry = workspaceProjects.find((project) => project.path === currentPath);
+  const entry = workspaceProjects.find((project) => sameProjectPath(project.path, currentPath));
   if (entry) return projectIdentityFor(entry);
   return {
     id: `path:${currentPath}`,
@@ -106,7 +107,7 @@ function cleanPath(path: string | null | undefined): string | null {
 }
 
 function uniquePaths(paths: string[]): string[] {
-  return [...new Set(paths.map((path) => path.trim()).filter(Boolean))];
+  return [...new Set(paths.map(normalizeProjectPath).filter(Boolean))];
 }
 
 export const projectStore = {
@@ -140,11 +141,11 @@ export const projectStore = {
   },
   /** True when the reader closed this project and has not reopened it. */
   isProjectHidden(path: string) {
-    return hiddenProjects.includes(path);
+    return hiddenProjects.some((item) => sameProjectPath(item, path));
   },
   /** True when the project was opened and must keep its sidebar entry. */
   isProjectOpened(path: string) {
-    return openedProjects.includes(path);
+    return openedProjects.some((item) => sameProjectPath(item, path));
   },
   get scope(): SessionScope {
     return currentPath ? scope : 'all';
@@ -154,7 +155,8 @@ export const projectStore = {
   },
   setProject(path: string | null) {
     const next = cleanPath(path);
-    if (workspaceRoot && next && !openProjects.includes(next)) return false;
+    if (workspaceRoot && next && !openProjects.some((item) => sameProjectPath(item, next)))
+      return false;
     currentPath = next;
     unavailablePath = null;
     if (next && !workspaceRoot) {
@@ -164,13 +166,15 @@ export const projectStore = {
     return true;
   },
   removeProject(path: string) {
-    openProjects = openProjects.filter((item) => item !== path);
-    workspaceProjects = workspaceProjects.filter((item) => item.path !== path);
+    const wanted = normalizeProjectPath(path);
+    if (!wanted) return;
+    openProjects = openProjects.filter((item) => !sameProjectPath(item, wanted));
+    workspaceProjects = workspaceProjects.filter((item) => !sameProjectPath(item.path, wanted));
     // Drop it from view at once; the backend snapshot that follows makes the
     // hidden entry durable.
-    hiddenProjects = [...new Set([...hiddenProjects, path])];
-    openedProjects = openedProjects.filter((item) => item !== path);
-    if (currentPath === path) currentPath = null;
+    hiddenProjects = [...new Set([...hiddenProjects, wanted])];
+    openedProjects = openedProjects.filter((item) => !sameProjectPath(item, wanted));
+    if (currentPath && sameProjectPath(currentPath, wanted)) currentPath = null;
   },
   reconcile(snapshot: WorkspaceNavigationSnapshot): WorkspaceReconciliation {
     // Discard stale snapshots: a slow HTTP response must never regress state
@@ -216,11 +220,11 @@ export const projectStore = {
     };
   },
   markUnavailable(path: string) {
-    if (currentPath !== path && unavailablePath !== path) return false;
+    if (!sameProjectPath(currentPath, path) && !sameProjectPath(unavailablePath, path)) return false;
     currentPath = null;
     unavailablePath = path;
-    openProjects = openProjects.filter((item) => item !== path);
-    workspaceProjects = workspaceProjects.filter((item) => item.path !== path);
+    openProjects = openProjects.filter((item) => !sameProjectPath(item, path));
+    workspaceProjects = workspaceProjects.filter((item) => !sameProjectPath(item.path, path));
     return true;
   },
   clearUnavailable() {

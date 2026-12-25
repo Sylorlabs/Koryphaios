@@ -55,4 +55,26 @@ Use this skill when .NET runtime, C# semantics, DI lifetime, async flow, or depl
 - Lifetime, cancellation, disposal, or serialization evidence at the real host boundary
 - Published artifact evidence when trimming, AOT, or reflection behavior is material
 
+## Examples
+
+- Good: an `await using` scope is established immediately after an async factory succeeds, so a later save failure still disposes exactly once, and cancellation before, during, and after commit is tested at the real host.
+- Bad: swapping a positional `record` constructor from three arguments to two while adding an optional field. Callers and wire compatibility break silently; use a compatible overload or DTO and verify old consumers still compile.
+
+## Anti-patterns
+
+| Excuse | Reality |
+| --- | --- |
+| "`JsonSerializer` round-trips, so compatible" | Default round trip proves nothing about rolling deployment or trimmed/AOT publish |
+| "Suppress the nullable warning" | Resolve whether the domain permits null before touching the annotation |
+| "Singleton can just keep the scoped service" | Create and dispose a scope at the operation boundary instead |
+| "`.Result` is fine for cleanup" | Async disposal needs `await using` or scoped `try/finally` |
+
+## Verification checklist
+
+- [ ] Target framework matrix, language version, and publish mode confirmed from project files
+- [ ] Cancellation exercised before, during, and after commit; disposal exactly once per path
+- [ ] Old and new serialized payloads round-tripped with the configured serializer where compatibility matters
+- [ ] Preexisting public constructors and properties compile against the updated library
+- [ ] Trimmed/AOT artifact verified directly when that publish mode is material
+
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

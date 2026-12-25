@@ -6,6 +6,7 @@
   import type { CreatorMode } from '$lib/stores/devices.svelte';
   import Monitor from 'lucide-svelte/icons/monitor';
   import FolderOpen from 'lucide-svelte/icons/folder-open';
+  import FolderPlus from 'lucide-svelte/icons/folder-plus';
   import ChevronRight from 'lucide-svelte/icons/chevron-right';
   import ArrowLeft from 'lucide-svelte/icons/arrow-left';
   import X from 'lucide-svelte/icons/x';
@@ -29,6 +30,8 @@
   let parent = $state<DeviceWorkspace | null>(null);
   let chats = $state<DeviceChat[]>([]);
   let search = $state('');
+  let newKind = $state<'workspace' | 'project' | null>(null);
+  let newName = $state('');
   let loading = $state(false);
   let creating = $state(false);
   let error = $state('');
@@ -50,6 +53,7 @@
   const showDeviceChooser = $derived(visibleDevices.length > 1);
   const chosen = $derived(devices.find((d) => d.id === deviceId));
   const local = $derived(deviceId === status?.local?.id);
+  const nativeDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   const choices = $derived(
     (root || browsing ? folders : roots).filter((folder) =>
       folder.name.toLowerCase().includes(search.toLowerCase()),
@@ -68,6 +72,8 @@
       chats = [];
       loading = false;
       search = '';
+      newKind = null;
+      newName = '';
       error = '';
     } else if (!deviceStore.createOpen && dialog?.open) dialog.close();
   });
@@ -84,6 +90,8 @@
     browsing = false;
     parent = null;
     search = '';
+    newKind = null;
+    newName = '';
     error = '';
     loading = true;
     roots = [];
@@ -107,6 +115,8 @@
   async function browse(folder: DeviceWorkspace) {
     const sequence = ++loadSequence;
     search = '';
+    newKind = null;
+    newName = '';
     loading = true;
     error = '';
     try {
@@ -172,8 +182,66 @@
     browsing = false;
     folders = [];
     search = '';
+    newKind = null;
+    newName = '';
     error = '';
     loading = false;
+  }
+  async function startCreate(kind: 'workspace' | 'project') {
+    if (creating) return;
+    newKind = kind;
+    newName = kind === 'workspace' ? 'New Workspace' : 'New Project';
+    error = '';
+    await browseLocalFolder();
+  }
+  function beginCreateHere(kind: 'workspace' | 'project') {
+    newKind = kind;
+    newName = kind === 'workspace' ? 'New Workspace' : 'New Project';
+    error = '';
+  }
+  function cancelCreate() {
+    newKind = null;
+    newName = '';
+    error = '';
+  }
+  async function createNewFolder() {
+    const kind = newKind;
+    const name = newName.trim();
+    const selected = root;
+    if (!kind || !name || !selected || !local || creating || loading) return;
+    if (!onSelectFolder) {
+      error = `Cannot create a ${kind} from this dialog`;
+      return;
+    }
+    creating = true;
+    error = '';
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const path = await invoke<string>('create_project_folder', {
+        parentPath: selected.displayPath,
+        projectName: name,
+      });
+      await onSelectFolder(path, kind);
+      deviceStore.closeCreator();
+    } catch (e) {
+      error = e instanceof Error ? e.message : `Could not create this ${kind}`;
+    } finally {
+      creating = false;
+    }
+  }
+  async function useAsWorkspace() {
+    const selected = root;
+    if (!selected || !local || creating || !onSelectFolder) return;
+    creating = true;
+    error = '';
+    try {
+      await onSelectFolder(selected.displayPath, 'workspace');
+      deviceStore.closeCreator();
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Could not open this workspace';
+    } finally {
+      creating = false;
+    }
   }
   async function create(folder: DeviceWorkspace) {
     if (creating) return;
@@ -283,15 +351,36 @@
           />{/if}
         {#if deviceId && !root && !browsing}
           <div class="folder-picker">
-            <button
-              type="button"
-              class="secondary"
-              disabled={creating || loading}
-              onclick={() => void browseLocalFolder()}
-              ><FolderOpen size={16} />
-              {local ? 'Choose a local folder' : `Choose a local folder on ${chosen?.name}`}</button
-            >
-            <p>Browse folders on {chosen?.name} to choose where this chat works.</p>
+            <div class="picker-actions">
+              <button
+                type="button"
+                class="secondary"
+                disabled={creating || loading}
+                onclick={() => void browseLocalFolder()}
+                ><FolderOpen size={16} />
+                {local ? 'Choose a local folder' : `Choose a local folder on ${chosen?.name}`}</button
+              >
+              {#if local && nativeDesktop && onSelectFolder}
+                <button
+                  type="button"
+                  class="secondary"
+                  disabled={creating || loading}
+                  onclick={() => void startCreate('project')}
+                  ><FolderPlus size={16} /> New project</button
+                >
+                <button
+                  type="button"
+                  class="secondary"
+                  disabled={creating || loading}
+                  onclick={() => void startCreate('workspace')}
+                  ><FolderPlus size={16} /> New workspace</button
+                >
+              {/if}
+            </div>
+            <p>
+              Browse folders on {chosen?.name} to choose where this chat works, or create a new project
+              or workspace.
+            </p>
           </div>
         {/if}
         {#if loading && !root && !choices.length && !chats.length && !parent}<div class="empty" role="status">
@@ -310,17 +399,69 @@
             >{/if}
           {#if root}<div class="root-action">
               <div>
-                <strong>Selected folder</strong>
+                <strong>{newKind ? `New ${newKind} name` : 'Selected folder'}</strong>
                 <p class="selected-path">{root.displayPath}</p>
               </div>
-              {#if folderMode}
-                <button type="button" class="primary" disabled={creating || loading} onclick={() => void selectFolder()}
-                  >Choose {folderModeLabel}</button
-                >
+              {#if newKind}
+                <div class="new-folder-form">
+                  <!-- svelte-ignore a11y_autofocus -->
+                  <input
+                    class="search create-name"
+                    aria-label={`New ${newKind} name`}
+                    placeholder={`${newKind === 'workspace' ? 'Workspace' : 'Project'} name`}
+                    bind:value={newName}
+                    disabled={creating}
+                    autofocus
+                    onkeydown={(event) => {
+                      if (event.key === 'Enter') void createNewFolder();
+                    }}
+                  />
+                  <div class="picker-actions">
+                    <button
+                      type="button"
+                      class="primary"
+                      disabled={creating || loading || !newName.trim()}
+                      onclick={() => void createNewFolder()}
+                      >{creating ? `Creating ${newKind}…` : `Create ${newKind}`}</button
+                    >
+                    <button
+                      type="button"
+                      class="secondary"
+                      disabled={creating}
+                      onclick={cancelCreate}>Cancel</button
+                    >
+                  </div>
+                </div>
+              {:else if folderMode}
+                <div class="picker-actions">
+                  <button type="button" class="primary" disabled={creating || loading} onclick={() => void selectFolder()}
+                    >Choose {folderModeLabel}</button
+                  >
+                  {#if local && nativeDesktop && onSelectFolder && browsing}
+                    <button
+                      type="button"
+                      class="secondary"
+                      disabled={creating || loading}
+                      onclick={() => beginCreateHere(
+                        folderModeLabel === 'workspace' ? 'workspace' : 'project',
+                      )}>New {folderModeLabel} here</button
+                    >
+                  {/if}
+                </div>
               {:else}
-                <button type="button" class="primary" disabled={creating || loading} onclick={() => void create(root!)}
-                  >New chat in {root.name}</button
-                >
+                <div class="picker-actions">
+                  <button type="button" class="primary" disabled={creating || loading} onclick={() => void create(root!)}
+                    >New chat in {root.name}</button
+                  >
+                  {#if local && nativeDesktop && onSelectFolder && browsing}
+                    <button
+                      type="button"
+                      class="secondary"
+                      disabled={creating || loading}
+                      onclick={() => void useAsWorkspace()}>Use as workspace</button
+                    >
+                  {/if}
+                </div>
               {/if}
             </div>{/if}
           <div class="folders">
@@ -625,6 +766,18 @@
     gap: 8px;
     margin-bottom: 24px;
   }
+  .picker-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .new-folder-form {
+    display: grid;
+    gap: 10px;
+  }
+  .create-name {
+    margin-bottom: 0;
+  }
   .recent-chats {
     margin-top: 24px;
     padding-top: 20px;
@@ -635,6 +788,11 @@
     color: var(--color-on-accent);
     padding: 10px 12px;
     border-radius: 8px;
+  }
+  .primary:disabled,
+  .secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
   .secondary {
     display: inline-flex;

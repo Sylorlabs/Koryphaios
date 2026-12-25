@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { sessionStore } from '$lib/stores/sessions.svelte';
 import { projectStore, projectDisplayName } from '$lib/stores/project.svelte';
 import type { WorkspaceNavigationSnapshot } from '$lib/stores/project.svelte';
+import { sameProjectPath } from '$lib/utils/project-path';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { deviceStore } from '$lib/stores/devices.svelte';
 import { apiFetch } from '$lib/api.svelte';
@@ -410,7 +411,7 @@ export function createProjectActions(deps: ProjectActionsDeps) {
   }
 
   async function selectProjectForQuickAction(path: string): Promise<boolean> {
-    if (path === projectStore.currentPath) return true;
+    if (sameProjectPath(path, projectStore.currentPath)) return true;
     const selected = await deps.selectAuthoritativeProject(path);
     if (!selected) {
       toastStore.error('That project is no longer available. Refresh the workspace and try again.');

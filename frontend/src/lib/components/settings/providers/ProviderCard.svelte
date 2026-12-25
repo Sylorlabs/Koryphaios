@@ -7,6 +7,7 @@
     deploymentDescription,
     deploymentLabel,
     isCliExecutionProvider,
+    isDesktopAppProvider,
   } from './provider-pane-utils';
   import ProviderIcon from '../../icons/ProviderIcon.svelte';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
@@ -80,7 +81,7 @@
               title={status?.label ?? prov.label}
               >{status?.label ?? prov.label}</span
             >
-            {#if isCliExecutionProvider(prov.key) && badge}
+            {#if (isCliExecutionProvider(prov.key) || isDesktopAppProvider(prov.key)) && badge}
               <span
                 class="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--color-success-bg)] px-1.5 py-px text-[11px] font-medium text-[var(--color-success)]"
                 >{badge}</span
@@ -185,7 +186,9 @@
         {:else if installedCli}
           <div
             class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--color-warning-bg)] text-[var(--color-warning)] text-xs font-medium"
-            title="CLI found on this system but not connected"
+            title={isDesktopAppProvider(prov.key)
+              ? 'Desktop app found on this system but not connected'
+              : 'CLI found on this system but not connected'}
           >
             <span class="w-1 h-1 rounded-full bg-[var(--color-warning)]"></span>
             Detected

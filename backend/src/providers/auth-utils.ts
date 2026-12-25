@@ -70,6 +70,10 @@ const GROK_CLI_AUTH_PREFIX = 'cli:grok:';
 const CODEBUDDY_CLI_AUTH_PREFIX = 'cli:codebuddy:';
 /** WorkBuddy Desktop marker — the installed desktop app owns the login. */
 const WORKBUDDY_DESKTOP_AUTH_PREFIX = 'workbuddy-desktop:installed:';
+/** Freecode Desktop marker — the installed desktop app or CLI owns the login. */
+const FREECODE_DESKTOP_AUTH_PREFIX = 'freecode-desktop:installed:';
+/** DeepAI Code marker — the installed desktop app owns the sign-in. */
+const DEEPAI_CODE_AUTH_PREFIX = 'deepai-code:installed:';
 const ANTIGRAVITY_CLI_AUTH_PREFIX = 'cli:antigravity:';
 const OMNIRUSH_CLI_AUTH_PREFIX = 'cli:omnirush:';
 const KORY_CODEX_HOME = join(PROJECT_ROOT, '.koryphaios', 'codex-home');
@@ -98,6 +102,25 @@ export function isWorkBuddyDesktopAuthMarker(value: string | null | undefined): 
 }
 export function createWorkBuddyDesktopAuthMarker(): string {
   return `${WORKBUDDY_DESKTOP_AUTH_PREFIX}${Date.now()}`;
+}
+
+/** Freecode Desktop opt-in marker — presence means "the installed Freecode
+ *  desktop app (or standalone CLI fallback) owns the login". No token is ever
+ *  copied or requested from the user. */
+export function isFreecodeDesktopAuthMarker(value: string | null | undefined): boolean {
+  return typeof value === 'string' && value.startsWith(FREECODE_DESKTOP_AUTH_PREFIX);
+}
+export function createFreecodeDesktopAuthMarker(): string {
+  return `${FREECODE_DESKTOP_AUTH_PREFIX}${Date.now()}`;
+}
+
+/** DeepAI Code opt-in marker — presence means "the installed DeepAI Code
+ *  desktop app owns the sign-in". No token is ever copied or requested. */
+export function isDeepAiCodeAuthMarker(value: string | null | undefined): boolean {
+  return typeof value === 'string' && value.startsWith(DEEPAI_CODE_AUTH_PREFIX);
+}
+export function createDeepAiCodeAuthMarker(): string {
+  return `${DEEPAI_CODE_AUTH_PREFIX}${Date.now()}`;
 }
 
 /** Detect the CLI-owned login signal; a live turn remains the real verification. */

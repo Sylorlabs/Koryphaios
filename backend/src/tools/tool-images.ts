@@ -5,6 +5,33 @@ export function withoutToolImages(result: ToolCallOutput): Omit<ToolCallOutput, 
   return textResult;
 }
 
+/**
+ * Images safe to send to the frontend for inline display in the chat.
+ *
+ * Tool images (view_image, screenshots, generated media) ARE the user's
+ * content — the chat must show them, not a blank box. But raw base64 can be
+ * tens of megabytes per image, so history/WS payloads carry a bounded live
+ * preview only: at most 4 images, ≤3MB decoded each, ≤8MB total, and never
+ * for errored results. Callers that emit durable history strip these again
+ * (see `withoutToolImages`); the frontend falls back to a path/URL preview
+ * for `view_image` results, which stay durable via `previewPath`.
+ */
+export function toolResultDisplayImages(
+  result: Pick<ToolCallOutput, 'images' | 'isError'>,
+): Array<{ mimeType: string; data: string }> {
+  if (result.isError) return [];
+  const images = validatedToolImages(result.images);
+  let total = 0;
+  const out: Array<{ mimeType: string; data: string }> = [];
+  for (const image of images) {
+    const bytes = Math.ceil((image.data.length * 3) / 4);
+    if (bytes > 3_000_000 || total + bytes > 8_000_000) continue;
+    total += bytes;
+    out.push(image);
+  }
+  return out;
+}
+
 /** Bound model-visible tool images before admitting external/native payloads. */
 export interface ToolImage {
   mimeType: string;

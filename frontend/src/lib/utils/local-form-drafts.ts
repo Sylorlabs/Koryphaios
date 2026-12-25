@@ -58,7 +58,9 @@ function writeAll(drafts: StoredFormDrafts): void {
         .slice(0, MAX_DRAFTS),
     );
     local.setItem(STORAGE_KEY, JSON.stringify(capped));
-  } catch {}
+  } catch {
+    // Storage is best effort here; a quota or privacy-mode failure must not break the UI.
+  }
 }
 
 export function loadLocalFormDraft(namespace: string, scope?: string | null): Record<string, string> {

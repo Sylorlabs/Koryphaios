@@ -46,4 +46,26 @@ Use this skill when native language, toolchain, ABI, ownership, or object lifeti
 - Build and runtime evidence from the relevant consumer and configuration boundary
 - Sanitizer, concurrency, or optimized-build evidence when those risks are material, with unavailable checks stated explicitly
 
+## Examples
+
+- Good: an exported function returning `std::string_view` into a temporary buffer is changed to return an owned string (or a view whose lifetime contract is documented and enforced), then a real consumer is rebuilt and run against the artifact.
+- Bad: silencing a sanitizer report or a `-W` warning until the build is clean. The warning-free build says nothing about aliasing, bounds, or lifetime validity.
+
+## Anti-patterns
+
+| Symptom | First suspect before changing code |
+| --- | --- |
+| Failure only in optimized builds | Undefined behavior, uninitialized state, lifetime violation |
+| Failure in one consumer only | ABI inputs: compiler, standard library, packing, visibility, allocator |
+| Corruption after a callback returns | Borrowed view outliving its owner; destruction order |
+| Sanitizer fault | Preserve the smallest reproducer and exact sanitizer class first |
+
+## Verification checklist
+
+- [ ] Compiler, standard, ABI, and ownership assumptions for the change recorded
+- [ ] Buffer boundaries exercised at zero, one, and maximum sizes
+- [ ] Sanitizer/race evidence collected where material, or unavailability stated
+- [ ] At least one real consumer built and run for ABI changes
+- [ ] Optimized-build behavior rechecked when the symptom depends on layout or timing
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

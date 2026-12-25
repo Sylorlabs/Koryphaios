@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { projectDisplayName, projectStore } from '$lib/stores/project.svelte';
+  import { sameProjectPath } from '$lib/utils/project-path';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { chatSidebarPrefs } from '$lib/stores/project-sidebar-prefs.svelte';
   import { isGuidedDemo } from '$lib/demo-flags';
@@ -13,7 +14,7 @@
   import SquarePen from 'lucide-svelte/icons/square-pen';
   import MoreHorizontal from 'lucide-svelte/icons/more-horizontal';
   import ProjectIcon from '../ProjectIcon.svelte';
-  import { projectIconMenuId, projectStatusText } from './sidebar-utils';
+  import { projectIconMenuId, projectStatusText, type DropEdge } from './sidebar-utils';
   import type { StatusPopoverController } from './status-popover.svelte';
   import type { ProjectIconMenuState, ProjectSessionGroup } from './types';
 
@@ -45,11 +46,11 @@
     onRequestWorkspaceNewChat: () => void;
     onAction?: (action: string) => void | Promise<void>;
     draggedProjectPath: string | null;
-    dragOverProjectPath: string | null;
-    onProjectDragStart: (event: DragEvent, path: string) => void;
-    onProjectDragOver: (event: DragEvent, path: string) => void;
-    onProjectDrop: (event: DragEvent, path: string) => void;
-    onProjectDragEnd: () => void;
+    dragOverProject: { path: string; edge: DropEdge } | null;
+    onProjectPointerDown: (event: PointerEvent, path: string) => void;
+    draggedWorkspacePath: string | null;
+    dragOverWorkspace: { path: string; edge: DropEdge } | null;
+    onWorkspacePointerDown: (event: PointerEvent, path: string) => void;
     sessionRow: Snippet<
       [session: Session, projectPath: string | undefined, lineage: LineageRow<Session> | undefined]
     >;
@@ -72,11 +73,11 @@
     onRequestWorkspaceNewChat,
     onAction,
     draggedProjectPath,
-    dragOverProjectPath,
-    onProjectDragStart,
-    onProjectDragOver,
-    onProjectDrop,
-    onProjectDragEnd,
+    dragOverProject,
+    onProjectPointerDown,
+    draggedWorkspacePath,
+    dragOverWorkspace,
+    onWorkspacePointerDown,
     sessionRow,
   }: Props = $props();
 
@@ -106,18 +107,28 @@
 
     {#if projectStore.workspaceRoot}
       {@const workspaceExpanded = isWorkspaceExpanded()}
+      {@const workspacePath = projectStore.workspaceRoot ?? ''}
       <div class="workspace-header-row mb-1 flex items-center gap-0.5">
         <button
           type="button"
-          class="workspace-row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-[var(--color-surface-2)]"
-          aria-label={`${workspaceExpanded ? 'Collapse' : 'Expand'} workspace ${projectDisplayName(projectStore.workspaceRoot)}. ${workspaceProjectCount} ${workspaceProjectCount === 1 ? 'project' : 'projects'}, ${workspaceRootChatCount} ${workspaceRootChatCount === 1 ? 'chat' : 'chats'}`}
+          class="workspace-row relative flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-[var(--color-surface-2)]"
+          aria-label={`${workspaceExpanded ? 'Collapse' : 'Expand'} workspace ${projectDisplayName(workspacePath)}. ${workspaceProjectCount} ${workspaceProjectCount === 1 ? 'project' : 'projects'}, ${workspaceRootChatCount} ${workspaceRootChatCount === 1 ? 'chat' : 'chats'}`}
           aria-expanded={workspaceExpanded}
           aria-controls="workspace-project-tree"
+          data-sidebar-drag-kind="workspace"
+          data-sidebar-drag-id={workspacePath}
+          class:dragging={draggedWorkspacePath === workspacePath}
+          class:drag-over={dragOverWorkspace?.path === workspacePath}
+          class:drag-before={dragOverWorkspace?.path === workspacePath &&
+            dragOverWorkspace?.edge === 'before'}
+          class:drag-after={dragOverWorkspace?.path === workspacePath &&
+            dragOverWorkspace?.edge === 'after'}
+          onpointerdown={(event) => onWorkspacePointerDown(event, workspacePath)}
           onclick={onToggleWorkspace}
           oncontextmenu={(event) =>
             onOpenWorkspaceIconContextMenu(event, event.currentTarget as HTMLElement)}
           onkeydown={(event) => onOpenWorkspaceIconContextMenuKey(event)}
-          title={projectStore.workspaceRoot}
+          title={workspacePath}
         >
           <span
             class="flex h-4 w-4 shrink-0 items-center justify-center"
@@ -175,19 +186,22 @@
               <div class="project-header flex items-center gap-0.5">
                 <button
                   type="button"
-                  class="project-row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--color-surface-2)]"
-                  class:is-current-project={project.path === projectStore.currentPath}
+                  class="project-row relative flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--color-surface-2)]"
+                  class:is-current-project={sameProjectPath(project.path, projectStore.currentPath)}
                   aria-label={`${expanded ? 'Collapse' : 'Expand'} ${project.label}. ${projectStatusText(project)}`}
                   aria-expanded={expanded}
                   aria-controls={`project-chats-${project.key.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
-                  onclick={() => toggleProjectGroup(project.key)}
-                  draggable={true}
-                  ondragstart={(event) => onProjectDragStart(event, project.path)}
-                  ondragover={(event) => onProjectDragOver(event, project.path)}
-                  ondrop={(event) => onProjectDrop(event, project.path)}
-                  ondragend={onProjectDragEnd}
-                  class:drag-over={dragOverProjectPath === project.path}
+                  data-sidebar-drag-kind="project"
+                  data-sidebar-drag-id={project.path}
+                  data-sidebar-drag-workspace={projectStore.workspaceRoot ?? ''}
+                  class:drag-over={dragOverProject?.path === project.path}
+                  class:drag-before={dragOverProject?.path === project.path &&
+                    dragOverProject?.edge === 'before'}
+                  class:drag-after={dragOverProject?.path === project.path &&
+                    dragOverProject?.edge === 'after'}
                   class:dragging={draggedProjectPath === project.path}
+                  onpointerdown={(event) => onProjectPointerDown(event, project.path)}
+                  onclick={() => toggleProjectGroup(project.key)}
                   oncontextmenu={(event) =>
                     onOpenProjectIconContextMenu(event, project, event.currentTarget as HTMLElement)}
                   onkeydown={(event) => onOpenProjectIconContextMenuKey(event, project)}
@@ -521,6 +535,38 @@
     background: color-mix(in srgb, var(--color-surface-2) 48%, transparent);
   }
 
+  .workspace-row.drag-over,
+  .project-row.drag-over {
+    background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-2));
+  }
+  .workspace-row.drag-before::after,
+  .workspace-row.drag-after::after,
+  .project-row.drag-before::after,
+  .project-row.drag-after::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent);
+    pointer-events: none;
+    z-index: 30;
+  }
+  .workspace-row.drag-before::after,
+  .project-row.drag-before::after {
+    top: -1px;
+  }
+  .workspace-row.drag-after::after,
+  .project-row.drag-after::after {
+    bottom: -1px;
+  }
+  .workspace-row.dragging,
+  .project-row.dragging {
+    opacity: 0.5;
+  }
+
   .workspace-folder-icon {
     color: var(--color-accent);
   }
@@ -539,12 +585,6 @@
     border-left: 1px solid var(--color-border);
   }
 
-  .project-row.drag-over {
-    background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-2));
-  }
-  .project-row.dragging {
-    opacity: 0.5;
-  }
 
   @media (prefers-reduced-motion: reduce) {
     .status-orb,

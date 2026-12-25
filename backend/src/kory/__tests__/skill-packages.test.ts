@@ -23,7 +23,7 @@ describe('V5 skill packages', () => {
         (item) => !item.includes('Source is stale under its declared policy'),
       ),
     ).toEqual([]);
-    expect(catalog.packages).toHaveLength(183);
+    expect(catalog.packages).toHaveLength(184);
     const skillPackage = catalog.packages.find(
       (item) => item.sidecar.name === 'skill-authoring-evaluation',
     )!;
@@ -343,14 +343,14 @@ describe('V5 skill packages', () => {
       loadV5SkillPackages(),
       new Date('2026-09-05T00:00:00Z'),
     );
-    expect(audit.packageCount).toBe(183);
+    expect(audit.packageCount).toBe(184);
     expect(audit.catalogErrors).toEqual([]);
     expect(
       audit.catalogWarnings.filter(
         (item) => !item.includes('Source is stale under its declared policy'),
       ),
     ).toEqual([]);
-    expect(audit.maturityCounts).toEqual({ individual: 183, scaffold: 0 });
+    expect(audit.maturityCounts).toEqual({ individual: 184, scaffold: 0 });
     expect(audit.stalePackages).toEqual([]);
     expect(audit.weakSourceAuthorityPackages).toEqual([]);
     expect(audit.missingIndividualTaskPackages).toEqual([]);

@@ -34,6 +34,9 @@ import { ClaudeCodeProvider } from './claude-code';
 import { GrokBuildProvider } from './grok-build';
 import { CodeBuddyProvider } from './codebuddy';
 import { WorkBuddyDesktopProvider } from './workbuddy-desktop';
+import { FreecodeDesktopProvider } from './freecode-desktop';
+import { DeepAiCodeProvider } from './deepai-code';
+import { CapyProvider } from './capy';
 import { FreebuffProvider } from './freebuff-cli';
 import { OmnirushCliProvider } from './omnirush-cli';
 import { OpenCodeCliProvider } from './opencode-cli';
@@ -69,6 +72,7 @@ import { GitLabProvider } from './gitlab';
 import { SapAiProvider } from './sapai';
 import { GitHubModelsProvider } from './github-models';
 import { NotionProvider } from './notion';
+import { OllamaProvider } from './ollama';
 import { CustomProvider } from './custom';
 import { KimiCodeProvider } from './kimicode';
 import { AcpAgentProvider } from './acp/provider';
@@ -136,6 +140,12 @@ const PROVIDER_FACTORIES: Partial<Record<ProviderName, ProviderFactory>> = {
   // WorkBuddy AI desktop app — runs the app's own host runtime (bundled CLI
   // in --serve mode inside the installed app), not the standalone CLI.
   'workbuddy-desktop': (c) => new WorkBuddyDesktopProvider(c),
+  // Freecode desktop app (preferred, headless runtime.mjs) or standalone CLI fallback.
+  'freecode-desktop': (c) => new FreecodeDesktopProvider(c),
+  // DeepAI Code desktop app — installed app + CLI shim, app-owned sign-in.
+  'deepai-code': (c) => new DeepAiCodeProvider(c),
+  // Capy inference API — local agent loop, user-minted capy_… API key pays only for inference.
+  capy: (c) => new CapyProvider(c),
   // Antigravity subscription — runs the official `agy` CLI harness (no direct API calls).
   antigravity: (c) => new AntigravityProvider(c),
   // Cursor subscription — runs the official `cursor-agent` CLI harness (no API key).

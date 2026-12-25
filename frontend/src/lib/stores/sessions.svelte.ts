@@ -10,6 +10,7 @@ import type {
 import { runStateStore } from './run-state.svelte';
 import { toastStore } from './toast.svelte';
 import { projectStore } from './project.svelte';
+import { sameProjectPath } from '../utils/project-path';
 import { resolveSessionSelection } from './session-selection';
 import { browser } from '$app/environment';
 import { friendlyHttpError } from '$lib/utils/http-error';
@@ -113,7 +114,9 @@ function upsertSession(
 function replacementSessionId(remaining: LifecycleSession[]): string {
   if (projectStore.scope === 'project' && projectStore.currentPath) {
     return (
-      remaining.find((session) => session.workingDirectory === projectStore.currentPath)?.id ?? ''
+      remaining.find((session) =>
+        sameProjectPath(session.workingDirectory, projectStore.currentPath),
+      )?.id ?? ''
     );
   }
   return remaining[0]?.id ?? '';
@@ -266,8 +269,24 @@ async function fetchSessionsRequest(): Promise<boolean> {
         if (session.status !== 'archived') archivedSessionIds.delete(session.id);
         else archivedSessionIds.add(session.id);
       }
+      // A list snapshot can race ahead of this window's own writes: a chat
+      // created and messaged in the same beat (still on its default title,
+      // waiting to be named) may be missing from `data.data` even though the
+      // POST and the first send already succeeded. Replacing the list with
+      // the snapshot alone made such a chat vanish from the sidebar forever
+      // as soon as the user switched chats. The server list stays
+      // authoritative for every id it returned; ids only this window knows
+      // about are kept until a later refresh returns them (or a tombstone
+      // says they are gone).
+      const localOnly = sessions.filter(
+        (session) => !session.id.startsWith('linked-') && !returnedIds.has(session.id),
+      );
       sessions = sortActive(
-        [...data.data, ...sessions.filter((session) => session.id.startsWith('linked-'))].filter(
+        [
+          ...data.data,
+          ...sessions.filter((session) => session.id.startsWith('linked-')),
+          ...localOnly,
+        ].filter(
           (session) =>
             session.status !== 'archived' &&
             !deletedSessionIds.has(session.id) &&
@@ -1007,7 +1026,7 @@ export const sessionStore = {
     // no workingDirectory stay visible in the 'all' scope, never lost).
     let scoped = sessions.filter((session) => !session.id.startsWith('linked-'));
     if (projectStore.scope === 'project' && projectStore.currentPath) {
-      scoped = scoped.filter((s) => s.workingDirectory === projectStore.currentPath);
+      scoped = scoped.filter((s) => sameProjectPath(s.workingDirectory, projectStore.currentPath));
     }
     if (!searchQuery.trim()) return scoped;
     const q = searchQuery.toLowerCase();
@@ -1016,7 +1035,7 @@ export const sessionStore = {
 
   /** Sessions belonging to a specific project path (used on project open). */
   sessionsForProject(path: string): Session[] {
-    return sessions.filter((s) => s.workingDirectory === path);
+    return sessions.filter((s) => sameProjectPath(s.workingDirectory, path));
   },
 
   get groupedSessions(): SessionGroup[] {

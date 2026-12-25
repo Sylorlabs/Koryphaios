@@ -65,6 +65,17 @@ export interface BridgeGrantHandle {
   expiresAt: number;
 }
 
+/** Auxiliary provider calls (the compaction summarizer, the tool-output
+ * summarizer, and CLI web research) run under a synthetic child session id
+ * derived from the real chat, so provider-native state stays isolated from
+ * the chat's own conversation. The bridge resolves such an id to its parent
+ * chat; the parent is the segment before the first auxiliary lane marker. */
+const AUXILIARY_BRIDGE_SESSION_RE = /^(.+?):(?:compaction:.+|tool-summary|web-search:.+)$/;
+
+export function auxiliaryBridgeSessionParent(sessionId: string): string | null {
+  return AUXILIARY_BRIDGE_SESSION_RE.exec(sessionId)?.[1] ?? null;
+}
+
 export interface VerifiedBridgeGrant {
   /** Host-owned root, never read from a request body or mutable grant file. */
   workspaceRoot?: string;

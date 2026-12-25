@@ -224,45 +224,53 @@
   }
 }
 
-/* ── Edit: the pencil tip traces the stroke, the ink stays behind it ──
-   Both animations are linear and share one 2.2s clock, so the tip and the
-   drawn line stay locked together. Eight handwriting strokes climb diagonally
-   from bottom-left to top-right with varied crest heights, and the pivot sits
-   on the pencil tip so the slight tilt never pulls it off the line. */
+/* ── Edit: tip-locked pencil writing, ink drawn from one shared path ──
+   Geometry is built around the pencil TIP as the (0,0) pivot. The pencil is
+   drawn pointing straight up from its tip at (3, 20.7): erased end at
+   y=10.7, ferrule band at y=12.3, cone shoulders at y=17.7, tip at y=20.7.
+   Rotations are about that tip (transform-box: view-box below), so the
+   translate alone places the nib exactly on the ink path at every frame.
+   Ink and pencil are sampled from the SAME polyline vertices
+     (3,20.7) (5.1,16.9) (7.5,18.3) (9.6,14.5) (12,15.9) (14.1,12.1) (16.5,13.5) (18,10.4)
+   whose arc-length fractions are 0 / 17.50 / 28.71 / 46.21 / 57.41 / 74.91 /
+   86.12 / 100%. Both animations are linear on one 2.2s clock that finishes
+   writing at 86% (then a 14% hold), so at any time t the pencil keyframes are
+   at arc fraction t/86% and the ink dashoffset is 100*(1 - t/86%): the drawn
+   end of the ink lands on the nib to the pixel. Unit test:
+   activity-glyphs-edit.test.ts samples both keyframe tracks and asserts the
+   arc fraction matches at every vertex and between vertices. */
 .activity-icon .agi-pencil {
-  transform-origin: 3.2px 20.6px;
+  transform-box: view-box;
+  transform-origin: 3px 20.7px;
 }
 .activity-icon.running .agi-pencil {
   animation: agi-pencil-trace 2.2s linear infinite;
 }
 @keyframes agi-pencil-trace {
   0% {
-    transform: translate(0, 0) rotate(2deg);
+    transform: translate(0px, 0px) rotate(28deg);
   }
-  12.6% {
-    transform: translate(0.51px, -3.22px) rotate(-3deg);
+  15.05% {
+    transform: translate(2.1px, -3.8px) rotate(21deg);
   }
-  22.5% {
-    transform: translate(2.96px, -2.54px) rotate(2deg);
+  24.69% {
+    transform: translate(4.5px, -2.4px) rotate(14deg);
   }
-  33.3% {
-    transform: translate(3.8px, -5.19px) rotate(-3deg);
+  39.74% {
+    transform: translate(6.6px, -6.2px) rotate(8deg);
   }
-  42.3% {
-    transform: translate(6.11px, -4.85px) rotate(2deg);
+  49.37% {
+    transform: translate(9px, -4.8px) rotate(2deg);
   }
-  55.2% {
-    transform: translate(6.56px, -8.14px) rotate(-3deg);
+  64.43% {
+    transform: translate(11.1px, -8.6px) rotate(-3deg);
   }
-  65.6% {
-    transform: translate(9.15px, -7.45px) rotate(2deg);
-  }
-  75.8% {
-    transform: translate(9.97px, -9.96px) rotate(-3deg);
+  74.06% {
+    transform: translate(13.5px, -7.2px) rotate(-10deg);
   }
   86%,
   100% {
-    transform: translate(12.6px, -10px) rotate(2deg);
+    transform: translate(15px, -10.3px) rotate(-22deg);
   }
 }
 .activity-icon.running .agi-ink {
@@ -271,6 +279,30 @@
 @keyframes agi-ink-write {
   0% {
     stroke-dashoffset: 100;
+    opacity: 0.85;
+  }
+  15.05% {
+    stroke-dashoffset: 82.5;
+    opacity: 0.85;
+  }
+  24.69% {
+    stroke-dashoffset: 71.29;
+    opacity: 0.85;
+  }
+  39.74% {
+    stroke-dashoffset: 53.79;
+    opacity: 0.85;
+  }
+  49.37% {
+    stroke-dashoffset: 42.59;
+    opacity: 0.85;
+  }
+  64.43% {
+    stroke-dashoffset: 25.09;
+    opacity: 0.85;
+  }
+  74.06% {
+    stroke-dashoffset: 13.88;
     opacity: 0.85;
   }
   86% {
@@ -704,7 +736,10 @@
   }
 }
 
-/* ── Critic: verdict checked off smoothly ──────────────────────────── */
+/* ── Critic: verdict checked off while a reflection crosses the shield ─ */
+.activity-icon .agi-shield-shine {
+  opacity: 0;
+}
 .activity-icon.running .agi-critic-check {
   animation: agi-verdict 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
@@ -726,6 +761,28 @@
   100% {
     stroke-dashoffset: 0;
     opacity: 0;
+  }
+}
+.activity-icon.running .agi-shield-shine {
+  animation: agi-shield-shine 2.4s ease-in-out infinite;
+}
+@keyframes agi-shield-shine {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  28% {
+    opacity: 0.9;
+  }
+  56% {
+    opacity: 0.9;
+    transform: translate(3.6px, 4.4px);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translate(3.6px, 4.4px);
   }
 }
 

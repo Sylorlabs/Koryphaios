@@ -21,8 +21,10 @@ export const deviceRouting = {
     chat = value;
   },
 };
-export function mapDeviceSessionIds(value: unknown, target: DeviceChat, incoming: boolean): any {
-  if (Array.isArray(value)) return value.map((item) => mapDeviceSessionIds(item, target, incoming));
+export function mapDeviceSessionIds<T>(value: T, target: DeviceChat, incoming: boolean): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => mapDeviceSessionIds(item, target, incoming)) as T;
+  }
   if (!value || typeof value !== 'object') return value;
   const source = incoming ? target.id : deviceSessionKey(target);
   const destination = incoming ? deviceSessionKey(target) : target.id;
@@ -35,9 +37,10 @@ export function mapDeviceSessionIds(value: unknown, target: DeviceChat, incoming
         : id.startsWith(agentPrefix)
           ? id.slice(agentPrefix.length)
           : id;
-  const identity = 'role' in value && 'provider' in value;
+  const record = value as Record<string, unknown>;
+  const identity = 'role' in record && 'provider' in record;
   return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
+    Object.entries(record).map(([key, item]) => [
       key,
       (key === 'sessionId' || key === 'id') && item === source
         ? destination
@@ -47,7 +50,7 @@ export function mapDeviceSessionIds(value: unknown, target: DeviceChat, incoming
           ? agentId(item)
           : mapDeviceSessionIds(item, target, incoming),
     ]),
-  );
+  ) as T;
 }
 export function deviceWorkbenchPath(path: string, target: DeviceChat): string {
   return path

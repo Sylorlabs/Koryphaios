@@ -838,3 +838,18 @@ test('a Critic named on the manager model runs instead of withholding the answer
   expect(gate.passed).toBe(true);
   expect(attempted).toEqual(['producer']);
 });
+
+test('critic routing notes tell the manager which recently failed routes to avoid', async () => {
+  const { buildCriticRoutingNotes } = await import('../services/CriticService');
+  const now = Date.now();
+  const failed = new Map([
+    ['openai:critic-a', { failedAt: now - 1000, error: 'Critic returned a\nmalformed report' }],
+    ['openai:old', { failedAt: now - 60 * 60 * 1000, error: 'stale' }],
+  ]);
+  const notes = buildCriticRoutingNotes(failed, now) ?? '';
+  expect(notes).toContain('openai:critic-a failed to run (Critic returned a malformed report)');
+  expect(notes).toContain('Do not prioritize');
+  expect(notes).not.toContain('openai:old');
+  expect(buildCriticRoutingNotes(new Map(), now)).toBeUndefined();
+  expect(buildCriticRoutingNotes(undefined, now)).toBeUndefined();
+});

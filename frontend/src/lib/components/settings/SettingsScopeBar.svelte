@@ -12,6 +12,7 @@
   } from '$lib/stores/project.svelte';
   import { deviceStore } from '$lib/stores/devices.svelte';
   import { selectProjectNavigation } from '$lib/utils/project-navigation';
+  import { sameProjectPath } from '$lib/utils/project-path';
   import { toastStore } from '$lib/stores/toast.svelte';
 
   interface Props {
@@ -58,8 +59,7 @@
       if (!map.has(path)) {
         map.set(path, {
           path,
-          name:
-            path === projectStore.currentPath
+                      name: sameProjectPath(path, projectStore.currentPath)
               ? (currentProjectIdentity()?.name ?? projectDisplayName(path))
               : projectDisplayName(path),
         });
@@ -118,7 +118,7 @@
       return;
     }
     projectStore.setScope('project');
-    if (path !== projectStore.currentPath) {
+    if (!sameProjectPath(path, projectStore.currentPath)) {
       try {
         const res = await selectProjectNavigation(path);
         if (!res.ok) {
@@ -205,7 +205,7 @@
           </div>
           {#each availableProjects as proj (proj.path)}
             {@const isSelected =
-              projectScopeMode === 'project' && projectStore.currentPath === proj.path}
+              projectScopeMode === 'project' && sameProjectPath(projectStore.currentPath, proj.path)}
             <button
               type="button"
               role="option"

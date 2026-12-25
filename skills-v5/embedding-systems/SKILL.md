@@ -37,6 +37,31 @@ Treat cutover as a conjunction of gates. Any representation identity change requ
 - `computer-vision` and `speech-audio-ai` own the perception and preprocessing semantics of their modality; compose them when using image/audio/multimodal embedding models.
 - `ml-evaluation` owns general predictive evaluation methodology; this skill defines representation, compatibility and migration evidence for embeddings.
 
+## Worked example
+
+Input: switching a retrieval corpus to a new embedding model that returns a different dimension than the current one.
+
+Output: pin both representation identities (provider, exact model and version, task instruction, preprocessing revision, dimension and normalization). Re-embed a controlled overlap, compare downstream quality on labeled cases at the new dimension, and recalibrate the similarity threshold instead of carrying the old one across. Version stored vectors, backfill idempotently, verify coverage, then cut readers and writers over with a rollback path. Never query new version vectors against old version document vectors and interpret the scores as valid.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Reuse a similarity threshold after a model or dimension change | Thresholds are calibrated per representation; a carried-over value silently changes precision and recall |
+| Cache vectors by text alone | Cache keys must include model, task, dimension, normalization and preprocessing, or stale spaces collide |
+| Let provider auto-truncation shorten long inputs silently | Record the truncation decision per input; silent loss can remove the discriminating part |
+| Mix old and new representations in one index namespace | Incompatible spaces produce meaningless scores even when dimensions happen to match |
+| Judge a representation by a generic benchmark ranking | Evaluate on the downstream decision and slices the product actually serves |
+
+## Completion checklist
+
+- [ ] Semantic unit, downstream decision and representation identity are pinned before encoding.
+- [ ] Preflight records token counts, truncation decisions, empty-input handling and invalid-vector results per batch.
+- [ ] Query and document roles are encoded as the provider specifies, with a mismatched-role negative test.
+- [ ] Similarity metric and threshold were calibrated on labeled data for this exact representation.
+- [ ] Migration backfills idempotently with verified coverage, canary inputs and a demonstrated rollback.
+- [ ] Representation manifest asserts matching ID, dimension, metric and normalization at the index seam.
+
 Use [the maintained source map](references/sources.md) before encoding dimensions, task modes, limits or normalization behavior for a specific provider.
 
 ## Index handoff boundary

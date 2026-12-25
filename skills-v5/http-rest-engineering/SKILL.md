@@ -45,4 +45,31 @@ Route here when method, status, caching, validators, content negotiation, redire
 - Cache hit, revalidation, `Vary`, and personalized-response evidence where caching changed.
 - Proxy, timeout, or streaming-disconnect evidence when intermediaries are part of the path.
 
+## Worked example
+
+Situation: a `POST /payments` endpoint is retried by clients and occasionally double-charges, and shared caches serve personalized cart responses.
+
+- Method and retry pass: keep the operation state-changing, require an idempotency key the server honors on replay, and verify in an isolated fixture that a replayed request returns the original result with no second charge. Never test replay against live side effects.
+- Cache pass: define cache key, freshness, validators, and `Vary` inputs explicitly; mark personalized responses non-shared or private, then exercise miss, fresh hit, stale revalidation, and `Vary` variants at the real cache boundary through the deployment proxy path.
+- Concurrency pass: `If-Match` with a strong entity tag rejects a stale write with 412 while a current validator succeeds, verified against a concurrent-modification fixture.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "POST everything, the client will only call once" | Clients, proxies, and timeouts retry. Decide safety and idempotency from HTTP semantics and protect non-idempotent operations explicitly. |
+| "A 200 with the updated body proves the write landed" | Read the resulting state back independently, and check the precondition path: stale validators must fail, current ones must succeed. |
+| "It worked in a direct local request" | Production intermediaries change caching, headers, and timeouts. Exercise the deployment-representative proxy or gateway path. |
+| "Caching is a performance detail" | A wrong shared-cache policy leaks personalized data. Define cache keys, freshness, `Vary`, and shared-cache rules as contract decisions. |
+| "Forwarded headers say who the caller is" | Proxy-derived identity is only as trustworthy as the configured intermediaries. Trust it solely from configured trusted peers. |
+
+## Verification checklist
+
+- [ ] Method, status, Location, validator, cache, and content-type decisions are recorded per changed operation.
+- [ ] Duplicate and replay behavior was verified in an isolated fixture with non-idempotent retry protection, never against live side effects.
+- [ ] Cache miss, fresh hit, stale revalidation, `Vary` variants, and personalized-response policy were exercised at the cache boundary.
+- [ ] Malformed content, unsupported media type, invalid precondition, and missing or denied auth were tested for status and semantics.
+- [ ] Concurrent modification was tested with stale and current validators, and regression tests fail against the original defect when tests were requested.
+- [ ] Timeout and streaming disconnect behavior were exercised through the deployment proxy or gateway path.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

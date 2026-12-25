@@ -66,6 +66,20 @@ describe('partsToFeedEntries', () => {
     expect(row.durationMs).toBeUndefined();
   });
 
+  it('marks a legacy persisted 0ms reasoning part durationUnknown instead of 0.0s', () => {
+    const [row] = partsToFeedEntries({
+      ...base,
+      parts: [{ kind: 'reasoning', text: 'buffered', startedAt: 1000, endedAt: 1000 }],
+    });
+    expect(row).toMatchObject({
+      type: 'thinking',
+      thinkingStartedAt: 1000,
+      thinkingFinalized: true,
+      durationUnknown: true,
+    });
+    expect(row.durationMs).toBeUndefined();
+  });
+
   it('renders a running tool as a call row and a finished tool as a result row', () => {
     const rows = partsToFeedEntries({
       ...base,

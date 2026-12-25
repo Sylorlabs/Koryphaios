@@ -56,4 +56,29 @@ Compose when both outputs are requested, but keep assignment, analysis, product 
 
 Do not claim causality from a merely pre/post or observational comparison, stop repeatedly on nominal significance, hide an SRM, change the primary metric after seeing outcomes, exclude post-assignment states without an identification argument, run user-level randomization when strong network interference dominates, or report relative lift without baseline/absolute effect.
 
+## Worked example
+
+Input: an A/B test shows a "significant" conversion lift, but assignment counts are 55/45 and exposure logging was added mid-flight.
+
+Output: treat the result as compromised, not as a win. Report the sample-ratio mismatch and the mid-flight telemetry change as trust failures, keep the effect estimate labeled untrustworthy, and do not decide from the p-value. Fix assignment and logging, restart with a fresh randomization, and predeclare the fixed horizon and primary metric before relaunch. A valid null from a healthy experiment is a better decision input than a significant number from a broken one.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Read the treatment effect despite a sample-ratio mismatch or broken exposure logging | A significant p-value does not rescue a broken experiment; diagnose trust first |
+| Peek repeatedly and stop when p crosses 0.05 | Repeated peeking inflates false positives; honor the fixed horizon or use a sequential design |
+| Report only relative lift | Always give baseline, absolute effect, uncertainty and practical significance |
+| Change the primary metric after seeing outcomes | That converts a confirmatory test into exploratory fishing |
+| Drop noncompliers or unexposed users casually | Post-assignment exclusion can destroy randomization; justify any estimand change explicitly |
+
+## Completion checklist
+
+- [ ] Causal question, hypothesis, decision, estimand and randomization unit are stated before sample-size math.
+- [ ] Primary, secondary and guardrail metrics, baseline, minimum worthwhile effect and stopping rule are predeclared.
+- [ ] Assignment, exposure logging and variant behavior were validated before outcomes were read.
+- [ ] Sample-ratio, balance, missingness, novelty and interference diagnostics are reported.
+- [ ] Effect is reported with baseline, absolute and relative effect, interval and effective sample size.
+- [ ] The decision handoff states what is identified, what is not, and the smallest next experiment if uncertainty remains.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts. Keep this skill inside its declared responsibility; adjacent skills may compose with it but do not erase its evidence boundary.

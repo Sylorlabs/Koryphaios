@@ -14,7 +14,7 @@
 
   let { sessionId, chatTitle, onClose }: Props = $props();
 
-  let includeInactive = $state(false);
+  let includeInactive = $state(true);
   let dialogEl = $state<HTMLDivElement | null>(null);
   const returnFocus = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
 

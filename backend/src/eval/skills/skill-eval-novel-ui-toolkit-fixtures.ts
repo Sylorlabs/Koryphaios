@@ -1282,7 +1282,7 @@ export function createNovelUiToolkitFixtureEvaluators(
   ];
   const scorers: readonly SkillEvalDeterministicScorer[] = [
     {
-      id: 'novel-ui-toolkit/canvas-node-editor-real-browser-scorer@2',
+      id: 'novel-ui-toolkit/canvas-node-editor-real-browser-scorer@3',
       scenarioIds: [CANVAS_SCENARIO],
       score: ({ workingDirectory }) => scoreCanvas(workingDirectory, bravePath, timeoutMs),
     },

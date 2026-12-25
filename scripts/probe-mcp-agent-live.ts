@@ -364,6 +364,7 @@ const callbackUrl = /Continue at (http:\/\/127\.0\.0\.1:\d+\/callback\?[^<"]+)/.
 if (!callbackUrl) throw new Error('authorization endpoint did not yield a loopback redirect');
 await fetch(callbackUrl, { redirect: 'manual' });
 const grant = await completeAuthorization({ projectRoot: root, serverName: 'oauth_workspace' });
+if (!grant) throw new Error('authorization did not complete after the loopback redirect');
 console.log(`  authorized: scope=${grant.scope ?? '-'} refreshable=${grant.refreshable}`);
 const stored = getMcpOAuthGrant(root, 'oauth_workspace');
 console.log(

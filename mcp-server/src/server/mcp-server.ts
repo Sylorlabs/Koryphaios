@@ -2,7 +2,12 @@
  * Core MCP Server implementation
  */
 
-import { McpServer } from '@modelcontextprotocol/server';
+import {
+  McpServer,
+  type CallToolResult,
+  type GetPromptResult,
+  type ReadResourceResult,
+} from '@modelcontextprotocol/server';
 import { serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
 
@@ -193,7 +198,7 @@ export class KoryphaiosMCPServer extends EventEmitter {
           return {
             content: result.content,
             isError: result.isError,
-          } as any;
+          } as unknown as CallToolResult;
         }
       );
     }
@@ -215,7 +220,7 @@ export class KoryphaiosMCPServer extends EventEmitter {
         // shape than the SDK's ReadResourceResult contents; cast to bridge the gap.
         async (uri: URL) => {
           const content = await this.resourceManager.readResource(uri.toString());
-          return { contents: [content] } as any;
+          return { contents: [content] } as unknown as ReadResourceResult;
         }
       );
     }
@@ -234,7 +239,10 @@ export class KoryphaiosMCPServer extends EventEmitter {
         // PromptResult allows role: 'system' which the SDK's GetPromptResult
         // doesn't; cast to satisfy the SDK's narrower type.
         async (args: Record<string, unknown>) => {
-          return (await this.promptRegistry.executePrompt(prompt.name, args)) as any;
+          return (await this.promptRegistry.executePrompt(
+            prompt.name,
+            args
+          )) as unknown as GetPromptResult;
         }
       );
     }
@@ -577,7 +585,7 @@ export class KoryphaiosMCPServer extends EventEmitter {
   }
 
   // Additional utility methods for better integration
-  async callTool(name: string, args: Record<string, any> = {}) {
+  async callTool(name: string, args: Record<string, unknown> = {}) {
     return this.toolRegistry.callTool(name, args);
   }
 
@@ -585,7 +593,7 @@ export class KoryphaiosMCPServer extends EventEmitter {
     return this.resourceManager.readResource(uri);
   }
 
-  async executePrompt(name: string, args?: Record<string, any>) {
+  async executePrompt(name: string, args?: Record<string, unknown>) {
     return this.promptRegistry.executePrompt(name, args);
   }
 }

@@ -26,3 +26,25 @@ Severity follows the demonstrated path: attacker position/privilege, complexity/
 - `application-security`: application hardening/design. `authorization-security`: subject-resource-action/tenant/delegation/revocation policy. `security-verification`: executed proof. `threat-modeling-practice`: threat model creation/refresh. `infrastructure-security`/`cloud-security`: host, network, IAM, deployment, and control-plane assessment. Compose when needed but keep evidence and ownership separate.
 
 Use [the maintained source map](references/sources.md) for version-sensitive guidance. Explicitly say when evidence is insufficient for a vulnerability claim.
+
+## Worked examples
+
+Worked case: a scanner flags a dangerous string-formatting call. Good: trace controlled input to the sink, check for escaping, canonicalization, or a safe API downstream, and only retain the finding with component, data flow, prerequisites, realistic impact, confidence, severity rationale, and a verification handoff; otherwise clear it by naming the guard that defeats the path. Bad: report the scanner line as a vulnerability with an inflated severity and no reachability trace.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+| --- | --- |
+| The scanner flagged it, so it is a finding. | Scanner output is a lead. A finding needs a reachable source-to-sink trace and proven prerequisites. |
+| Prerequisites are fuzzy, so keep severity high. | Reduce confidence when prerequisites are uncertain. Severity follows the demonstrated path. |
+| The fix looks obvious, so apply it during review. | Review alone does not authorize mutation. Keep remediation direction separate from changes actually requested. |
+| Inspection proved exploitability. | Mark untested assumptions and hand exploit proof to security-verification. Inspection proves reachability, not running-system exploit. |
+
+## Verification checklist
+
+- [ ] Scope bounded to diff or baseline, with runtime, deployment, asset, identity, and trust-boundary assumptions recorded
+- [ ] Each candidate traced source to sink or state change, including async and error paths affecting reachability
+- [ ] Prerequisites proven, and false positives cleared by naming the actual guard, safe API, or absent prerequisite
+- [ ] Retained findings carry location, flow, missing control, prerequisites, impact, confidence, and severity rationale
+- [ ] Static evidence separated from runtime proof, with concrete checks handed to security-verification
+- [ ] Evidence insufficiency stated plainly instead of promoting a lead to a vulnerability claim

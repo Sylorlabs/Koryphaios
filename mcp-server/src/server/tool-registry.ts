@@ -12,6 +12,19 @@ import { Logger } from '@/utils/logger.js';
 
 export type ToolHandler = (args: Record<string, unknown>) => Promise<MCPToolResult>;
 
+interface CollectedLanguageError {
+  id: string;
+  message: string;
+  type: string;
+  category: string;
+  severity: string;
+  file: string;
+  line: number;
+  column?: number;
+  timestamp: string;
+  source: { type: string; tool: string; version: string; configuration: { detector: string } };
+}
+
 export class ToolRegistry {
   private tools: Map<string, MCPTool> = new Map();
   private handlers: Map<string, ToolHandler> = new Map();
@@ -295,7 +308,7 @@ export class ToolRegistry {
 
     const fs = await import('fs/promises');
     const path = await import('path');
-    const allErrors: any[] = [];
+    const allErrors: CollectedLanguageError[] = [];
 
     // Convert language string to SupportedLanguage enum
     const supportedLanguage = language as SupportedLanguage;
@@ -478,7 +491,7 @@ export class ToolRegistry {
           type: 'image',
           data: buffer.toString('base64'),
           mimeType: 'image/png',
-        } as any, // Cast to any because it's slightly different from MCP schema in some versions
+        },
       ],
     };
   }

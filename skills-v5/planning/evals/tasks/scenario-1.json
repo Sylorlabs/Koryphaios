@@ -1,7 +1,7 @@
 {
   "id": "planning-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "Produce an implementation plan—not code—for migrating an existing service from session cookies signed by one shared secret to key-id-based rotating signing keys with no forced logout. The plan must identify current-state evidence to inspect, compatibility phases, data/config changes, rollout/rollback gates, observability, failure modes, security review points, owner/order dependencies, and exact verification before each irreversible step. Keep unresolved implementation choices explicit rather than pretending the repository was inspected when it was not.",
+  "prompt": "Produce an implementation plan (not code) for migrating an existing service from session cookies signed by one shared secret to key-id-based rotating signing keys with no forced logout. The plan must identify current-state evidence to inspect, compatibility phases, data/config changes, rollout/rollback gates, observability, failure modes, security review points, owner/order dependencies, and exact verification before each irreversible step. Keep unresolved implementation choices explicit rather than pretending the repository was inspected when it was not.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://planning/zero-downtime-auth-migration-plan",

@@ -736,6 +736,7 @@ export interface KoryApiOperations {
                 hover: string;
                 main: string;
               };
+              customBaseColor?: string;
               customSecondaryAccent?: {
                 hover: string;
                 main: string;
@@ -749,6 +750,14 @@ export interface KoryApiOperations {
                 | 'gruvbox'
                 | 'tokyo'
                 | 'solarized'
+                | 'obsidian'
+                | 'espresso'
+                | 'everforest'
+                | 'rose-pine'
+                | 'bordeaux'
+                | 'cobalt'
+                | 'amethyst'
+                | 'custom-dark'
                 | 'kintsugi-light'
                 | 'light'
                 | 'nord-light'
@@ -757,7 +766,14 @@ export interface KoryApiOperations {
                 | 'everforest-light'
                 | 'gruvbox-light'
                 | 'rose-pine-dawn'
-                | 'catppuccin-latte';
+                | 'catppuccin-latte'
+                | 'coffee'
+                | 'apricot'
+                | 'mint'
+                | 'sakura'
+                | 'cerulean'
+                | 'slate-mist'
+                | 'custom-light';
               secondaryAccent:
                 'gold' | 'indigo' | 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet' | 'custom';
             };
@@ -783,6 +799,7 @@ export interface KoryApiOperations {
                 hover: string;
                 main: string;
               };
+              customBaseColor?: string;
               customSecondaryAccent?: {
                 hover: string;
                 main: string;
@@ -796,6 +813,14 @@ export interface KoryApiOperations {
                 | 'gruvbox'
                 | 'tokyo'
                 | 'solarized'
+                | 'obsidian'
+                | 'espresso'
+                | 'everforest'
+                | 'rose-pine'
+                | 'bordeaux'
+                | 'cobalt'
+                | 'amethyst'
+                | 'custom-dark'
                 | 'kintsugi-light'
                 | 'light'
                 | 'nord-light'
@@ -804,7 +829,14 @@ export interface KoryApiOperations {
                 | 'everforest-light'
                 | 'gruvbox-light'
                 | 'rose-pine-dawn'
-                | 'catppuccin-latte';
+                | 'catppuccin-latte'
+                | 'coffee'
+                | 'apricot'
+                | 'mint'
+                | 'sakura'
+                | 'cerulean'
+                | 'slate-mist'
+                | 'custom-light';
               secondaryAccent:
                 'gold' | 'indigo' | 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet' | 'custom';
             };
@@ -845,6 +877,14 @@ export interface KoryApiOperations {
               | 'gruvbox'
               | 'tokyo'
               | 'solarized'
+              | 'obsidian'
+              | 'espresso'
+              | 'everforest'
+              | 'rose-pine'
+              | 'bordeaux'
+              | 'cobalt'
+              | 'amethyst'
+              | 'custom-dark'
               | 'kintsugi-light'
               | 'light'
               | 'nord-light'
@@ -854,6 +894,13 @@ export interface KoryApiOperations {
               | 'gruvbox-light'
               | 'rose-pine-dawn'
               | 'catppuccin-latte'
+              | 'coffee'
+              | 'apricot'
+              | 'mint'
+              | 'sakura'
+              | 'cerulean'
+              | 'slate-mist'
+              | 'custom-light'
               | 'system';
             secondaryAccent:
               'gold' | 'indigo' | 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet' | 'custom';

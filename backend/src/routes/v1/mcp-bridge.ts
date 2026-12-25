@@ -53,6 +53,7 @@ import {
   ValidationError,
 } from '../../errors/types';
 import {
+  auxiliaryBridgeSessionParent,
   verifySignedBridgeRequest,
   type BridgeGrantAudience,
   type VerifiedBridgeGrant,
@@ -404,6 +405,17 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
         throw new AuthorizationError('The CLI capability is not scoped to this session and role');
       }
       requireLocalMcpTarget(auth, target);
+      // Auxiliary calls (compaction, tool-output summary, web research) run
+      // under a synthetic child of a real chat, never a chat of their own.
+      // Resolve the parent so readiness probes succeed, and hand out no
+      // tools: these prompts are self-contained and their input transcripts
+      // are untrusted, so a summarizer must never gain host tool authority.
+      const auxiliaryParent =
+        auth.kind === 'signed' ? auxiliaryBridgeSessionParent(sessionId) : null;
+      if (auxiliaryParent) {
+        await requireActiveBridgeSession(auxiliaryParent);
+        return { ok: true, tools: [] };
+      }
       const { tools, providers } = getContext();
       const session = await requireActiveBridgeSession(sessionId);
       const root = mcpProjectScope(
@@ -456,6 +468,9 @@ export const mcpBridgeRoutes = new Elysia({ prefix: '/api/v1/mcp-bridge' })
       const toolName = rawToolName?.replace(/^kory__/, '') ?? '';
       if (!sessionId || !toolName) {
         throw new ValidationError('sessionId and toolName are required');
+      }
+      if (auth.kind === 'signed' && auxiliaryBridgeSessionParent(sessionId)) {
+        throw new AuthorizationError('Auxiliary provider calls do not have access to Kory tools');
       }
       const { tools, goals, kory } = getContext();
       const managerOwnsLifecycle = kory.hasActiveSessionExecution(sessionId);

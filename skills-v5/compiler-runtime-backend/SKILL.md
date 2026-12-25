@@ -70,4 +70,25 @@ For garbage collector maps, derive roots from liveness and value kind at the saf
 - Scope-matched executed regressions plus legitimate differential, oracle, or end-to-end language checks
 - Negative/malformed and recovery/cleanup evidence when those behaviors are applicable
 
+## Examples
+
+- Good: a garbage-collector root set is derived from liveness and value kind at the safepoint across registers and spill slots, tested with mixed live integers and dead values, and scoped to the phase contract actually changed.
+- Bad: proving a whole-compiler claim with a helper unit test. The test evidences that helper only; a cross-phase claim needs a differential, oracle, or end-to-end check.
+
+## Anti-patterns
+
+| Pattern | Why it fails | Correction |
+| --- | --- | --- |
+| Later layer compensates for a broken invariant | The earlier contract silently stops holding | Fix ownership of the invariant at its layer |
+| Optimization changes observable semantics | Legality was assumed, not specified | State optimization legality and fallback behavior explicitly |
+| Malformed input crashes the parser | Recovery was never part of the contract | Add malformed/partial corpus and bounded-resource checks |
+| Host behavior treated as target behavior | One backend verified, others assumed | Record target/runtime identity per result |
+
+## Verification checklist
+
+- [ ] Phase/representation boundary and owning layer for each invariant named
+- [ ] Positive, negative, and malformed corpus executed
+- [ ] Scope-matched evidence: local invariant at its boundary, cross-phase claims via differential/oracle/end-to-end checks
+- [ ] Incremental, cancellation, determinism, and cleanup behavior verified where the component exposes it
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

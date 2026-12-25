@@ -183,6 +183,22 @@
     renamingId = '';
   }
 
+  function dismissError() {
+    error = '';
+    // Dismissing the "press close again" warning must disarm the close, or the
+    // next close press would fire without its confirmation ever being read.
+    armedStopId = '';
+  }
+
+  // An error raised for one chat, project, or workspace should not linger as a
+  // red bar over a different context the user has since moved to.
+  let errorContext = '';
+  $effect(() => {
+    const context = `${sessionStore.activeSessionId ?? ''}:${projectStore.currentPath ?? ''}`;
+    if (errorContext && errorContext !== context) dismissError();
+    errorContext = context;
+  });
+
   async function drive(goalId: string) {
     try {
       error = '';
@@ -322,6 +338,12 @@
     error = '';
     const goal = target(request);
     if (!goal) {
+      // Bare `/goal` (and the sidebar chip) is create-or-show: with no active
+      // goal anywhere, open the composer instead of erroring.
+      if (request.action === 'goal_open') {
+        window.dispatchEvent(new CustomEvent('kory:goal-action', { detail: 'goal_create' }));
+        return;
+      }
       close();
       error =
         request.action === 'goal_resume'
@@ -367,6 +389,7 @@
       return;
     }
     if (open) close();
+    else if (error) dismissError();
   }
 </script>
 
@@ -753,13 +776,13 @@
          while the panel is open, so a full-screen catcher that swallowed its
          clicks would make Pause / Resume / Close unusable the moment anyone
          looked at the details. -->
+    {#if steered}
     <div
       class="relative z-40 flex items-center gap-2 rounded-lg px-2 py-1.5"
       style="background: color-mix(in srgb, var(--color-surface-2) 55%, var(--color-surface-1)); box-shadow: inset 0 0 0 1px color-mix(in srgb, {steeredPhase
         ? PHASE_COLOR[steeredPhase]
         : 'var(--color-accent)'} 16%, transparent);"
     >
-      {#if steered}
         <Target size={13} class="shrink-0 text-[var(--color-text-muted)]" />
         <span
           class="hidden shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)] sm:inline"
@@ -892,15 +915,27 @@
         >
           {#if open}<ChevronUp size={14} />{:else}<ChevronDown size={14} />{/if}
         </button>
-      {/if}
     </div>
+    {/if}
 
     {#if error}
-      <p
-        class="mt-1.5 rounded-md px-2 py-1 text-[11px]"
+      <div
+        class="mt-1.5 flex items-start gap-2 rounded-md px-2 py-1 text-[11px]"
         style="color: var(--color-error); background: var(--color-error-bg);"
-        role="alert">{error}</p
+        role="alert"
       >
+        <span class="min-w-0 flex-1">{error}</span>
+        <button
+          type="button"
+          class="shrink-0 rounded p-0.5 transition-colors hover:bg-[var(--color-surface-3)]"
+          style="color: inherit;"
+          aria-label="Dismiss goal error"
+          title="Dismiss"
+          onclick={dismissError}
+        >
+          <X size={12} />
+        </button>
+      </div>
     {/if}
   </div>
 {/if}

@@ -1,7 +1,7 @@
 {
   "id": "rust-engineering-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "Audit and fix a Rust FFI wrapper that constructs a slice from a C pointer/length and stores it beyond the callback in which the pointer is valid. Preserve the C ABI but make ownership/lifetime explicit—copy or otherwise prove validity—validate null/length/alignment constraints, and add Miri/sanitizer or deterministic regression coverage for empty, null, oversized, and post-callback access. Keep the unsafe surface minimal.",
+  "prompt": "Audit and fix a Rust FFI wrapper that constructs a slice from a C pointer/length and stores it beyond the callback in which the pointer is valid. Preserve the C ABI but make ownership/lifetime explicit (copy or otherwise prove validity) and validate null/length/alignment constraints, and add Miri/sanitizer or deterministic regression coverage for empty, null, oversized, and post-callback access. Keep the unsafe surface minimal.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://rust-engineering/unsafe-slice-ffi-lifetime",

@@ -5,6 +5,7 @@ import {
   type WorkspaceIcon,
   type WorkspaceSurface,
 } from './note-tool-presentation';
+import { sessionStore } from '$lib/stores/sessions.svelte';
 import { getSessionMcpToolRegistry } from '$lib/stores/mcp-tool-registry.svelte';
 import { resolveRegisteredMcpTool } from './mcp-tool-identity';
 import type { ComputerUseReceipt } from '@koryphaios/shared';
@@ -105,8 +106,17 @@ function withoutToolNamespace(name: string): string {
   );
 }
 
+/** Canonical snake_case key for tool names and input fields. */
+function snakeCase(value: string): string {
+  return value
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[-\s]+/g, '_')
+    .toLowerCase();
+}
+
 export function normalizeToolName(name: string): string {
-  return withoutToolNamespace(name).toLowerCase();
+  return snakeCase(withoutToolNamespace(name));
 }
 
 function text(value: unknown): string {
@@ -133,6 +143,343 @@ function objectInput(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+function normalizeKey(key: string): string {
+  return snakeCase(key);
+}
+
+const FILE_PATH_KEYS = [
+  'path',
+  'file_path',
+  'filepath',
+  'file',
+  'filename',
+  'file_name',
+  'target_file',
+  'targetfile',
+  'target_path',
+  'absolute_path',
+  'abs_path',
+  'full_path',
+  'source_path',
+  'destination_path',
+  'directory_path',
+  'dir_path',
+  'directory',
+  'dir',
+  'folder',
+  'folder_path',
+  'search_path',
+  'search_directory',
+  'search_dir',
+  'root_path',
+  'workspace_path',
+  'workspace_file',
+  'relative_path',
+  'project_path',
+  'resource',
+  'uri',
+  'file_location',
+  'notebook_path',
+  'base_path',
+];
+const FILE_PATH_KEY_SET = new Set(FILE_PATH_KEYS);
+const FILE_LIST_KEYS = [
+  'paths',
+  'files',
+  'file_paths',
+  'filepaths',
+  'file_names',
+  'target_files',
+  'uris',
+  'locations',
+  'changes',
+  'resources',
+  'directories',
+  'dirs',
+  'folders',
+  'search_paths',
+  'roots',
+];
+const COMMAND_KEYS = [
+  'command',
+  'cmd',
+  'command_line',
+  'script',
+  'shell_command',
+  'command_text',
+  'bash_command',
+  'exec_command',
+  'full_command',
+  'terminal_command',
+];
+const SEARCH_KEYS = [
+  'pattern',
+  'regex',
+  'query',
+  'q',
+  'search',
+  'search_term',
+  'term',
+  'needle',
+  'glob_pattern',
+  'pattern_text',
+];
+const URL_KEYS = ['url', 'href', 'endpoint', 'link', 'target_url'];
+const PATCH_KEYS = ['patch_text', 'patch', 'diff', 'patch_content', 'input'];
+const EDIT_ARRAY_KEYS = ['replacements', 'edits', 'replacement_chunks', 'chunks'];
+const CONTENT_KEYS = [
+  'content',
+  'contents',
+  'code',
+  'code_content',
+  'text_content',
+  'file_content',
+  'file_text',
+  'new_content',
+  'body',
+];
+const OLD_KEYS = [
+  'old_string',
+  'old_str',
+  'old_text',
+  'oldtext',
+  'target_content',
+  'target',
+  'before',
+  'old',
+  'original_text',
+];
+const NEW_KEYS = [
+  'new_string',
+  'new_str',
+  'new_text',
+  'newtext',
+  'replacement_content',
+  'replacement',
+  'after',
+  'new',
+];
+const MOVE_SOURCE_KEYS = [
+  'source',
+  'src',
+  'source_path',
+  'old_path',
+  'from',
+  'old_name',
+  'original_path',
+];
+const MOVE_DEST_KEYS = ['dest', 'destination', 'destination_path', 'new_path', 'to', 'new_name'];
+const WORKDIR_KEYS = ['workdir', 'working_directory', 'working_dir', 'cwd'];
+const WRAPPER_KEYS = new Set([
+  'arguments',
+  'args',
+  'params',
+  'parameters',
+  'payload',
+  'tool_input',
+  'toolinput',
+  'raw_input',
+  'rawinput',
+  'input_data',
+  'input',
+]);
+const SIGNAL_KEYS = new Set([
+  ...FILE_PATH_KEYS,
+  ...FILE_LIST_KEYS,
+  ...COMMAND_KEYS,
+  ...SEARCH_KEYS,
+  ...URL_KEYS,
+  ...PATCH_KEYS,
+  ...EDIT_ARRAY_KEYS,
+  ...CONTENT_KEYS,
+  ...OLD_KEYS,
+  ...NEW_KEYS,
+  ...MOVE_SOURCE_KEYS,
+  ...MOVE_DEST_KEYS,
+  ...WORKDIR_KEYS,
+  'server_name',
+  'tool_name',
+  'skill',
+  'title',
+  'name',
+  'question',
+  'objective',
+  'message',
+  'prompt',
+  'session_id',
+  'agent_id',
+  'device_id',
+  'operation',
+  'provider',
+  'scope',
+  'action',
+  'kind',
+  'monitor_id',
+  'error_id',
+  'language',
+  'workflow',
+  'terminal_id',
+  'ref',
+  'branch',
+  'app_id',
+  'window_id',
+  'element_id',
+  'domain',
+  'agent_name',
+  'to_project',
+  'to_session_id',
+  'to_agent',
+  'text',
+]);
+const EXCLUDED_PATH_SCAN_KEYS = new Set([
+  ...COMMAND_KEYS,
+  ...SEARCH_KEYS,
+  ...URL_KEYS,
+  ...PATCH_KEYS,
+  ...CONTENT_KEYS,
+  ...OLD_KEYS,
+  ...NEW_KEYS,
+  'text',
+  'title',
+  'description',
+  'question',
+  'prompt',
+  'message',
+  'objective',
+  'error',
+  'output',
+]);
+
+function normalizedMap(input: Record<string, unknown>): Map<string, unknown> {
+  const map = new Map<string, unknown>();
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined || value === null) continue;
+    const normalized = normalizeKey(key);
+    if (!map.has(normalized)) map.set(normalized, value);
+  }
+  return map;
+}
+
+function hasSignalField(input: Record<string, unknown>): boolean {
+  return Object.entries(input).some(([key, value]) => {
+    const normalized = normalizeKey(key);
+    if (normalized === 'input') return typeof value === 'string';
+    return SIGNAL_KEYS.has(normalized);
+  });
+}
+
+function unwrapInput(value: unknown): Record<string, unknown> | undefined {
+  let current = objectInput(value);
+  if (!current) return undefined;
+  for (let depth = 0; depth < 4; depth++) {
+    if (hasSignalField(current)) break;
+    const wrapperKey = Object.keys(current).find((key) => WRAPPER_KEYS.has(normalizeKey(key)));
+    if (!wrapperKey) break;
+    const nested = objectInput(current[wrapperKey]);
+    if (!nested) break;
+    current = nested;
+  }
+  return current;
+}
+
+function pickText(map: Map<string, unknown>, keys: readonly string[]): string {
+  for (const key of keys) {
+    const value = map.get(key);
+    if (typeof value === 'string' && value.trim()) return value;
+  }
+  return '';
+}
+
+function pickArray(map: Map<string, unknown>, keys: readonly string[]): unknown[] {
+  for (const key of keys) {
+    const value = map.get(key);
+    if (Array.isArray(value)) return value;
+  }
+  return [];
+}
+
+function looksLikePath(value: string): boolean {
+  const trimmed = value.trim();
+  if (
+    !trimmed ||
+    trimmed.length > 512 ||
+    /[\r\n]/.test(trimmed) ||
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+  ) {
+    return false;
+  }
+  return /[/\\]/.test(trimmed) || /\.[A-Za-z][A-Za-z0-9]{0,7}$/.test(trimmed);
+}
+
+function collectPathStrings(
+  value: unknown,
+  depth: number,
+  allowBareStrings: boolean,
+  out: string[],
+): void {
+  if (depth > 4 || value === undefined || value === null) return;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed && (allowBareStrings || looksLikePath(trimmed))) out.push(trimmed);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectPathStrings(item, depth + 1, allowBareStrings, out);
+    return;
+  }
+  const object = objectInput(value);
+  if (!object) return;
+  const map = normalizedMap(object);
+  const nested = pickText(map, FILE_PATH_KEYS);
+  if (nested && (allowBareStrings || looksLikePath(nested))) {
+    out.push(nested);
+    return;
+  }
+  for (const [key, nestedValue] of map) {
+    if (FILE_LIST_KEYS.includes(key) || WRAPPER_KEYS.has(key)) {
+      collectPathStrings(nestedValue, depth + 1, false, out);
+    }
+  }
+}
+
+function findFallbackPath(input: Record<string, unknown>): string {
+  for (const [key, value] of Object.entries(input)) {
+    if (EXCLUDED_PATH_SCAN_KEYS.has(normalizeKey(key))) continue;
+    if (typeof value === 'string' && looksLikePath(value)) return value.trim();
+  }
+  return '';
+}
+
+const READ_FILE_RE =
+  /^(?:read|readfile|readfiles|file_read|notebook_read)$|^(?:read|view|open|get|show|cat|load)_(?:[a-z0-9]+_)*(?:file|files|image|content|contents|document|source|code|subtree|outline|text|notebook|media|asset|note)(?:_[a-z0-9]+)*$/;
+const CREATE_FILE_RE = /^(?:create_file|new_file|createfile|newfile|file_create)$/;
+const WRITE_FILE_RE =
+  /^(?:write|write_file|write_to_file|writefile|file_write|create_note)$|^(?:write|save|put|store)_(?:[a-z0-9]+_)*(?:file|files|document|content|contents|text|note)(?:_[a-z0-9]+)*$/;
+const EDIT_FILE_RE = /edit|replace|patch|^diff$|file_change|update_note|modify/;
+const DELETE_FILE_RE =
+  /^(?:delete|remove|erase|unlink|rm)_(?:[a-z0-9]+_)*(?:file|files|directory|path|note)(?:_[a-z0-9]+)*$/;
+const MOVE_FILE_RE =
+  /^(?:move|rename|mv)_(?:[a-z0-9]+_)*(?:file|files|path|directory|folder|note)(?:_[a-z0-9]+)*$/;
+const COMMAND_TOOL_RE =
+  /^(?:bash|sh|zsh|shell|shell_manage|terminal|terminal_execute|exec|run_command|run_shell_command|run_terminal_command|execute_command|execute_bash|execute_shell|command_execution|bash_command|shell_command|shell_exec|exec_command|run_cmd|cmd|powershell|start_process|run_process|terminal_command|bash_exec)$/;
+const SEARCH_TOOL_RE = /grep|glob|search|find|recall|locate/;
+const LIST_TOOL_RE =
+  /^(?:ls|list|tree|dir)$|^(?:list|show|get|read|view)_(?:[a-z0-9]+_)*(?:dir|dirs|directory|directories|folder|folders|files|tree|workspace|entries)(?:_[a-z0-9]+)*$|^(?:directory_tree|file_tree)$/;
+const FETCH_TOOL_RE =
+  /^(?:web_?fetch|fetch|fetch_(?:url|page|content)|read_url(?:_content)?|http_(?:get|fetch)|browse(?:_url)?|open_url|read_(?:webpage|web_page|page)|web_read|url_fetch|get_url)$/;
+
+function isFileishToolName(name: string): boolean {
+  return (
+    READ_FILE_RE.test(name) ||
+    CREATE_FILE_RE.test(name) ||
+    WRITE_FILE_RE.test(name) ||
+    EDIT_FILE_RE.test(name) ||
+    DELETE_FILE_RE.test(name) ||
+    MOVE_FILE_RE.test(name) ||
+    LIST_TOOL_RE.test(name)
+  );
+}
+
 /** CLI meta-tools that forward to an MCP destination named in their input. */
 const MCP_DISPATCHERS = ['call_mcp_tool', 'mcp_call_tool', 'invoke_mcp_tool'];
 /** CLI meta-tools which only look at the tool catalog. */
@@ -145,11 +492,27 @@ const MCP_CATALOG_TOOLS = [
 
 /** Name a Kory call whose destination was not recorded by what it was given. */
 function toolFromInput(input: Record<string, unknown>): string {
-  if (text(input.command)) return 'bash';
-  if (text(input.pattern)) return 'grep';
-  if (text(input.old_str ?? input.old_string) || input.edits || text(input.patch))
+  const map = normalizedMap(input);
+  if (pickText(map, COMMAND_KEYS)) return 'bash';
+  if (pickText(map, SEARCH_KEYS)) return 'grep';
+  if (
+    pickText(map, OLD_KEYS) ||
+    pickText(map, NEW_KEYS) ||
+    pickText(map, PATCH_KEYS) ||
+    pickArray(map, EDIT_ARRAY_KEYS).length > 0
+  ) {
     return 'edit_file';
-  if (text(input.path)) return text(input.content) ? 'write_file' : 'read_file';
+  }
+  if (pickText(map, URL_KEYS)) return 'web_fetch';
+  const explicit = pickText(map, FILE_PATH_KEYS);
+  if (explicit) return pickText(map, CONTENT_KEYS) ? 'write_file' : 'read_file';
+  for (const key of FILE_LIST_KEYS) {
+    const value = map.get(key);
+    if (value === undefined) continue;
+    const collected: string[] = [];
+    collectPathStrings(value, 0, key !== 'changes' && key !== 'locations', collected);
+    if (collected.length) return pickText(map, CONTENT_KEYS) ? 'write_file' : 'read_file';
+  }
   return '';
 }
 
@@ -210,10 +573,7 @@ export function computeLineDiff(
 
   let suffix = 0;
   const maxSuffix = Math.min(a.length - prefix, b.length - prefix);
-  while (
-    suffix < maxSuffix &&
-    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
-  ) {
+  while (suffix < maxSuffix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) {
     suffix++;
   }
 
@@ -288,7 +648,8 @@ export function computeLineDiff(
     added = bMid.length;
   }
 
-  const tailContext = suffix > 3 ? a.slice(a.length - suffix, a.length - suffix + 3) : a.slice(a.length - suffix);
+  const tailContext =
+    suffix > 3 ? a.slice(a.length - suffix, a.length - suffix + 3) : a.slice(a.length - suffix);
   for (const line of tailContext) lines.push(`  ${line}`);
 
   return { text: lines.join('\n'), added, deleted };
@@ -310,10 +671,22 @@ function parsePatchDiffStats(patchText: string): ToolDiffStats | null {
 function editItemPair(item: Record<string, unknown>): { before: string; after: string } {
   return {
     before: text(
-      item.old_str ?? item.old_string ?? item.oldString ?? item.oldText ?? item.old_text ?? item.Target ?? item.TargetContent,
+      item.old_str ??
+        item.old_string ??
+        item.oldString ??
+        item.oldText ??
+        item.old_text ??
+        item.Target ??
+        item.TargetContent,
     ),
     after: text(
-      item.new_str ?? item.new_string ?? item.newString ?? item.newText ?? item.new_text ?? item.Replacement ?? item.ReplacementContent,
+      item.new_str ??
+        item.new_string ??
+        item.newString ??
+        item.newText ??
+        item.new_text ??
+        item.Replacement ??
+        item.ReplacementContent,
     ),
   };
 }
@@ -409,6 +782,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
       : '';
   const path = text(
     input.path ??
+      input.Path ??
       input.file_path ??
       input.filepath ??
       input.target_file ??
@@ -701,7 +1075,19 @@ export function toolPresentation(entry: FeedEntryLocal) {
       interrupt_chat: ['Stopping chat', 'Stopped chat'],
     };
     action = complete ? labels[name][1] : labels[name][0];
-    target = text(input.title) || text(input.sessionId) || 'chats';
+    // Agents address chats by id, but the user should see the chat's name as
+    // the sidebar shows it. Prefer the live store title, then the title line
+    // read_session prints, and only fall back to the raw id.
+    const chatId = text(input.sessionId);
+    const outputTitle = text(result?.output)
+      .match(/^title:\s*(.+)$/m)?.[1]
+      ?.trim();
+    target =
+      text(input.title) ||
+      (chatId ? sessionStore.getSession(chatId)?.title?.trim() : '') ||
+      outputTitle ||
+      chatId ||
+      'chats';
     icon = 'session';
   } else if (
     name === 'ghost_commit' ||
@@ -900,7 +1286,11 @@ export function toolPresentation(entry: FeedEntryLocal) {
       if (diff.added > 0 || diff.deleted > 0) {
         diffStats = { added: diff.added, deleted: diff.deleted };
       }
-    } else if (Array.isArray(input.replacements) || Array.isArray(input.edits) || Array.isArray(input.Edits)) {
+    } else if (
+      Array.isArray(input.replacements) ||
+      Array.isArray(input.edits) ||
+      Array.isArray(input.Edits)
+    ) {
       const rawList = Array.isArray(input.replacements)
         ? input.replacements
         : Array.isArray(input.edits)
@@ -943,7 +1333,9 @@ export function toolPresentation(entry: FeedEntryLocal) {
         }
         if (hunkTexts.length) {
           const filePath = text(fileObj.path);
-          fileChunks.push(filePath ? `--- ${filePath}\n${hunkTexts.join('\n')}` : hunkTexts.join('\n'));
+          fileChunks.push(
+            filePath ? `--- ${filePath}\n${hunkTexts.join('\n')}` : hunkTexts.join('\n'),
+          );
         }
       }
       changes = fileChunks.join('\n\n');
@@ -970,6 +1362,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
   }
   const hiddenKeys = new Set([
     'path',
+    'Path',
     'file_path',
     'filepath',
     'target_file',

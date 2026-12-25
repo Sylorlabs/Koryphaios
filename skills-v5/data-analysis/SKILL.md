@@ -1,6 +1,6 @@
 ---
 name: data-analysis
-description: Analyze structured data with explicit assumptions and reproducible calculations. Use when the request specifically requires data analysis, analyze this dataset.
+description: Analyze structured data with explicit assumptions and reproducible calculations. Use when asked to analyze a dataset or CSV, quantify relationships, compare segments or cohorts, audit data quality, or draw a bounded conclusion from records; not for pipeline construction, visualization-only requests, or database tuning, which belong to their narrower skills.
 ---
 
 # Data Analysis
@@ -70,5 +70,28 @@ Write that result as the structured object the task declares, at the path it dec
 
 - Reproducible calculations plus the analysis invariant and data-quality/provenance record.
 - Observed negative/recovery evidence when required, with unavailable or simulated checks labeled as such.
+
+## Worked examples
+
+- Segment comparison: cohorts A and B differ by 4 percentage points. The artifact records missingness per cohort, names the dominant account and its share of cohort A, and recomputes the difference with that account removed. If the gap collapses, report the sensitivity figure and set `robust` to false and `causal` to false. A rate quoted without the concentration and the removal test is not a finding.
+- Cleaning decision: duplicate rows are removed by stable record identity, not by dropping identical looking rows in a spreadsheet. The derivation step is recorded so the same input reproduces the same output.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Treat missing values as zero | Inflates or deflates rates silently | Audit missingness per cohort and state the handling rule |
+| Quote a segment gap without concentration | One dominant account can manufacture the whole difference | Report concentration and a removal sensitivity figure |
+| Call a correlation causal | The design cannot support the claim | Label the claim descriptive or inferential and set `causal` false |
+| Population claim from a convenient sample | Selection bias is hidden | State the population actually sampled and its limits |
+| Omit a zero finding | Readers cannot tell "checked, none" from "never checked" | Report observed zero or none results explicitly |
+
+## Verification checklist
+
+- [ ] Decision, population, unit, window, measures, and success criteria are explicit
+- [ ] Provenance, schema, units, missingness, duplicates, and selection were audited
+- [ ] Calculations are reproducible from the preserved source data
+- [ ] Sensitivity and uncertainty results are stated, including zero findings
+- [ ] Any required negative or recovery check was run, or labeled unavailable
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

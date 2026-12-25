@@ -173,9 +173,12 @@ describe('computer policy', () => {
       'block',
     );
   });
-  it('requires an exact app grant, except discovery', () => {
+  it('requires an exact app grant, except discovery and YOLO', () => {
     const policy = settings().computerUse;
-    expect(decideComputerPermission(policy, 'yolo', 'manager', 'observe', 'other')).toBe('block');
+    expect(decideComputerPermission(policy, 'yolo', 'manager', 'observe', 'other')).toBe('allow');
+    expect(decideComputerPermission(policy, 'guarded', 'manager', 'observe', 'other')).toBe(
+      'block',
+    );
     expect(decideComputerPermission(policy, 'yolo', 'manager', 'discover')).toBe('allow');
   });
   it('lets configured Ask/Critic actions ask or allow, while reserved capabilities remain unavailable', () => {

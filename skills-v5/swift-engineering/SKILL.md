@@ -48,4 +48,25 @@ Use this skill for Swift language, package, ARC, actor, and concurrency behavior
 - Cancellation, actor, and ARC evidence when those boundaries changed
 - Platform or existing-consumer evidence when package, Codable, Objective-C, or Apple API behavior is claimed
 
+## Worked examples
+
+**Example: old flight clears the new retry.** Clear in-flight state only when the completing task still owns the flight identity. Test cancellation then an immediate same key retry, with a late completion from the old flight.
+**Example: two waiters share one request.** Decide whether cancellation belongs to one waiter or the shared operation, then verify one cancelled and one continuing caller with the same key.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| Unchecked Sendable silences the warning. | Suppression without an explicit synchronization invariant moves the bug from compile time to runtime. |
+| The task was cancelled so cleanup ran. | Cancellation is cooperative. Check at meaningful boundaries and keep partial progress cleanup valid. |
+| Unowned is shorter than weak. | Unowned guarantees lifetime. If the object can validly disappear, the wrong choice crashes instead of degrading. |
+
+## Verification checklist
+
+- [ ] Language mode, tools version, and platform availability resolved first
+- [ ] Actor isolation and Sendable contracts preserved without unjustified suppression
+- [ ] Cancellation tested after partial progress and with same key retry
+- [ ] Coalesced flight identity verified against stale completion and independent waiters
+- [ ] Codable and Objective-C consumers exercised when public contracts change
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

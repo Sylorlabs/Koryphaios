@@ -58,4 +58,40 @@ When asked to write a scorer or comparison function, **read the caller's fixture
 - `prompt-context-engineering`, `rag-retrieval-systems`, `fine-tuning-training` and `llm-application-engineering` own candidate changes in their respective systems. Keep the decision holdout independent of the optimization loop.
 - `verification` proves a particular implementation or artifact meets its contract. `llm-evaluation` owns comparative/representative measurement across variable model behavior.
 
+## Worked example
+
+Input: deciding whether a new prompt revision should replace the current one in production. Shape that satisfies this skill:
+
+```text
+Decision contract predeclared before results: owner, target task population, outcome unit (single answer, trajectory, or final environment state), primary metric, pass threshold, required slices, permitted exclusions, retry budget, and stopping rule.
+Matched arms: candidate and baseline on the same cases, same model snapshot, same tools, retrieval revision, context, decoding, timeouts, and harness; only the factor under test changes. For a skill claim, paired runs with and without the skill on the same model and harness.
+Grading: deterministic checks on final external state first (exact match, schema, tests, tool arguments); model judges only for irreducibly semantic criteria, calibrated against blind human labels spanning passes, failures, and boundary disagreements, with false accepts inspected.
+Uncertainty: enough independent trials for stochastic tasks; report paired intervals, worst slice regressions, and grader disagreements. Never compare the candidate best attempt against the baseline first attempt.
+Blind finish: randomized candidate labels and order for an independent reviewer who did not implement the candidate; if no genuine reviewer ran, the claim is labeled unreviewed and the gate stays open.
+```
+
+## Verification checklist
+
+- [ ] Decision, evaluation unit, target population, primary metric, threshold, slices, exclusions, retry budget, and stopping rule predeclared before inspecting results
+- [ ] Dataset versioned with provenance; development and calibration data separated from an immutable decision holdout; contamination checked and contaminated cases quarantined
+- [ ] Candidate and baseline conditions normalized and recorded (model snapshot, prompt revision, tools, retrieval, decoding, harness version)
+- [ ] Deterministic outcome checks used wherever they faithfully measure success; final external state graded separately from trajectory plausibility
+- [ ] Every consequential automated grader calibrated against blind human labels, with agreement measured by criterion and rechecked on judge or distribution change
+- [ ] Stochasticity measured with enough independent trials; all attempts preserved; uncertainty reported appropriate to the claimed margin
+- [ ] Failures classified against the predeclared boundary; product failures never excused as harness noise, broken fixtures never scored as model incapability
+- [ ] Slices, worst regressions, and grader disagreements inspected; production failures preserved as regression cases
+- [ ] Final comparison blinded with an independent reviewer, or the claim explicitly labeled unreviewed
+- [ ] Results reproduced through the documented caller entry point at the measured harness level, with exact revisions reported
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "The average score went up, so ship it." | One aggregate cannot stand in for the product decision. Report predeclared slices, worst regressions, and uncertainty against the claimed margin. |
+| "Best of several candidate runs beats baseline first try." | Compare like with like: enough independent trials per arm, all attempts preserved, paired uncertainty. |
+| "The judge is the same model that wrote the answer." | Avoid author grading its own intended answer without independent calibration against blind human labels. |
+| "That failure was infrastructure noise." | Predeclare attribution and exclusion rules. Product failures stay scored; symmetrically broken fixtures invalidate the measurement instead. |
+| "The author reviewer approved it." | A grader test or author self review is not a blind review. Use a reviewer who did not implement the candidate, or label the claim unreviewed. |
+| "Standalone API runs passed, so the product works." | Measure at the actual delivery harness level: agent loop, skill loader, tool bridge, sandbox, and renderer. |
+
 Use [the maintained source map](references/sources.md) for provider evaluation surfaces. Platform APIs change quickly; the measurement contract above should remain portable when a provider retires an eval product.

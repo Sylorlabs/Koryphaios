@@ -55,4 +55,30 @@ Promote only when the contract has observed evidence for all of these: authorize
 - `mlops` owns production training orchestration, registries, deployment pipelines and monitoring. This skill owns the adaptation objective, training data/config/checkpoint contract and verification specific to training.
 - `ai-safety-evaluation` owns dedicated safety and red team measurement. Provider safety checks do not replace safety evaluation specific to the use case.
 
+## Worked example
+
+Input: a support classifier prompt keeps failing on one intent slice, and the team proposes fine-tuning.
+
+Output: first record the measured base-model failure per slice and try the cheaper controls (prompt/context changes, retrieval for private knowledge, deterministic code, another base model). Train only if the gap is repeatable. Write the operating contract (base revision, tokenizer and template, data revision, primary metric, regression bounds, promotion rule, rollback target), split by the real independence unit before any tuning, preflight the exact serialized examples and target masks, and pilot small before scaling. Promote only with an untouched-holdout comparison against the same base, a fresh-process reload, serving measurements and an exercised rollback; otherwise report not promotion-ready with the missing receipts.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Fine-tune as the first response to poor behavior | Training is an intervention; prove cheaper controls insufficient first |
+| Split randomly when examples share a customer, document or conversation | Leakage across partitions inflates validation and certifies nothing |
+| Let protected targets (answers, preferences, post-outcome fields) into inputs or grader prompts | The model or grader learns the answer key, not the task |
+| Select checkpoints on the final holdout | The holdout stops being a decision boundary the moment it guides selection |
+| Claim a win from a training curve or a synthetic fixture | Promotion needs untouched-holdout results, fresh-process reload, serving cost and rollback evidence |
+
+## Completion checklist
+
+- [ ] A measured base failure and the insufficiency of cheaper controls justify training in the operating contract.
+- [ ] Base model, tokenizer, template, runtime and data revisions are pinned, with unknowns labeled.
+- [ ] Splits are frozen by independence unit before tuning, with duplicate and near-duplicate audits across partitions.
+- [ ] Serialized examples, target masks and truncation were preflighted against the inference template.
+- [ ] A small pilot was inspected (curves and generations) before any scaled run.
+- [ ] Base and adapted artifacts were compared on the untouched holdout under identical conditions.
+- [ ] Fresh-process reload, serving measurements and rollback were exercised before any promotion claim.
+
 Use [the maintained source map](references/sources.md) for current provider, evaluator and PEFT behavior. Refresh managed fine-tuning availability, model shutdown dates and evaluator migration status immediately before planning a hosted training run.

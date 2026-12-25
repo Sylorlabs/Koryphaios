@@ -23,9 +23,18 @@ async function getController(): Promise<VoiceConductorController> {
   controllerPromise ??= (async () => {
     const actions =
       actionsOverride ?? (await import('./store-actions')).createStoreActions(() => host);
-    controller = createConductorController(actions, (next) => {
-      state = next;
-    });
+    controller = createConductorController(
+      actions,
+      (next) => {
+        state = next;
+      },
+      undefined,
+      {
+        // Bare "stop" ends the session: disabling here is what actually
+        // disarms listening (routers read `enabled` per capture).
+        onStopRequested: () => conductorSettings.update({ enabled: false }),
+      },
+    );
     return controller;
   })();
   return controllerPromise;
@@ -59,7 +68,14 @@ export const voiceConductor = {
 
   async handleUtterance(text: string): Promise<void> {
     if (!conductorSettings.current.enabled) return;
+    // Bare "stop" is handled inside the controller, which fires
+    // onStopRequested (wired above) to disable the conductor.
     await (await getController()).handleUtterance(text);
+  },
+
+  /** Re-enable after a spoken "stop" turned the conductor off. */
+  enable() {
+    conductorSettings.update({ enabled: true });
   },
   async confirm() {
     await (await getController()).confirm();

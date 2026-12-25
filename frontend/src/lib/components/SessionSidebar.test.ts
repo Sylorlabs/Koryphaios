@@ -50,6 +50,7 @@ const mocks = vi.hoisted(() => ({
     isProjectOpened(path: string) {
       return this.openedProjects.includes(path);
     },
+    removeProject: vi.fn(),
     setScope: vi.fn(),
   },
   projectIdentityProjection: (entry: { path: string; name: string; modifiedAt: number }) => ({
@@ -101,6 +102,7 @@ vi.mock('$lib/utils/now-signal.svelte', () => ({
 }));
 vi.mock('$lib/demo-flags', () => ({ isFullDemo: false, isGuidedDemo: false }));
 
+import { chatOrderPrefs, projectOrderPrefs } from '$lib/stores/project-sidebar-prefs.svelte';
 import SessionSidebar from './SessionSidebar.svelte';
 
 describe('SessionSidebar session controls', () => {
@@ -211,6 +213,25 @@ describe('SessionSidebar session controls', () => {
 
     expect(screen.getByRole('button', { name: /Collapse fresh\./i })).toBeVisible();
     expect(screen.queryByRole('button', { name: /empty-folder/i })).toBeNull();
+  });
+
+  it('posts a close request and hides the project from the sidebar when Close project is clicked', async () => {
+    render(SessionSidebar);
+
+    const trigger = screen.getByRole('button', { name: 'Project actions for project' });
+    await fireEvent.click(trigger);
+    await fireEvent.click(screen.getByRole('menuitem', { name: /Close project/i }));
+
+    await vi.waitFor(() => {
+      expect(mocks.billingApiFetch).toHaveBeenCalledWith(
+        '/api/workspace/projects/close',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ path: '/tmp/project' }),
+        }),
+      );
+      expect(mocks.projectStore.removeProject).toHaveBeenCalledWith('/tmp/project');
+    });
   });
 
   it('opens project icon actions from the native context menu and routes identity editing', async () => {
@@ -664,6 +685,143 @@ describe('SessionSidebar session controls', () => {
 
     expect(screen.getByRole('status', { name: 'Naming chat' })).toHaveClass('animate-pulse');
     expect(screen.queryByText('New Session')).toBeNull();
+  });
+
+  it('keeps a sent but unnamed chat visible with the naming pulse after switching chats', async () => {
+    const unnamed = { ...session, id: 'session-new', title: 'New Session', messageCount: 1 };
+    const other = { ...session, id: 'session-other', title: 'Other chat', messageCount: 3 };
+    mocks.sessionStore.sessions = [unnamed, other];
+    mocks.sessionStore.filteredSessions = mocks.sessionStore.sessions;
+    mocks.sessionStore.activeSessionId = 'session-new';
+
+    render(SessionSidebar);
+
+    // Visible immediately, before any rename, with the existing naming pulse.
+    expect(screen.getByRole('status', { name: 'Naming chat' })).toHaveClass('animate-pulse');
+    expect(screen.getByRole('button', { name: 'Naming new chat, currently open' })).toBeTruthy();
+
+    // Switching to another chat must not make it disappear.
+    await fireEvent.click(screen.getByRole('button', { name: 'Open session Other chat' }));
+    expect(mocks.sessionStore.activeSessionId).toBe('session-other');
+    expect(screen.getByRole('status', { name: 'Naming chat' })).toHaveClass('animate-pulse');
+    expect(screen.getByRole('button', { name: 'Naming new chat, currently open' })).toBeTruthy();
+  });
+
+  it('reorders chats and projects with a normal press-and-hold drag', async () => {
+    const alphaChat = {
+      ...session,
+      id: 'session-alpha',
+      title: 'Alpha chat',
+      workingDirectory: '/tmp/workspace/alpha',
+    };
+    const gammaChat = {
+      ...session,
+      id: 'session-gamma',
+      title: 'Gamma chat',
+      workingDirectory: '/tmp/workspace/alpha',
+    };
+    const betaChat = {
+      ...session,
+      id: 'session-beta',
+      title: 'Beta chat',
+      workingDirectory: '/tmp/workspace/beta',
+    };
+    mocks.projectStore.currentPath = null;
+    mocks.projectStore.workspaceRoot = '/tmp/workspace';
+    mocks.projectStore.workspaceProjects = [
+      { path: '/tmp/workspace/alpha', name: 'alpha', modifiedAt: 1 },
+      { path: '/tmp/workspace/beta', name: 'beta', modifiedAt: 1 },
+    ];
+    mocks.sessionStore.sessions = [alphaChat, gammaChat, betaChat];
+    mocks.sessionStore.filteredSessions = [alphaChat, gammaChat, betaChat];
+    mocks.sessionStore.groupedSessions = [
+      { label: 'Today', sessions: [alphaChat, gammaChat, betaChat] },
+    ];
+    chatOrderPrefs.setOrder('/tmp/workspace/alpha', []);
+    projectOrderPrefs.setOrder([]);
+
+    const { container } = render(SessionSidebar);
+    const alphaRow = container.querySelector(
+      '[data-session-id="session-alpha"]',
+    ) as HTMLElement;
+    const gammaRow = container.querySelector(
+      '[data-session-id="session-gamma"]',
+    ) as HTMLElement;
+    expect(alphaRow).toBeTruthy();
+    expect(gammaRow).toBeTruthy();
+
+    const originalElementFromPoint = document.elementFromPoint;
+    // The chat drag first: alpha dropped on the lower half of gamma, in the
+    // same project. Chats never reorder across projects.
+    document.elementFromPoint = () => gammaRow;
+    try {
+      await fireEvent.pointerDown(alphaRow, {
+        button: 0,
+        pointerId: 1,
+        isPrimary: true,
+        clientX: 10,
+        clientY: 10,
+      });
+      await fireEvent.pointerMove(window, {
+        pointerId: 1,
+        isPrimary: true,
+        clientX: 10,
+        clientY: 40,
+      });
+      await fireEvent.pointerUp(window, {
+        pointerId: 1,
+        isPrimary: true,
+        clientX: 10,
+        clientY: 40,
+      });
+    } finally {
+      document.elementFromPoint = originalElementFromPoint;
+    }
+    expect(chatOrderPrefs.getOrder('/tmp/workspace/alpha')).toEqual([
+      'session-gamma',
+      'session-alpha',
+    ]);
+
+    // The project drag: alpha dropped on the lower half of beta.
+    const alphaProject = container.querySelector(
+      '[data-sidebar-drag-id="/tmp/workspace/alpha"]',
+    ) as HTMLElement;
+    const betaProject = container.querySelector(
+      '[data-sidebar-drag-id="/tmp/workspace/beta"]',
+    ) as HTMLElement;
+    expect(alphaProject).toBeTruthy();
+    expect(betaProject).toBeTruthy();
+    document.elementFromPoint = () => betaProject;
+    try {
+      await fireEvent.pointerDown(alphaProject, {
+        button: 0,
+        pointerId: 2,
+        isPrimary: true,
+        clientX: 10,
+        clientY: 10,
+      });
+      await fireEvent.pointerMove(window, {
+        pointerId: 2,
+        isPrimary: true,
+        clientX: 10,
+        clientY: 40,
+      });
+      await fireEvent.pointerUp(window, {
+        pointerId: 2,
+        isPrimary: true,
+        clientX: 10,
+        clientY: 40,
+      });
+    } finally {
+      document.elementFromPoint = originalElementFromPoint;
+    }
+    expect(projectOrderPrefs.getOrder()).toEqual([
+      '/tmp/workspace/beta',
+      '/tmp/workspace/alpha',
+    ]);
+
+    projectOrderPrefs.setOrder([]);
+    chatOrderPrefs.setOrder('/tmp/workspace/alpha', []);
   });
 
   it('only spins the project plus that started chat creation', async () => {

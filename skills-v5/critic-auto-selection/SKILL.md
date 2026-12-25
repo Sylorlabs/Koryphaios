@@ -59,3 +59,24 @@ For each case, record the decision, the reason, and the concern when a review is
 - Never skip the final decision because an earlier turn mentioned a concern. A recorded concern does not replace the decision on this answer.
 - Do not fabricate a concern to justify a request, and do not suppress a real one to keep the turn short.
 - Prefer a reviewer different from the model that produced the answer when one is available; the same model reading its own answer is the weakest form of review.
+
+## Examples
+
+- Request review: "The answer claims the suite passed but the run output is not in the transcript." The concern names the exact unsupported claim a second model should attack.
+- Do not request review: the turn only asks the user for input, or confirms the user's own plan back to them. There is no claim of the answer's own to inspect, even if an earlier turn recorded a concern.
+
+## Anti-patterns
+
+| Excuse | Reality |
+| --- | --- |
+| "Long answer, so request review" | Length alone is not a signal; a long low-risk lookup rarely is |
+| "Please review this" with no concern | A vague request wastes the call; name the specific claim or omission |
+| "An earlier turn had a concern, inherit it" | A recorded concern cannot manufacture a claim this answer did not make |
+| "The answer is probably wrong, request review" | A known-wrong answer gets fixed, not reviewed |
+
+## Verification checklist
+
+- [ ] Decision made on this answer's own claims, not inherited context
+- [ ] Requesting only when a named signal is present, and the signal is stated
+- [ ] Concern names the specific claim, omission, or risk worth attacking
+- [ ] Decision, reason, and concern recorded; an empty reason counts as a guess

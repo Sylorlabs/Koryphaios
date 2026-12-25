@@ -48,7 +48,7 @@ export {
 export { WebSearchTool, WebFetchTool } from './web';
 export { ViewImageTool } from './image';
 export { GenerateVideoTool } from './video';
-export { ForgetTool, RecallTool, RememberTool } from './external-memory';
+export { ForgetTool, ManageMemoryTool, RecallTool, RememberTool } from './external-memory';
 export {
   AskUserTool,
   SuggestNextStepTool,
@@ -74,6 +74,7 @@ export {
 } from './chat-control';
 export { MCPDetectErrorsTool, MCPAnalyzeErrorTool, MCPSuggestFixesTool } from './mcp';
 export { ManageMcpServerTool } from './manage-mcp';
+export { ManageSettingsTool } from './manage-settings';
 export { ListMcpToolsTool, InvokeMcpTool } from './external-mcp';
 export { FetchContextTool, PruneContextTool, ManageContextTool } from './context';
 export { LoadSkillDetailTool, ManageSkillFeedingTool } from './skills';

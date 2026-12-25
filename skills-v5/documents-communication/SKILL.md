@@ -10,7 +10,7 @@ Make a reusable document useful to its reader and faithful to its evidence. Bett
 ## Operating contract
 
 1. Identify audience, purpose, reader action, target medium, required sections, length/tone, publication surface, and existing template/convention.
-2. Establish the evidence boundary. Separate supplied facts, assertions, derived conclusions, assumptions, unknowns, and proposed language. A rewrite limited to the supplied corpus must not silently research or “correct” facts.
+2. Establish the evidence boundary. Separate supplied facts, assertions, derived conclusions, assumptions, unknowns, and proposed language. A rewrite limited to the supplied corpus must not silently research or "correct" facts.
 3. Structure around reader needs: lead with the most useful context, group related material, use meaningful headings, and use lists/tables only when they improve scanning or comparison.
 4. Draft directly with stable terminology and explicit actors/actions. Preserve consequential dates, versions, qualifiers indicating when information was current, references, owners, decisions, and uncertainty from the source.
 5. Match the requested/repository format instead of inventing a new template. Review for factual drift, omissions, contradictions, duplication, ambiguous references, undefined terms, broken links, and incomplete reader actions.
@@ -55,5 +55,27 @@ For newly authored prose, use sentences, commas, colons, parentheses, or conjunc
 ## Failure and recovery
 
 Preserve source conflicts unless evidence resolves them. Use surrounding conventions when audience/format is implicit. Mark missing facts or placeholders instead of fabricating them. For rewrites that preserve meaning, semantic fidelity outranks stylistic novelty.
+
+## Worked example
+
+A release note draft lists an internal refactor under customer features. Reconcile the inventory against the tag range: the item is internal only, so it leaves the note body entirely and appears only in the evidence map excluded list. An uncertain item stays in an editorial hold marked draft only, naming what evidence would confirm its impact, and is never placed under known limitations or converted into a blanket no-limitations claim.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Backfill missing facts with plausible prose | The document now asserts things nobody verified | Mark items pending and hold publication |
+| Paraphrase a feature name away | Readers and auditors lose the traceable identity | Retain the recognizable source name beside the explanation |
+| Let an evidence map substitute for the draft hold | The publishable text still carries the uncertain claim | Put the hold in the draft outside publishable sections |
+| Report a validator pass as factual accuracy | Structure checks cannot judge semantics | Separate structural QA from source to claim reconciliation |
+| Name an internal item in a scope note | Excluded means absent from the note text | Record it only in the evidence map excluded list |
+
+## Verification checklist
+
+- [ ] Audience, medium, version scope, required sections, and reader action are recorded
+- [ ] Every confirmed in-scope fact has a destination; every exclusion has a reason
+- [ ] Release identity and tag or commit boundary were checked against the actual range
+- [ ] Uncertain items sit in a draft editorial hold, not under known limitations
+- [ ] `bun scripts/check-contract.ts` was run and reported as package shape evidence only
 
 Use [the maintained source map](references/sources.md) when refreshing writing, release note, or skill authoring guidance.

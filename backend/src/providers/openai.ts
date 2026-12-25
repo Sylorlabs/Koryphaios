@@ -48,6 +48,35 @@ import {
 } from './speed-tiers';
 import { normalizeToolArguments } from './tool-arguments';
 
+const OLLAMA_DISCOVERY_TIMEOUT_MS = 15_000;
+
+/**
+ * The one catalog URL for Ollama Cloud discovery. Known Ollama hosts are
+ * pinned to `ollama.com/v1/models`: the canonical `api.ollama.com/v1`
+ * redirects there (and a cross-host redirect can drop the Authorization
+ * header), while a persisted `ollama.com/api` base would otherwise probe
+ * `/api/models`, which Ollama does not serve. Any other host is treated as
+ * an operator proxy and keeps its configured `/v1` surface.
+ */
+function ollamaCloudModelsUrl(base: string): string {
+  const trimmed = base.replace(/\/+$/, '');
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.toLowerCase();
+    if (host === 'ollama.com' || host === 'www.ollama.com' || host === 'api.ollama.com') {
+      return 'https://ollama.com/v1/models';
+    }
+  } catch {
+    // Not a URL: fall through to the suffix normalization below.
+  }
+  const apiBase = trimmed.endsWith('/v1')
+    ? trimmed
+    : trimmed.endsWith('/api')
+      ? `${trimmed.slice(0, -'/api'.length)}/v1`
+      : trimmed;
+  return `${apiBase}/models`;
+}
+
 const ALL_MODEL_PARAMETER_KEYS: ReadonlySet<ModelParameterKey> = new Set([
   'temperature',
   'top_p',
@@ -161,7 +190,105 @@ export class OpenAIProvider implements Provider {
 
   /** The raw catalog rows. Overridden by gateways with no `/models` route. */
   protected async listRemoteModels(): Promise<AsyncIterable<unknown> | Iterable<unknown>> {
+    // Ollama's OpenAI shim is the weakest surface it exposes: the native
+    // tags endpoint lists installed models plus, for a signed-in server,
+    // cloud models, and the cloud `/v1/models` response carries a rich
+    // sibling `models` array the SDK iteration drops. Both need a raw read.
+    if (this.name === 'ollama') return this.listOllamaLocalModels();
+    if (this.name === 'ollamacloud') return this.listOllamaCloudModels();
     return withRetry(() => this.client.models.list());
+  }
+
+  /** Raw JSON GET for the Ollama discovery surfaces, with the configured
+   *  credential when one exists and a bounded deadline so a wedged local
+   *  daemon cannot stall every status render behind the retry loop. */
+  private async fetchOllamaDiscoveryJson(url: string): Promise<unknown> {
+    const token = this.config.apiKey || this.config.authToken;
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(this.config.headers ?? {}),
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return withRetry(async () => {
+      const response = await this.requestFetch()(url, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(OLLAMA_DISCOVERY_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        const error = new Error(
+          `Ollama model discovery returned HTTP ${response.status}`,
+        ) as Error & { status?: number };
+        error.status = response.status;
+        throw error;
+      }
+      return (await response.json()) as unknown;
+    });
+  }
+
+  /**
+   * Local Ollama discovery through the native `/api/tags` endpoint — the
+   * same surface verification probes. Its rows name models by `name`/`model`
+   * and carry a `capabilities` list; a signed-in daemon also lists its
+   * cloud models here, which the OpenAI shim's installed-only list omits.
+   * Falls back to the shim only when the native read itself fails, so an
+   * older or proxied daemon that lacks tags still discovers what it can.
+   */
+  private async listOllamaLocalModels(): Promise<AsyncIterable<unknown> | Iterable<unknown>> {
+    const base = (this.baseUrl ?? this.config.baseUrl ?? '').replace(/\/+$/, '');
+    const root = base.replace(/\/v1$/, '');
+    if (root) {
+      try {
+        const body = await this.fetchOllamaDiscoveryJson(`${root}/api/tags`);
+        const rows = (body as { models?: unknown } | null)?.models;
+        if (Array.isArray(rows)) {
+          return rows.filter(
+            (row) =>
+              !!row &&
+              typeof row === 'object' &&
+              typeof (row as Record<string, unknown>).name === 'string',
+          );
+        }
+      } catch {
+        // Fall through to the OpenAI-compatible list below.
+      }
+    }
+    return withRetry(() => this.client.models.list());
+  }
+
+  /**
+   * Ollama Cloud discovery through a raw `/v1/models` read. The response
+   * pairs the bare OpenAI `data` ids with a rich `models` array keyed by
+   * `slug` (context windows, reasoning ladders, input modalities, and the
+   * `visibility` / `supported_in_api` flags that mark decision-only rows).
+   * The SDK surfaces only `data`, so merge each rich row onto its bare id
+   * here and let the shared enrichment and candidate filter consume it.
+   */
+  private async listOllamaCloudModels(): Promise<AsyncIterable<unknown> | Iterable<unknown>> {
+    const base = (this.baseUrl ?? this.config.baseUrl ?? '').replace(/\/+$/, '');
+    const body = await this.fetchOllamaDiscoveryJson(ollamaCloudModelsUrl(base));
+    const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+    const dataRows = Array.isArray(record?.data) ? record.data : [];
+    const richBySlug = new Map<string, Record<string, unknown>>();
+    if (Array.isArray(record?.models)) {
+      for (const entry of record.models) {
+        if (!entry || typeof entry !== 'object') continue;
+        const row = entry as Record<string, unknown>;
+        if (typeof row.slug === 'string' && row.slug.trim() && !richBySlug.has(row.slug.trim())) {
+          richBySlug.set(row.slug.trim(), row);
+        }
+      }
+    }
+    const merged: unknown[] = [];
+    for (const entry of dataRows) {
+      if (!entry || typeof entry !== 'object') continue;
+      const row = entry as Record<string, unknown>;
+      const id = typeof row.id === 'string' ? row.id.trim() : '';
+      if (!id) continue;
+      const rich = richBySlug.get(id);
+      merged.push(rich ? { ...rich, ...row, id } : row);
+    }
+    return merged;
   }
 
   /**
@@ -184,7 +311,7 @@ export class OpenAIProvider implements Provider {
   private getModelIdFromRemote(raw: unknown): string | undefined {
     if (!raw || typeof raw !== 'object') return undefined;
     const model = raw as Record<string, unknown>;
-    const candidates = [model.id, model.name, model.model];
+    const candidates = [model.id, model.slug, model.name, model.model];
     for (const candidate of candidates) {
       if (typeof candidate === 'string') {
         const value = candidate.trim();
@@ -214,6 +341,26 @@ export class OpenAIProvider implements Provider {
    *  exclude them instead of offering a model that cannot answer a message. */
   protected isChatModelCandidate(raw: unknown, id: string): boolean {
     if (!isLikelyChatModelId(id, this.name)) return false;
+    if (this.name === 'ollama' || this.name === 'ollamacloud') {
+      // Trust Ollama's own catalog flags over the id heuristic. Cloud rows
+      // mark decision-only models hidden and unsupported in API; native tag
+      // rows state capabilities directly, and a row with no `completion`
+      // capability (embedding, decision, …) cannot answer a chat.
+      if (!raw || typeof raw !== 'object') return true;
+      const row = raw as Record<string, unknown>;
+      if (row.supported_in_api === false) return false;
+      if (typeof row.visibility === 'string' && row.visibility.trim().toLowerCase() === 'hide') {
+        return false;
+      }
+      const capabilities = row.capabilities;
+      if (Array.isArray(capabilities) && capabilities.length > 0) {
+        const hasCompletion = capabilities.some(
+          (c) => typeof c === 'string' && c.trim().toLowerCase() === 'completion',
+        );
+        if (!hasCompletion) return false;
+      }
+      return true;
+    }
     if (this.name !== 'cohere') return true;
 
     if (!raw || typeof raw !== 'object') return true;

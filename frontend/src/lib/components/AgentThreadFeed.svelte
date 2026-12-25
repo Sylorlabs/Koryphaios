@@ -45,7 +45,14 @@
   }
 
   let { agent, feed, isStreaming = false, onClose }: Props = $props();
-  let queue = $derived(agentStore.getAgentSteeringQueue(agent.sessionId, agent.identity.id));
+  // Only messages still waiting belong in the cue. A dispatching or running
+  // row is already sent and working; showing it here duplicates the transcript
+  // entry the moment it starts.
+  let queue = $derived(
+    agentStore
+      .getAgentSteeringQueue(agent.sessionId, agent.identity.id)
+      .filter((item) => item.status === 'queued'),
+  );
   let statusInfo = $derived(agentStatusInfo(agent.status, { stopReason: agent.stopReason }));
   let isTerminal = $derived(TERMINAL_AGENT_STATUSES.has(agent.status));
   let currentActivity = $derived(

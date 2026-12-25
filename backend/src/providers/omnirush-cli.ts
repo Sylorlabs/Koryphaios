@@ -1344,7 +1344,7 @@ async function* runOmnirushPrint(
       const allowed = request.allowedToolNames
         ? new Set(request.allowedToolNames.map((n) => n.replace(/^kory__/, '')))
         : null;
-      toolsArtifact = createOmnirushKoryToolsArtifact(
+      toolsArtifact = await createOmnirushKoryToolsArtifact(
         request.tools.filter((t) => !allowed || allowed.has(t.name.replace(/^kory__/, ''))),
         grant.path,
         `http://${process.env.KORYPHAIOS_HOST?.trim() || '127.0.0.1'}:${process.env.KORYPHAIOS_PORT?.trim() || '3001'}`,
@@ -1719,7 +1719,7 @@ async function* runOmnirushClaudeInteractive(
     const allowed = request.allowedToolNames
       ? new Set(request.allowedToolNames.map((name) => name.replace(/^kory__/, '')))
       : null;
-    toolsArtifact = createOmnirushKoryToolsArtifact(
+    toolsArtifact = await createOmnirushKoryToolsArtifact(
       (request.tools ?? []).filter(
         (tool) => !allowed || allowed.has(tool.name.replace(/^kory__/, '')),
       ),

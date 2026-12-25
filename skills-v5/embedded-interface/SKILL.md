@@ -66,4 +66,30 @@ Design constrained-device and industrial interaction around physical systems, sa
 - Human-device safety contract
 - Hardware or faithful simulation evidence
 
+## Worked example
+
+Input: an industrial panel redesign where operators wear gloves, work under bright light, and must reach a safe stop without network service.
+
+Output: separate boot, normal, degraded, maintenance, calibration, emergency and safe-state behavior, and make the current mode unmistakable without relying on color or touch alone. Coordinate screen meaning with physical controls, indicators and alarms so they never disagree. Keep safety-critical information continuously visible and make dangerous actions require confirmation proportional to risk. Verify on representative hardware or a faithful simulator through power loss, sensor failure, stale data, communication loss, extreme values and physical-control conflict.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Imitate a web dashboard with decorative cards and animation | Ornament hides safety and maintenance state; the display must reinforce physical affordances and safe state |
+| Encode critical meaning in color alone | Color, touch and connectivity each fail in real environments; pair meaning redundantly |
+| Let screen and physical control show different state | Disagreement causes unsafe action; one authority must own current state |
+| Assume pointer input, abundant memory or constant connectivity | Constrained devices violate all three; design network-independent behavior first |
+| Treat simulation as physical proof | A simulator represents only the modeled property; state which physical claims it cannot support |
+
+## Completion checklist
+
+- [ ] Human-device safety contract names operators, environment, hazards and failure consequences.
+- [ ] Mode and alarm matrix covers boot, normal, degraded, maintenance, calibration, emergency and recovery.
+- [ ] Safety-critical information is continuously visible and never depends on color, touch or network alone.
+- [ ] Prevention and confirmation strength is proportional to consequence for every dangerous action.
+- [ ] Power loss, brownout, sensor failure, stale data and communication loss were verified with a safe recovery path.
+- [ ] Simulator validity boundary is stated for every property claimed from simulation instead of hardware.
+
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

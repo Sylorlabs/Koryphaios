@@ -345,7 +345,9 @@ describe('OpenCode text-patch evaluator boundary', () => {
         if (existsSync(pidFile)) {
           try {
             process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL');
-          } catch {}
+          } catch {
+            // the child exited between existsSync and kill
+          }
         }
         if (existsSync(`${pidFile}.leader`)) {
           terminateProviderProcessGroup(Number(readFileSync(`${pidFile}.leader`, 'utf8')));

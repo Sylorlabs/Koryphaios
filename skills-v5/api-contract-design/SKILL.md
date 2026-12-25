@@ -70,4 +70,24 @@ Report the contract difference from the prior supported caller surface, preserve
 
 The evaluator owns routing observations, paired experiments, and independent review records. Deliver caller artifacts and observed test evidence; do not invent those evaluator records or count a local deterministic check as skill qualification.
 
+## Worked example
+
+Adding an optional field is compatible; removing an enum value that installed clients decode strictly is breaking. Keep both behaviors covered: old-shape request against the new server, and new-shape request against the old server during the coexistence window, with the removal condition stated.
+
+## Anti-patterns
+
+| Shortcut | Why it fails |
+|---|---|
+| Internal component name in a public error | Leaks datastore, queue, and driver topology to callers; map to the published public code at the boundary |
+| Checksum offered as tamper protection | Detects corruption and authenticates nothing; use a MAC, signature, or opaque server state |
+| New version dimension added for a clean look | Version churn breaks installed clients without a compatibility need; state the coexistence window instead |
+
+## Completion checklist
+
+- [ ] Caller promises explicit in a maintained artifact, with implementation matching
+- [ ] Maintained tests assert every changed promise and every distinct semantic partition
+- [ ] Prior supported callers covered for old shapes, enums, and identity semantics
+- [ ] Negative and recovery paths exercised; internal component names absent from public errors
+- [ ] Breaking-change classification and coexistence window stated where applicable
+
 Use [the maintained source map](references/sources.md) for facts that depend on a version and for source conflicts.

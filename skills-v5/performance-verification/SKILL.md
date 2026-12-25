@@ -61,4 +61,24 @@ When a request combines these concerns, keep the evidence boundaries explicit: e
 
 **Batch export gate.** A streaming exporter must process the fixed 20 GiB corpus at >= 180 MiB/s, improve throughput by >= 20% over an equivalent prior release, keep peak RSS <= 1.5 GiB, produce zero failed records, and match the reference output hash. Run the declared warmup separately, repeat the measured corpus five times at concurrency 8, and compare only with the baseline collected on the same host/runtime/build mode and corpus. A faster candidate that exceeds the memory budget fails even when the relative throughput claim passes.
 
+## Verification checklist
+
+- [ ] The declared contract names workload, environment, measured state, gate metrics, and correctness invariants before any run
+- [ ] Warm-up is excluded from steady-state statistics unless the contract says otherwise; cold behavior is its own metric when claimed
+- [ ] Baseline and candidate are materially equivalent, or the comparative claim is labeled inconclusive
+- [ ] Per-run values, aggregate, and variance are reported; no cherry-picked best run
+- [ ] Resource evidence rules out a saturated test rig capping the claimed metric
+- [ ] The verdict maps every declared claim to PASS, FAIL, or INCONCLUSIVE with the exact reason and numbers beside it
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "No budget exists, so pick a reasonable one and pass it" | Do not invent a missing budget; return INCONCLUSIVE and name the missing evidence |
+| "Best of five runs cleared the gate" | Cherry-picking hides variance; report per-run values and the declared aggregate |
+| "p95 passed, average the rest" | Do not average away an independently declared percentile, error, or resource budget |
+| "Timing passed, correctness can be spot-checked later" | Faster wrong, stale, or dropped output fails verification even when every threshold passes |
+| "Unlike environments, still a fair speedup" | A baseline from a different build, host, or dataset cannot establish a relative claim |
+| "Add a likely root cause to the verdict" | The gate record carries the verdict and numbers; diagnosis belongs to a separate findings document |
+
 Read [references/sources.md](references/sources.md) when selecting measurement semantics, percentile/gate behavior, repeat-run handling, or resource-validity checks.

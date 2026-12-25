@@ -24,6 +24,12 @@ const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const EDGE_SDK_VERSION = '2.3.7';
 const REQUEST_TIMEOUT_MS = 15_000;
 
+type EdgeRecord = Record<string, unknown>;
+
+function asEdgeRecord(value: unknown): EdgeRecord {
+  return typeof value === 'object' && value !== null ? (value as EdgeRecord) : {};
+}
+
 interface WbipcEndpoint {
   endpoint: string;
   ticket: string;
@@ -98,10 +104,10 @@ class WbipcClient {
   private clientNonce = '';
   private readonly pending = new Map<
     string,
-    { resolve: (value: any) => void; reject: (error: Error) => void }
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
   >();
   private readonly channels = new Map<string, string>();
-  private helloResolve: ((value: any) => void) | null = null;
+  private helloResolve: (() => void) | null = null;
   private helloReject: ((error: Error) => void) | null = null;
 
   constructor(private readonly endpoint: WbipcEndpoint) {}
@@ -113,7 +119,7 @@ class WbipcClient {
       this.socket!.once('error', rejectConnect);
     });
     const hello = new Promise<void>((resolveHello, rejectHello) => {
-      this.helloResolve = resolveHello;
+      this.helloResolve = () => resolveHello();
       this.helloReject = rejectHello;
     });
     this.socket.on('data', (data) => this.onData(data as Buffer));
@@ -151,13 +157,14 @@ class WbipcClient {
     }
   }
 
-  private onFrame(frame: any): void {
-    if (frame?.type === 'session_challenge') {
+  private onFrame(frame: unknown): void {
+    const record = asEdgeRecord(frame);
+    if (record.type === 'session_challenge') {
       const transcript = {
-        protocol: Number(frame.protocol),
+        protocol: Number(record.protocol),
         endpoint: this.endpoint.endpoint,
         clientNonce: this.clientNonce,
-        serverNonce: String(frame.server_nonce ?? ''),
+        serverNonce: String(record.server_nonce ?? ''),
       };
       this.send({
         type: 'session_prove',
@@ -165,28 +172,29 @@ class WbipcClient {
       });
       return;
     }
-    if (frame?.type === 'session_hello_ack') {
-      this.helloResolve?.(frame);
+    if (record.type === 'session_hello_ack') {
+      this.helloResolve?.();
       return;
     }
-    if (frame?.type === 'session_hello_error') {
-      this.helloReject?.(new Error(`WBIPC handshake failed: ${frame.code ?? 'unknown'}`));
+    if (record.type === 'session_hello_error') {
+      this.helloReject?.(new Error(`WBIPC handshake failed: ${String(record.code ?? 'unknown')}`));
       return;
     }
-    if (frame?.id === undefined) return;
-    const pending = this.pending.get(String(frame.id));
+    if (record.id === undefined) return;
+    const pending = this.pending.get(String(record.id));
     if (!pending) return;
-    this.pending.delete(String(frame.id));
-    if (frame.error) {
-      const error = new Error(String(frame.error.message ?? 'WBIPC request failed')) as Error & {
-        code?: string;
+    this.pending.delete(String(record.id));
+    if (record.error) {
+      const frameError = asEdgeRecord(record.error);
+      const error = new Error(String(frameError.message ?? 'WBIPC request failed')) as Error & {
+        code?: unknown;
         data?: unknown;
       };
-      error.code = frame.error.code;
-      error.data = frame.error.data;
+      error.code = frameError.code;
+      error.data = frameError.data;
       pending.reject(error);
     } else {
-      pending.resolve(frame.result);
+      pending.resolve(record.result);
     }
   }
 
@@ -196,22 +204,23 @@ class WbipcClient {
     this.pending.clear();
   }
 
-  private call(method: string, params: unknown, mode?: 'call' | 'stream'): Promise<any> {
+  private call(method: string, params: unknown, mode?: 'call' | 'stream'): Promise<unknown> {
     const id = this.nextId++;
-    const result = new Promise<any>((resolveCall, rejectCall) => {
+    const result = new Promise<unknown>((resolveCall, rejectCall) => {
       this.pending.set(String(id), { resolve: resolveCall, reject: rejectCall });
     });
     this.send({ jsonrpc: '2.0', id, method, params, ...(mode ? { mode } : {}) });
     return result;
   }
 
-  async listPipes(): Promise<any> {
+  async listPipes(): Promise<unknown> {
     return this.call('broker/ListPipes', {});
   }
 
-  async invoke(pipe: string, method: string, params: unknown): Promise<any> {
+  async invoke(pipe: string, method: string, params: unknown): Promise<unknown> {
     if (!this.channels.has(pipe)) {
-      const resolved = await this.call('broker/GetPipe', { pipe });
+      const resolved = asEdgeRecord(await this.call('broker/GetPipe', { pipe }));
+      if (typeof resolved.channel !== 'string') throw new Error('WBIPC broker returned no channel');
       this.channels.set(pipe, resolved.channel);
     }
     return this.call(`${this.channels.get(pipe)}/${method}`, params, 'call');
@@ -428,12 +437,14 @@ async function fetchEdgeCredentials(configDir: string): Promise<EdgeCredentials>
       chSdkVersion: EDGE_SDK_VERSION,
       capabilities: { decompress: ['zlib'] },
     };
-    const response = await client.invoke('wb.request', 'http.fetch', {
-      method: 'POST',
-      path: '/edge-cloud/credentials',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body_b64: Buffer.from(JSON.stringify(body)).toString('base64'),
-    });
+    const response = asEdgeRecord(
+      await client.invoke('wb.request', 'http.fetch', {
+        method: 'POST',
+        path: '/edge-cloud/credentials',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body_b64: Buffer.from(JSON.stringify(body)).toString('base64'),
+      }),
+    );
     const text = Buffer.from(String(response.body_b64 ?? ''), 'base64').toString('utf8');
     const parsed = JSON.parse(text) as { code?: number; message?: string; data?: EdgeCredentials };
     if (response.status !== 200 || !parsed.data?.publishToken || !parsed.data.encryptionKeys) {
@@ -649,18 +660,22 @@ function extractAssistantRows(path: string): Array<{
   try {
     for (const line of readFileSync(path, 'utf8').split('\n')) {
       if (!line.trim()) continue;
-      const row = JSON.parse(line);
-      if (row?.type !== 'message' || row.role !== 'assistant' || typeof row.id !== 'string')
+      const row = asEdgeRecord(JSON.parse(line));
+      const id = row.id;
+      if (row.type !== 'message' || row.role !== 'assistant' || typeof id !== 'string')
         continue;
       const content = Array.isArray(row.content) ? row.content : [];
       const text = content
-        .map((part: any) =>
-          part?.type === 'output_text' && typeof part.text === 'string' ? part.text : '',
-        )
+        .map((part: unknown) => {
+          const value = asEdgeRecord(part);
+          return value.type === 'output_text' && typeof value.text === 'string' ? value.text : '';
+        })
         .join('');
-      const usage = row.providerData?.usage ?? row.message?.usage ?? {};
+      const providerData = asEdgeRecord(row.providerData);
+      const usage = asEdgeRecord(providerData.usage ?? asEdgeRecord(row.message).usage);
+      const errorMessage = asEdgeRecord(providerData.error).message;
       rows.push({
-        id: row.id,
+        id,
         text,
         status: typeof row.status === 'string' ? row.status : '',
         tokensIn:
@@ -675,10 +690,7 @@ function extractAssistantRows(path: string): Array<{
             : typeof usage.output_tokens === 'number'
               ? usage.output_tokens
               : undefined,
-        error:
-          typeof row.providerData?.error?.message === 'string'
-            ? row.providerData.error.message
-            : undefined,
+        error: typeof errorMessage === 'string' ? errorMessage : undefined,
       });
     }
   } catch {
@@ -708,11 +720,11 @@ function readConversationState(
   if (!path) return { completed: false };
   let completed = false;
   let error: string | undefined;
-  const parseJsonSuffix = (line: string): any | null => {
+  const parseJsonSuffix = (line: string): EdgeRecord | null => {
     const index = line.indexOf('{');
     if (index < 0) return null;
     try {
-      return JSON.parse(line.slice(index));
+      return JSON.parse(line.slice(index)) as EdgeRecord;
     } catch {
       return null;
     }

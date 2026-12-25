@@ -97,8 +97,8 @@ export async function* protectRemoteEvents(
     for (const field of PUBLIC_FIELDS) {
       const value = event[field];
       if (value === undefined) continue;
-      if (typeof value === 'string') (out as any)[field] = redact(value, secrets);
-      else if (typeof value === 'number' || typeof value === 'boolean') (out as any)[field] = value;
+      if (typeof value === 'string') (out as unknown as Record<string, unknown>)[field] = redact(value, secrets);
+      else if (typeof value === 'number' || typeof value === 'boolean') (out as unknown as Record<string, unknown>)[field] = value;
     }
     if (event.type === 'error')
       out.error = 'Remote model failed. The host can check its provider diagnostics.';

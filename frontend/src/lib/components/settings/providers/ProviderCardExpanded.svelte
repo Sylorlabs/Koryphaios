@@ -9,6 +9,7 @@
     contextWindowSelectOptions,
     contextWindowValueFor,
     isCliExecutionProvider,
+    isDesktopAppProvider,
   } from './provider-pane-utils';
   import ProviderExecutionModes from '../../ProviderExecutionModes.svelte';
   import FreebuffBalance from '../../FreebuffBalance.svelte';
@@ -37,7 +38,7 @@
 </script>
 
 <div id={`provider-details-${prov.key}`} class="provider-details space-y-2 px-2 pb-4 pt-2 sm:pl-13">
-  {#if badge && !isCliExecutionProvider(prov.key)}
+  {#if badge && !isCliExecutionProvider(prov.key) && !isDesktopAppProvider(prov.key)}
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span
         class={`inline-flex items-center gap-1 px-1.5 py-px rounded-full text-[11px] font-medium ${

@@ -174,6 +174,26 @@ describe('provider icon assets', () => {
     );
   });
 
+  it('ships the official Capy mark and maps the provider to it', () => {
+    // The mark is Capy's self-adapting favicon (light/dark variants selected
+    // by an internal prefers-color-scheme media query, honored wherever SVG
+    // favicons render), shipped at capy.ai/favicon.svg. It must ride the
+    // -color path so the dark-mode monochrome inversion never turns it into
+    // a blob, and provider-display points at this exact manifest path.
+    expect(EXISTING_PROVIDER_ICON_PATHS.has('/provider-icons/capy-color.svg')).toBe(true);
+    const source = readFileSync(join(process.cwd(), 'static/provider-icons/capy-color.svg'), 'utf8');
+    const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
+    expect(svg.querySelector('parsererror')).toBeNull();
+    expect(svg.documentElement.getAttribute('viewBox')).toBe('0 0 64 64');
+    expect(svg.querySelector('script, image, foreignObject')).toBeNull();
+    const component = readFileSync(
+      join(process.cwd(), 'src/lib/components/icons/ProviderIcon.svelte'),
+      'utf8',
+    );
+    expect(component).toMatch(/capy:\s*\['capy'\]/);
+    expect(component).toMatch(/capy:\s*'https:\/\/capy\.ai\/favicon\.svg'/);
+  });
+
   it('scopes the inline Codex gradient id to the component instance', () => {
     // `fill="url(#id)"` resolves against the whole document, so a hard-coded
     // gradient id is shared by every Codex card. Searching "codex" renders

@@ -54,12 +54,12 @@ export const activityGlyphs: Record<ToolIcon, ActivityGlyph> = {
   'file-edit': {
     label: 'Edit file',
     motion:
-      'Eight diagonal handwriting strokes climb from bottom-left to top-right while the pencil tip rides the ink',
+      'Nine-inch pencil rides the ink tip-for-tip along diagonal zigzags from bottom-left to top-right; pencil body and ink share one arc-length clock so the nib never leaves the line',
     svg: glyph(`
-      <path class="agi-ink" pathLength="100" d="M3.2 20.6 3.71 17.38 6.16 18.06 7 15.41 9.31 15.75 9.76 12.46 12.35 13.15 13.17 10.64 15.8 10.6"/>
+      <path class="agi-ink" pathLength="100" stroke-width="2" d="M3 20.7 5.1 16.9 7.5 18.3 9.6 14.5 12 15.9 14.1 12.1 16.5 13.5 18 10.4"/>
       <g class="agi-pencil">
-        <path d="M3.2 20.6 5.67 19.16 9.57 13.59 7.61 12.21 3.71 17.78Z"/>
-        <path class="agi-dim" d="M6.35 14.01 8.31 15.39"/>
+        <path d="M1.2 10.7h3.6M1.2 12.3h3.6M1.2 12.3v5.4l1.8 3 1.8-3v-5.4"/>
+        <path class="agi-dim" d="M1.2 12.3h3.6"/>
       </g>
     `),
   },
@@ -267,10 +267,11 @@ export const activityGlyphs: Record<ToolIcon, ActivityGlyph> = {
 
   critic: {
     label: 'Critic / review',
-    motion: 'A verdict is checked off smoothly',
+    motion: 'A light reflection sweeps across the shield while the verdict check draws in',
     svg: glyph(`
       <path d="M12 3 4.8 5.8v5.5c0 4.5 3 7.9 7.2 9.7 4.2-1.8 7.2-5.2 7.2-9.7V5.8z"/>
       <path class="agi-critic-check" pathLength="100" d="M8.8 11.8l2.2 2.2 4.4-4.6"/>
+      <path class="agi-shield-shine" d="M7.8 11.4 11.2 7.2" stroke-width="2"/>
     `),
   },
 

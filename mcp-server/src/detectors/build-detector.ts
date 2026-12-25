@@ -918,7 +918,9 @@ export class BuildErrorDetector extends BaseErrorDetector {
           if (errors.length > 0) {
             return errors;
           }
-        } catch (error) {}
+        } catch (error) {
+          // A detector crash is reported through its own error channel, not by aborting the build.
+        }
       }
 
       // Fallback to basic syntax checking for files

@@ -201,6 +201,40 @@ export interface SkillRevision {
   };
   /** True when a newer bundled version exists and the local copy has user edits. */
   bundledUpdateAvailable?: boolean;
+  updateConflict?: SkillUpdateConflict;
+}
+
+export type SkillUpdateConflictKind =
+  | 'up-to-date'
+  | 'no-bundled-change'
+  | 'local-only'
+  | 'clean-update'
+  | 'conflict'
+  | 'unknown-base';
+
+export interface SkillUpdateConflict {
+  kind: SkillUpdateConflictKind;
+  isConflict: boolean;
+  hasLocalEdits: boolean;
+  hasBundledUpdate: boolean;
+  baseFingerprint: string | null;
+  localFingerprint: string;
+  bundledFingerprint: string;
+  summary: string;
+}
+
+export interface SkillSectionDiff {
+  key: string;
+  heading: string | null;
+  status: 'same' | 'changed' | 'added' | 'removed';
+  local: string | null;
+  bundled: string | null;
+  choosable: boolean;
+}
+
+export interface SkillSectionChoice {
+  section: string;
+  source: 'local' | 'bundled';
 }
 
 export type SkillFormatKind = 'markdown' | 'text' | 'html' | 'custom';
@@ -352,6 +386,9 @@ export interface BundledSkillComparison {
   bundled: string;
   localDocument: SkillDocumentSpec;
   bundledDocument: SkillDocumentSpec;
+  updateConflict: SkillUpdateConflict;
+  sections: SkillSectionDiff[];
+  choosableSectionCount: number;
 }
 
 export interface SkillResolutionPreview {
@@ -896,14 +933,19 @@ function createAgentSettingsStore() {
 
   async function applyBundledSkillUpdate(
     skill: SkillRevision,
-    choice: 'replace' | 'merge' | 'keep-local' | 'merge-with-agent',
+    choice: 'replace' | 'merge' | 'keep-local' | 'merge-with-agent' | 'cherry-pick',
+    sectionChoices?: SkillSectionChoice[],
   ): Promise<SkillRevision | null> {
     if (choice === 'merge-with-agent') isMergingSkill = true;
     try {
       const res = await apiFetch(apiUrl(`/api/agent/skills/${skill.name}/update-default`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ choice, expectedHash: skill.hash }),
+        body: JSON.stringify({
+          choice,
+          expectedHash: skill.hash,
+          ...(sectionChoices ? { sectionChoices } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error);
@@ -915,6 +957,7 @@ function createAgentSettingsStore() {
         'merge-with-agent': 'Agent merged draft saved. Review and activate it',
         replace: 'Skill replaced with bundled version',
         'keep-local': 'Kept your local version',
+        'cherry-pick': 'Cherry-picked sections saved as a draft for review',
       };
       toastStore.success(messages[choice] ?? 'Skill update choice applied');
       return data.data as SkillRevision;

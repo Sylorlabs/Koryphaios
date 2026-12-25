@@ -7,7 +7,11 @@
  * can decompose into focused components without duplicating logic.
  */
 
-import { providerCapabilityKinds, type ProviderCapabilityKind } from '@koryphaios/shared';
+import {
+  providerCapabilityKinds,
+  type ProviderCapabilityKind,
+  type ProviderInfo,
+} from '@koryphaios/shared';
 import { cliLoginProviders, providersStore } from '$lib/stores/providers.svelte';
 import { CONTEXT_WINDOW_LADDER, formatContextWindowOption } from '$lib/utils/context-window';
 
@@ -34,12 +38,13 @@ export function capabilityKinds(providerKey: string): ProviderCapabilityKind[] {
 export const PROVIDER_SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => index);
 
 export type ProviderCategory =
-  'all' | 'ready' | 'auth' | 'subscriptions' | 'api' | 'local' | 'custom';
+  'all' | 'ready' | 'auth' | 'desktop' | 'subscriptions' | 'api' | 'local' | 'custom';
 
 export const PROVIDER_CATEGORIES: Array<{ id: ProviderCategory; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'ready', label: 'Connected' },
   { id: 'auth', label: 'Auth' },
+  { id: 'desktop', label: 'Desktop' },
   { id: 'subscriptions', label: 'CLI subscriptions' },
   { id: 'api', label: 'API' },
   { id: 'local', label: 'Local' },
@@ -48,6 +53,9 @@ export const PROVIDER_CATEGORIES: Array<{ id: ProviderCategory; label: string }>
 
 const LOCAL_PROVIDER_KEYS = new Set(['local', 'ollama', 'lmstudio', 'llamacpp']);
 const AUTH_PROVIDER_KEYS = new Set(['codex-auth']);
+const DESKTOP_APP_PROVIDER_KEYS = new Set(['workbuddy-desktop', 'freecode-desktop', 'deepai-code']);
+export const isDesktopAppProvider = (providerKey: string): boolean =>
+  DESKTOP_APP_PROVIDER_KEYS.has(providerKey);
 // Categorization is based on the provider being used, not incidental CLI
 // detection. For example, installing `claude` must not reclassify the
 // direct `anthropic` API provider as a subscription.
@@ -61,6 +69,7 @@ export const providerCategoryFor = (provider: {
   if (LOCAL_PROVIDER_KEYS.has(provider.key)) return 'local';
   if (provider.key.startsWith('custom:')) return 'custom';
   if (AUTH_PROVIDER_KEYS.has(provider.key)) return 'auth';
+  if (DESKTOP_APP_PROVIDER_KEYS.has(provider.key)) return 'desktop';
   if (CLI_SUBSCRIPTION_PROVIDER_KEYS.has(provider.key)) {
     return 'subscriptions';
   }
@@ -72,6 +81,7 @@ export function deploymentLabel(
   providerKey: string,
 ): string | null {
   if (AUTH_PROVIDER_KEYS.has(providerKey)) return 'OpenAI Codex';
+  if (isDesktopAppProvider(providerKey)) return 'Desktop';
   if (deployment === 'cloud') return 'Cloud agent';
   if (deployment === 'hybrid') return 'Cloud + local';
   if (deployment === 'local') return isCliExecutionProvider(providerKey) ? 'CLI' : 'Local endpoint';
@@ -84,6 +94,7 @@ export function deploymentDescription(
 ): string | null {
   if (AUTH_PROVIDER_KEYS.has(providerKey))
     return 'OpenAI Codex sign-in · managed by local Codex app-server';
+  if (isDesktopAppProvider(providerKey)) return null;
   if (deployment === 'cloud') {
     return 'Cloud agent · sync via git pull / gh pr checkout';
   }
@@ -166,7 +177,9 @@ export function parseCustomHeaders(raw: string): Record<string, string> | undefi
 // selectable context tiers. The vendor defaults to a smaller tier (e.g.
 // 300K on a 1M model), so Koryphaios pins the maximum unless the user (or
 // the backend through the same provider API) chooses another value.
-export function contextWindowOptionsFor(status: any): number[] {
+export type ProviderSelectorTarget = ProviderInfo & { emptyMessage?: string };
+
+export function contextWindowOptionsFor(status: ProviderInfo | null | undefined): number[] {
   const options = status?.contextWindowOptions;
   return Array.isArray(options)
     ? options.filter(
@@ -175,7 +188,7 @@ export function contextWindowOptionsFor(status: any): number[] {
     : [];
 }
 
-export function contextWindowValueFor(status: any): string {
+export function contextWindowValueFor(status: ProviderInfo | null | undefined): string {
   const options = contextWindowOptionsFor(status);
   if (options.length < 2) return '';
   const maximum = options[options.length - 1];
@@ -185,7 +198,7 @@ export function contextWindowValueFor(status: any): string {
   );
 }
 
-export function contextWindowSelectOptions(status: any) {
+export function contextWindowSelectOptions(status: ProviderInfo | null | undefined) {
   const options = contextWindowOptionsFor(status);
   const maximum = options[options.length - 1];
   return options.map((tokens) => ({
@@ -208,14 +221,17 @@ export interface ProviderContextWindowRange {
 /** Providers that accept a free-form context-window override advertise the
  *  valid token bounds. Providers with discrete vendor tiers use
  *  `contextWindowOptionsFor` instead. */
-export function contextWindowRangeFor(status: any): ProviderContextWindowRange | null {
+export function contextWindowRangeFor(
+  status: ProviderInfo | null | undefined,
+): ProviderContextWindowRange | null {
   const range = status?.contextWindowRange;
   if (!range || typeof range !== 'object') return null;
-  const { min, max } = range as Record<string, unknown>;
+  const raw = range as unknown as Record<string, unknown>;
+  const { min, max } = raw;
   if (typeof min !== 'number' || !Number.isSafeInteger(min) || min <= 0) return null;
   if (typeof max !== 'number' || !Number.isSafeInteger(max) || max < min) return null;
-  const step = (range as Record<string, unknown>).step;
-  const description = (range as Record<string, unknown>).description;
+  const step = raw.step;
+  const description = raw.description;
   return {
     min,
     max,
@@ -224,14 +240,14 @@ export function contextWindowRangeFor(status: any): ProviderContextWindowRange |
   };
 }
 
-export function contextWindowRangeValueFor(status: any): string {
+export function contextWindowRangeValueFor(status: ProviderInfo | null | undefined): string {
   const configured = status?.contextWindow;
   return typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0
     ? String(configured)
     : '';
 }
 
-export function contextWindowRangeSelectOptions(status: any) {
+export function contextWindowRangeSelectOptions(status: ProviderInfo | null | undefined) {
   const range = contextWindowRangeFor(status);
   if (!range) return [];
   const values = new Set<number>();
@@ -258,7 +274,7 @@ export function contextWindowRangeSelectOptions(status: any) {
   ];
 }
 
-export function modelSelectorTarget(status: any) {
+export function modelSelectorTarget(status: ProviderInfo): ProviderSelectorTarget {
   const accounts = providersStore
     .getProviderAccounts(status.name)
     .filter((account) => account.source === 'cli-autodetect' || account.source === 'cli-managed');
@@ -267,13 +283,13 @@ export function modelSelectorTarget(status: any) {
   if (fallback === undefined) return status;
   const enabledAccounts = new Set(fallback);
   const models = (status.allAvailableModels ?? []).filter(
-    (model: any) => !model.accountId || enabledAccounts.has(model.accountId),
+    (model) => !model.accountId || enabledAccounts.has(model.accountId),
   );
   return {
     ...status,
     allAvailableModels: models,
-    selectedModels: (status.selectedModels ?? []).filter((id: string) =>
-      models.some((model: any) => model.id === id),
+    selectedModels: (status.selectedModels ?? []).filter((id) =>
+      models.some((model) => model.id === id),
     ),
     emptyMessage:
       enabledAccounts.size === 0

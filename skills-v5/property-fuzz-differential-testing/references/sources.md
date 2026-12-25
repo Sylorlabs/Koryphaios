@@ -32,14 +32,14 @@ This package is individually authored for V5; empirical qualification is tracked
 ## High-quality practitioner and research patterns
 
 - **Csmith**: https://github.com/csmith-project/csmith
-  - Repository snapshot verified 2026-11-07; related PLDI 2011 work is “Finding and Understanding Bugs in C Compilers,” DOI 10.1145/1993316.1993532.
+  - Repository snapshot verified 2026-11-07; related PLDI 2011 work is "Finding and Understanding Bugs in C Compilers," DOI 10.1145/1993316.1993532.
   - Pattern: generate only programs inside a semantics-preserving domain, compare independent implementations, treat disagreement as a bug signal rather than proof of which implementation is wrong, and reduce the disagreement before reporting it.
   - Why it matters here: differential testing fails as an oracle when generated inputs admit undefined/unspecified behavior or when compared implementations share the same faulty logic.
 
 - **Metamorphic testing study**: https://doi.org/10.1109/TSE.2013.46
   - IEEE Transactions on Software Engineering study, verified 2026-11-07.
   - Pattern: when exact expected outputs are unavailable or expensive, assert justified relations among outputs from related inputs/executions.
-  - Why it matters here: a metamorphic relation is itself part of the specification. Do not invent transformations that merely “seem reasonable.”
+  - Why it matters here: a metamorphic relation is itself part of the specification. Do not invent transformations that merely "seem reasonable."
 
 ## Applied interpretation rules
 

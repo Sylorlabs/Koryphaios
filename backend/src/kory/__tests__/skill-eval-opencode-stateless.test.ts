@@ -589,7 +589,9 @@ describe.skipIf(!isUnix())('OpenCode stateless text-patch executor (fake CLI onl
         if (existsSync(f.pidFile)) {
           try {
             process.kill(Number(readFileSync(f.pidFile, 'utf8')), 'SIGKILL');
-          } catch {}
+          } catch {
+            // the child exited between existsSync and kill
+          }
         }
         if (existsSync(`${f.pidFile}.leader`))
           terminateProviderProcessGroup(Number(readFileSync(`${f.pidFile}.leader`, 'utf8')));

@@ -36,4 +36,39 @@ Reject incomplete policy records explicitly: an omitted exposure cutoff, missing
 - `fine-tuning-training` owns changing model/adapter weights. This skill defines recommender labels, objectives, temporal data and release evidence that training must satisfy.
 - Generic database sorting, search-index tuning, static editorial ordering or UI list layout do not activate this skill unless a recommendation/ranking policy is being changed or evaluated.
 
+## Worked example
+
+A feed ranker change lifts offline NDCG by 0.4 points. Before any launch claim, the evidence record must answer:
+
+- Product utility: which outcome is optimized (for example 7-day retention), and which guardrails (seller concentration, complaint rate) stop the launch.
+- Exposure semantics: an item shown at position 9 and not clicked is recorded as exposed-not-clicked with its position, not as a plain negative. An item never shown is not a negative at all.
+- Temporal boundary: features use only values available at decision time. A post-impression aggregate in the training table is leakage and invalidates the offline metric.
+- Retrieval coverage reported separately (Recall@K on relevant items), sliced by new users and long-tail items, before ordering metrics are quoted at slate depth.
+
+If propensities were not logged, the offline delta is observational. The launch decision waits for a controlled online experiment with a named randomization unit and rollback policy.
+
+## Anti-patterns
+
+| Excuse | Reality |
+|---|---|
+| "Not clicked means the user disliked it" | Items never shown, or effectively invisible by position, are not negatives. Model exposure before feedback. |
+| "Offline NDCG rose, so launch it" | Small offline deltas do not establish online impact. Require causal online evidence for launch claims. |
+| "Optimize click-through, it is easy to log" | Easy logging is not product utility. Separate immediate engagement from long-term value and guardrails. |
+| "Future catalog state in features is a minor leak" | Post-impression aggregates leaking backward invalidate the evaluation. Build point-in-time-correct features. |
+| "Exploration traffic is just more training data" | Exploration needs logged action probabilities and policy versions, or it cannot be interpreted later. |
+| "Accuracy improved while niche sellers vanished" | Track slate and ecosystem quality: diversity, coverage, cold-start slices, and marketplace health. |
+
+## Verification checklist
+
+- [ ] Product decision, utility, and guardrails stated before any metric is quoted
+- [ ] Retrieval, ranking, reranking, and slate construction documented as separate stages
+- [ ] Exposure, position, and event semantics preserved; unseen items never labeled negative
+- [ ] Features point-in-time correct, with versioned definitions and joins
+- [ ] Temporal or deployment-time split used, contamination between sets checked
+- [ ] Retrieval metrics (Recall@K) reported separately from ordering metrics at actual slate depth
+- [ ] Slices cover new users, new items, long tail, and sparse history
+- [ ] Exploration eligibility, risk budget, and propensity logging defined
+- [ ] Online experiment design named (unit, primary metric, guardrails, ramp, rollback) before causal claims
+- [ ] Train-serving parity verified, including missing-feature and cold-start fallbacks
+
 Use [the maintained source map](references/sources.md) before encoding framework-specific retrieval, ranking, sampling or evaluation behavior.

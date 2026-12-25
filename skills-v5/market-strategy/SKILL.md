@@ -32,4 +32,34 @@ Reconcile the final recommendation and verification summary against the evidence
 
 When the task requires multiple output artifacts, create the smallest decision and verification set before expanding optional research or prose. Write each output path once per edit operation; if a multi-file patch is rejected, switch to separate writes rather than retrying it. A stated local validation command is not observed evidence unless the command result and the validated artifact are captured. Do not claim that an evidence map, checker, market test, customer purchase, or regulatory review exists when the workspace does not contain the corresponding output or execution record.
 
+## Worked example
+
+Input: a small vendor considers entering a category dominated by two incumbents.
+
+```text
+Good: decision stated as one named customer job with a painful current workaround; alternatives include doing nothing; obtainable demand is separated from total category size by distribution access and switching cost; differentiation is falsifiable ("ops leads at 200 seat firms value offline audit export; incumbents cannot ship it this year because their storage design forbids it; refuted if a lost-deal interview cites another reason"); a bounded test and a course-change criterion close the recommendation.
+Bad: total category size presented as obtainable revenue, a feature grid labelled strategy, and supportive interviews only.
+```
+
+## Verification checklist
+
+- [ ] Decision, target customer/job, and where-not-to-compete choices stated explicitly
+- [ ] Alternatives include substitutes and non-consumption, with switching costs and willingness to switch assessed
+- [ ] Market facts separated from assumptions; sampling limits and estimate periods labelled
+- [ ] Market size expressed as transparent ranges or assumptions, never borrowed precise share
+- [ ] Differentiation stated falsifiably: who values it, why rivals cannot match it equally, what would refute it
+- [ ] Pricing, distribution, capability, and competitor response considered per option
+- [ ] Contrary evidence (failed trials, lost deals, dissenting interviews) preserved alongside supportive evidence
+- [ ] Recommendation ends with a bounded next test, stop or pivot criteria, and any unverified claim marked unavailable
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "The category is huge, so entry is attractive." | Obtainable demand depends on distribution, procurement access, and switching cost, not category size. |
+| "We win on features." | A feature list is not strategy. Name the customer value rivals cannot supply equally well. |
+| "Interviews were enthusiastic, so demand is proven." | Expressed interest is not purchasing behaviour. Test the riskiest assumption cheaply first. |
+| "Roadmap features count as capability." | Separate today's capability from the roadmap in every comparison. |
+| "The strategy document is done, so spend is approved." | Strategy is not authorization to contract or spend; approvals belong to their owning process. |
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

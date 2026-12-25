@@ -70,6 +70,33 @@ describe('ThinkingBlock with an unknown duration', () => {
     expect(container.textContent).not.toContain('0.0s');
   });
 
+  it('reload: a zero-span closed reasoning part (no stop event, persistence fallback) never shows 0.0s', () => {
+    // Backend finalizeParts / frontend persistedTurnParts close a part whose
+    // last token shares the start's millisecond. The reload expansion must
+    // carry durationUnknown so the timer says "time unknown".
+    const [row] = partsToFeedEntries({
+      sessionId: 's',
+      messageId: 'm',
+      parts: [{ kind: 'reasoning', text: 'buffered once', startedAt: 5_000, endedAt: 5_000 }],
+      agentName: 'Kory',
+      glowClass: '',
+    });
+    expect(row.durationUnknown).toBe(true);
+    expect(row.durationMs).toBeUndefined();
+    const { container } = render(ThinkingBlock, {
+      props: {
+        text: row.text,
+        agentName: 'Kory',
+        durationMs: row.durationMs,
+        thinkingStartedAt: row.thinkingStartedAt,
+        finalized: row.thinkingFinalized,
+        timeUnknown: row.durationUnknown === true,
+      },
+    });
+    expect(container.textContent).toContain('time unknown');
+    expect(container.textContent).not.toContain('0.0s');
+  });
+
   it('shows a recorded step duration as step time, never as thinking time', () => {
     const stop = turnEventFromWSMessage({
       type: 'stream.thinking_stop',
@@ -95,5 +122,36 @@ describe('ThinkingBlock with an unknown duration', () => {
     expect(container.textContent).toContain('step 11.2s');
     expect(container.textContent).not.toContain('Thought for');
     expect(container.textContent).not.toContain('time unknown');
+  });
+
+  it('formats finalized sub-second durations in milliseconds instead of 0.0s', () => {
+    const { container } = render(ThinkingBlock, {
+      props: {
+        text: 'Quick check.',
+        agentName: 'Kory',
+        thinkingStartedAt: 1_000,
+        durationMs: 42,
+        finalized: true,
+      },
+    });
+    expect(container.textContent).toContain('Thought for');
+    expect(container.textContent).toContain('42ms');
+    expect(container.textContent).not.toContain('0.0s');
+  });
+
+  it('renders finalized 0ms duration as time unknown instead of 0.0s', () => {
+    const { container } = render(ThinkingBlock, {
+      props: {
+        text: 'Buffered single event.',
+        agentName: 'Kory',
+        thinkingStartedAt: 1_000,
+        durationMs: 0,
+        finalized: true,
+      },
+    });
+    expect(container.textContent).toContain('Thought');
+    expect(container.textContent).toContain('time unknown');
+    expect(container.textContent).not.toContain('0.0s');
+    expect(container.textContent).not.toContain('0ms');
   });
 });

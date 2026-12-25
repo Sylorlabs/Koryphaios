@@ -41,6 +41,12 @@ export interface GCPKMSConfig {
  * - IAM access control
  * - CMEK (Customer-Managed Encryption Keys)
  */
+interface GcpServiceAccount {
+  private_key_id: string;
+  client_email: string;
+  private_key: string;
+}
+
 export class GCPKMSProvider implements KMSProvider {
   readonly name = 'gcp-kms';
   private config: GCPKMSConfig;
@@ -221,7 +227,7 @@ export class GCPKMSProvider implements KMSProvider {
   private async authenticate(): Promise<void> {
     if (this.config.authMethod === 'serviceAccount' && this.config.serviceAccountKey) {
       // Service account JSON authentication
-      const serviceAccount = JSON.parse(this.config.serviceAccountKey);
+      const serviceAccount = JSON.parse(this.config.serviceAccountKey) as GcpServiceAccount;
 
       const url = 'https://oauth2.googleapis.com/token';
 
@@ -267,7 +273,7 @@ export class GCPKMSProvider implements KMSProvider {
     }
   }
 
-  private async createJWT(serviceAccount: any): Promise<string> {
+  private async createJWT(serviceAccount: GcpServiceAccount): Promise<string> {
     const { createSign } = await import('node:crypto');
 
     const header = {

@@ -4,6 +4,7 @@ import markedKatex from 'marked-katex-extension';
 import 'katex/dist/katex.min.css';
 import type { NoteAttachment, NoteWithLinks } from '@koryphaios/shared';
 import { renderDataviewQuery, type DataviewNote } from '$lib/utils/dataview';
+import { sandboxedHtml } from '$lib/utils/html-sandbox';
 import { notePlugins } from '$lib/utils/note-plugins';
 import {
   isExactAttachmentFilename,
@@ -157,11 +158,8 @@ export function renderNoteMarkdownPreview(args: {
   }
 }
 
-/** Wrap raw HTML note source with the sandbox CSP before it becomes srcdoc. */
+/** Wrap raw HTML note source with the sandbox CSP and active theme reset before it becomes srcdoc. */
 export function buildHtmlNotePreview(content: string, format: string | undefined): string {
   if (format !== 'html') return '';
-  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">`;
-  return /<head[\s>]/i.test(content)
-    ? content.replace(/<head([^>]*)>/i, `<head$1>${csp}`)
-    : `${csp}${content}`;
+  return sandboxedHtml(content);
 }

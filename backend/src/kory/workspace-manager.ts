@@ -112,7 +112,6 @@ function reconcileError(message: string): ReconcileResult {
   if (!ref || ref.length > 255) return false;
   if (ref.startsWith('-') || ref.startsWith('/') || ref.endsWith('/')) return false;
   if (ref.includes('..') || ref.includes('//') || ref.includes('@{')) return false;
-  // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1f\x7f ~^:?*[\\]/.test(ref)) return false;
   return true;
 }

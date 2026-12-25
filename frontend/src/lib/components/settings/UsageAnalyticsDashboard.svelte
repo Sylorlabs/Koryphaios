@@ -9,9 +9,11 @@
   import { SETTINGS_CATALOG } from '$lib/utils/settings-catalog';
   import { formatModelDisplayName } from '$lib/utils/model-picker-options';
   import { deviceStore } from '$lib/stores/devices.svelte';
+  import { providersStore } from '$lib/stores/providers.svelte';
   import {
     buildUsageChartGeometry,
     deriveUsageWindowView,
+    filterToConnectedProviders,
     formatBucketDetailLabel,
     formatProbeAge,
     type UsageBreakdownTab,
@@ -110,17 +112,24 @@
   );
 
   const allProviderOptions = $derived.by(() => {
-    const set = new Set<string>();
+    const candidates = new Set<string>();
     for (const p of billingCredits?.availableBillingProviders ?? []) {
-      if (p && p !== 'gemini') set.add(p);
+      if (p && p !== 'gemini') candidates.add(p);
     }
     for (const p of billingCredits?.byProvider ?? []) {
-      if (p?.name && p.name !== 'gemini') set.add(p.name);
+      if (p?.name && p.name !== 'gemini') candidates.add(p.name);
     }
     for (const c of billingCredits?.cliUsage ?? []) {
-      if (c?.provider && c.provider !== 'gemini') set.add(c.provider);
+      if (c?.provider && c.provider !== 'gemini') candidates.add(c.provider);
     }
-    return [...set].sort((a, b) =>
+    // Present connected providers only, matching the billing payload. The
+    // status list loads independently, so until it arrives the payload
+    // names stand on their own instead of emptying the filter.
+    const connectedCandidates =
+      providersStore.statusList.length > 0
+        ? filterToConnectedProviders(candidates, providersStore.statusList)
+        : [...candidates];
+    return connectedCandidates.sort((a, b) =>
       getProviderDisplayLabel(a).localeCompare(getProviderDisplayLabel(b)),
     );
   });

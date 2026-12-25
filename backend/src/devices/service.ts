@@ -210,8 +210,8 @@ export class DeviceService {
     if (!this.client?.connected) return;
     for (const peer of this.store!.peers) {
       void this.client
-        .rpc(peer.id, 'identity')
-        .then((identity: DeviceIdentity) => {
+        .rpc<DeviceIdentity>(peer.id, 'identity')
+        .then((identity) => {
           this.online.set(peer.id, Date.now());
           if (identity.name !== peer.name) {
             peer.name = identity.name;
@@ -328,13 +328,13 @@ export class DeviceService {
     this.save();
     return this.status();
   }
-  async rpc(
+  async rpc<T = unknown>(
     deviceId: string,
     operation: string,
     input: Record<string, unknown> = {},
     actor: 'user' | 'agent' = 'user',
     signal?: AbortSignal,
-  ): Promise<any> {
+  ): Promise<T> {
     if (actor === 'agent' && !this.store!.allowAgentRouting.includes(deviceId))
       throw new Error('Agent routing to this device has not been enabled by the user');
     if (!this.store!.peers.some((p) => p.id === deviceId)) throw new Error('Device is not linked');
@@ -369,7 +369,7 @@ export class DeviceService {
       };
       delete input.useLocalProviders;
     }
-    return this.client.rpc(deviceId, operation, input, actor, signal);
+    return this.client.rpc<T>(deviceId, operation, input, actor, signal);
   }
   private workspaceRoots(): string[] {
     const snapshot = new WorkspaceNavigationStore(getDb()).snapshot();
@@ -457,7 +457,7 @@ export class DeviceService {
     input: Record<string, unknown>,
     actor: 'user' | 'agent',
     requestId: string,
-  ): Promise<any> {
+  ): Promise<unknown> {
     const authorize = () => {
       const current = peer ? this.store!.peers.find((p) => p.id === peer.id) : null;
       if (peer && !current) throw new Error('Device link was revoked');

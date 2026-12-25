@@ -10,6 +10,27 @@ import { ID, SESSION } from '../constants';
 import { db, sessions, type Session as DbSession } from '../db';
 import { eq, and, desc, isNotNull, isNull, sql } from 'drizzle-orm';
 import { serverLog } from '../logger';
+import { resolve } from 'node:path';
+import { canonicalizePath } from '../runtime/platform';
+
+/** One spelling for a chat's project folder.
+ *
+ *  A folder can be reached through a symlink alias (for example macOS
+ *  `/var/...` vs `/private/var/...`). Resolving it when a chat is created or
+ *  rebound keeps every sidebar, scope and scheduled-task comparison on the
+ *  same path. An unavailable folder keeps its resolved path instead of
+ *  failing the write, so a chat survives a moved or unmounted folder. */
+function canonicalWorkingDirectory(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const resolved = resolve(trimmed);
+  try {
+    return canonicalizePath(resolved);
+  } catch {
+    return resolved;
+  }
+}
 
 const PERMISSION_MODES = ['yolo', 'guarded', 'edits', 'ask', 'custom'] as const;
 const AGENT_EXECUTION_MODES = ['auto', 'single', 'multi'] as const;
@@ -215,7 +236,7 @@ export class SessionStore implements ISessionStore {
         userId: userId ?? null,
         title: title ?? SESSION.DEFAULT_TITLE,
         parentId: parent || null,
-        workingDirectory: workingDirectory || null,
+        workingDirectory: canonicalWorkingDirectory(workingDirectory),
         ...(gitWorkspace && { metadata: JSON.stringify({ gitWorkspace }) }),
         createdAt: now,
         updatedAt: now,
@@ -302,7 +323,7 @@ export class SessionStore implements ISessionStore {
     if (updates.totalTokensOut !== undefined) drizzleUpdates.tokensOut = updates.totalTokensOut;
     if (updates.totalCost !== undefined) drizzleUpdates.totalCost = updates.totalCost;
     if (updates.workingDirectory !== undefined)
-      drizzleUpdates.workingDirectory = updates.workingDirectory || null;
+      drizzleUpdates.workingDirectory = canonicalWorkingDirectory(updates.workingDirectory);
     if (
       updates.interactionMode !== undefined ||
       updates.planNoteId !== undefined ||

@@ -23,6 +23,39 @@ Own the storage and search mechanics around an already-defined vector representa
 12. **Migrate indexes reversibly.** Build the new index/store from a versioned vector snapshot or dual-write stream, shadow the same queries, compare recall/filter correctness/latency/freshness, verify update catch-up and switch readers only after coverage. Keep the previous index until rollback is no longer required.
 13. **Monitor the search layer.** Track query latency/errors, returned-k shortfalls, recall canaries versus exact/reference search, filter selectivity, index freshness/build state, memory/storage and delete lag. A healthy service metric alone does not prove neighbor quality.
 
+## Worked example
+
+A tuning result reported the way this skill requires: the index family and breadth are recorded beside the recall they cost, never as latency alone.
+
+| Configuration | Recall@10 vs exact | p95 latency | Top-k shortfall under selective filter |
+|---|---|---|---|
+| HNSW, `ef_search` = 64 | 0.97 | 18 ms | 0 |
+| HNSW, `ef_search` = 16 | 0.88 | 9 ms | 3 of 100 queries returned fewer than k results at 99% selectivity |
+| HNSW, `ef_search` = 16 with iterative filter oversampling | 0.94 | 14 ms | 0 |
+
+The 9 ms row looks best until the recall loss and the shortfall are on the same page. The same query set, the same judged exact baseline, and the filter case present in the test are what make the comparison a decision rather than a benchmark screenshot.
+
+## Anti-patterns
+
+| Temptation | Why it fails | Do instead |
+|---|---|---|
+| Benchmarking ANN latency without an exact baseline | Plausible neighbors hide lost recall | Compare against exact search on a fixed judged set and report Recall@K with latency |
+| Copying another engine's tuning heuristics | Parameters and defaults are engine specific; behavior does not transfer | Verify current docs and sweep on your own workload and corpus |
+| Enforcing tenant isolation by distance or post-filter hope | Similarity is not authorization; a filtered-out tenant still leaked candidates | Enforce tenant and metadata constraints in retrieval and prove it with cross-tenant canaries |
+| Claiming production readiness from query latency alone | An index that cannot be built, held in memory, or kept within the freshness SLO is not qualified | Measure build time, memory, storage, update visibility, and delete lag alongside latency |
+
+## Completion checklist
+
+- [ ] Stored-vector contract pinned: dimension, representation version, normalization, distance/operator
+- [ ] Query correctness defined: top-k, ties and ordering, filters, score output, threshold, duplicate-ID policy
+- [ ] ANN results compared to an exact baseline on a fixed judged set, with recall reported beside latency
+- [ ] Index family chosen by measured workload fit, not copied heuristics
+- [ ] Search breadth swept and reported as p50/p95/p99 with recall, including selective-filter cases
+- [ ] Tenant and authorization isolation verified with cross-tenant canaries and zero-result cases
+- [ ] Build cost, memory, storage, update visibility, and delete behavior measured against limits
+- [ ] Quantization, if used, compared against the uncompressed reference with reranking in the measured path
+- [ ] Migration, if any, shadowed and compared before readers switched, with rollback retained
+
 ## Boundaries
 
 - `embedding-systems` owns provider/model/task/preprocessing/dimension/normalization representation identity and re-embedding migration. This skill owns how compatible vectors are stored, indexed, filtered and searched.

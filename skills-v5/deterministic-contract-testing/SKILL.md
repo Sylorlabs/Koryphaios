@@ -48,4 +48,26 @@ Stop when every material contract in scope has a falsifiable case, relevant boun
 
 Return a contract-to-case mapping, exact test command/results, clock/seed/runtime identity when relevant, and red/green or mutation evidence for regressions when practical. Label any simulated boundary explicitly and keep completion claims no broader than the behavior the deterministic tests exercised.
 
+## Worked example
+
+A threshold rule promises acceptance at exactly the limit. Build cases just inside, at, and just outside the boundary with a controlled clock, then prove the oracle: changing the comparison from greater-or-equal back to greater-than must turn the at-limit case red. Record the focused command, runtime identity, and clock fixture with the result.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Assert private helper call order | Couples the test to implementation, not contract | Assert externally meaningful results and state |
+| Use sleeps or wall time | Flaky and unrepeatable | Inject a fixed or advancing controlled clock |
+| Snapshot a whole object opaquely | Failures do not name the protected rule | Assert the semantic values the contract promises |
+| Retry until green | Hides state dependence | Rerun to expose dependence; record each result |
+| Present a local fixture as integration proof | The real boundary was never exercised | Label the boundary and list unavailable real checks |
+
+## Verification checklist
+
+- [ ] Each case names the defect it should catch before assertions were chosen
+- [ ] Boundary partitions include empty versus absent versus null and just inside or outside values
+- [ ] Clock, randomness, identifiers, environment, and ordering are controlled
+- [ ] The regression was shown to fail against the known bad behavior or a focused mutation
+- [ ] The focused command passes reproducibly with runtime and fixture identity recorded
+
 Use [the maintained source map](references/sources.md) for versioned schema/API rules, clock and PRNG behavior, and the provenance behind the testing patterns above.

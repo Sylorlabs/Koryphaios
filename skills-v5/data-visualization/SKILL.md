@@ -18,4 +18,35 @@ Own the mapping from an analytical question to an accurate visual encoding. `dat
 
 Return the encoding rationale, source/transformation boundary, scale/uncertainty treatment, accessibility evidence, artifact-bound verification, and unresolved limitations.
 
+## Choosing the encoding
+
+| Analytical task | Prefer | Avoid |
+|---|---|---|
+| Compare precise values across categories | Position or length encoding, sorted bars | Pie charts for exact comparison |
+| Exact lookup of values | A table | A chart the reader must estimate from |
+| Show change over time with gaps | Line with visible gaps at missing intervals | Reconnecting null intervals by interpolation |
+| Show composition of a whole | A single stacked bar with labels | Several pies |
+
+## Worked example
+
+A request asks for weekly signups with a deployment marker. Keep the missing week as a visible gap in the line, keep the denominator and units on the axis, and label the marker as an annotation rather than evidence that the deployment caused a change. The artifact carries a text alternative and tabular rows for every plotted point, including the gap and the annotation, and uses a non-color distinction (marker shape or direct labeling) for each series. After writing the artifact, recompute every derived value from the retained raw inputs and re-read the serialized output before reporting success.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Truncate an axis to exaggerate a difference | The visual claim exceeds the data | Start value axes at zero unless the truncation is labeled and justified |
+| Connect across missing intervals | Invents observations that were never made | Leave gaps visible and tabulate them |
+| Encode series by color alone | Fails color vision deficiency and grayscale printing | Add shape, label, or pattern redundancy |
+| Infer an audience role that was not supplied | Fabricates the contract the artifact claims to serve | Record the field as unspecified or not provided |
+| Summarize accessibility in surrounding prose only | Structured consumers and screen readers never see it | Put the text alternative and data table inside the artifact |
+
+## Verification checklist
+
+- [ ] Analytical task, reader, decision, medium, units, window, and denominator are recorded
+- [ ] Every derived value recomputes from retained raw inputs
+- [ ] Missing intervals remain visible and are tabulated, not interpolated
+- [ ] Non-color distinction plus text and table alternatives are present in the artifact
+- [ ] The serialized artifact was re-read after writing; unrun checks are labeled unavailable
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

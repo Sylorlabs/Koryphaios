@@ -1,5 +1,6 @@
 import { providerLog } from '../logger';
 import { withOpenRouterAttribution } from './api-endpoints';
+import { modelIdBareSignature } from '@koryphaios/shared/src/model-id-matching';
 
 export const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -196,17 +197,21 @@ function openRouterNamespace(provider: string | undefined): string | null {
 }
 
 function modelSignature(modelId: string): string {
-  const withoutProvider = modelId.includes('/') ? modelId.slice(modelId.indexOf('/') + 1) : modelId;
-  const withoutDate = withoutProvider
-    .toLowerCase()
-    .replace(/-\d{4}-\d{2}-\d{2}$/, '')
-    .replace(/-\d{8}$/, '');
-  return withoutDate
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .sort()
-    .join('|');
+  // Shared tolerant signature: drops provider namespaces anywhere in the id,
+  // `:free`/`-free` pricing routes, and dot/dash/underscore variants.
+  return modelIdBareSignature(modelId, KNOWN_PROVIDER_NAMES);
 }
+
+/** Provider names stripped from model signatures (OpenRouter namespaces + the
+ *  common aliases CLIs use for the same labs). Hyphenated names (x-ai,
+ *  meta-llama) are deliberately absent: modelIdBareSignature joins multi-part
+ *  names into one token that never equals a single tag, so they'd be dead
+ *  entries — the component tags (xai, meta, llama) already cover them. */
+const KNOWN_PROVIDER_NAMES = [
+  'openai', 'anthropic', 'google', 'xai', 'meta', 'mistral', 'deepseek',
+  'qwen', 'alibaba', 'moonshotai', 'moonshot', 'zai', 'cohere', 'perplexity',
+  'microsoft', 'amazon', 'llama', 'openrouter', 'freebuff', 'codebuff',
+];
 
 function ratesForPromptTokens(
   model: OpenRouterModelPricing,
@@ -286,27 +291,30 @@ export function quoteOpenRouterUsage(
       Number.isSafeInteger(request.tokensIn) && request.tokensIn > 0 ? request.tokensIn : 0;
     const tokensOut =
       Number.isSafeInteger(request.tokensOut) && request.tokensOut > 0 ? request.tokensOut : 0;
-    if (tokensOut === 0) continue;
     const rates = ratesForPromptTokens(model, tokensIn);
-    if (request.cacheReadTokens === undefined) {
-      coversObservedCacheReads = false;
-    } else {
-      const cacheReadTokens = Math.min(
-        tokensIn,
-        Number.isSafeInteger(request.cacheReadTokens) && request.cacheReadTokens > 0
-          ? request.cacheReadTokens
-          : 0,
-      );
-      const freshTokens = tokensIn - cacheReadTokens;
-      cacheReadAdjustedInputUsd += freshTokens * rates.prompt;
-      if (cacheReadTokens > 0 && rates.inputCacheRead === undefined) {
+    if (tokensIn > 0) {
+      if (request.cacheReadTokens === undefined) {
         coversObservedCacheReads = false;
       } else {
-        cacheReadAdjustedInputUsd += cacheReadTokens * (rates.inputCacheRead ?? rates.prompt);
+        const cacheReadTokens = Math.min(
+          tokensIn,
+          Number.isSafeInteger(request.cacheReadTokens) && request.cacheReadTokens > 0
+            ? request.cacheReadTokens
+            : 0,
+        );
+        const freshTokens = tokensIn - cacheReadTokens;
+        cacheReadAdjustedInputUsd += freshTokens * rates.prompt;
+        if (cacheReadTokens > 0 && rates.inputCacheRead === undefined) {
+          coversObservedCacheReads = false;
+        } else {
+          cacheReadAdjustedInputUsd += cacheReadTokens * (rates.inputCacheRead ?? rates.prompt);
+        }
       }
     }
-    if (rates.completion === undefined) coversOutput = false;
-    else outputUsd += tokensOut * rates.completion;
+    if (tokensOut > 0) {
+      if (rates.completion === undefined) coversOutput = false;
+      else outputUsd += tokensOut * rates.completion;
+    }
   }
   const coveredOutputUsd = coversOutput ? outputUsd : 0;
   return {

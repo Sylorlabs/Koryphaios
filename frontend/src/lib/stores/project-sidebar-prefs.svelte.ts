@@ -94,7 +94,8 @@ export const projectSidebarPrefs = {
   },
 };
 
-// Custom ordering for projects and chats (drag-and-drop reordering).
+// Custom ordering for workspaces, projects and chats (drag-and-drop reordering).
+const WORKSPACE_ORDER_KEY = 'koryphaios.workspace-order';
 const PROJECT_ORDER_KEY = 'koryphaios.project-order';
 const CHAT_ORDER_KEY = 'koryphaios.chat-order';
 
@@ -118,6 +119,7 @@ function saveOrder(key: string, order: string[]) {
   }
 }
 
+let workspaceOrder = $state<string[]>(loadOrder(WORKSPACE_ORDER_KEY));
 let projectOrder = $state<string[]>(loadOrder(PROJECT_ORDER_KEY));
 let chatOrder = $state<Record<string, string[]>>({});
 
@@ -148,6 +150,24 @@ function persistChatOrder(next: Record<string, string[]>) {
     // ignore
   }
 }
+
+export const workspaceOrderPrefs = {
+  getOrder(): string[] {
+    return workspaceOrder;
+  },
+  setOrder(order: string[]) {
+    workspaceOrder = order;
+    saveOrder(WORKSPACE_ORDER_KEY, order);
+  },
+  move(path: string, toIndex: number) {
+    const current = [...workspaceOrder];
+    const fromIndex = current.indexOf(path);
+    if (fromIndex !== -1) current.splice(fromIndex, 1);
+    const clamped = Math.max(0, Math.min(toIndex, current.length));
+    current.splice(clamped, 0, path);
+    this.setOrder(current);
+  },
+};
 
 // Extend projectSidebarPrefs with ordering helpers.
 const _origProjectSidebarPrefs = projectSidebarPrefs;

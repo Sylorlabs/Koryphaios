@@ -8,6 +8,8 @@
 
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { workBuddyToolTracker } from './workbuddy-tool-events';
+import { buildProviderCliEnv } from './cli-environment';
+import { terminateChildProcess } from './terminate-child';
 import { createHash, createDecipheriv, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -110,6 +112,22 @@ function parseDeveloperPublicKey(value: unknown): DeveloperPublicKey {
   return { alg: 'RSA-OAEP-256', id, keyDer };
 }
 
+const NON_SUCCESS_TERMINAL_STATES = new Set(['error', 'cancelled', 'aborted', 'refusal']);
+
+function buildDaemonBaseEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const base = buildProviderCliEnv('workbuddy-desktop', {
+    CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT: undefined,
+    CODEBUDDY_API_KEY: undefined,
+    ACC_PRODUCT_CONFIG_PATH: undefined,
+  });
+  for (const key of Object.keys(base)) {
+    if (key.startsWith('CODEBUDDY_') || key.startsWith('ACC_PRODUCT_CONFIG_')) {
+      delete base[key];
+    }
+  }
+  return { ...base, ...overrides };
+}
+
 function readBuildKeyMaterial(electronBin: string): {
   symmetric: AtRestKey;
   developerPublicKey: DeveloperPublicKey;
@@ -124,7 +142,7 @@ function readBuildKeyMaterial(electronBin: string): {
       'process.stdout.write(process._linkedBinding("electron_browser_workbuddy_storage").loggerGet())',
     ],
     {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      env: buildDaemonBaseEnv({ ELECTRON_RUN_AS_NODE: '1' }),
       encoding: 'utf8',
       maxBuffer: 1024 * 1024,
       timeout: 10_000,
@@ -265,8 +283,13 @@ class WorkBuddyDaemonClient {
 
   constructor(private readonly runtime: WorkBuddyDesktopRuntimePaths) {
     const resourcesDir = daemonResourcesDir(runtime);
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
+    const requestedInternetEnvironment =
+      process.env.CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT?.trim() || '';
+    const internetEnvironment =
+      !requestedInternetEnvironment || requestedInternetEnvironment === 'external'
+        ? 'internal'
+        : requestedInternetEnvironment;
+    const env = buildDaemonBaseEnv({
       ELECTRON_RUN_AS_NODE: '1',
       WORKBUDDY_DAEMON_CATALOG_STDIO: '1',
       CODEBUDDY_CONFIG_DIR: runtime.configDir,
@@ -281,11 +304,13 @@ class WorkBuddyDaemonClient {
       WORKBUDDY_USER_DATA_DIR: join(runtime.configDir, 'app'),
       WORKBUDDY_RESOURCES_PATH: resourcesDir,
       WORKBUDDY_APP_PATH: join(resourcesDir, 'app.asar'),
-      CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT: 'external',
+      CODEBUDDY_COPILOT_INTERNET_ENVIRONMENT: internetEnvironment,
       WORKBUDDY_LOCALE: process.env.WORKBUDDY_LOCALE ?? 'en-US',
       WORKBUDDY_MENU_LOCALE: process.env.WORKBUDDY_MENU_LOCALE ?? 'en-US',
-    };
-    delete env.ELECTRON_RUN_AS_NODE_UNDEFINED;
+    });
+    // Load credential bootstrap before spawning so bootstrap failures never
+    // leak an orphaned daemon child process.
+    const bootstrap = loadCredentialBootstrap(runtime);
     this.readyPromise = new Promise<void>((resolveReady, rejectReady) => {
       this.readyResolve = resolveReady;
       this.readyReject = rejectReady;
@@ -311,7 +336,6 @@ class WorkBuddyDaemonClient {
       );
     });
 
-    const bootstrap = loadCredentialBootstrap(runtime);
     void this.invoke(BOOTSTRAP_CHANNEL, [bootstrap], 10_000).then(
       () => providerLog.debug('WorkBuddy daemon credential bootstrap acknowledged'),
       (error) =>
@@ -335,7 +359,7 @@ class WorkBuddyDaemonClient {
 
   private acceptLine(line: string): void {
     if (!line.trim()) return;
-    let frame: any;
+    let frame: DaemonRecord;
     try {
       const separator = line.indexOf('\x1f');
       if (separator >= 0) {
@@ -367,7 +391,9 @@ class WorkBuddyDaemonClient {
       this.pending.delete(id);
       clearTimeout(pending.timer);
       if (frame.type === 'rpc-error') {
-        pending.reject(new Error(String(frame.error?.message ?? 'WorkBuddy daemon RPC failed')));
+        pending.reject(
+          new Error(String(asDaemonRecord(frame.error).message ?? 'WorkBuddy daemon RPC failed')),
+        );
       } else {
         pending.resolve(frame.result);
       }
@@ -430,10 +456,11 @@ class WorkBuddyDaemonClient {
     return promise;
   }
 
-  async wb(method: string, ...args: unknown[]): Promise<any> {
-    const value = (await this.invoke('wb:invoke', [method, {}, ...args], CALL_TIMEOUT_MS)) as any;
-    if (value && typeof value === 'object' && value.__wbError) {
-      throw new Error(String(value.message ?? `WorkBuddy method failed: ${method}`));
+  async wb(method: string, ...args: unknown[]): Promise<unknown> {
+    const value = await this.invoke('wb:invoke', [method, {}, ...args], CALL_TIMEOUT_MS);
+    const record = asDaemonRecord(value);
+    if (record.__wbError) {
+      throw new Error(String(record.message ?? `WorkBuddy method failed: ${method}`));
     }
     return value;
   }
@@ -448,15 +475,23 @@ class WorkBuddyDaemonClient {
   }
 
   kill(): void {
-    try {
-      this.child.kill('SIGTERM');
-    } catch {
-      // best effort
-    }
+    void terminateChildProcess(this.child, { label: 'workbuddy-daemon' });
   }
 }
 
-const daemonClients = new Map<string, Promise<WorkBuddyDaemonClient>>();
+interface ManagedDaemonClient {
+  promise: Promise<WorkBuddyDaemonClient>;
+  client?: WorkBuddyDaemonClient;
+  lastUsedAt: number;
+}
+
+const daemonClients = new Map<string, ManagedDaemonClient>();
+
+function touchDaemonClient(runtime: WorkBuddyDesktopRuntimePaths): void {
+  const key = `${runtime.configDir}|${runtime.electronBin}`;
+  const entry = daemonClients.get(key);
+  if (entry) entry.lastUsedAt = Date.now();
+}
 
 export async function ensureWorkBuddyDaemon(
   runtime: WorkBuddyDesktopRuntimePaths,
@@ -465,25 +500,52 @@ export async function ensureWorkBuddyDaemon(
   const existing = daemonClients.get(key);
   if (existing) {
     try {
-      const client = await existing;
-      if (client.isAlive()) return client;
+      const client = await existing.promise;
+      if (client.isAlive()) {
+        existing.lastUsedAt = Date.now();
+        return client;
+      }
     } catch {
       // Recreate below.
     }
     daemonClients.delete(key);
   }
+  const entry: ManagedDaemonClient = {
+    promise: Promise.resolve(undefined as unknown as WorkBuddyDaemonClient),
+    lastUsedAt: Date.now(),
+  };
   const created = (async () => {
     const client = new WorkBuddyDaemonClient(runtime);
+    entry.client = client;
     await client.waitReady();
+    entry.lastUsedAt = Date.now();
     return client;
   })();
-  daemonClients.set(key, created);
+  entry.promise = created;
+  daemonClients.set(key, entry);
   try {
     return await created;
   } catch (error) {
     daemonClients.delete(key);
     throw error;
   }
+}
+
+export function reapIdleWorkBuddyDaemons(idleMs: number): void {
+  const now = Date.now();
+  for (const [key, entry] of daemonClients) {
+    if (now - entry.lastUsedAt > idleMs) {
+      entry.client?.kill();
+      daemonClients.delete(key);
+    }
+  }
+}
+
+export function shutdownWorkBuddyDaemons(): void {
+  for (const entry of daemonClients.values()) {
+    entry.client?.kill();
+  }
+  daemonClients.clear();
 }
 
 class EventQueue {
@@ -575,21 +637,35 @@ function terminalErrorFromStateChange(event: DaemonEvent): string | undefined {
     const message = (error as Record<string, unknown>).message;
     if (typeof message === 'string' && message.trim()) return message;
   }
-  if (payload.finalState === 'error') return 'WorkBuddy conversation entered error';
+  if (
+    typeof payload.finalState === 'string' &&
+    NON_SUCCESS_TERMINAL_STATES.has(payload.finalState)
+  ) {
+    return `WorkBuddy conversation entered ${payload.finalState}`;
+  }
   return undefined;
 }
 
-function latestRequest(entries: any): any {
-  const requests = Array.isArray(entries?.requests) ? entries.requests : [];
-  let latest: any;
+/** A JSON object decoded from a foreign daemon frame. Fields stay `unknown`
+ *  and each reader narrows the shapes it actually uses. */
+type DaemonRecord = Record<string, unknown>;
+
+function asDaemonRecord(value: unknown): DaemonRecord {
+  return typeof value === 'object' && value !== null ? (value as DaemonRecord) : {};
+}
+
+function daemonNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+function latestRequest(entries: unknown): DaemonRecord | undefined {
+  const record = asDaemonRecord(entries);
+  const requests = Array.isArray(record.requests) ? record.requests : [];
+  let latest: DaemonRecord | undefined;
   let latestKey = -1;
-  for (const request of requests) {
-    const key =
-      typeof request?.timestamp === 'number'
-        ? request.timestamp
-        : typeof request?.requestSeq === 'number'
-          ? request.requestSeq
-          : -1;
+  for (const candidate of requests) {
+    const request = asDaemonRecord(candidate);
+    const key = daemonNumber(request.timestamp) ?? daemonNumber(request.requestSeq) ?? -1;
     if (!latest || key >= latestKey) {
       latest = request;
       latestKey = key;
@@ -598,41 +674,43 @@ function latestRequest(entries: any): any {
   return latest;
 }
 
-function assistantParts(entries: any): {
+function assistantParts(entries: unknown): {
   text: string;
   thinking: string;
   state: string;
-  usage: any;
+  usage: DaemonRecord | undefined;
   id: string;
 } {
   const latest = latestRequest(entries);
-  const content = latest?.assistantMessage?.content;
-  const items = Array.isArray(content) ? content : [];
+  const content = latest ? asDaemonRecord(latest.assistantMessage).content : undefined;
+  const items = Array.isArray(content) ? content.map(asDaemonRecord) : [];
   const text = items
-    .filter((part: any) => part?.type === 'text' && typeof part.text === 'string')
-    .map((part: any) => part.text)
+    .filter((part) => part.type === 'text' && typeof part.text === 'string')
+    .map((part) => String(part.text))
     .join('');
   const thinking = items
-    .filter((part: any) => part?.type === 'reasoning' && typeof part.text === 'string')
-    .map((part: any) => part.text)
+    .filter((part) => part.type === 'reasoning' && typeof part.text === 'string')
+    .map((part) => String(part.text))
     .join('');
+  const usage = latest ? latest.usage : undefined;
   return {
     text,
     thinking,
     state: String(latest?.state ?? ''),
-    usage: latest?.usage,
+    usage: typeof usage === 'object' && usage !== null ? (usage as DaemonRecord) : undefined,
     id: String(latest?.id ?? latest?.conversationRequestId ?? ''),
   };
 }
 
-function errorFromConversationInfo(info: any): string | undefined {
-  const candidates = [
-    info?.error?.message,
-    info?.error,
-    info?.lastError?.message,
-    info?.lastError,
-    info?.runtimeError?.message,
-    info?.runtimeError,
+function errorFromConversationInfo(info: unknown): string | undefined {
+  const record = asDaemonRecord(info);
+  const candidates: unknown[] = [
+    asDaemonRecord(record.error).message,
+    record.error,
+    asDaemonRecord(record.lastError).message,
+    record.lastError,
+    asDaemonRecord(record.runtimeError).message,
+    record.runtimeError,
   ];
   for (const candidate of candidates) {
     if (typeof candidate === 'string' && candidate.trim()) return candidate;
@@ -640,11 +718,11 @@ function errorFromConversationInfo(info: any): string | undefined {
   return undefined;
 }
 
-function usageFromEntries(entries: any): { tokensIn?: number; tokensOut?: number } {
-  const usage = latestRequest(entries)?.usage;
+function usageFromEntries(entries: unknown): { tokensIn?: number; tokensOut?: number } {
+  const usage = asDaemonRecord(latestRequest(entries)?.usage);
   return {
-    tokensIn: typeof usage?.inputTokens === 'number' ? usage.inputTokens : undefined,
-    tokensOut: typeof usage?.outputTokens === 'number' ? usage.outputTokens : undefined,
+    tokensIn: daemonNumber(usage.inputTokens),
+    tokensOut: daemonNumber(usage.outputTokens),
   };
 }
 
@@ -690,7 +768,8 @@ export async function* runWorkBuddyDaemonTurn(
           }
         : {}),
     });
-    conversationId = String(created?.info?.id ?? created?.id ?? '');
+    const createdRecord = asDaemonRecord(created);
+    conversationId = String(asDaemonRecord(createdRecord.info).id ?? createdRecord.id ?? '');
   }
   if (!conversationId) throw new Error('WorkBuddy daemon did not return a conversation id');
 
@@ -705,15 +784,19 @@ export async function* runWorkBuddyDaemonTurn(
   let emittedThinking = '';
   let realtimeText = '';
   let realtimeThinking = '';
-  let finalUsage: any;
+  let finalUsage: DaemonRecord | undefined;
   let lastPollAt = 0;
   try {
     const baselineEntries = await client
       .wb('wb:conversations:requestEntries', conversationId, { limit: 50 })
       .catch(() => undefined);
+    const baselineRequests = asDaemonRecord(baselineEntries).requests;
     const baselineRequestIds = new Set(
-      (Array.isArray(baselineEntries?.requests) ? baselineEntries.requests : [])
-        .map((request: any) => String(request?.id ?? request?.conversationRequestId ?? ''))
+      (Array.isArray(baselineRequests) ? baselineRequests : [])
+        .map((request) => {
+          const record = asDaemonRecord(request);
+          return String(record.id ?? record.conversationRequestId ?? '');
+        })
         .filter(Boolean),
     );
     const blocks: Array<Record<string, unknown>> = [];
@@ -733,53 +816,56 @@ export async function* runWorkBuddyDaemonTurn(
         return { conversationId, reused };
       }
       const event = await queue.next();
-      if (!event) continue;
-      for (const chunk of updateChunks(event)) {
-        for (const mapped of mapChunkToProviderEvents(chunk, trackTool)) {
-          if (mapped.type === 'content_delta') {
-            realtimeText += mapped.content ?? '';
-            let delta = '';
-            if (realtimeText.startsWith(emittedText) && realtimeText.length > emittedText.length) {
-              delta = realtimeText.slice(emittedText.length);
-            } else if (!emittedText && !realtimeText.startsWith(emittedText)) {
-              delta = mapped.content ?? '';
-              realtimeText = emittedText + realtimeText;
+      if (event) {
+        for (const chunk of updateChunks(event)) {
+          for (const mapped of mapChunkToProviderEvents(chunk, trackTool)) {
+            if (mapped.type === 'content_delta') {
+              realtimeText += mapped.content ?? '';
+              let delta = '';
+              if (realtimeText.startsWith(emittedText) && realtimeText.length > emittedText.length) {
+                delta = realtimeText.slice(emittedText.length);
+              } else if (!emittedText && !realtimeText.startsWith(emittedText)) {
+                delta = mapped.content ?? '';
+                realtimeText = emittedText + realtimeText;
+              }
+              if (delta) {
+                emittedText += delta;
+                yield { ...mapped, content: delta };
+              }
+              continue;
             }
-            if (delta) {
-              emittedText += delta;
-              yield { ...mapped, content: delta };
+            if (mapped.type === 'thinking_delta') {
+              realtimeThinking += mapped.thinking ?? '';
+              let delta = '';
+              if (
+                realtimeThinking.startsWith(emittedThinking) &&
+                realtimeThinking.length > emittedThinking.length
+              ) {
+                delta = realtimeThinking.slice(emittedThinking.length);
+              } else if (!emittedThinking && !realtimeThinking.startsWith(emittedThinking)) {
+                delta = mapped.thinking ?? '';
+                realtimeThinking = emittedThinking + realtimeThinking;
+              }
+              if (delta) {
+                emittedThinking += delta;
+                yield { ...mapped, thinking: delta };
+              }
+              continue;
             }
-            continue;
+            yield mapped;
           }
-          if (mapped.type === 'thinking_delta') {
-            realtimeThinking += mapped.thinking ?? '';
-            let delta = '';
-            if (
-              realtimeThinking.startsWith(emittedThinking) &&
-              realtimeThinking.length > emittedThinking.length
-            ) {
-              delta = realtimeThinking.slice(emittedThinking.length);
-            } else if (!emittedThinking && !realtimeThinking.startsWith(emittedThinking)) {
-              delta = mapped.thinking ?? '';
-              realtimeThinking = emittedThinking + realtimeThinking;
-            }
-            if (delta) {
-              emittedThinking += delta;
-              yield { ...mapped, thinking: delta };
-            }
-            continue;
-          }
-          yield mapped;
         }
-      }
-      if (event?.event === 'wb:conversation:stateChange') {
-        const payload = event.payload ?? {};
-        terminalError = terminalErrorFromStateChange(event) ?? terminalError;
-        if (
-          payload.finalState === 'completed' ||
-          (payload.to === 'idle' && payload.finalState !== 'error')
-        ) {
-          completed = true;
+        if (event.event === 'wb:conversation:stateChange') {
+          const payload = event.payload ?? {};
+          terminalError = terminalErrorFromStateChange(event) ?? terminalError;
+          const finalState = typeof payload.finalState === 'string' ? payload.finalState : '';
+          if (
+            !terminalError &&
+            (finalState === 'completed' ||
+              (payload.to === 'idle' && !NON_SUCCESS_TERMINAL_STATES.has(finalState)))
+          ) {
+            completed = true;
+          }
         }
       }
       if (Date.now() - lastPollAt >= 1000) {
@@ -796,9 +882,13 @@ export async function* runWorkBuddyDaemonTurn(
           if (parts.text.length > emittedText.length && parts.text.startsWith(emittedText)) {
             const delta = parts.text.slice(emittedText.length);
             emittedText = parts.text;
+            if (realtimeText.length < emittedText.length || !emittedText.startsWith(realtimeText)) {
+              realtimeText = emittedText;
+            }
             if (delta) yield { type: 'content_delta', content: delta };
           } else if (!emittedText && parts.text) {
             emittedText = parts.text;
+            realtimeText = emittedText;
             yield { type: 'content_delta', content: parts.text };
           }
           if (
@@ -807,18 +897,28 @@ export async function* runWorkBuddyDaemonTurn(
           ) {
             const delta = parts.thinking.slice(emittedThinking.length);
             emittedThinking = parts.thinking;
+            if (
+              realtimeThinking.length < emittedThinking.length ||
+              !emittedThinking.startsWith(realtimeThinking)
+            ) {
+              realtimeThinking = emittedThinking;
+            }
             if (delta) yield { type: 'thinking_delta', thinking: delta };
           } else if (!emittedThinking && parts.thinking) {
             emittedThinking = parts.thinking;
+            realtimeThinking = emittedThinking;
             yield { type: 'thinking_delta', thinking: parts.thinking };
           }
           if (parts.usage) finalUsage = parts.usage;
           if (parts.state === 'completed') completed = true;
-          if (parts.state === 'error') terminalError ??= 'WorkBuddy conversation entered error';
+          if (NON_SUCCESS_TERMINAL_STATES.has(parts.state)) {
+            terminalError ??= `WorkBuddy conversation entered ${parts.state}`;
+          }
         }
-        const infoState = String(info?.info?.state ?? '');
-        terminalError = errorFromConversationInfo(info?.info) ?? terminalError;
-        if (infoState === 'error' || infoState === 'cancelled') {
+        const infoRecord = asDaemonRecord(asDaemonRecord(info).info);
+        const infoState = String(infoRecord.state ?? '');
+        terminalError = errorFromConversationInfo(infoRecord) ?? terminalError;
+        if (NON_SUCCESS_TERMINAL_STATES.has(infoState)) {
           terminalError ??= `WorkBuddy conversation entered ${infoState}`;
         }
       }
@@ -829,12 +929,17 @@ export async function* runWorkBuddyDaemonTurn(
     }
     if (terminalError) throw new Error(terminalError);
 
-    let entries: any;
+    let entries: unknown;
     for (let attempt = 0; attempt < 10; attempt += 1) {
       entries = await client
         .wb('wb:conversations:requestEntries', conversationId, { limit: 5 })
         .catch(() => undefined);
-      if (entries?.requests?.some((request: any) => request?.state === 'completed')) break;
+      const entryRequests = asDaemonRecord(entries).requests;
+      if (
+        Array.isArray(entryRequests) &&
+        entryRequests.some((request) => asDaemonRecord(request).state === 'completed')
+      )
+        break;
       await new Promise((resolveWait) => setTimeout(resolveWait, 150));
     }
     const usage = finalUsage
@@ -855,6 +960,7 @@ export async function* runWorkBuddyDaemonTurn(
     yield { type: 'complete', finishReason: 'end_turn' };
     return { conversationId, reused };
   } finally {
+    touchDaemonClient(runtime);
     unsubscribe();
   }
 }
@@ -868,8 +974,22 @@ export const __workBuddyDaemonTesting = {
   usageFromEntries,
   latestRequest,
   assistantParts,
+  terminalErrorFromStateChange,
+  NON_SUCCESS_TERMINAL_STATES,
+  buildDaemonBaseEnv,
+  setDaemonClientForTesting(
+    runtime: WorkBuddyDesktopRuntimePaths,
+    client: Pick<WorkBuddyDaemonClient, 'wb' | 'onEvent' | 'isAlive' | 'kill'>,
+  ): void {
+    const key = `${runtime.configDir}|${runtime.electronBin}`;
+    daemonClients.set(key, {
+      promise: Promise.resolve(client as WorkBuddyDaemonClient),
+      client: client as WorkBuddyDaemonClient,
+      lastUsedAt: Date.now(),
+    });
+  },
 };
 
 export function resetWorkBuddyDaemonsForTesting(): void {
-  daemonClients.clear();
+  shutdownWorkBuddyDaemons();
 }

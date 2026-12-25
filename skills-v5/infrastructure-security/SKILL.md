@@ -42,4 +42,36 @@ Model the administrative ingress source separately from ordinary workload traffi
 - `embedded-device-security` owns device secure boot/update/debug/physical lifecycle rather than server/cluster hardening.
 - `security-verification` owns independent final evidence and the verdict that deployed controls behave as intended. This skill defines the infrastructure evidence contract and may collect operational observations, but must preserve the handoff and its unavailable gaps.
 
+## Worked example
+
+Input: a Kubernetes namespace running a service that mounts the default service account token, runs as root, and can reach the host runtime socket. Output shape:
+
+```text
+Inventory: node pool, container runtime and profile, Pod Security level, service account and token mounting, listeners, mounts, egress destinations.
+Decision: Restricted Pod Security in enforce mode for this namespace; drop ALL capabilities, add back only a named necessity, set a fixed non-root UID/GID, allowPrivilegeEscalation false, read-only root filesystem with named writable paths.
+Network: default-deny ingress and egress, then allow the named dependency destinations and ports (including DNS) and the management path separately. One canonical port map; admin and control-plane ports are never reachable through public ingress.
+Evidence per control: desired value, enforcement point, observed running value, one allowed probe, one denied probe (public to admin path denied), and a rollback observation that restores service without restoring the insecure posture.
+Status honesty: a manifest or simulator row is labeled design or synthetic, never observed.
+```
+
+## Verification checklist
+
+- [ ] Execution and control planes inventoried: hosts, runtime, namespaces, service accounts, mounts, listeners, patch ownership
+- [ ] Unused services, listeners, privileged containers, runtime sockets, and unauthenticated management endpoints removed or explicitly excepted with an owner and expiry
+- [ ] Container privilege minimized: non-root UID/GID, dropped capabilities, no-new-privileges, reviewed seccomp and MAC profile, read-only root
+- [ ] Ingress and egress default-deny in the enforcing layer, with named allowed destinations, protocols, and ports including DNS
+- [ ] Pod Security level pinned and enforced, with per-workload least-privilege service accounts
+- [ ] Rollback artifact and health gate named, emergency changes time bounded and reconciled into managed config
+- [ ] Desired versus running state compared with raw results, and every unavailable observation labeled, not inferred
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| "The manifest sets privileged false, so the workload is confined." | A manifest is intent. Proof is the admission decision plus the observed running UID, capabilities, mounts, and namespaces. |
+| "We allowed egress to the subnet, so dependencies work." | Broad subnet trust authorizes neighbors too. Allow named destinations, protocols, and ports, and test a denied path. |
+| "Public ingress cannot reach admin ports because they are obscure." | Obscurity is not a control. Protect management and control-plane ports separately and probe the public-to-admin path. |
+| "Rollback succeeded because the service is healthy again." | Rollback must also restore the intended privilege, reachability, service-account, and audit posture. |
+| "The policy provider returned a green row." | A synthetic provider row is not an admission receipt. Label design and synthetic evidence as such. |
+
 Use [the maintained source map](references/sources.md) for NIST infrastructure/container/firewall guidance, Kubernetes policy and networking controls, runtime hardening references, and secure-default principles.

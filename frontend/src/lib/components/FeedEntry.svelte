@@ -31,7 +31,15 @@
   import { apiUrl } from '$lib/utils/api-url';
   import { renderKoryChart } from '$lib/utils/chart-renderer';
   import { renderKoryColors } from '$lib/utils/color-renderer';
-  import { htmlSandboxPlaceholder, parseHtmlFenceInfo } from '$lib/utils/html-sandbox';
+  import {
+    estimateHtmlSandboxHeight,
+    extractHtmlHeightHint,
+    fitHtmlSandboxes,
+    htmlSandboxPlaceholder,
+    parseHtmlFenceInfo,
+    sandboxedHtml,
+  } from '$lib/utils/html-sandbox';
+  import { theme } from '$lib/stores/theme.svelte';
 
   // Everything in this block is per-module state. FeedEntry mounts once per
   // visible row, and a virtualized transcript mounts and unmounts rows while
@@ -209,8 +217,10 @@ import {
       { name?: string; output?: string; isError?: boolean } | undefined;
     if (!tr || tr.name !== 'view_image' || tr.isError) return null;
     try {
-      const parsed = JSON.parse(tr.output ?? '') as { path?: string };
-      return parsed.path ?? null;
+      const parsed = JSON.parse(tr.output ?? '') as { path?: string; previewPath?: string };
+      // Prefer the durable workspace copy: the original may be a staged
+      // attachment that no longer exists once its turn finished.
+      return parsed.previewPath ?? parsed.path ?? null;
     } catch (err: unknown) {
       console.debug(
         'Failed to parse view_image tool result:',
@@ -218,6 +228,27 @@ import {
       );
       return null;
     }
+  }
+
+  /** Bounded display images a tool result carried (generated media,
+   *  screenshots). Null when the result has none — history reloads rely on
+   *  the persisted assistant-message attachments instead. */
+  function toolResultImages(
+    meta?: Record<string, unknown>,
+  ): Array<{ mimeType: string; data: string }> | null {
+    const tr = meta?.toolResult as
+      | { isError?: boolean; images?: Array<{ mimeType?: unknown; data?: unknown }> }
+      | undefined;
+    if (!tr || tr.isError || !Array.isArray(tr.images)) return null;
+    const images = tr.images.filter(
+      (img): img is { mimeType: string; data: string } =>
+        typeof img?.mimeType === 'string' &&
+        img.mimeType.startsWith('image/') &&
+        typeof img.data === 'string' &&
+        img.data.length > 0 &&
+        img.data.length < 20_000_000,
+    );
+    return images.length ? images : null;
   }
 
   function generatedVideoId(meta?: Record<string, unknown>): string | null {
@@ -792,10 +823,8 @@ import {
     if (!img?.data) return;
     const mimeType = img.mimeType ?? 'image/png';
     try {
-      // @ts-ignore ClipboardItem may not be in lib yet
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         const blob = base64ToBlob(img.data, mimeType);
-        // @ts-ignore
         await navigator.clipboard.write([new ClipboardItem({ [mimeType]: blob })]);
       } else {
         const blob = base64ToBlob(img.data, mimeType);
@@ -803,7 +832,6 @@ import {
         try {
           const res = await fetch(url);
           const b = await res.blob();
-          // @ts-ignore
           await navigator.clipboard.write([new ClipboardItem({ [b.type || mimeType]: b })]);
         } finally {
           URL.revokeObjectURL(url);
@@ -936,28 +964,26 @@ import {
     }
   });
 
-  function sandboxedHtml(content: string): string {
-    const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'">`;
-    return /<head[\s>]/i.test(content)
-      ? content.replace(/<head([^>]*)>/i, `<head$1>${csp}`)
-      : `${csp}${content}`;
-  }
-
   // Cache scope for rendered feed HTML. Image URLs inside a render embed the
-  // current auth token, session and project, so a cached render is only valid
-  // within the context it was produced in. The parser is shared by every row,
-  // so the scope is what keeps two sessions from sharing a cached render.
+  // current auth token, session and project, and HTML sandboxes embed the
+  // active chat theme's color-scheme and CSS custom properties, so a cached
+  // render is only valid within that context.
   let renderCacheScope = $derived.by(() => {
     const sessionId = sessionStore.activeSessionId;
     const sessions = sessionStore.sessions;
     const session = Array.isArray(sessions)
       ? sessions.find((item) => item.id === sessionId)
       : undefined;
-    return `${authStore.token ?? ''}\u0001${sessionId ?? ''}\u0001${session?.workingDirectory ?? projectStore.requestPath ?? ''}`;
+    return `${authStore.token ?? ''}\u0001${sessionId ?? ''}\u0001${session?.workingDirectory ?? projectStore.requestPath ?? ''}\u0001${theme.renderKey}`;
   });
 
   function renderedMarkdown(content: string): string {
     return renderChatMarkdown(content, feedParser, renderCacheScope);
+  }
+
+  function renderedHtmlNote(content: string): string {
+    void renderCacheScope;
+    return sandboxedHtml(content);
   }
 
   let parsedHtml = $derived.by(() => {
@@ -984,10 +1010,17 @@ import {
   // their closing fence arrives — mid-stream — instead of waiting for the
   // full response to complete.
   let streamingSegmentsSnapshot: StreamingSegmentsSnapshot | null = null;
+  let streamingSegmentsThemeKey = '';
   let streamingSegments = $derived.by(() => {
     if (!(isStreaming && entry.type === 'content')) {
       streamingSegmentsSnapshot = null;
+      streamingSegmentsThemeKey = '';
       return [];
+    }
+    const currentThemeKey = theme.renderKey;
+    if (streamingSegmentsThemeKey !== currentThemeKey) {
+      streamingSegmentsSnapshot = null;
+      streamingSegmentsThemeKey = currentThemeKey;
     }
     // Reuse completed rich blocks and parse only the unstable tail. The
     // debounced text also prevents a full Markdown pass for every token.
@@ -1321,6 +1354,29 @@ import {
           />
         {:else if entry.type === 'tool_group'}
           <ToolActivity {entry} bind:open={toolDetailsOpen} showIcon={false} />
+        {:else if entry.type === 'tool_result' && toolResultImages(entry.metadata)}
+          {@const resultImages = toolResultImages(entry.metadata)!}
+          <div class="mt-1 flex flex-wrap gap-2">
+            {#each resultImages as img, imgIndex (imgIndex)}
+              <button
+                type="button"
+                class="relative block overflow-hidden rounded-xl p-0 transition-transform hover:scale-[1.01] active:scale-[0.99]"
+                style="border: none; background: transparent; max-width: min(100%, 42rem); width: auto; cursor: zoom-in; line-height: 0;"
+                onclick={(e) => {
+                  e.stopPropagation();
+                  zoomedImage = img.data;
+                  zoomedImageMimeType = img.mimeType;
+                }}
+              >
+                <img
+                  src={`data:${img.mimeType};base64,${img.data}`}
+                  alt=""
+                  class="block h-auto w-auto max-w-full rounded-xl"
+                  style="max-height: min(70vh, 42rem); object-fit: contain;"
+                />
+              </button>
+            {/each}
+          </div>
         {:else if entry.type === 'tool_result' && generatedVideoId(entry.metadata)}
           <GeneratedVideo historyId={generatedVideoId(entry.metadata)!} />
         {:else if entry.type === 'tool_result' && viewImagePath(entry.metadata)}
@@ -1364,7 +1420,7 @@ import {
           {:else}
           {#if rawTaskTranscript}
             <ToolActivity {entry} bind:open={toolDetailsOpen} transcript={currentText} />
-          {:else}<div class="{getEntryColor(entry.type)} break-words mt-1 markdown-content">
+          {:else}<div class="{getEntryColor(entry.type)} break-words mt-1 markdown-content" use:fitHtmlSandboxes>
               {#if isStreaming && entry.type === 'content'}
                 {#if streamingSegments.length > 0}
                   {#each streamingSegments as seg (seg.id)}
@@ -1437,17 +1493,24 @@ import {
                         >{/if}
                     </div>
                     {#if note.format === 'html'}
-                      <iframe
-                        class="h-[480px] w-full border-0 bg-[var(--color-surface-1)]"
-                        title={`Rendered ${note.title}`}
-                        sandbox=""
-                        referrerpolicy="no-referrer"
-                        srcdoc={sandboxedHtml(note.content)}
-                      ></iframe>
+                      {@const noteDeclaredHeight = extractHtmlHeightHint(note.content)}
+                      <div class="w-full" use:fitHtmlSandboxes>
+                        <iframe
+                          class="kory-html-frame kory-html-frame--flush w-full border-0 bg-transparent"
+                          class:kory-html-frame--scrollable={noteDeclaredHeight === undefined}
+                          data-height-estimated={noteDeclaredHeight === undefined ? '1' : undefined}
+                          style={`height: ${noteDeclaredHeight ?? estimateHtmlSandboxHeight('html', note.content)}px;`}
+                          title={`Rendered ${note.title}`}
+                          sandbox=""
+                          referrerpolicy="no-referrer"
+                          srcdoc={renderedHtmlNote(note.content)}
+                        ></iframe>
+                      </div>
                     {:else}
                       <div
                         class="markdown-content max-h-[520px] overflow-auto px-5 py-4"
                         style="color: var(--color-text-primary);"
+                        use:fitHtmlSandboxes
                       >
                         {@html renderedMarkdown(note.content)}
                       </div>
@@ -1465,7 +1528,7 @@ import {
                 : ''}"
             >
               {#each currentAttachments as attachment}
-                {#if attachment.type === 'image'}
+                {#if attachment.type === 'image' || chatMediaKind(chatMediaMimeType(attachment.name, attachment.mimeType)) === 'image'}
                   {#if entry.type === 'content'}
                     <button
                       type="button"
@@ -1478,7 +1541,7 @@ import {
                       }}
                     >
                       <img
-                        src={`data:${attachment.mimeType ?? 'image/png'};base64,${attachment.data}`}
+                        src={`data:${chatMediaMimeType(attachment.name, attachment.mimeType) ?? 'image/png'};base64,${attachment.data}`}
                         alt={attachment.name}
                         class="block h-auto w-auto max-w-full rounded-xl"
                         style="max-height: min(70vh, 42rem); object-fit: contain;"
@@ -1496,13 +1559,13 @@ import {
                       }}
                     >
                       <img
-                        src={`data:${attachment.mimeType ?? 'image/png'};base64,${attachment.data}`}
+                        src={`data:${chatMediaMimeType(attachment.name, attachment.mimeType) ?? 'image/png'};base64,${attachment.data}`}
                         alt={attachment.name}
                         class="h-full w-full object-cover"
                       />
                     </button>
                   {/if}
-                {:else if ['audio', 'video'].includes(chatMediaKind(chatMediaMimeType(attachment.name, attachment.mimeType)) ?? '')}
+                {:else}
                   <MediaAttachment data={attachment.data} name={attachment.name} mimeType={attachment.mimeType} />
                 {/if}
               {/each}

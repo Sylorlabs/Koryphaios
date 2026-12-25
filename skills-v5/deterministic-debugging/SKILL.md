@@ -17,4 +17,33 @@ Report the before the fix result, minimized reproduction, causal state trace, fo
 
 Use the parent `debugging` discipline for the full reproduce/hypothesize/fix/regress loop. A fixed schedule is still `concurrency-debugging` when correctness depends on overlapping actors, and a locally replayable payload is still `distributed-debugging` when the requested cause crosses service boundaries. Route timing dependent schedules to `concurrency-debugging`, causality across processes or services to `distributed-debugging`, and measured resource/latency regressions to `performance-debugging`. Do not select this specialist merely because a quoted issue, historical note, or example contains debugging trigger words.
 
+## Workflow
+
+1. Fix the exact starting point: input, state, version, command, and expected versus observed behavior.
+2. Reduce the reproducer while it still fails, and keep a working control on the same path.
+3. Trace values in order from input through normalization and branching to the wrong result.
+4. Name the first transition that violates the contract, and test that hypothesis before editing.
+5. Fix the owning boundary, keep the minimized case as the regression, and rerun surrounding checks.
+
+## Worked example
+
+Raw token `A=1` is skipped after normalization because the lookup key lost its separator. The evidence trace reads: raw line, normalized line, separator state, lookup decision, committed result. The first divergence is the normalization step, not the final assignment, so the fix belongs there and the regression asserts both the failing token and an absent-key control.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Patch the final symptom | The causal transition stays broken for other inputs | Correct the first divergent transition |
+| Claim an observation that never ran | Evidence boundaries collapse | Label unexecuted derivations as unexecuted |
+| Use an unrelated success as recovery proof | Recovery at another boundary proves nothing here | Exercise recovery at the same boundary |
+| Keep the full-size reproducer | The defect hides among irrelevant state | Minimize until only the causal input remains |
+
+## Verification checklist
+
+- [ ] Supplied failing case, minimized case, and working control are all recorded
+- [ ] Concrete intermediate values are shown in order to the decisive branch
+- [ ] The first contract-violating transition is identified
+- [ ] The highest value negative path and same-boundary recovery were exercised
+- [ ] Before and after results are reported separately, with unrun checks labeled unavailable
+
 Use [the maintained source map](references/sources.md) for the troubleshooting basis.

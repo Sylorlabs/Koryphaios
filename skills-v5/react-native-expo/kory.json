@@ -110,7 +110,7 @@
       "versionScope": "Expo development-build introduction as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "Adopted for distinguishing custom native development builds from Expo Go's fixed native runtime.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://docs.expo.dev/develop/development-builds/faq/",
@@ -118,7 +118,7 @@
       "versionScope": "Expo development-build FAQ as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "Adopted for conditional rebuild requirements when native libraries or configuration change.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://docs.expo.dev/eas-update/runtime-versions/",
@@ -126,7 +126,7 @@
       "versionScope": "Expo runtime-version documentation as inspected 2026-11-07",
       "staleAfterDays": 30,
       "notes": "Adopted for native-runtime and OTA update compatibility boundaries; matching versions do not prove app correctness.",
-      "verifiedAt": "2026-11-07"
+      "verifiedAt": "2026-12-24"
     }
   ],
   "authoringMaturity": "individual"

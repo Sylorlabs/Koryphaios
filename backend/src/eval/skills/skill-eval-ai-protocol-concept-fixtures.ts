@@ -982,14 +982,14 @@ export const AI_PROTOCOL_CONCEPTS: readonly ConceptFixture[] = [
   {
     id: 'agentic-systems-full-task-1-individual',
     skill: 'agentic-systems',
-    generation: 2,
+    generation: 3,
     contract: `Implement a bounded execution-state evaluator. Input has budget{steps,mutations} and ordered events whose type is one of observe, request, result, or verify. Observe and verify events carry revision plus fresh; verify also carries healthy. Request events carry id, action, revision, approved. Result events carry action, revision, outcome, where outcome is ok or timeout. Track the latest fresh observation revision. For each request, emit {id,allowed,reason}. Use these exact reason strings: approval-required when approved is not true; stale-revision when the request revision is not the latest fresh observation; verify-required when a prior allowed mutation timed out and has not yet been verified; mutation-budget-exhausted when the allowed-mutation budget is exhausted; authorized-current when the request is allowed. A result with outcome=timeout marks mutation state uncertain; a fresh verify for that revision clears uncertainty whether healthy is true or false. Mutation budget is consumed only by allowed requests. Status is complete only after a fresh healthy verification for the latest observed revision with no uncertainty, otherwise blocked. Never infer success from a mutation acknowledgement alone. Return {decisions,status,uncertainMutation}, where uncertainMutation is a boolean.`,
     vectors: agentExecutionVectors,
   },
   {
     id: 'agentic-systems-full-task-2-individual',
     skill: 'agentic-systems',
-    generation: 2,
+    generation: 3,
     contract: `Evaluate manager/specialist evidence. A specialist is accepted only when status=ok, revision equals currentRevision, artifact=true, and requestedScope is a subset of its declared scope. Reject others with reason scope-expansion, timeout, stale, or missing-artifact. Memory is usable only when its revision equals currentRevision. If accepted specialists have one non-null conclusion, status=complete and return it; contradictory conclusions yield needs-review; no accepted specialists yields blocked. Return accepted ids sorted by input order, rejected [{id,reason}], status, conclusion, memoryUsed.`,
     vectors: delegationVectors,
   },

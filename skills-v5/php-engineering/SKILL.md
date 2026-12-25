@@ -56,4 +56,28 @@ Use this skill when PHP language, Composer, request or worker lifecycle, or PHP 
 - Static analysis and runtime evidence for the changed request or worker boundary
 - Persistence or exception flow evidence when those contracts changed
 
+## Worked example
+
+A persistent worker endpoint returns the previous tenant's cached profile. The request identity was stored in a `static` property, so it survived across sequential jobs on the same worker. The fix moves identity into a worker-instance-owned context established on entry and ended in `finally`, with immutable config caches kept separate and preserved across recycle. Verification runs two sequential requests with alternating tenants, an exception path, and a recycle followed by reuse; the same tests fail against the defective starter, which proves they guard the leak rather than merely passing on the repair.
+
+## Verification checklist
+
+- [ ] Supported PHP versions and Composer constraints are resolved before using language features or changing ranges
+- [ ] Caller `strict_types` context is accounted for when scalar behavior changes; strict and coercive callers are both tested
+- [ ] JSON boundaries distinguish absent keys, explicit `null`, quoted numbers, and overflowing integers with exact error fields asserted
+- [ ] Request identity is established on entry and ended in `finally` on normal and exceptional paths; lookups outside a request fail
+- [ ] Persistent workers are exercised with sequential and alternating-tenant requests, interleaved Fibers, recycle, and cache preservation
+- [ ] Composer validation, static analysis, and runtime tests report their actual exit statuses separately, and tests are shown to execute under the declared PHP version
+
+## Anti-patterns and rationalizations
+
+| Temptation | Reality |
+|---|---|
+| "Our file declares strict types, so callers are strict too" | `strict_types` is per calling file; a callee cannot assume caller coercion rules |
+| "`isset` or `empty` checks cover the missing-key case" | These merge absent, `null`, and falsy states and can silently change public error codes |
+| "The static cache is just a cache, state cannot leak" | Mutable static identity survives requests in persistent workers; scope it to the request lifecycle |
+| "A static `WeakMap` gives request isolation" | Isolation holds only if the owner is request-scoped; a static WeakMap is still process-shared mutable state |
+| "`finally` guarantees cleanup on every path" | `finally` can replace an earlier result or failure, and `exit()` bypasses it entirely |
+| "Tests pass on the repair, regression covered" | Run the same tests against the defective starter; they must fail there for the behavior being fixed |
+
 Use [the maintained source map](references/sources.md) for facts that vary by version and source conflicts.

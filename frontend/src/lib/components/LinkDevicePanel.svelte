@@ -72,8 +72,16 @@
         qr = '';
       }
       const current = invitation!;
-      const QRCode = await import('qrcode');
-      const image = await QRCode.toDataURL(current.qrUrl, {
+      // qrcode@1.5 is CJS: depending on the bundler/WebView the implementation
+      // lands on the namespace or under `.default`. Resolve both shapes —
+      // calling the wrong one throws the opaque "is not an object" the user saw.
+      const qrModule = (await import('qrcode')) as unknown as {
+        toDataURL?: (text: string, opts: Record<string, unknown>) => Promise<string>;
+        default?: { toDataURL: (text: string, opts: Record<string, unknown>) => Promise<string> };
+      };
+      const toDataURL = qrModule.toDataURL ?? qrModule.default?.toDataURL;
+      if (!toDataURL) throw new Error('QR code generator failed to load');
+      const image = await toDataURL(current.qrUrl, {
         width: 248,
         margin: 4,
         errorCorrectionLevel: 'H',

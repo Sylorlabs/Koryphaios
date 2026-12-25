@@ -36,4 +36,27 @@ When the task supplies a concrete contract, required fields, or artifact schema,
 - Cloud-provider skills own provider account/IAM/infrastructure control planes. This skill owns CDN behavior independent of which cloud hosts the origin.
 - Browser-only cache tuning, generic reverse-proxy application config, certificate issuance, or static asset build tooling do not activate this skill unless shared edge/CDN behavior is changing or being evaluated.
 
+## Worked example
+
+A personalized response starts returning as a shared HIT. Walk the cache key contract: authorization state was never a key dimension, so two users collapsed into one representation. Restore bypass for authorized responses, then verify anonymous, authenticated, different-user, and logged-out transitions from representative POPs, checking cache status and age rather than a single HIT. Rollback uses a known-safe revision, not automatically the previous one.
+
+## Anti-patterns
+
+| Shortcut | Why it fails | Correct move |
+|---|---|---|
+| Make personalized output cacheable to raise hit rate | One user receives another user response | Bypass or partition by a finite auditable dimension |
+| Purge everything for every change | Slow, disruptive, and hides bad key design | Targeted purge by URL, key, or tag with required dimensions |
+| Treat TTL as guaranteed retention | Entries can evict early | Test miss, hit, revalidation, and stale paths separately |
+| Judge global behavior from one POP | Propagation varies by region and tier | Sample materially different POPs and label unobserved tiers |
+| Assume a valid edge certificate proves origin TLS | The two hops are configured independently | Verify client-to-edge and edge-to-origin separately |
+
+## Verification checklist
+
+- [ ] Provider, zone or property, rules revision, origin, and tier topology are pinned
+- [ ] Cacheability is decided per route, status, and method before tuning hit rate
+- [ ] The cache key contract lists every correctness and security dimension
+- [ ] Miss, hit, revalidation, and stale states were observed with cache status and age
+- [ ] Personalized and authorized transitions cannot collide in a shared HIT
+- [ ] Rollback target and required purges were verified against the deployed revision
+
 Use [the maintained source map](references/sources.md) before relying on provider-specific cache defaults, purge, revalidation, status or tiering behavior.

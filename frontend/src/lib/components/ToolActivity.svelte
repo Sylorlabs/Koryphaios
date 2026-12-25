@@ -32,7 +32,6 @@
   let copied = $state(false);
   let inputCopied = $state(false);
   const tool = $derived(toolPresentation(entry));
-  const toolIdentity = $derived(tool.mcpIdentity || (tool.nativeActivity ? '' : tool.toolName));
   const criticAgentId = $derived(tool.name === 'critic_review' && typeof tool.input.agentId === 'string' ? tool.input.agentId : '');
   const criticOutcome = $derived(
     criticAgentId
@@ -204,7 +203,7 @@
     if (spawnedAgentId) return 'Open delegated agent chat';
     if (grouped) return 'View explored files and searches';
     const subject = tool.paths.join(', ') || commandPreview || tool.target;
-    const full = `View details · ${toolIdentity || tool.action} · ${subject}`;
+    const full = `View details · ${tool.action} · ${subject}`;
     return full.length > TOOLTIP_LIMIT ? `${full.slice(0, TOOLTIP_LIMIT).trimEnd()}…` : full;
   });
   const computerReceipt = $derived(tool.computerUse);
@@ -339,7 +338,6 @@
     aria-expanded={criticAgentId || spawnedAgentId ? undefined : open}
     aria-controls={open ? id : undefined}
     aria-describedby={[
-      !grouped && transcript === undefined && toolIdentity && tool.target !== toolIdentity && (!tool.failed || tool.mcpIdentity) ? `${id}-name` : '',
       !grouped && tool.diffStats && !tool.failed ? `${id}-diff` : '',
       durationLabel ? `${id}-duration` : '',
     ].filter(Boolean).join(' ') || undefined}
@@ -377,9 +375,6 @@
       <span class="action">{tool.failed ? tool.failureLabel : commandSummary ?? tool.action}</span>
       {#if !commandSummary && (!tool.failed || failureTarget)}
         <span class="target" class:mono={tool.kind === 'file' || tool.kind === 'command'} class:command={tool.kind === 'command'}>{summaryTarget}</span>
-      {/if}
-      {#if toolIdentity && tool.target !== toolIdentity && (!tool.failed || tool.mcpIdentity)}
-        <span id={`${id}-name`} class="tool-name" aria-hidden="true">{toolIdentity}</span>
       {/if}
       {#if tool.diffStats && !tool.failed}
         <span id={`${id}-diff`} class="diff-stats tabular-nums" aria-hidden="true" title={diffStatsLabel}>
@@ -573,7 +568,6 @@
   .mono { font-family: var(--font-mono); font-size: 12px; }
   /* One line: the newest clauses are already kept by the narrator. */
   .narration { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-  .tool-name { min-width: 0; font: 11px/1.6 var(--font-mono); color: var(--color-text-muted); overflow-wrap: anywhere; }
   .diff-stats { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font: 11px/1.4 var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
   .diff-added { color: var(--color-success); }
   .diff-deleted { color: var(--color-error); }

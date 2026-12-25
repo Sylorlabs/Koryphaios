@@ -51,4 +51,29 @@ Compose `embedded-device-security` when boot trust, update authenticity, debug a
 - Hardware evidence for every timing, peripheral, power, watchdog, or DMA claim
 - Recovery evidence for boot or update changes, with unavailable physical checks stated explicitly
 
+## Worked example
+
+Input: a sensor node intermittently misses a bus transaction under load, and reset cause is unknown.
+
+Output: capture the reset cause and watchdog or brownout evidence first, then separate protocol error, electrical integrity, timeout policy and task or ISR race instead of adding delays. Keep ISR work bounded and hand off to task context. Record MCU, board revision, clocks and peripheral configuration with the evidence. If the failure only appears on hardware, inspect clocks, pin configuration and peripheral errata before changing pure logic, and reserve the timing claim for representative hardware.
+
+## Anti-patterns
+
+| Temptation | Reality |
+| --- | --- |
+| Add delays until an intermittent fault disappears | A delay masks stack, priority, DMA or watchdog causes and usually moves the failure |
+| Overwrite the flash page holding the newest durable record | One interrupted erase then destroys the only good record; append slots and erase only the superseded page |
+| Drop ring buffer bytes silently when full | Count every rejected byte and check pushed minus consumed equals rejected, or framing loss stays unexplained |
+| Trust a fixed storage slot on load | Partial programming is expected; scan slots and reject records whose checksum or terminator did not arrive |
+| Claim timing from a host-side emulated run | Measure interrupt duration with a hardware counter; emulation timing is not hardware evidence |
+
+## Completion checklist
+
+- [ ] MCU, board revision, RTOS or bare-metal model, clocks and ownership assumptions are recorded.
+- [ ] ISR work is bounded, with an ISR-safe handoff for blocking, allocating or parsing work.
+- [ ] DMA buffer ownership and cache validity points are explicit for every transfer path.
+- [ ] Durable writes append self-validating records, survive interruption, and keep wear balanced across erase pages.
+- [ ] Reset-during-init, watchdog, bus timeout and boundary conditions were exercised where safely testable.
+- [ ] Interrupted update and recovery were verified on non-production hardware before any field-safety claim.
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

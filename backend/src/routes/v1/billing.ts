@@ -241,6 +241,45 @@ export function summarizeProviderBalances(balances: ProviderBalance[], candidate
   };
 }
 
+/** The slice of a provider status row the billing provider list reads. */
+export interface BillingProviderStatusLike {
+  name: string;
+  connectionState: string;
+  verificationScope?: string;
+}
+
+/**
+ * Whether a provider earns the "Connected" presentation, matching the
+ * provider-card badge: a verified connection, or a custom endpoint whose
+ * model catalog was confirmed. Custom endpoints can never reach the
+ * verified state, so a catalog-confirmed custom provider is connected
+ * even though its state stays detected.
+ */
+export function isConnectedBillingProvider(status: BillingProviderStatusLike): boolean {
+  return (
+    status.connectionState === 'verified' ||
+    (status.connectionState === 'detected' &&
+      status.verificationScope === 'catalog' &&
+      status.name.startsWith('custom:'))
+  );
+}
+
+/**
+ * Names of the providers billing surfaces may present: connected ones
+ * only. The registry config map holds a stub entry for every catalog
+ * provider, so listing its keys would present hundreds of providers the
+ * user never connected.
+ */
+export function connectedBillingProviders(statuses: Iterable<BillingProviderStatusLike>): string[] {
+  const names = new Set<string>();
+  for (const status of statuses) {
+    if (status?.name && status.name !== 'gemini' && isConnectedBillingProvider(status)) {
+      names.add(status.name);
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
 function credentialMetadata(credential: UserCredential): { accountId?: string; label?: string } {
   if (credential.metadata && typeof credential.metadata === 'object') {
     return credential.metadata as { accountId?: string; label?: string };
@@ -409,12 +448,6 @@ async function buildBillingSummary(request: Request) {
     requestedRange ?? undefined,
   );
 
-  const configs = await safeBillingResult(
-    'providerConfig',
-    () => getContext().providers.getConfigs(),
-    {},
-  );
-
   const providerStates = new Map(
     getContext()
       .providers.getStatus()
@@ -450,15 +483,10 @@ async function buildBillingSummary(request: Request) {
       updatedAt: status.updatedAt,
     }));
 
-  const availableBillingProviders = [
-    ...new Set([
-      ...allUsageRows.map((row) => row.provider),
-      ...Object.keys(configs),
-      ...detectedCliAccounts.map((entry) => entry.provider),
-    ]),
-  ]
-    .filter((provider) => provider && provider !== 'gemini')
-    .sort((a, b) => a.localeCompare(b));
+  // Only connected providers are presented for filtering and billing
+  // controls. Usage rows and detected-but-unconnected CLIs stay in the
+  // totals and account lists, but they are not offered as choices here.
+  const availableBillingProviders = connectedBillingProviders(providerStates.values());
 
   return {
     ok: true,
@@ -526,13 +554,19 @@ async function buildBillingLive(request: Request, forceRefresh: boolean) {
     Object.keys(keys).filter((name) => providerAllowed(name, excluded)),
   );
 
+  const providerStatuses = await safeBillingResult(
+    'providerStatus',
+    () => getContext().providers.getStatus(),
+    [],
+  );
+  const connected = new Set(connectedBillingProviders(providerStatuses));
   const availableBillingProviders = [
     ...new Set([
       ...rawCliUsage.map((entry) => entry.provider),
       ...rawBalances.map((entry) => entry.provider),
     ]),
   ]
-    .filter((provider) => provider && provider !== 'gemini')
+    .filter((provider) => provider && provider !== 'gemini' && connected.has(provider))
     .sort((a, b) => a.localeCompare(b));
 
   return {

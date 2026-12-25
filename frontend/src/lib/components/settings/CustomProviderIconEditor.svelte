@@ -35,7 +35,7 @@
     focusOnMount?: boolean;
     /** When given, the parent owns shape selection: it drives the crop frame
      * radius and the internal shape control is hidden. */
-    frameShape?: 'circle' | 'rounded-square' | 'square';
+    frameShape?: 'circle' | 'rounded-square' | 'square' | 'transparent';
     onchange?: (selection: CustomProviderIconSelection | null) => unknown | Promise<unknown>;
     onerror?: (message: string) => unknown | Promise<unknown>;
   }
@@ -95,10 +95,13 @@
       : null,
   );
   let effectiveFrameShape = $derived(frameShape ?? shape);
+  // A transparent (no background) frame must not paint a square surface behind
+  // the image. A dashed outline still marks the crop bounds without adding fill.
+  let isTransparentFrame = $derived(effectiveFrameShape === 'transparent');
   let cropRadiusClass = $derived(
     effectiveFrameShape === 'circle'
       ? 'rounded-full'
-      : effectiveFrameShape === 'square'
+      : effectiveFrameShape === 'square' || effectiveFrameShape === 'transparent'
         ? 'rounded-none'
         : 'rounded-[26%]',
   );
@@ -428,7 +431,9 @@
       aria-label={sourceImage ? 'Reposition custom provider icon' : 'Choose an image for your icon'}
       aria-describedby={`${id}-crop-help`}
       aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - Home"
-      class="relative h-[184px] w-[184px] touch-none overflow-hidden border-2 border-[var(--color-border-bright)] bg-[var(--color-surface-3)] p-0 outline-none transition-[border-radius,box-shadow] hover:border-[var(--color-accent)]/60 focus-visible:border-[var(--color-accent)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/45 disabled:opacity-100 {cropRadiusClass} {sourceImage &&
+      class="relative h-[184px] w-[184px] touch-none overflow-hidden p-0 outline-none transition-[border-radius,box-shadow] hover:border-[var(--color-accent)]/60 focus-visible:border-[var(--color-accent)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/45 disabled:opacity-100 {isTransparentFrame
+        ? 'border border-dashed border-[var(--color-border-bright)] bg-transparent'
+        : 'border-2 border-[var(--color-border-bright)] bg-[var(--color-surface-3)]'} {cropRadiusClass} {sourceImage &&
       !disabled
         ? draggingPointerId === null
           ? 'cursor-grab'
@@ -449,10 +454,12 @@
           class="pointer-events-none absolute max-w-none select-none"
           style={`left: calc(50% + ${cropTransform.panX}px); top: calc(50% + ${cropTransform.panY}px); width: ${cropTransform.displayWidth}px; height: ${cropTransform.displayHeight}px; transform: translate(-50%, -50%);`}
         />
-        <span
-          class="pointer-events-none absolute inset-0 border border-[var(--color-border-bright)] {cropRadiusClass}"
-          aria-hidden="true"
-        ></span>
+        {#if !isTransparentFrame}
+          <span
+            class="pointer-events-none absolute inset-0 border border-[var(--color-border-bright)] {cropRadiusClass}"
+            aria-hidden="true"
+          ></span>
+        {/if}
       {:else if hasExistingImage}
         <img
           src={existingIconUrl ?? ''}

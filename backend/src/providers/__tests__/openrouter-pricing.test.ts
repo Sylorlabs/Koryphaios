@@ -127,4 +127,29 @@ describe('official OpenRouter inference pricing', () => {
     expect(quote.minimumInputUsd).toBe(quote.freshInputUsd);
     expect(quote.maximumInputUsd).toBe(quote.freshInputUsd);
   });
+
+  it('prices cache-read-adjusted input tokens even when tokensOut is zero', () => {
+    const parsed = catalog({
+      id: 'anthropic/claude-sonnet-4.5',
+      pricing: {
+        prompt: '0.000003',
+        completion: '0.000015',
+        input_cache_read: '0.0000003',
+      },
+    });
+    const model = resolveOpenRouterModelPricing(parsed, 'anthropic/claude-sonnet-4.5')!;
+
+    const withCache = quoteOpenRouterUsage(model, [
+      { tokensIn: 100_000, tokensOut: 0, cacheReadTokens: 80_000 },
+    ]);
+    // 20,000 fresh * $3/M ($0.06) + 80,000 cache read * $0.30/M ($0.024) = $0.084
+    expect(withCache.outputUsd).toBe(0);
+    expect(withCache.freshValueUsd).toBeCloseTo(0.3, 10);
+    expect(withCache.cacheReadAdjustedValueUsd).toBeCloseTo(0.084, 10);
+
+    const withoutCacheEvidence = quoteOpenRouterUsage(model, [
+      { tokensIn: 100_000, tokensOut: 0 },
+    ]);
+    expect(withoutCacheEvidence.cacheReadAdjustedValueUsd).toBeUndefined();
+  });
 });

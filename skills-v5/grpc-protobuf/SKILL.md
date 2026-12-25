@@ -69,4 +69,31 @@ Route here when protobuf wire compatibility, gRPC lifecycle, deadlines, cancella
 - Streaming backpressure and disconnect evidence when streaming is in scope.
 - Compatibility results for generated clients, kept separate from runtime wire evidence.
 
+## Worked example
+
+Situation: field `status` moves from a legacy enum to a replacement field with a numeric representation during a staged migration.
+
+- Schema pass: keep the fully qualified message identity stable, deprecate (do not delete) the legacy field during the overlap window, and reserve its number and name only at removal.
+- Write pass: a writer that knows the replacement value populates replacement and legacy fields together, including the numeric representation of the mapped enum member, so old and new readers both observe the meaning they understand. Unknown enum numerics round-trip through the real serializer, never around it.
+- Evidence: old binary read by new reader, new binary written for old reader, descriptor full-name comparison across revisions, a deadline forced to expire mid-work, and an interceptor chain test proving a denied call has no handler side effect and the terminal status survives wrapping.
+
+## Common rationalizations
+
+| Excuse | Reality and correction |
+|---|---|
+| "The field number was unused, so reuse is safe" | Stored bytes and bytes in flight may still carry the old meaning. Reserve removed numbers and names permanently. |
+| "It parses in both versions, so it is compatible" | Parsing is not meaning. Review both directions for application semantics, presence, and ProtoJSON or generated-API effects. |
+| "Generated code compiles, so clients interoperate" | Compilation proves nothing about wire behavior across versions. Pair old clients with new servers and run interoperability fixtures. |
+| "Retries are configured, so failures are handled" | Transport retry cannot make a non-idempotent method safe. Configure retries only where replay semantics are understood, and verify side effects. |
+| "The interceptor checks auth, so transport security is covered" | Interceptors are policy layers, not TLS. Bind credentials to authority and scope, verify peers, and keep authorization at the server boundary. |
+
+## Verification checklist
+
+- [ ] Field numbers, reservations, presence semantics, and fully qualified declaration identities are diffed across revisions.
+- [ ] Old-new and new-old interoperability was executed for changed messages and methods, including unknown fields and unknown enum numerics.
+- [ ] Deadlines, cancellation, retry policy, and status mapping were exercised for changed methods with externally visible side effects asserted.
+- [ ] Streaming lifecycle (half-close, slow consumer, bounded queue, cleanup) and interceptor order, short-circuit, and redaction were tested where in scope.
+- [ ] Transport security, metadata and message limits, routing, and admin or reflection exposure were verified on a real channel, with simulations labeled separately.
+- [ ] Generated-client compatibility results are reported separately from runtime wire evidence.
+
 Use [the verification workflow for bounded tasks](references/verification-workflow.md) to order contract work and checks, and [the maintained source map](references/sources.md) for facts that vary by version and for source conflicts.

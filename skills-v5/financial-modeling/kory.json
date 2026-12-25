@@ -146,7 +146,7 @@
       "versionScope": "SEC EDGAR submissions and XBRL API guidance as available 2026-09-05",
       "staleAfterDays": 90,
       "notes": "Companyfacts and frames provenance, periods, units and taxonomy-tag semantics for programmatic source data.",
-      "verifiedAt": "2026-09-05"
+      "verifiedAt": "2026-12-24"
     },
     {
       "url": "https://www.gao.gov/products/gao-20-195g",

@@ -31,3 +31,46 @@ export function chatMediaKind(mimeType?: string): 'image' | 'audio' | 'video' | 
   const kind = mimeType?.split('/')[0];
   return kind === 'image' || kind === 'audio' || kind === 'video' ? kind : undefined;
 }
+
+const TEXT_MIME_BY_EXTENSION: Record<string, string> = {
+  txt: 'text/plain',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  json: 'application/json',
+  csv: 'text/csv',
+  log: 'text/plain',
+  diff: 'text/plain',
+  patch: 'text/plain',
+};
+
+/** Text-like file kinds that travel as decoded text content, not media. */
+export function chatTextMimeType(name: string, mimeType?: string): string | undefined {
+  const mime = mimeType?.split(';')[0].trim().toLowerCase();
+  if (
+    mime &&
+    (mime.startsWith('text/') ||
+      mime === 'application/json' ||
+      mime.endsWith('+json') ||
+      mime === 'application/xml' ||
+      mime.endsWith('+xml'))
+  ) {
+    return mime;
+  }
+  return TEXT_MIME_BY_EXTENSION[name.split('.').pop()?.toLowerCase() ?? ''];
+}
+
+/** A pasted block longer than this becomes a detached text attachment instead
+ *  of bloating the composer (ChatGPT-style). Tunable via localStorage. */
+export const LARGE_PASTE_ATTACHMENT_CHARS = 6000;
+
+export function largePasteThreshold(): number {
+  try {
+    const raw =
+      typeof localStorage !== 'undefined' ? localStorage.getItem('kory.largePasteChars') : null;
+    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  } catch {
+    /* storage unavailable */
+  }
+  return LARGE_PASTE_ATTACHMENT_CHARS;
+}

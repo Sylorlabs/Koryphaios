@@ -69,4 +69,25 @@ Design CLI and TUI behavior for streams, automation, text, and keyboard operatio
 - CLI/TUI contract
 - Terminal and automation verification
 
+## Worked examples
+
+**Example: output piped but full of panels.** When stdout is not a TTY, bypass cursor control and interactive rendering and emit one deterministic record line per item on stdout, diagnostics on stderr.
+**Example: modal confirmation fires twice.** Own the modal key scope, capture repeats, enqueue the destructive command at most once, and restore focus to the intended base view on both confirm and cancel.
+
+## Anti-patterns and rationalizations
+
+| Excuse | Reality |
+|---|---|
+| Color carries the warning so it is clear. | Meaning must survive color disabled and degraded terminals. Hierarchy stays legible in plain text first. |
+| A screenshot proves terminal behavior. | Screenshots prove neither piping, exit codes, cancellation, nor resize. Verify the real stream contract. |
+| Missing dimensions are an edge case. | Absent width or height collapsing to zero rows is a designed behavior. Define it explicitly. |
+
+## Verification checklist
+
+- [ ] CLI versus TUI versus dual mode classified
+- [ ] Streams, exit codes, help, and noninteractive contract defined
+- [ ] Piping, redirection, cancellation, and error paths verified
+- [ ] Narrow, degraded color, and degraded Unicode behavior verified
+- [ ] Focus, resize, modal key scope, and terminal state restoration verified for TUIs
+
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

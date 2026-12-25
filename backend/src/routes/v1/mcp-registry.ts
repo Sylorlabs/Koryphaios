@@ -162,6 +162,34 @@ export function buildCommand(pkg: RegistryPackage): { command: string; args: str
   }
 }
 
+/** Search the official MCP registry and map results to ready-to-add shapes.
+ *  Shared by the HTTP route and the agent `manage_mcp_server` tool. */
+export async function searchMcpRegistry(
+  query: string,
+  limit = DEFAULT_LIMIT,
+): Promise<McpRegistrySearchResult[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const capped = Math.min(Math.max(limit, 1), MAX_RESULTS);
+  const params = new URLSearchParams({ search: q, limit: String(capped), version: 'latest' });
+  const url = `${REGISTRY_BASE_URL}/v0.1/servers?${params.toString()}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`MCP registry returned ${res.status}`);
+    const json = (await res.json()) as RegistryListResponse;
+    return (json.servers ?? [])
+      .map(mapSearchResult)
+      .filter((r): r is McpRegistrySearchResult => r !== null);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export function mapSearchResult(item: RegistryListItem): McpRegistrySearchResult | null {
   const server = item.server;
   if (!server?.name) return null;

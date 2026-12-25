@@ -186,7 +186,7 @@
         {#if visibleCards.length}
           <div class="preview-cards">
             {#each visibleCards as [id, card] (id)}
-              <button type="button" aria-label={`Edit ${card.label} in preview`} aria-pressed={id === selectedId} class:selected={id === selectedId} class="preview-card" onclick={() => (selectedId = id)}>
+              <button type="button" aria-label={`Edit ${card.label} in preview`} aria-pressed={id === selectedId} class:selected={id === selectedId} class="preview-card" title="Right-click to delete this preset" oncontextmenu={(e) => { e.preventDefault(); removeCard(id); }} onclick={() => (selectedId = id)}>
                 <span class="preview-icon"><WelcomeCardIcon icon={card.icon} source={card.iconSource} size={16} /></span>
                 <span class="min-w-0 text-left"><strong>{card.label}</strong><small>{card.prompt}</small></span>
               </button>

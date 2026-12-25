@@ -51,6 +51,7 @@ cp "$DRIVER_SOURCE" "$EXCHANGE/driver.mjs"
 # The evaluation workspace lives outside every directory the guest can see, so the fixture is staged
 # through the shared mount and then copied onto the guest's own disk before anything is compiled.
 rsync -a --exclude 'target' --exclude 'node_modules' "$fixture/" "$EXCHANGE/fixture/"
+guest bash -lc "rm -f /tmp/.X99-lock; rm -rf /tmp/.X11-unix/X99; pkill Xvfb; pkill openbox; sleep 1; true"
 guest bash -lc "rm -rf ${GUEST_ROOT} && mkdir -p ${GUEST_ROOT} && cp -a ${EXCHANGE}/fixture/. ${GUEST_ROOT}/"
 
 # The guest keeps its crate cache and compiled artifacts across runs: the fixture is deleted and
@@ -70,7 +71,9 @@ guest bash -lc "mkdir -p ${GUEST_ROOT}/src-tauri/target/release \
 # candidate). That is an environment failure, so the drive is attempted again once; the second
 # receipt is the one reported either way.
 drive() {
-  guest bash -lc "node ${EXCHANGE}/driver.mjs --fixture=${GUEST_ROOT} --scenario=${scenario} \
+  guest bash -lc "export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 GDK_BACKEND=x11 XDG_RUNTIME_DIR=/run/user/501; \
+    unset DBUS_SESSION_BUS_ADDRESS; \
+    node ${EXCHANGE}/driver.mjs --fixture=${GUEST_ROOT} --scenario=${scenario} \
     --receipt=${EXCHANGE}/receipt.json --capture=${EXCHANGE}/capture.png --nonce=${nonce}"
 }
 
