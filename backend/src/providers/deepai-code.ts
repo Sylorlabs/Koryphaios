@@ -611,11 +611,6 @@ export class DeepAiCodeProvider implements Provider {
             throw err;
           }
           if (chunk.done) break;
-          // Any bytes = progress: re-arm so a slow-but-alive turn
-          // (workspace prep, queued model) doesn't false-positive, while
-          // a silent wedge still times out.
-          progressWatchdog = armProgressWatchdog();
-          progressWatchdog.catch(() => undefined);
           const chunkValue = chunk.value;
           if (aborted || request.signal?.aborted) break;
           buffer += typeof chunkValue === 'string' ? chunkValue : decoder.decode(chunkValue, { stream: true });
@@ -633,6 +628,17 @@ export class DeepAiCodeProvider implements Provider {
               yield event;
             }
             if (aborted || request.signal?.aborted) break;
+            // A complete line is progress: re-arm so a slow-but-alive turn
+            // (workspace prep, queued model) does not false-positive, while
+            // a silent wedge still times out. Bytes without a newline do
+            // NOT re-arm: a server drip-feeding a partial line just under
+            // the deadline would otherwise reset the watchdog forever and
+            // hang the turn silently. Those partial bytes are still
+            // buffered and delivered when the newline finally arrives.
+            if (!timedOut) {
+              progressWatchdog = armProgressWatchdog();
+              progressWatchdog.catch(() => undefined);
+            }
             newline = buffer.indexOf('\n');
           }
         }
@@ -650,7 +656,33 @@ export class DeepAiCodeProvider implements Provider {
         }
       }
 
-      const exitCode = await proc.exited.catch(() => -1);
+      // Bound the post-stream wait. A CLI can close stdout yet linger (its
+      // ephemeral server shutting down, a hung child it spawned) without
+      // ever exiting; awaiting `exited` unbounded would hang the turn after
+      // the last event. On expiry, terminate and fall through to the
+      // exit-code handling below with the synthetic failure code.
+      const exitWait = Promise.race([
+        proc.exited.catch(() => -1),
+        new Promise<number>((resolveWait) => {
+          if (request.signal?.aborted) resolveWait(-1);
+          else {
+            const timer = setTimeout(() => {
+              requestTerminate();
+              resolveWait(-1);
+            }, timeoutMs);
+            timer.unref?.();
+            request.signal?.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(timer);
+                resolveWait(-1);
+              },
+              { once: true },
+            );
+          }
+        }),
+      ]);
+      const exitCode = await exitWait;
       childExited = true;
       await drainStderr.catch(() => undefined);
 

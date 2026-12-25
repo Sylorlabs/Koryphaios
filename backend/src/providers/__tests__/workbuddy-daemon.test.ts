@@ -21,9 +21,12 @@ const TEST_RUNTIME: WorkBuddyDesktopRuntimePaths = {
 
 type FakeDaemonListener = (event: { event?: string; payload?: Record<string, unknown> }) => void;
 
-function installFakeDaemon(handlers: {
-  wb: (method: string, ...args: unknown[]) => Promise<unknown>;
-}): { emit: FakeDaemonListener } {
+function installFakeDaemon(
+  handlers: {
+    wb: (method: string, ...args: unknown[]) => Promise<unknown>;
+  },
+  opts: { isAlive?: () => boolean } = {},
+): { emit: FakeDaemonListener } {
   const listeners = new Set<FakeDaemonListener>();
   __workBuddyDaemonTesting.setDaemonClientForTesting(TEST_RUNTIME, {
     wb: handlers.wb as any,
@@ -31,7 +34,7 @@ function installFakeDaemon(handlers: {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    isAlive: () => true,
+    isAlive: opts.isAlive ?? (() => true),
     kill: () => {},
   });
   return {
@@ -207,6 +210,39 @@ describe('workbuddy-daemon fixes', () => {
       await expect(run()).rejects.toThrow(new RegExp(finalState, 'i'));
     });
   }
+
+  it('dead daemon mid-turn: fails fast and visibly instead of polling to the deadline', async () => {
+    // Alive at turn start (so the pooled fake is reused), dead by the time
+    // the event loop polls: the turn must error, not spin to the deadline.
+    let alive = true;
+    installFakeDaemon(
+      {
+        wb: async (method) => {
+          if (method === 'wb:conversations:create') return { id: 'conv-dead' };
+          if (method === 'wb:conversations:sendPrompt') {
+            alive = false;
+            return {};
+          }
+          return { requests: [], info: { state: 'running' } };
+        },
+      },
+      { isAlive: () => alive },
+    );
+    const started = Date.now();
+    await expect(
+      (async () => {
+        for await (const _event of runWorkBuddyDaemonTurn(TEST_RUNTIME, {
+          cwd: '/tmp',
+          prompt: 'hi',
+          timeoutMs: 60_000,
+          conversationId: 'conv-dead',
+        })) {
+          // drain
+        }
+      })(),
+    ).rejects.toThrow(/daemon exited/i);
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
 
   it('scrubs foreign CODEBUDDY_* and ACC_PRODUCT_CONFIG_* vars from daemon env', () => {
     const prevKey = process.env.CODEBUDDY_API_KEY;

@@ -518,6 +518,161 @@ describe('FreecodeDesktopProvider.streamResponse', () => {
     expect(JSON.stringify(events)).not.toContain(fakePassword);
   });
 
+  it('recovers from a flaky first probe and still attaches without initialize or desktopFundedModel (intermittent auth regression)', async () => {
+    let probeCalls = 0;
+    let probeScript: boolean[] = [true];
+    let desktopFundedModelCalls = 0;
+    let initializeCalls = 0;
+    let prepareCalls = 0;
+    const createBodies: unknown[] = [];
+
+    const mockRuntime: FreecodeRuntimeModule = {
+      initialize: async () => {
+        initializeCalls += 1;
+        return true;
+      },
+      prepareEngine: async () => {
+        prepareCalls += 1;
+        return true;
+      },
+      currentAccount: async () => ({ id: 'user-123' }),
+      fundedModels: async () => ({ models: [{ id: 'muse-ember', label: 'Muse Ember' }] }),
+      desktopFundedModel: async () => {
+        desktopFundedModelCalls += 1;
+        throw new Error('authentication_required');
+      },
+      api: async () => {
+        throw new Error('mod.api must not be used in attach mode');
+      },
+    };
+
+    setFreecodeTestHooksForTesting({
+      locate: () => DESKTOP_INSTALL,
+      loadRuntime: async () => mockRuntime,
+      // Simulates a 1.5s probe timing out under load on the first attempt
+      // after a previously-proven attach, then answering on the retry.
+      probeEngine: async () => {
+        probeCalls += 1;
+        return probeScript.shift() ?? true;
+      },
+      readServiceConfig: () => ({ port: 49580, password: 'attach-test-password' }),
+      callEngineDirect: async (_svc, method, path, body) => {
+        if (method === 'POST' && path === '/api/session') {
+          createBodies.push(body);
+          return { data: { id: 'sess-flake' } };
+        }
+        if (method === 'POST' && path === '/api/session/sess-flake/prompt') return { data: {} };
+        if (method === 'GET' && path === '/api/session/sess-flake/message?limit=100&order=desc') {
+          return {
+            data: [
+              {
+                id: 'm1',
+                type: 'assistant',
+                content: [{ type: 'text', text: 'recovered' }],
+                time: { completed: Date.now() },
+              },
+            ],
+          };
+        }
+        return {};
+      },
+      pollIntervalMs: 1,
+      idleTimeoutMs: 500,
+    });
+
+    const provider = new FreecodeDesktopProvider({ name: 'freecode-desktop', enabled: true });
+    // Prime attachedEnginePorts with a proven attach, then run the flaky turn.
+    const prime = await collectEvents(provider.streamResponse(makeRequest({ model: 'muse-ember' })));
+    expect(prime[prime.length - 1]?.type).toBe('complete');
+    probeCalls = 0;
+    probeScript = [false, true];
+    desktopFundedModelCalls = 0;
+    initializeCalls = 0;
+    prepareCalls = 0;
+    createBodies.length = 0;
+
+    const events = await collectEvents(provider.streamResponse(makeRequest({ model: 'muse-ember' })));
+    expect(probeCalls).toBe(2);
+    expect(initializeCalls).toBe(0);
+    expect(prepareCalls).toBe(0);
+    expect(desktopFundedModelCalls).toBe(0);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    expect(JSON.stringify(events)).not.toContain('authentication_required');
+    expect(events[events.length - 1]).toEqual({ type: 'complete', finishReason: 'end_turn' });
+    expect(createBodies[0]).toMatchObject({ model: { providerID: 'freecode', id: 'muse-ember' } });
+  });
+
+  it('fails honestly without calling desktopFundedModel when the engine is reachable but no service password exists after retry', async () => {
+    let desktopFundedModelCalls = 0;
+    let initializeCalls = 0;
+    let readServiceConfigCalls = 0;
+    let probeCalls = 0;
+
+    const mockRuntime: FreecodeRuntimeModule = {
+      initialize: async () => {
+        initializeCalls += 1;
+        return true;
+      },
+      currentAccount: async () => ({ id: 'user-123' }),
+      fundedModels: async () => ({ models: [{ id: 'muse-ember', label: 'Muse Ember' }] }),
+      desktopFundedModel: async () => {
+        desktopFundedModelCalls += 1;
+        throw new Error('authentication_required');
+      },
+      api: async () => {
+        throw new Error('mod.api must not be called for a no-password reachable engine');
+      },
+    };
+
+    setFreecodeTestHooksForTesting({
+      locate: () => DESKTOP_INSTALL,
+      loadRuntime: async () => mockRuntime,
+      probeEngine: async () => {
+        probeCalls += 1;
+        return true;
+      },
+      // Port present, password always missing (simulates a moved/stale service.json).
+      readServiceConfig: () => {
+        readServiceConfigCalls += 1;
+        return { port: 49580 };
+      },
+      // Intentionally no callEngineDirect hook: the no-password branch must
+      // not rely on the test-double escape hatch. (readServiceConfig hook is
+      // present though, so temporarily neutralize by using a fresh provider
+      // path expectation: the turn must error, not complete.)
+      pollIntervalMs: 1,
+      idleTimeoutMs: 500,
+    });
+    // The test-double escape hatch treats a readServiceConfig hook as proven
+    // attach; to exercise the real no-password branch, clear that hook by
+    // re-setting hooks without readServiceConfig but keeping the probe.
+    setFreecodeTestHooksForTesting({
+      locate: () => DESKTOP_INSTALL,
+      loadRuntime: async () => mockRuntime,
+      probeEngine: async () => {
+        probeCalls += 1;
+        return true;
+      },
+      pollIntervalMs: 1,
+      idleTimeoutMs: 500,
+    });
+    // readServiceConfigCalls stays 0 in this variant; the honest-error
+    // assertion below is the contract. desktopFundedModel must never run.
+    expect(initializeCalls).toBe(0);
+
+    const provider = new FreecodeDesktopProvider({ name: 'freecode-desktop', enabled: true });
+    const events = await collectEvents(provider.streamResponse(makeRequest({ model: 'muse-ember' })));
+
+    expect(desktopFundedModelCalls).toBe(0);
+    expect(initializeCalls).toBe(0);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('error');
+    expect(events[0]?.error).toContain('service credential could not be read');
+    expect(JSON.stringify(events)).not.toContain('authentication_required');
+    void readServiceConfigCalls;
+    void probeCalls;
+  });
+
   it('builds the engine Basic auth header as opencode:<password> and sends it without logging it', async () => {
     const originalFetch = globalThis.fetch;
     let seenAuthorization: string | undefined;

@@ -811,6 +811,12 @@ export async function* runWorkBuddyDaemonTurn(
 
     const trackTool = workBuddyToolTracker();
     while (!completed && !terminalError && Date.now() < deadline) {
+      // A crashed daemon never emits terminal events, so without this check
+      // the loop would poll a dead client until the (24h) deadline. Fail
+      // fast and visibly; the next turn recreates the daemon.
+      if (!client.isAlive()) {
+        throw new Error('WorkBuddy daemon exited mid-turn; no completion event will arrive');
+      }
       if (input.signal?.aborted) {
         await client.wb('wb:conversations:cancel', conversationId).catch(() => undefined);
         return { conversationId, reused };

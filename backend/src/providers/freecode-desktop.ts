@@ -189,6 +189,30 @@ function readServiceConfigForInstall(install: FreecodeInstallation) {
  * touching Desktop's config, relay or daemon.
  */
 let attachedService: { port: number; password: string } | null = null;
+/**
+ * True only after `initialize()`/`prepareEngine()` actually ran in this
+ * process. `desktopFundedModel()` depends on relay state that only
+ * `prepareEngine()` sets (`startRelay`), so it must never be called unless
+ * this flag is set; an attach-mode process has no relay and the call throws
+ * `authentication_required` even though the user is signed in to Desktop.
+ */
+let enginePreparedByUs = false;
+/**
+ * The engine answered the probe but no service password could be read, so we
+ * can neither attach (no credential) nor safely fall through to the headless
+ * start (that would restart a running Desktop engine). The turn surfaces an
+ * honest error instead of calling relay-dependent APIs.
+ */
+let engineReachableWithoutPassword = false;
+
+/** Never surface the runtime's raw relay error token to the user. */
+function sanitizeFreecodeAuthError(err: unknown): string {
+  const message = formatErrorMessage(err);
+  if (message === 'authentication_required') {
+    return 'the local Freecode engine session is not initialized in this process. Open the Freecode desktop app, sign in, and retry.';
+  }
+  return message;
+}
 
 function getAttachedService(install: FreecodeInstallation): { port: number; password: string } | null {
   const cfg = readServiceConfigForInstall(install);
@@ -222,9 +246,15 @@ function isAttachedEngineService(service: { port: number; password: string } | n
  * below. The probe is a single 1.5s-bounded localhost GET per turn.
  */
 async function isDesktopEngineReachable(install: FreecodeInstallation, port: number): Promise<boolean> {
-  const reachable = testHooks?.probeEngine
-    ? await testHooks.probeEngine(port)
-    : await probeFreecodeEngine(port);
+  const probe = async () =>
+    testHooks?.probeEngine ? testHooks.probeEngine(port) : await probeFreecodeEngine(port);
+  let reachable = await probe();
+  if (!reachable && attachedEnginePorts.has(port)) {
+    // A port that attached successfully earlier flaking once under load must
+    // not flip a working attach into the headless/relay path. Retry once
+    // (short) before declaring the engine down.
+    reachable = await probe();
+  }
   if (reachable) attachedEnginePorts.add(port);
   else attachedEnginePorts.delete(port);
   return reachable;
@@ -305,12 +335,16 @@ async function ensureEngineInitialized(
   if (await isDesktopEngineReachable(install, port)) {
     // Attach mode: keep the authenticated direct service (port+password from
     // service.json) so engine calls bypass the uninitialized `mod.api` state
-    // described above. If no password is available we cannot authenticate,
-    // so fall through to the headless initialize() start instead of silently
-    // attaching unauthenticated and 401ing later.
-    const cfg = readServiceConfigForInstall(install);
+    // described above. If no password is available we cannot authenticate.
+    // Retry the password read once (Desktop may be mid-write); if it is still
+    // missing we must NOT fall through to headless initialize() (that would
+    // restart a running Desktop engine) nor to desktopFundedModel() (no relay
+    // in this process). Surface an honest error from streamResponse instead.
+    let cfg = readServiceConfigForInstall(install);
+    if (!cfg?.password) cfg = readServiceConfigForInstall(install);
     if (cfg?.password) {
       attachedService = { port: cfg.port, password: cfg.password };
+      engineReachableWithoutPassword = false;
       engineInitializedForModule = mod;
       return true;
     }
@@ -321,9 +355,13 @@ async function ensureEngineInitialized(
       return true;
     }
     providerLog.warn(
-      'freecode-desktop: engine reachable but no service password found; falling back to headless initialize',
+      'freecode-desktop: engine reachable but no service password found after retry; refusing relay-dependent fallback',
     );
+    engineReachableWithoutPassword = true;
+    engineInitializedForModule = mod;
+    return true;
   }
+  engineReachableWithoutPassword = false;
 
   // Nothing is listening (GUI closed / engine died after an earlier attach or
   // Kory-started run): drop the initialized marker so the headless start below
@@ -348,6 +386,10 @@ async function ensureEngineInitialized(
         }
       }
       engineInitializedForModule = mod;
+      // initialize() in the installed runtime is Boolean(await prepareEngine()),
+      // which starts the relay and the shared engine daemon on Desktop's own
+      // port. Only now is desktopFundedModel() safe to call.
+      enginePreparedByUs = true;
       attachedService = null;
       attachedEnginePorts.add(port);
       return true;
@@ -782,6 +824,8 @@ export function resetFreecodeDesktopCachesForTesting(): void {
   engineInitializedForModule = null;
   attachedEnginePorts.clear();
   attachedService = null;
+  enginePreparedByUs = false;
+  engineReachableWithoutPassword = false;
   usageCache = { fetchedAt: 0, data: null };
   testHooks = null;
 }
@@ -893,7 +937,17 @@ export class FreecodeDesktopProvider implements Provider {
       return;
     }
 
-    const account = await mod.currentAccount();
+    let account: { id?: string; email?: string; name?: string } | undefined;
+    try {
+      account = await mod.currentAccount();
+    } catch (err) {
+      if (request.signal?.aborted) return;
+      yield {
+        type: 'error',
+        error: `Freecode account session check failed: ${sanitizeFreecodeAuthError(err)}. Sign in to the Freecode desktop app and retry.`,
+      };
+      return;
+    }
     if (!account?.id) {
       yield {
         type: 'error',
@@ -926,17 +980,36 @@ export class FreecodeDesktopProvider implements Provider {
       // funded model catalog configured, so pass the engine model ref
       // `{providerID:'freecode', id}` directly (FUNDED_MODEL in runtime.mjs).
       modelSpec = { providerID: 'freecode', id: modelId };
-    } else if (typeof mod.desktopFundedModel === 'function') {
+    } else if (engineReachableWithoutPassword) {
+      // Engine is up but no service password could be read after a retry, so
+      // we can neither attach-authenticated nor use the relay-dependent
+      // funded-model call. Fail honestly instead of surfacing the raw
+      // `authentication_required` token from a relay that never started here.
+      yield {
+        type: 'error',
+        error:
+          'Freecode desktop engine is running but its local service credential could not be read. Restart the Freecode desktop app and retry.',
+      };
+      return;
+    } else if (enginePreparedByUs && typeof mod.desktopFundedModel === 'function') {
+      // Only safe after initialize()/prepareEngine() ran in this process and
+      // started the relay `desktopFundedModel()` checks ownership against.
       try {
         modelSpec = await mod.desktopFundedModel(account.id, modelId, cwd, request.signal);
       } catch (err) {
         if (request.signal?.aborted) return;
         yield {
           type: 'error',
-          error: `Freecode model "${modelId}" is unavailable: ${formatErrorMessage(err)}`,
+          error: `Freecode model "${modelId}" is unavailable: ${sanitizeFreecodeAuthError(err)}`,
         };
         return;
       }
+    } else {
+      // Not prepared in this process and not attached: never call the
+      // relay-dependent funded-model API. Use the direct engine model ref
+      // (same shape attach mode uses); engine calls route via mod.api only
+      // once a service password appears / prepare has run.
+      modelSpec = { providerID: 'freecode', id: modelId };
     }
 
     if (request.signal?.aborted) {

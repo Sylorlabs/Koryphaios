@@ -556,6 +556,76 @@ describe('DeepAiCodeProvider', () => {
     expect(terminated).toEqual([child]);
   });
 
+  it('drip-feed stall: keepalive bytes just under the deadline still times out (watchdog is not re-armed past a fired deadline)', async () => {
+    const terminated: TerminableChildProcess[] = [];
+    const child: TerminableChildProcess = { pid: 321, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    // Partial line (no newline) every 40ms with a 100ms deadline: each chunk
+    // re-arms the watchdog, so only the no-rearm-after-fire guard makes this
+    // terminate. Without it the turn would hang forever.
+    const drip = (async function* () {
+      for (;;) {
+        yield new TextEncoder().encode('{"type":"start"');
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    })();
+    setDeepAiCodeTestHooksForTesting({
+      locate: () => INSTALL,
+      firstOutputTimeoutMs: 100,
+      terminate: async (c) => { terminated.push(c); },
+      spawn: () => ({ stdout: drip, stderr: null, stdin: null, exited: new Promise(() => undefined), child }),
+    });
+    const started = Date.now();
+    const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
+    const events = await collectEvents(provider.streamResponse(makeRequest()));
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(events.at(-1)?.type).toBe('error');
+    expect(events.at(-1)?.error).toContain('stalled');
+    expect(terminated).toEqual([child]);
+  });
+
+  it('stdout closed but child never exits: bounded post-stream wait terminates and errors instead of hanging', async () => {
+    const terminated: TerminableChildProcess[] = [];
+    const child: TerminableChildProcess = { pid: 654, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    const proc = fakeProcess(['{"type":"message_delta","messageId":"m","text":"hi"}\n'], 0);
+    proc.exited = new Promise(() => undefined); // stdout ends, process lingers
+    setDeepAiCodeTestHooksForTesting({
+      locate: () => INSTALL,
+      firstOutputTimeoutMs: 120,
+      terminate: async (c) => { terminated.push(c); },
+      spawn: () => proc,
+    });
+    void child;
+    const started = Date.now();
+    const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
+    const events = await collectEvents(provider.streamResponse(makeRequest()));
+    expect(Date.now() - started).toBeLessThan(3000);
+    // The terminal guard compares against the fake child through the hook.
+    expect(terminated.length).toBeGreaterThanOrEqual(1);
+    expect(events.at(-1)?.type).toBe('error');
+    expect(events.at(-1)?.error).toContain('code -1');
+  });
+
+  it('chunk boundary mid-line and heavy stderr still complete the turn (no backpressure deadlock)', async () => {
+    const lines = [
+      '{"type":"message_delta","messageId":"m","text":"Hello, "}\n',
+      '{"type":"message_delta","messageId":"m","text":"world"}\n',
+      '{"type":"result","status":"completed","exitCode":0,"usage":{"inputTokens":5,"outputTokens":2}}\n',
+    ];
+    // Split every line in the middle of a JSON token.
+    const splitChunks = lines.flatMap((line) => [line.slice(0, 17), line.slice(17)]);
+    // 2MB of stderr before stdout: a non-drained stderr pipe would block the
+    // child on write and deadlock the turn. The provider drains it.
+    const heavyStderr = Array.from({ length: 2000 }, (_v, i) => `stderr filler line ${i} ${'x'.repeat(900)}\n`);
+    setDeepAiCodeTestHooksForTesting({
+      locate: () => INSTALL,
+      spawn: () => fakeProcess(splitChunks, 0, heavyStderr),
+    });
+    const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
+    const events = await collectEvents(provider.streamResponse(makeRequest()));
+    expect(events.filter((e) => e.type === 'content_delta').map((e) => e.content).join('')).toBe('Hello, world');
+    expect(events.at(-1)?.type).toBe('complete');
+  });
+
   it('formats multi-turn prompts with role sections; single user message stays bare', () => {
     expect(formatDeepAiPrompt(makeRequest())).toBe('Say hello');
     const multi = formatDeepAiPrompt(
