@@ -138,6 +138,9 @@ export function assembleProviderStatus(
   // catalog scheduler, so returning to the app refreshes what is stale instead
   // of waiting out an idle-backoff interval.
   getCatalogRefreshScheduler()?.noteActivity();
+  const catalogRefreshState = new Map(
+    (getCatalogRefreshScheduler()?.getStatus().providers ?? []).map((p) => [p.name, p]),
+  );
   const result: Array<ProviderStatusEntry & { configurationBlocked?: boolean }> = [];
 
   for (const name of names) {
@@ -304,8 +307,10 @@ export function assembleProviderStatus(
         (verification.state === 'verified' || verification.state === 'detected') && {
           verificationScope: verification.scope,
         }),
+      ...(catalogRefreshState.get(name)?.catalogStale && { catalogStale: true }),
       ...(verification?.state === 'verified' && { verifiedAt: verification.checkedAt }),
       ...(verification?.error && { verificationError: verification.error }),
+      ...(verification?.versionWarning && { versionWarning: verification.versionWarning }),
       ...(offlineReason && { offlineReason }),
       ...(endpointUrl && { endpointUrl }),
       ...(modelCatalogUrl && { modelCatalogUrl }),

@@ -105,6 +105,8 @@ export interface IdleTurnTimeoutOptions {
   ceilingMs?: number;
   /** When this returns true at expiry the turn is kept alive (e.g. a tool call is still open). */
   deferWhile?: () => boolean;
+  /** Like deferWhile, but only for the absolute ceiling: keep the ceiling alive while true. */
+  ceilingDeferWhile?: () => boolean;
   /** A policy cap (sandbox max runtime) that activity must not extend. */
   fixed?: boolean;
 }
@@ -140,7 +142,15 @@ export function idleTurnTimeout(
     idle?.clear();
     onExpire();
   };
-  if (options.ceilingMs) ceiling = turnTimeout(sessionId, options.ceilingMs, end);
+  if (options.ceilingMs) {
+    ceiling = turnTimeout(sessionId, options.ceilingMs, () => {
+      if (options.ceilingDeferWhile?.()) {
+        ceiling?.reset();
+        return;
+      }
+      end();
+    });
+  }
   idle = turnTimeout(sessionId, idleMs, () => {
     if (options.deferWhile?.()) {
       idle?.reset();

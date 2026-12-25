@@ -10,6 +10,7 @@ import { GITHUB_MODELS_CATALOG_URL, GITHUB_MODELS_API_VERSION } from '../github-
 import { ProviderRegistry } from '../registry';
 import { AzureProvider } from '../openai';
 import { verifySapAiConnection } from '../sapai';
+import { resetCliVersionCacheForTesting } from '../cli-detection';
 
 const config = (providers: KoryphaiosConfig['providers'] = {}): KoryphaiosConfig => ({
   server: { port: 3001, host: '127.0.0.1' },
@@ -396,13 +397,14 @@ describe('provider verification truth', () => {
     } else {
       writeFileSync(
         join(dir, 'claude'),
-        '#!/bin/sh\nif [ "$1" = "auth" ]; then echo \'{"loggedIn":true}\'; else echo "1.0.0-test"; fi\nexit 0\n',
+        '#!/bin/sh\nif [ "$1" = "auth" ]; then echo \'{"loggedIn":true}\'; else echo "2.1.337-test"; fi\nexit 0\n',
       );
       chmodSync(join(dir, 'claude'), 0o755);
     }
     process.env.PATH = `${dir}${delimiter}${originalPath ?? ''}`;
     process.env.CLAUDE_CODE_OAUTH_TOKEN = 'synthetic-local-login-material';
     clearTokenCache();
+    resetCliVersionCacheForTesting();
     try {
       const registry = new ProviderRegistry(config());
       const result = await registry.verifyConnection('claude', {
@@ -410,6 +412,55 @@ describe('provider verification truth', () => {
       });
       expect(result).toEqual({ success: true, state: 'verified' });
     } finally {
+      resetCliVersionCacheForTesting();
+      if (originalPath === undefined) delete process.env.PATH;
+      else process.env.PATH = originalPath;
+      if (originalToken === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+      else process.env.CLAUDE_CODE_OAUTH_TOKEN = originalToken;
+      clearTokenCache();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('warns but still verifies when a CLI version is below its qualified floor', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kory-cli-version-warning-'));
+    const originalPath = process.env.PATH;
+    const originalToken = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    if (process.platform === 'win32') {
+      writeFileSync(
+        join(dir, 'claude.cmd'),
+        '@echo off\nif "%1"=="auth" (echo {"loggedIn":true} & exit /b 0)\necho 1.0.0-test\nexit /b 0\n',
+      );
+    } else {
+      writeFileSync(
+        join(dir, 'claude'),
+        '#!/bin/sh\nif [ "$1" = "auth" ]; then echo \'{"loggedIn":true}\'; else echo "1.0.0-test"; fi\nexit 0\n',
+      );
+      chmodSync(join(dir, 'claude'), 0o755);
+    }
+    process.env.PATH = `${dir}${delimiter}${originalPath ?? ''}`;
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'synthetic-local-login-material';
+    clearTokenCache();
+    resetCliVersionCacheForTesting();
+    try {
+      const registry = new ProviderRegistry(
+        config({
+          claude: {
+            name: 'claude',
+            authToken: 'cli:claude:synthetic-marker',
+            disabled: false,
+          },
+        } as KoryphaiosConfig['providers']),
+      );
+      const result = await registry.verifyConnection('claude');
+      expect(result.success).toBe(true);
+      expect(result.state).toBe('verified');
+      expect(result.versionWarning).toContain('below the oldest version');
+      expect(result.versionWarning).toContain('1.0.0');
+      const status = registry.getStatus().find((item) => item.name === 'claude');
+      expect(status?.versionWarning).toBe(result.versionWarning);
+    } finally {
+      resetCliVersionCacheForTesting();
       if (originalPath === undefined) delete process.env.PATH;
       else process.env.PATH = originalPath;
       if (originalToken === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN;

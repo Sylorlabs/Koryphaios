@@ -64,6 +64,11 @@ import { isUnix } from '../runtime/platform';
 import { discardTree } from '../runtime/discard-tree';
 
 const CODEX_TIMEOUT_MS = 300_000;
+function codexIdleMs(): number {
+  const raw = Number(process.env.KORY_TEST_CODEX_IDLE_MS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : CODEX_TIMEOUT_MS;
+}
+
 const CODEX_MODEL_LIST_TIMEOUT_MS = 15_000;
 const CODEX_MODELS_CACHE_MS = 5 * 60_000;
 
@@ -1257,13 +1262,16 @@ export class CodexCliProvider implements Provider {
     // Items the CLI started and has not completed. A command or tool call that
     // runs for minutes prints nothing, which is not a hung turn.
     const openItems = new Set<string>();
-    const timeout = idleTurnTimeout(request.sessionId, CODEX_TIMEOUT_MS, requestTermination, {
+    const timeout = idleTurnTimeout(request.sessionId, codexIdleMs(), requestTermination, {
       deferWhile: () => openItems.size > 0,
     });
 
     child.stderr.on('data', (chunk: Buffer) => (stderr = appendPrivateDiagnostic(stderr, chunk)));
     const consumeLine = (line: string) => {
       if (!line.trim()) return;
+      // A complete JSONL line is progress, even when it carries no visible
+      // event (e.g. thread.started, reconnect notices the CLI retries).
+      timeout.reset();
       try {
         const event = JSON.parse(line) as Record<string, unknown>;
         trackCodexOpenItem(openItems, event);
@@ -1294,7 +1302,10 @@ export class CodexCliProvider implements Provider {
       }
     };
     child.stdout.on('data', (chunk: Buffer) => {
-      timeout.reset();
+      // No re-arm on raw chunks: partial bytes stay buffered in
+      // stdoutBuffer until a newline completes the JSONL frame, and only
+      // consumeLine (below) re-arms the idle clock. A child drip-feeding
+      // newline-less bytes must not defeat the timeout forever.
       if (streamFrameFailure) return;
       try {
         const bounded = appendBoundedProviderFrames(stdoutBuffer, chunk.toString());

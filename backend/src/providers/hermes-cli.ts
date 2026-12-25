@@ -42,6 +42,11 @@ import type { Provider, ProviderEvent, ProviderMessage, StreamRequest } from './
 
 const HERMES_BINARY = 'hermes';
 const HERMES_STREAM_TIMEOUT_MS = 300_000;
+function hermesIdleMs(): number {
+  const raw = Number(process.env.KORY_TEST_HERMES_IDLE_MS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : HERMES_STREAM_TIMEOUT_MS;
+}
+
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
 const MODELS_PROBE_TIMEOUT_MS = 20_000;
 /**
@@ -480,11 +485,13 @@ export class HermesCliProvider implements Provider {
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
     const pendingTools = new Map<string, PendingHermesTool>();
+    let timedOut = false;
     const timeout = idleTurnTimeout(
       request.sessionId,
-      HERMES_STREAM_TIMEOUT_MS,
+      hermesIdleMs(),
       () => {
         providerLog.warn({ provider: 'hermes' }, 'Hermes harness timed out — killing CLI');
+        timedOut = true;
         onAbort();
       },
       { deferWhile: () => pendingTools.size > 0 },
@@ -502,7 +509,6 @@ export class HermesCliProvider implements Provider {
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
-        timeout.reset();
         if (request.signal?.aborted) break;
         const bounded = appendBoundedProviderFrames(
           buffer,
@@ -510,6 +516,10 @@ export class HermesCliProvider implements Provider {
         );
         buffer = bounded.remainder;
         for (const raw of bounded.frames) {
+          // A complete newline-terminated frame is progress. Partial bytes
+          // stay in the remainder and never re-arm the idle clock, so a
+          // child drip-feeding newline-less bytes cannot stall forever.
+          timeout.reset();
           const line = raw.trim();
           if (!line) continue;
           let record: HermesStreamRecord;
@@ -543,12 +553,27 @@ export class HermesCliProvider implements Provider {
       return;
     }
 
-    const exitCode: number = await new Promise((resolve) => {
-      if (child.exitCode !== null) return resolve(child.exitCode);
-      child.once('exit', (code) => resolve(code ?? 0));
-    });
+    // Bound the post-stream exit wait: a child can close stdout yet linger
+    // without exiting, and an unbounded await would hang the turn after the
+    // last event. The idle clock also fired onTimeout already calls onAbort;
+    // race against termination so a SIGTERM-resistant child cannot re-park.
+    const exitCode: number = await Promise.race([
+      new Promise<number>((resolve) => {
+        if (child.exitCode !== null) return resolve(child.exitCode);
+        child.once('exit', (code) => resolve(code ?? 0));
+      }),
+      new Promise<number>((resolve) => {
+        const t = setTimeout(() => resolve(-1), 10_000);
+        t.unref?.();
+      }),
+    ]);
+    if (exitCode === -1) void terminateChildProcess(child, { label: 'hermes' });
     timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
+    if (timedOut && !request.signal?.aborted) {
+      yield { type: 'error', error: 'hermes timed out with no output and was stopped.' };
+      return;
+    }
     if (request.signal?.aborted) return;
 
     for (const event of flushPendingHermesTools(pendingTools)) {

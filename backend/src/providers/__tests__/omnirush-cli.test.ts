@@ -32,6 +32,8 @@ import {
   isOmnirushSeatWait,
   isOmnirushMaintenanceNotice,
   updateOmnirushCli,
+  resetOmnirushDockerEnvironmentCacheForTesting,
+  __omnirushDockerEnvironmentForTesting,
 } from '../omnirush-cli';
 import { createOmnirushKoryToolsArtifact } from '../omnirush-kory-tools';
 import { createKoryBridgeGrantLease, verifySignedBridgeRequest } from '../bridge-grant';
@@ -1327,5 +1329,54 @@ else process.exit(1);
     expect(source).toContain('authenticated MCP bridge');
     expect(source).not.toContain('wrapCommand(');
     expect(source).not.toContain('inferenceSandboxPolicy(');
+  });
+
+  it('does not pin a failed docker probe, and caches a successful one', () => {
+    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-docker-env-'));
+    const previousPath = process.env.PATH;
+    const previousDockerHost = process.env.DOCKER_HOST;
+    try {
+      const calls = join(testRoot, 'docker-calls');
+      const socket = join(testRoot, 'docker.sock');
+      writeFileSync(
+        join(testRoot, 'docker'),
+        `#!${process.execPath}
+import { appendFileSync, existsSync } from 'node:fs';
+appendFileSync(${JSON.stringify(calls)}, 'call\\n');
+console.log('unix://${socket}');
+`,
+        { mode: 0o700 },
+      );
+      chmodSync(join(testRoot, 'docker'), 0o700);
+      delete process.env.DOCKER_HOST;
+      process.env.PATH = testRoot;
+      resetOmnirushDockerEnvironmentCacheForTesting();
+
+      // No daemon socket yet: the probe fails, returns the empty env, and
+      // must not be memoized, so the next call re-probes immediately.
+      expect(__omnirushDockerEnvironmentForTesting()).toEqual({});
+      expect(__omnirushDockerEnvironmentForTesting()).toEqual({});
+      expect(readFileSync(calls, 'utf8')).toBe('call\ncall\n');
+
+      // The daemon appears within the TTL window and is seen at once.
+      writeFileSync(socket, '');
+      expect(__omnirushDockerEnvironmentForTesting()).toEqual({
+        DOCKER_HOST: `unix://${socket}`,
+      });
+      expect(readFileSync(calls, 'utf8')).toBe('call\ncall\ncall\n');
+
+      // A successful probe is cached: no further spawn within the TTL.
+      expect(__omnirushDockerEnvironmentForTesting()).toEqual({
+        DOCKER_HOST: `unix://${socket}`,
+      });
+      expect(readFileSync(calls, 'utf8')).toBe('call\ncall\ncall\n');
+    } finally {
+      resetOmnirushDockerEnvironmentCacheForTesting();
+      if (previousPath === undefined) delete process.env.PATH;
+      else process.env.PATH = previousPath;
+      if (previousDockerHost === undefined) delete process.env.DOCKER_HOST;
+      else process.env.DOCKER_HOST = previousDockerHost;
+      rmSync(testRoot, { recursive: true, force: true });
+    }
   });
 });

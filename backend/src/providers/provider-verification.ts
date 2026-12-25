@@ -64,7 +64,8 @@ import {
   detectOpenCodeCLILogin,
   discoverFreebuffAccounts,
 } from './auth-utils';
-import { probeCliConnection, whichBinary } from './cli-detection';
+import { probeCliConnection, probeCliVersionCached, whichBinary } from './cli-detection';
+import { cliVersionWarning, getCliVersionRange, parseCliVersion } from './cli-compatibility';
 import { discoverCliAccounts } from './cli-accounts';
 import {
   CLI_HARNESS_PROVIDERS,
@@ -125,6 +126,32 @@ export function verificationScopeFor(name: ProviderName): ProviderVerificationSc
   return 'credential';
 }
 
+/**
+ * Warning-only qualified-version check for CLI-backed providers. Probes the
+ * installed binary (async, cached; never spawnSync in a status path) and
+ * records a warning when the version falls outside the floor/ceiling range.
+ * Never fails verification and never disables the provider. Returns the
+ * warning so it can ride on the verification result and the status row.
+ */
+export async function cliVersionWarningFor(
+  name: ProviderName,
+  binary?: string | null,
+): Promise<string | undefined> {
+  const range = getCliVersionRange(name);
+  if (!range) return undefined;
+  const bin = binary ?? whichBinary(range.binary);
+  if (!bin) return undefined;
+  const probed = parseCliVersion(await probeCliVersionCached(bin, name));
+  const warning = cliVersionWarning(name, probed);
+  if (warning) {
+    serverLog.warn(
+      { provider: name, probedVersion: probed, floor: range.floor, ceiling: range.ceiling },
+      warning,
+    );
+  }
+  return warning;
+}
+
 /** Rehydrate a process-local record from a config that persisted a past verdict. */
 export function restoreVerificationRecord(
   records: Map<ProviderName, ProviderVerificationRecord>,
@@ -161,7 +188,21 @@ export async function verifyProviderConnection(
       (credentials.baseUrl ?? undefined) === (existing?.baseUrl ?? undefined) &&
       (credentials.deployment ?? undefined) === (existing?.deployment ?? undefined));
   let result = await probeProviderConnection(host, name, credentials);
-  if (!probesActiveConfig) return result;
+
+  // Warning-only qualified-version check for CLI-backed providers: a probed
+  // version outside the floor/ceiling range is surfaced on the result and
+  // the verification record, and logged, but never fails verification.
+  if (result.success && getCliVersionRange(name)) {
+    const warning = await cliVersionWarningFor(name);
+    if (warning) result = { ...result, versionWarning: warning };
+  }
+  if (!probesActiveConfig) {
+    // A non-active-config probe must not overwrite the record, but a stale
+    // warning from an older binary must not survive either.
+    const record = host.verificationRecords.get(name);
+    if (record) record.versionWarning = result.versionWarning;
+    return result;
+  }
 
   // A catalog probe cannot see plan entitlement, key scoping, or per-model
   // access. When the caller explicitly asked for a full check, close that gap
@@ -175,7 +216,12 @@ export async function verifyProviderConnection(
   const nextState = result.state ?? (result.success ? 'verified' : 'failed');
   if (previous?.state === 'verified') {
     if (result.success && nextState === 'detected') {
-      return { success: true, state: 'verified' };
+      previous.versionWarning = result.versionWarning;
+      return {
+        success: true,
+        state: 'verified',
+        ...(result.versionWarning && { versionWarning: result.versionWarning }),
+      };
     }
     if (!result.success && !isDefinitiveVerificationFailure(result.error)) {
       return result;
@@ -189,6 +235,7 @@ export async function verifyProviderConnection(
     checkedAt,
     scope,
     ...(result.error && { error: result.error }),
+    ...(result.versionWarning && { versionWarning: result.versionWarning }),
   });
   if (nextState === 'verified' && existing) {
     existing.lastVerifiedAt = checkedAt;

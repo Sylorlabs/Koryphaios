@@ -76,6 +76,11 @@ import { discardTree } from '../runtime/discard-tree';
 import { buildDevinAcpPromptBlocks, runDevinAcpTurn, type DevinAcpTurnOutcome } from './devin-acp';
 
 const DEVIN_STREAM_TIMEOUT_MS = 300_000;
+function devinIdleMs(): number {
+  const raw = Number(process.env.KORY_TEST_DEVIN_IDLE_MS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : DEVIN_STREAM_TIMEOUT_MS;
+}
+
 // Poll cadence for the live transcript tail. 100ms keeps tool and text
 // events feeling live, and it is the pacing beat for the tail's sliced
 // text release (one slice per poll).
@@ -95,6 +100,11 @@ export function watchDevinTurn(
 ) {
   const clock = idleTurnTimeout(sessionId, idleMs, onStall, {
     deferWhile: () => tail?.hasOpenToolCall === true,
+    // An open tool call already proves work in progress, so the absolute
+    // ceiling only bounds the no-tool case (a free-form stdout drip with no
+    // transcript activity). 4x the idle window is generous for that path.
+    ceilingMs: idleMs * 4,
+    ceilingDeferWhile: () => tail?.hasOpenToolCall === true,
   });
   return {
     reset: () => clock.reset(),
@@ -848,7 +858,7 @@ export class DevinProvider implements Provider {
     };
     child.once('close', cleanupResources);
     let stalled = false;
-    const timeout = watchDevinTurn(request.sessionId, DEVIN_STREAM_TIMEOUT_MS, liveTail, () => {
+    const timeout = watchDevinTurn(request.sessionId, devinIdleMs(), liveTail, () => {
       providerLog.warn({ provider: 'devin' }, 'Devin harness timed out — killing CLI');
       stalled = true;
       onAbort();
@@ -860,7 +870,10 @@ export class DevinProvider implements Provider {
     // Live text from stdout.
     const stdoutQueue: string[] = [];
     child.stdout.on('data', (c: Buffer) => {
-      timeout.reset();
+      // No re-arm here: this stdout is free-form banner/fallback text with
+      // no event structure, so a drip of newline-less bytes would defeat
+      // the idle clock forever. The transcript tail (timeout.drain) is the
+      // real progress signal, and an absolute ceiling bounds the fallback.
       const t = sanitizeDevinOutput(c.toString());
       if (t) stdoutQueue.push(t);
     });

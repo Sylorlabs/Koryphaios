@@ -9,10 +9,10 @@
 // exists. "loggedIn" is retained as a compatibility alias only. "autoEnabled" means the local
 // adapter was enabled from that signal; it is not an authentication verdict.
 
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import type { ProviderName } from '@koryphaios/shared';
 import { locateWorkBuddyDesktopApp } from './workbuddy-desktop-runtime';
 import { locateFreecodeInstallation } from './freecode-desktop-runtime';
@@ -241,24 +241,83 @@ function cliVersionArgs(provider: ProviderName): string[] {
   return provider === 'devin' ? ['version'] : ['--version'];
 }
 
+/** Injectable seam for the version probe so tests never spawn real CLIs. */
+export type CliVersionProbe = (
+  binary: string,
+  provider: ProviderName,
+) => Promise<string | null>;
+
+/** Default probe: async execFile with the same flags probeCliConnection uses
+ *  for its version fallback. Never spawnSync: a status-path probe must not
+ *  block the event loop (AGENTS.md models/getStatus rule). */
+export const defaultCliVersionProbe: CliVersionProbe = (binary, provider) =>
+  new Promise((resolve) => {
+    const child = execFile(
+      binary,
+      cliVersionArgs(provider),
+      {
+        timeout: CLI_PROBE_TIMEOUT_MS,
+        maxBuffer: 1024 * 1024,
+        encoding: 'utf8',
+        shell: isWindows(),
+      },
+      (error, stdout, stderr) => {
+        if (error) return resolve(null);
+        const output = `${stdout}\n${stderr}`.trim();
+        resolve(output || null);
+      },
+    );
+    child.stdin?.end();
+  });
+
+const CLI_VERSION_CACHE_TTL_MS = 5 * 60 * 1000;
+const cliVersionCache = new Map<string, { version: string | null; probedAt: number }>();
+const cliVersionInFlight = new Map<string, Promise<string | null>>();
+
+/** Test seam: clear cached version probes (a fixture rewriting its binary needs a re-probe). */
+export function resetCliVersionCacheForTesting(): void {
+  cliVersionCache.clear();
+  cliVersionInFlight.clear();
+}
+
 /**
- * Verify the discovered binary is actually executable. A binary on PATH with
- * local login material is not enough: it may be a shim, a broken install, or
- * missing runtime dependencies. Running a lightweight `--version`/`version`
- * probe is the fastest way to prove the CLI can respond.
+ * Async, cached version probe. Results (including failures) are cached per
+ * binary path keyed by mtime+size with a 5-minute TTL, so a status-path
+ * reader never respawns the CLI per call and a failed probe negative-caches
+ * instead of retrying forever. Returns the raw output (or null); callers
+ * parse it with parseCliVersion.
  */
-export function probeCliVersion(binary: string, provider: ProviderName): boolean {
+export async function probeCliVersionCached(
+  binary: string,
+  provider: ProviderName,
+  probe: CliVersionProbe = defaultCliVersionProbe,
+): Promise<string | null> {
+  let key: string;
   try {
-    const result = spawnSync(binary, cliVersionArgs(provider), {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: CLI_PROBE_TIMEOUT_MS,
-      encoding: 'utf8',
-      shell: isWindows(),
-    });
-    return result.status === 0 && (result.stdout?.trim().length ?? 0) > 0;
-  } catch (err: unknown) {
-    return false;
+    const st = statSync(binary);
+    key = `${provider}:${binary}:${st.mtimeMs}:${st.size}`;
+  } catch {
+    key = `${provider}:${binary}:unavailable`;
   }
+  const cached = cliVersionCache.get(key);
+  if (cached && Date.now() - cached.probedAt < CLI_VERSION_CACHE_TTL_MS) {
+    return cached.version;
+  }
+  const inFlight = cliVersionInFlight.get(key);
+  if (inFlight) return inFlight;
+  const pending = (async () => {
+    let version: string | null = null;
+    try {
+      version = await probe(binary, provider);
+    } catch {
+      version = null;
+    }
+    cliVersionCache.set(key, { version, probedAt: Date.now() });
+    cliVersionInFlight.delete(key);
+    return version;
+  })();
+  cliVersionInFlight.set(key, pending);
+  return pending;
 }
 
 /** Explicit verification may contact the account backend. Keep it asynchronous

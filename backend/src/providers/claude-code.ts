@@ -76,6 +76,11 @@ import { isMac, isUnix } from '../runtime/platform';
 import { discardTree } from '../runtime/discard-tree';
 
 const CLAUDE_STREAM_TIMEOUT_MS = 300_000;
+function claudeIdleMs(): number {
+  const raw = Number(process.env.KORY_TEST_CLAUDE_IDLE_MS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : CLAUDE_STREAM_TIMEOUT_MS;
+}
+
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
 
 /** Map a UI reasoning level to a MAX_THINKING_TOKENS budget for the claude CLI.
@@ -1328,7 +1333,7 @@ export class ClaudeCodeProvider implements Provider {
     const runtimeMs =
       sandbox && sandbox.maxRuntimeSeconds > 0
         ? sandbox.maxRuntimeSeconds * 1000
-        : CLAUDE_STREAM_TIMEOUT_MS;
+        : claudeIdleMs();
     // A sandbox runtime cap is policy and stays a fixed wall clock; otherwise the turn
     // ends after sustained silence, not after a fixed five minutes of healthy work.
     const timeout = idleTurnTimeout(
@@ -1376,7 +1381,6 @@ export class ClaudeCodeProvider implements Provider {
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
-        timeout.reset();
         const bounded = appendBoundedProviderFrames(
           buffer,
           decoder.decode(chunk, { stream: true }),
@@ -1384,6 +1388,10 @@ export class ClaudeCodeProvider implements Provider {
         buffer = bounded.remainder;
 
         for (const line of bounded.frames) {
+          // A complete newline-terminated frame is progress. Partial bytes
+          // stay in the remainder and never re-arm the idle clock, so a
+          // child drip-feeding newline-less bytes cannot stall forever.
+          timeout.reset();
           const raw = line.trim();
           if (!raw) continue;
           let envelope: ClaudeStreamEnvelope;

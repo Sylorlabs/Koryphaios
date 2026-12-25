@@ -36,6 +36,8 @@ export type ProviderVerificationResult = {
   /** Exact evidence established by this probe. */
   scope?: ProviderVerificationScope;
   error?: string;
+  /** Non-fatal qualified-version warning for CLI-backed providers. */
+  versionWarning?: string;
 };
 
 export interface ProviderVerificationRecord {
@@ -43,6 +45,8 @@ export interface ProviderVerificationRecord {
   checkedAt: number;
   scope: ProviderVerificationScope;
   error?: string;
+  /** Non-fatal qualified-version warning for CLI-backed providers. */
+  versionWarning?: string;
 }
 
 /** The credential/endpoint material a caller may supply to `verifyConnection`. */
@@ -86,8 +90,13 @@ export type ProviderStatusEntry = {
   connectionState:
     'not_configured' | 'detected' | 'verified' | 'failed' | 'unknown' | 'unavailable';
   verifiedAt?: number;
+  /** True when the catalog signature has not changed within the scheduler's
+   *  staleness threshold. Visibility only; never a refresh failure. */
+  catalogStale?: boolean;
   verificationScope?: ProviderVerificationScope;
   verificationError?: string;
+  /** Non-fatal qualified-version warning for CLI-backed providers. */
+  versionWarning?: string;
   offlineReason?: string;
   endpointUrl?: string;
   modelCatalogUrl?: string;

@@ -2,7 +2,20 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
-import { detectAgentClis, whichBinary, canAutoEnable, probeCliConnection } from '../cli-detection';
+import {
+  detectAgentClis,
+  whichBinary,
+  canAutoEnable,
+  probeCliConnection,
+  probeCliVersionCached,
+  resetCliVersionCacheForTesting,
+} from '../cli-detection';
+import {
+  parseCliVersion,
+  compareCliVersions,
+  cliVersionWarning,
+  getCliVersionRange,
+} from '../cli-compatibility';
 import {
   detectAntigravityCLILogin,
   detectCursorCLILogin,
@@ -275,6 +288,73 @@ describe('login detectors (deterministic via temp HOME)', () => {
       JSON.stringify({ tokens: { access_token: 'a' } }),
     );
     expect(detectCodexCLILogin()).toBe(true);
+  });
+});
+
+describe('CLI version parsing and floors', () => {
+  it('parses v-prefixes, prose, and date-based versions tolerantly', () => {
+    expect(parseCliVersion('opencode v2.5.1')).toBe('2.5.1');
+    expect(parseCliVersion('cursor-agent 2026.11.13-eacade1')).toBe('2026.11.13');
+    expect(parseCliVersion('claude 2.1.337 (stable)')).toBe('2.1.337');
+    expect(parseCliVersion('2.1.0')).toBe('2.1.0');
+    expect(parseCliVersion('no version here')).toBeNull();
+    expect(parseCliVersion('12')).toBeNull();
+    expect(parseCliVersion('')).toBeNull();
+    expect(parseCliVersion(null)).toBeNull();
+    expect(parseCliVersion(undefined)).toBeNull();
+  });
+
+  it('compares versions segment by segment with missing segments as zero', () => {
+    expect(compareCliVersions('2.1.337', '2.1.0')).toBe(1);
+    expect(compareCliVersions('2.1.0', '2.10.0')).toBe(-1);
+    expect(compareCliVersions('1.2', '1.2.0')).toBe(0);
+    expect(compareCliVersions('garbage', '1.2.0')).toBeNull();
+  });
+
+  it('warns below the floor, not at or above it, and stays silent when unknown', () => {
+    expect(getCliVersionRange('claude')?.floor).toBe('2.1.0');
+    expect(cliVersionWarning('claude', '2.0.9')).toContain('below the oldest version');
+    expect(cliVersionWarning('claude', '2.1.0')).toBeUndefined();
+    expect(cliVersionWarning('claude', '2.1.337')).toBeUndefined();
+    expect(cliVersionWarning('claude', 'claude 2.1.337')).toBeUndefined();
+    expect(cliVersionWarning('claude', 'garbage')).toBeUndefined();
+    expect(cliVersionWarning('claude', null)).toBeUndefined();
+    expect(cliVersionWarning('openai', '0.0.1')).toBeUndefined();
+  });
+});
+
+describe('probeCliVersionCached', () => {
+  beforeEach(() => resetCliVersionCacheForTesting());
+  afterEach(() => resetCliVersionCacheForTesting());
+
+  it('does not respawn within the TTL and negative-caches failures', async () => {
+    const fake = join(tmpHome, 'fake-cli');
+    writeFileSync(fake, '#!/bin/sh\n');
+    chmodSync(fake, 0o755);
+    let calls = 0;
+    const probe = async () => {
+      calls++;
+      return 'fake-cli 1.2.3';
+    };
+    expect(await probeCliVersionCached(fake, 'claude', probe)).toBe('fake-cli 1.2.3');
+    expect(await probeCliVersionCached(fake, 'claude', probe)).toBe('fake-cli 1.2.3');
+    expect(calls).toBe(1);
+
+    // Rewriting the binary changes mtime/size, so the next probe respawns.
+    writeFileSync(fake, '#!/bin/sh\n# changed\n');
+    chmodSync(fake, 0o755);
+    expect(await probeCliVersionCached(fake, 'claude', probe)).toBe('fake-cli 1.2.3');
+    expect(calls).toBe(2);
+
+    // Failures negative-cache: a null result is not retried within the TTL.
+    let failCalls = 0;
+    const failing = async (): Promise<string | null> => {
+      failCalls++;
+      return null;
+    };
+    expect(await probeCliVersionCached(fake, 'codex', failing)).toBeNull();
+    expect(await probeCliVersionCached(fake, 'codex', failing)).toBeNull();
+    expect(failCalls).toBe(1);
   });
 });
 

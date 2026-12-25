@@ -67,6 +67,11 @@ import { isUnix } from '../runtime/platform';
 import { discardTree } from '../runtime/discard-tree';
 
 const GROK_STREAM_TIMEOUT_MS = 300_000;
+function grokIdleMs(): number {
+  const raw = Number(process.env.KORY_TEST_GROK_IDLE_MS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : GROK_STREAM_TIMEOUT_MS;
+}
+
 /** Bound for the `grok models` catalog probe. Without it a CLI that hangs
  *  before printing anything wedges `refreshModelsInBackground` forever:
  *  `modelsFetchInProgress` never clears and every later status read returns
@@ -385,7 +390,7 @@ export class GrokBuildProvider implements Provider {
     let openGrokTool: () => boolean = () => false;
     const timeout = idleTurnTimeout(
       request.sessionId,
-      GROK_STREAM_TIMEOUT_MS,
+      grokIdleMs(),
       () => {
         providerLog.warn({ provider: 'grok' }, 'Grok Build harness timed out — killing CLI');
         onAbort();

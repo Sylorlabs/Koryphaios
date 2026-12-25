@@ -69,6 +69,11 @@ import {
 import { discardTree } from '../runtime/discard-tree';
 
 const CODEBUDDY_STREAM_TIMEOUT_MS = 300_000;
+function codebuddyIdleMs(): number {
+  const raw = Number(process.env.KORY_TEST_CODEBUDDY_IDLE_MS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : CODEBUDDY_STREAM_TIMEOUT_MS;
+}
+
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
 
 // ── Reasoning-effort discovery from the installed CLI ───────────────────────
@@ -894,14 +899,16 @@ export class CodeBuddyProvider implements Provider {
     const runtimeMs =
       sandbox && sandbox.maxRuntimeSeconds > 0
         ? sandbox.maxRuntimeSeconds * 1000
-        : CODEBUDDY_STREAM_TIMEOUT_MS;
+        : codebuddyIdleMs();
     // A sandbox runtime cap is policy and stays a fixed wall clock; otherwise the turn
     // ends after sustained silence, not after a fixed five minutes of healthy work.
+    let timedOut = false;
     const timeout = idleTurnTimeout(
       request.sessionId,
       runtimeMs,
       () => {
         providerLog.warn({ provider: 'codebuddy' }, 'CodeBuddy harness timed out — killing CLI');
+        timedOut = true;
         onAbort();
       },
       {
@@ -937,13 +944,16 @@ export class CodeBuddyProvider implements Provider {
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
-        timeout.reset();
         const bounded = appendBoundedProviderFrames(
           buffer,
           decoder.decode(chunk, { stream: true }),
         );
         buffer = bounded.remainder;
         for (const line of bounded.frames) {
+          // A complete newline-terminated frame is progress. Partial bytes
+          // stay in the remainder and never re-arm the idle clock, so a
+          // child drip-feeding newline-less bytes cannot stall forever.
+          timeout.reset();
           const raw = line.trim();
           if (!raw) continue;
           let envelope: BuddyStreamEnvelope;
@@ -977,12 +987,27 @@ export class CodeBuddyProvider implements Provider {
       return;
     }
 
-    const exitCode: number = await new Promise((resolve) => {
-      if (child.exitCode !== null) return resolve(child.exitCode);
-      child.once('exit', (code) => resolve(code ?? 0));
-    });
+    // Bound the post-stream exit wait: a child can close stdout yet linger
+    // without exiting, and an unbounded await would hang the turn after the
+    // last event. The idle clock also fired onTimeout already calls onAbort;
+    // race against termination so a SIGTERM-resistant child cannot re-park.
+    const exitCode: number = await Promise.race([
+      new Promise<number>((resolve) => {
+        if (child.exitCode !== null) return resolve(child.exitCode);
+        child.once('exit', (code) => resolve(code ?? 0));
+      }),
+      new Promise<number>((resolve) => {
+        const t = setTimeout(() => resolve(-1), 10_000);
+        t.unref?.();
+      }),
+    ]);
+    if (exitCode === -1) void terminateChildProcess(child, { label: 'codebuddy' });
     timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
+    if (timedOut && !request.signal?.aborted) {
+      yield { type: 'error', error: 'codebuddy timed out with no output and was stopped.' };
+      return;
+    }
     softCleanup?.();
     if (researchRoot) discardTree(researchRoot);
     if (request.signal?.aborted) return;

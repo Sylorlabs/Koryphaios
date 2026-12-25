@@ -589,3 +589,100 @@ export const CLI_ADAPTER_COMPATIBILITY_BY_PROVIDER: ReadonlyMap<
 export function getCliAdapterCompatibility(provider: string): CliAdapterCompatibility | undefined {
   return CLI_ADAPTER_COMPATIBILITY.find((entry) => entry.provider === provider);
 }
+
+/**
+ * Conservative qualified-version floors for CLI-backed providers.
+ *
+ * A floor is the oldest version Kory has actually qualified against, set at
+ * or below the installed version seen when the floor was established with
+ * patch headroom (installed major.minor, patch 0). Floors are re-earned on
+ * upgrade: raising one requires the same live revalidation the adapters
+ * already owe (see the `revalidate` lists above and AGENTS.md). A probed
+ * version below the floor (or above a ceiling, when a known-bad newer range
+ * exists) produces a warning only; it never fails verification or disables
+ * the provider. Providers without evidence have no entry and never warn.
+ */
+export interface CliVersionRange {
+  /** Binary looked up on PATH to probe. */
+  readonly binary: string;
+  /** Oldest qualified version (inclusive). */
+  readonly floor?: string;
+  /** Newest qualified version (inclusive); set only for a known-bad newer range. */
+  readonly ceiling?: string;
+}
+
+export const CLI_VERSION_RANGES: Readonly<Partial<Record<ProviderName, CliVersionRange>>> = {
+  // Installed 2.1.337 when established; floor 2.1.0 leaves patch headroom.
+  claude: { binary: 'claude', floor: '2.1.0' },
+  // Installed 0.174.0 when established.
+  codex: { binary: 'codex', floor: '0.174.0' },
+  // Installed 3000.17.27 when established.
+  devin: { binary: 'devin', floor: '3000.17.0' },
+  // Live-qualified against agy 1.2.16 (see AGENTS.md Antigravity contract);
+  // installed 1.6.4 at establishment, floor stays at the qualified evidence.
+  antigravity: { binary: 'agy', floor: '1.2.0' },
+  // Installed 2026.11.13-eacade1 (date-based) when established.
+  cursor: { binary: 'cursor-agent', floor: '2026.11.0' },
+  // Installed v2.5.1 when established.
+  opencode: { binary: 'opencode', floor: '2.5.0' },
+  // Installed v0.23.3 when established.
+  hermes: { binary: 'hermes', floor: '0.23.0' },
+  // Installed 2.168.2 when established.
+  codebuddy: { binary: 'codebuddy', floor: '2.168.0' },
+  // Installed 1.2.1 when established.
+  qoder: { binary: 'qodercli', floor: '1.2.0' },
+};
+
+export function getCliVersionRange(provider: string): CliVersionRange | undefined {
+  return CLI_VERSION_RANGES[provider as ProviderName];
+}
+
+/**
+ * Extract the leading numeric dotted version from CLI output. Tolerates a
+ * leading `v`, surrounding prose, and suffixes such as
+ * `2026.11.13-eacade1` (cursor-agent date-based versions): only the leading
+ * dotted numeric prefix is kept. Returns null when no dotted numeric
+ * version is present; single bare numbers are not treated as versions.
+ */
+export function parseCliVersion(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const match = raw.match(/\bv?(\d+(?:\.\d+)+)/i);
+  return match ? match[1] : null;
+}
+
+/** Numeric segment-by-segment comparison; missing segments count as 0. */
+export function compareCliVersions(a: string, b: string): number | null {
+  const pa = parseCliVersion(a);
+  const pb = parseCliVersion(b);
+  if (pa === null || pb === null) return null;
+  const sa = pa.split('.').map((n) => Number.parseInt(n, 10));
+  const sb = pb.split('.').map((n) => Number.parseInt(n, 10));
+  const len = Math.max(sa.length, sb.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (sa[i] ?? 0) - (sb[i] ?? 0);
+    if (diff !== 0) return diff < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Warning text when a probed version falls outside the provider's qualified
+ * range, or undefined when in range, unparseable, or unevidenced. Warning
+ * only: callers must not fail verification on this.
+ */
+export function cliVersionWarning(
+  provider: string,
+  probedVersion: string | null | undefined,
+): string | undefined {
+  const range = getCliVersionRange(provider);
+  if (!range || !probedVersion) return undefined;
+  const parsed = parseCliVersion(probedVersion);
+  if (parsed === null) return undefined;
+  if (range.floor && (compareCliVersions(parsed, range.floor) ?? 0) < 0) {
+    return `${range.binary} ${parsed} is below the oldest version Koryphaios has qualified (${range.floor}). Update the CLI when convenient; the provider stays connected.`;
+  }
+  if (range.ceiling && (compareCliVersions(parsed, range.ceiling) ?? 0) > 0) {
+    return `${range.binary} ${parsed} is above the newest version Koryphaios has qualified (${range.ceiling}). The provider stays connected; a Koryphaios update may be needed for full compatibility.`;
+  }
+  return undefined;
+}

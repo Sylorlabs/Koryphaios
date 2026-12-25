@@ -60,6 +60,11 @@ import {
 import { discardTree } from '../runtime/discard-tree';
 
 const CURSOR_STREAM_TIMEOUT_MS = 300_000;
+function cursorIdleMs(): number {
+  const raw = Number(process.env.KORY_TEST_CURSOR_IDLE_MS ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : CURSOR_STREAM_TIMEOUT_MS;
+}
+
 const MODELS_CACHE_TTL_MS = 5 * 60_000;
 // Startup and Settings both request a forced catalog refresh. Coalesce those
 // requests so UI remounts cannot turn model discovery into a CLI spawn loop.
@@ -616,11 +621,13 @@ export class CursorProvider implements Provider {
     });
     // A tool the CLI started and has not finished is silent without being hung.
     const openToolCalls = new Set<string>();
+    let timedOut = false;
     const timeout = idleTurnTimeout(
       request.sessionId,
-      CURSOR_STREAM_TIMEOUT_MS,
+      cursorIdleMs(),
       () => {
         providerLog.warn({ provider: 'cursor' }, 'Cursor harness timed out — killing CLI');
+        timedOut = true;
         onAbort();
       },
       { deferWhile: () => openToolCalls.size > 0 },
@@ -636,7 +643,6 @@ export class CursorProvider implements Provider {
 
     try {
       for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
-        timeout.reset();
         if (request.signal?.aborted) break;
         const bounded = appendBoundedProviderFrames(
           buffer,
@@ -644,6 +650,10 @@ export class CursorProvider implements Provider {
         );
         buffer = bounded.remainder;
         for (const raw of bounded.frames) {
+          // A complete newline-terminated frame is progress. Partial bytes
+          // stay in the remainder and never re-arm the idle clock, so a
+          // child drip-feeding newline-less bytes cannot stall forever.
+          timeout.reset();
           const line = raw.trim();
           if (!line) continue;
           let row: CursorStreamLine;
@@ -685,12 +695,27 @@ export class CursorProvider implements Provider {
       return;
     }
 
-    const exitCode: number = await new Promise((resolve) => {
-      if (child.exitCode !== null) return resolve(child.exitCode);
-      child.once('exit', (code) => resolve(code ?? 0));
-    });
+    // Bound the post-stream exit wait: a child can close stdout yet linger
+    // without exiting, and an unbounded await would hang the turn after the
+    // last event. The idle clock also fired onTimeout already calls onAbort;
+    // race against termination so a SIGTERM-resistant child cannot re-park.
+    const exitCode: number = await Promise.race([
+      new Promise<number>((resolve) => {
+        if (child.exitCode !== null) return resolve(child.exitCode);
+        child.once('exit', (code) => resolve(code ?? 0));
+      }),
+      new Promise<number>((resolve) => {
+        const t = setTimeout(() => resolve(-1), 10_000);
+        t.unref?.();
+      }),
+    ]);
+    if (exitCode === -1) void terminateChildProcess(child, { label: 'cursor' });
     timeout.clear();
     request.signal?.removeEventListener('abort', onAbort);
+    if (timedOut && !request.signal?.aborted) {
+      yield { type: 'error', error: 'cursor timed out with no output and was stopped.' };
+      return;
+    }
     if (request.signal?.aborted) return;
 
     if (exitCode !== 0 && !sawContent) {

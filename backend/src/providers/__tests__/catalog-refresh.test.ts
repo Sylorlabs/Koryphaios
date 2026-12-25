@@ -14,7 +14,9 @@ import {
   IDLE_BACKOFF_FACTOR,
   IDLE_SUSPEND_MS,
   IDLE_THRESHOLD_MS,
+  CATALOG_STALE_MS,
 } from '../catalog-refresh';
+import { providerLog } from '../../logger';
 
 const T0 = 1_700_000_000_000;
 
@@ -670,6 +672,81 @@ describe('jitter', () => {
     // Bounded, so jitter can never become an unbounded refresh loop.
     expect(earlyNext).toBeGreaterThanOrEqual(CHEAP_INTERVAL_MS * 0.9);
     expect(lateNext).toBeLessThanOrEqual(CHEAP_INTERVAL_MS * 1.1);
+  });
+});
+
+describe('CatalogRefreshScheduler catalog staleness', () => {
+  it('flags an unchanged catalog stale once, clears it on change, and keeps the zero-model failure path', async () => {
+    const provider = new FakeProvider('ollama');
+    provider.models = [def('llama3', 'ollama')];
+    let now = T0;
+    const scheduler = makeScheduler(fakeRegistry([provider]), () => now);
+
+    const warnings: Array<{ provider?: unknown }> = [];
+    const originalWarn = providerLog.warn;
+    providerLog.warn = ((obj: unknown, msg?: unknown) => {
+      if (String(msg).includes('staleness')) warnings.push(obj as { provider?: unknown });
+      return providerLog;
+    }) as never;
+
+    try {
+      // First observation: records the change time, not stale.
+      await tick(scheduler, now);
+      let state = scheduler.getStatus().providers[0];
+      expect(state.catalogStale).toBe(false);
+      expect(state.lastCatalogChangeAt).toBe(T0);
+      expect(state.lastOutcome).toBe('unchanged');
+
+      // Well inside the cheap threshold: still not stale.
+      now = T0 + CATALOG_STALE_MS.cheap - 60_000;
+      await tick(scheduler, now);
+      state = scheduler.getStatus().providers[0];
+      expect(state.catalogStale).toBe(false);
+      expect(state.consecutiveFailures).toBe(0);
+      expect(state.lastOutcome).toBe('unchanged');
+      expect(warnings).toHaveLength(0);
+
+      // Past the threshold with the identical signature: stale, one warn,
+      // and still counted as success (no failure backoff). The jump must also
+      // clear the cheap cadence since the previous tick, or nothing is due.
+      now = T0 + CATALOG_STALE_MS.cheap + 11 * 60_000;
+      await tick(scheduler, now);
+      state = scheduler.getStatus().providers[0];
+      expect(state.catalogStale).toBe(true);
+      expect(state.consecutiveFailures).toBe(0);
+      expect(state.lastOutcome).toBe('unchanged');
+      expect(warnings).toEqual([{ provider: 'ollama' }].map((w) => expect.objectContaining(w)));
+
+      // Another unchanged tick does not warn again.
+      now += CHEAP_INTERVAL_MS + 60_000;
+      await tick(scheduler, now);
+      expect(scheduler.getStatus().providers[0].catalogStale).toBe(true);
+      expect(warnings).toHaveLength(1);
+
+      // A signature change clears staleness, restarts the clock, and reports refreshed.
+      provider.onRefresh = () => {
+        provider.models = [def('llama3', 'ollama'), def('qwen4', 'ollama')];
+      };
+      now += CHEAP_INTERVAL_MS + 60_000;
+      await tick(scheduler, now);
+      state = scheduler.getStatus().providers[0];
+      expect(state.catalogStale).toBe(false);
+      expect(state.lastCatalogChangeAt).toBe(now);
+      expect(state.lastOutcome).toBe('refreshed');
+      expect(warnings).toHaveLength(1);
+
+      // Zero-model failure path is unchanged and does not set stale.
+      provider.models = [];
+      provider.onRefresh = null;
+      now += CHEAP_INTERVAL_MS + 60_000;
+      await tick(scheduler, now);
+      state = scheduler.getStatus().providers[0];
+      expect(state.lastOutcome).toBe('failed');
+      expect(state.consecutiveFailures).toBe(1);
+      expect(state.catalogStale).toBe(false);
+    } finally {
+      providerLog.warn = originalWarn;
+    }
   });
 });
 

@@ -342,6 +342,11 @@ function omnirushReleaseEnvironment(
  * a turn is starting. The daemon endpoint changes on the scale of minutes at
  * fastest (a docker context switch or a colima restart), so a short TTL
  * collapses the cost to one probe per window instead of two spawns per turn.
+ * Only a successful probe (one that yielded a DOCKER_HOST) is memoized,
+ * mirroring the container-architecture memo below: an empty result means the
+ * daemon was not found, and caching it would pin that miss for the whole TTL
+ * even after the daemon starts. The failure return contract is unchanged
+ * (an empty env); it is simply not stored, so the next call re-probes.
  */
 const DOCKER_ENV_CACHE_TTL_MS = 5 * 60_000;
 let dockerEnvCache: { at: number; env: NodeJS.ProcessEnv } | null = null;
@@ -349,6 +354,11 @@ let dockerEnvCache: { at: number; env: NodeJS.ProcessEnv } | null = null;
 /** Test seam: a docker context switch in a fixture must be visible at once. */
 export function resetOmnirushDockerEnvironmentCacheForTesting(): void {
   dockerEnvCache = null;
+}
+
+/** Test seam: run the same cached/uncached probe the turn path uses. */
+export function __omnirushDockerEnvironmentForTesting(): NodeJS.ProcessEnv {
+  return omnirushDockerEnvironment();
 }
 
 function omnirushDockerEnvironment(): NodeJS.ProcessEnv {
@@ -359,7 +369,7 @@ function omnirushDockerEnvironment(): NodeJS.ProcessEnv {
     return dockerEnvCache.env;
   }
   const env = probeOmnirushDockerEnvironment();
-  dockerEnvCache = { at: now, env };
+  if (env.DOCKER_HOST) dockerEnvCache = { at: now, env };
   return env;
 }
 

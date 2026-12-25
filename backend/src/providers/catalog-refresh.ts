@@ -70,6 +70,21 @@ export const CHEAP_INTERVAL_MS = 10 * 60_000;
 /** 1 hour for metered catalog calls and large shared registries. */
 export const HOURLY_INTERVAL_MS = 60 * 60_000;
 
+/**
+ * How long a non-empty catalog may go without its signature changing before
+ * it is reported as stale. This is visibility only: staleness never counts
+ * as a refresh failure and never drives backoff, because a working vendor
+ * catalog legitimately does not change for months. The thresholds sit well
+ * above each tier's cadence (cheap 1h = 6 ticks, hourly/cli 6h = 6 ticks),
+ * so a catalog is only flagged when many consecutive discoveries returned
+ * the identical signature.
+ */
+export const CATALOG_STALE_MS: Record<CatalogRefreshTier, number> = {
+  cheap: 60 * 60_000,
+  hourly: 6 * 60 * 60_000,
+  cli: 6 * 60 * 60_000,
+};
+
 /** Subprocess-backed adapters. Discovery starts the provider's own CLI. */
 const CLI_BACKED_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   'claude',
@@ -237,6 +252,14 @@ export interface CatalogRefreshState {
   nextAttemptAt: number;
   lastAttemptAt: number;
   lastRefreshAt: number;
+  /**
+   * When the catalog signature last changed (or was first observed). Zero
+   * until the first successful refresh. A catalog unchanged since then for
+   * longer than the tier staleness threshold is reported via `catalogStale`.
+   */
+  lastCatalogChangeAt: number;
+  /** True when the signature has not changed within the staleness threshold. */
+  catalogStale: boolean;
   lastOutcome: CatalogRefreshOutcome;
   consecutiveFailures: number;
   modelCount: number;
@@ -265,6 +288,12 @@ interface ProviderSchedule {
   consecutiveFailures: number;
   failureBackoffMs: number;
   modelCount: number;
+  /** Last observed catalog signature, for change detection. */
+  lastSignature: string | null;
+  /** Clock time the signature last changed (or was first observed). */
+  lastCatalogChangeAt: number;
+  /** Stale visibility flag; set on threshold crossing, cleared on change. */
+  catalogStale: boolean;
   inFlight: boolean;
 }
 
@@ -418,6 +447,8 @@ export class CatalogRefreshScheduler {
         nextAttemptAt: s.nextAttemptAt,
         lastAttemptAt: s.lastAttemptAt,
         lastRefreshAt: s.lastRefreshAt,
+        lastCatalogChangeAt: s.lastCatalogChangeAt,
+        catalogStale: s.catalogStale,
         lastOutcome: s.lastOutcome,
         consecutiveFailures: s.consecutiveFailures,
         modelCount: s.modelCount,
@@ -462,6 +493,9 @@ export class CatalogRefreshScheduler {
       consecutiveFailures: 0,
       failureBackoffMs: 0,
       modelCount: 0,
+      lastSignature: null,
+      lastCatalogChangeAt: 0,
+      catalogStale: false,
       inFlight: false,
     };
     schedule.tier = tier;
@@ -655,6 +689,34 @@ export class CatalogRefreshScheduler {
     schedule.consecutiveFailures = 0;
     schedule.failureBackoffMs = 0;
     schedule.lastOutcome = afterSignature === beforeSignature ? 'unchanged' : 'refreshed';
+
+    // Staleness visibility (never a failure): track when the signature last
+    // changed. A first observation, or any change, restarts the clock and
+    // clears staleness. An unchanged signature past the tier threshold flips
+    // the stale flag and warns exactly once, on that transition only.
+    const changed = schedule.lastSignature === null || afterSignature !== schedule.lastSignature;
+    schedule.lastSignature = afterSignature;
+    if (changed) {
+      schedule.lastCatalogChangeAt = this.now();
+      schedule.catalogStale = false;
+    } else if (
+      !schedule.catalogStale &&
+      schedule.lastCatalogChangeAt > 0 &&
+      this.now() - schedule.lastCatalogChangeAt >= CATALOG_STALE_MS[schedule.tier]
+    ) {
+      schedule.catalogStale = true;
+      providerLog.warn(
+        {
+          provider: provider.name,
+          tier: schedule.tier,
+          lastCatalogChangeAt: schedule.lastCatalogChangeAt,
+          unchangedForMs: this.now() - schedule.lastCatalogChangeAt,
+          thresholdMs: CATALOG_STALE_MS[schedule.tier],
+          modelCount: schedule.modelCount,
+        },
+        'Provider catalog unchanged past staleness threshold (signature identical across refreshes)',
+      );
+    }
     return schedule.lastOutcome;
   }
 }
