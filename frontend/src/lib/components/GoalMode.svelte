@@ -75,7 +75,12 @@
 
   let activeGoals = $derived(goalStore.goals.filter(isActiveGoal));
   let steered = $derived(
-    pickSteeredGoal(goalStore.goals, goalStore.selectedGoalId, sessionStore.activeSessionId ?? undefined),
+    pickSteeredGoal(
+      goalStore.goals,
+      goalStore.selectedGoalId,
+      sessionStore.activeSessionId ?? undefined,
+      projectStore.currentPath ?? undefined,
+    ),
   );
   let steeredPhase = $derived(steered ? goalPhase(steered) : null);
   let steeringAction = $derived(steered ? goalSteeringAction(steered) : null);

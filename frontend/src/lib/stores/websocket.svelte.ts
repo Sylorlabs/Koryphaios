@@ -55,6 +55,7 @@ import {
   mapDeviceSessionIds,
 } from './device-routing.svelte';
 import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
+import { goalInContext } from '$lib/utils/goal-actions';
 import { toastStore } from './toast.svelte';
 import { providersStore, loadProvidersFromApi } from './providers.svelte';
 import { feedStore } from './feed.svelte';
@@ -1431,15 +1432,26 @@ function handleMessage(msg: WSMessage) {
       };
       const update = goalStore.handleUpdated(payload);
       if (update.managerCreated && payload.goal) {
-        goalStore.selectedGoalId = payload.goal.id;
-        toastStore.success('Kory started a durable goal');
-        queueMicrotask(() =>
-          window.dispatchEvent(
-            new CustomEvent('kory:goal-action', {
-              detail: { action: 'goal_open', source: 'manager' },
-            }),
-          ),
+        // Only claim the goal when it belongs to the chat actually open: a
+        // manager-created session goal for another chat must not hijack this
+        // chat's steering bar. The toast still announces it.
+        const inContext = goalInContext(
+          payload.goal,
+          sessionStore.sessions.find((s) => s.id === sessionStore.activeSessionId)
+            ?.workingDirectory,
+          sessionStore.activeSessionId ?? undefined,
         );
+        toastStore.success('Kory started a durable goal');
+        if (inContext) {
+          goalStore.selectedGoalId = payload.goal.id;
+          queueMicrotask(() =>
+            window.dispatchEvent(
+              new CustomEvent('kory:goal-action', {
+                detail: { action: 'goal_open', source: 'manager' },
+              }),
+            ),
+          );
+        }
       }
       break;
     }

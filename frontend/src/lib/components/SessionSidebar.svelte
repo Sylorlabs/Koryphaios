@@ -3,6 +3,8 @@
   // level archive chord. The event object is shared, so handled events are
   // remembered here and answered once.
   const handledArchiveChatEvents = new WeakSet<object>();
+  // Same dedup for the Mod+digit chat jump, for the same reason.
+  const handledJumpChatEvents = new WeakSet<object>();
 </script>
 
 <script lang="ts">
@@ -31,6 +33,13 @@
   import ProjectIconContextMenu from './ProjectIconContextMenu.svelte';
   import ChatActionsMenu from './ChatActionsMenu.svelte';
   import type { LineageRow } from '$lib/utils/session-lineage';
+  import { buildLineageRows } from '$lib/utils/session-lineage';
+  import {
+    chatIdForDigit,
+    isEditableTarget,
+    pickMostVisibleProject,
+    type ProjectVisibility,
+  } from '$lib/utils/shortcut-chat-jump';
   import { copyText } from '$lib/utils/clipboard';
   import {
     chatSidebarPrefs,
@@ -231,7 +240,75 @@
     else next.add(sessionId);
     collapsedLineageIds = next;
   }
+
+  /**
+   * Mod+1..9 jump: open the nth most recent chat in the project most on
+   * screen in this sidebar. Rects are measured at press time against this
+   * instance's scroll container, so no observer bookkeeping can go stale.
+   * The digit walks the same lineage-flattened order the rows render in.
+   * Opening goes through the sidebar's own select path so per-chat state
+   * (permission mode, goal scoping, composer drafts) stays contained.
+   */
+  function handleJumpToChatChord(e: KeyboardEvent) {
+    if (handledJumpChatEvents.has(e)) return;
+    // The user's binding for the digit wins: a rebound chord still jumps,
+    // and the built-in Mod+digit only fires while it is the bound chord.
+    let digit: number | null = null;
+    for (let candidate = 1; candidate <= 9; candidate++) {
+      if (shortcutStore.matches(`jump_to_chat_${candidate}`, e)) {
+        digit = candidate;
+        break;
+      }
+    }
+    if (digit === null) return;
+    // Repeats and IME composition never jump, even on a rebound chord.
+    if (e.repeat || e.isComposing) return;
+    if (isEditableTarget(e.target)) return;
+    // A modal owns the keyboard; jumping chats under it would be a surprise.
+    if (document.querySelector('[aria-modal="true"]')) return;
+
+    const container = treeScrollContainer;
+    if (!container) return;
+    const containerRect = container.getBoundingClientRect();
+    if (containerRect.height === 0 || containerRect.width === 0) return;
+
+    const activeKey =
+      projectGroups.find((project) =>
+        project.sessions.some((session) => session.id === sessionStore.activeSessionId),
+      )?.key ?? null;
+
+    const candidates: ProjectVisibility[] = [];
+    for (const project of projectGroups) {
+      const section = container.querySelector<HTMLElement>(
+        `[data-project-key="${CSS.escape(project.key)}"]`,
+      );
+      if (!section) continue;
+      const rect = section.getBoundingClientRect();
+      if (rect.height === 0) continue;
+      const chatIds = buildLineageRows(
+        project.sessions.filter((session) => !chatSidebarPrefs.isPinned(session.id)),
+        collapsedLineageIds,
+      ).map((row) => row.session.id);
+      if (chatIds.length === 0) continue;
+      candidates.push({ projectKey: project.key, rect, chatIds });
+    }
+
+    const winner = pickMostVisibleProject(candidates, containerRect, activeKey);
+    if (!winner) return;
+    const targetId = chatIdForDigit(
+      winner.chatIds,
+      digit,
+      sessionStore.activeSessionId || null,
+    );
+    if (!targetId) return;
+
+    handledJumpChatEvents.add(e);
+    e.preventDefault();
+    void selectSession(targetId);
+  }
   let collapsedWorkspaceRoot = $state<string | null>(null);
+  /** The scroll container project sections are measured against at press time. */
+  let treeScrollContainer: HTMLElement | undefined = $state();
   let sessionBilling = $state<Record<string, SessionBillingSummary>>({});
   /** True once the first session-costs payload has landed, so an absent session
    *  means "no metered spend" rather than "not loaded yet". */
@@ -364,6 +441,7 @@
       void handleArchive(new MouseEvent('click'), id);
     };
     window.addEventListener('keydown', handleArchiveChord);
+    window.addEventListener('keydown', handleJumpToChatChord);
     const handleBillingPreferencesChanged = () => {
       loadSidebarBillingPreferences();
       void loadSessionBilling();
@@ -390,6 +468,7 @@
       stopBillingPoll();
       if (billingRefreshTimer) clearTimeout(billingRefreshTimer);
       window.removeEventListener('keydown', handleArchiveChord);
+      window.removeEventListener('keydown', handleJumpToChatChord);
       window.removeEventListener('kory:usage-changed', handleUsageChanged);
       window.removeEventListener(
         'kory:billing-preferences-changed',
@@ -1430,7 +1509,10 @@
        at opacity 0, which leaves a scroll range, and any scroll offset shears
        the leading glyphs of every row off the left edge of the window, where
        the overflow:hidden ancestors make them unreachable. -->
-  <div class="session-tree flex-1 overflow-x-hidden overflow-y-auto px-2 pb-3 pt-2">
+  <div
+    class="session-tree flex-1 overflow-x-hidden overflow-y-auto px-2 pb-3 pt-2"
+    bind:this={treeScrollContainer}
+  >
 
   {#snippet sessionRow(session: Session, projectPath?: string, lineage?: LineageRow<Session>)}
     <SessionChatRow

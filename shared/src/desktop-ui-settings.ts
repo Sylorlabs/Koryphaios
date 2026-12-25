@@ -151,6 +151,18 @@ export const DEFAULT_DESKTOP_SHORTCUTS: DesktopShortcut[] = [
     action: 'Archive chat',
     description: 'Archive the selected chat',
   },
+  // Mod+1..9 jump to the nth most recent chat in the project most on screen
+  // in the sidebar. Handled by the sidebar itself; these rows exist so the
+  // bindings are visible, persisted, and labelled by the platform formatter.
+  ...Array.from({ length: 9 }, (_, index) => {
+    const digit = index + 1;
+    return {
+      id: `jump_to_chat_${digit}`,
+      keys: ['Mod', String(digit)],
+      action: `Jump to chat ${digit}`,
+      description: `Open the ${digit === 1 ? 'most recent' : `${digit}th most recent`} chat in the project on screen`,
+    };
+  }),
 ];
 
 export function cloneDefaultWelcomePreferences(): WelcomePreferences {

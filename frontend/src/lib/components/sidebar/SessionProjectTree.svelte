@@ -181,6 +181,7 @@
             class="project-group mb-1"
             role={project.isWorkspaceRoot ? 'group' : undefined}
             aria-label={project.isWorkspaceRoot ? 'workspace chats' : `${project.label} chats`}
+            data-project-key={project.key}
           >
             {#if !project.isWorkspaceRoot}
               <div class="project-header flex items-center gap-0.5">

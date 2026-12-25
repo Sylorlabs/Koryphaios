@@ -166,22 +166,42 @@ export function goalSteeringAction(goal: Goal): 'start' | 'pause' | 'resume' | n
   return null;
 }
 
+/** Whether a goal belongs to the current context: workspace goals apply
+ *  everywhere, project goals apply in their project, and session goals apply
+ *  only in the chat that owns (or is executing) them. A session goal from
+ *  another chat must never be auto-picked for steering or lifecycle actions
+ *  in this chat; that was a real cross-chat leak (the globally selected goal
+ *  and the any-active-goal fallback both ignored scope). */
+export function goalInContext(
+  goal: Goal,
+  projectPath?: string,
+  sessionId?: string,
+): boolean {
+  if (goal.scope === 'workspace') return true;
+  if (goal.scope === 'project') return !projectPath || goal.projectPath === projectPath;
+  // scope === 'session'
+  return !!sessionId && goalChatId(goal) === sessionId;
+}
+
 /** The goal the steering bar is currently driving. Preference order is the
- *  goal the user last selected, then the one running in this chat, then the
- *  first active goal. Finished goals are never selected so the bar cannot get
- *  stuck on stale state. */
+ *  goal the user last selected (in this context), then the one running in
+ *  this chat, then the first active in-context goal. Finished goals are
+ *  never selected so the bar cannot get stuck on stale state. */
 export function pickSteeredGoal(
   goals: Goal[],
   selectedId: string,
   sessionId?: string,
+  projectPath?: string,
 ): Goal | undefined {
   const selected = goals.find((goal) => goal.id === selectedId);
-  if (selected && isActiveGoal(selected)) return selected;
+  if (selected && isActiveGoal(selected) && goalInContext(selected, projectPath, sessionId)) {
+    return selected;
+  }
   const inThisChat = goals.find(
     (goal) => isActiveGoal(goal) && sessionId && goalChatId(goal) === sessionId,
   );
   if (inThisChat) return inThisChat;
-  return goals.find(isActiveGoal);
+  return goals.find((goal) => isActiveGoal(goal) && goalInContext(goal, projectPath, sessionId));
 }
 
 /**
@@ -267,8 +287,17 @@ export function pickGoalForAction(
   projectPath?: string,
   sessionId?: string,
 ): Goal | undefined {
+  // The selected goal only wins inside its own context: pausing from chat B
+  // must never silently pause a session goal that belongs to chat A.
   const selected = goals.find((goal) => goal.id === selectedId);
-  if (selected && eligible(selected, action)) return selected;
-  const ordered = groupGoals(goals, projectPath, sessionId).flatMap((section) => section.goals);
+  if (selected && eligible(selected, action) && goalInContext(selected, projectPath, sessionId)) {
+    return selected;
+  }
+  // Never fall through to the "other projects and chats" section for an
+  // action: workspace, this-project, and this-chat goals only.
+  const sections = groupGoals(goals, projectPath, sessionId).filter(
+    (section) => section.id !== 'other',
+  );
+  const ordered = sections.flatMap((section) => section.goals);
   return ordered.find((goal) => eligible(goal, action));
 }

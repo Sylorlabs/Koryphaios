@@ -168,6 +168,32 @@ describe('Goal Mode steering control', () => {
     expect(pickSteeredGoal([done], '', 'chat-1')).toBeUndefined();
   });
 
+  test('never auto-picks another chat\'s session goal (cross-chat leak guard)', () => {
+    const foreign = goal('foreign', 'session', 'running', { sessionId: 'chat-a' });
+    const mine = goal('mine', 'session', 'running', { sessionId: 'chat-b' });
+    const project = goal('proj', 'project', 'running', { projectPath: '/p' });
+    const all = [foreign, mine, project];
+
+    // Selected goal belongs to chat-a: in chat-b it must not win.
+    expect(pickSteeredGoal(all, 'foreign', 'chat-b', '/p')?.id).toBe('mine');
+    // No selection and no in-chat goal: falls back to the project goal,
+    // never to the other chat's session goal.
+    expect(pickSteeredGoal([foreign, project], '', 'chat-b', '/p')?.id).toBe('proj');
+    // Only the foreign session goal exists: nothing to steer here.
+    expect(pickSteeredGoal([foreign], 'foreign', 'chat-b', '/p')).toBeUndefined();
+    // Actions follow the same rule, including when it is the selected goal.
+    // Section order is workspace, then this project, then this chat, so the
+    // project goal wins here; the foreign session goal must never appear.
+    expect(pickGoalForAction(all, 'foreign', 'goal_pause', '/p', 'chat-b')?.id).toBe('proj');
+    expect(pickGoalForAction([foreign, mine], 'foreign', 'goal_pause', '/p', 'chat-b')?.id).toBe(
+      'mine',
+    );
+    expect(pickGoalForAction([foreign], 'foreign', 'goal_pause', '/p', 'chat-b')).toBeUndefined();
+    // Workspace goals remain eligible everywhere by design.
+    const ws = goal('ws', 'workspace', 'running');
+    expect(pickGoalForAction([foreign, ws], 'foreign', 'goal_pause', '/p', 'chat-b')?.id).toBe('ws');
+  });
+
   test('serializes a checklist into an ordered, dependency-clean plan', () => {
     const goalWithChecks = goal('g', 'workspace', 'running', {
       checklist: [
