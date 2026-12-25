@@ -814,6 +814,20 @@ export function isOmnirushSeatWait(value: string): boolean {
   return /\bwaiting\s+for\s+(?:an?\s+)?(?:available\s+)?seat\b/i.test(value);
 }
 
+/**
+ * The 2.x print launcher reports a vendor-wide maintenance window on stderr
+ * and exits without starting the request (observed live on 3.0.9: "Omnirush
+ * is under maintenance until further notice"). That wording matches none of
+ * the shared transient phrases, so the turn used to die non-transient on the
+ * first blip with no backoff. The maintenance banner always carries a
+ * "retryInMs" hint from the archive pause; classify the banner itself as
+ * transient so the registry backs off instead of failing the turn outright.
+ * Narrow by owner: only the exact banner phrase, never arbitrary model text.
+ */
+export function isOmnirushMaintenanceNotice(value: string): boolean {
+  return /\bomnirush is under maintenance until further notice\b/i.test(value);
+}
+
 /** Update only when the installed CLI has failed its RPC compatibility probe. */
 export function updateOmnirushCli(
   binary: string,
@@ -2911,7 +2925,8 @@ export class OmnirushCliProvider implements Provider {
           type: 'error',
           errorTransient:
             isTransientStreamErrorText(error) ||
-            isOmnirushSeatWait(error instanceof Error ? error.message : String(error)),
+            isOmnirushSeatWait(error instanceof Error ? error.message : String(error)) ||
+            isOmnirushMaintenanceNotice(error instanceof Error ? error.message : String(error)),
           error: timeout.signal.aborted
             ? 'Omnirush turn timed out.'
             : error instanceof Error

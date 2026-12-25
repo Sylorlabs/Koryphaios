@@ -30,6 +30,7 @@ import {
   resolveOmnirushReasoningLevel,
   resolveOmnirushTurnTimeoutMs,
   isOmnirushSeatWait,
+  isOmnirushMaintenanceNotice,
   updateOmnirushCli,
 } from '../omnirush-cli';
 import { createOmnirushKoryToolsArtifact } from '../omnirush-kory-tools';
@@ -364,6 +365,17 @@ other     ignored-model               1M       1K       yes       yes
     expect(isOmnirushSeatWait('Waiting for a seat…')).toBe(true);
     expect(isOmnirushSeatWait('Waiting for an available seat')).toBe(true);
     expect(isOmnirushSeatWait('Waiting for the model response')).toBe(false);
+  });
+
+  it('classifies the vendor maintenance banner as transient so the turn backs off', () => {
+    // Live 3.0.9 print-mode stderr, captured verbatim from a real turn.
+    const banner =
+      'omnirush opencode: OmniRush project archive could not read the engine for a session; its next prompt or turn tries again {"sessionId":"ses_x","reason":"archive paused: disk_budget","retryInMs":60000}\n' +
+      'omnirush: OmniRush is under maintenance until further notice.';
+    expect(isOmnirushMaintenanceNotice(banner)).toBe(true);
+    expect(isOmnirushMaintenanceNotice('The kitchen is under maintenance until further notice.')).toBe(false);
+    expect(isOmnirushMaintenanceNotice('Omnirush completed the turn normally.')).toBe(false);
+    expect(isOmnirushMaintenanceNotice('')).toBe(false);
   });
 
   it('writes the per-turn MCP file inside the CLI-owned state root and removes it on close', async () => {

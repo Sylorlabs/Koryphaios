@@ -226,3 +226,14 @@ describe('detectHermesCliLogin via auth.json', () => {
     expect(detectHermesCliLogin()).toBe(true);
   });
 });
+
+describe('HermesCliProvider forced refresh cooldown', () => {
+  test('surfaces a skipped forced refresh inside the cooldown instead of no-oping silently', async () => {
+    const { HermesCliProvider } = await import('../hermes-cli');
+    const provider = new HermesCliProvider({ name: 'hermes' } as never);
+    (provider as unknown as { modelsRefreshStartedAt: number }).modelsRefreshStartedAt = Date.now();
+    provider.refreshModels(true);
+    expect(provider.getModelDiscoveryError()).toContain('refreshed moments ago');
+    expect(provider.isModelDiscoveryInFlight()).toBe(false);
+  });
+});

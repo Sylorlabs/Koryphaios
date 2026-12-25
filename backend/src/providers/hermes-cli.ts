@@ -321,6 +321,7 @@ export class HermesCliProvider implements Provider {
   private modelsFetchedAt = 0;
   private modelsInFlight = false;
   private modelsRefreshStartedAt = 0;
+  private discoveryError: string | undefined;
 
   constructor(readonly config: ProviderConfig) {}
 
@@ -335,6 +336,14 @@ export class HermesCliProvider implements Provider {
     return this.cachedModels ?? [];
   }
 
+  getModelDiscoveryError(): string | undefined {
+    return this.discoveryError;
+  }
+
+  isModelDiscoveryInFlight(): boolean {
+    return this.modelsInFlight;
+  }
+
   refreshModels(forceRefresh = false): void {
     if (this.modelsInFlight) return;
     if (
@@ -342,8 +351,13 @@ export class HermesCliProvider implements Provider {
       this.modelsRefreshStartedAt > 0 &&
       Date.now() - this.modelsRefreshStartedAt < 10_000
     ) {
+      // Surface the skip instead of silently serving the cached catalog as
+      // if discovery had just run. A probe already ran within the cooldown.
+      this.discoveryError =
+        'Model discovery was refreshed moments ago; retry the refresh in a few seconds.';
       return;
     }
+    this.discoveryError = undefined;
     this.modelsRefreshStartedAt = Date.now();
     this.modelsInFlight = true;
 

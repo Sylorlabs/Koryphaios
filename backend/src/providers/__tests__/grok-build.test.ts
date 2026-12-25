@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import {
   GrokBuildProvider,
+  fetchGrokModels,
   grokCapabilityBoundary,
   parseGrokCliModelsCache,
   parseGrokModelsOutput,
@@ -206,6 +207,31 @@ describe('GrokBuildProvider', () => {
     expect(err).toBeTruthy();
     expect(err!.error).toMatch(/not found|install|grok login/i);
   });
+});
+
+describe('fetchGrokModels probe bound', () => {
+  it('rejects instead of hanging when `grok models` never answers', async () => {
+    // Real binary spawns hit a Bun posix_spawn EBADF quirk under `bun test`
+    // in this repo, so inject a hanging fake child through the spawn seam,
+    // the same pattern claude-code.ts uses for its probes.
+    const { EventEmitter } = await import('node:events');
+    const { PassThrough } = await import('node:stream');
+    const kills: Array<string | number | undefined> = [];
+    const hangingSpawn = (() => {
+      const child = new EventEmitter() as any;
+      child.pid = 424242;
+      child.stdout = new PassThrough();
+      child.kill = (signal?: string | number) => {
+        kills.push(signal);
+        return true;
+      };
+      return child;
+    }) as any;
+    const started = Date.now();
+    await expect(fetchGrokModels('grok', 300, hangingSpawn)).rejects.toThrow(/timed out/);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(kills).toContain('SIGTERM');
+  }, 10_000);
 });
 
 function whichInstalled(): boolean {

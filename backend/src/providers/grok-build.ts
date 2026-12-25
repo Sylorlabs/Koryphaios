@@ -67,6 +67,11 @@ import { isUnix } from '../runtime/platform';
 import { discardTree } from '../runtime/discard-tree';
 
 const GROK_STREAM_TIMEOUT_MS = 300_000;
+/** Bound for the `grok models` catalog probe. Without it a CLI that hangs
+ *  before printing anything wedges `refreshModelsInBackground` forever:
+ *  `modelsFetchInProgress` never clears and every later status read returns
+ *  the stale catalog with no signal. Matches the other CLI catalog probes. */
+export const GROK_MODELS_PROBE_TIMEOUT_MS = 15_000;
 
 let cachedModels: ModelDef[] | null = null;
 let cachedModelsAt = 0;
@@ -788,38 +793,59 @@ async function probeGrokReasoningLevels(bin: string): Promise<string[] | null> {
   });
 }
 
-async function fetchGrokModels(bin: string): Promise<ModelDef[]> {
+export async function fetchGrokModels(
+  bin: string,
+  timeoutMs: number = GROK_MODELS_PROBE_TIMEOUT_MS,
+  spawnChild: typeof spawn = spawn,
+): Promise<ModelDef[]> {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, ['models'], {
+    const child = spawnChild(bin, ['models'], {
       stdio: ['ignore', 'pipe', 'ignore'],
       env: buildProviderCliEnv('grok', {
         GROK_HOME: getKoryphaiosGrokHome(),
         HOME: getKoryphaiosGrokHome(),
         USERPROFILE: getKoryphaiosGrokHome(),
       }),
+      detached: isUnix(),
     });
     let out = '';
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const timer = setTimeout(() => {
+      // Escalating termination plus settle: a SIGTERM-resistant `grok models`
+      // must not leave the refresh promise pending forever.
+      void terminateChildProcess(child, { label: 'grok' });
+      done(() => reject(new Error('grok models probe timed out')));
+    }, timeoutMs);
+    timer.unref?.();
     // Cap the retained buffer — a flooding CLI must not grow it indefinitely.
     // The `grok models` listing is a few KB.
     child.stdout.on('data', (c: Buffer) => {
       if (out.length < 64 * 1024) out += c.toString();
     });
-    child.once('error', reject);
+    child.once('error', (err) => done(() => reject(err)));
     child.once('exit', (code) => {
-      if (code !== 0) {
-        reject(new Error(`grok models exited with status ${code ?? 'unknown'}`));
-        return;
-      }
-      const parsed = parseGrokModelsOutput(out);
-      if (parsed.modelIds.length === 0) {
-        resolve([]);
-        return;
-      }
-      resolve(
-        parsed.modelIds.map((modelId) =>
-          modelDefFromGrokCliId(modelId, modelId === parsed.defaultModelId),
-        ),
-      );
+      done(() => {
+        if (code !== 0) {
+          reject(new Error(`grok models exited with status ${code ?? 'unknown'}`));
+          return;
+        }
+        const parsed = parseGrokModelsOutput(out);
+        if (parsed.modelIds.length === 0) {
+          resolve([]);
+          return;
+        }
+        resolve(
+          parsed.modelIds.map((modelId) =>
+            modelDefFromGrokCliId(modelId, modelId === parsed.defaultModelId),
+          ),
+        );
+      });
     });
   });
 }

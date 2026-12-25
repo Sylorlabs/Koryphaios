@@ -147,3 +147,14 @@ describe('parseQoderModelList', () => {
     expect(model.maxOutputTokens).toBe(0);
   });
 });
+
+describe('QoderCliProvider forced refresh cooldown', () => {
+  test('surfaces a skipped forced refresh inside the cooldown instead of no-oping silently', async () => {
+    const { QoderCliProvider } = await import('../qoder-cli');
+    const provider = new QoderCliProvider({ name: 'qoder' } as never);
+    (provider as unknown as { modelsRefreshStartedAt: number }).modelsRefreshStartedAt = Date.now();
+    provider.refreshModels(true);
+    expect(provider.getModelDiscoveryError()).toContain('refreshed moments ago');
+    expect(provider.isModelDiscoveryInFlight()).toBe(false);
+  });
+});
