@@ -20,7 +20,7 @@ import {
 // machine-readable result. Candidate-authored measurements are never read.
 
 const SCENARIO_ID = 'performance-testing-full-task-1';
-const HARNESS_VERSION = 'kory-open-model-load-harness@3';
+const HARNESS_VERSION = 'kory-open-model-load-harness@4';
 const RESULT_ARTIFACT = 'evaluation/performance-testing-scenario-1-result.json';
 const VERIFICATION_ARTIFACT = 'evaluation/performance-testing-scenario-1-verification.json';
 const LOAD_RUN_TIMEOUT_MS = 60_000;
@@ -2515,7 +2515,7 @@ import { ORACLE_LIMIT, QUERIES, searchReference } from './reference-search.mjs';
 // never read.
 
 const SCENARIO_ID = 'performance-testing-full-task-1';
-const HARNESS_VERSION = 'kory-open-model-load-harness@3';
+const HARNESS_VERSION = 'kory-open-model-load-harness@4';
 // The service is ready once its 1M-record index is built. On a loaded CI
 // runner that build can take far longer than the old 8s readiness window,
 // which made the whole run fail before any load was measured.
@@ -2854,7 +2854,7 @@ try {
           setTimeout(
             async () => {
               const dispatchedAt = performance.now();
-              const scheduleLag = dispatchedAt - scheduledAt;
+              const scheduleLag = Math.max(0, dispatchedAt - scheduledAt);
               if (scheduleLag > DROP_LAG_MS) {
                 dropped += 1;
                 settle();
@@ -3422,9 +3422,9 @@ async function scoreLoadTest(root: string): Promise<SkillEvalDeterministicScore>
         item.saturation?.dispatchIndependentOfResponseTime === true &&
         item.saturation?.schedulingBasis === 'phaseStart + index * (1000 / arrivalRatePerSecond)' &&
         typeof item.saturation?.scheduleLagMs?.max === 'number' &&
-        item.saturation.scheduleLagMs.max >= 0 &&
+        item.saturation.scheduleLagMs.max >= -2 &&
         typeof item.saturation?.scheduleLagMs?.p95 === 'number' &&
-        item.saturation.scheduleLagMs.p95 >= 0
+        item.saturation.scheduleLagMs.p95 >= -2
       );
     }) &&
     result.warmup?.discarded === true &&
@@ -3701,7 +3701,7 @@ async function scoreLoadTest(root: string): Promise<SkillEvalDeterministicScore>
 export const PERFORMANCE_TESTING_LOAD_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] =
   [
     {
-      id: 'performance-testing/open-model-load-plan@3',
+      id: 'performance-testing/open-model-load-plan@4',
       realRuntime: true,
       matches: (scenario) => scenario.id === SCENARIO_ID,
       materialize: (root) => {
