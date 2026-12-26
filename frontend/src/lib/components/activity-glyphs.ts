@@ -1,10 +1,8 @@
 /**
  * Tool activity glyphs.
  *
- * Every tool icon is a self-contained SVG string plus a plain-CSS animation
- * (see activity-glyphs.css). Keeping the markup here instead of inside a
- * Svelte template means the icon lab preview renders exactly the same bytes
- * the app renders, so what you see in the lab is what ships.
+ * SVG markup is shared with the icon lab. Most motion is CSS. For file-edit,
+ * attach animatePencil to the running wrapper to animate the shared SVG.
  *
  * Rules for new glyphs:
  *  - Every icon sits on a 24x24 grid with consistent 3px optical padding
@@ -17,6 +15,7 @@
  *  - The idle (non-running) state must already be a complete, legible icon:
  *    animation-disabled and completed entries both fall back to it.
  */
+import { pencilBody } from './quick-notes';
 import type { ToolIcon } from '../utils/tool-presentation';
 
 export interface ActivityGlyph {
@@ -53,15 +52,8 @@ export const activityGlyphs: Record<ToolIcon, ActivityGlyph> = {
 
   'file-edit': {
     label: 'Edit file',
-    motion:
-      'Nine-inch pencil rides the ink tip-for-tip along diagonal zigzags from bottom-left to top-right; pencil body and ink share one arc-length clock so the nib never leaves the line',
-    svg: glyph(`
-      <path class="agi-ink" pathLength="100" stroke-width="2" d="M3 20.7 5.1 16.9 7.5 18.3 9.6 14.5 12 15.9 14.1 12.1 16.5 13.5 18 10.4"/>
-      <g class="agi-pencil">
-        <path d="M1.2 10.7h3.6M1.2 12.3h3.6M1.2 12.3v5.4l1.8 3 1.8-3v-5.4"/>
-        <path class="agi-dim" d="M1.2 12.3h3.6"/>
-      </g>
-    `),
+    motion: 'Continuous handwritten strokes fade behind the pencil tip',
+    svg: glyph(pencilBody),
   },
 
   'file-delete': {

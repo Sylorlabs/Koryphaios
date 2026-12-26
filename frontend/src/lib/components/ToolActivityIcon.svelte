@@ -2,11 +2,10 @@
   import type { FeedEntryLocal } from '$lib/types';
   import { toolPresentation, type ToolIcon } from '$lib/utils/tool-presentation';
   import type { ToolIntent } from '$lib/utils/note-tool-presentation';
-  // Single source of truth for every tool icon's markup and motion. The SVG
-  // strings and the stylesheet ship together so the icon lab preview renders
-  // exactly what the app renders.
+  // Shared SVGs use CSS except the continuously written pencil trail.
   import { activityGlyphs } from './activity-glyphs';
   import './activity-glyphs.css';
+  import { animatePencil } from './quick-notes';
 
   import Eye from 'lucide-svelte/icons/eye';
   import List from 'lucide-svelte/icons/list';
@@ -21,7 +20,7 @@
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
   import AlertTriangle from 'lucide-svelte/icons/alert-triangle';
 
-  let { entry, size = 15 } = $props<{ entry: FeedEntryLocal; size?: number }>();
+  let { entry, size: requestedSize } = $props<{ entry: FeedEntryLocal; size?: number }>();
 
   const badges: Partial<Record<ToolIntent, typeof Plus>> = {
     read: Eye, list: List, search: Search, create: Plus, edit: Pencil,
@@ -40,6 +39,7 @@
   // A skill row is emitted by the turn's own skill selection, not by a tool
   // call, so it carries no tool metadata to derive its icon from.
   const icon = $derived(entry.type === 'skill' ? 'skill' : grouped ? 'folder' : tool.icon);
+  const size = $derived(requestedSize ?? (icon === 'file-edit' ? 20 : 15));
   const glyph = $derived(activityGlyphs[icon].svg);
   const isTerminal = $derived(icon === 'command');
   // Every icon keeps its own hue so the rail reads as a colourful set, not a
@@ -63,6 +63,7 @@
 
 <span
   class="activity-icon"
+  {@attach icon === 'file-edit' && running && !failed ? animatePencil : undefined}
   class:running={running && !failed}
   class:failed
   class:has-badge={!!Badge}
