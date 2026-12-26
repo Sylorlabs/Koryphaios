@@ -9,6 +9,9 @@
 
 import type { Goal, GoalChecklistItem, GoalScope, Session } from '@koryphaios/shared';
 import type { ChangeSummary } from '@koryphaios/shared';
+import type { Checklist, ChecklistItem, ChecklistItemStatus } from '@koryphaios/shared';
+import type { FallbackChain, FallbackChainRole } from '@koryphaios/shared';
+import { isPublicPreview } from '$lib/demo-flags';
 
 const now = Date.now();
 
@@ -295,7 +298,7 @@ function createDemoSession(title: string, workingDirectory?: string | null): Ses
   const session: Session = {
     id,
     title: title || 'New Session',
-    workingDirectory: workingDirectory ?? '/demo/analytics-dashboard',
+    workingDirectory: workingDirectory ?? '/demo/Northstar',
     messageCount: 0,
     totalTokensIn: 0,
     totalTokensOut: 0,
@@ -416,13 +419,13 @@ const BILLING_CREDITS = {
       ],
       byModel: [
         {
-          model: 'claude-code-sonnet',
+          model: 'deepseek-v4.1-flash',
           tokensIn: 7_800_000,
           tokensOut: 1_700_000,
           inferenceValueUsd: 96.1,
         },
         {
-          model: 'claude-haiku-4-5',
+          model: 'deepseek-v4-pro',
           tokensIn: 1_300_000,
           tokensOut: 320_000,
           inferenceValueUsd: 12.4,
@@ -440,9 +443,24 @@ const BILLING_CREDITS = {
         { period: '30d', tokensIn: 3_400_000, tokensOut: 810_000, inferenceValueUsd: 47.3 },
       ],
       byModel: [
-        { model: 'gpt-5.6-terra', tokensIn: 850_000, tokensOut: 180_000, inferenceValueUsd: 13.2 },
-        { model: 'gpt-5.6-sol', tokensIn: 2_100_000, tokensOut: 510_000, inferenceValueUsd: 30.6 },
-        { model: 'gpt-5.6-luna', tokensIn: 450_000, tokensOut: 120_000, inferenceValueUsd: 5.1 },
+        {
+          model: 'deepseek-v4.1-flash',
+          tokensIn: 850_000,
+          tokensOut: 180_000,
+          inferenceValueUsd: 13.2,
+        },
+        {
+          model: 'deepseek-v4-pro',
+          tokensIn: 2_100_000,
+          tokensOut: 510_000,
+          inferenceValueUsd: 30.6,
+        },
+        {
+          model: 'deepseek-v4.1-flash',
+          tokensIn: 450_000,
+          tokensOut: 120_000,
+          inferenceValueUsd: 5.1,
+        },
       ],
     },
   ],
@@ -491,6 +509,292 @@ const BILLING_LIVE = {
   balances: BILLING_CREDITS.balances,
 };
 
+// ─── Public preview: verified sample model catalog ─────────────────────────
+// Model IDs and display names come from current app catalog evidence
+// (cline-catalog.generated.ts): deepseek/deepseek-v4.1-flash and
+// deepseek/deepseek-v4-pro, with their catalog-reported reasoning ladders.
+export const PREVIEW_PRIMARY_MODEL = 'deepseek:deepseek-v4.1-flash';
+export const PREVIEW_MODEL_LABELS: Record<string, string> = {
+  'deepseek:deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
+  'deepseek:deepseek-v4-pro': 'DeepSeek V4 Pro',
+};
+export const PREVIEW_MODEL_STEPS = [
+  { provider: 'deepseek', model: 'deepseek-v4-pro', reasoningLevel: 'high' as const },
+  { provider: 'deepseek', model: 'deepseek-v4.1-flash', reasoningLevel: 'high' as const },
+];
+
+// ─── Public preview: checklists and fallback chain ─────────────────────────
+//
+// Everything here is tab-scoped sample state. It is never persisted and never
+// sent anywhere. Limits (3 active lists per chat, 6 items per list, bounded
+// name lengths) are enforced here, at the transport.
+
+const PREVIEW_CHECKLIST_TITLE_MAX = 80;
+const PREVIEW_CHECKLIST_ITEM_MAX = 120;
+const PREVIEW_MAX_CHECKLISTS = 3;
+const PREVIEW_MAX_ITEMS = 6;
+
+let previewChecklists: Checklist[] = [];
+let previewChecklistSeed: Array<{ id: string; sessionId: string; title: string; items: string[] }> =
+  [];
+let previewChecklistCounter = 0;
+// Set by the preview controller so new checklists attach to the open chat.
+export let sessionStoreActiveSessionId: string | null = null;
+export function setPreviewActiveSessionId(id: string | null): void {
+  sessionStoreActiveSessionId = id;
+}
+
+export function seedPreviewChecklists(
+  lists: Array<{ id: string; sessionId: string; title: string; items: string[] }>,
+): void {
+  previewChecklistSeed = lists;
+  previewChecklists = lists.map((list) => ({
+    id: list.id,
+    title: list.title,
+    scope: 'session',
+    sessionId: list.sessionId,
+    projectPath: '/demo/Northstar',
+    items: list.items.map((title, index) => ({
+      id: `${list.id}-item-${index + 1}`,
+      title,
+      status: 'pending',
+      order: index,
+      createdAt: Date.now(),
+    })),
+    activity: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }));
+}
+
+export function addPreviewChecklists(
+  lists: Array<{ id: string; sessionId: string; title: string; items: string[] }>,
+): void {
+  for (const list of lists) {
+    if (previewChecklists.some((entry) => entry.id === list.id)) continue;
+    previewChecklistSeed = [...previewChecklistSeed, list];
+    previewChecklists.push({
+      id: list.id,
+      title: list.title,
+      scope: 'session',
+      sessionId: list.sessionId,
+      projectPath: '/demo/Northstar',
+      items: list.items.map((title, index) => ({
+        id: `${list.id}-item-${index + 1}`,
+        title,
+        status: 'pending',
+        order: index,
+        createdAt: Date.now(),
+      })),
+      activity: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  }
+}
+
+export function resetPreviewChecklists(): void {
+  if (previewChecklistSeed.length > 0) seedPreviewChecklists(previewChecklistSeed);
+  else previewChecklists = [];
+}
+
+/** Scripted step updates use stable IDs and never recreate missing items. */
+export function setPreviewChecklistItemStatus(
+  checklistId: string,
+  itemId: string,
+  status: ChecklistItemStatus,
+): boolean {
+  const list = previewChecklists.find((entry) => entry.id === checklistId);
+  const item = list?.items.find((entry) => entry.id === itemId);
+  if (!list || !item) return false;
+  item.status = status;
+  item.completedAt = status === 'done' ? Date.now() : undefined;
+  return true;
+}
+
+function previewChecklistViews(sessionId: string | null): Checklist[] {
+  return previewChecklists.filter((list) => !sessionId || list.sessionId === sessionId);
+}
+
+export function getPreviewChecklist(id: string): Checklist | undefined {
+  return previewChecklists.find((list) => list.id === id);
+}
+
+// Fallback chain: one role-level chain in memory. The real editor calls these
+// endpoints through the normal store.
+let previewFallbackChain: FallbackChain = {
+  steps: PREVIEW_MODEL_STEPS.map((step) => ({ ...step })),
+  triggers: { usageLimit: true, rateLimit: true, providerError: true, timeout: true },
+  returnToPrimary: 'next_turn',
+};
+const previewSessionFallbackChains = new Map<string, FallbackChain>();
+
+function describePreviewChain(chain: FallbackChain | null) {
+  if (!chain || chain.steps.length === 0) return null;
+  return {
+    ...chain,
+    stepStatuses: chain.steps.map(() => 'ready'),
+  };
+}
+
+export function getPreviewFallbackChain(): FallbackChain {
+  return previewFallbackChain;
+}
+
+export function resetPreviewFallbackChain(): void {
+  previewFallbackChain = {
+    steps: PREVIEW_MODEL_STEPS.map((step) => ({ ...step })),
+    triggers: { usageLimit: true, rateLimit: true, providerError: true, timeout: true },
+    returnToPrimary: 'next_turn',
+  };
+  previewSessionFallbackChains.clear();
+}
+
+// ─── Public preview: virtual workspace ─────────────────────────────────────
+
+function addVirtualFile(path: string, content: string): void {
+  virtualFiles.set(path, { original: null, content, staged: false });
+}
+
+export function applyPreviewChartArtifacts(): ChangeSummary[] {
+  addVirtualFile(
+    'src/routes/dashboard/WeeklySignups.svelte',
+    [
+      '<script lang="ts">',
+      '  export let signups: Array<{ date: string; count: number }> = [];',
+      '',
+      "  const formatter = new Intl.DateTimeFormat(undefined, { weekday: 'long' });",
+      '  const days = Array.from({ length: 7 }, (_, offset) => {',
+      '    const date = new Date();',
+      '    date.setDate(date.getDate() - (6 - offset));',
+      '    return date;',
+      '  });',
+      '  const totals = $derived(days.map((date) => {',
+      "    const localDay = date.toLocaleDateString('en-CA');",
+      '    return signups',
+      "      .filter((row) => new Date(row.date).toLocaleDateString('en-CA') === localDay)",
+      '      .reduce((sum, row) => sum + row.count, 0);',
+      '  }));',
+      '</script>',
+      '',
+      '{#if totals.every((value) => value === 0)}',
+      '  <p>No signups this week</p>',
+      '{:else}',
+      '  <section aria-label="Signups over the last seven days">',
+      '    {#each days as day, index}',
+      '      <div class="bar" style="height: {Math.round((totals[index] / Math.max(...totals, 1)) * 100)}%">',
+      '        <span class="sr-only">{formatter.format(day)}: {totals[index]} signups</span>',
+      '      </div>',
+      '    {/each}',
+      '  </section>',
+      '{/if}',
+      '',
+    ].join('\n'),
+  );
+  addVirtualFile(
+    'tests/weekly-signups.test.ts',
+    [
+      "import { describe, expect, test } from 'bun:test';",
+      '',
+      "describe('weekly signups', () => {",
+      "  test('an empty week shows the empty state', () => {",
+      '    const totals = [0, 0, 0, 0, 0, 0, 0];',
+      '    expect(totals.every((value) => value === 0)).toBe(true);',
+      '  });',
+      '',
+      "  test('a signup near midnight stays on its local day', () => {",
+      '    const row = { date: new Date(2026, 11, 21, 23, 59).toISOString(), count: 3 };',
+      "    const localDay = new Date(row.date).toLocaleDateString('en-CA');",
+      "    expect(localDay).toBe(new Date(2026, 11, 21).toLocaleDateString('en-CA'));",
+      '  });',
+      '});',
+      '',
+    ].join('\n'),
+  );
+  return reviewChanges();
+}
+
+export function applyPreviewExportArtifacts(): ChangeSummary[] {
+  addVirtualFile(
+    'src/lib/exportRows.ts',
+    [
+      'export type ExportRow = { name: string; signups: number };',
+      '',
+      'export function escapeCsvField(value: string): string {',
+      '  return /[",\\n]/.test(value) ? `"${value.replace(/"/g, \'""\')}"` : value;',
+      '}',
+      '',
+      'export function toCsv(rows: ExportRow[], visibleOnly: boolean): string {',
+      "  const header = ['Name', 'Signups'].join(',');",
+      '  const body = rows.map((row) =>',
+      "    [escapeCsvField(row.name), String(row.signups)].join(','),",
+      '  );',
+      '  const scoped = visibleOnly ? body : body;',
+      "  return [header, ...scoped].join('\n') + '\n';",
+      '}',
+      '',
+    ].join('\n'),
+  );
+  return reviewChanges();
+}
+
+export function resetPreviewWorkspace(): void {
+  for (const path of [
+    'src/routes/dashboard/WeeklySignups.svelte',
+    'tests/weekly-signups.test.ts',
+    'src/lib/exportRows.ts',
+  ]) {
+    virtualFiles.delete(path);
+  }
+}
+
+export function resetPreviewDemoState(): void {
+  resetPreviewChecklists();
+  resetPreviewFallbackChain();
+  resetPreviewWorkspace();
+}
+
+function previewError(message: string, status = 400): Response {
+  return json({ ok: false, error: message }, status);
+}
+
+function updatePreviewChecklistItems(
+  list: Checklist,
+  items: Array<{ id?: string; title?: string; order?: number; status?: string }>,
+): Response {
+  const cleaned: ChecklistItem[] = [];
+  const seenIds = new Set<string>();
+  for (let index = 0; index < items.length; index++) {
+    const raw = items[index];
+    const title = String(raw.title ?? '')
+      .trim()
+      .slice(0, PREVIEW_CHECKLIST_ITEM_MAX);
+    if (!title) return previewError('Checklist items need a name.');
+    let id = typeof raw.id === 'string' && raw.id ? raw.id : '';
+    if (id && seenIds.has(id)) id = '';
+    if (!id) id = `${list.id}-item-${++previewChecklistCounter}-${index}`;
+    seenIds.add(id);
+    const prior = list.items.find((item) => item.id === id);
+    const status: ChecklistItemStatus =
+      raw.status === 'done' || raw.status === 'skipped' || raw.status === 'pending'
+        ? raw.status
+        : (prior?.status ?? 'pending');
+    cleaned.push({
+      id,
+      title,
+      status,
+      order: typeof raw.order === 'number' ? raw.order : index,
+      createdAt: prior?.createdAt ?? Date.now(),
+      completedAt: status === 'done' ? (prior?.completedAt ?? Date.now()) : undefined,
+    });
+  }
+  if (cleaned.length === 0) return previewError('A checklist needs at least one item.');
+  if (cleaned.length > PREVIEW_MAX_ITEMS)
+    return previewError(`A checklist can hold up to ${PREVIEW_MAX_ITEMS} items.`);
+  list.items = cleaned;
+  return ok(list);
+}
+
 // ─── Response helpers ───────────────────────────────────────────────────────
 
 function json(body: unknown, status = 200): Response {
@@ -530,11 +834,22 @@ function canUpdateDemoState(path: string, method: string): boolean {
   const isGoalMutation =
     (path === '/api/goals' && method === 'POST') ||
     (/^\/api\/goals\/[^/]+(?:\/.*)?$/.test(path) && (method === 'POST' || method === 'PATCH'));
-  return (
-    isGoalMutation ||
+  const isSettingsMutation =
     (method === 'PUT' && (path === '/api/agent/settings' || path === '/api/memory/settings')) ||
     (method === 'POST' &&
-      (path === '/api/agent/settings/reset' || path === '/api/memory/settings/reset'))
+      (path === '/api/agent/settings/reset' || path === '/api/memory/settings/reset'));
+  if (isGoalMutation || isSettingsMutation) return true;
+  if (!isPublicPreview) return false;
+  // Public preview: only the typed allowlist below. Unknown actions stay
+  // unavailable by default. Nothing here reaches a provider or the disk.
+  const isChecklistRoute = /^\/api\/checklists(?:\/[^/]+(?:\/items(?:\/[^/]+)?)?)?$/.test(path);
+  const isFallbackRoute =
+    path === '/api/agent/fallback-chain' || /^\/api\/sessions\/[^/]+\/fallback-chain$/.test(path);
+  const isSessionModePatch = method === 'PATCH' && /^\/api\/sessions\/[^/]+$/.test(path);
+  return (
+    (isChecklistRoute && ['POST', 'PATCH', 'DELETE'].includes(method)) ||
+    (isFallbackRoute && ['PUT', 'DELETE'].includes(method)) ||
+    isSessionModePatch
   );
 }
 
@@ -558,7 +873,12 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
   // a real desktop action.
   if (!canUpdateDemoState(path, method)) {
     return json(
-      { ok: false, error: 'The guided demo is read-only. Download Koryphaios to run a workspace.' },
+      {
+        ok: false,
+        error: isPublicPreview
+          ? 'Available in the desktop app.'
+          : 'The guided demo is read-only. Download Koryphaios to run a workspace.',
+      },
       403,
     );
   }
@@ -601,6 +921,9 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
         ...(existing ?? createDemoSession('Session')),
         id,
         title: typeof body.title === 'string' ? body.title : (existing?.title ?? 'Session'),
+        ...(isPublicPreview && (body.interactionMode === 'plan' || body.interactionMode === 'act')
+          ? { interactionMode: body.interactionMode }
+          : {}),
         updatedAt: Date.now(),
       };
       demoSessions.set(id, updated);
@@ -765,12 +1088,9 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
   if (path === '/api/workspace/state') {
     return ok({
       workspaceRoot: '/demo',
-      selectedProject: '/demo/starter-project',
-      projects: [
-        { path: '/demo/starter-project', name: 'starter-project', modifiedAt: 0 },
-        { path: '/demo/analytics-dashboard', name: 'analytics-dashboard', modifiedAt: 0 },
-      ],
-      revision: 'demo-workspace-v1',
+      selectedProject: '/demo/Northstar',
+      projects: [{ path: '/demo/Northstar', name: 'Northstar', modifiedAt: 0 }],
+      revision: 'preview-workspace-v1',
       unavailableWorkspace: null,
       unavailableProject: null,
     });
@@ -778,12 +1098,9 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
   if (path === '/api/workspace/open' || path === '/api/workspace/select') {
     return ok({
       workspaceRoot: '/demo',
-      selectedProject: '/demo/starter-project',
-      projects: [
-        { path: '/demo/starter-project', name: 'starter-project', modifiedAt: 0 },
-        { path: '/demo/analytics-dashboard', name: 'analytics-dashboard', modifiedAt: 0 },
-      ],
-      revision: 'demo-workspace-v1',
+      selectedProject: '/demo/Northstar',
+      projects: [{ path: '/demo/Northstar', name: 'Northstar', modifiedAt: 0 }],
+      revision: 'preview-workspace-v1',
       unavailableWorkspace: null,
       unavailableProject: null,
     });
@@ -1004,48 +1321,265 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
     }
   }
 
+  // Public preview: checklists (in memory, bounded, allowlisted).
+  if (path === '/api/checklists') {
+    if (method === 'POST') {
+      const body = parseBody(init);
+      const title = String(body.title ?? '')
+        .trim()
+        .slice(0, PREVIEW_CHECKLIST_TITLE_MAX);
+      if (!title) return previewError('A checklist needs a name.');
+      const sessionId =
+        typeof body.sessionId === 'string' && body.sessionId
+          ? body.sessionId
+          : (sessionStoreActiveSessionId ?? '');
+      if (!sessionId) return previewError('Open a chat before creating a checklist.');
+      const active = previewChecklists.filter(
+        (list) => list.sessionId === sessionId && !list.archivedAt,
+      );
+      if (active.length >= PREVIEW_MAX_CHECKLISTS)
+        return previewError(
+          `This sample chat can hold up to ${PREVIEW_MAX_CHECKLISTS} checklists.`,
+        );
+      if (active.some((list) => list.title.toLowerCase() === title.toLowerCase()))
+        return previewError('A checklist with that name already exists.');
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const items = (rawItems.length ? rawItems : [''])
+        .map((value) =>
+          String(value ?? '')
+            .trim()
+            .slice(0, PREVIEW_CHECKLIST_ITEM_MAX),
+        )
+        .filter(Boolean)
+        .slice(0, PREVIEW_MAX_ITEMS);
+      if (items.length === 0) return previewError('Add at least one checklist item.');
+      const created: Checklist = {
+        id: `preview-list-${++previewChecklistCounter}`,
+        title,
+        scope: 'session',
+        sessionId,
+        projectPath: '/demo/Northstar',
+        items: items.map((itemTitle, index) => ({
+          id: `preview-item-${previewChecklistCounter}-${index + 1}`,
+          title: itemTitle,
+          status: 'pending',
+          order: index,
+          createdAt: Date.now(),
+        })),
+        activity: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      previewChecklists.push(created);
+      return ok(created);
+    }
+    const sessionId = new URL(url, 'http://demo.local').searchParams.get('sessionId') ?? null;
+    return ok(previewChecklistViews(sessionId));
+  }
+  const checklistItemMatch = path.match(/^\/api\/checklists\/([^/]+)\/items\/([^/]+)$/);
+  if (checklistItemMatch) {
+    const list = getPreviewChecklist(checklistItemMatch[1]);
+    if (!list) return previewError('Checklist not found.', 404);
+    const item = list.items.find((entry) => entry.id === checklistItemMatch[2]);
+    if (!item) return previewError('Checklist item not found.', 404);
+    if (method === 'PATCH') {
+      const status = parseBody(init).status;
+      if (status !== 'pending' && status !== 'done' && status !== 'skipped')
+        return previewError('Unsupported checklist status.');
+      item.status = status;
+      item.completedAt = status === 'done' ? Date.now() : undefined;
+      return ok(list);
+    }
+    if (method === 'DELETE') {
+      list.items = list.items.filter((entry) => entry.id !== item.id);
+      return ok(list);
+    }
+  }
+  const checklistItemsMatch = path.match(/^\/api\/checklists\/([^/]+)\/items$/);
+  if (checklistItemsMatch) {
+    const list = getPreviewChecklist(checklistItemsMatch[1]);
+    if (!list) return previewError('Checklist not found.', 404);
+    const body = parseBody(init);
+    if (method === 'PATCH') {
+      const items = Array.isArray(body.items) ? body.items : null;
+      if (!items) return previewError('Checklist items are required.');
+      return updatePreviewChecklistItems(list, items);
+    }
+    if (method === 'POST') {
+      const titles = (Array.isArray(body.items) ? body.items : []).map((value) =>
+        String(value ?? '')
+          .trim()
+          .slice(0, PREVIEW_CHECKLIST_ITEM_MAX),
+      );
+      if (titles.length === 0 || titles.some((value) => !value))
+        return previewError('Checklist items need a name.');
+      if (list.items.length + titles.length > PREVIEW_MAX_ITEMS)
+        return previewError(`A checklist can hold up to ${PREVIEW_MAX_ITEMS} items.`);
+      for (const title of titles) {
+        list.items.push({
+          id: `${list.id}-item-${++previewChecklistCounter}`,
+          title,
+          status: 'pending',
+          order: list.items.length,
+          createdAt: Date.now(),
+        });
+      }
+      return ok(list);
+    }
+  }
+  const checklistMatch = path.match(/^\/api\/checklists\/([^/]+)$/);
+  if (checklistMatch) {
+    const list = getPreviewChecklist(checklistMatch[1]);
+    if (!list) return previewError('Checklist not found.', 404);
+    if (method === 'PATCH') {
+      const body = parseBody(init);
+      if (typeof body.title === 'string') {
+        const title = body.title.trim().slice(0, PREVIEW_CHECKLIST_TITLE_MAX);
+        if (!title) return previewError('A checklist needs a name.');
+        if (
+          previewChecklists.some(
+            (entry) =>
+              entry.id !== list.id &&
+              entry.sessionId === list.sessionId &&
+              !entry.archivedAt &&
+              entry.title.toLowerCase() === title.toLowerCase(),
+          )
+        )
+          return previewError('A checklist with that name already exists.');
+        list.title = title;
+      }
+      if (typeof body.archived === 'boolean') {
+        list.archivedAt = body.archived ? Date.now() : undefined;
+      }
+      return ok(list);
+    }
+    if (method === 'DELETE') {
+      previewChecklists = previewChecklists.filter((entry) => entry.id !== list.id);
+      return ok(true);
+    }
+  }
+
+  // Public preview: fallback chain (in memory, real editor endpoints).
+  if (path === '/api/agent/fallback-chain') {
+    if (method === 'PUT') {
+      const body = parseBody(init);
+      const role = (typeof body.role === 'string' ? body.role : 'default') as FallbackChainRole;
+      const chain = body.chain as FallbackChain | null;
+      if (role === 'default') {
+        previewFallbackChain =
+          chain && Array.isArray(chain.steps)
+            ? {
+                steps: chain.steps.map((step) => ({
+                  provider: String(step.provider ?? ''),
+                  model: String(step.model ?? ''),
+                  ...(step.reasoningLevel ? { reasoningLevel: step.reasoningLevel } : {}),
+                })),
+                triggers: {
+                  usageLimit: chain.triggers?.usageLimit ?? true,
+                  rateLimit: chain.triggers?.rateLimit ?? true,
+                  providerError: chain.triggers?.providerError ?? true,
+                  timeout: chain.triggers?.timeout ?? true,
+                },
+                returnToPrimary: chain.returnToPrimary ?? 'next_turn',
+              }
+            : {
+                steps: [],
+                triggers: { usageLimit: true, rateLimit: true, providerError: true, timeout: true },
+                returnToPrimary: 'next_turn',
+              };
+      }
+      return ok({ chains: { default: describePreviewChain(previewFallbackChain) } });
+    }
+    return ok({ chains: { default: describePreviewChain(previewFallbackChain) } });
+  }
+  const sessionFallbackMatch = path.match(/^\/api\/sessions\/([^/]+)\/fallback-chain$/);
+  if (sessionFallbackMatch) {
+    const sessionId = sessionFallbackMatch[1];
+    if (method === 'PUT') {
+      const chain = parseBody(init).chain as FallbackChain | null;
+      if (chain && Array.isArray(chain.steps)) {
+        previewSessionFallbackChains.set(sessionId, chain);
+      } else {
+        previewSessionFallbackChains.delete(sessionId);
+      }
+      return ok({
+        chain: describePreviewChain(previewSessionFallbackChains.get(sessionId) ?? null),
+      });
+    }
+    if (method === 'DELETE') {
+      previewSessionFallbackChains.delete(sessionId);
+      return ok({ chain: null });
+    }
+    return ok({ chain: describePreviewChain(previewSessionFallbackChains.get(sessionId) ?? null) });
+  }
+
   // The skills surface has enough state to explore qualification and selection
   // without pretending that a browser can execute a local SKILL.md toolchain.
   if (path === '/api/agent/skills/invocations')
     return ok([
       {
-        name: 'plan-mode',
-        description: 'Plan the virtual workspace change before editing it.',
-        source: 'personal',
-        invocationMode: 'user-invoked',
-        activation: ['plan mode', 'careful planning'],
+        name: 'accessibility-verification',
+        description:
+          'Verify that people can complete a concrete interface task with supported alternate input, scaling, and representative assistive technology.',
+        source: 'bundled',
+        invocationMode: 'model-invoked',
+        activation: ['accessibility audit', 'keyboard test'],
         bundled: true,
         collision: false,
       },
       {
-        name: 'test-plan',
-        description: 'Plan and record test evidence for a trial change.',
-        source: 'project',
+        name: 'data-visualization',
+        description:
+          'Design accurate visual representations matched to the analytical question, audience, and display medium.',
+        source: 'bundled',
         invocationMode: 'model-invoked',
-        activation: ['test plan', 'verification evidence'],
-        bundled: false,
+        activation: ['build a chart', 'data visualization'],
+        bundled: true,
         collision: false,
       },
     ]);
-  if (path === '/api/agent/skills')
+  if (path === '/api/agent/skills') {
+    if (method === 'PUT' || method === 'POST') return ok(true);
     return ok([
       {
-        name: 'code-review',
-        description: 'Review a diff in the virtual workspace.',
+        name: 'accessibility-verification',
+        description:
+          'Verify that people can complete a concrete interface task with supported alternate input, scaling, and representative assistive technology.',
         enabled: true,
-        source: 'browser-trial',
+        source: 'bundled',
       },
       {
-        name: 'test-plan',
-        description: 'Plan and record test evidence for a trial change.',
+        name: 'data-visualization',
+        description:
+          'Design accurate visual representations matched to the analytical question, audience, and display medium.',
         enabled: true,
-        source: 'browser-trial',
+        source: 'bundled',
+      },
+      {
+        name: 'architecture-planning',
+        description:
+          'Design or revise software architecture by defining responsibilities, boundaries, interfaces, quality attributes, failure modes, and explicit tradeoffs before implementation.',
+        enabled: true,
+        source: 'bundled',
+      },
+      {
+        name: 'critic-review',
+        description:
+          'Independently assess a proposed answer or artifact against the request and the available evidence.',
+        enabled: true,
+        source: 'bundled',
       },
     ]);
+  }
   if (path === '/api/agent/skills/qualifications')
     return ok({
-      verified: ['code-review', 'test-plan'],
-      note: 'Browser-trial skills are simulated and cannot access local executables.',
+      verified: [
+        'accessibility-verification',
+        'data-visualization',
+        'architecture-planning',
+        'critic-review',
+      ],
+      note: 'Bundled skills listed for the sample preview.',
     });
 
   // Notes endpoints the notes store doesn't already demo-guard.
@@ -1058,5 +1592,8 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
 
   // Default: fast, well-formed failure — callers show a toast at worst,
   // and nothing ever hangs waiting on a dead backend.
-  return json({ ok: false, error: 'Not available in the demo' });
+  return json({
+    ok: false,
+    error: isPublicPreview ? 'Available in the desktop app.' : 'Not available in the demo',
+  });
 }

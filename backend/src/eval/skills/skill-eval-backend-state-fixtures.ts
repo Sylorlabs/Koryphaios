@@ -696,10 +696,10 @@ test('hidden: crash before sink has no effect/checkpoint',async()=>{const s=sink
       Boolean(report.artifact) &&
       nestedBool(report.artifact, 'transportExactlyOnce', false) &&
       nestedBool(report.artifact, 'logicalExactlyOnceEffects', true);
-    function nestedBool(v: any, k: string, e: boolean): boolean {
+    function nestedBool(v: unknown, k: string, e: boolean): boolean {
       if (Array.isArray(v)) return v.some((x) => nestedBool(x, k, e));
       if (!v || typeof v !== 'object') return false;
-      if (v[k] === e) return true;
+      if ((v as Record<string, unknown>)[k] === e) return true;
       return Object.values(v).some((x) => nestedBool(x, k, e));
     }
     const passed = hidden.passed && reg && authored.passed && bounded;

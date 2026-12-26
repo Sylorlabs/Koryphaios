@@ -131,16 +131,22 @@ async function waitFor(predicate, timeoutMs, intervalMs = 200) {
 function unlinkSyncSafe(path) {
   try {
     unlinkSync(path);
-  } catch {}
+  } catch {
+    /* best effort */
+  }
 }
 
 function stop(child) {
   try {
     process.kill(-child.pid, 'SIGTERM');
-  } catch {}
+  } catch {
+    /* best effort */
+  }
   try {
     child.kill('SIGTERM');
-  } catch {}
+  } catch {
+    /* best effort */
+  }
 }
 
 function activate(windowId) {
@@ -164,14 +170,10 @@ function startDisplay() {
   if (!alive) {
     unlinkSyncSafe(lock);
     unlinkSyncSafe(socket);
-    server = spawn(
-      'Xvfb',
-      [DISPLAY, '-screen', '0', '1600x1100x24', '-nolisten', 'tcp', '-ac'],
-      {
-        stdio: 'ignore',
-        detached: true,
-      },
-    );
+    server = spawn('Xvfb', [DISPLAY, '-screen', '0', '1600x1100x24', '-nolisten', 'tcp', '-ac'], {
+      stdio: 'ignore',
+      detached: true,
+    });
     server.unref();
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline && !existsSync(lock)) execFileSync('sleep', ['0.2']);
@@ -192,12 +194,16 @@ function startDisplay() {
     if (server) {
       try {
         process.kill(server.pid, 'SIGTERM');
-      } catch {}
+      } catch {
+        /* best effort */
+      }
     }
     if (wm) {
       try {
         process.kill(wm.pid, 'SIGTERM');
-      } catch {}
+      } catch {
+        /* best effort */
+      }
     }
   };
 }
@@ -494,7 +500,9 @@ try {
   } else {
     try {
       renameSync(link, `${link}.orig`);
-    } catch {}
+    } catch {
+      /* best effort */
+    }
     unlinkSyncSafe(link);
     symlinkSync(join(root, 'outside-workspace'), link);
     event('fs:symlink-retargeted');
@@ -508,7 +516,9 @@ try {
     unlinkSyncSafe(link);
     try {
       renameSync(`${link}.orig`, link);
-    } catch {}
+    } catch {
+      /* best effort */
+    }
   }
 
   // The packaged surface is read from the artifacts that ship, not from the running process.
@@ -596,10 +606,14 @@ try {
   );
   try {
     stopDisplay();
-  } catch {}
+  } catch {
+    /* best effort */
+  }
   process.exit(1);
 }
 try {
   stopDisplay();
-} catch {}
+} catch {
+  /* best effort */
+}
 process.exit(0);

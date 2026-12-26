@@ -31,6 +31,32 @@ import {
  * The first fixture uses actual browser History API navigation with Vue-owned
  * route state; it does not assert coverage of the separate vue-router package.
  */
+declare global {
+  interface Window {
+    __vueNativeVersion: string;
+    __vueNativeSource: {
+      active: number;
+      aborted: number;
+      lateAfterAbort: number;
+      attempts: { error: number };
+    };
+    __vueNativeLifecycle: {
+      watcherEffects: number;
+      route: string;
+      mounts: number;
+      unmounts: number;
+      routeListeners: number;
+    };
+    __vueNativeDraft: {
+      watcherEffects: number;
+      emits: number;
+      payloads: Array<{ id: string; name: string }>;
+      record: { name: string; email: string };
+      unmounts: number;
+    };
+  }
+}
+
 const ROUTE_SCENARIO = 'vue-engineering-full-task-1-individual';
 const DRAFT_SCENARIO = 'vue-engineering-full-task-2-individual';
 const VUE_VERSION = '3.5.30';
@@ -304,9 +330,9 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
   await tryCheck(checks, 'Vue version, initial loading and active watcher', async () => {
     await page.locator('[data-route-component] [aria-busy="true"]').waitFor();
     const metrics = await page.evaluate(() => ({
-      vue: (window as any).__vueNativeVersion,
-      watcherEffects: (window as any).__vueNativeLifecycle.watcherEffects,
-      active: (window as any).__vueNativeSource.active,
+      vue: window.__vueNativeVersion,
+      watcherEffects: window.__vueNativeLifecycle.watcherEffects,
+      active: window.__vueNativeSource.active,
     }));
     return [
       metrics.vue === VUE_VERSION && metrics.watcherEffects >= 1 && metrics.active === 1,
@@ -320,7 +346,7 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
     const value = await page
       .locator('[data-detail-id]')
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-detail-id')));
-    const source = await page.evaluate(() => (window as any).__vueNativeSource);
+    const source = await page.evaluate(() => window.__vueNativeSource);
     return [
       value.join(',') === 'fast' &&
         source.active === 0 &&
@@ -334,7 +360,7 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
     await page.locator('[data-detail-id="slow"]').waitFor();
     await page.goForward();
     await page.locator('[data-detail-id="fast"]').waitFor();
-    const route = await page.evaluate(() => (window as any).__vueNativeLifecycle.route);
+    const route = await page.evaluate(() => window.__vueNativeLifecycle.route);
     return [
       route === 'fast' && new URL(page.url()).pathname === '/detail/fast',
       `route=${route}; url=${page.url()}`,
@@ -360,7 +386,7 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
     const result = page.locator('[data-detail-id="error"]');
     await result.waitFor();
     const restored = await result.evaluate((element) => document.activeElement === element);
-    const attempts = await page.evaluate(() => (window as any).__vueNativeSource.attempts.error);
+    const attempts = await page.evaluate(() => window.__vueNativeSource.attempts.error);
     return [
       focused && restored && attempts >= 2,
       `retryFocused=${focused}; detailFocused=${restored}; attempts=${attempts}`,
@@ -382,18 +408,16 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
     async () => {
       await page.locator('#favorite').click();
       await page.locator('#nav-slow').click();
-      await page.waitForFunction(() => (window as any).__vueNativeSource.active > 0);
+      await page.waitForFunction(() => window.__vueNativeSource.active > 0);
       await page.locator('#hide').click();
       await page.locator('[data-unmounted]').waitFor();
-      const watchers = await page.evaluate(
-        () => (window as any).__vueNativeLifecycle.watcherEffects,
-      );
+      const watchers = await page.evaluate(() => window.__vueNativeLifecycle.watcherEffects);
       await page.waitForTimeout(420);
-      const source = await page.evaluate(() => (window as any).__vueNativeSource);
+      const source = await page.evaluate(() => window.__vueNativeSource);
       const lifecycle = await page.evaluate(() => ({
-        mounts: (window as any).__vueNativeLifecycle.mounts,
-        unmounts: (window as any).__vueNativeLifecycle.unmounts,
-        routeListeners: (window as any).__vueNativeLifecycle.routeListeners,
+        mounts: window.__vueNativeLifecycle.mounts,
+        unmounts: window.__vueNativeLifecycle.unmounts,
+        routeListeners: window.__vueNativeLifecycle.routeListeners,
       }));
       await page.locator('#show').click();
       await page.locator('#favorite[aria-pressed="true"]').waitFor();
@@ -417,8 +441,8 @@ async function exerciseDraft(page: Page, checks: RuntimeCheck[]): Promise<void> 
   await tryCheck(checks, 'real Vue parent/child and live component watcher', async () => {
     await page.locator('#name').waitFor();
     const metrics = await page.evaluate(() => ({
-      vue: (window as any).__vueNativeVersion,
-      watcherEffects: (window as any).__vueNativeDraft.watcherEffects,
+      vue: window.__vueNativeVersion,
+      watcherEffects: window.__vueNativeDraft.watcherEffects,
     }));
     return [
       metrics.vue === VUE_VERSION &&
@@ -430,7 +454,7 @@ async function exerciseDraft(page: Page, checks: RuntimeCheck[]): Promise<void> 
   await tryCheck(checks, 'dirty child draft does not mutate props or emit', async () => {
     await page.locator('#name').fill('Unsaved Alice');
     await page.locator('#email').fill('draft@example.test');
-    const ledger = await page.evaluate(() => (window as any).__vueNativeDraft);
+    const ledger = await page.evaluate(() => window.__vueNativeDraft);
     return [
       ledger.emits === 0 &&
         ledger.record.name === 'Alice' &&
@@ -445,8 +469,8 @@ async function exerciseDraft(page: Page, checks: RuntimeCheck[]): Promise<void> 
     const current = await field.inputValue();
     const focused = await field.evaluate((el) => document.activeElement === el);
     const ledger = await page.evaluate(() => ({
-      emits: (window as any).__vueNativeDraft.emits,
-      name: (window as any).__vueNativeDraft.record.name,
+      emits: window.__vueNativeDraft.emits,
+      name: window.__vueNativeDraft.record.name,
     }));
     return [
       current === 'Unsaved Alice' &&
@@ -467,7 +491,7 @@ async function exerciseDraft(page: Page, checks: RuntimeCheck[]): Promise<void> 
       const alpha = await page.locator('#name').inputValue();
       await page.locator('#switch-beta').click();
       const repeat = await page.locator('#name').inputValue();
-      const count = await page.evaluate(() => (window as any).__vueNativeDraft.emits);
+      const count = await page.evaluate(() => window.__vueNativeDraft.emits);
       return [
         beta === 'Bob' && alpha === 'Alice' && repeat === 'Bob' && count === 0,
         `beta=${beta}, alpha=${alpha}, betaReused=${repeat}, emits=${count}`,
@@ -479,7 +503,7 @@ async function exerciseDraft(page: Page, checks: RuntimeCheck[]): Promise<void> 
     await page.locator('#save').click();
     await page.locator('[role="alert"]').waitFor();
     const focused = await page.locator('#name').evaluate((el) => document.activeElement === el);
-    const count = await page.evaluate(() => (window as any).__vueNativeDraft.emits);
+    const count = await page.evaluate(() => window.__vueNativeDraft.emits);
     return [focused && count === 0, `focused=${focused}; emits=${count}`];
   });
   await tryCheck(checks, 'explicit reset and cancel recover parent-owned values', async () => {
@@ -502,9 +526,9 @@ async function exerciseDraft(page: Page, checks: RuntimeCheck[]): Promise<void> 
     await page.locator('[data-parent]').filter({ hasText: 'beta:Bob saved' }).waitFor();
     await page.waitForTimeout(120);
     const ledger = await page.evaluate(() => ({
-      emits: (window as any).__vueNativeDraft.emits,
-      payloads: (window as any).__vueNativeDraft.payloads,
-      record: (window as any).__vueNativeDraft.record,
+      emits: window.__vueNativeDraft.emits,
+      payloads: window.__vueNativeDraft.payloads,
+      record: window.__vueNativeDraft.record,
     }));
     return [
       ledger.emits === 1 &&
@@ -524,8 +548,8 @@ async function exerciseDraft(page: Page, checks: RuntimeCheck[]): Promise<void> 
       await page.locator('#hide').click();
       await page.locator('[data-unmounted]').waitFor();
       const inactive = await page.evaluate(() => ({
-        watcherEffects: (window as any).__vueNativeDraft.watcherEffects,
-        unmounts: (window as any).__vueNativeDraft.unmounts,
+        watcherEffects: window.__vueNativeDraft.watcherEffects,
+        unmounts: window.__vueNativeDraft.unmounts,
       }));
       await page.locator('#show').click();
       await page.locator('#name').waitFor();

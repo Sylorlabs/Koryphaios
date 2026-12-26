@@ -40,7 +40,7 @@ const timer = setTimeout(() => abort.abort(), 420_000);
 
 const needle = `HANDOFF${randomBytes(6).toString('hex').toUpperCase()}`;
 const emojiTurn =
-  'Previous agent note 🚀✨🧪: investigated the renderer, found the leak in the paste path 💥, verified with a profile.' ;
+  'Previous agent note 🚀✨🧪: investigated the renderer, found the leak in the paste path 💥, verified with a profile.';
 // Multi-turn history as a prior agent would leave it: user/assistant/tool
 // turns, emoji + surrogate pairs, CRLF line endings, one buried needle.
 const history: Array<{ role: string; content: string }> = [];
@@ -57,7 +57,9 @@ for (let turn = 0; turn < 14; turn += 1) {
       (turn === 5
         ? `Mid-history checkpoint: the migration codename is ${needle}. Everything after this line is routine recap.\r\n`
         : `Acknowledged turn ${turn}; prior findings retained, no action needed yet. 🧭\r\n`) +
-      'Recap filler describing completed steps, decisions taken, and files already touched. '.repeat(10),
+      'Recap filler describing completed steps, decisions taken, and files already touched. '.repeat(
+        10,
+      ),
   });
 }
 history.push({
@@ -88,12 +90,15 @@ try {
         !['/api/v1/mcp-bridge/catalog', '/api/v1/mcp-bridge/execute'].includes(path)
       )
         return new Response('Not found', { status: 404 });
-      const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const grant = verifySignedBridgeRequest(request.headers, 'mcp', request.method, path, body);
       if (!grant || grant.sessionId !== sessionId || body.sessionId !== sessionId)
         return new Response('Unauthorized', { status: 401 });
       if (path.endsWith('/catalog')) return Response.json({ tools: [] });
-      return Response.json({ output: 'No tools are available in this handoff smoke.', isError: true });
+      return Response.json({
+        output: 'No tools are available in this handoff smoke.',
+        isError: true,
+      });
     },
   });
   process.env.KORYPHAIOS_HOST = '127.0.0.1';
@@ -148,7 +153,8 @@ try {
 
   let completed = false;
   let sawNeedle = false;
-  let errorText = '';  for await (const event of provider.streamResponse({
+  let errorText = '';
+  for await (const event of provider.streamResponse({
     sessionId,
     model: models[0]!.id,
     workingDirectory: root,
@@ -178,7 +184,9 @@ try {
       needleRecalled: sawNeedle,
       slotBusy,
       blocked: slotBusy ? 'slot' : undefined,
-      ...(errorText ? { errorClass: slotBusy ? 'slot_busy' : 'other', errorPreview: errorText.slice(0, 160) } : {}),
+      ...(errorText
+        ? { errorClass: slotBusy ? 'slot_busy' : 'other', errorPreview: errorText.slice(0, 160) }
+        : {}),
     }),
   );
   if (slotBusy) {

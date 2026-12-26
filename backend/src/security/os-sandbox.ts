@@ -116,6 +116,78 @@ export function osSandboxAvailable(): boolean {
   return false;
 }
 
+let linuxBwrapOperationalCache: boolean | undefined;
+
+/**
+ * Whether bubblewrap can actually confine a child on this host. The binary
+ * existing is not enough: GitHub-hosted runners (and many containers) ship
+ * bubblewrap while denying unprivileged user namespaces, so every spawn
+ * dies with `setting up uid map: Permission denied`. Reporting the sandbox
+ * as available there made mandatory-sandbox Git fail outright instead of
+ * degrading honestly. Probe once per process with the same minimal
+ * namespace/bind shape `spawnBwrap` uses; cached because namespace policy
+ * does not change at runtime.
+ */
+export function linuxBwrapOperational(): boolean {
+  if (!isLinux()) return false;
+  if (linuxBwrapOperationalCache !== undefined) return linuxBwrapOperationalCache;
+  const bwrap = findExecutableOnPath('bwrap');
+  if (!bwrap) {
+    linuxBwrapOperationalCache = false;
+    return false;
+  }
+  let scratch: string | undefined;
+  try {
+    scratch = canonicalizePath(mkdtempSync(join(tmpdir(), 'kory-bwrap-probe-')));
+    const probe = spawnSync(
+      bwrap,
+      [
+        '--die-with-parent',
+        '--unshare-user',
+        '--unshare-pid',
+        '--ro-bind',
+        '/usr',
+        '/usr',
+        '--ro-bind',
+        '/bin',
+        '/bin',
+        '--bind',
+        scratch,
+        scratch,
+        '--chdir',
+        scratch,
+        '--',
+        '/bin/true',
+      ],
+      { encoding: 'utf8', timeout: 10_000 },
+    );
+    linuxBwrapOperationalCache = probe.status === 0;
+  } catch {
+    linuxBwrapOperationalCache = false;
+  } finally {
+    if (scratch) {
+      try {
+        rmdirSync(scratch);
+      } catch {
+        /* probe scratch cleanup is best-effort */
+      }
+    }
+  }
+  return linuxBwrapOperationalCache;
+}
+
+/**
+ * True when a sandbox-required call can actually be confined on this host.
+ * On Linux that means bubblewrap is installed *and* user namespaces work;
+ * everywhere else it is the engine-presence check in `osSandboxAvailable`.
+ * Callers that must confine (owned-checkout Git, confined file mutation)
+ * fail closed on false; callers that merely prefer confinement degrade.
+ */
+export function osSandboxOperational(): boolean {
+  if (isLinux()) return linuxBwrapOperational();
+  return osSandboxAvailable();
+}
+
 /** True when a WSL distribution provides a bwrap Koryphaios can bind with.
  *  A distribution that answers but has no bwrap is not an engine: accepting it
  *  would report confinement the host cannot provide. */
@@ -134,11 +206,12 @@ function wslBwrapAvailable(): boolean {
 }
 
 /** True when a sandbox-required call can actually be confined. A concrete
- *  engine must be installed. `KORYPHAIOS_OS_SANDBOX=0` is an explicit
+ *  engine must be installed and, on Linux, actually operable (see
+ *  `linuxBwrapOperational`). `KORYPHAIOS_OS_SANDBOX=0` is an explicit
  *  process-wide kill switch for users who need to run without confinement. */
 export function osSandboxEnabled(): boolean {
   if (process.env.KORYPHAIOS_OS_SANDBOX === '0') return false;
-  return osSandboxAvailable();
+  return osSandboxOperational();
 }
 
 /** Resolve a path to its canonical form, tolerating non-existent files. */

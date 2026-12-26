@@ -1,7 +1,7 @@
 import { NOTE_TOOL_DEFINITIONS } from '@koryphaios/shared';
 import type { AgentSettings, SandboxSettings } from '../agent-settings';
 import { DEFAULT_SANDBOX_SETTINGS } from '../agent-settings';
-import { osSandboxAvailable } from '../security/os-sandbox';
+import { osSandboxOperational } from '../security/os-sandbox';
 import { serverLog } from '../logger';
 
 export type PermissionMode = AgentSettings['permissionMode'] | 'sub-agent-user';
@@ -96,7 +96,7 @@ export function resolveSandboxOptions(
 
   // 'always' keeps requesting confinement even without an engine; the bash tool
   // refuses those commands rather than running them unconfined.
-  const degraded = requested && workspaceSandbox === 'auto' && !osSandboxAvailable();
+  const degraded = requested && workspaceSandbox === 'auto' && !osSandboxOperational();
   const isSandboxed = requested && (workspaceSandbox === 'always' || !degraded);
 
   if (degraded && !warnedSandboxUnavailable) {

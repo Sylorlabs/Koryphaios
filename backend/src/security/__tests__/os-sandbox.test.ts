@@ -20,6 +20,7 @@ import { tokenizeCommand, resolveCommandPath } from '../../runtime/shell-argv';
 import {
   osSandboxEnabled,
   osSandboxAvailable,
+  osSandboxOperational,
   detectOsSandbox,
   defaultAllowedRoots,
   spawnSandboxed,
@@ -361,11 +362,13 @@ describe('OS sandbox detection', () => {
 
   it('osSandboxEnabled tracks engine availability, not an opt-in env var', () => {
     // Confinement is now requested by policy (`workspace.sandbox`) rather than
-    // an environment flag, so this reports whether a real engine exists.
+    // an environment flag, so this reports whether a real engine exists and
+    // (on Linux) can actually confine: bubblewrap installed inside a host
+    // that denies user namespaces is not an available sandbox.
     const previous = process.env.KORYPHAIOS_OS_SANDBOX;
     delete process.env.KORYPHAIOS_OS_SANDBOX;
     try {
-      expect(osSandboxEnabled()).toBe(osSandboxAvailable());
+      expect(osSandboxEnabled()).toBe(osSandboxOperational());
     } finally {
       if (previous === undefined) delete process.env.KORYPHAIOS_OS_SANDBOX;
       else process.env.KORYPHAIOS_OS_SANDBOX = previous;

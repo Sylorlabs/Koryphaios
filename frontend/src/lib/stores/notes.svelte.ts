@@ -487,13 +487,13 @@ function sortNotesForPanel(items: Note[]): Note[] {
 const DEMO_NOTES = [
   {
     id: 'n1',
-    title: 'Dashboard spec',
-    sourcePath: 'notes/spec.md',
+    title: 'Project note',
+    sourcePath: 'notes/northstar.md',
     format: 'markdown',
     content:
-      '# Analytics Dashboard\n\n- Revenue over time (line)\n- Top sources (bar)\n- Conversion funnel\n\nData comes from the [[API contract]]. See also [[Roadmap]].',
+      '# Northstar\n\n## Dashboard\n\n- Show weekly signups in the visitor’s local time.\n- Keep CSV export columns in their current order.\n\nSee also [[Design decisions]].',
     folderPath: '/',
-    tags: ['spec'],
+    tags: ['project'],
     pinned: true,
     includeInContext: true,
     revision: 1,
@@ -502,13 +502,13 @@ const DEMO_NOTES = [
   },
   {
     id: 'n2',
-    title: 'API contract',
-    sourcePath: 'notes/api.md',
+    title: 'Design decisions',
+    sourcePath: 'notes/design-decisions.md',
     format: 'markdown',
     content:
-      '## /api/metrics\n\nReturns { revenue[], sources[], funnel[] }\n\nConsumed by the [[Dashboard spec]].',
+      '# Design decisions\n\n- Empty weeks show “No signups this week”.\n- Quote fields that contain commas or quotes.\n- Add a table when exact values matter.\n\nLinked from [[Project note]].',
     folderPath: '/',
-    tags: ['api'],
+    tags: ['decisions'],
     pinned: false,
     includeInContext: false,
     revision: 1,
@@ -517,13 +517,13 @@ const DEMO_NOTES = [
   },
   {
     id: 'n3',
-    title: 'Roadmap',
-    sourcePath: 'notes/roadmap.md',
+    title: 'Accessibility checks',
+    sourcePath: 'notes/accessibility.md',
     format: 'markdown',
     content:
-      '# Roadmap\n\n- Ship the [[Dashboard spec]]\n- Firm up the [[API contract]]\n- Explore [[Realtime streaming]]',
+      '# Accessibility checks\n\n- Charts need text alternatives.\n- Check keyboard order in the [[Dashboard]] view.\n\nSee also [[Design decisions]].',
     folderPath: '/planning',
-    tags: ['planning'],
+    tags: ['accessibility'],
     pinned: false,
     includeInContext: false,
     revision: 1,
@@ -532,12 +532,12 @@ const DEMO_NOTES = [
   },
   {
     id: 'n4',
-    title: 'Dashboard delivery map',
-    sourcePath: 'canvases/dashboard-delivery-map.canvas.json',
+    title: 'Northstar map',
+    sourcePath: 'canvases/northstar-map.canvas.json',
     format: 'markdown',
     content: JSON.stringify({
       v: 1,
-      name: 'Dashboard delivery map',
+      name: 'Northstar map',
       cards: [
         {
           id: 'c-spec',
@@ -545,34 +545,34 @@ const DEMO_NOTES = [
           y: 130,
           w: 190,
           h: 120,
-          text: 'Dashboard spec',
+          text: 'Project note',
           noteId: 'n1',
           color: '#8b7ec8',
         },
         {
-          id: 'c-api',
+          id: 'c-decisions',
           x: 420,
           y: 250,
           w: 190,
           h: 120,
-          text: 'API contract',
+          text: 'Design decisions',
           noteId: 'n2',
           color: '#6b9bd1',
         },
         {
-          id: 'c-roadmap',
+          id: 'c-a11y',
           x: 720,
           y: 130,
           w: 190,
           h: 120,
-          text: 'Roadmap',
+          text: 'Accessibility checks',
           noteId: 'n3',
           color: '#5ec4a0',
         },
       ],
       edges: [
-        { id: 'e-spec-api', from: 'c-spec', to: 'c-api' },
-        { id: 'e-api-roadmap', from: 'c-api', to: 'c-roadmap' },
+        { id: 'e-spec-decisions', from: 'c-spec', to: 'c-decisions' },
+        { id: 'e-decisions-a11y', from: 'c-decisions', to: 'c-a11y' },
       ],
     }),
     folderPath: '/canvases',
@@ -696,12 +696,24 @@ async function fetchNotes(
         const byId = new Map<string, Note>();
         let failures = 0;
         for (const projectPath of projects) {
-          if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _notesRequestId) return false;
+          if (
+            !requestScopeIsCurrent(requestProject, requestGeneration) ||
+            requestId !== _notesRequestId
+          )
+            return false;
           try {
-            const res = await apiFetch(apiUrl('/api/notes'), { headers: projectHeadersFor(projectPath) });
-            if (!res.ok) { failures++; continue; }
+            const res = await apiFetch(apiUrl('/api/notes'), {
+              headers: projectHeadersFor(projectPath),
+            });
+            if (!res.ok) {
+              failures++;
+              continue;
+            }
             const data = await res.json();
-            if (!data.ok || !Array.isArray(data.data)) { failures++; continue; }
+            if (!data.ok || !Array.isArray(data.data)) {
+              failures++;
+              continue;
+            }
             for (const raw of data.data as Note[]) {
               byId.set(raw.id, raw.projectRoot ? raw : { ...raw, projectRoot: projectPath });
             }
@@ -709,7 +721,11 @@ async function fetchNotes(
             failures++;
           }
         }
-        if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _notesRequestId) return false;
+        if (
+          !requestScopeIsCurrent(requestProject, requestGeneration) ||
+          requestId !== _notesRequestId
+        )
+          return false;
         if (byId.size === 0 && failures > 0) {
           setError('Failed to load notes from any project.', false, { kind: 'load-notes' });
           return false;
@@ -717,12 +733,18 @@ async function fetchNotes(
         replaceCatalogMetadata([...byId.values()]);
         _catalogVersion = null;
         if (failures > 0) {
-          toastStore.error(`Notes from ${failures} project${failures === 1 ? '' : 's'} could not be loaded.`);
+          toastStore.error(
+            `Notes from ${failures} project${failures === 1 ? '' : 's'} could not be loaded.`,
+          );
         }
         clearOperationError('load-notes');
         return true;
       } finally {
-        if (showBlockingLoading && requestScopeIsCurrent(requestProject, requestGeneration) && requestId === _notesRequestId) {
+        if (
+          showBlockingLoading &&
+          requestScopeIsCurrent(requestProject, requestGeneration) &&
+          requestId === _notesRequestId
+        ) {
           _isLoading = false;
         }
       }
@@ -1402,12 +1424,24 @@ async function fetchGraph(): Promise<boolean> {
       let shown = 0;
       let truncated = false;
       for (const projectPath of projects) {
-        if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _graphRequestId) return false;
+        if (
+          !requestScopeIsCurrent(requestProject, requestGeneration) ||
+          requestId !== _graphRequestId
+        )
+          return false;
         try {
-          const res = await apiFetch(apiUrl('/api/notes/graph'), { headers: projectHeadersFor(projectPath) });
-          if (!res.ok) { failures++; continue; }
+          const res = await apiFetch(apiUrl('/api/notes/graph'), {
+            headers: projectHeadersFor(projectPath),
+          });
+          if (!res.ok) {
+            failures++;
+            continue;
+          }
           const data = await res.json();
-          if (!data.ok || !data.data) { failures++; continue; }
+          if (!data.ok || !data.data) {
+            failures++;
+            continue;
+          }
           const graph = data.data as GraphData;
           shown += graph.shown ?? graph.nodes.filter((node) => !node.unresolved).length;
           truncated = truncated || graph.truncated === true;
@@ -1415,13 +1449,20 @@ async function fetchGraph(): Promise<boolean> {
             nodesById.set(node.id, node.projectRoot ? node : { ...node, projectRoot: projectPath });
           }
           for (const edge of graph.edges) {
-            edgesByKey.set(`${edge.from}\u0000${edge.to}\u0000${edge.unresolved ? '1' : '0'}`, edge);
+            edgesByKey.set(
+              `${edge.from}\u0000${edge.to}\u0000${edge.unresolved ? '1' : '0'}`,
+              edge,
+            );
           }
         } catch {
           failures++;
         }
       }
-      if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _graphRequestId) return false;
+      if (
+        !requestScopeIsCurrent(requestProject, requestGeneration) ||
+        requestId !== _graphRequestId
+      )
+        return false;
       if (nodesById.size === 0 && failures > 0) {
         setError('Failed to load the note graph from any project.', false, { kind: 'load-graph' });
         return false;
@@ -1488,18 +1529,34 @@ async function fetchFolderTree(): Promise<boolean> {
       const trees: FolderNode[][] = [];
       let failures = 0;
       for (const projectPath of projects) {
-        if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _folderRequestId) return false;
+        if (
+          !requestScopeIsCurrent(requestProject, requestGeneration) ||
+          requestId !== _folderRequestId
+        )
+          return false;
         try {
-          const res = await apiFetch(apiUrl('/api/notes/folders'), { headers: projectHeadersFor(projectPath) });
-          if (!res.ok) { failures++; continue; }
+          const res = await apiFetch(apiUrl('/api/notes/folders'), {
+            headers: projectHeadersFor(projectPath),
+          });
+          if (!res.ok) {
+            failures++;
+            continue;
+          }
           const data = await res.json();
-          if (!data.ok || !Array.isArray(data.data)) { failures++; continue; }
+          if (!data.ok || !Array.isArray(data.data)) {
+            failures++;
+            continue;
+          }
           trees.push(data.data as FolderNode[]);
         } catch {
           failures++;
         }
       }
-      if (!requestScopeIsCurrent(requestProject, requestGeneration) || requestId !== _folderRequestId) return false;
+      if (
+        !requestScopeIsCurrent(requestProject, requestGeneration) ||
+        requestId !== _folderRequestId
+      )
+        return false;
       if (trees.length === 0 && failures > 0) {
         setError('Failed to load note folders from any project.', false, { kind: 'load-folders' });
         return false;

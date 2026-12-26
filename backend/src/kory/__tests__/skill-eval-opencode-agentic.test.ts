@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { osSandboxAvailable } from '../../security/os-sandbox';
+import { osSandboxOperational } from '../../security/os-sandbox';
 import {
   createOpenCodeInferHubAgenticExecutor,
   minimalOpenCodeConfig,
@@ -238,7 +238,7 @@ describe('opencode inferhub agentic executor', () => {
     expect(prompt).toContain('skill body');
   });
 
-  const sandboxed = process.platform === 'darwin' && osSandboxAvailable();
+  const sandboxed = process.platform === 'darwin' && osSandboxOperational();
 
   test.skipIf(!sandboxed)(
     'runs a candidate inside the OS sandbox and reports changed files',
@@ -406,7 +406,7 @@ describe('opencode inferhub agentic executor', () => {
 });
 
 describe('provider outage classification', () => {
-  const sandboxed = process.platform === 'darwin' || process.platform === 'linux';
+  const sandboxed = osSandboxOperational();
   test.skipIf(!sandboxed)(
     'a provider that disappears mid-turn is a retryable provider failure',
     async () => {
@@ -437,7 +437,7 @@ describe('provider outage classification', () => {
 });
 
 describe('provider abort watchdog', () => {
-  const sandboxed = process.platform === 'darwin' || process.platform === 'linux';
+  const sandboxed = osSandboxOperational();
   test.skipIf(!sandboxed)(
     'a rate-limit error on the CLI stream ends the arm instead of the wall clock',
     async () => {
@@ -474,7 +474,7 @@ describe('provider abort watchdog', () => {
 });
 
 describe('provider heartbeat', () => {
-  const sandboxed = process.platform === 'darwin' || process.platform === 'linux';
+  const sandboxed = osSandboxOperational();
   test.skipIf(!sandboxed)(
     'a silent 429 the CLI never prints still ends the arm',
     async () => {

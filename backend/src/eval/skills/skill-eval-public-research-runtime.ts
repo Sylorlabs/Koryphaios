@@ -490,11 +490,22 @@ async function fetchNegativeControl(request: HttpRequest, now: () => Date): Prom
   };
 }
 
-function parseJson(body: string): Record<string, any> {
+type NodeScheduleEntry = { end: unknown; start: unknown };
+type EsSearchResult = { esearchresult?: { idlist?: unknown; count?: unknown } };
+type EuropePmcWork = {
+  id?: unknown;
+  source?: unknown;
+  firstPublicationDate?: unknown;
+  title?: unknown;
+};
+type EuropePmcMetadata = { resultList?: { result?: EuropePmcWork[] } };
+type CrossrefEnvelope = { message?: { DOI?: unknown; type?: unknown; title?: unknown[] } };
+
+function parseJson<T>(body: string): T {
   const value: unknown = JSON.parse(body);
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('source JSON is not an object');
-  return value as Record<string, any>;
+  return value as T;
 }
 
 function fetched(sources: FetchResult[], id: string): FetchResult {
@@ -510,7 +521,9 @@ function sourceDate(value: unknown): string {
 }
 
 function lifecycleEvidence(sources: FetchResult[], now: Date): RuntimeEvidence['factual'] {
-  const schedule = parseJson(fetched(sources, 'node-schedule').body);
+  const schedule = parseJson<Record<string, NodeScheduleEntry>>(
+    fetched(sources, 'node-schedule').body,
+  );
   const listing = normalize(fetched(sources, 'node-releases').body);
   if (!/\bv18\b/iu.test(listing) || !/\bv22\b/iu.test(listing))
     throw new Error('Node release page does not independently identify both major versions');
@@ -624,7 +637,7 @@ function scholarlyEvidence(
 }
 
 function pubmedSearch(body: string): { ids: string[]; total: number } {
-  const search = parseJson(body).esearchresult;
+  const search = parseJson<EsSearchResult>(body).esearchresult;
   const ids = search?.idlist;
   const total = Number(search?.count);
   if (
@@ -717,7 +730,7 @@ function pubmedEvidence(
   total: number,
 ): Pick<RuntimeEvidence, 'studies' | 'searchTotals'> {
   const xml = fetched(sources, 'pubmed-trials').body;
-  const metadata = parseJson(fetched(sources, 'europepmc-trials').body);
+  const metadata = parseJson<EuropePmcMetadata>(fetched(sources, 'europepmc-trials').body);
   const secondary = metadata.resultList?.result;
   if (!Array.isArray(secondary)) throw new Error('Europe PMC results are missing');
   const records = [...xml.matchAll(/<PubmedArticle\b[^>]*>([\s\S]*?)<\/PubmedArticle>/giu)].map(
@@ -726,7 +739,7 @@ function pubmedEvidence(
   const studies: ScholarlyStudy[] = [];
   for (const id of ids) {
     const record = records.find((article) => extractTag(article, 'PMID') === id);
-    const index = secondary.find((work: any) => String(work.id) === id && work.source === 'MED');
+    const index = secondary.find((work) => String(work.id) === id && work.source === 'MED');
     if (!record || !index) throw new Error(`PubMed ${id} has no corroborated study record`);
     const study = pubmedStudy(
       record,
@@ -774,7 +787,7 @@ async function individualPubmedEvidence(
       identity: ['"message"', '"DOI"'],
     };
     const corroboration = await fetchSource(crossrefSpec, request, now);
-    const message = parseJson(corroboration.body).message;
+    const message = parseJson<CrossrefEnvelope>(corroboration.body).message;
     if (
       String(message?.DOI ?? '').toLowerCase() !== study.doi.toLowerCase() ||
       message?.type !== 'journal-article' ||

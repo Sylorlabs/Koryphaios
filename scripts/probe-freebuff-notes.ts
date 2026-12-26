@@ -77,7 +77,7 @@ try {
         !['/api/v1/mcp-bridge/catalog', '/api/v1/mcp-bridge/execute'].includes(path)
       )
         return new Response('Not found', { status: 404 });
-      const body = (await request.json()) as Record<string, any>;
+      const body = (await request.json()) as Record<string, unknown>;
       const grant = verifySignedBridgeRequest(request.headers, 'mcp', request.method, path, body);
       if (
         !grant ||

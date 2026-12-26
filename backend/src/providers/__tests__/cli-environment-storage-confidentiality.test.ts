@@ -43,6 +43,8 @@ const CONFIG_KEYS: Record<NativeCliProvider, string> = {
   grok: 'GROK_HOME',
   codebuddy: 'CODEBUDDY_CONFIG_DIR',
   'workbuddy-desktop': 'CODEBUDDY_HOME',
+  qoder: 'QODER_CONFIG_DIR',
+  hermes: 'HERMES_API_KEY',
 };
 
 function mode(path: string): number {

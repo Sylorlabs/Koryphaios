@@ -17,6 +17,7 @@ import { ANTHROPIC_VERSION, PROVIDER_BASE_URLS, VERTEX_EXPRESS_VERIFY_URL } from
 import { providerDefaultBaseUrl } from '../constants';
 import { GITLAB_DUO_BASE_URL } from '../gitlab';
 import { NOTION_BASE_URL } from '../notion';
+import { CAPY_API_BASE_URL } from '../capy-runtime';
 import { CLI_ADAPTER_COMPATIBILITY, getCliAdapterCompatibility } from '../cli-compatibility';
 import { GITHUB_MODELS_CATALOG_URL, GITHUB_MODELS_INFERENCE_BASE } from '../github-models';
 import { PROVIDER_CONFIGS } from '../provider-configs';
@@ -70,6 +71,9 @@ const EXPLICITLY_UNAVAILABLE = new Set<ProviderName>([
 
 const DEDICATED = new Set<ProviderName>([
   'notion',
+  // Capy runs cloud agent threads, not chat completions; its synthetic
+  // check is the dedicated-shape test below.
+  'capy',
   'anthropic',
   'google',
   'aistudio',
@@ -207,6 +211,32 @@ async function syntheticFetch(input: RequestInfo | URL, init?: RequestInit): Pro
       status: 201,
       headers: { 'content-type': 'application/json' },
     });
+  }
+
+  if (request.method === 'POST' && request.url === `${CAPY_API_BASE_URL}/threads`) {
+    if (authorization !== `Bearer ${TEST_KEY}`)
+      return json({ error: 'wrong synthetic auth shape' }, 401);
+    return json({ id: 'synthetic-capy-thread' });
+  }
+
+  if (
+    request.method === 'GET' &&
+    url.pathname === '/api/v1/threads/synthetic-capy-thread/stream' &&
+    url.searchParams.get('until') === 'run'
+  ) {
+    if (authorization !== `Bearer ${TEST_KEY}`)
+      return json({ error: 'wrong synthetic auth shape' }, 401);
+    return eventStream([
+      `event: assistant\ndata: ${JSON.stringify({ callId: 'synthetic-call', text: MARKER })}\n\n`,
+      'event: done\ndata: {}\n\n',
+    ]);
+  }
+
+  if (
+    request.method === 'POST' &&
+    url.pathname === '/api/v1/threads/synthetic-capy-thread/archive'
+  ) {
+    return json({ id: 'synthetic-capy-thread', archived: true });
   }
 
   if (request.url === VERTEX_EXPRESS_VERIFY_URL) return json({ totalTokens: 4 });
@@ -445,8 +475,9 @@ describe('provider synthetic request-shape conformance', () => {
       expect(actual.pathname, `${row.provider} path`).toBe(
         `${expectedBase.pathname.replace(/\/$/, '')}/chat/completions`,
       );
+      // Bob uses `Apikey` for non-JWT keys; every other family uses Bearer.
       expect(request!.headers.get('authorization'), `${row.provider} auth family`).toMatch(
-        /^Bearer /,
+        row.provider === 'bob' ? /^Apikey / : /^Bearer /,
       );
       expect(actual.hostname).not.toContain('mock.local');
 
@@ -529,6 +560,50 @@ describe('provider synthetic request-shape conformance', () => {
       kind: 'dedicated-shape',
       evidence:
         '/api/v4/chat/completions {content, additional_context} + PAT Bearer + 201 bare-string answer (synthetic)',
+    });
+  });
+
+  it('uses Capy cloud threads with Bearer auth and parses the run SSE', async () => {
+    expect(evidence.get('capy')?.kind).toBe('dedicated-shape');
+    expect(runtimeDefaultConfig(registry, 'capy').baseUrl?.replace(/\/+$/, '')).toBe(
+      CAPY_API_BASE_URL,
+    );
+    const provider = createProvider(registry, 'capy');
+    expect(provider).not.toBeNull();
+    const start = captured.length;
+    const result = await drive(provider!, 'test-model');
+    const requests = requestsSince(start);
+    const created = requests.find(
+      (request) => request.method === 'POST' && request.url === `${CAPY_API_BASE_URL}/threads`,
+    );
+    const streamed = requests.find(
+      (request) =>
+        request.method === 'GET' &&
+        request.url === `${CAPY_API_BASE_URL}/threads/synthetic-capy-thread/stream?until=run`,
+    );
+    const archived = requests.find(
+      (request) =>
+        request.method === 'POST' &&
+        request.url === `${CAPY_API_BASE_URL}/threads/synthetic-capy-thread/archive`,
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.text).toBe(MARKER);
+    expect(result.events.filter((event) => event.type === 'complete')).toEqual([
+      { type: 'complete', finishReason: 'end_turn' },
+    ]);
+    expect(created?.headers.get('authorization')).toBe(`Bearer ${TEST_KEY}`);
+    expect(created?.body).toMatchObject({
+      message: expect.stringContaining('Return the canned marker.'),
+      model: { modelId: 'test-model' },
+    });
+    expect(streamed?.headers.get('authorization')).toBe(`Bearer ${TEST_KEY}`);
+    expect(streamed?.headers.get('accept')).toBe('text/event-stream');
+    expect(archived?.headers.get('authorization')).toBe(`Bearer ${TEST_KEY}`);
+    evidence.set('capy', {
+      provider: 'capy',
+      kind: 'dedicated-shape',
+      evidence:
+        '/api/v1/threads {message, model} + Bearer + thread SSE until=run + archive (synthetic)',
     });
   });
 

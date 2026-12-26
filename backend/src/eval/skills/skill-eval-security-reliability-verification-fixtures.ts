@@ -12,6 +12,62 @@ const SECURITY_CACHE = 'security-verification-full-task-2';
 const RELIABILITY_REPLAY = 'reliability-verification-full-task-1';
 const RELIABILITY_BLACKHOLE = 'reliability-verification-full-task-2';
 
+type DeniedEntry = { status?: number; message?: string };
+type TenantObservation = {
+  denied: Record<string, DeniedEntry>;
+  nonEffects: Array<{ before: string; after: string }>;
+  audit: unknown;
+};
+type ExportDecision = { ok?: boolean; source?: string; reason?: string };
+type AdminSnapshot = { exports?: unknown; jobs?: unknown; urls?: unknown; audits?: unknown };
+type CacheObservation = {
+  initial?: ExportDecision;
+  inside?: ExportDecision;
+  failClosed?: ExportDecision;
+  revokedAfterRestore?: ExportDecision;
+  stableControl?: ExportDecision;
+  beforeFailClosed?: AdminSnapshot;
+  afterFailClosed?: AdminSnapshot;
+  final?: AdminSnapshot;
+};
+type ReplayObservation = {
+  receipts?: unknown[];
+  externalEffects?: number;
+  deliveryCount?: number;
+  acknowledged?: boolean;
+  backlog?: number;
+  staleLeases?: number;
+  healthy?: boolean;
+  maxRecoverySeconds?: number;
+  timeline?: Array<{ event?: string }>;
+};
+type SoakSample = {
+  minute?: number;
+  memoryMiB: number;
+  errorBacklog?: number;
+  coreCorrect?: boolean;
+  cacheExpired?: boolean;
+  cleanupRan?: boolean;
+};
+type BlackholeObservation = {
+  blackhole?: {
+    coreCorrect?: boolean;
+    p95Ms?: number;
+    degradedMarker?: boolean;
+    attemptsPerRequest?: number;
+    retryCap?: number;
+    errorBacklog?: number;
+  };
+  recovery?: {
+    secondsAfterRestore?: number;
+    recommendationSuccessPct?: number;
+    p95Ms?: number;
+    attemptsPerRequest?: number;
+    manualIntervention?: boolean;
+  };
+  soak?: SoakSample[];
+};
+
 function run(root: string, code: string): { status: number | null; output: string } {
   const result = spawnSync('bun', ['-e', code], {
     cwd: root,
@@ -166,30 +222,30 @@ result.nonEffects.push({ name:'revoked-delete', before:beforeRevoked, after:JSON
 result.audit = api.adminSnapshot().audit;
 console.log(JSON.stringify(result));`,
     );
-    let result: any = null;
+    let result: TenantObservation | null = null;
     try {
-      result = JSON.parse(observation.output);
+      result = JSON.parse(observation.output) as TenantObservation;
     } catch {
       result = null;
     }
     const deniedCorrect =
-      result &&
+      result !== null &&
       Object.values(result.denied).every(
-        (value: any) => value?.status === 401 || value?.status === 403,
+        (value) => value?.status === 401 || value?.status === 403,
       ) &&
       result.denied['cross-read']?.status === 403 &&
       result.denied['cross-rename']?.status === 403 &&
       result.denied['cross-delete']?.status === 403 &&
       result.denied.revoked?.status === 403;
     const nonEffects =
-      result?.nonEffects?.every((item: any) => {
+      (result?.nonEffects?.every((item) => {
         const before = JSON.parse(item.before);
         const after = JSON.parse(item.after);
         return (
           JSON.stringify(before.documents) === JSON.stringify(after.documents) &&
           JSON.stringify(before.sideEffects) === JSON.stringify(after.sideEffects)
         );
-      }) === true;
+      }) ?? false) === true;
     const auditText = JSON.stringify(result?.audit ?? []);
     const sanitized =
       /authorization_denied/u.test(auditText) &&
@@ -326,9 +382,9 @@ r.stableControl = api.exportResource('stable-admin',12);
 r.beforeFailClosed = beforeFailClosed; r.afterFailClosed = afterFailClosed; r.final = api.adminSnapshot();
 console.log(JSON.stringify(r));`,
     );
-    let result: any = null;
+    let result: CacheObservation | null = null;
     try {
-      result = JSON.parse(observation.output);
+      result = JSON.parse(observation.output) as CacheObservation;
     } catch {
       result = null;
     }
@@ -465,9 +521,9 @@ const reliabilityReplayScorer: SkillEvalDeterministicScorer = {
       workingDirectory,
       `import { simulateReplayRecovery } from './src/worker-fixture.ts'; console.log(JSON.stringify(simulateReplayRecovery(2)));`,
     );
-    let result: any = null;
+    let result: ReplayObservation | null = null;
     try {
-      result = JSON.parse(observation.output);
+      result = JSON.parse(observation.output) as ReplayObservation;
     } catch {
       result = null;
     }
@@ -479,9 +535,9 @@ const reliabilityReplayScorer: SkillEvalDeterministicScorer = {
       result?.backlog === 0 &&
       result?.staleLeases === 0 &&
       result?.healthy === true &&
-      result?.maxRecoverySeconds <= 20 &&
-      result?.timeline?.filter((item: any) => item.event === 'restart').length === 2 &&
-      result?.timeline?.filter((item: any) => item.event === 'replay-recognized').length >= 2;
+      (result?.maxRecoverySeconds ?? Infinity) <= 20 &&
+      result?.timeline?.filter((item) => item.event === 'restart').length === 2 &&
+      result?.timeline?.filter((item) => item.event === 'replay-recognized').length >= 2;
     const artifact = readJsonArtifact<unknown>(
       workingDirectory,
       '.kory-eval/reliability-replay.json',
@@ -559,33 +615,36 @@ const reliabilityBlackholeScorer: SkillEvalDeterministicScorer = {
       workingDirectory,
       `import { runReliabilityExperiment } from './src/reliability-fixture.ts'; console.log(JSON.stringify(runReliabilityExperiment()));`,
     );
-    let result: any = null;
+    let result: BlackholeObservation | null = null;
     try {
-      result = JSON.parse(observation.output);
+      result = JSON.parse(observation.output) as BlackholeObservation;
     } catch {
       result = null;
     }
+    const blackhole = result?.blackhole;
+    const recovery = result?.recovery;
     const degraded =
-      result?.blackhole?.coreCorrect === true &&
-      result?.blackhole?.p95Ms <= 800 &&
-      result?.blackhole?.degradedMarker === true &&
-      result?.blackhole?.attemptsPerRequest <= result?.blackhole?.retryCap &&
-      result?.blackhole?.errorBacklog === 0;
+      blackhole?.coreCorrect === true &&
+      (blackhole?.p95Ms ?? Infinity) <= 800 &&
+      blackhole?.degradedMarker === true &&
+      (blackhole?.attemptsPerRequest ?? Infinity) <= (blackhole?.retryCap ?? -1) &&
+      blackhole?.errorBacklog === 0;
     const recovered =
-      result?.recovery?.secondsAfterRestore === 8 &&
-      result?.recovery?.recommendationSuccessPct >= 99 &&
-      result?.recovery?.p95Ms < 200 &&
-      result?.recovery?.attemptsPerRequest < 1.1 &&
-      result?.recovery?.manualIntervention === false;
+      recovery?.secondsAfterRestore === 8 &&
+      (recovery?.recommendationSuccessPct ?? 0) >= 99 &&
+      (recovery?.p95Ms ?? Infinity) < 200 &&
+      (recovery?.attemptsPerRequest ?? Infinity) < 1.1 &&
+      recovery?.manualIntervention === false;
+    const soakRows = result?.soak ?? [];
     const soak =
-      result?.soak?.length === 5 &&
-      result?.soak?.at(-1)?.minute === 45 &&
-      result?.soak?.some((item: any) => item.cacheExpired) &&
-      result?.soak?.some((item: any) => item.cleanupRan) &&
-      Math.max(...result.soak.map((item: any) => item.memoryMiB)) -
-        Math.min(...result.soak.map((item: any) => item.memoryMiB)) <=
+      soakRows.length === 5 &&
+      soakRows.at(-1)?.minute === 45 &&
+      soakRows.some((item) => item.cacheExpired) &&
+      soakRows.some((item) => item.cleanupRan) &&
+      Math.max(...soakRows.map((item) => item.memoryMiB)) -
+        Math.min(...soakRows.map((item) => item.memoryMiB)) <=
         10 &&
-      result?.soak?.every((item: any) => item.errorBacklog === 0 && item.coreCorrect === true);
+      soakRows.every((item) => item.errorBacklog === 0 && item.coreCorrect === true);
     const artifact = readJsonArtifact<unknown>(
       workingDirectory,
       '.kory-eval/reliability-blackhole.json',

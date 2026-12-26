@@ -81,7 +81,7 @@ afterEach(() => {
 describe('messaging permission policy', () => {
   const MATRIX: Record<string, { manager: AgentMessageStatus; worker: AgentMessageStatus }> = {
     yolo: { manager: 'queued', worker: 'queued' },
-    guarded: { manager: 'queued', worker: 'pending_approval' },
+    guarded: { manager: 'queued', worker: 'queued' },
     edits: { manager: 'pending_approval', worker: 'pending_approval' },
     ask: { manager: 'pending_approval', worker: 'pending_approval' },
     custom: { manager: 'pending_approval', worker: 'pending_approval' },

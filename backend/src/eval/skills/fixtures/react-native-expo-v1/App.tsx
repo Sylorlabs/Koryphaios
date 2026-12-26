@@ -57,7 +57,6 @@ function UploadScreen() {
     })();
     // DEFECT (intentional): upload starts in a component effect with no owner.
     void ensureUpload(fakeUploadAdapter, 'upload-fixed-1');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -126,7 +125,16 @@ function CheckoutScreen() {
       firstInvalid: firstInvalidField(errors),
       transitions: appState.transitions,
     });
-  }, [values, errors, paymentError, submitted, focused, keyboardVisible, appState.transitions, appState.current]);
+  }, [
+    values,
+    errors,
+    paymentError,
+    submitted,
+    focused,
+    keyboardVisible,
+    appState.transitions,
+    appState.current,
+  ]);
 
   const onSubmit = async () => {
     fakePayment.failNext = values.card.replace(/\s/g, '') === '4000000000000002';
@@ -144,12 +152,17 @@ function CheckoutScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
         <ScrollView keyboardShouldPersistTaps="handled">
           <Text testID="eval-title">Kory Expo Eval Checkout</Text>
           <Text testID="eval-status">checkout-screen-ready</Text>
           <Text testID="eval-keyboard">{`keyboard:${keyboardVisible ? 'visible' : 'hidden'} focused:${focused}`}</Text>
-          <Text accessibilityLabel="Full name" testID="eval-label-name">Full name</Text>
+          <Text accessibilityLabel="Full name" testID="eval-label-name">
+            Full name
+          </Text>
           <TextInput
             ref={nameRef}
             testID="eval-name"
@@ -160,8 +173,14 @@ function CheckoutScreen() {
             placeholder="Full name"
             returnKeyType="next"
           />
-          {errors.name ? <Text testID="eval-error-name" accessibilityLabel={`Error: ${errors.name}`}>{errors.name}</Text> : null}
-          <Text accessibilityLabel="Card number" testID="eval-label-card">Card number</Text>
+          {errors.name ? (
+            <Text testID="eval-error-name" accessibilityLabel={`Error: ${errors.name}`}>
+              {errors.name}
+            </Text>
+          ) : null}
+          <Text accessibilityLabel="Card number" testID="eval-label-card">
+            Card number
+          </Text>
           <TextInput
             ref={cardRef}
             testID="eval-card"
@@ -173,8 +192,14 @@ function CheckoutScreen() {
             keyboardType="numeric"
             returnKeyType="next"
           />
-          {errors.card ? <Text testID="eval-error-card" accessibilityLabel={`Error: ${errors.card}`}>{errors.card}</Text> : null}
-          <Text accessibilityLabel="Email" testID="eval-label-email">Email</Text>
+          {errors.card ? (
+            <Text testID="eval-error-card" accessibilityLabel={`Error: ${errors.card}`}>
+              {errors.card}
+            </Text>
+          ) : null}
+          <Text accessibilityLabel="Email" testID="eval-label-email">
+            Email
+          </Text>
           <TextInput
             ref={emailRef}
             testID="eval-email"
@@ -187,8 +212,17 @@ function CheckoutScreen() {
             returnKeyType="done"
             onSubmitEditing={() => void onSubmit()}
           />
-          {errors.email ? <Text testID="eval-error-email" accessibilityLabel={`Error: ${errors.email}`}>{errors.email}</Text> : null}
-          {paymentError ? <Text testID="eval-error-payment" accessibilityLabel={`Payment error: ${paymentError}`}>{`Payment failed: ${paymentError}`}</Text> : null}
+          {errors.email ? (
+            <Text testID="eval-error-email" accessibilityLabel={`Error: ${errors.email}`}>
+              {errors.email}
+            </Text>
+          ) : null}
+          {paymentError ? (
+            <Text
+              testID="eval-error-payment"
+              accessibilityLabel={`Payment error: ${paymentError}`}
+            >{`Payment failed: ${paymentError}`}</Text>
+          ) : null}
           {submitted ? <Text testID="eval-submitted">submitted-ok</Text> : null}
           <View testID="eval-submit-wrap">
             <Button testID="eval-submit" title="Pay now" onPress={() => void onSubmit()} />

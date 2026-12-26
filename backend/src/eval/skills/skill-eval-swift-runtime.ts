@@ -45,6 +45,11 @@ function resolveDirectory(value: string, variable: 'DEVELOPER_DIR' | 'SDKROOT'):
 }
 
 function resolveToolchain(selection: SwiftToolchain): SwiftToolchain {
+  // Validate an explicit selection before the platform check so a malformed
+  // SDKROOT is reported as itself on every host, not masked as "requires macOS".
+  if (selection.sdkRoot !== undefined) resolveDirectory(selection.sdkRoot, 'SDKROOT');
+  if (selection.developerDir !== undefined)
+    resolveDirectory(selection.developerDir, 'DEVELOPER_DIR');
   if (!isMac()) throw new Error('Swift fixture runtime requires macOS with xcrun/Swift installed');
   // An explicit selection (including {}) overrides ambient SDKROOT. The
   // default callerToolchain() already supplies the caller's environment.

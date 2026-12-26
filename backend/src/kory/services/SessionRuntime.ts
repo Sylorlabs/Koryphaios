@@ -77,6 +77,16 @@ export class SessionRuntime {
   /** True once a full session.updated was broadcast during this turn. */
   updatedDuringTurn = false;
 
+  /** True once the manager's final provider call has completed (the
+   *  `turn.provider_completed` point). From here the turn's remaining text is
+   *  the final candidate a Critic may hold. */
+  providerCompleted = false;
+
+  /** Final-answer text held at the stream sink while the Critic gate is
+   *  pending. Released exactly once after the gate passes; discarded on a
+   *  stop or a failed gate. */
+  heldFinalDelta?: string;
+
   /** Chat modes the agent set itself, so it may change those back. */
   agentModeChoices: import('../chat-mode').AgentModeChoices = {};
 

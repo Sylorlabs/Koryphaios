@@ -48,13 +48,13 @@ Do not activate for a small already designed code edit, implementation only work
 
 Decision: add a queue between webhook ingestion and aggregation. Quality scenario: burst of 5,000 deliveries in one minute, duplicates expected, worker outage of ten minutes tolerated with no loss. Incumbent (synchronous handling) fails the outage scenario; the queue alternative passes it at higher operability cost. Record the revisit trigger: sustained volume below the burst threshold.
 
-## Anti-patterns
+## Antipatterns
 
-| Shortcut | Why it fails |
-|---|---|
-| Catalog of fashionable components | Names components without a decision; start from the decision that needs making |
+| Shortcut                          | Why it fails                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------- |
+| Catalog of fashionable components | Names components without a decision; start from the decision that needs making     |
 | Optimizing for hypothetical scale | Unstated scenarios justify complexity nobody needs; require a falsifiable scenario |
-| Irreversible choice left unmarked | Costly-to-reverse decisions need explicit marking and a rollback note |
+| Irreversible choice left unmarked | Costly to reverse decisions need explicit marking and a rollback note              |
 
 ## Completion checklist
 

@@ -46,15 +46,15 @@ Do not activate for feature implementation, ordinary refactoring, explanation on
 
 A CLI exits with a reduce error only when a valid config contains an empty plugins list. Capture that exact failing input and a working control with one plugin, reduce to the smallest config that still fails, and locate the first transition where the empty list stops being handled as a list. Fix at that owning boundary, then show the regression test failing on the starting behavior, passing after the fix, and the control cases unchanged.
 
-## Anti-patterns
+## Antipatterns
 
-| Excuse | Reality |
-|---|---|
+| Excuse                                           | Reality                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | "The symptom disappeared, so the cause is fixed" | A disappearing symptom can be masking, fallback, or luck; prove the causal transition |
-| "I changed several things and it works now" | No hypothesis was tested; the next recurrence starts from zero |
-| "A nearby test passes, so the fix is safe" | Run the original reproduction plus the control and negative cases from the matrix |
-| "The proposed fix looks right" | Proposals are not observations; label unrun checks unavailable |
-| "Diagnosis was requested, but I also refactored" | Unauthorized mutation destroys the evidence boundary |
+| "I changed several things and it works now"      | No hypothesis was tested; the next recurrence starts from zero                        |
+| "A nearby test passes, so the fix is safe"       | Run the original reproduction plus the control and negative cases from the matrix     |
+| "The proposed fix looks right"                   | Proposals are not observations; label unrun checks unavailable                        |
+| "Diagnosis was requested, but I also refactored" | Unauthorized mutation destroys the evidence boundary                                  |
 
 ## Verification checklist
 

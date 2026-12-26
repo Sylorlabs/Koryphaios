@@ -1732,7 +1732,7 @@ export function readCursorAgentStore(
             step.endedAt >= step.startedAt
           ) {
             events.push({ type: 'reasoning', text, timestamp: step.startedAt });
-            events.push({ type: 'complete', timestamp: step.endedAt });
+            events.push({ type: 'reasoning_stop', timestamp: step.endedAt });
             rowAt ??= step.startedAt;
             lastAt = step.endedAt;
           } else {
@@ -2379,7 +2379,7 @@ function foldKimiWire(records: Record<string, unknown>[], h: PortingHelpers): Ki
         // Streamed think parts: the source recorded the block's first and last arrival.
         events.push(
           { type: 'reasoning', text, timestamp: thought.at },
-          { type: 'complete', timestamp: nextAt },
+          { type: 'reasoning_stop', timestamp: nextAt },
         );
       } else {
         events.push(reasoningEvent(text, thought.at ?? 0));

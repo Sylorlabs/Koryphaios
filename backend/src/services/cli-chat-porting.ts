@@ -942,7 +942,7 @@ function reasoningEvents(
   if (opts.thinkingTokens !== undefined) reasoning.thinkingTokens = opts.thinkingTokens;
   if (start !== undefined && end !== undefined && end >= start) {
     reasoning.timestamp = Math.round(start);
-    return [reasoning, { type: 'complete', timestamp: Math.round(end) }];
+    return [reasoning, { type: 'reasoning_stop', timestamp: Math.round(end) }];
   }
   reasoning.timeUnknown = true;
   return [reasoning];

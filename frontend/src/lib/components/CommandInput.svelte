@@ -15,6 +15,7 @@
   import ClipboardList from 'lucide-svelte/icons/clipboard-list';
   import Mic from 'lucide-svelte/icons/mic';
   import Workflow from 'lucide-svelte/icons/workflow';
+  import { isPublicPreview } from '$lib/demo.svelte';
   import { wsStore } from '$lib/stores/websocket.svelte';
   import { providersStore } from '$lib/stores/providers.svelte';
   import { shortcutStore } from '$lib/stores/shortcuts.svelte';
@@ -1578,6 +1579,8 @@
         rows="1"
         class="input block w-full"
         data-testid="composer-input"
+        readonly={isPublicPreview}
+        aria-readonly={isPublicPreview}
         disabled={disabled || image.pending}
         style="resize: none; min-height: {BASE_MIN_HEIGHT_PX}px; max-height: 280px; font-size: 15px; line-height: 1.6; box-sizing: border-box; padding: 10px 12px; background: transparent; border: none; box-shadow: none; {disabled ||
         image.pending

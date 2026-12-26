@@ -31,16 +31,16 @@ Promotion requires current source provenance, held out routing evidence, realist
 
 ## Worked examples
 
-**Example: tightening a vague description.** Input: a description that says only the topic noun. Output: rewrite it to state the job, the when-to-use triggers, and the nearest neighbor that belongs elsewhere, then prove the neighbors still route correctly with pair cases.
+**Example: tightening a vague description.** Input: a description that says only the topic noun. Output: rewrite it to state the job, the when to use triggers, and the nearest neighbor that belongs elsewhere, then prove the neighbors still route correctly with pair cases.
 **Example: a skill that loses to baseline.** Input: paired runs where the candidate scores lower. Output: inspect the actual outputs and the verifier first, classify the result (helpful, neutral, harmful, verifier suspect, or insufficient evidence), and rewrite only the guidance the evidence indicts.
 
-## Anti-patterns and rationalizations
+## Antipatterns and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| The description mentions the topic so routing will work. | Models route on task wording and near misses. A topic noun with no triggers and no neighbor boundary is the most common silent failure. |
-| One good run proves the skill works. | Stochastic tasks need repeated trials and a same-model baseline. One sample classifies nothing. |
-| Add more guidance to fix a failing run. | Length is not evidence. Localize whether entry point, references, workflow, or evaluator caused the regression, then change that one thing. |
+| Excuse                                                   | Reality                                                                                                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| The description mentions the topic so routing will work. | Models route on task wording and near misses. A topic noun with no triggers and no neighbor boundary is the most common silent failure.     |
+| One good run proves the skill works.                     | Stochastic tasks need repeated trials and a same model baseline. One sample classifies nothing.                                             |
+| Add more guidance to fix a failing run.                  | Length is not evidence. Localize whether entry point, references, workflow, or evaluator caused the regression, then change that one thing. |
 
 ## Verification checklist
 
@@ -49,4 +49,3 @@ Promotion requires current source provenance, held out routing evidence, realist
 - [ ] Realistic positives, close negatives, compound, and decoy routing cases preserved
 - [ ] Paired candidate versus baseline task evidence recorded, with verifier calibration
 - [ ] No dash punctuation, local path, or unpreserved identifier in authored prose
-

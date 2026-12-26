@@ -10,7 +10,15 @@
  * Usage:
  *   bun run scripts/install-skill-v1-package.ts --skill=critic-review [--skill=...] [--root=project|personal] [--dry-run]
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { validateSkillContent } from '../backend/src/kory/skills';
 import { homedir } from 'node:os';
@@ -57,6 +65,42 @@ const storeRoot =
     ? join(root, '.koryphaios', 'skills')
     : join(homedir(), '.koryphaios', 'skills');
 
+/** Hierarchy depth derived from the authored packages' `broader` graph, so an
+ * installed copy never declares depth 0 while sitting under broader skills
+ * (the runtime flags that mismatch on every resolution). Computed over ALL
+ * packages in skills-v1/, not just the ones being installed. */
+function packageDepths(): Map<string, number> {
+  const broaderByName = new Map<string, string[]>();
+  for (const entry of readdirSync(join(root, 'skills-v1'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const sidecarPath = join(root, 'skills-v1', entry.name, 'kory.json');
+    if (!existsSync(sidecarPath)) continue;
+    try {
+      const sidecar = JSON.parse(readFileSync(sidecarPath, 'utf8')) as AuthoredSidecar;
+      broaderByName.set(sidecar.name ?? entry.name, sidecar.broader ?? []);
+    } catch {
+      continue;
+    }
+  }
+  const memo = new Map<string, number>();
+  const depthOf = (name: string, visiting: Set<string>): number => {
+    const cached = memo.get(name);
+    if (cached !== undefined) return cached;
+    if (visiting.has(name)) return 0;
+    visiting.add(name);
+    const depths = (broaderByName.get(name) ?? [])
+      .filter((broader) => broaderByName.has(broader))
+      .map((broader) => 1 + depthOf(broader, visiting));
+    visiting.delete(name);
+    const depth = depths.length > 0 ? Math.max(...depths) : 0;
+    memo.set(name, depth);
+    return depth;
+  };
+  for (const name of broaderByName.keys()) depthOf(name, new Set());
+  return memo;
+}
+const PACKAGE_DEPTHS = packageDepths();
+
 function yamlList(values: readonly string[] | undefined): string {
   // The skill metadata parser (backend/src/kory/skills.ts `list()`) reads only
   // the value on the key's own line — a block-style YAML list (`\n      - x`)
@@ -84,7 +128,7 @@ function renderInstalledDocument(
     `    skillKind: ${sidecar.skillKind ?? 'general'}`,
     `    selectionMode: ${sidecar.selectionMode ?? 'conditional'}`,
     `    invocationMode: ${sidecar.invocationMode ?? 'model-invoked'}`,
-    '    depth: 0',
+    `    depth: ${PACKAGE_DEPTHS.get(sidecar.name) ?? 0}`,
     `    broader:${yamlList(sidecar.broader)}`,
     `    facets:${yamlList(sidecar.facets)}`,
     `    requires:${yamlList(sidecar.requires)}`,

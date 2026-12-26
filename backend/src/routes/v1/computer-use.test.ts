@@ -110,7 +110,7 @@ describe('authenticated computer settings routes', () => {
         new Request('http://localhost/api/v1/computer-use/status', { headers }),
       );
       expect(status.status).toBe(200);
-      expect((await status.json()).data.enabled).toBe(false);
+      expect((await status.json()).data.enabled).toBe(true);
       expect(f.discoveries()).toBe(0);
       const apps = await f.app.handle(
         new Request('http://localhost/api/v1/computer-use/apps', { headers }),

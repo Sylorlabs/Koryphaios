@@ -83,7 +83,7 @@ describe('Skill Steward registry', () => {
       .filter((skill) => skill.state === 'active')
       .map((skill) => [skill.name, skill.hash])
       .sort();
-    expect(ORIGINAL_SKILL_NAMES).toHaveLength(79);
+    expect(ORIGINAL_SKILL_NAMES).toHaveLength(80);
     expect(before).toHaveLength(BUNDLED_SKILL_DEFINITIONS.length);
     const beforeNames = new Set(before.map(([name]) => name));
     expect(ORIGINAL_SKILL_NAMES.every((name) => beforeNames.has(name))).toBe(true);

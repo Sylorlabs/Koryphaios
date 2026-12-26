@@ -60,7 +60,7 @@ describe('promotion repair evaluator regressions', () => {
     );
     expect(
       PRIVACY_WEB_DEVICE_SKILL_EVAL_SCORERS.some(
-        (item) => item.id === 'web-security/dashboard-browser-boundaries-scorer@8',
+        (item) => item.id === 'web-security/dashboard-browser-boundaries-scorer@9',
       ),
     ).toBe(true);
   });
@@ -192,7 +192,7 @@ describe('promotion repair evaluator regressions', () => {
       })}\n`,
     );
     const scorer = PRIVACY_WEB_DEVICE_SKILL_EVAL_SCORERS.find(
-      (item) => item.id === 'privacy-engineering/nearby-data-minimization-scorer@3',
+      (item) => item.id === 'privacy-engineering/nearby-data-minimization-scorer@4',
     );
     expect(scorer).toBeDefined();
     const score = await scorer!.score({ workingDirectory: root } as never);

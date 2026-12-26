@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { GitExecutor } from '../git-executor';
 import { GitManager } from '../git-manager';
 import { createSessionWorkspace } from '../session-workspace';
-import { osSandboxAvailable } from '../../security/os-sandbox';
+import { osSandboxOperational } from '../../security/os-sandbox';
 
 const roots: string[] = [];
 const originalSandbox = process.env.KORYPHAIOS_OS_SANDBOX;
@@ -110,7 +110,7 @@ describe('owned chat Git mandatory write boundary', () => {
     });
   }
 
-  test.skipIf(!osSandboxAvailable())(
+  test.skipIf(!osSandboxOperational())(
     'real fsmonitor and commit hook run inside the boundary, never modifying source or siblings',
     async () => {
       process.env.KORYPHAIOS_OS_SANDBOX = '1';
@@ -151,7 +151,7 @@ describe('owned chat Git mandatory write boundary', () => {
     },
   );
 
-  test.skipIf(!osSandboxAvailable())(
+  test.skipIf(!osSandboxOperational())(
     'sandbox adapter retains stdin, bounded streams, and nested transactions',
     async () => {
       process.env.KORYPHAIOS_OS_SANDBOX = '1';
@@ -177,7 +177,7 @@ describe('owned chat Git mandatory write boundary', () => {
     },
   );
 
-  test.skipIf(!osSandboxAvailable())(
+  test.skipIf(!osSandboxOperational())(
     'timeout kills sandboxed hook descendants and releases queued operations',
     async () => {
       process.env.KORYPHAIOS_OS_SANDBOX = '1';
@@ -205,7 +205,7 @@ describe('owned chat Git mandatory write boundary', () => {
     },
   );
 
-  test.skipIf(!osSandboxAvailable())(
+  test.skipIf(!osSandboxOperational())(
     'worker Git can update metadata across its own chat, but explicit routing cannot write the source',
     async () => {
       process.env.KORYPHAIOS_OS_SANDBOX = '1';
@@ -239,7 +239,7 @@ describe('owned chat Git mandatory write boundary', () => {
     },
   );
 
-  test.skipIf(!osSandboxAvailable())(
+  test.skipIf(!osSandboxOperational())(
     'new executors cannot lose ownership when an owned cwd becomes a source symlink',
     async () => {
       process.env.KORYPHAIOS_OS_SANDBOX = '1';
@@ -253,7 +253,7 @@ describe('owned chat Git mandatory write boundary', () => {
     },
   );
 
-  test.skipIf(!osSandboxAvailable())(
+  test.skipIf(!osSandboxOperational())(
     'owned executor cwd override cannot broaden its checkout grant',
     async () => {
       process.env.KORYPHAIOS_OS_SANDBOX = '1';

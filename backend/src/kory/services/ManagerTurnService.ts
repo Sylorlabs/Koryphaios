@@ -1655,12 +1655,21 @@ export class ManagerTurnService {
     // manager stream event is stamped with it by the emitter (Invariant 2).
     const turnMessageId = responseMessageId ?? nanoid(12);
     this.deps.events.transcript.beginTurn(sessionId, turnMessageId);
+    {
+      const r = this.deps.runtimes.peek(sessionId);
+      if (r) {
+        r.providerCompleted = false;
+        r.heldFinalDelta = undefined;
+      }
+    }
     // turn.provider_completed is emitted exactly once: at the end of the final
     // provider call, or from the finally block if the turn ends earlier.
     let providerCompletedSignalled = false;
     const signalProviderCompleted = (): void => {
       if (providerCompletedSignalled) return;
       providerCompletedSignalled = true;
+      const runtime = this.deps.runtimes.peek(sessionId);
+      if (runtime) runtime.providerCompleted = true;
       this.deps.events.emitTurnProviderCompleted(sessionId, turnMessageId, handle.runId);
     };
 
@@ -3236,6 +3245,9 @@ export class ManagerTurnService {
     );
     const reservedOutputByShrink = [MANAGER_OUTPUT_TOKEN_LIMIT, 8192, 4096, 2048];
 
+    // Set once this provider call emits tool activity (see the stream sink).
+    let streamingToolWorkSeen = false;
+
     // Load agent settings to apply experimental overrides
     const { loadAgentSettingsForSession } = await import('../../agent-settings');
     const promptRoot = await this.host.resolveSessionWorkingDirectory(sessionId);
@@ -3905,10 +3917,37 @@ export class ManagerTurnService {
         provider: provider.name,
         effects: {
           emit: (type, payload) => {
-            // Stream drafts live even under the critic gate; the turn
-            // reconciles the final text tail (clear + replacement) once the
-            // critic decision is final. Holding text here made every response
-            // look like it dumped at the end and hid inter-tool narration.
+            // Under the Always Critic gate the answer text of a provider
+            // call with no tool activity is held at this sink until the
+            // review passes; text before a tool call is narration and
+            // flushes live the moment the tool appears. Off/Auto stream
+            // everything live. Held text never reaches the transcript
+            // recorder, so the end-of-turn reconcile emits the final
+            // answer exactly once.
+            if (type === 'stream.tool_call' || type === 'stream.tool_result') {
+              streamingToolWorkSeen = true;
+              const runtime = this.deps.runtimes.get(sessionId);
+              if (runtime.heldFinalDelta) {
+                const narration = runtime.heldFinalDelta;
+                runtime.heldFinalDelta = undefined;
+                this.host.emitWSMessage(sessionId, 'stream.delta', {
+                  agentId: this.deps.managerIdentity().id,
+                  content: narration,
+                });
+              }
+            }
+            if (
+              type === 'stream.delta' &&
+              typeof (payload as { content?: unknown })?.content === 'string' &&
+              !streamingToolWorkSeen &&
+              ctx.deferResponse &&
+              resolveCriticMode(settings) === 'always'
+            ) {
+              const runtime = this.deps.runtimes.get(sessionId);
+              runtime.heldFinalDelta =
+                (runtime.heldFinalDelta ?? '') + (payload as { content: string }).content;
+              return;
+            }
             this.host.emitWSMessage(sessionId, type, payload);
           },
           heartbeat: (phase) => this.host.setHeartbeatPhase(sessionId, phase),

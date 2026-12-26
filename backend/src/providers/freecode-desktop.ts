@@ -51,8 +51,14 @@ export interface FreecodeRuntimeModule {
   prepareEngine?: () => Promise<unknown>;
   shutdown?: (opts?: { preserveTurns?: boolean }) => Promise<unknown>;
   currentAccount?: () => Promise<{ id?: string; email?: string; name?: string } | undefined>;
-  fundedModels?: (userId: string, fresh?: boolean) => Promise<{ models?: FreecodeFundedModelEntry[] } | undefined>;
-  accountUsage?: (userId?: string, todayOnly?: boolean) => Promise<{ usage?: FreecodeAccountUsageRaw } | undefined>;
+  fundedModels?: (
+    userId: string,
+    fresh?: boolean,
+  ) => Promise<{ models?: FreecodeFundedModelEntry[] } | undefined>;
+  accountUsage?: (
+    userId?: string,
+    todayOnly?: boolean,
+  ) => Promise<{ usage?: FreecodeAccountUsageRaw } | undefined>;
   desktopFundedModel?: (
     userId: string,
     modelId: string,
@@ -158,7 +164,9 @@ function desktopEnginePort(install: FreecodeInstallation): number {
 }
 
 function readServiceConfigForInstall(install: FreecodeInstallation) {
-  return testHooks?.readServiceConfig ? testHooks.readServiceConfig(install) : readFreecodeServiceConfig(install);
+  return testHooks?.readServiceConfig
+    ? testHooks.readServiceConfig(install)
+    : readFreecodeServiceConfig(install);
 }
 
 /**
@@ -214,7 +222,9 @@ function sanitizeFreecodeAuthError(err: unknown): string {
   return message;
 }
 
-function getAttachedService(install: FreecodeInstallation): { port: number; password: string } | null {
+function getAttachedService(
+  install: FreecodeInstallation,
+): { port: number; password: string } | null {
   const cfg = readServiceConfigForInstall(install);
   if (cfg?.password) return { port: cfg.port, password: cfg.password };
   return attachedService;
@@ -227,7 +237,8 @@ async function callEngineDirect(
   body: unknown,
   options: { signal?: AbortSignal } = {},
 ): Promise<unknown> {
-  if (testHooks?.callEngineDirect) return testHooks.callEngineDirect(service, method, path, body, options);
+  if (testHooks?.callEngineDirect)
+    return testHooks.callEngineDirect(service, method, path, body, options);
   return callFreecodeEngineDirect(service, method, path, body, options);
 }
 
@@ -245,7 +256,10 @@ function isAttachedEngineService(service: { port: number; password: string } | n
  * falling through to the headless `initialize()`/`prepareEngine()` start
  * below. The probe is a single 1.5s-bounded localhost GET per turn.
  */
-async function isDesktopEngineReachable(install: FreecodeInstallation, port: number): Promise<boolean> {
+async function isDesktopEngineReachable(
+  install: FreecodeInstallation,
+  port: number,
+): Promise<boolean> {
   const probe = async () =>
     testHooks?.probeEngine ? testHooks.probeEngine(port) : await probeFreecodeEngine(port);
   let reachable = await probe();
@@ -264,7 +278,9 @@ function resolveInstallation(): FreecodeInstallation | null {
   return testHooks?.locate ? testHooks.locate() : locateFreecodeInstallation();
 }
 
-async function loadRuntimeModule(install: FreecodeInstallation): Promise<FreecodeRuntimeModule | null> {
+async function loadRuntimeModule(
+  install: FreecodeInstallation,
+): Promise<FreecodeRuntimeModule | null> {
   if (testHooks?.loadRuntime) {
     return testHooks.loadRuntime(install);
   }
@@ -293,7 +309,9 @@ async function loadRuntimeModule(install: FreecodeInstallation): Promise<Freecod
       // the patched window.
       const envPatch = buildFreecodeRuntimeEnv(install, { port: desktopEnginePort(install) });
       const mod = await withFreecodeRuntimeEnv(envPatch, async () => {
-        return (await import(pathToFileURL(install.runtimeModulePath!).href)) as FreecodeRuntimeModule;
+        return (await import(
+          pathToFileURL(install.runtimeModulePath!).href
+        )) as FreecodeRuntimeModule;
       });
       if (typeof mod.currentAccount !== 'function' || typeof mod.fundedModels !== 'function') {
         providerLog.warn('freecode-desktop: runtime.mjs missing required exports (update drift?)');
@@ -485,14 +503,22 @@ export function formatFreecodePrompt(request: StreamRequest): string {
 
   if (sections.length === 0) return '';
   // If there is only a single user message and no system prompt, send it cleanly without role prefix.
-  if (sections.length === 1 && !system && request.messages.length === 1 && request.messages[0]?.role === 'user') {
+  if (
+    sections.length === 1 &&
+    !system &&
+    request.messages.length === 1 &&
+    request.messages[0]?.role === 'user'
+  ) {
     const only = request.messages[0].content;
     return typeof only === 'string' ? only.trim() : extractBlockText(only);
   }
   return sections.join('\n\n');
 }
 
-function resolveModelId(requested: string | undefined, available: readonly FreecodeFundedModelEntry[]): string {
+function resolveModelId(
+  requested: string | undefined,
+  available: readonly FreecodeFundedModelEntry[],
+): string {
   const normalized = (requested ?? '').trim().replace(/^freecode-desktop\//, '');
   if (normalized) {
     if (available.length === 0 || available.some((m) => m.id === normalized)) {
@@ -528,7 +554,9 @@ interface ExtractedTurnSnapshot {
 }
 
 /** Map an engine finish marker onto Koryphaios's provider finish reasons. */
-export function mapFreecodeFinishReason(raw: string | undefined): 'end_turn' | 'max_tokens' | 'stop' {
+export function mapFreecodeFinishReason(
+  raw: string | undefined,
+): 'end_turn' | 'max_tokens' | 'stop' {
   const normalized = (raw ?? '').trim().toLowerCase();
   if (
     normalized === 'max_tokens' ||
@@ -573,10 +601,20 @@ function extractTurnSnapshot(messages: readonly FreecodeEngineMessage[]): Extrac
     // Non-assistant rows can still prove the engine is working: a fresh
     // tool/step row, or any row whose status says the turn is in flight.
     const status = (msg.status ?? '').trim().toLowerCase();
-    if (status === 'busy' || status === 'running' || status === 'pending' || status === 'in_progress') {
+    if (
+      status === 'busy' ||
+      status === 'running' ||
+      status === 'pending' ||
+      status === 'in_progress'
+    ) {
       busy = true;
     }
-    if (msgType === 'tool' || msgType === 'tool_use' || msgType === 'step' || msgType === 'tool_result') {
+    if (
+      msgType === 'tool' ||
+      msgType === 'tool_use' ||
+      msgType === 'step' ||
+      msgType === 'tool_result'
+    ) {
       busy = true;
     }
 
@@ -679,7 +717,10 @@ async function callRuntimeApi(
   const onOuterAbort = () => controller.abort(options.signal?.reason);
   if (options.signal?.aborted) controller.abort(options.signal.reason);
   else options.signal?.addEventListener('abort', onOuterAbort, { once: true });
-  const timer = setTimeout(() => controller.abort(new Error(`Freecode ${method} ${path} timed out`)), timeoutMs);
+  const timer = setTimeout(
+    () => controller.abort(new Error(`Freecode ${method} ${path} timed out`)),
+    timeoutMs,
+  );
   timer.unref?.();
   try {
     // Attach mode (engine already running, prepareEngine skipped): `mod.api`'s
@@ -719,11 +760,22 @@ async function abortRemoteTurn(
     }
     try {
       if (isAttachedEngineService(attachedService)) {
-        await callEngineDirect(attachedService, 'POST', `/api/session/${pathId}/interrupt`, {}, {
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        await callEngineDirect(
+          attachedService,
+          'POST',
+          `/api/session/${pathId}/interrupt`,
+          {},
+          {
+            signal: AbortSignal.timeout(timeoutMs),
+          },
+        );
       } else {
-        await mod.api?.('POST', `/api/session/${pathId}/interrupt`, {}, { signal: AbortSignal.timeout(timeoutMs) });
+        await mod.api?.(
+          'POST',
+          `/api/session/${pathId}/interrupt`,
+          {},
+          { signal: AbortSignal.timeout(timeoutMs) },
+        );
       }
     } catch {
       // Best-effort abort.
@@ -759,7 +811,10 @@ async function cleanupDisposableSession(
 ): Promise<void> {
   clearSessionApprovalMode(mod, rawSessionId);
   try {
-    await callRuntimeApi(mod, 'DELETE', `/api/session/${pathId}`, undefined, { timeoutMs, install });
+    await callRuntimeApi(mod, 'DELETE', `/api/session/${pathId}`, undefined, {
+      timeoutMs,
+      install,
+    });
   } catch (err) {
     providerLog.warn(
       { err: err instanceof Error ? err.message : String(err), pathId },
@@ -844,6 +899,10 @@ export class FreecodeDesktopProvider implements Provider {
     return resolveInstallation() !== null;
   }
 
+  getModelDiscoveryError(): string {
+    return 'Freecode Desktop owns the live funded catalogue in the installed app; this adapter serves the signed-in account model list from that local runtime and falls back to a verified baseline, so there is no external catalogue to poll.';
+  }
+
   listModels(): ModelDef[] {
     const install = resolveInstallation();
     if (!install) return [];
@@ -853,12 +912,18 @@ export class FreecodeDesktopProvider implements Provider {
     }
 
     // Trigger background refresh for live funded catalog when desktop runtime is present.
-    if (install.kind === 'desktop' && install.hasSessionFile && Date.now() - this.lastModelsFetchAt >= FAILURE_BACKOFF_MS) {
+    if (
+      install.kind === 'desktop' &&
+      install.hasSessionFile &&
+      Date.now() - this.lastModelsFetchAt >= FAILURE_BACKOFF_MS
+    ) {
       void this.refreshModelsFromRuntime(install);
     }
 
     // Immediately return the verified baseline catalog so cold start is never empty.
-    return this.cachedModels ?? modelsFromFreecodeCatalog(FREECODE_BASELINE_DESKTOP_MODELS, install.kind);
+    return (
+      this.cachedModels ?? modelsFromFreecodeCatalog(FREECODE_BASELINE_DESKTOP_MODELS, install.kind)
+    );
   }
 
   private async refreshModelsFromRuntime(install: FreecodeInstallation): Promise<void> {
@@ -932,7 +997,8 @@ export class FreecodeDesktopProvider implements Provider {
     if (!initialized) {
       yield {
         type: 'error',
-        error: 'Freecode desktop engine failed to initialize. Ensure you are signed in to the Freecode desktop app and retry.',
+        error:
+          'Freecode desktop engine failed to initialize. Ensure you are signed in to the Freecode desktop app and retry.',
       };
       return;
     }
@@ -951,7 +1017,8 @@ export class FreecodeDesktopProvider implements Provider {
     if (!account?.id) {
       yield {
         type: 'error',
-        error: 'No active Freecode account session was found. Sign in to the Freecode desktop app and retry.',
+        error:
+          'No active Freecode account session was found. Sign in to the Freecode desktop app and retry.',
       };
       return;
     }
@@ -1137,8 +1204,12 @@ export class FreecodeDesktopProvider implements Provider {
                 type: 'usage_update',
                 ...(snapshot.tokensIn !== undefined ? { tokensIn: snapshot.tokensIn } : {}),
                 ...(snapshot.tokensOut !== undefined ? { tokensOut: snapshot.tokensOut } : {}),
-                ...(snapshot.tokensCacheRead !== undefined ? { tokensCacheRead: snapshot.tokensCacheRead } : {}),
-                ...(snapshot.tokensCacheWrite !== undefined ? { tokensCacheWrite: snapshot.tokensCacheWrite } : {}),
+                ...(snapshot.tokensCacheRead !== undefined
+                  ? { tokensCacheRead: snapshot.tokensCacheRead }
+                  : {}),
+                ...(snapshot.tokensCacheWrite !== undefined
+                  ? { tokensCacheWrite: snapshot.tokensCacheWrite }
+                  : {}),
                 usagePrecision: 'provider-reported',
               };
             }
@@ -1207,7 +1278,13 @@ export class FreecodeDesktopProvider implements Provider {
         if (aborted || request.signal?.aborted) {
           await settleAbort();
         }
-        await cleanupDisposableSession(mod, encodedSessionId, sessionId ?? encodedSessionId, ABORT_TEARDOWN_TIMEOUT_MS, install);
+        await cleanupDisposableSession(
+          mod,
+          encodedSessionId,
+          sessionId ?? encodedSessionId,
+          ABORT_TEARDOWN_TIMEOUT_MS,
+          install,
+        );
       }
     }
   }

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { isMac } from '../../runtime/platform';
 
 import type {
   SkillEvalDeterministicScore,
@@ -330,15 +331,34 @@ export function materializeRealDirectionFixture(root: string, scenario?: string)
   }
 }
 
+/** The AppKit surface builds with `xcrun swiftc`; off macOS this fixture cannot run. */
+export function visualDirectionReadinessBlockers(): string[] {
+  if (!isMac()) {
+    return ['Requires macOS with xcrun/Swift installed for the native AppKit direction fixture.'];
+  }
+  const developerDir =
+    process.env.DEVELOPER_DIR?.trim() || '/Applications/Xcode-beta.app/Contents/Developer';
+  if (!existsSync(developerDir)) {
+    return [
+      `Requires an Xcode toolchain for the native AppKit fixture; ${developerDir} is absent.`,
+    ];
+  }
+  return [];
+}
+
+const directionBlockers = visualDirectionReadinessBlockers();
+
 export const VISUAL_DIRECTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
     id: 'visual-interface-design/native-direction-editor@1',
+    readinessBlockers: directionBlockers.length ? directionBlockers : undefined,
     realRuntime: true,
     matches: (scenario) => scenario.id === EDITOR_DIRECTION_SCENARIO,
     materialize: (root) => materializeRealDirectionFixture(root, EDITOR_DIRECTION_SCENARIO),
   },
   {
     id: 'visual-interface-design/native-direction-ops@1',
+    readinessBlockers: directionBlockers.length ? directionBlockers : undefined,
     realRuntime: true,
     matches: (scenario) => scenario.id === OPS_DIRECTION_SCENARIO,
     materialize: (root) => materializeRealDirectionFixture(root, OPS_DIRECTION_SCENARIO),

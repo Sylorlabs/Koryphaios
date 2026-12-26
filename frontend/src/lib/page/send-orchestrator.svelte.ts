@@ -4,7 +4,7 @@ import { wsStore } from '$lib/stores/websocket.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { deviceStore } from '$lib/stores/devices.svelte';
 import { runStateStore } from '$lib/stores/run-state.svelte';
-import { isDemoMode, isFullDemo } from '$lib/demo.svelte';
+import { isDemoMode, isFullDemo, isPublicPreview } from '$lib/demo.svelte';
 import type { FusionSelection } from '@koryphaios/shared';
 import type { ImageInputMode } from '$lib/utils/image-input-fallback';
 import { getModelConfigurationWarning, parseProviderModelSelection } from '$lib/utils/model-config';
@@ -64,6 +64,13 @@ export function createSendOrchestrator(deps: SendOrchestratorDeps) {
     fusion?: FusionSelection,
     accountId?: string,
   ): Promise<boolean> {
+    if (isPublicPreview) {
+      // Public preview: only the selected example prompt can run, and only
+      // through the scripted controller. Arbitrary chat is never dispatched.
+      deps.setComposerDraft('');
+      void import('$lib/public-preview.svelte').then((m) => m.previewSend());
+      return true;
+    }
     if (isDemoMode) {
       deps.setComposerDraft('');
       // Full demo: simulate a manager turn for the user's own prompt.

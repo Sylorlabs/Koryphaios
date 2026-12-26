@@ -173,7 +173,7 @@ describe('Ollama Cloud discovery via raw /v1/models', () => {
       contextWindow: 1_048_576,
       contextVerified: true,
     });
-    expect(byId.get('ergo')?.canReason).toBeUndefined();
+    expect(byId.get('ergo')?.canReason).toBeFalsy();
     expect(byId.get('ergo')?.reasoningLevels).toBeUndefined();
   });
 

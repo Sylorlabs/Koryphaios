@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BashTool } from './bash';
-import { defaultAllowedRoots, osSandboxAvailable, spawnSandboxed } from '../security/os-sandbox';
+import { defaultAllowedRoots, osSandboxOperational, spawnSandboxed } from '../security/os-sandbox';
 
 const cleanupPaths: string[] = [];
 
@@ -17,7 +17,7 @@ function temporaryPath(label: string): string {
 }
 
 async function kernelSandboxOperational(): Promise<boolean> {
-  if (!osSandboxAvailable()) return false;
+  if (!osSandboxOperational()) return false;
   const root = temporaryPath('kory-sandbox-probe');
   mkdirSync(root, { recursive: true });
   // /bin/echo, not /bin/true: macOS has no /bin/true, and a missing binary

@@ -6,7 +6,7 @@
   import { onMount, untrack } from 'svelte';
   import { loadProvidersFromApi } from '$lib/stores/providers.svelte';
   import { authStore } from '$lib/stores/auth.svelte';
-  import { isDemoMode } from '$lib/demo.svelte';
+  import { isDemoMode, isPublicPreview } from '$lib/demo.svelte';
   import { apiUrl, initUrls } from '$lib/utils/api-url';
   import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
   import { sessionStore } from '$lib/stores/sessions.svelte';
@@ -112,9 +112,11 @@
     // overlay would block the whole demo after a few failed polls) and seed
     // the in-memory workspace instead.
     if (isDemoMode) {
-      void import('$lib/demo.svelte')
-        .then((m) => {
-          m.seedDemo();
+      const preview = isPublicPreview;
+      void (preview
+        ? import('$lib/public-preview.svelte').then((m) => m.seedPublicPreview())
+        : import('$lib/demo.svelte').then((m) => m.seedDemo()))
+        .then(() => {
           appReady = true;
           hideLoading();
         })
@@ -299,6 +301,9 @@
 
     return () => {
       clearTimeout(startupNotice);
+      if (isPublicPreview) {
+        void import('$lib/public-preview.svelte').then((m) => m.disposePublicPreview());
+      }
       window.removeEventListener('click', handleExternalLinks);
       window.removeEventListener('click', handleCodeCopy, true);
       document.removeEventListener('copy', handleCopy);

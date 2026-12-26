@@ -23,7 +23,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'note-index-')));
   path = join(root, 'test.sqlite');
   database = new Database(path);
-  database.exec(`CREATE TABLE notes(id TEXT PRIMARY KEY,title TEXT,content TEXT,revision INTEGER DEFAULT 1,project_root TEXT,trashed_at INTEGER,tags TEXT DEFAULT '[]',updated_at INTEGER DEFAULT 1,pinned INTEGER DEFAULT 0);
+  database.exec(`CREATE TABLE notes(id TEXT PRIMARY KEY,title TEXT,content TEXT,revision INTEGER DEFAULT 1,project_root TEXT,trashed_at INTEGER,tags TEXT DEFAULT '[]',updated_at INTEGER DEFAULT 1,pinned INTEGER DEFAULT 0,source_path TEXT);
  CREATE TABLE note_links(from_note_id TEXT,to_note_id TEXT);
  CREATE TABLE note_relationships(from_note_id TEXT,to_note_id TEXT,project_root TEXT,provenance TEXT DEFAULT 'user',evidence TEXT DEFAULT '',weight REAL DEFAULT 1,revision INTEGER DEFAULT 1,source_revision INTEGER DEFAULT 1,target_revision INTEGER DEFAULT 1,type TEXT DEFAULT 'related_to',status TEXT DEFAULT 'accepted');
  ${NOTE_SEMANTIC_INDEX_DDL}

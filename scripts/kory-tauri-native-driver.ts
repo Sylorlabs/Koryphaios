@@ -131,14 +131,14 @@ const helperReady = Boolean(axHelper) && existsSync(axHelper);
 const controlPath = join(root, '.kory-control.json');
 const statusPath = join(root, '.kory-status');
 
-function ax(request: Record<string, unknown>): Record<string, any> {
+function ax(request: Record<string, unknown>): Record<string, unknown> {
   const out = execFileSync(axHelper, [], {
     input: `${JSON.stringify(request)}\n`,
     encoding: 'utf8',
   });
   const answer = out.split('\n').filter(Boolean).pop();
   if (!answer) throw new Error('Native window helper returned nothing');
-  return JSON.parse(answer) as Record<string, any>;
+  return JSON.parse(answer) as Record<string, unknown>;
 }
 
 interface ServerWindow {

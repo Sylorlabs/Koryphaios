@@ -34,6 +34,61 @@ type RunState = {
   terminalReason?: string | null;
   runId?: string | null;
 };
+type SessionRow = {
+  id: string;
+  title?: string;
+  workingDirectory?: string;
+  updatedAt?: string;
+};
+type MessagePart = string | { text?: string; content?: string };
+type MessageLike = {
+  role?: string;
+  author?: string;
+  text?: string;
+  content?: string | MessagePart[];
+  parts?: MessagePart[];
+  displayParts?: MessagePart[];
+  contentParts?: MessagePart[];
+};
+type SessionsPayload = {
+  data?: SessionRow[];
+  runStates?: RunState[];
+};
+type ProvidersPayload = {
+  data?: ProviderRow[] | { providers?: ProviderRow[] };
+  providers?: ProviderRow[];
+};
+type MessagesPayload = {
+  data?: { messages?: MessageLike[] };
+  messages?: MessageLike[];
+};
+type DeviceState = {
+  peers?: DevicePeer[];
+  relayUrl?: string;
+  connected?: boolean;
+  local?: { name?: string };
+  accountWideDeviceAccess?: boolean;
+};
+type DeviceStateResponse = DeviceState & { data?: DeviceState };
+type WsMessage = {
+  type?: string;
+  sessionId?: string;
+  payload?: { question?: unknown; options?: unknown; questionId?: unknown };
+};
+type DeviceSnapshot = {
+  run?: RunState;
+  messages?: MessageLike[];
+};
+type CreateSessionPayload = {
+  id?: string;
+  data?: { id?: string; session?: { id?: string } };
+  session?: { id?: string };
+};
+type SendTurnPayload = {
+  ok?: boolean;
+  error?: unknown;
+  data?: { status?: string };
+};
 
 /**
  * The agent-driving half of the `koryphaios` binary. It is a developer/agent
@@ -171,7 +226,7 @@ async function ensureBearer(): Promise<string> {
   return bearer;
 }
 
-async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
+async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
   await ensureBearer();
   let response = await rawRequest(path, method, body);
   if (response.status === 401) {
@@ -229,47 +284,49 @@ function modelIds(row: ProviderRow): string[] {
 }
 
 async function readProviders(): Promise<ProviderRow[]> {
-  const payload = await api<any>('/api/providers/status');
+  const payload = await api<ProvidersPayload>('/api/providers/status');
   const data = payload.data ?? payload;
   const rows = Array.isArray(data) ? data : (data.providers ?? []);
   return providerRows(rows as ProviderRow[]);
 }
 
 async function readRunStates(): Promise<RunState[]> {
-  const payload = await api<any>('/api/sessions');
-  return (payload.runStates ?? []) as RunState[];
+  const payload = await api<SessionsPayload>('/api/sessions');
+  return payload.runStates ?? [];
 }
 
-async function readSessions(): Promise<any[]> {
-  const payload = await api<any>('/api/sessions');
-  return (payload.data ?? []) as any[];
+async function readSessions(): Promise<SessionRow[]> {
+  const payload = await api<SessionsPayload>('/api/sessions');
+  return payload.data ?? [];
 }
 
-function messageText(message: any): string {
+function partText(part: MessagePart): string {
+  return typeof part === 'string' ? part : (part.text ?? part.content ?? '');
+}
+
+function messageText(message: MessageLike): string {
   const content = message?.content;
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
-    return content
-      .map((part: any) => (typeof part === 'string' ? part : (part?.text ?? part?.content ?? '')))
-      .join('');
+    return content.map(partText).join('');
   }
   const parts = message?.parts ?? message?.displayParts ?? message?.contentParts;
   if (Array.isArray(parts)) {
-    return parts
-      .map((part: any) => (typeof part === 'string' ? part : (part?.text ?? part?.content ?? '')))
-      .join('');
+    return parts.map(partText).join('');
   }
   return typeof message?.text === 'string' ? message.text : '';
 }
 
-function isAssistant(message: any): boolean {
+function isAssistant(message: MessageLike): boolean {
   const role = message?.role ?? message?.author;
   return role === 'assistant' || role === 'agent';
 }
 
-async function readMessages(sessionId: string): Promise<any[]> {
-  const payload = await api<any>(`/api/messages/${encodeURIComponent(sessionId)}?limit=200`);
-  return (payload.data?.messages ?? payload.messages ?? []) as any[];
+async function readMessages(sessionId: string): Promise<MessageLike[]> {
+  const payload = await api<MessagesPayload>(
+    `/api/messages/${encodeURIComponent(sessionId)}?limit=200`,
+  );
+  return payload.data?.messages ?? payload.messages ?? [];
 }
 
 type DevicePeer = {
@@ -304,8 +361,8 @@ function applyTargetFlags(flags: Flags): void {
   }
 }
 
-async function readDeviceState(): Promise<any> {
-  const payload = await api<any>('/api/devices');
+async function readDeviceState(): Promise<DeviceState> {
+  const payload = await api<DeviceStateResponse>('/api/devices');
   return payload.data ?? payload;
 }
 
@@ -324,11 +381,11 @@ async function resolveDevice(nameOrId: string): Promise<DevicePeer> {
   return peer;
 }
 
-async function deviceRpc(
+async function deviceRpc<T = unknown>(
   deviceId: string,
   operation: string,
   input: Record<string, unknown> = {},
-): Promise<any> {
+): Promise<T> {
   // The backend refuses user RPC across linked devices with a server error when
   // this preference is off, which reads like a broken link. Say what to change.
   const state = await readDeviceState();
@@ -336,11 +393,15 @@ async function deviceRpc(
     throw new Error(
       'Access across linked devices is disabled on this desktop. Enable it with: koryphaios devices access on',
     );
-  const payload = await api<any>(`/api/devices/${encodeURIComponent(deviceId)}/rpc`, 'POST', {
-    operation,
-    input,
-  });
-  return payload.data;
+  const payload = await api<{ data?: T }>(
+    `/api/devices/${encodeURIComponent(deviceId)}/rpc`,
+    'POST',
+    {
+      operation,
+      input,
+    },
+  );
+  return payload.data as T;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -377,9 +438,9 @@ async function answerPendingQuestion(sessionId: string, answer: string): Promise
       socket.send(JSON.stringify({ type: 'subscribe_session', sessionId }));
     });
     socket.addEventListener('message', (event) => {
-      let message: any;
+      let message: WsMessage;
       try {
-        message = JSON.parse(String(event.data));
+        message = JSON.parse(String(event.data)) as WsMessage;
       } catch {
         return;
       }
@@ -480,9 +541,9 @@ class HeadlessAnswerer {
   }
 
   private onMessage(event: { data: unknown }): void {
-    let message: any;
+    let message: WsMessage;
     try {
-      message = JSON.parse(String(event.data));
+      message = JSON.parse(String(event.data)) as WsMessage;
     } catch {
       return;
     }
@@ -593,7 +654,7 @@ async function followSession(
         state = undefined;
       }
 
-      let messages: any[] = [];
+      let messages: MessageLike[] = [];
       try {
         messages = await readMessages(sessionId);
       } catch {
@@ -667,7 +728,7 @@ async function followSession(
 }
 
 async function createSession(title: string, workingDirectory?: string): Promise<string> {
-  const payload = await api<any>('/api/sessions', 'POST', {
+  const payload = await api<CreateSessionPayload>('/api/sessions', 'POST', {
     title,
     ...(workingDirectory ? { workingDirectory: resolve(workingDirectory) } : {}),
   });
@@ -701,7 +762,7 @@ async function sendTurn(input: {
   model: string;
   reasoning: string;
 }): Promise<void> {
-  const payload = await api<any>('/api/messages', 'POST', {
+  const payload = await api<SendTurnPayload>('/api/messages', 'POST', {
     sessionId: input.sessionId,
     content: input.prompt,
     model: normalizeModel(input.model),
@@ -882,14 +943,14 @@ async function followDeviceSession(
   let lastNotice = 0;
   while (Date.now() < deadline) {
     await sleep(2000);
-    let snapshot: any;
+    let snapshot: DeviceSnapshot | undefined;
     try {
-      snapshot = await deviceRpc(device.id, 'snapshot', { sessionId });
+      snapshot = await deviceRpc<DeviceSnapshot>(device.id, 'snapshot', { sessionId });
     } catch {
       continue;
     }
     if (snapshot?.run) seenRun = true;
-    const text = ((snapshot?.messages ?? []) as any[])
+    const text = (snapshot?.messages ?? [])
       .filter(isAssistant)
       .map(messageText)
       .filter((chunk) => chunk.trim().length > 0)
@@ -995,21 +1056,25 @@ async function commandRun(usage: Usage): Promise<number> {
         : undefined) ?? workspaces[0];
     if (!workspace)
       throw new Error(`No shared workspace on ${device.name}. Open a project there first.`);
-    const chat = await deviceRpc(device.id, 'create_chat', {
+    const chat = await deviceRpc<{ id: string }>(device.id, 'create_chat', {
       workspaceId: workspace.id,
       title,
       delegation: { placement, commit: 'none' },
     });
     process.stderr.write(`→ ${device.name} (${workspace.name}) placement=${placement}\n`);
-    const submitted = await deviceRpc(device.id, 'prompt', {
-      sessionId: chat.id,
-      content: prompt,
-      model: normalizeModel(model),
-      reasoningLevel: reasoning,
-      // Explicit collaboration opt-in: stage this machine's provider login on
-      // the target for this run only. It is never saved there.
-      ...(usage.flags['use-local-providers'] ? { useLocalProviders: true } : {}),
-    });
+    const submitted = await deviceRpc<{ accepted?: boolean; result?: unknown }>(
+      device.id,
+      'prompt',
+      {
+        sessionId: chat.id,
+        content: prompt,
+        model: normalizeModel(model),
+        reasoningLevel: reasoning,
+        // Explicit collaboration opt-in: stage this machine's provider login on
+        // the target for this run only. It is never saved there.
+        ...(usage.flags['use-local-providers'] ? { useLocalProviders: true } : {}),
+      },
+    );
     if (submitted?.accepted === false)
       throw new Error(
         `Target rejected the turn: ${JSON.stringify(submitted.result ?? submitted).slice(0, 300)}`,
@@ -1104,7 +1169,12 @@ async function commandCollect(usage: Usage): Promise<number> {
   const deviceName = textFlag(usage.flags, 'device');
   if (!deviceName) throw new Error('collect requires --device NAME|ID');
   const device = await resolveDevice(deviceName);
-  const bundle = await deviceRpc(device.id, 'export_work', { sessionId });
+  const bundle = await deviceRpc<{
+    placement?: string;
+    patch?: unknown;
+    files?: Array<{ path: string; content?: unknown }>;
+    truncated?: unknown;
+  }>(device.id, 'export_work', { sessionId });
   if (bundle?.placement !== 'return' && !usage.flags.force)
     throw new Error(
       'This chat is set to keep its work on the target. Pass --force only if the user explicitly asked to copy it back.',
@@ -1115,7 +1185,7 @@ async function commandCollect(usage: Usage): Promise<number> {
   if (typeof bundle?.patch === 'string' && bundle.patch)
     writeFileSync(join(outDir, 'changes.patch'), bundle.patch, { mode: 0o600 });
   let written = 0;
-  for (const file of (bundle?.files ?? []) as Array<{ path: string; content?: string }>) {
+  for (const file of bundle?.files ?? []) {
     if (typeof file.content !== 'string') continue;
     const relative = file.path.replaceAll('\\', '/');
     if (relative.startsWith('/') || relative.split('/').includes('..')) continue;

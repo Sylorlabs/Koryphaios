@@ -149,7 +149,7 @@ async function fixture(scenarioId: ScenarioId) {
   expect(scorer).toBeDefined();
   if (scenarioId === 'web-security-full-task-1') {
     expect(materializer?.id).toBe('web-security/dashboard-browser-boundaries@4');
-    expect(scorer?.id).toBe('web-security/dashboard-browser-boundaries-scorer@8');
+    expect(scorer?.id).toBe('web-security/dashboard-browser-boundaries-scorer@9');
   }
   await materializer!.materialize(root, { id: scenarioId } as never);
   mkdirSync(join(root, '.kory-eval'), { recursive: true });

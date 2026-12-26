@@ -93,8 +93,13 @@ async function fixture(mode: 'yolo' | 'guarded' | 'ask' = 'yolo') {
   manager.resolveActiveRouting = () => ({ model: 'producer', provider: 'openai' });
   internal.resolveSessionWorkingDirectory = async () => root;
   const events: Array<{ type: string; payload: any }> = [];
-  internal.events.emit = (_id: string, type: string, payload: unknown) =>
+  // Wrap (don't replace) emit so the transcript recorder still folds live
+  // events exactly as in production; these tests assert on what was emitted.
+  const originalEmit = internal.events.emit.bind(internal.events);
+  internal.events.emit = (_id: string, type: string, payload: unknown) => {
     events.push({ type, payload });
+    return originalEmit(_id, type, payload);
+  };
   fixtures.push({ manager, root });
   return {
     manager,

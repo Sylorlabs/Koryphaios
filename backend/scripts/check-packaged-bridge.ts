@@ -54,7 +54,15 @@ proc.stdin.end();
 
 const reader = proc.stdout.getReader();
 let buf = '';
-const responses: any[] = [];
+type BridgeResponse = {
+  id?: number;
+  result?: {
+    protocolVersion?: string;
+    serverInfo?: { name?: string; version?: string };
+    tools?: Array<{ name: string }>;
+  };
+};
+const responses: BridgeResponse[] = [];
 const deadline = Date.now() + 15000;
 while (Date.now() < deadline && responses.length < 2) {
   const { done, value } = await Promise.race([
@@ -82,7 +90,7 @@ if (!init?.result?.serverInfo) {
   console.error('FAIL: no initialize result', JSON.stringify(responses));
   process.exit(1);
 }
-const names: string[] = list?.result?.tools?.map((t: { name: string }) => t.name) ?? [];
+const names: string[] = list?.result?.tools?.map((t) => t.name) ?? [];
 if (!names.includes('kory__read_file') || !names.includes('kory__bash')) {
   console.error('FAIL: tools/list missing kory tools', JSON.stringify(list));
   process.exit(1);

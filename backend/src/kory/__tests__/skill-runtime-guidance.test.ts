@@ -203,7 +203,11 @@ describe('lossless selected package guidance', () => {
       if (contextBudget > 1) {
         expect(selected.representation).toBe('full');
         expect(selected.promptText).toContain(native.sourceContent);
-        expect(result.warnings).toEqual([]);
+        // The advisory contextBudget warning is allowed: it reports that
+        // minimal guidance exceeds an authored budget, without blocking.
+        expect(
+          result.warnings.every((warning) => warning.includes('contextBudget is advisory')),
+        ).toBe(true);
       } else {
         expect(result.contextBudget).toBe(MIN_SKILL_CONTEXT_BUDGET);
         expect(result.warnings.length).toBeGreaterThan(0);

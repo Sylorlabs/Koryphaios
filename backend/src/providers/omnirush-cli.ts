@@ -55,6 +55,7 @@ import {
   providerProcessGroupOptions,
   terminateProviderProcessGroup,
   hostOS,
+  isLinux,
 } from '../runtime/platform';
 import { terminateChildProcess } from './terminate-child';
 import {
@@ -79,6 +80,8 @@ const RUNTIME_PROBE_TIMEOUT_MS = 8_000;
 const MAX_INTERACTIVE_PROMPT_CHARS = 120_000;
 const INTERACTIVE_ENGINE_START_WAIT_MS = 15_000;
 const OMNIRUSH_REGISTRY = 'https://registry.npmjs.org';
+// Untrusted JSON envelope from the CLI; every field is narrowed at its use site.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 
 /** Resolve the provider turn budget from the host-owned request budget. */
@@ -437,6 +440,11 @@ export function parseOmnirushContainerArchitecture(value: string): 'amd64' | 'ar
 let omnirushArchMemo: { at: number; architecture: 'amd64' | 'arm64' } | null = null;
 
 function omnirushContainerArchitecture(): 'amd64' | 'arm64' {
+  // On a native Linux host the box runs directly on this machine, so the
+  // helper architecture is the host architecture. Docker probing there
+  // would describe an optional daemon the turn never uses, and a daemon
+  // of the other architecture (or none) must not change native helpers.
+  if (isLinux()) return process.arch === 'x64' ? 'amd64' : 'arm64';
   const now = Date.now();
   if (omnirushArchMemo && now - omnirushArchMemo.at < DOCKER_ENV_CACHE_TTL_MS) {
     return omnirushArchMemo.architecture;

@@ -10,6 +10,7 @@ import {
   EDITOR_DIRECTION_SCENARIO,
   materializeRealDirectionFixture,
   scoreRealDirectionFixture,
+  visualDirectionReadinessBlockers,
 } from './skill-eval-visual-direction-fixtures';
 
 const EDITOR = 'visual-interface-design-full-task-cross-platform-editor';
@@ -539,11 +540,13 @@ export const VISUAL_DESIGN_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMa
   // original materializer and scorer identities, and a new id would strand old evidence.
   {
     id: 'visual-interface-design/cross-platform-system@2',
+    readinessBlockers: visualDirectionReadinessBlockers(),
     matches: (s) => s.id === EDITOR,
     materialize: (root) => materializeRealDirectionFixture(root, EDITOR_DIRECTION_SCENARIO),
   },
   {
     id: 'visual-interface-design/dense-operations-system@2',
+    readinessBlockers: visualDirectionReadinessBlockers(),
     matches: (s) => s.id === OPS,
     materialize: (root) => materializeRealDirectionFixture(root, OPS),
   },

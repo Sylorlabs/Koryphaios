@@ -35,7 +35,7 @@ import { Readable } from 'node:stream';
 import { gitMutex } from './git-mutex';
 import { koryLog } from '../logger';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
-import { spawnSandboxed } from '../security/os-sandbox';
+import { osSandboxOperational, spawnSandboxed } from '../security/os-sandbox';
 import { assertIndependentChatGitDirectory, gitWorkspaceOwnership } from './git-owned-workspace';
 import { isWindows } from '../runtime/platform';
 
@@ -219,7 +219,13 @@ export class GitExecutor {
       const owner = this.owner ?? gitWorkspaceOwnership(this.cwd) ?? gitWorkspaceOwnership(cwd);
       if (owner) this.owner = owner;
       let proc: GitProcess;
-      if (owner) {
+      // Mandatory confinement applies only where the host can actually
+      // confine. On runners with bubblewrap installed but user namespaces
+      // denied (GitHub-hosted Linux), spawnSandboxed would fail every Git
+      // call; degrade to the direct spawn rather than breaking all owned
+      // checkout reconciliation. When a sandbox IS operable the boundary
+      // stays mandatory and spawnSandboxed failures propagate.
+      if (owner && osSandboxOperational()) {
         assertIndependentChatGitDirectory(owner.checkout);
         // Host reconciliation may update worker metadata anywhere in its own
         // chat, but never the source repository, sibling chats, or host state.

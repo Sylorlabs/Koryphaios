@@ -49,11 +49,13 @@ async function request(
     } catch {
       data = await res.text();
     }
+    const record =
+      typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
     const errorMessage =
-      typeof data === 'object' && data !== null && 'error' in (data as any)
-        ? String((data as any).error)
-        : typeof data === 'object' && data !== null && 'message' in (data as any)
-          ? String((data as any).message)
+      record && 'error' in record
+        ? String(record.error)
+        : record && 'message' in record
+          ? String(record.message)
           : typeof data === 'string'
             ? data
             : JSON.stringify(data);
@@ -65,13 +67,13 @@ async function request(
       errorMessage,
       ok: res.ok,
     };
-  } catch (err: any) {
+  } catch (err) {
     return {
       method,
       path,
       status: -1,
       body: null,
-      errorMessage: err?.message ?? String(err),
+      errorMessage: err instanceof Error ? err.message : String(err),
       ok: false,
     };
   }
@@ -81,9 +83,13 @@ function report(result: TestResult, expectedStatus?: number): void {
   const expectOk = expectedStatus !== undefined ? result.status === expectedStatus : result.ok;
   const tag = expectOk ? 'OK' : 'FAIL';
   const statusStr = result.status >= 0 ? String(result.status) : 'ERR';
+  const bodyRecord =
+    typeof result.body === 'object' && result.body !== null
+      ? (result.body as Record<string, unknown>)
+      : null;
   const msg =
-    typeof result.body === 'object' && result.body !== null && 'details' in (result.body as any)
-      ? `${result.errorMessage} | details: ${JSON.stringify((result.body as any).details)}`
+    bodyRecord && 'details' in bodyRecord
+      ? `${result.errorMessage} | details: ${JSON.stringify(bodyRecord.details)}`
       : result.errorMessage;
   console.log(`[${tag}] ${result.method} ${result.path} -> ${statusStr}: ${msg}`);
   if (!expectOk && result.body !== null && result.body !== undefined) {
@@ -258,11 +264,12 @@ async function main() {
   console.log('\n--- Providers (GET /api/providers — verify ALL) ---\n');
   r = await request('GET', '/api/providers');
   report(r, 200);
-  const allProviderNames = new Set(Object.values(ProviderName));
-  if (r.ok && Array.isArray((r.body as any)?.data)) {
-    const data = (r.body as any).data as Array<{ name: string; authMode?: string }>;
+  const allProviderNames = new Set<string>(Object.values(ProviderName));
+  const providerBody = (r.body ?? null) as { data?: unknown } | null;
+  if (r.ok && Array.isArray(providerBody?.data)) {
+    const data = providerBody.data as Array<{ name: string; authMode?: string }>;
     const missing = [...allProviderNames].filter((name) => !data.some((p) => p.name === name));
-    const extra = data.filter((p) => !allProviderNames.has(p.name as any));
+    const extra = data.filter((p) => !allProviderNames.has(p.name));
     if (missing.length > 0) {
       console.log(`[FAIL] GET /api/providers -> missing providers: ${missing.join(', ')}`);
     }

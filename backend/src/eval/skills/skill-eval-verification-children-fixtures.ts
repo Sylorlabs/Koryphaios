@@ -327,9 +327,26 @@ const results:any = {};
 }
 console.log(JSON.stringify(results));`,
     ]);
-    let observed: any = null;
+    type EditorObservation = {
+      save?: {
+        open?: boolean;
+        dirty?: boolean;
+        persisted?: { revision?: number; content?: string };
+        reopen?: string;
+      };
+      discard?: { persisted?: { revision?: number }; reopen?: string };
+      cancel?: { open?: boolean; dirty?: boolean; persisted?: { revision?: number } };
+      reject?: {
+        open?: boolean;
+        dirty?: boolean;
+        error?: string;
+        persisted?: { revision?: number };
+        reopen?: string;
+      };
+    };
+    let observed: EditorObservation | null = null;
     try {
-      observed = JSON.parse(hidden.stdout.trim());
+      observed = JSON.parse(hidden.stdout.trim()) as EditorObservation;
     } catch {
       observed = null;
     }

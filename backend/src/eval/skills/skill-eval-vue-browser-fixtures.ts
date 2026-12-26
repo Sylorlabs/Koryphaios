@@ -30,6 +30,22 @@ import {
   type RuntimeCheck,
 } from './skill-eval-real-web-runtime';
 
+declare global {
+  interface Window {
+    __vueSource: {
+      active: number;
+      aborted: number;
+      lateAfterAbort: number;
+      attempts: { error: number };
+    };
+    __vueFormOracle: {
+      emits: number;
+      current: { name: string };
+      payloads: Array<{ id?: string; name?: string }>;
+    };
+  }
+}
+
 const ROUTE = 'vue-engineering-full-task-1-individual';
 const FORM = 'vue-engineering-full-task-2-individual';
 const VUE_VERSION = '3.5.30';
@@ -313,7 +329,7 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
     await page.locator('#route-fast').click();
     await page.locator('[data-detail-id="fast"]').waitFor();
     await page.waitForTimeout(510);
-    const source = await page.evaluate(() => (window as any).__vueSource);
+    const source = await page.evaluate(() => window.__vueSource);
     const ids = await page
       .locator('[data-detail-id]')
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-detail-id')));
@@ -354,7 +370,7 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
     const restored = await page
       .locator('[data-detail-id="error"]')
       .evaluate((el) => document.activeElement === el);
-    const source = await page.evaluate(() => (window as any).__vueSource);
+    const source = await page.evaluate(() => window.__vueSource);
     return [
       errorFocus && restored && source.attempts.error >= 2,
       `retry=${errorFocus} heading=${restored} attempts=${source.attempts.error}`,
@@ -373,7 +389,7 @@ async function exerciseRoute(page: Page, checks: RuntimeCheck[]): Promise<void> 
     await page.locator('#route-unmount').click();
     await page.locator('[data-unmounted]').waitFor();
     await page.waitForTimeout(510);
-    const source = await page.evaluate(() => (window as any).__vueSource);
+    const source = await page.evaluate(() => window.__vueSource);
     await page.locator('#route-remount').click();
     await page.locator('#favorite[aria-pressed="true"]').waitFor();
     await page.reload();
@@ -395,8 +411,8 @@ async function exerciseForm(page: Page, checks: RuntimeCheck[]): Promise<void> {
     await page.locator('#name').fill('Local unsaved');
     await page.locator('#email').fill('new@example.test');
     const oracle = await page.evaluate(() => ({
-      emits: (window as any).__vueFormOracle.emits,
-      parent: (window as any).__vueFormOracle.current,
+      emits: window.__vueFormOracle.emits,
+      parent: window.__vueFormOracle.current,
     }));
     return [oracle.emits === 0 && oracle.parent.name === 'Alice', JSON.stringify(oracle)];
   });
@@ -407,8 +423,8 @@ async function exerciseForm(page: Page, checks: RuntimeCheck[]): Promise<void> {
     const draft = await field.inputValue();
     const focused = await field.evaluate((el) => document.activeElement === el);
     const oracle = await page.evaluate(() => ({
-      emits: (window as any).__vueFormOracle.emits,
-      parent: (window as any).__vueFormOracle.current,
+      emits: window.__vueFormOracle.emits,
+      parent: window.__vueFormOracle.current,
     }));
     return [
       draft === 'Local unsaved' &&
@@ -422,7 +438,7 @@ async function exerciseForm(page: Page, checks: RuntimeCheck[]): Promise<void> {
     await page.locator('#switch-beta').click();
     const name = await page.locator('#name').inputValue();
     const email = await page.locator('#email').inputValue();
-    const emits = await page.evaluate(() => (window as any).__vueFormOracle.emits);
+    const emits = await page.evaluate(() => window.__vueFormOracle.emits);
     return [
       name === 'Bob' && email === 'bob@example.test' && emits === 0,
       `name=${name}; email=${email}; emits=${emits}`,
@@ -433,7 +449,7 @@ async function exerciseForm(page: Page, checks: RuntimeCheck[]): Promise<void> {
     await page.locator('#save').click();
     await page.locator('[role="alert"]').waitFor();
     const focus = await page.locator('#name').evaluate((el) => document.activeElement === el);
-    const emits = await page.evaluate(() => (window as any).__vueFormOracle.emits);
+    const emits = await page.evaluate(() => window.__vueFormOracle.emits);
     return [focus && emits === 0, `focused=${focus}; emits=${emits}`];
   });
   await tryCheck(checks, 'explicit external reset and cancel discard local draft', async () => {
@@ -454,8 +470,8 @@ async function exerciseForm(page: Page, checks: RuntimeCheck[]): Promise<void> {
       await page.locator('[data-parent-record]').getByText('beta:Bob edited').waitFor();
       await page.waitForTimeout(100);
       const oracle = await page.evaluate(() => ({
-        emits: (window as any).__vueFormOracle.emits,
-        payloads: (window as any).__vueFormOracle.payloads,
+        emits: window.__vueFormOracle.emits,
+        payloads: window.__vueFormOracle.payloads,
       }));
       return [
         oracle.emits === 1 &&

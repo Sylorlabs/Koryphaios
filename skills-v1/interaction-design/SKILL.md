@@ -23,7 +23,7 @@ Keep organization/findability with `information-architecture`, visual hierarchy 
 
 ## Worked example
 
-Input: a bulk-delete action in a file manager. Interaction contract before any visual treatment:
+Input: a bulk delete action in a file manager. Interaction contract before any visual treatment:
 
 ```text
 Precondition: selection is non-empty; confirm the exact items and count the person selected.
@@ -40,18 +40,18 @@ Handoff: a collaborator who owns some items sees a request, not a deletion; the 
 - [ ] Each consequential flow written as precondition, action, feedback, processing or partial state, completion or failure, cancel/undo/recovery
 - [ ] Relevant initial, empty, loading, partial, invalid, blocked, success, failure, interrupted, offline, restored, and irreversible states covered only where they change what the person can do
 - [ ] Cancellation, reversal, confirmation, or safe recovery proportional to consequence and reversibility; no invented undo for irreversible operations
-- [ ] Cross-role flows followed through each handoff to the human outcome, not stopped at submission
-- [ ] AI or generated output modeled with provenance, inspect/edit/reject/confirm controls, and the side-effecting action named
+- [ ] Cross role flows followed through each handoff to the human outcome, not stopped at submission
+- [ ] AI or generated output modeled with provenance, inspect/edit/reject/confirm controls, and the side effecting action named
 - [ ] Transition model walked on success, error, cancel, retry, interruption, and recovery paths; implementation gaps surfaced as contract gaps
 
-## Anti-patterns and rationalizations
+## Antipatterns and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "Add undo everywhere for safety." | Never invent undo for an irreversible operation. Make the consequence clear before commitment instead. |
-| "The request was submitted, so the flow is done." | Submission is an intermediate state. Follow the handoff to the intended human outcome for each role. |
-| "More states and confirmations look more thorough." | Add a state only when it changes what the person can understand or do. Decoration is not completeness. |
+| Excuse                                                 | Reality                                                                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| "Add undo everywhere for safety."                      | Never invent undo for an irreversible operation. Make the consequence clear before commitment instead.       |
+| "The request was submitted, so the flow is done."      | Submission is an intermediate state. Follow the handoff to the intended human outcome for each role.         |
+| "More states and confirmations look more thorough."    | Add a state only when it changes what the person can understand or do. Decoration is not completeness.       |
 | "Confidence scores and explanations prove the output." | They are interface signals, not proof. Show provenance and let the person inspect, edit, reject, or confirm. |
-| "The happy-path screen demonstrates the design." | Walk error, cancel, retry, interruption, and recovery; check feedback reflects actual system state. |
+| "The happy path screen demonstrates the design."       | Walk error, cancel, retry, interruption, and recovery; check feedback reflects actual system state.          |
 
 [Sources](references/sources.md).

@@ -43,11 +43,11 @@ describe('native chat media admission', () => {
     expect(blocks).toEqual([
       {
         type: 'text',
-        text: `--- Attached text file: pasted-text-120000.txt ---\n${text}\n--- End of pasted-text-120000.txt ---`,
+        text: `\n--- Attached text file: pasted-text-120000.txt ---\n${text}\n--- End of pasted-text-120000.txt ---`,
       },
       {
         type: 'text',
-        text: '--- Attached text file: notes.md ---\n# Title\n--- End of notes.md ---',
+        text: '\n--- Attached text file: notes.md ---\n# Title\n--- End of notes.md ---',
       },
     ]);
     expect(base64ToText(Buffer.from('ok').toString('base64'))).toBe('ok');

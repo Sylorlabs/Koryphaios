@@ -1,16 +1,26 @@
 // Demo variant detection. Kept dependency-free so both the API layer and the
 // demo seeding module can import it without creating store import cycles.
 //
-//   ?demo=1     → 'guided' — a scripted example user doing work on a loop.
-//   ?demo=full  → 'full'   — the real Koryphaios UI, fully interactive, backed
-//                            by an in-memory shim. Nothing is persisted.
+// Public preview build (koryphaios.com): VITE_KORY_PUBLIC_PREVIEW=1 makes the
+// build ALWAYS restricted. Query parameters, hashes and deep links are ignored
+// as mode selectors. `?demo=full` and `?demo=1` cannot widen it.
+//
+// Internal development builds (not public):
+//   ?demo=1     → 'guided' — scripted example loop.
+//   ?demo=full  → 'full'   — in-memory workspace shim for local testing.
 //   (no param)  → 'off'
+//
+// The variants are separate on purpose: a public build never returns 'full',
+// and the allowlist lives at the API transport, not in hidden buttons.
 
 import { browser } from '$app/environment';
 
-export type DemoVariant = 'off' | 'guided' | 'full';
+export type DemoVariant = 'off' | 'guided' | 'full' | 'preview';
+
+export const isPublicPreviewBuild = import.meta.env.VITE_KORY_PUBLIC_PREVIEW === '1';
 
 function detectVariant(): DemoVariant {
+  if (isPublicPreviewBuild) return 'preview';
   if (!browser) return 'off';
   const param = new URLSearchParams(location.search).get('demo');
   if (param === 'full') return 'full';
@@ -24,3 +34,4 @@ export const demoVariant: DemoVariant = detectVariant();
 export const isDemoMode = demoVariant !== 'off';
 export const isGuidedDemo = demoVariant === 'guided';
 export const isFullDemo = demoVariant === 'full';
+export const isPublicPreview = demoVariant === 'preview';

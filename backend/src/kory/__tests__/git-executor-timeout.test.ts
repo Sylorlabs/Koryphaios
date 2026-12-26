@@ -244,7 +244,10 @@ done
 
         expect(result.success).toBe(false);
         expect(result.outputLimitExceeded).toBe(true);
-        expect(result.exitCode).toBe(0);
+        // The output limiter cancels the pipe; on Linux the helper then dies
+        // with SIGPIPE and git reports 128, on macOS it still exits 0. Either
+        // way the oversized result is discarded and reported visibly.
+        expect(result.exitCode).toBe(process.platform === 'darwin' ? 0 : 128);
         expect(result.stdout).toBe('');
         expect(result.stderr).toContain('stdout exceeded the 1024-byte safety limit');
         expect(result.stdoutBytes).toBeGreaterThan(1_024);

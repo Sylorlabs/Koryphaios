@@ -1529,16 +1529,20 @@ export const KORY_TOOLS: KoryToolDef[] = [
   {
     name: 'kory__forget',
     description:
-      'Delete specific memories from external long-term memory by id. Cannot be undone, so ' +
-      'confirm with the user first. Project memory files are unaffected.',
+      'Remove outdated, contradicted, or unwanted entries from local universal or project memory, rules, ' +
+      'or preferences, delete a custom memory/rules document, or delete external memory records by id.',
     inputSchema: {
       type: 'object',
       properties: {
-        ids: { type: 'array', items: { type: 'string' }, description: 'Memory ids from recall.' },
+        text: { type: 'string' },
+        scope: { type: 'string', enum: ['all', 'universal', 'project', 'session'] },
+        kind: { type: 'string', enum: ['all', 'memory', 'rules', 'preferences'] },
+        document: { type: 'string' },
+        deleteDocument: { type: 'boolean' },
+        ids: { type: 'array', items: { type: 'string' } },
       },
-      required: ['ids'],
     },
-    role: 'manager',
+    role: 'any',
   },
 
   // ── MCP server management ──
@@ -1575,6 +1579,45 @@ export const KORY_TOOLS: KoryToolDef[] = [
         env: { type: 'object', additionalProperties: { type: 'string' } },
         url: { type: 'string' },
         headers: { type: 'object', additionalProperties: { type: 'string' } },
+      },
+      required: ['action'],
+    },
+    role: 'manager',
+  },
+  {
+    name: 'kory__manage_memory',
+    description:
+      'Full management of local universal and project memory, rules, preferences, and session ' +
+      'memory documents (list, read, write, edit, delete). Works safely across ' +
+      '~/.koryphaios/ universal files and .koryphaios/ project files without needing ' +
+      'workspace-jail exceptions. Use proactively to organize topic files, update rules, ' +
+      'refine user preferences, or clean up stale entries.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'read', 'write', 'edit', 'delete'] },
+        scope: { type: 'string', enum: ['universal', 'project', 'session'] },
+        kind: { type: 'string', enum: ['memory', 'rules', 'preferences'] },
+        document: { type: 'string' },
+        content: { type: 'string' },
+        old_str: { type: 'string' },
+        new_str: { type: 'string' },
+        expectedRevision: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+    role: 'any',
+  },
+  {
+    name: 'kory__manage_settings',
+    description:
+      'Read or change this project\'s agent-behavior settings when the user asks you to (e.g. critic mode, goal planning depth, automatic goal driving, local web search mode, subagent messaging permissions, tool allowlists). Use action "get" to read current values, "update" with a patch object to change specific keys. Unknown/invalid keys are ignored by validation. Appearance, fonts, voice models, and provider credentials are not covered — direct the user to Settings for those. Only change settings the user actually requested; mention what you changed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['get', 'update'] },
+        patch: { type: 'object' },
+        keys: { type: 'array', items: { type: 'string' } },
       },
       required: ['action'],
     },

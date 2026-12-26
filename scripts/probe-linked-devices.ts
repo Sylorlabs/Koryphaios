@@ -19,7 +19,7 @@ if (mode === 'identity') {
   if (!pathOrPeer || !/^[a-f0-9]{64}$/.test(pathOrPeer))
     throw new Error('Supply the test client public fingerprint obtained over SSH');
   const relay = new DeviceRelay();
-  const server = Bun.serve<any>({
+  const server = Bun.serve({
     hostname: '127.0.0.1',
     port: Number(process.env.PROBE_RELAY_PORT ?? 18081),
     fetch: async (req, srv) =>

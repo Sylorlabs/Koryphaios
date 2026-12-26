@@ -21,10 +21,16 @@ import {
   registerDemoSessions,
   recordDemoMessage,
 } from '$lib/demo-api';
-import { isDemoMode, isGuidedDemo, isFullDemo, demoVariant } from '$lib/demo-flags';
+import {
+  isDemoMode,
+  isGuidedDemo,
+  isFullDemo,
+  isPublicPreview,
+  demoVariant,
+} from '$lib/demo-flags';
 import type { Session } from '@koryphaios/shared';
 
-export { isDemoMode, isGuidedDemo, isFullDemo, demoVariant };
+export { isDemoMode, isGuidedDemo, isFullDemo, isPublicPreview, demoVariant };
 
 const now = Date.now();
 
@@ -54,24 +60,24 @@ const WORKERS = [
     id: 'w-fe',
     name: 'frontend',
     domain: 'ui',
-    model: 'gpt-5.6-sol',
-    provider: 'codex',
+    model: 'deepseek-v4.1-flash',
+    provider: 'deepseek',
     glow: 'rgba(0,255,255,0.5)',
   },
   {
     id: 'w-be',
     name: 'backend',
     domain: 'backend',
-    model: 'claude-code-opus',
-    provider: 'claude',
+    model: 'deepseek-v4-pro',
+    provider: 'deepseek',
     glow: 'rgba(66,133,244,0.5)',
   },
   {
     id: 'w-test',
     name: 'testing',
     domain: 'test',
-    model: 'claude-code-sonnet',
-    provider: 'claude',
+    model: 'deepseek-v4.1-flash',
+    provider: 'deepseek',
     glow: 'rgba(0,255,128,0.5)',
   },
 ];
@@ -185,130 +191,59 @@ const AVAILABLE_DEMO_PROVIDERS = [
 // deliberately separate Codex CLI and managed OpenAI Codex identities.
 const CONNECTED_DEMO_PROVIDERS = [
   {
-    name: 'codex',
-    label: 'Codex CLI',
+    name: 'deepseek',
+    label: 'DeepSeek',
     enabled: true,
     authenticated: true,
-    authSource: 'Demo CLI session',
-    models: ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini'],
-    selectedModels: [
-      'gpt-5.6-sol',
-      'gpt-5.6-terra',
-      'gpt-5.6-luna',
-      'gpt-5.5',
-      'gpt-5.4',
-      'gpt-5.4-mini',
-    ],
+    authSource: 'Demo account',
+    models: ['deepseek-v4.1-flash', 'deepseek-v4-pro'],
+    selectedModels: ['deepseek-v4.1-flash', 'deepseek-v4-pro'],
     allAvailableModels: [
       {
-        id: 'gpt-5.6-sol',
-        name: 'GPT-5.6-Sol',
-        provider: 'codex',
-        contextWindow: 1_000_000,
-        maxOutputTokens: 128_000,
+        id: 'deepseek-v4.1-flash',
+        name: 'DeepSeek V4.1 Flash',
+        provider: 'deepseek',
+        contextWindow: 128_000,
+        maxOutputTokens: 32_768,
         contextVerified: true,
         canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+        reasoningLevels: ['low', 'high', 'max'],
       },
       {
-        id: 'gpt-5.6-terra',
-        name: 'GPT-5.6-Terra',
-        provider: 'codex',
-        contextWindow: 1_000_000,
-        maxOutputTokens: 128_000,
+        id: 'deepseek-v4-pro',
+        name: 'DeepSeek V4 Pro',
+        provider: 'deepseek',
+        contextWindow: 128_000,
+        maxOutputTokens: 32_768,
         contextVerified: true,
         canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+        reasoningLevels: ['high', 'xhigh'],
+      },
+    ],
+    hideModelSelector: false,
+    authMode: 'api_key',
+    supportsApiKey: true,
+    supportsAuthToken: false,
+    requiresBaseUrl: false,
+    accounts: [
+      {
+        id: 'deepseek-personal',
+        provider: 'deepseek',
+        label: 'Personal',
+        source: 'saved',
+        active: true,
+        hasApiKey: true,
       },
       {
-        id: 'gpt-5.6-luna',
-        name: 'GPT-5.6-Luna',
-        provider: 'codex',
-        contextWindow: 1_000_000,
-        maxOutputTokens: 128_000,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+        id: 'deepseek-work',
+        provider: 'deepseek',
+        label: 'Work',
+        source: 'saved',
+        active: false,
+        hasApiKey: true,
       },
-      ...['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini'].map((id) => ({
-        id,
-        name: id.replace('gpt-', 'GPT-').replace('-mini', '-Mini'),
-        provider: 'codex',
-        contextWindow: 400_000,
-        maxOutputTokens: 128_000,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh'],
-      })),
     ],
-    hideModelSelector: false,
-    authMode: 'auth_only',
-    supportsApiKey: false,
-    supportsAuthToken: true,
-    requiresBaseUrl: false,
-  },
-  {
-    name: 'codex-auth',
-    label: 'OpenAI Codex',
-    enabled: true,
-    authenticated: true,
-    authSource: 'Demo ChatGPT sign-in',
-    models: ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4-mini'],
-    selectedModels: ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4-mini'],
-    allAvailableModels: [
-      ['gpt-5.6-terra', 'GPT-5.6-Terra'],
-      ['gpt-5.6-luna', 'GPT-5.6-Luna'],
-      ['gpt-5.5', 'GPT-5.5'],
-      ['gpt-5.4-mini', 'GPT-5.4-Mini'],
-    ].map(([id, name]) => ({
-      id,
-      name,
-      provider: 'codex-auth',
-      contextWindow: 400_000,
-      maxOutputTokens: 128_000,
-      contextVerified: true,
-      canReason: true,
-      reasoningLevels: ['none', 'low', 'medium', 'high', 'xhigh'],
-    })),
-    hideModelSelector: false,
-    authMode: 'auth_only',
-    supportsApiKey: false,
-    supportsAuthToken: true,
-    requiresBaseUrl: false,
-  },
-  {
-    name: 'claude',
-    label: 'Claude Code',
-    enabled: true,
-    authenticated: true,
-    authSource: 'Demo CLI session',
-    models: ['claude-code-fable', 'claude-code-opus', 'claude-code-sonnet', 'claude-code-haiku'],
-    selectedModels: [
-      'claude-code-fable',
-      'claude-code-opus',
-      'claude-code-sonnet',
-      'claude-code-haiku',
-    ],
-    allAvailableModels: [
-      ['claude-code-fable', 'Claude Fable 5.2'],
-      ['claude-code-opus', 'Claude Opus 5.5'],
-      ['claude-code-sonnet', 'Claude Sonnet 5.5'],
-      ['claude-code-haiku', 'Claude Haiku 5.5'],
-    ].map(([id, name]) => ({
-      id,
-      name,
-      provider: 'claude',
-      contextWindow: 200_000,
-      maxOutputTokens: 32_000,
-      contextVerified: true,
-      canReason: true,
-      reasoningLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
-    })),
-    hideModelSelector: false,
-    authMode: 'auth_only',
-    supportsApiKey: false,
-    supportsAuthToken: true,
-    requiresBaseUrl: false,
+    activeAccountId: 'deepseek-personal',
   },
 ] as const;
 
@@ -440,7 +375,7 @@ function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
       agentId: 'kory-manager',
       agentName: 'Kory',
       glowClass: 'glow-kory',
-      text: 'Routing: frontend → Codex CLI / GPT-5.6-Sol · backend → Claude Code / Claude Opus 5.5 · tests → Claude Code / Claude Sonnet 5.5',
+      text: 'Routing: frontend → DeepSeek / DeepSeek V4.1 Flash · backend → DeepSeek / DeepSeek V4 Pro · tests → DeepSeek / DeepSeek V4.1 Flash',
       metadata: { phase: 'routing' },
     });
     // Workers spawn now — they fly in from the top of the agent rail.
@@ -527,7 +462,7 @@ function playTurn(prompt: string, opts: { loop: boolean; clear: boolean }) {
       // Full demo: persist the finished turn in the tab-scoped shim so
       // switching sessions and back restores the conversation.
       if (isFullDemo && pendingReplySid === sid) {
-        recordDemoMessage(sid, 'assistant', reply, 'gpt-5.6-sol');
+        recordDemoMessage(sid, 'assistant', reply, 'deepseek-v4.1-flash');
         const completedSession = getDemoSession(sid);
         if (completedSession) sessionStore.handleSessionUpdate(completedSession);
         pendingReplySid = null;
@@ -598,7 +533,7 @@ export function seedDemo(): void {
           sessionId,
           role,
           content,
-          role === 'assistant' ? 'gpt-5.6-sol' : undefined,
+          role === 'assistant' ? 'deepseek-v4.1-flash' : undefined,
         );
       }
     }
@@ -656,7 +591,12 @@ export function demoOnSessionSwitch(): void {
   if (!isFullDemo || !pendingReplySid) return;
   if (sessionStore.activeSessionId === pendingReplySid) return;
   clearTimers();
-  recordDemoMessage(pendingReplySid, 'assistant', pendingReplyContent ?? REPLY, 'gpt-5.6-sol');
+  recordDemoMessage(
+    pendingReplySid,
+    'assistant',
+    pendingReplyContent ?? REPLY,
+    'deepseek-v4.1-flash',
+  );
   const completedSession = getDemoSession(pendingReplySid);
   if (completedSession) sessionStore.handleSessionUpdate(completedSession);
   agentStore.updateAgentStatus(pendingReplySid, 'kory-manager', 'done');

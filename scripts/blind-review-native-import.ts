@@ -43,9 +43,9 @@ const MAX_ENVELOPE_BYTES = 2_097_152;
 function refuse(): never {
   throw new Error('Unqualified native blind-review stage evidence (details redacted)');
 }
-function object(value: unknown): Record<string, any> {
+function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) refuse();
-  return value as Record<string, any>;
+  return value as Record<string, unknown>;
 }
 
 export function requireNativeStageOptIn(
@@ -231,7 +231,7 @@ export function verifyNativeBlindReviewImport(input: {
     completion.events.length !== 2 ||
     completion.events[0]?.type !== 'review.started' ||
     completion.events[1]?.type !== 'review.completed' ||
-    completion.events.some((event: any) => event.reviewerId !== input.reviewer.agentId) ||
+    completion.events.some((event) => event.reviewerId !== input.reviewer.agentId) ||
     completion.events[1]?.outputSha256 !== sha(parsed.output)
   )
     refuse();

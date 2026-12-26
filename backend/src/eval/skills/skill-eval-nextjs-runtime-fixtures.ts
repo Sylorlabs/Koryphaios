@@ -411,7 +411,16 @@ async function openViewer(
   }
 }
 
-async function readInspection(url: string): Promise<any> {
+type InspectionState = {
+  catalogReads: number;
+  catalog: { revision: number };
+  calls: number;
+  deduped: number;
+  writes: number;
+  orders: Array<{ user: string }>;
+};
+
+async function readInspection(url: string): Promise<InspectionState> {
   const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(6_000) });
   if (!response.ok) throw new Error(`Fixed inspection service failed: ${response.status}`);
   return response.json();
@@ -645,7 +654,7 @@ async function exerciseAction(
             state.orders.length === 2 &&
             state.orders[1].user === 'bob' &&
             visible === 1,
-          `user records=${state.orders.map((x: any) => x.user)}; Bob-visible=${visible}`,
+          `user records=${state.orders.map((x) => x.user)}; Bob-visible=${visible}`,
         ];
       } finally {
         await bob.context.close();

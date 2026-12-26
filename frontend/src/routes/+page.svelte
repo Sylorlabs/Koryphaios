@@ -15,7 +15,8 @@
   import { sameProjectPath } from '$lib/utils/project-path';
   import { createWorkspaceController } from '$lib/utils/workspace-controller.svelte';
   import { authStore } from '$lib/stores/auth.svelte';
-  import { isDemoMode, isFullDemo, isGuidedDemo } from '$lib/demo.svelte';
+  import { isDemoMode, isFullDemo, isGuidedDemo, isPublicPreview } from '$lib/demo.svelte';
+  import { publicPreview } from '$lib/public-preview.svelte';
   import { appStore } from '$lib/stores/app.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { apiFetch } from '$lib/api.svelte';
@@ -705,6 +706,15 @@
     composerDraft = prompt;
     inputRef?.focus();
   }
+
+  // Public preview: the composer always shows the selected example prompt
+  // (read-only). It refills when the preview selects or resets a task.
+  $effect(() => {
+    if (!isPublicPreview) return;
+    const revision = publicPreview.promptRevision;
+    if (revision === 0) return;
+    composerDraft = publicPreview.prompt;
+  });
 
   let composerFilesRequest = 0;
 
@@ -1405,14 +1415,24 @@
         onSend={send.send}
         onSteer={send.steer}
         onExecuteCommand={menuActions.handleSlashCommand}
-        isRunning={agentRail.selectedAgent
-          ? agentRail.selectedAgentIsRunning
-          : runStateStore.isRunning(sessionStore.activeSessionId)}
-        isStopping={composerStopping}
-        isWaiting={!agentRail.selectedAgent &&
-          runStateStore.isWaiting(sessionStore.activeSessionId)}
-        waitingReason={runStateStore.getWaitingReason(sessionStore.activeSessionId)}
-        onStop={send.stop}
+        isRunning={isPublicPreview
+          ? publicPreview.status === 'running' || publicPreview.status === 'waiting'
+          : agentRail.selectedAgent
+            ? agentRail.selectedAgentIsRunning
+            : runStateStore.isRunning(sessionStore.activeSessionId)}
+        isStopping={isPublicPreview ? false : composerStopping}
+        isWaiting={isPublicPreview
+          ? false
+          : !agentRail.selectedAgent &&
+            runStateStore.isWaiting(sessionStore.activeSessionId)}
+        waitingReason={isPublicPreview ? '' : runStateStore.getWaitingReason(sessionStore.activeSessionId)}
+        onStop={() => {
+          if (isPublicPreview) {
+            void import('$lib/public-preview.svelte').then((m) => m.previewStop());
+            return;
+          }
+          send.stop();
+        }}
         onOpenSettings={(section, agentSection) => {
           settingsInitialTab =
             section === 'advanced' ? 'experimental' : section === 'agent' ? 'agent' : 'providers';
@@ -1428,7 +1448,7 @@
         fileMentions={composerFileMentions}
         onRefreshFileMentions={refreshComposerFileMentions}
         placeholder={agentRail.inputPlaceholder}
-        initialModel={isDemoMode ? 'codex:gpt-5.6-sol' : ''}
+        initialModel={isDemoMode ? 'deepseek:deepseek-v4.1-flash' : ''}
         disableModelPreviewRequests={isDemoMode || !!deviceStore.activeChat}
         bind:selectedModel={activeComposerModel}
         bind:selectedReasoningLevel={activeComposerReasoning}

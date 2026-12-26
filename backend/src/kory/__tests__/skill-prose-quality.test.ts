@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { lintProse } from '../../../../skills-v1/dash-free-writing/scripts/check-prose.mjs';
 import { auditV1SkillLibraryQuality, instructionParagraphs } from '../skill-v1-quality';
 import { loadV1SkillPackages } from '../skill-packages';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const STRICT_DASH_FREE_SKILLS = new Set([
@@ -38,6 +38,8 @@ describe('prose style and skill editorial diagnostics', () => {
     for (const skill of loadV1SkillPackages().packages) {
       for (const relative of ['SKILL.md', 'references/sources.md']) {
         const path = join(skill.directory, relative);
+        // Not every package ships a source map; SKILL.md always exists.
+        if (!existsSync(path)) continue;
         const findings = lintProse(readFileSync(path, 'utf8')).findings.filter((finding) =>
           ['\u2013', '\u2014'].includes(finding.character),
         );

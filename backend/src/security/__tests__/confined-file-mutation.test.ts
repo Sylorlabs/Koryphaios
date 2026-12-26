@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mutateFileConfined } from '../confined-file-mutation';
-import { osSandboxAvailable } from '../os-sandbox';
+import { osSandboxOperational } from '../os-sandbox';
 import {
   BatchEditTool,
   DeleteFileTool,
@@ -111,7 +111,7 @@ describe('mandatory file mutation fails closed', () => {
 
 // Real platform sandbox and filesystem: no mocks of the kernel boundary.
 // The successful tests are important: an always-failing helper cannot pass.
-describe.skipIf(!osSandboxAvailable())('kernel-confined file mutation integration', () => {
+describe.skipIf(!osSandboxOperational())('kernel-confined file mutation integration', () => {
   for (const [index, [tool, input]] of mutations.entries()) {
     test(`${tool.name} (${index}) succeeds inside the owned root`, async () => {
       mkdirSync(join(root, 'empty'));

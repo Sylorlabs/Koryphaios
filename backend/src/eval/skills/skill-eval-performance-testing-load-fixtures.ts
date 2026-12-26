@@ -20,10 +20,10 @@ import {
 // machine-readable result. Candidate-authored measurements are never read.
 
 const SCENARIO_ID = 'performance-testing-full-task-1';
-const HARNESS_VERSION = 'kory-open-model-load-harness@1';
+const HARNESS_VERSION = 'kory-open-model-load-harness@2';
 const RESULT_ARTIFACT = 'evaluation/performance-testing-scenario-1-result.json';
 const VERIFICATION_ARTIFACT = 'evaluation/performance-testing-scenario-1-verification.json';
-const LOAD_RUN_TIMEOUT_MS = 30_000;
+const LOAD_RUN_TIMEOUT_MS = 60_000;
 const FIXTURE_RECORDS = 1_000_000;
 
 const BOUNDS = {
@@ -2515,10 +2515,13 @@ import { ORACLE_LIMIT, QUERIES, searchReference } from './reference-search.mjs';
 // never read.
 
 const SCENARIO_ID = 'performance-testing-full-task-1';
-const HARNESS_VERSION = 'kory-open-model-load-harness@1';
-const READY_TIMEOUT_MS = 8_000;
-const METRICS_TIMEOUT_MS = 5_000;
-const MAX_TOTAL_MS = 25_000;
+const HARNESS_VERSION = 'kory-open-model-load-harness@2';
+// The service is ready once its 1M-record index is built. On a loaded CI
+// runner that build can take far longer than the old 8s readiness window,
+// which made the whole run fail before any load was measured.
+const READY_TIMEOUT_MS = 30_000;
+const METRICS_TIMEOUT_MS = 10_000;
+const MAX_TOTAL_MS = 55_000;
 // An iteration that cannot be dispatched within this lag of its scheduled time is counted as
 // dropped instead of being silently sent late (which would hide coordinated omission).
 const DROP_LAG_MS = 250;
@@ -2743,8 +2746,10 @@ const child = spawn(
       KORY_PERF_LOAD_RECEIPT: receipt,
     },
     stdio: ['pipe', 'pipe', 'pipe'],
+    detached: true,
   },
 );
+child.unref?.();
 
 let childStderr = '';
 child.stderr.setEncoding('utf8');
@@ -2759,6 +2764,12 @@ const killTimer = setTimeout(() => {
     /* the child already exited */
   }
 }, MAX_TOTAL_MS);
+killTimer.unref?.();
+// The service child must never outlive this harness. killTimer lives in
+// load-core so its SIGKILL always fires, but only while load-core's event
+// loop is itself alive (a hung service import does not block load-core).
+// Spawn detached in its own session so the test runner / scorer process can
+// also terminate it by pid when it times the harness out directly.
 
 const channel = makeLineChannel(child.stdout);
 const rawArtifacts = [];
@@ -3690,7 +3701,7 @@ async function scoreLoadTest(root: string): Promise<SkillEvalDeterministicScore>
 export const PERFORMANCE_TESTING_LOAD_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] =
   [
     {
-      id: 'performance-testing/open-model-load-plan@1',
+      id: 'performance-testing/open-model-load-plan@2',
       realRuntime: true,
       matches: (scenario) => scenario.id === SCENARIO_ID,
       materialize: (root) => {

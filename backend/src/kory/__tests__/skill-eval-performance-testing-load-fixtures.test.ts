@@ -250,7 +250,7 @@ describe('performance-testing open-model load fixture', () => {
           KORY_PERF_LOAD_RECEIPT: 'KORY_PERF_LOAD_NONTERMINATION_TEST',
         },
         encoding: 'utf8',
-        timeout: 25_000,
+        timeout: 58_000,
         killSignal: 'SIGKILL',
         maxBuffer: 2_000_000,
       },
@@ -259,7 +259,7 @@ describe('performance-testing open-model load fixture', () => {
     const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
     expect(run.error).toBeUndefined();
     expect(run.status).not.toBe(0);
-    expect(elapsed).toBeLessThan(20_000);
+    expect(elapsed).toBeLessThan(55_000);
     expect(output).toMatch(/timed out|service readiness|load harness failed/i);
     expect(readJsonArtifact(subject.root, RESULT_ARTIFACT)).toBeNull();
     await Bun.sleep(300);

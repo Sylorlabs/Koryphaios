@@ -249,7 +249,7 @@ async function run() {
 
     const siKey = simpleIconsMap[p];
     if (siKey) {
-      const si = (simpleIcons as any)[siKey];
+      const si = (simpleIcons as unknown as Record<string, { svg: string } | undefined>)[siKey];
       if (si) {
         svg = si.svg.replace('<svg ', `<svg fill="currentColor" `);
       }
