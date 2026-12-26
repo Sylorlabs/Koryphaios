@@ -3,7 +3,7 @@ import { dispatchPackagedEntry } from '../packaged-entry';
 import { applyBridgeEnvironment, isCompiledStandalone } from '../runtime/standalone';
 import { buildKoryCliMcpConfig } from '../providers/kory-cli-mcp-config';
 import { buildKoryHookConfigs } from '../providers/cli-bridges';
-import type { CliBridgeContext } from '../providers/cli-bridge';
+import type { CliBridgeContext } from '../providers/cli-bridge-contract';
 
 const BRIDGE_ENV_KEYS = [
   'KORY_MCP_BRIDGE_SCRIPT',

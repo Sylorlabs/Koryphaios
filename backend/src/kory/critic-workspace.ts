@@ -2,7 +2,7 @@ import { constants, existsSync } from 'node:fs';
 import { copyFile, lstat, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { canonicalizePath, isContainedBy } from '../runtime/platform';
+import { canonicalizePath, isContainedBy, nullDevicePath } from '../runtime/platform';
 import { GitExecutor } from './git-executor';
 import { redactSecretsInText } from '../security';
 
@@ -16,7 +16,7 @@ export type ReviewChangeSet = { ok: true; patch: string } | { ok: false; reason:
 export async function captureReviewChangeSet(directory: string): Promise<ReviewChangeSet> {
   try {
     const git = new GitExecutor(directory);
-    const base = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false'];
+    const base = ['-c', `core.hooksPath=${nullDevicePath()}`, '-c', 'core.fsmonitor=false'];
     const env = { GIT_TERMINAL_PROMPT: '0' };
     const diff = await git.exec([...base, 'diff', 'HEAD', '--no-color'], {
       env,

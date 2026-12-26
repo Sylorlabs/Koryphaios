@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { buildClaudePerTurnSettings } from '../claude-code';
-import type { CliHookConfig } from '../cli-bridge';
+import type { CliHookConfig } from '../cli-bridge-contract';
 
 /** Mirrors ClaudeCodeCliBridge.serializeHooks: event name → matcher groups. */
 function serialize(hooks: CliHookConfig[]): string {

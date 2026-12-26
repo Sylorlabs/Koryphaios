@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, platform as osPlatform, release as osRelease, version as osVersion } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { serverLog } from '../logger';
 import { PROJECT_ROOT } from '../runtime/paths';
 
@@ -104,7 +104,7 @@ function kimiCommonHeaders(profileDir: string): Record<string, string> {
     'Content-Type': 'application/x-www-form-urlencoded',
     'X-Msh-Platform': 'kimi_cli',
     'X-Msh-Version': version,
-    'X-Msh-Device-Name': toAsciiHeaderValue(hostname() || homedir().split('/').pop() || 'koryphaios'),
+    'X-Msh-Device-Name': toAsciiHeaderValue(hostname() || basename(homedir()) || 'koryphaios'),
     'X-Msh-Device-Model': toAsciiHeaderValue(deviceModel()),
     'X-Msh-Os-Version': toAsciiHeaderValue(osVersion()),
     'X-Msh-Device-Id': getDeviceId(profileDir),

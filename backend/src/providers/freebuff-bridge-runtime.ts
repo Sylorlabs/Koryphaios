@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
-import type { CliMcpServerConfig } from './cli-bridge';
+import type { CliMcpServerConfig } from './cli-bridge-contract';
 import { readBridgeGrantScopeFromFile } from './bridge-grant';
 import { BRIDGE_CATALOG_TIMEOUT_MS, BRIDGE_EXECUTE_TIMEOUT_MS } from './freebuff-bridge-timeouts';
 import { isCompiledStandalone } from '../runtime/standalone';

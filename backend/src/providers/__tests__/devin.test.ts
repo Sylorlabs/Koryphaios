@@ -158,7 +158,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { DevinCliBridge } from '../devin-bridge';
-import type { CliBridgeContext } from '../cli-bridge';
+import type { CliBridgeContext } from '../cli-bridge-contract';
 
 const ctx = (sandbox?: Parameters<DevinCliBridge['buildPermissionScopes']>[0]['sandbox']) =>
   ({

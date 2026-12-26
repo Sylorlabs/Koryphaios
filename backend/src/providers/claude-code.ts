@@ -33,7 +33,7 @@ import { whichBinary } from './cli-detection';
 import { getCliBridge } from './cli-bridges';
 import { koryBridgeUnavailableError, resolveKoryBridgeScript } from './kory-cli-mcp-config';
 import { ClaudeCodeCliBridge } from './cli-bridges';
-import type { CliHookConfig } from './cli-bridge';
+import type { CliHookConfig } from './cli-bridge-contract';
 import {
   type LifecycleCapabilities,
   type Provider,

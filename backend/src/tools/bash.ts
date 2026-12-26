@@ -163,7 +163,7 @@ function parseBaseCommands(command: string): string[] {
 }
 
 function commandPatternMatches(command: string, pattern: string): boolean {
-  const base = command.split('/').pop() || command;
+  const base = command.split(/[\\/]/).pop() || command;
   const normalized = pattern.trim();
   if (normalized === '*') return true;
   const escaped = normalized.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');

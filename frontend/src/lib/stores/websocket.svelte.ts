@@ -87,6 +87,22 @@ import {
   questionResolutionMatches,
 } from '$lib/utils/review-protocol';
 import { onSessionUnsubscribed } from './session-subscriptions';
+import {
+  captureReview,
+  clearReview,
+  getReviewResponses,
+  getSessionChanges,
+  getSessionReviews,
+  ownsReview,
+  publishReview,
+  resolveReview,
+  setReviewResponse,
+  type ReviewPublication,
+  type ReviewResponse,
+  type ReviewSelection,
+} from './review-state.svelte';
+
+export type { ReviewPublication, ReviewResponse, ReviewSelection } from './review-state.svelte';
 import { fallbackChainStore } from './fallback-chain.svelte';
 import {
   publishRealtimeEvent,
@@ -118,24 +134,6 @@ let pendingPermissions = $state<PermissionRequest[]>([]);
 // until the user switches back to it, and answering must target the
 // session that asked — not whichever chat happens to be open.
 let pendingQuestions = $state<Map<string, KoryAskUserPayload>>(new Map());
-let sessionChanges = $state<Map<string, ChangeSummary[]>>(new Map());
-export interface ReviewPublication extends KorySessionChangesPayload {
-  sessionId: string;
-}
-export interface ReviewSelection {
-  review: ReviewPublication;
-  selectionGeneration: number;
-  routingGeneration: number;
-  origin: string;
-  target: { deviceId: string; id: string } | null;
-}
-export interface ReviewResponse {
-  review: ReviewPublication;
-  phase: 'submitting' | 'awaiting_confirmation' | 'uncertain' | 'failed';
-  error?: string;
-}
-let sessionReviews = $state<Map<string, ReviewPublication>>(new Map());
-let reviewResponses = $state<Map<string, ReviewResponse>>(new Map());
 
 type CancellationKey = string;
 let pendingCancellations = $state<Map<CancellationKey, Promise<void>>>(new Map());
@@ -264,73 +262,6 @@ function cancelAgent(sessionId: string, agentId: string): Promise<void> {
   );
 }
 
-function publishReview(sessionId: string, value: unknown, fromSnapshot = false): boolean {
-  const review = readReview(value);
-  if (!review) return false;
-  const current = sessionReviews.get(sessionId);
-  if (
-    fromSnapshot &&
-    current &&
-    sameReview(current, review) &&
-    JSON.stringify(current.changes) === JSON.stringify(review.changes)
-  )
-    return true;
-  const publication = { ...review, sessionId };
-  sessionReviews = new Map(sessionReviews).set(sessionId, publication);
-  sessionChanges = new Map(sessionChanges).set(sessionId, publication.changes);
-  const response = reviewResponses.get(sessionId);
-  if (response && !sameReview(response.review, publication)) {
-    const next = new Map(reviewResponses);
-    next.delete(sessionId);
-    reviewResponses = next;
-  }
-  return true;
-}
-
-function clearReview(sessionId: string) {
-  const reviews = new Map(sessionReviews);
-  const changes = new Map(sessionChanges);
-  const responses = new Map(reviewResponses);
-  reviews.delete(sessionId);
-  changes.delete(sessionId);
-  responses.delete(sessionId);
-  sessionReviews = reviews;
-  sessionChanges = changes;
-  reviewResponses = responses;
-}
-
-function resolveReview(sessionId: string, value: unknown): boolean {
-  const current = sessionReviews.get(sessionId);
-  if (!current || !reviewResolutionMatches(current, value)) return false;
-  clearReview(sessionId);
-  return true;
-}
-
-function captureReview(sessionId: string): ReviewSelection | null {
-  const review = sessionReviews.get(sessionId);
-  if (!review) return null;
-  const chat = deviceRouting.chat;
-  return {
-    review,
-    selectionGeneration: sessionStore.selectionGeneration,
-    routingGeneration: deviceRouting.generation,
-    origin: apiUrl('/api'),
-    target:
-      chat && deviceSessionKey(chat) === sessionId
-        ? { deviceId: chat.deviceId, id: chat.id }
-        : null,
-  };
-}
-
-function ownsReview(selection: ReviewSelection): boolean {
-  return (
-    sessionReviews.get(selection.review.sessionId) === selection.review &&
-    sessionStore.activeSessionId === selection.review.sessionId &&
-    sessionStore.selectionGeneration === selection.selectionGeneration &&
-    deviceRouting.generation === selection.routingGeneration &&
-    apiUrl('/api') === selection.origin
-  );
-}
 export interface RewindPreview {
   sessionId: string;
   currentHash: string;
@@ -1581,7 +1512,7 @@ function handleMessage(msg: WSMessage) {
 
     case 'session.accept_changes': {
       const sm = msg as SessionWSMessage;
-      const current = sm.sessionId ? sessionReviews.get(sm.sessionId) : null;
+      const current = sm.sessionId ? getSessionReviews().get(sm.sessionId) : null;
       if (current && !current.reviewId && !current.reviewRevision) clearReview(current.sessionId);
       break;
     }
@@ -2382,16 +2313,16 @@ async function respondToChanges(
   selection: ReviewSelection,
 ): Promise<void> {
   if (!selection || selection.review.sessionId !== sessionId || !ownsReview(selection)) return;
-  const prior = reviewResponses.get(sessionId);
+  const prior = getReviewResponses().get(sessionId);
   if (prior && prior.phase !== 'failed') return;
   const review = selection.review;
   let attempt: ReviewResponse = { review, phase: 'submitting' };
-  reviewResponses = new Map(reviewResponses).set(sessionId, attempt);
+  setReviewResponse(sessionId, attempt);
   let sent = false;
   const update = (phase: ReviewResponse['phase'], error?: string) => {
-    if (reviewResponses.get(sessionId) !== attempt) return;
+    if (getReviewResponses().get(sessionId) !== attempt) return;
     attempt = { review, phase, error };
-    reviewResponses = new Map(reviewResponses).set(sessionId, attempt);
+    setReviewResponse(sessionId, attempt);
   };
   try {
     if (isDemoMode && !selection.target) {
@@ -2401,7 +2332,7 @@ async function respondToChanges(
         return;
       }
       await demo.resolveDemoReview(accepted);
-      if (sessionReviews.get(sessionId) === review && apiUrl('/api') === selection.origin)
+      if (getSessionReviews().get(sessionId) === review && apiUrl('/api') === selection.origin)
         clearReview(sessionId);
       return;
     }
@@ -2447,7 +2378,7 @@ async function respondToChanges(
           'The target did not confirm this review revision. Check its status before retrying.',
         );
       // A result belongs to its captured publication even if the user navigated away.
-      if (apiUrl('/api') === selection.origin && reviewResponses.get(sessionId) === attempt)
+      if (apiUrl('/api') === selection.origin && getReviewResponses().get(sessionId) === attempt)
         resolveReview(sessionId, data);
       return;
     }
@@ -2736,13 +2667,13 @@ export const wsStore = {
     return pendingQuestions.get(sessionStore.activeSessionId) ?? null;
   },
   get sessionChanges() {
-    return sessionChanges;
+    return getSessionChanges();
   },
   get sessionReviews() {
-    return sessionReviews;
+    return getSessionReviews();
   },
   get reviewResponses() {
-    return reviewResponses;
+    return getReviewResponses();
   },
   captureReview,
   publishReview,

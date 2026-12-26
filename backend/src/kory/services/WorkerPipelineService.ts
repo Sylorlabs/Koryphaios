@@ -30,7 +30,7 @@ import { getProviderHarnessCapabilities } from '../../providers/provider-harness
 import { waitForProviderRetry } from '../../providers/provider-retry';
 import { computeCostUsd } from '../../pricing';
 import type { CheckpointStore } from '../checkpoint-store';
-import { canonicalizePath } from '../../runtime/platform';
+import { canonicalizePath, isContainedBy } from '../../runtime/platform';
 import {
   normalizeSkillAssignment,
   type SkillAssignment,
@@ -430,8 +430,7 @@ export class WorkerPipelineService {
 
   private isWithinProject(root: string, path: string): boolean {
     const target = isAbsolute(path) ? resolve(path) : resolve(root, path);
-    const rel = relative(root, target);
-    return rel === '' || (!rel.startsWith('../') && rel !== '..' && !isAbsolute(rel));
+    return isContainedBy(root, target);
   }
 
   private checkpointChanges(

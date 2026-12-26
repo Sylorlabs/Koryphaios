@@ -13,6 +13,7 @@ import {
   hasUnexpectedOwner,
   isContainedBy,
   directoryLinkType,
+  nullDevicePath,
   windowsPathToWsl,
   isMac,
   isUnix,
@@ -202,6 +203,14 @@ describe('staged directory link type', () => {
     asHost('win32', () => expect(directoryLinkType()).toBe('junction'));
     asHost('linux', () => expect(directoryLinkType()).toBe('dir'));
     asHost('darwin', () => expect(directoryLinkType()).toBe('dir'));
+  });
+});
+
+describe('null device path', () => {
+  it('uses NUL on Windows and /dev/null elsewhere', () => {
+    asHost('win32', () => expect(nullDevicePath()).toBe('NUL'));
+    asHost('linux', () => expect(nullDevicePath()).toBe('/dev/null'));
+    asHost('darwin', () => expect(nullDevicePath()).toBe('/dev/null'));
   });
 });
 

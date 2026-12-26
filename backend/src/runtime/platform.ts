@@ -296,6 +296,17 @@ export function directoryLinkType(): 'junction' | 'dir' {
   return isWindows() ? 'junction' : 'dir';
 }
 
+/**
+ * The OS null device: `/dev/null` on Unix, `NUL` on Windows.
+ *
+ * Pointing a tool at the null device (e.g. git's `core.hooksPath`) only works
+ * with the spelling the host OS recognises; `/dev/null` is not a path a native
+ * `git.exe` resolves.
+ */
+export function nullDevicePath(): string {
+  return isWindows() ? 'NUL' : '/dev/null';
+}
+
 /** The subset of `fs.Stats` these checks read, so tests can pass a literal. */
 export interface PosixMetadata {
   uid: number;

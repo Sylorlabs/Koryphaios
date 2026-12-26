@@ -5,6 +5,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import type { ChangeSummary } from '@koryphaios/shared';
 import { isContainerGitRoot } from '../kory/git-manager';
 import { getSafeSubprocessEnv } from '../runtime/safe-env';
+import { isContainedBy } from '../runtime/platform';
 
 const GIT_TIMEOUT_MS = 2_500;
 const CAPTURE_DEADLINE_MS = 4_000;
@@ -232,8 +233,7 @@ async function fingerprintPath(
     return { signature: 'deadline', present: false, complete: false };
   }
   const absolutePath = resolve(repoRoot, path);
-  const rel = relative(repoRoot, absolutePath);
-  if (rel === '..' || rel.startsWith('../') || isAbsolute(rel)) {
+  if (!isContainedBy(repoRoot, absolutePath)) {
     return { signature: 'unsafe', present: false, complete: false };
   }
 

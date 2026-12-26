@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [master, main]
 
+# Cancel superseded runs on the same ref so a rapid push series does not queue
+# three full matrix jobs per commit and burn runner minutes. Release workflows
+# deliberately do not use this — a release in progress must never be cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # Pin Bun to a known-good version. Using "latest" caused breakage when a new
 # Bun release shipped breaking changes overnight. Bump this deliberately.
 env:
@@ -61,6 +68,15 @@ jobs:
 
       - name: Run tests
         run: bun run test:core
+
+      # `test:core` covers backend + frontend only, so without this step the
+      # mcp-server integration suite silently never runs in the gating job.
+      # The package's bare `test` script is `vitest` in watch mode, so the
+      # one-shot `test:integration` / `test:mcp` scripts are the CI-safe entry
+      # points. The non-gating `legacy-mcp-tests` job below keeps the warning
+      # surface for the rest of the suite.
+      - name: Run mcp-server tests
+        run: bun run --filter @koryphaios/mcp-server test:integration && bun run --filter @koryphaios/mcp-server test:mcp
 
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -138,8 +154,12 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
       - name: Run legacy MCP regression suite
+        # NOTE: the package's bare `test` script is `vitest` (watch mode) and
+        # would hang a CI runner forever. `test:errors` is the existing
+        # one-shot unit suite; the gating integration/protocol suites run in
+        # `lint-and-test` above.
         run: |
-          if ! bun run --filter '@koryphaios/mcp-server' test; then
+          if ! bun run --filter '@koryphaios/mcp-server' test:errors; then
             echo "::warning::Legacy MCP diagnostics failed; this compatibility package is not release-gating."
           fi
         # This package is retained for compatibility only. Its diagnostics are

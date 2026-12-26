@@ -840,7 +840,8 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
 
       // Walk the AST to find issues
       walk(ast, {
-        FunctionDeclaration: (node: AcornNode) => {
+        FunctionDeclaration: (rawNode) => {
+          const node = rawNode as unknown as AcornNode;
           // Check function complexity
           const complexity = this.calculateCyclomaticComplexity(node);
           const threshold = this.config.qualityMetrics?.cyclomaticComplexity?.threshold || 10;
@@ -874,7 +875,8 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
           }
         },
 
-        CallExpression: (node: AcornNode) => {
+        CallExpression: (rawNode) => {
+          const node = rawNode as unknown as AcornNode;
           // Check for dangerous function calls
           if (node.callee?.name === 'eval') {
             errors.push(
@@ -902,7 +904,8 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
           }
         },
 
-        VariableDeclarator: (node: AcornNode) => {
+        VariableDeclarator: (rawNode) => {
+          const node = rawNode as unknown as AcornNode;
           // Check for unused variables (basic check)
           if (node.id?.name && !this.isVariableUsed(node.id.name, content)) {
             errors.push(
@@ -1145,7 +1148,8 @@ export class StaticAnalysisDetector extends BaseErrorDetector {
     walk(node as acorn.Node, {
       IfStatement: () => complexity++,
       ConditionalExpression: () => complexity++,
-      LogicalExpression: (logicalNode: AcornNode) => {
+      LogicalExpression: (rawLogicalNode) => {
+        const logicalNode = rawLogicalNode as unknown as AcornNode;
         if (logicalNode.operator === '&&' || logicalNode.operator === '||') {
           complexity++;
         }

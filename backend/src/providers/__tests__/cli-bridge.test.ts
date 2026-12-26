@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 import { DevinCliBridge, getDevinUserConfigDir } from '../devin-bridge';
-import { sandboxToScopes, roleToPermissionMode } from '../cli-bridge';
+import { sandboxToScopes, roleToPermissionMode } from '../cli-bridge-contract';
 import {
   ClaudeCodeCliBridge,
   CodexCliBridge,

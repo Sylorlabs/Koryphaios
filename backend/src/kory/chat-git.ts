@@ -9,7 +9,7 @@ import type {
   ChatGitTarget,
 } from '@koryphaios/shared';
 import { ConflictError, ValidationError } from '../errors/types';
-import { canonicalizePath, isContainedBy } from '../runtime/platform';
+import { canonicalizePath, isContainedBy, nullDevicePath } from '../runtime/platform';
 import { assertIndependentChatGitDirectory } from './git-owned-workspace';
 import { sessionWorkspaceOwnership } from './session-workspace';
 import { GitExecutor } from './git-executor';
@@ -52,7 +52,7 @@ export class ChatGit {
     // Do not execute project hooks or external diff/filter monitors on a user
     // selecting a revision. GitExecutor still enforces the mandatory sandbox.
     return this.git.exec(
-      ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
+      ["-c", `core.hooksPath=${nullDevicePath()}`, '-c', 'core.fsmonitor=false', ...args],
       {
         env: { GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' },
         readOnlyRoots,

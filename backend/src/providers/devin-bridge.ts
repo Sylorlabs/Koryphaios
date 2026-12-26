@@ -32,7 +32,7 @@ import {
   ManagedCliBridge,
   roleToPermissionMode,
   sandboxToScopes,
-} from './cli-bridge';
+} from './cli-bridge-contract';
 import { koryToolWhitelistForContext, KORY_CUSTOM_MCP_NOTE } from './cli-bridges';
 import { getDevinCapabilitiesAsync, type DevinCapabilities } from './devin-capabilities';
 import type { ProviderEvent } from './types';

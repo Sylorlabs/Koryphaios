@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'fs';
 import { join, dirname, extname, relative, isAbsolute } from 'path';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { serverLog } from '../logger';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 
 export interface ContextHints {
   recentErrors?: Array<{ message: string; file?: string; line?: number }>;
@@ -333,13 +333,18 @@ export class SmartContextDetector {
     const hints: ContextHints = {};
 
     try {
-      const changedFiles = execSync(
-        'git diff --name-only HEAD 2>/dev/null || git status --short 2>/dev/null',
-        {
-          cwd: basePath,
-          encoding: 'utf-8',
-        },
-      )
+      const runGit = (args: string[]): string => {
+        try {
+          return execFileSync('git', args, {
+            cwd: basePath,
+            encoding: 'utf-8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          });
+        } catch {
+          return '';
+        }
+      };
+      const changedFiles = (runGit(['diff', '--name-only', 'HEAD']) || runGit(['status', '--short']))
         .split('\n')
         .filter(Boolean)
         .map((line) => line.replace(/^\s*M\s*/, ''));
@@ -348,10 +353,7 @@ export class SmartContextDetector {
         hints.changedFiles = changedFiles;
       }
 
-      const lastCommit = execSync('git log -1 --pretty=%B 2>/dev/null', {
-        cwd: basePath,
-        encoding: 'utf-8',
-      }).trim();
+      const lastCommit = runGit(['log', '-1', '--pretty=%B']).trim();
 
       if (lastCommit) {
         hints.lastCommitMessage = lastCommit;

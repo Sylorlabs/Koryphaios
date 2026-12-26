@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProviderName } from '@koryphaios/shared';
-import type { CliBridgeContext, CliMcpServerConfig } from './cli-bridge';
+import type { CliBridgeContext, CliMcpServerConfig } from './cli-bridge-contract';
 import { getKoryBridgeGrant } from './bridge-grant';
 import { koryBackendUrl } from './kory-backend-url';
 

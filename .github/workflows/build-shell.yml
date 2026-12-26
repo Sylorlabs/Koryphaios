@@ -27,7 +27,7 @@ env:
   BUN_VERSION: '1.3.14'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # ─── Build shell binary for each platform ──────────────────────────────────

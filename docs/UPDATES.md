@@ -106,6 +106,7 @@ The custom installer parses these flags, skips interactive pages during an updat
 | `TAURI_SIGNING_PRIVATE_KEY`          | Secret | Signs updater artifacts                                        |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secret | Unlocks the signing key when configured                        |
 | `RELAY_URL`                          | Secret | Builds the collaboration relay endpoint into packaged backends |
+| `APPLE_SIGNING_IDENTITY`             | Secret (optional) | Developer ID identity for the macOS bundle and universal DMG; falls back to ad-hoc (`-`) signing when unset, so unsigned-in-kind DMGs still build but Gatekeeper will warn users |
 
 A repository-level `SHELL_BUILD_RUN_ID` variable is not required. Both release workflows resolve and pin a successful `build-shell.yml` run with shell-relevant source identical to the release commit.
 

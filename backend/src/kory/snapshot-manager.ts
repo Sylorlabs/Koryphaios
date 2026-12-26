@@ -4,13 +4,13 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
   renameSync,
   rmSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { koryLog } from '../logger';
 import { discardTree } from '../runtime/discard-tree';
+import { canonicalizePath, isContainedBy } from '../runtime/platform';
 
 interface SnapshotManifest {
   version: 1;
@@ -30,14 +30,14 @@ export class SnapshotManager {
     if (!existsSync(requested) || !lstatSync(requested).isDirectory()) {
       throw new Error(`Snapshot project directory is unavailable: ${requested}`);
     }
-    this.workingDirectory = realpathSync(requested);
+    this.workingDirectory = canonicalizePath(requested);
 
     const koryDirectory = join(this.workingDirectory, '.koryphaios');
     this.ensureOwnedDirectory(koryDirectory, '.koryphaios');
     this.baseDir = join(koryDirectory, 'snapshots');
     this.ensureOwnedDirectory(this.baseDir, 'snapshot storage');
 
-    const canonicalBase = realpathSync(this.baseDir);
+    const canonicalBase = canonicalizePath(this.baseDir);
     if (!this.isWithin(this.workingDirectory, canonicalBase)) {
       throw new Error('Snapshot storage escaped the project directory');
     }
@@ -84,7 +84,7 @@ export class SnapshotManager {
         if (!info.isDirectory() || info.isSymbolicLink()) {
           throw new Error('Existing snapshot target is not an owned directory');
         }
-        this.assertWithin(this.baseDir, realpathSync(snapshotDir), 'existing snapshot');
+        this.assertWithin(this.baseDir, canonicalizePath(snapshotDir), 'existing snapshot');
         discardTree(snapshotDir);
       }
       renameSync(temporary, snapshotDir);
@@ -163,7 +163,7 @@ export class SnapshotManager {
     if (!info.isDirectory() || info.isSymbolicLink()) {
       throw new Error('Snapshot session path is not an owned directory');
     }
-    this.assertWithin(this.baseDir, realpathSync(sessionDir), 'snapshot session directory');
+    this.assertWithin(this.baseDir, canonicalizePath(sessionDir), 'snapshot session directory');
     discardTree(sessionDir);
   }
 
@@ -248,7 +248,7 @@ export class SnapshotManager {
       if (!info.isFile() || info.isSymbolicLink()) {
         throw new Error(`Snapshot source is not a regular file: ${manifestPath}`);
       }
-      this.assertWithin(this.workingDirectory, realpathSync(absolutePath), 'snapshot source');
+      this.assertWithin(this.workingDirectory, canonicalizePath(absolutePath), 'snapshot source');
     }
     return { absolutePath, manifestPath };
   }
@@ -303,7 +303,7 @@ export class SnapshotManager {
     if (!info.isDirectory() || info.isSymbolicLink()) {
       throw new Error('Snapshot path is not an owned directory');
     }
-    this.assertWithin(this.baseDir, realpathSync(directory), 'snapshot directory');
+    this.assertWithin(this.baseDir, canonicalizePath(directory), 'snapshot directory');
     return directory;
   }
 
@@ -315,7 +315,7 @@ export class SnapshotManager {
   }
 
   private assertProject(workingDirectory: string): void {
-    const canonical = realpathSync(resolve(workingDirectory));
+    const canonical = canonicalizePath(resolve(workingDirectory));
     if (canonical !== this.workingDirectory) {
       throw new Error('Snapshot project does not match the manager project');
     }
@@ -347,7 +347,7 @@ export class SnapshotManager {
   }
 
   private isWithin(root: string, candidate: string): boolean {
-    return candidate === root || candidate.startsWith(`${root}${sep}`);
+    return isContainedBy(resolve(root), resolve(candidate));
   }
 
   private assertWithin(root: string, candidate: string, label: string): void {

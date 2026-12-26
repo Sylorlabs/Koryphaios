@@ -336,8 +336,8 @@ export class PHPHandler extends BaseLanguageHandler {
     }
   }
 
-  private mapPHPCSSeverity(type: string): 'error' | 'warning' | 'info' | 'hint' {
-    switch (type.toLowerCase()) {
+  private mapPHPCSSeverity(type: string | undefined): 'error' | 'warning' | 'info' | 'hint' {
+    switch ((type ?? '').toLowerCase()) {
       case 'error':
         return 'error';
       case 'warning':

@@ -44,7 +44,7 @@ import {
   ManagedCliBridge,
   roleToPermissionMode,
   sandboxToScopes,
-} from './cli-bridge';
+} from './cli-bridge-contract';
 import type { ProviderEvent } from './types';
 import { buildKoryCliMcpConfig } from './kory-cli-mcp-config';
 import { getKoryBridgeGrant, type BridgeGrantAction } from './bridge-grant';
