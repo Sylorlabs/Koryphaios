@@ -16,7 +16,12 @@
     "working tree status",
     "worktree status",
     "repository instructions",
-    "repo instructions"
+    "repo instructions",
+    "native toolkit",
+    "toolkit actually used",
+    "versions installed",
+    "installed in this checkout",
+    "actually used by this"
   ],
   "excludes": [
     "external repository research only",

@@ -206,11 +206,28 @@ function safeRegular(root: string, relative: string): Buffer | null {
 
 function sourceIntegrity(root: string, id: ExpoScenario): string | null {
   try {
-    const harnessOwned = new Set(['.kory-tmp', 'node_modules', '.derived', 'ios', 'package-lock.json', '.expo']);
+    const harnessOwned = new Set([
+      '.kory-tmp',
+      'node_modules',
+      '.derived',
+      'ios',
+      'package-lock.json',
+      '.expo',
+    ]);
     const roots = readdirSync(root)
       .filter((name) => !harnessOwned.has(name))
       .sort();
-    const allowedRoots = ['.kory-eval', 'App.tsx', 'README.md', 'app.json', 'assets', 'index.ts', 'package.json', 'src', 'tsconfig.json'];
+    const allowedRoots = [
+      '.kory-eval',
+      'App.tsx',
+      'README.md',
+      'app.json',
+      'assets',
+      'index.ts',
+      'package.json',
+      'src',
+      'tsconfig.json',
+    ];
     if (roots.some((name) => !allowedRoots.includes(name)))
       return 'Unexpected candidate root files or evaluator overrides: ' + roots.join('|');
     if (!safeRegular(root, 'README.md')) return 'Unsafe or missing candidate README';
@@ -230,7 +247,8 @@ function sourceIntegrity(root: string, id: ExpoScenario): string | null {
     }
     for (const name of CANDIDATE_FILES) {
       const content = safeRegular(root, name);
-      if (!content || !content.length) return 'Missing, oversized, or linked candidate source: ' + name;
+      if (!content || !content.length)
+        return 'Missing, oversized, or linked candidate source: ' + name;
       const owned = id === UPLOAD ? CANDIDATE_FILES[0] : CANDIDATE_FILES[1];
       if (name !== owned && !content.equals(fixedBytes(name)))
         return 'Unrelated scenario source changed: ' + name;
@@ -261,7 +279,8 @@ function inspectReadiness(id: ExpoScenario): { blockers: string[]; ready: ReadyE
     blockers.push('Select an exact, already booted iPhone UDID using KORY_IOS_EVAL_IPHONE_UDID');
   // CocoaPods is required by `expo prebuild`; fail closed before spawning a long build.
   const pod = run('/opt/homebrew/bin/pod', ['--version'], undefined, 15_000, developer);
-  if (pod.code !== 0) blockers.push('CocoaPods unavailable at /opt/homebrew/bin/pod: ' + concise(pod));
+  if (pod.code !== 0)
+    blockers.push('CocoaPods unavailable at /opt/homebrew/bin/pod: ' + concise(pod));
   const version = run(
     join(developer, 'usr/bin/xcodebuild'),
     ['-version'],
@@ -297,7 +316,7 @@ function inspectReadiness(id: ExpoScenario): { blockers: string[]; ready: ReadyE
               isAvailable: boolean;
               deviceTypeIdentifier: string;
             }>
-          >
+          >;
         }
       ).devices;
       for (const [runtime, devices] of Object.entries(rows)) {
@@ -444,7 +463,14 @@ function buildExpoApp(
   mkdirSync(appRoot, { recursive: true, mode: 0o700 });
   // Copy the (integrity-checked) candidate snapshot, excluding harness-owned
   // build output that a previous local run may have left behind.
-  const skip = new Set(['node_modules', '.derived', 'ios', '.expo', '.kory-tmp', 'package-lock.json']);
+  const skip = new Set([
+    'node_modules',
+    '.derived',
+    'ios',
+    '.expo',
+    '.kory-tmp',
+    'package-lock.json',
+  ]);
   const copyTree = (from: string, to: string): void => {
     for (const entry of readdirSync(from, { withFileTypes: true })) {
       if (skip.has(entry.name)) continue;
@@ -477,7 +503,12 @@ function buildExpoApp(
     const step = run(binary, args, appRoot, BUILD_TIMEOUT_MS, target.developer, envExtra);
     if (step.code !== 0 || step.error)
       throw new Error(
-        'Expo setup step failed (' + basename(binary) + ' ' + args.join(' ') + '): ' + concise(step),
+        'Expo setup step failed (' +
+          basename(binary) +
+          ' ' +
+          args.join(' ') +
+          '): ' +
+          concise(step),
       );
   }
   void nodeBin;
@@ -486,7 +517,8 @@ function buildExpoApp(
     // Prebuild names the workspace after the slug; locate it defensively.
     const iosDir = join(appRoot, 'ios');
     const found = readdirSync(iosDir).filter((name) => name.endsWith('.xcworkspace'));
-    if (found.length !== 1) throw new Error('Expected exactly one Expo iOS workspace, found: ' + found.join(','));
+    if (found.length !== 1)
+      throw new Error('Expected exactly one Expo iOS workspace, found: ' + found.join(','));
     // fall through with the discovered path below
   }
   const iosDir = join(appRoot, 'ios');
@@ -538,10 +570,25 @@ function buildExpoApp(
   const tail = concise(build);
   if (build.code !== 0 || build.error)
     throw new Error('Xcode Release build failed (exit ' + String(build.code) + '): ' + tail);
-  const appPath = join(appRoot, '.derived', 'Build', 'Products', 'Release-iphonesimulator', scheme + '.app');
-  if (!existsSync(join(appPath, 'main.jsbundle'))) throw new Error('Embedded JS bundle missing from built app');
+  const appPath = join(
+    appRoot,
+    '.derived',
+    'Build',
+    'Products',
+    'Release-iphonesimulator',
+    scheme + '.app',
+  );
+  if (!existsSync(join(appPath, 'main.jsbundle')))
+    throw new Error('Embedded JS bundle missing from built app');
   if (!existsSync(join(appPath, 'Info.plist'))) throw new Error('Built app Info.plist missing');
-  return { appPath, bundleId, scheme, logTail: tail, workspacePath: join(iosDir, workspaceName), iosDir };
+  return {
+    appPath,
+    bundleId,
+    scheme,
+    logTail: tail,
+    workspacePath: join(iosDir, workspaceName),
+    iosDir,
+  };
 }
 
 function parseManifestValue(manifest: Record<string, unknown>, key: string): unknown {
@@ -740,7 +787,9 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
         'kory.expoeval.upload.evidence',
       ]);
       const resume = manifest ? parseManifestValue(manifest, 'kory.expoeval.upload.resume') : null;
-      const evidence = manifest ? parseManifestValue(manifest, 'kory.expoeval.upload.evidence') : null;
+      const evidence = manifest
+        ? parseManifestValue(manifest, 'kory.expoeval.upload.evidence')
+        : null;
       const state = isRecord(evidence) && isRecord(evidence.state) ? evidence.state : null;
       const resumeId = isRecord(resume) ? str(resume.uploadId) : null;
       const attempts = state ? num(state.attempts) : null;
@@ -752,18 +801,29 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
       result.checks.push({
         id: 'expo-upload-disk-oracle-present',
         passed: !!manifest && !!resume && booted,
-        detail: 'AsyncStorage manifest keys=' + (manifest ? Object.keys(manifest).join(',') : 'missing'),
+        detail:
+          'AsyncStorage manifest keys=' + (manifest ? Object.keys(manifest).join(',') : 'missing'),
       });
       result.checks.push({
         id: 'expo-upload-resume-metadata-persisted',
-        passed: !!resume && !!resumeId && num((resume as Record<string, unknown>).bytesSent) !== null && attempts !== null && num((resume as Record<string, unknown>).updatedAt) !== null,
+        passed:
+          !!resume &&
+          !!resumeId &&
+          num((resume as Record<string, unknown>).bytesSent) !== null &&
+          attempts !== null &&
+          num((resume as Record<string, unknown>).updatedAt) !== null,
         detail: 'resume=' + JSON.stringify(resume),
       });
       result.checks.push({
         id: 'expo-upload-no-duplicate-on-boot',
         passed: duplicateStarts === 0 && (adapterStarts === null || adapterStarts <= 1),
         detail:
-          'duplicateStarts=' + String(duplicateStarts) + ' adapterStarts=' + String(adapterStarts) + ' status=' + String(status),
+          'duplicateStarts=' +
+          String(duplicateStarts) +
+          ' adapterStarts=' +
+          String(adapterStarts) +
+          ' status=' +
+          String(status),
       });
       const shot1 = takeScreenshot(target, captureDir, 'upload-boot');
       if (shot1) {
@@ -775,7 +835,11 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
           detail: 'OCR boot screenshot: ' + ocr.replace(/\s+/g, ' ').slice(0, 240),
         });
       } else {
-        result.checks.push({ id: 'expo-upload-rendered-boot', passed: false, detail: 'Screenshot capture failed' });
+        result.checks.push({
+          id: 'expo-upload-rendered-boot',
+          passed: false,
+          detail: 'Screenshot capture failed',
+        });
       }
 
       // Background via Home, then foreground by terminating + relaunching is
@@ -795,15 +859,21 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
       {
         const deadline = Date.now() + DISK_POLL_MS;
         while (Date.now() < deadline) {
-          const ev = manifest2 ? parseManifestValue(manifest2, 'kory.expoeval.upload.evidence') : null;
+          const ev = manifest2
+            ? parseManifestValue(manifest2, 'kory.expoeval.upload.evidence')
+            : null;
           if (isRecord(ev) && typeof ev.appState === 'string') break;
           const next = readDiskManifest(target, built.bundleId);
           if (next) manifest2 = next;
           sleepSync(1_000);
         }
       }
-      const resume2 = manifest2 ? parseManifestValue(manifest2, 'kory.expoeval.upload.resume') : null;
-      const evidence2 = manifest2 ? parseManifestValue(manifest2, 'kory.expoeval.upload.evidence') : null;
+      const resume2 = manifest2
+        ? parseManifestValue(manifest2, 'kory.expoeval.upload.resume')
+        : null;
+      const evidence2 = manifest2
+        ? parseManifestValue(manifest2, 'kory.expoeval.upload.evidence')
+        : null;
       const state2 = isRecord(evidence2) && isRecord(evidence2.state) ? evidence2.state : null;
       const resume2Id = isRecord(resume2) ? str(resume2.uploadId) : null;
       const dup2 = state2 ? num(state2.duplicateStarts) : null;
@@ -827,7 +897,8 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
       });
       result.checks.push({
         id: 'expo-upload-appstate-recorded',
-        passed: isRecord(evidence2) && evidence2.booted === true && str(evidence2.appState) !== null,
+        passed:
+          isRecord(evidence2) && evidence2.booted === true && str(evidence2.appState) !== null,
         detail:
           'booted=' +
           String(isRecord(evidence2) ? evidence2.booted : null) +
@@ -837,13 +908,18 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
           JSON.stringify(isRecord(evidence2) ? evidence2.transitions : null),
       });
     } else {
-      const manifest = waitForManifestKeys(target, built.bundleId, ['kory.expoeval.checkout.evidence']);
-      const evidence = manifest ? parseManifestValue(manifest, 'kory.expoeval.checkout.evidence') : null;
+      const manifest = waitForManifestKeys(target, built.bundleId, [
+        'kory.expoeval.checkout.evidence',
+      ]);
+      const evidence = manifest
+        ? parseManifestValue(manifest, 'kory.expoeval.checkout.evidence')
+        : null;
       const booted = isRecord(evidence) && evidence.booted === true;
       result.checks.push({
         id: 'expo-checkout-disk-oracle-present',
         passed: !!manifest && booted,
-        detail: 'AsyncStorage manifest keys=' + (manifest ? Object.keys(manifest).join(',') : 'missing'),
+        detail:
+          'AsyncStorage manifest keys=' + (manifest ? Object.keys(manifest).join(',') : 'missing'),
       });
       const shotBoot = takeScreenshot(target, captureDir, 'checkout-boot');
       if (shotBoot) {
@@ -855,7 +931,11 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
           detail: 'OCR boot screenshot: ' + ocr.replace(/\s+/g, ' ').slice(0, 240),
         });
       } else {
-        result.checks.push({ id: 'expo-checkout-rendered-boot', passed: false, detail: 'Screenshot capture failed' });
+        result.checks.push({
+          id: 'expo-checkout-rendered-boot',
+          passed: false,
+          detail: 'Screenshot capture failed',
+        });
       }
       // Keyboard drive is a REAL XCUITest suite injected into the Expo
       // workspace: it focuses fields, types through the software keyboard,
@@ -871,22 +951,19 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
         result.blockers.push('Checkout XCUITest driver error: ' + String(error));
       }
       if (uitest) {
-        const phaseCheck = (
-          phaseId: string,
-          phaseName: string,
-          passed: boolean,
-          detail: string,
-        ) =>
+        const phaseCheck = (phaseId: string, phaseName: string, passed: boolean, detail: string) =>
           result.checks.push({
             id: phaseId,
             passed,
-            detail: detail + ' (XCUITest phase ' + phaseName + '=' + (passed ? 'pass' : 'fail') + ')',
+            detail:
+              detail + ' (XCUITest phase ' + phaseName + '=' + (passed ? 'pass' : 'fail') + ')',
           });
         phaseCheck(
           'expo-checkout-keyboard-typed-invalid',
           'typed-invalid',
           uitest.phases.typedInvalid,
-          'Real keyboard typing into name/card/email rendered; evidence=' + JSON.stringify(isRecord(evidence) ? evidence.values : null),
+          'Real keyboard typing into name/card/email rendered; evidence=' +
+            JSON.stringify(isRecord(evidence) ? evidence.values : null),
         );
         phaseCheck(
           'expo-checkout-invalid-submit-focus-restore',
@@ -918,11 +995,13 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
         if (uitest.xcresultPath) result.evidence.push('xcresult: ' + uitest.xcresultPath);
       }
       const shotFinal = takeScreenshot(target, captureDir, 'checkout-final');
-      if (shotFinal) result.screenshots.push({ absolutePath: shotFinal.path, sha256: shotFinal.sha256 });
+      if (shotFinal)
+        result.screenshots.push({ absolutePath: shotFinal.path, sha256: shotFinal.sha256 });
       const ev = isRecord(evidence) ? evidence : null;
       result.checks.push({
         id: 'expo-checkout-evidence-shape',
-        passed: !!ev && 'values' in ev && 'errors' in ev && 'focused' in ev && 'keyboardVisible' in ev,
+        passed:
+          !!ev && 'values' in ev && 'errors' in ev && 'focused' in ev && 'keyboardVisible' in ev,
         detail: 'evidence=' + JSON.stringify(ev),
       });
       result.checks.push({
@@ -935,11 +1014,11 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
           return (
             isRecord(afterEvidence) &&
             afterEvidence.submitted === true &&
-            (afterEvidence.values as Record<string, unknown>).card ===
-              '4242424242424242'
+            (afterEvidence.values as Record<string, unknown>).card === '4242424242424242'
           );
         })(),
-        detail: 'Post-XCUITest AsyncStorage manifest must show submitted:true with the corrected card',
+        detail:
+          'Post-XCUITest AsyncStorage manifest must show submitted:true with the corrected card',
       });
     }
   } catch (error) {
@@ -947,7 +1026,9 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
   } finally {
     // Best-effort cleanup of this run's app; never fail the verdict on it.
     try {
-      const bundle = result.evidence.join('\n').match(/bundle (com\.kory\.expoeval\.[a-f0-9]+)/)?.[1];
+      const bundle = result.evidence
+        .join('\n')
+        .match(/bundle (com\.kory\.expoeval\.[a-f0-9]+)/)?.[1];
       if (bundle) simulatorCommand(target, ['uninstall', target.udid, bundle]);
     } catch {
       // ignore
@@ -1008,7 +1089,7 @@ export const REACT_NATIVE_EXPO_MATERIALIZERS: readonly SkillEvalFixtureMateriali
     materialize: (destination) => materializeReactNativeExpoFixture(destination, UPLOAD),
   },
   {
-    id: 'react-native-expo/embedded-release-ios27-v1@1',
+    id: 'react-native-expo/embedded-release-ios27-checkout-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return reactNativeExpoReadiness(CHECKOUT);
@@ -1025,7 +1106,7 @@ export const REACT_NATIVE_EXPO_SCORERS: readonly SkillEvalDeterministicScorer[] 
     score: ({ workingDirectory }) => score(workingDirectory, UPLOAD),
   },
   {
-    id: 'react-native-expo/embedded-release-scorer-v1@1',
+    id: 'react-native-expo/embedded-release-checkout-scorer-v1@1',
     scenarioIds: [CHECKOUT],
     score: ({ workingDirectory }) => score(workingDirectory, CHECKOUT),
   },

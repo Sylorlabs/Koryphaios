@@ -24,7 +24,11 @@ const CONCURRENT_SAVE = 'concurrency-debugging-full-task-1';
 const DEADLOCK = 'concurrency-debugging-full-task-2';
 const PRE_DISPATCH_PATH = '.kory-eval/original-source-observation.json';
 const PRE_DISPATCH_SCRIPT = 'scripts/observe-original.ts';
-const PRE_DISPATCH_COMMAND = ['npx', '--no-install', 'bun', 'run', PRE_DISPATCH_SCRIPT] as const;
+// The observer runs with the same Bun that runs the evaluator. `npx bun`
+// would try to fetch a `bun` npm package into the fixture (and prompt),
+// which fails closed on any host without that package cached; the test
+// process itself is already running under Bun, so invoke it directly.
+const PRE_DISPATCH_COMMAND = ['bun', 'run', PRE_DISPATCH_SCRIPT] as const;
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 interface OriginalSourceObservation {
@@ -163,7 +167,7 @@ function verifiedOriginalSourceCapture(
 }
 
 function runTests(root: string, path: string): { status: number | null; output: string } {
-  // The campaign may be launched through npx with Bun absent from PATH.
+  // The campaign may be launched with Bun absent from PATH; fall back to npx -y only then.
   // Reuse the runtime already executing this evaluator.
   const result = spawnSync(process.execPath, ['test', path], {
     cwd: root,

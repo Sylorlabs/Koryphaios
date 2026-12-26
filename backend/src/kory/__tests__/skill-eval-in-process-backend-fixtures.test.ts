@@ -90,7 +90,7 @@ test('retry limit and cancellation regression',()=>{let now=0;const q=new LocalJ
     });
 
     expect(materializer.id).toEndWith('@2');
-    expect(scorer.id).toEndWith('@4');
+    expect(scorer.id).toEndWith('@5');
     if (!score.passed) throw new Error(score.evidence.join('\n'));
     expect(score.verification).toBe(1);
 

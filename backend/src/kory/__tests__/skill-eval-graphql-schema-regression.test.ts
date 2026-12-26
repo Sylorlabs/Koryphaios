@@ -119,7 +119,7 @@ async function scorePreparedFixture(tests: string) {
     (item) => item.id === 'graphql-engineering/nullable-field-evolution@2',
   );
   const scorer = GRAPHQL_ENGINEERING_SKILL_EVAL_SCORERS.find(
-    (item) => item.id === 'graphql-engineering/nullable-field-evolution-scorer@2',
+    (item) => item.id === 'graphql-engineering/nullable-field-evolution-scorer@3',
   );
   expect(materializer).toBeDefined();
   expect(scorer).toBeDefined();
@@ -176,7 +176,7 @@ test('legacy avatarUrl absent null error partial deprecation schema', () => {
         (item) => item.id === 'graphql-engineering/nullable-field-evolution@2',
       )!;
       const scorer = GRAPHQL_ENGINEERING_SKILL_EVAL_SCORERS.find(
-        (item) => item.id === 'graphql-engineering/nullable-field-evolution-scorer@2',
+        (item) => item.id === 'graphql-engineering/nullable-field-evolution-scorer@3',
       )!;
       await materializer.materialize(root, {
         id: 'graphql-engineering-full-task-1-individual',

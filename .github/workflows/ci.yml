@@ -37,6 +37,14 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # Git workspace tests run through the OS sandbox, which needs a
+      # concrete confinement engine on Linux. Without bubblewrap every
+      # sandboxed git call fails closed and the suite goes red for an
+      # environment reason, not a code reason.
+      - name: Install OS sandbox engine (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
       - name: Check for exposed secrets
         run: |
           echo "Scanning for exposed API keys in committed files..."

@@ -15,7 +15,7 @@ const materializer = GRAPHQL_ENGINEERING_SKILL_EVAL_MATERIALIZERS.find(
   (item) => item.id === 'graphql-engineering/n-plus-one-loader-scope@2',
 )!;
 const scorer = GRAPHQL_ENGINEERING_SKILL_EVAL_SCORERS.find(
-  (item) => item.id === 'graphql-engineering/n-plus-one-loader-scope-scorer@3',
+  (item) => item.id === 'graphql-engineering/n-plus-one-loader-scope-scorer@4',
 )!;
 
 afterEach(() => {

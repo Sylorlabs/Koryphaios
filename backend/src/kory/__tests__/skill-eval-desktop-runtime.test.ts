@@ -186,7 +186,12 @@ describe('packaged native artifact identity', () => {
     const digest = createHash('sha256').update(readFileSync(bundle)).digest('hex');
 
     // The driver reports the canonical `/private/...` form that `resolve` never produces.
-    const canonical = lstatSync(root).isDirectory() ? join('/private', root) : root;
+    // Only macOS rewrites /var into /private/var; on Linux the canonical
+    // form is the path itself and prefixing /private would point outside.
+    const canonical =
+      process.platform === 'darwin' && lstatSync(root).isDirectory()
+        ? join('/private', root)
+        : root;
     expect(packagedArtifactIdentity(root, bundle, digest)).toEqual({ ok: true });
     expect(
       packagedArtifactIdentity(

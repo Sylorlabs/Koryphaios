@@ -150,7 +150,7 @@ test('local auth scorer requires tests that detect the original insecure loopbac
     }),
   );
   const accepted = await evaluate(scenario, root);
-  expect(accepted.scorerId).toEndWith('@2');
+  expect(accepted.scorerId).toEndWith('@3');
   expect(accepted.score.passed, accepted.score.evidence.join('\n')).toBe(true);
   expect(accepted.score.evidence).toContain('candidate tests reject the original defect: yes');
   writeFixtureFile(
@@ -180,7 +180,7 @@ test('local conversion scorer requires tests that detect lost durable reconnect 
     }),
   );
   const accepted = await evaluate(scenario, root);
-  expect(accepted.scorerId).toEndWith('@2');
+  expect(accepted.scorerId).toEndWith('@3');
   expect(accepted.score.passed, accepted.score.evidence.join('\n')).toBe(true);
   expect(accepted.score.evidence).toContain('candidate tests reject the original defect: yes');
   writeFixtureFile(

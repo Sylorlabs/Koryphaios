@@ -241,6 +241,6 @@ describe('embedded-device secure-boot hardware claim boundary', () => {
       PRIVACY_WEB_DEVICE_SKILL_EVAL_SCORERS.find((item) =>
         item.scenarioIds.includes('embedded-device-security-full-task-2-individual'),
       )?.id,
-    ).toBe('embedded-device-security/debug-credential-lifecycle-scorer@2');
+    ).toBe('embedded-device-security/debug-credential-lifecycle-scorer@3');
   });
 });
