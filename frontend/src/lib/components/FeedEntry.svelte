@@ -325,6 +325,7 @@ import {
     if (representation === 'full') return 'Full instructions';
     if (representation === 'compact') return 'Compact instructions';
     if (representation === 'minimal') return 'Key points only';
+    if (representation === 'reminder') return 'Reminder';
     return '';
   }
 
@@ -335,6 +336,8 @@ import {
       return 'A shortened version of the skill instructions was included in this turn’s prompt. Click to read what was included.';
     if (representation === 'minimal')
       return 'Only the core key points of this skill were included in this turn’s prompt. Click to read what was included.';
+    if (representation === 'reminder')
+      return 'This skill is already in the agent’s context in full, so only a short reminder was included. Click to read it.';
     return 'Click to read the skill guidance included in this turn’s prompt.';
   }
   const detailsId = $props.id();

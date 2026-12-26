@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["bun", "node"],
+    "typeRoots": ["../backend/node_modules/@types", "./node_modules/@types"],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@koryphaios/shared": ["../shared/src/index.ts"],
+      "@koryphaios/shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "../shared/src/**/*.ts"],
+  "exclude": ["node_modules"]
+}

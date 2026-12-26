@@ -893,7 +893,7 @@ export function toolPresentation(entry: FeedEntryLocal) {
     action = actions[text(input.action)]?.[complete ? 1 : 0] ?? 'Managing MCP servers';
     target = text(input.name) || 'MCP servers';
     icon = 'mcp';
-  } else if (name === 'load_skill_detail' || name === 'skill') {
+  } else if (name === 'load_skill_detail' || name === 'remind_of_skill' || name === 'skill') {
     // A skill is guidance, not a file or a note: it gets its own mark and
     // names the skill that was loaded instead of the tool that read it.
     action = complete ? 'Used skill' : 'Using skill';

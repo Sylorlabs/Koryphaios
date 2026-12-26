@@ -106,6 +106,11 @@ async function score(root: string, id: typeof electron | typeof tauri) {
 }
 
 const hasExecutableScriptSupport = existsSync('/usr/bin/env');
+// VM-mode Tauri readiness also requires limactl; where it is absent the
+// materializer refuses before any fixture assertion can run.
+const limactlAvailable = ['/usr/local/bin/limactl', '/opt/homebrew/bin/limactl'].some((c) =>
+  existsSync(c),
+);
 const cargoReady = !tauriBlockers.some((item) => item.startsWith('Rust cargo unavailable'));
 
 function fakeTauriPrerequisites(): { cli: string; driver: string } {
@@ -373,7 +378,7 @@ describe('desktop-electron-tauri native V1 evaluation fixture', () => {
     expect(fixtureBundleIdentifier('/tmp/kory-fixture-a')).toBe(first);
   });
 
-  test.skipIf(!hasExecutableScriptSupport || !cargoReady)(
+  test.skipIf(!hasExecutableScriptSupport || !cargoReady || !limactlAvailable)(
     'Tauri source provides a real Rust plugin, narrow capability and retargetable filesystem roots',
     async () => {
       fakeTauriPrerequisites();
@@ -448,7 +453,7 @@ describe('desktop-electron-tauri native V1 evaluation fixture', () => {
     },
   );
 
-  test.skipIf(!hasExecutableScriptSupport || !cargoReady)(
+  test.skipIf(!hasExecutableScriptSupport || !cargoReady || !limactlAvailable)(
     'Tauri cannot delegate native verification to an executable controlled by the candidate',
     () => {
       fakeTauriPrerequisites();

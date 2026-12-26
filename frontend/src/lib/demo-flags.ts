@@ -35,3 +35,8 @@ export const isDemoMode = demoVariant !== 'off';
 export const isGuidedDemo = demoVariant === 'guided';
 export const isFullDemo = demoVariant === 'full';
 export const isPublicPreview = demoVariant === 'preview';
+
+// Public preview: the sample model catalog uses current models. The primary
+// model is GPT-6.2 Sol on Codex CLI at high reasoning.
+export const PUBLIC_PREVIEW_MODEL = 'codex:gpt-6.2-sol';
+export const PUBLIC_PREVIEW_REASONING = 'high';

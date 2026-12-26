@@ -429,7 +429,7 @@ else process.exit(1);
       // The sandboxed print-mode request now provisions box helpers from the
       // probed CLI version; pre-seed the exact helper files so the test never
       // reaches the registry.
-      for (const architecture of ['arm64', 'x64']) {
+      for (const architecture of ['arm64', 'x64', 'amd64']) {
         const helperRoot = join(stateRoot, 'box-helpers', '9.9.9', 'box', `linux-${architecture}`);
         mkdirSync(helperRoot, { recursive: true, mode: 0o700 });
         for (const name of ['boxd', 'boxrun', 'boxsh']) {

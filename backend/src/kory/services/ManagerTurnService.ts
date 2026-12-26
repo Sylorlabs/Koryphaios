@@ -3415,7 +3415,7 @@ export class ManagerTurnService {
           // it survives idle-runtime disposal via the durable override.
           agentBlocked: this.host.blockedSkillsFor(sessionId),
           // Skills whose full text the agent already holds in its live context
-          // are fed as minimal pointers only. A context shrink or a fresh
+          // are reminded only, never re-pasted. A context shrink or a fresh
           // conversation defers earlier tool results out of the window, so the
           // tracking is dropped and the feeder may re-feed them.
           ...(shrink === 0 && !forceFreshConversation
@@ -3532,8 +3532,11 @@ export class ManagerTurnService {
           ...(skillContentByName.has(name) ? { content: skillContentByName.get(name) } : {}),
         }),
       );
+      // Key on the fed skill set only, never on representation: a
+      // full<->reminder/minimal flip for a skill already in context is the
+      // same guidance arriving again, and re-emitting it doubles the feed row.
       const fedKey = fedSkills
-        .map((skill) => `${skill.name}@${skill.source}:${skill.representation}`)
+        .map((skill) => `${skill.name}@${skill.source ?? ''}`)
         .sort()
         .join('|');
       const runtime = this.deps.runtimes.get(sessionId);
@@ -4774,7 +4777,7 @@ export class ManagerTurnService {
       return (
         `Skill feeder state for this chat.\n` +
         `Fed last turn: ${fed.length ? fed.sort().join(', ') : 'none recorded yet'}\n` +
-        `Full text already in your context (fed as minimal pointers): ${inContext.length ? inContext.join(', ') : 'none'}\n` +
+        `Full text already in your context (reminded only): ${inContext.length ? inContext.join(', ') : 'none'}\n` +
         `Blocked by you: ${blocked.length ? blocked.join(', ') : 'none'}\n\n` +
         `Actions: block (skills), unblock (skills). A blocked skill is not injected again;` +
         ` if a selected skill strictly requires it, it stays as a minimal dependency stub.` +

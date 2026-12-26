@@ -530,44 +530,47 @@ describe('provider heartbeat stall gate', () => {
     providerId: 'inferhub',
   } as never;
 
-  test('a refused probe does not end an arm whose CLI is still producing output', async () => {
-    const workspace = mkdtempSync(join(tmpdir(), 'oc-stall-'));
-    const fakeCli = join(mkdtempSync(join(tmpdir(), 'oc-fake-')), 'opencode');
-    // Prints continuously for ~1.2s, so the arm is never stalled while probes keep failing.
-    writeFileSync(
-      fakeCli,
-      '#!/bin/sh\nfor i in $(seq 1 24); do echo "working $i"; sleep 0.05; done\n',
-    );
-    chmodSync(fakeCli, 0o755);
-    let probes = 0;
-    const executor = createOpenCodeInferHubAgenticExecutor({
-      model,
-      binary: fakeCli,
-      wallClockMs: 30_000,
-      providerHeartbeatMs: 20,
-      providerStallMs: 250,
-      preflight: async () => {
-        probes += 1;
-        // The arm starts while the provider answers, then the probes are refused.
-        return probes === 1
-          ? null
-          : {
-              kind: 'budget',
-              retryable: true,
-              detail: 'inferhub refused glm-5.3: Service temporarily unavailable',
-            };
-      },
-    });
-    const observation = await executor.execute({
-      experiment: {} as never,
-      scenario: { id: 'scenario', skill: 'skill' } as never,
-      workingDirectory: workspace,
-      taskPrompt: 'keep printing',
-      skillContext: null,
-    });
-    expect(probes).toBeGreaterThan(2);
-    expect(observation.infrastructureFailure).toBeUndefined();
-  });
+  test.skipIf(!osSandboxOperational())(
+    'a refused probe does not end an arm whose CLI is still producing output',
+    async () => {
+      const workspace = mkdtempSync(join(tmpdir(), 'oc-stall-'));
+      const fakeCli = join(mkdtempSync(join(tmpdir(), 'oc-fake-')), 'opencode');
+      // Prints continuously for ~1.2s, so the arm is never stalled while probes keep failing.
+      writeFileSync(
+        fakeCli,
+        '#!/bin/sh\nfor i in $(seq 1 24); do echo "working $i"; sleep 0.05; done\n',
+      );
+      chmodSync(fakeCli, 0o755);
+      let probes = 0;
+      const executor = createOpenCodeInferHubAgenticExecutor({
+        model,
+        binary: fakeCli,
+        wallClockMs: 30_000,
+        providerHeartbeatMs: 20,
+        providerStallMs: 250,
+        preflight: async () => {
+          probes += 1;
+          // The arm starts while the provider answers, then the probes are refused.
+          return probes === 1
+            ? null
+            : {
+                kind: 'budget',
+                retryable: true,
+                detail: 'inferhub refused glm-5.3: Service temporarily unavailable',
+              };
+        },
+      });
+      const observation = await executor.execute({
+        experiment: {} as never,
+        scenario: { id: 'scenario', skill: 'skill' } as never,
+        workingDirectory: workspace,
+        taskPrompt: 'keep printing',
+        skillContext: null,
+      });
+      expect(probes).toBeGreaterThan(2);
+      expect(observation.infrastructureFailure).toBeUndefined();
+    },
+  );
 });
 
 describe('provider preflight retry', () => {

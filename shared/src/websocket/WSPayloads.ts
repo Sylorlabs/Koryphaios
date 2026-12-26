@@ -454,7 +454,7 @@ export interface KoryRoutingPayload {
 
 export interface KorySkillUse {
   name: string;
-  representation: 'full' | 'compact' | 'minimal';
+  representation: 'full' | 'compact' | 'minimal' | 'reminder';
   reason?: string;
   source?: string;
   /** Exact guidance text injected into the prompt for this skill this turn. */

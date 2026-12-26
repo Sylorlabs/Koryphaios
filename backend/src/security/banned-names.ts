@@ -90,6 +90,7 @@ const OBSERVATION_TOOLS = new Set([
   'list_mcp_tools',
   'list_linked_devices',
   'load_skill_detail',
+  'remind_of_skill',
   'fetch_context',
   'get_resource_budget',
   'get_model_pricing',

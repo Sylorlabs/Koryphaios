@@ -39,6 +39,7 @@
   "private": true,
   "scripts": {
     "dev": "bun run dev:desktop",
+    "koryphaios-node": "bun run node-daemon/src/cli.ts",
     "dev:desktop": "bun run scripts/launch-desktop.ts",
     "user": "bun run scripts/launch-user.ts",
     "verify:banned-names": "bun run scripts/verify-banned-names.ts",
@@ -88,6 +89,7 @@
     "frontend",
     "shared",
     "desktop",
-    "mcp-server"
+    "mcp-server",
+    "node-daemon"
   ]
 }

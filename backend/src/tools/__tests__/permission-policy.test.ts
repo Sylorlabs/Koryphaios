@@ -8,6 +8,12 @@ import {
   resolveSubAgentSandboxOptions,
 } from '../permission-policy';
 import { ToolRegistry, type Tool, type ToolContext } from '../registry';
+import { osSandboxOperational } from '../../security/os-sandbox';
+
+// isSandboxed=true in auto mode only holds where an engine can actually
+// confine; on hosts where bubblewrap cannot create user namespaces the
+// honest result is degraded (isSandboxed=false, degraded=true).
+const sandboxOperational = osSandboxOperational();
 
 function policy(
   mode: typeof DEFAULT_AGENT_SETTINGS.permissionMode,
@@ -291,10 +297,14 @@ describe('resolveSandboxOptions', () => {
   it('auto mode confines under guarded, including the direct manager path', () => {
     // The permission preset now sets the strict end of the range: guarded is the
     // user saying they want the tight posture, so every agent shell is confined.
-    expect(resolveSandboxOptions(DEFAULT_AGENT_SETTINGS, true).isSandboxed).toBe(true);
-    expect(resolveSandboxOptions(DEFAULT_AGENT_SETTINGS, false).isSandboxed).toBe(true);
+    expect(resolveSandboxOptions(DEFAULT_AGENT_SETTINGS, true).isSandboxed).toBe(
+      sandboxOperational,
+    );
+    expect(resolveSandboxOptions(DEFAULT_AGENT_SETTINGS, false).isSandboxed).toBe(
+      sandboxOperational,
+    );
     const standard = { ...DEFAULT_AGENT_SETTINGS, permissionMode: 'edits' as const };
-    expect(resolveSandboxOptions(standard, true).isSandboxed).toBe(true);
+    expect(resolveSandboxOptions(standard, true).isSandboxed).toBe(sandboxOperational);
     expect(resolveSandboxOptions(standard, false).isSandboxed).toBe(false);
   });
 
@@ -309,7 +319,7 @@ describe('resolveSandboxOptions', () => {
     expect(resolved.pathConfinement).toBe(true);
     // Strictness narrows reach; it never refuses a capability the policy grants,
     // so window capture stays available to a guarded session.
-    expect(resolved.isSandboxed).toBe(true);
+    expect(resolved.isSandboxed).toBe(sandboxOperational);
   });
 
   it('always mode sandboxes even the direct manager path', () => {
@@ -317,7 +327,7 @@ describe('resolveSandboxOptions', () => {
       ...DEFAULT_AGENT_SETTINGS,
       sandbox: { ...DEFAULT_AGENT_SETTINGS.sandbox, mode: 'always' as const },
     };
-    expect(resolveSandboxOptions(settings, false).isSandboxed).toBe(true);
+    expect(resolveSandboxOptions(settings, false).isSandboxed).toBe(sandboxOperational);
   });
 
   it('off mode disables the sandbox regardless of natural state', () => {
@@ -341,7 +351,7 @@ describe('resolveSandboxOptions', () => {
 
   it('falls back to defaults when settings.sandbox is missing', () => {
     const resolved = resolveSandboxOptions(undefined, true);
-    expect(resolved.isSandboxed).toBe(true);
+    expect(resolved.isSandboxed).toBe(sandboxOperational);
     expect(resolved.commandWhitelist).toBe(true);
     expect(resolved.metacharacters).toBe(true);
   });
@@ -358,8 +368,8 @@ describe('resolveSandboxOptions', () => {
       ...yolo,
       sandbox: { ...DEFAULT_AGENT_SETTINGS.sandbox, mode: 'always' as const },
     };
-    expect(resolveSandboxOptions(yoloAlways, false).isSandboxed).toBe(true);
-    expect(resolveSandboxOptions(yolo, true, 'always').isSandboxed).toBe(true);
+    expect(resolveSandboxOptions(yoloAlways, false).isSandboxed).toBe(sandboxOperational);
+    expect(resolveSandboxOptions(yolo, true, 'always').isSandboxed).toBe(sandboxOperational);
   });
 
   it('workspace.sandbox=off disables confinement even for a naturally sandboxed agent', () => {
@@ -411,9 +421,15 @@ describe('sub-agent approval policy', () => {
       ...DEFAULT_AGENT_SETTINGS,
       sandbox: { ...DEFAULT_AGENT_SETTINGS.sandbox, mode: 'always' as const },
     };
-    expect(resolveSubAgentSandboxOptions(settings, 'auto', true).isSandboxed).toBe(true);
-    expect(resolveSubAgentSandboxOptions(settings, 'manager', true).isSandboxed).toBe(true);
-    expect(resolveSubAgentSandboxOptions(settings, 'user', true).isSandboxed).toBe(true);
+    expect(resolveSubAgentSandboxOptions(settings, 'auto', true).isSandboxed).toBe(
+      sandboxOperational,
+    );
+    expect(resolveSubAgentSandboxOptions(settings, 'manager', true).isSandboxed).toBe(
+      sandboxOperational,
+    );
+    expect(resolveSubAgentSandboxOptions(settings, 'user', true).isSandboxed).toBe(
+      sandboxOperational,
+    );
   });
 
   it('a YOLO chat posture leaves workers unsandboxed like the manager', () => {
@@ -430,7 +446,9 @@ describe('sub-agent approval policy', () => {
       ...DEFAULT_AGENT_SETTINGS,
       sandbox: { ...DEFAULT_AGENT_SETTINGS.sandbox, mode: 'always' as const },
     };
-    expect(resolveSubAgentSandboxOptions(confined, 'manager', true).isSandboxed).toBe(true);
+    expect(resolveSubAgentSandboxOptions(confined, 'manager', true).isSandboxed).toBe(
+      sandboxOperational,
+    );
   });
 
   it("workspace.sandbox='off' leaves workers unconfined", () => {
@@ -444,13 +462,19 @@ describe('sub-agent approval policy', () => {
       ...DEFAULT_AGENT_SETTINGS,
       sandbox: { ...DEFAULT_AGENT_SETTINGS.sandbox, mode: 'always' as const },
     };
-    expect(resolveSubAgentSandboxOptions(settings, 'user', true).isSandboxed).toBe(true);
+    expect(resolveSubAgentSandboxOptions(settings, 'user', true).isSandboxed).toBe(
+      sandboxOperational,
+    );
   });
 
   it('manager mode honors the sandbox settings', () => {
     const settings = { ...DEFAULT_AGENT_SETTINGS };
-    expect(resolveSubAgentSandboxOptions(settings, 'manager', true).isSandboxed).toBe(true);
-    expect(resolveSubAgentSandboxOptions(settings, 'manager', false).isSandboxed).toBe(true);
+    expect(resolveSubAgentSandboxOptions(settings, 'manager', true).isSandboxed).toBe(
+      sandboxOperational,
+    );
+    expect(resolveSubAgentSandboxOptions(settings, 'manager', false).isSandboxed).toBe(
+      sandboxOperational,
+    );
 
     // The chat's durable YOLO preset applies to delegated work too: a worker
     // in a yolo chat runs unsandboxed like the manager, with no worktree jail.
@@ -600,14 +624,14 @@ describe('sub-agent approval integration with ToolRegistry', () => {
     });
     // Approval is bypassed; the kernel boundary is not.
     expect(ctx.permissionPolicy?.mode).toBe('yolo');
-    expect(ctx.sandboxOptions?.isSandboxed).toBe(true);
+    expect(ctx.sandboxOptions?.isSandboxed).toBe(sandboxOperational);
   });
 
   it('user mode keeps the sandbox active', () => {
     const ctx = workerCtx('user', {
       sandbox: { ...DEFAULT_AGENT_SETTINGS.sandbox, mode: 'always' },
     });
-    expect(ctx.sandboxOptions?.isSandboxed).toBe(true);
+    expect(ctx.sandboxOptions?.isSandboxed).toBe(sandboxOperational);
   });
 });
 

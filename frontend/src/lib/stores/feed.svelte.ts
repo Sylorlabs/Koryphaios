@@ -759,6 +759,42 @@ function isDuplicateLaneEntry(lane: readonly FeedEntry[], visible: FeedEntry): b
   const duplicateStopMarker =
     isStopMarkerEntry(visible) && lane.some((candidate) => isSameStopMarker(candidate, visible));
   if (duplicateStopMarker) return true;
+  // One "Used skill" row per skill per turn: an auto-fed `kory.skill` row and
+  // an explicit load_skill_detail / remind_of_skill tool row for the same
+  // skill in the same turn are one load shown twice. Suppress the second.
+  const skillNameOf = (entry: FeedEntry): string | undefined => {
+    if (entry.type === 'skill')
+      return typeof entry.metadata?.skillName === 'string' ? entry.metadata.skillName : entry.text;
+    const call = entry.metadata?.toolCall as { name?: unknown; input?: unknown } | undefined;
+    const result = entry.metadata?.toolResult as { name?: unknown; output?: unknown } | undefined;
+    const names = [call?.name, result?.name].filter(
+      (value): value is string => typeof value === 'string',
+    );
+    const bare = names.map((raw) =>
+      raw
+        .replace(/^.*kory__/, '')
+        .split(/[./]/)
+        .pop()
+        ?.toLowerCase(),
+    );
+    if (!bare.some((value) => value === 'load_skill_detail' || value === 'remind_of_skill'))
+      return undefined;
+    const input = call?.input as Record<string, unknown> | undefined;
+    const fromInput =
+      typeof input?.name === 'string'
+        ? input.name
+        : typeof input?.skill === 'string'
+          ? (input.skill as string)
+          : undefined;
+    if (fromInput) return fromInput;
+    const output = typeof result?.output === 'string' ? result.output : '';
+    const match = output.match(/^#\s+([a-z0-9-]+)/m) ?? output.match(/Reminder:\s+([a-z0-9-]+)/);
+    return match?.[1];
+  };
+  const visibleSkill = skillNameOf(visible);
+  if (visibleSkill && lane.some((candidate) => skillNameOf(candidate) === visibleSkill)) {
+    return true;
+  }
   return lane.some(
     (candidate) =>
       Number.isSafeInteger(epoch) &&
@@ -1971,19 +2007,21 @@ export function getGroupedEntries(entries: FeedEntry[]): FeedEntry[] {
  *  closed at the message time rather than left to run. */
 function persistedTurnParts(message: DisplayMessage): TranscriptPart[] | null {
   if (message.role !== 'assistant' || !message.parts || message.parts.length === 0) return null;
-  return message.parts
-    .map((part): TranscriptPart => {
-      if (part.kind !== 'reasoning' || part.endedAt !== undefined) return part;
-      const endedAt = Math.max(part.startedAt, part.lastTokenAt ?? message.createdAt);
-      const { lastTokenAt: _dropped, ...rest } = part;
-      const unknown = rest.timeUnknown === true || endedAt <= rest.startedAt;
-      return { ...rest, endedAt, ...(unknown ? { timeUnknown: true as const } : {}) };
-    })
-    // A start marker that never gained text is not a thinking block.
-    .filter(
-      (part) =>
-        !(part.kind === 'reasoning' && part.text === '' && part.thinkingTokens === undefined),
-    );
+  return (
+    message.parts
+      .map((part): TranscriptPart => {
+        if (part.kind !== 'reasoning' || part.endedAt !== undefined) return part;
+        const endedAt = Math.max(part.startedAt, part.lastTokenAt ?? message.createdAt);
+        const { lastTokenAt: _dropped, ...rest } = part;
+        const unknown = rest.timeUnknown === true || endedAt <= rest.startedAt;
+        return { ...rest, endedAt, ...(unknown ? { timeUnknown: true as const } : {}) };
+      })
+      // A start marker that never gained text is not a thinking block.
+      .filter(
+        (part) =>
+          !(part.kind === 'reasoning' && part.text === '' && part.thinkingTokens === undefined),
+      )
+  );
 }
 
 /** Time windows (previous message, assistant message] of assistant turns that

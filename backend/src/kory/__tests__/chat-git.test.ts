@@ -15,6 +15,7 @@ import type { ChatPullRequest } from '@koryphaios/shared';
 import { ChatGit } from '../chat-git';
 import { createSessionWorkspace } from '../session-workspace';
 import { GitExecutor } from '../git-executor';
+import { osSandboxOperational } from '../../security/os-sandbox';
 import { githubRepositoryFromRemote } from '../github-pull-requests';
 import { directoryLinkType } from '../../runtime/platform';
 
@@ -95,50 +96,53 @@ describe('chat-local Git revisions', () => {
     expect(readFileSync(join(source, 'file.txt'), 'utf8')).toBe('baseline');
     expect(git(source, 'branch', '--show-current')).toBe('main');
   });
-  test('new source commits import with read-only access that cannot write source Git metadata', async () => {
-    writeFileSync(join(source, 'file.txt'), 'new source commit');
-    git(source, 'add', '.');
-    git(source, 'commit', '-m', 'Created after the chats');
-    const commit = git(source, 'rev-parse', 'HEAD');
-    const index = readFileSync(join(source, '.git', 'index'));
-    const config = readFileSync(join(source, '.git', 'config'));
-    expect(git(chat, 'rev-parse', 'HEAD')).toBe(initial);
-    const original = GitExecutor.prototype.exec;
-    let imports = 0;
-    const transport = spyOn(GitExecutor.prototype, 'exec').mockImplementation(function (
-      this: GitExecutor,
-      args,
-      options,
-    ) {
-      if (args.includes('fetch') && args.includes(source)) {
-        imports++;
-        expect(options?.readOnlyRoots).toEqual([source]);
+  test.skipIf(!osSandboxOperational())(
+    'new source commits import with read-only access that cannot write source Git metadata',
+    async () => {
+      writeFileSync(join(source, 'file.txt'), 'new source commit');
+      git(source, 'add', '.');
+      git(source, 'commit', '-m', 'Created after the chats');
+      const commit = git(source, 'rev-parse', 'HEAD');
+      const index = readFileSync(join(source, '.git', 'index'));
+      const config = readFileSync(join(source, '.git', 'config'));
+      expect(git(chat, 'rev-parse', 'HEAD')).toBe(initial);
+      const original = GitExecutor.prototype.exec;
+      let imports = 0;
+      const transport = spyOn(GitExecutor.prototype, 'exec').mockImplementation(function (
+        this: GitExecutor,
+        args,
+        options,
+      ) {
+        if (args.includes('fetch') && args.includes(source)) {
+          imports++;
+          expect(options?.readOnlyRoots).toEqual([source]);
+        }
+        return original.call(this, args, options);
+      });
+      try {
+        await service.switch(
+          await input({ kind: 'commit', ref: commit, source: true, branch: 'new-source-commit' }),
+        );
+        expect(imports).toBe(1);
+      } finally {
+        transport.mockRestore();
       }
-      return original.call(this, args, options);
-    });
-    try {
-      await service.switch(
-        await input({ kind: 'commit', ref: commit, source: true, branch: 'new-source-commit' }),
+      expect(git(chat, 'rev-parse', 'HEAD')).toBe(commit);
+      expect(readFileSync(join(chat, 'file.txt'), 'utf8')).toBe('new source commit');
+      const sourceWrite = await new GitExecutor(chat).exec(
+        ['config', '--local', 'test.escape', 'blocked'],
+        {
+          readOnlyRoots: [source],
+          env: { GIT_DIR: join(source, '.git'), GIT_WORK_TREE: source },
+        },
       );
-      expect(imports).toBe(1);
-    } finally {
-      transport.mockRestore();
-    }
-    expect(git(chat, 'rev-parse', 'HEAD')).toBe(commit);
-    expect(readFileSync(join(chat, 'file.txt'), 'utf8')).toBe('new source commit');
-    const sourceWrite = await new GitExecutor(chat).exec(
-      ['config', '--local', 'test.escape', 'blocked'],
-      {
-        readOnlyRoots: [source],
-        env: { GIT_DIR: join(source, '.git'), GIT_WORK_TREE: source },
-      },
-    );
-    expect(sourceWrite.success).toBe(false);
-    expect(readFileSync(join(source, '.git', 'index'))).toEqual(index);
-    expect(readFileSync(join(source, '.git', 'config'))).toEqual(config);
-    expect(git(source, 'rev-parse', 'HEAD')).toBe(commit);
-    expect(git(sibling, 'rev-parse', 'HEAD')).toBe(initial);
-  });
+      expect(sourceWrite.success).toBe(false);
+      expect(readFileSync(join(source, '.git', 'index'))).toEqual(index);
+      expect(readFileSync(join(source, '.git', 'config'))).toEqual(config);
+      expect(git(source, 'rev-parse', 'HEAD')).toBe(commit);
+      expect(git(sibling, 'rev-parse', 'HEAD')).toBe(initial);
+    },
+  );
   test('source inspection does not run fsmonitor helpers or refresh the source index', async () => {
     const marker = join(root, 'source-helper-ran');
     const hook = join(root, 'fsmonitor');

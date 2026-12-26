@@ -11,6 +11,8 @@
   import ForkLineageBar from './ForkLineageBar.svelte';
   import PendingResumeBanner from './PendingResumeBanner.svelte';
   import ChatSchedulesPanel from './ChatSchedulesPanel.svelte';
+  import OsIcon from './OsIcon.svelte';
+  import { computeNodesStore } from '$lib/stores/compute-nodes.svelte';
 
   interface Props {
     session: Session;
@@ -28,6 +30,7 @@
   const creator = $derived(
     session.createdByAgent?.sessionId ? sessionStore.getSession(session.createdByAgent.sessionId) : undefined,
   );
+  const activeMachine = $derived(computeNodesStore.activeMachineInfo());
 
   // A schedules panel belongs to the chat that opened it. Switching chats closes it.
   $effect(() => {
@@ -118,6 +121,28 @@
         <span class="sr-only">Created by an agent</span>
       </span>
     {/if}
+    {#if activeMachine}
+      <span
+        class="chat-header-machine"
+        data-testid="active-machine-pill"
+        title={`${activeMachine.machine.id} · ${activeMachine.machine.status}`}
+      >
+        <OsIcon iconId={activeMachine.target?.icon_id} osFamily={activeMachine.target?.os_family} size={14} />
+        <span class="chat-header-machine-label truncate">
+          {activeMachine.target?.display_name ?? activeMachine.nodeName}
+        </span>
+        <span class="chat-header-machine-status">{activeMachine.machine.status}</span>
+        <button
+          type="button"
+          class="chat-header-machine-stop"
+          aria-label="Stop and release machine"
+          disabled={computeNodesStore.stopping}
+          onclick={() => void computeNodesStore.stopMachine(activeMachine?.machine)}
+        >
+          {computeNodesStore.stopping ? '…' : 'Stop'}
+        </button>
+      </span>
+    {/if}
     <button
       bind:this={trigger}
       type="button"
@@ -203,6 +228,43 @@
     display: inline-flex;
     color: var(--color-text-muted);
   }
+
+  .chat-header-machine {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 260px;
+    height: var(--size-6);
+    padding: 0 var(--space-1) 0 var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-2);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+  }
+  .chat-header-machine-label {
+    min-width: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+  .chat-header-machine-status {
+    flex-shrink: 0;
+    color: var(--color-text-muted);
+  }
+  .chat-header-machine-stop {
+    flex-shrink: 0;
+    height: var(--size-5);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-error-bg);
+    color: var(--color-error);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .chat-header-machine-stop:hover:not(:disabled) { opacity: 0.85; }
+  .chat-header-machine-stop:disabled { opacity: 0.5; }
 
   .chat-header-menu-button {
     display: inline-flex;

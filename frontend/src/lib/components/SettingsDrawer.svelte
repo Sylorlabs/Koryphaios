@@ -42,6 +42,7 @@
   import ArchivedChatsSettings from './ArchivedChatsSettings.svelte';
   import ScheduledTasksSettings from './ScheduledTasksSettings.svelte';
   import LinkDevicePanel from './LinkDevicePanel.svelte';
+  import ComputeNodesSettings from './settings/compute/ComputeNodesSettings.svelte';
   import SkillsWorkspace from './SkillsWorkspace.svelte';
   import ProjectIdentitySettings from './settings/ProjectIdentitySettings.svelte';
   import NotesSettings from './settings/NotesSettings.svelte';
@@ -73,6 +74,7 @@
   import MonitorSmartphone from 'lucide-svelte/icons/monitor-smartphone';
   import Layers from 'lucide-svelte/icons/layers';
   import Users from 'lucide-svelte/icons/users';
+  import Cpu from 'lucide-svelte/icons/cpu';
 
   interface Props {
     open?: boolean;
@@ -116,6 +118,7 @@
     images: ImageIcon,
     video: Film,
     mcp: Plug,
+    compute: Cpu,
   };
 
   const filteredSettingsCatalog = $derived(filterSettingsCatalog(SETTINGS_CATALOG, settingsSearch));
@@ -501,6 +504,11 @@
         {#if open && settingsShell.visitedTabs.has('mcp')}
           <div class={activeTab === 'mcp' ? 'flex-1 min-h-0 overflow-y-auto' : 'hidden'}>
             <McpServersSettings />
+          </div>
+        {/if}
+        {#if open && settingsShell.visitedTabs.has('compute')}
+          <div class={activeTab === 'compute' ? 'flex-1 min-h-0 overflow-y-auto' : 'hidden'}>
+            <ComputeNodesSettings />
           </div>
         {/if}
         {#if open && settingsShell.visitedTabs.has('agents')}

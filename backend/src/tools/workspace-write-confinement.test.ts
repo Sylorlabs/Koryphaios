@@ -189,29 +189,32 @@ describe('owned chat mandatory write boundary', () => {
     expect(existsSync(join(source, 'escaped-from-cwd'))).toBe(false);
   });
 
-  test('allows local writes but blocks source, sibling, symlink ancestors and dangling links', async () => {
-    const local = await execute('write_file', { path: 'new/deep/file', content: 'local' });
-    expect(local.isError).toBe(false);
-    expect(readFileSync(join(checkout, 'new/deep/file'), 'utf8')).toBe('local');
-    for (const path of [
-      join(source, 'bad'),
-      join(sibling, 'bad'),
-      'escape/new/deep/file',
-      '%65scape/new/file',
-      'dangling/new/file',
-    ]) {
-      const result = await execute('write_file', {
-        path,
-        content: 'bad',
-        requiredWorkspaceRoot: '/',
-      });
-      expect(result.isError).toBe(true);
-      expect(result.output).toContain('mandatory workspace boundary');
-    }
-    expect(existsSync(join(source, 'new'))).toBe(false);
-    expect(existsSync(join(source, 'bad'))).toBe(false);
-    expect(existsSync(join(sibling, 'bad'))).toBe(false);
-  });
+  test.skipIf(!operational)(
+    'allows local writes but blocks source, sibling, symlink ancestors and dangling links',
+    async () => {
+      const local = await execute('write_file', { path: 'new/deep/file', content: 'local' });
+      expect(local.isError).toBe(false);
+      expect(readFileSync(join(checkout, 'new/deep/file'), 'utf8')).toBe('local');
+      for (const path of [
+        join(source, 'bad'),
+        join(sibling, 'bad'),
+        'escape/new/deep/file',
+        '%65scape/new/file',
+        'dangling/new/file',
+      ]) {
+        const result = await execute('write_file', {
+          path,
+          content: 'bad',
+          requiredWorkspaceRoot: '/',
+        });
+        expect(result.isError).toBe(true);
+        expect(result.output).toContain('mandatory workspace boundary');
+      }
+      expect(existsSync(join(source, 'new'))).toBe(false);
+      expect(existsSync(join(source, 'bad'))).toBe(false);
+      expect(existsSync(join(sibling, 'bad'))).toBe(false);
+    },
+  );
 
   test('checks every mutating tool, including batch members and both move endpoints', async () => {
     const target = join(source, 'baseline.txt');

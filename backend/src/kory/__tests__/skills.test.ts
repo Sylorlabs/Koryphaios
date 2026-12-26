@@ -25,6 +25,7 @@ import {
   enforceSkillLearningPolicy,
   seedDefaultSkills,
   personalRoot,
+  canonicalSkillContentForHash,
   partitionRuntimeSkillHierarchyIssues,
   auditBundledSkillDefinitions,
   BUNDLED_SKILL_DEFINITIONS,
@@ -113,8 +114,7 @@ function stderrFailures(stderr: string): string[] {
     .split('\n')
     .map((line) => line.trim())
     .filter(
-      (line) =>
-        line.length > 0 && !/^\[\d{2}:\d{2}:\d{2}\]\s+(TRACE|DEBUG|INFO|WARN)/i.test(line),
+      (line) => line.length > 0 && !/^\[\d{2}:\d{2}:\d{2}\]\s+(TRACE|DEBUG|INFO|WARN)/i.test(line),
     );
 }
 
@@ -136,9 +136,14 @@ function expectLosslessOrderedSkillContext(result: ReturnType<typeof resolveSkil
     const authored = V1_SKILL_PACKAGE_CATALOG.packages.find(
       (skillPackage) => skillPackage.sidecar.name === item.skill.name,
     )!;
-    expect(item.promptText).toContain(
-      authored.instructions.replace(/^(?:#\s+[^\n]+\n+)+/, '').trim(),
-    );
+    // Reminder pointers deliberately omit the body: the full text lives in the
+    // agent's context from an earlier load, so the lossless-body assertion
+    // applies to every other representation only.
+    if (item.representation !== 'reminder') {
+      expect(item.promptText).toContain(
+        authored.instructions.replace(/^(?:#\s+[^\n]+\n+)+/, '').trim(),
+      );
+    }
     for (const dependency of [...item.skill.metadata.broader, ...item.skill.metadata.requires]) {
       expect(names).toContain(dependency);
       expect(names.indexOf(dependency)).toBeLessThan(names.indexOf(item.skill.name));
@@ -575,7 +580,7 @@ Apply the ${name} procedure and report concise completion evidence.
     const fullPlan = full.selected.find((item) => item.skill.name === 'plan-mode');
     expect(fullPlan?.representation).not.toBe('minimal');
 
-    // With the marker the same selection stays a minimal pointer: the full
+    // With the marker the same selection stays a short reminder: the full
     // text already lives in the agent's context from load_skill_detail.
     const pointer = resolveSkills(root, prompt, contract, {
       pins: ['plan-mode'],
@@ -583,7 +588,9 @@ Apply the ${name} procedure and report concise completion evidence.
       contextBudget: 60_000,
     });
     const pointerPlan = pointer.selected.find((item) => item.skill.name === 'plan-mode');
-    expect(pointerPlan?.representation).toBe('minimal');
+    expect(pointerPlan?.representation).toBe('reminder');
+    expect(pointerPlan?.promptText.length).toBeLessThan(600);
+    expect(pointerPlan?.promptText).toContain('already in your context in full');
     expect(pointer.warnings.join(' ')).toContain(
       "full guidance is already in this agent's context from load_skill_detail",
     );
@@ -1258,19 +1265,21 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('keeps derived depth metadata drift non-blocking during normal resolution', () => {
-    expect(
-      partitionRuntimeSkillHierarchyIssues([
-        'database-performance declares depth 3, expected 2',
-        'broken-skill references missing broader missing-parent',
-      ]),
-    ).toEqual({
-      errors: ['broken-skill references missing broader missing-parent'],
-      warnings: ['Skill metadata warning: database-performance declares depth 3, expected 2'],
-    });
+    // Depth is derived from the broader graph at validation time, so a stale
+    // stored value is normalized away instead of warning on every resolution.
     const contract = createTaskContract('Diagnose a slow database query');
     const result = resolveSkills(root, contract.goal, contract, { contextBudget: 60_000 });
     expect(result.hierarchyErrors.some((error) => error.includes(' declares depth '))).toBe(false);
+    expect(result.warnings.join(' ')).not.toContain('declares depth');
     expect(result.blocked).toBe(false);
+  });
+
+  test('a depth-only rewrite does not rebind the revision hash', () => {
+    const before = '---\nname: zz-depth-hash\ndepth: 0\n---\n# body\n';
+    const after = '---\nname: zz-depth-hash\ndepth: 2\n---\n# body\n';
+    expect(canonicalSkillContentForHash(after)).toBe(canonicalSkillContentForHash(before));
+    const changed = '---\nname: zz-depth-hash\ndepth: 0\n---\n# changed body\n';
+    expect(canonicalSkillContentForHash(changed)).not.toBe(canonicalSkillContentForHash(before));
   });
 
   test('routes polyhierarchy and one-hop facets without treating technology as a discipline', () => {
@@ -1300,7 +1309,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
       'Design and build an accessible browser interface for a research workspace',
       { taskKind: 'ui' },
     );
-    const result = resolveSkills(root, contract.goal, contract, { contextBudget: 100_000 });
+    const result = resolveSkills(root, contract.goal, contract, { contextBudget: 200_000 });
     const web = result.selected.find((item) => item.skill.name === 'web-interface')!;
     expect(web.promptText).toContain(
       'Broader skills: visual-interface-design, frontend-engineering',

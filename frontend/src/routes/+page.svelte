@@ -16,6 +16,7 @@
   import { createWorkspaceController } from '$lib/utils/workspace-controller.svelte';
   import { authStore } from '$lib/stores/auth.svelte';
   import { isDemoMode, isFullDemo, isGuidedDemo, isPublicPreview } from '$lib/demo.svelte';
+  import { PUBLIC_PREVIEW_MODEL, PUBLIC_PREVIEW_REASONING } from '$lib/demo-flags';
   import { publicPreview } from '$lib/public-preview.svelte';
   import { appStore } from '$lib/stores/app.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
@@ -1013,15 +1014,17 @@
           : 'bg-[var(--color-error)]',
   );
   let connectionStatusLabel = $derived(
-    isDemoMode
-      ? 'Realtime online'
-      : wsStore.status === 'connected'
-        ? 'Realtime connected'
-        : wsStore.status === 'connecting'
-          ? 'Realtime connecting'
-          : wsStore.status === 'error'
-            ? 'Realtime connection error'
-            : 'Realtime offline',
+    isPublicPreview
+      ? 'Demo preview'
+      : isDemoMode
+        ? 'Realtime online'
+        : wsStore.status === 'connected'
+          ? 'Realtime connected'
+          : wsStore.status === 'connecting'
+            ? 'Realtime connecting'
+            : wsStore.status === 'error'
+              ? 'Realtime connection error'
+              : 'Realtime offline',
   );
 </script>
 
@@ -1448,7 +1451,12 @@
         fileMentions={composerFileMentions}
         onRefreshFileMentions={refreshComposerFileMentions}
         placeholder={agentRail.inputPlaceholder}
-        initialModel={isDemoMode ? 'deepseek:deepseek-v4.1-flash' : ''}
+        initialModel={isPublicPreview
+          ? PUBLIC_PREVIEW_MODEL
+          : isDemoMode
+            ? 'deepseek:deepseek-v4.1-flash'
+            : ''}
+        initialReasoningLevel={isPublicPreview ? PUBLIC_PREVIEW_REASONING : ''}
         disableModelPreviewRequests={isDemoMode || !!deviceStore.activeChat}
         bind:selectedModel={activeComposerModel}
         bind:selectedReasoningLevel={activeComposerReasoning}

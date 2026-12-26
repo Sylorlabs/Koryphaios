@@ -227,62 +227,141 @@ const PLAN_CHECKLISTS = [
   },
 ];
 
-const PREVIEW_PROVIDERS = [
-  {
-    name: 'deepseek',
-    label: 'DeepSeek',
+function previewModel(provider: string, id: string, name: string, reasoningLevels: string[]) {
+  return {
+    id,
+    name,
+    provider,
+    contextWindow: 128_000,
+    maxOutputTokens: 32_768,
+    contextVerified: true,
+    canReason: true,
+    reasoningLevels,
+  };
+}
+
+function previewProvider(input: {
+  name: string;
+  label: string;
+  authMode: 'api_key' | 'auth_only';
+  models: ReturnType<typeof previewModel>[];
+  accounts: Array<{ id: string; label: string; active: boolean; hasApiKey: boolean }>;
+}) {
+  const ids = input.models.map((model) => model.id);
+  return {
+    name: input.name,
+    label: input.label,
     enabled: true,
     authenticated: true,
     authSource: 'Demo account',
-    models: ['deepseek-v4.1-flash', 'deepseek-v4-pro'],
-    selectedModels: ['deepseek-v4.1-flash', 'deepseek-v4-pro'],
-    allAvailableModels: [
-      {
-        id: 'deepseek-v4.1-flash',
-        name: 'DeepSeek V4.1 Flash',
-        provider: 'deepseek',
-        contextWindow: 128_000,
-        maxOutputTokens: 32_768,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['low', 'high', 'max'],
-      },
-      {
-        id: 'deepseek-v4-pro',
-        name: 'DeepSeek V4 Pro',
-        provider: 'deepseek',
-        contextWindow: 128_000,
-        maxOutputTokens: 32_768,
-        contextVerified: true,
-        canReason: true,
-        reasoningLevels: ['high', 'xhigh'],
-      },
-    ],
+    models: ids,
+    selectedModels: ids,
+    allAvailableModels: input.models,
     hideModelSelector: false,
-    authMode: 'api_key',
-    supportsApiKey: true,
-    supportsAuthToken: false,
+    authMode: input.authMode,
+    supportsApiKey: input.authMode === 'api_key',
+    supportsAuthToken: input.authMode === 'auth_only',
     requiresBaseUrl: false,
-    accounts: [
-      {
-        id: 'deepseek-personal',
-        provider: 'deepseek',
-        label: 'Personal',
-        source: 'saved',
-        active: true,
-        hasApiKey: true,
-      },
-      {
-        id: 'deepseek-work',
-        provider: 'deepseek',
-        label: 'Work',
-        source: 'saved',
-        active: false,
-        hasApiKey: true,
-      },
+    accounts: input.accounts.map((account) => ({
+      id: account.id,
+      provider: input.name,
+      label: account.label,
+      source: 'saved',
+      active: account.active,
+      hasApiKey: account.hasApiKey,
+    })),
+    activeAccountId: input.accounts.find((account) => account.active)?.id ?? input.accounts[0]?.id,
+  };
+}
+
+// Latest models from the app catalog evidence. The primary model is GPT-6.2
+// Sol on Codex CLI; the fallback chain uses Claude, OpenAI and DeepSeek.
+const PREVIEW_PROVIDERS = [
+  previewProvider({
+    name: 'codex',
+    label: 'Codex CLI',
+    authMode: 'auth_only',
+    models: [
+      previewModel('codex', 'gpt-6.2-sol', 'GPT-6.2 Sol', ['low', 'medium', 'high']),
+      previewModel('codex', 'gpt-6.2-astra', 'GPT-6.2 Astra', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
     ],
-    activeAccountId: 'deepseek-personal',
-  },
+    accounts: [{ id: 'codex-personal', label: 'Personal', active: true, hasApiKey: false }],
+  }),
+  previewProvider({
+    name: 'claude',
+    label: 'Claude Code',
+    authMode: 'auth_only',
+    models: [
+      previewModel('claude', 'claude-fable-5-2', 'Claude Fable 5.2', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('claude', 'claude-opus-5-5', 'Claude Opus 5.5', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('claude', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('claude', 'claude-haiku-5-5', 'Claude Haiku 5.5', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+    ],
+    accounts: [{ id: 'claude-personal', label: 'Personal', active: true, hasApiKey: false }],
+  }),
+  previewProvider({
+    name: 'openai',
+    label: 'OpenAI',
+    authMode: 'api_key',
+    models: [
+      previewModel('openai', 'gpt-6.2-sol', 'GPT-6.2 Sol', ['low', 'medium', 'high']),
+      previewModel('openai', 'gpt-6.2-astra', 'GPT-6.2 Astra', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('openai', 'gpt-6.1-terra', 'GPT-6.1 Terra', ['low', 'medium', 'high']),
+    ],
+    accounts: [{ id: 'openai-personal', label: 'Personal', active: true, hasApiKey: true }],
+  }),
+  previewProvider({
+    name: 'deepseek',
+    label: 'DeepSeek',
+    authMode: 'api_key',
+    models: [
+      previewModel('deepseek', 'deepseek-v4.1-flash', 'DeepSeek V4.1 Flash', [
+        'low',
+        'high',
+        'max',
+      ]),
+    ],
+    accounts: [
+      { id: 'deepseek-personal', label: 'Personal', active: true, hasApiKey: true },
+      { id: 'deepseek-work', label: 'Work', active: false, hasApiKey: true },
+    ],
+  }),
 ];
 
 function mkSession(
@@ -640,13 +719,21 @@ function finishImmediately(scenario: PreviewScenarioId): void {
   }
 }
 
+async function markChecklistItems(pairs: Array<[listId: string, itemId: string]>): Promise<void> {
+  // Sequential so the shared in-memory checklist state never races between
+  // refresh responses.
+  for (const [listId, itemId] of pairs) {
+    await markChecklistItem(listId, itemId);
+  }
+}
+
 async function completeChart(): Promise<void> {
-  await Promise.all([
-    markChecklistItem('pv-chart-build', 'pv-chart-build-item-1'),
-    markChecklistItem('pv-chart-build', 'pv-chart-build-item-2'),
-    markChecklistItem('pv-chart-build', 'pv-chart-build-item-3'),
-    markChecklistItem('pv-chart-check', 'pv-chart-check-item-1'),
-    markChecklistItem('pv-chart-check', 'pv-chart-check-item-2'),
+  await markChecklistItems([
+    ['pv-chart-build', 'pv-chart-build-item-1'],
+    ['pv-chart-build', 'pv-chart-build-item-2'],
+    ['pv-chart-build', 'pv-chart-build-item-3'],
+    ['pv-chart-check', 'pv-chart-check-item-1'],
+    ['pv-chart-check', 'pv-chart-check-item-2'],
   ]);
   wsStore.setDemoSessionChanges(META.chart.sessionId, applyPreviewChartArtifacts());
   completed.chart = true;
@@ -737,9 +824,10 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
       setStatus('error');
       return;
     }
+    const primaryLabel = PREVIEW_MODEL_LABELS[PREVIEW_PRIMARY_MODEL] ?? PREVIEW_PRIMARY_MODEL;
     appendEntry(
       'models',
-      kory('thought', 'DeepSeek V4.1 Flash returned a rate limit. Checking the fallback order.'),
+      kory('thought', `${primaryLabel} returned a rate limit. Checking the fallback order.`),
     );
     appendEntry(
       'models',
@@ -799,15 +887,15 @@ export async function approvePreviewPlan(instant = false): Promise<void> {
     'plan',
     kory(
       'content',
-      'Export helper added. Sample CSV:\n\n```csv\nName,Signups\n"North, Inc.",24\n```\n\nVisible rows are exported in the current column order.',
+      'Export helper added. Sample CSV:\n\n```csv\nName,Signups\n"North, Inc.",24\n```\n\nVisible rows are exported in the current column order.\n\n',
     ),
   );
-  await Promise.all([
-    markChecklistItem('pv-plan-prepare', 'pv-plan-prepare-item-1'),
-    markChecklistItem('pv-plan-prepare', 'pv-plan-prepare-item-2'),
-    markChecklistItem('pv-plan-prepare', 'pv-plan-prepare-item-3'),
-    markChecklistItem('pv-plan-verify', 'pv-plan-verify-item-1'),
-    markChecklistItem('pv-plan-verify', 'pv-plan-verify-item-2'),
+  await markChecklistItems([
+    ['pv-plan-prepare', 'pv-plan-prepare-item-1'],
+    ['pv-plan-prepare', 'pv-plan-prepare-item-2'],
+    ['pv-plan-prepare', 'pv-plan-prepare-item-3'],
+    ['pv-plan-verify', 'pv-plan-verify-item-1'],
+    ['pv-plan-verify', 'pv-plan-verify-item-2'],
   ]);
   wsStore.setDemoSessionChanges(META.plan.sessionId, applyPreviewExportArtifacts());
   streamContent('plan', 'I added the CSV export and checked both sample cases.', () => {

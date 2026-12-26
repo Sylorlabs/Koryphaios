@@ -624,6 +624,7 @@
         { name: 'get_model_pricing', label: 'Model pricing' },
         { name: 'get_usage_summary', label: 'Usage summary' },
         { name: 'load_skill_detail', label: 'Load skill detail' },
+        { name: 'remind_of_skill', label: 'Remind of skill' },
       ],
     },
     {

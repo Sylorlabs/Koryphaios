@@ -25,7 +25,7 @@ const DEFAULT_MODEL = process.env.KORY_MODEL ?? 'inferhub/deepseek-v4.1-flash-10
 const DEFAULT_REASONING = process.env.KORY_REASONING ?? 'high';
 
 type Flags = Record<string, string | boolean>;
-type Usage = { command: string; positionals: string[]; flags: Flags };
+type Usage = { command: string; positionals: string[]; flags: Flags; trailing: string[] };
 type RunState = {
   sessionId: string;
   status?: string;
@@ -125,6 +125,24 @@ Usage: koryphaios [--port PORT | --url http://127.0.0.1:PORT] [--json] COMMAND [
                                   Follow an existing chat until it settles
   unblock [SESSION_ID] [--answer TEXT]
                                   Answer parked ask_user questions on headless runs
+  node list [--json]              Paired compute nodes and their targets
+  node discover [--timeout MS] [--json]
+                                  Scan the LAN (mDNS) for koryphaios-node daemons
+  node pair --host HOST [--node-port PORT] --token TOKEN [--name NAME] [--json]
+                                  Exchange a one-time pairing token for access
+  node inspect [NODE_ID] [--json]
+                                  Capacity and detected OS/VM targets per node
+  node setup-prompt [--target-os linux|macos|windows] [--json]
+                                  Print a self-contained setup prompt for another box
+  machine list [--node NODE_ID] [--json]
+                                  Ephemeral machines on every paired node
+  machine spawn --node NODE_ID --target TARGET_ID --cpus N --ram MB
+      [--gui] [--ttl SEC] [--workspace-mode repo-synced|scratch] [--json]
+                                  Reserve resources and start an ephemeral machine
+  machine exec MACHINE_ID --node NODE_ID [--json] -- COMMAND [ARGS...]
+                                  Run a command inside a running host machine
+  machine stop MACHINE_ID --node NODE_ID [--destroy] [--json]
+                                  Stop the machine and release its resources
   help                            This text
 
 Environment:
@@ -150,14 +168,26 @@ Plan file for dispatch:
  * assign "status" to json and drop the command, so every invocation printed
  * help. Keep this list explicit rather than guessing from the next token.
  */
-const BOOLEAN_FLAGS = new Set(['json', 'quiet', 'help', 'use-local-providers', 'force']);
+const BOOLEAN_FLAGS = new Set([
+  'json',
+  'quiet',
+  'help',
+  'use-local-providers',
+  'force',
+  'gui',
+  'destroy',
+]);
 
 function parseArgs(argv: string[]): Usage {
   const flags: Flags = {};
   const positionals: string[] = [];
+  const trailing: string[] = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
-    if (arg === '--') continue;
+    if (arg === '--') {
+      trailing.push(...argv.slice(i + 1));
+      break;
+    }
     if (arg.startsWith('--')) {
       const body = arg.slice(2);
       const eq = body.indexOf('=');
@@ -181,7 +211,7 @@ function parseArgs(argv: string[]): Usage {
     positionals.push(arg);
   }
   const command = positionals.shift() ?? 'help';
-  return { command, positionals, flags };
+  return { command, positionals, flags, trailing };
 }
 
 function textFlag(flags: Flags, name: string): string | undefined {
@@ -1305,6 +1335,281 @@ async function commandDispatch(usage: Usage): Promise<number> {
   return summary.failed === 0 ? 0 : 1;
 }
 
+type ComputeTargetRow = {
+  id: string;
+  display_name: string;
+  icon_id?: string;
+  isolation?: string;
+  kind?: string;
+  available?: boolean;
+  unavailable_reason?: string | null;
+  default_cpus?: number;
+  default_ram_mb?: number;
+};
+type ComputeNodeRow = {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  is_local?: boolean;
+  online?: boolean;
+  error?: string | null;
+  manifest?: {
+    host_os_name?: string;
+    capacity?: {
+      total: { cpus: number; ram_mb: number };
+      reserved: { cpus: number; ram_mb: number };
+      allocated: { cpus: number; ram_mb: number };
+      available: { cpus: number; ram_mb: number };
+    };
+    targets?: ComputeTargetRow[];
+  } | null;
+};
+type MachineRow = {
+  id: string;
+  node_id: string;
+  target_id: string;
+  status: string;
+  cpus: number;
+  ram_mb: number;
+  gui?: boolean;
+  isolation?: string;
+  expires_at?: number;
+};
+
+function printNodeInspect(row: ComputeNodeRow): void {
+  const capacity = row.manifest?.capacity;
+  process.stdout.write(`${row.id}  ${row.name}  ${row.online === false ? 'offline' : 'online'}\n`);
+  if (capacity) {
+    process.stdout.write(
+      `  cpus  total ${capacity.total.cpus}  reserved ${capacity.reserved.cpus}  allocated ${capacity.allocated.cpus}  available ${capacity.available.cpus}\n`,
+    );
+    process.stdout.write(
+      `  ram   total ${capacity.total.ram_mb} MB  reserved ${capacity.reserved.ram_mb} MB  allocated ${capacity.allocated.ram_mb} MB  available ${capacity.available.ram_mb} MB\n`,
+    );
+  }
+  for (const target of row.manifest?.targets ?? []) {
+    const label =
+      target.available === false
+        ? `unavailable: ${target.unavailable_reason ?? 'n/a'}`
+        : (target.isolation ?? 'available');
+    process.stdout.write(`  target ${target.id}  ${target.display_name}  [${label}]\n`);
+  }
+}
+
+async function commandNode(usage: Usage): Promise<number> {
+  await requireHealth();
+  const verb = usage.positionals[0];
+  if (verb === 'list') {
+    const payload = await api<{ data?: { nodes?: ComputeNodeRow[] } }>('/api/compute-nodes');
+    const nodes = payload.data?.nodes ?? [];
+    if (usage.flags.json) {
+      printJson({ nodes });
+      return 0;
+    }
+    for (const node of nodes) {
+      const state = node.is_local ? 'local' : node.online === false ? 'offline' : 'online';
+      process.stdout.write(
+        `${node.id.padEnd(22)} ${state.padEnd(7)} ${node.name}  ${node.manifest?.host_os_name ?? ''}  ${node.is_local ? '' : `${node.host}:${node.port}`}\n`,
+      );
+    }
+    return 0;
+  }
+  if (verb === 'discover') {
+    const timeout = numberFlag(usage.flags, 'timeout', 1500);
+    const payload = await api<{
+      data?: {
+        nodes?: Array<{ name: string; host: string; port: number; node_id: string; os?: string }>;
+      };
+    }>('/api/compute-nodes/discover', 'POST', { timeout_ms: timeout });
+    const nodes = payload.data?.nodes ?? [];
+    if (usage.flags.json) {
+      printJson({ nodes });
+      return 0;
+    }
+    if (nodes.length === 0) process.stdout.write('no compute nodes discovered on this LAN\n');
+    for (const node of nodes) {
+      process.stdout.write(
+        `${node.node_id.padEnd(16)} ${node.name}  ${node.host}:${node.port}  ${node.os ?? ''}\n`,
+      );
+    }
+    return 0;
+  }
+  if (verb === 'pair') {
+    const host = textFlag(usage.flags, 'host') ?? usage.positionals[1];
+    const token = textFlag(usage.flags, 'token');
+    if (!host) throw new Error('node pair requires --host HOST');
+    if (!token) throw new Error('node pair requires --token TOKEN (from koryphaios-node token)');
+    const name = textFlag(usage.flags, 'name');
+    const payload = await api<{ data?: ComputeNodeRow }>('/api/compute-nodes/pair', 'POST', {
+      host,
+      port: numberFlag(usage.flags, 'node-port', 7777),
+      token,
+      ...(name ? { name } : {}),
+    });
+    const node = payload.data;
+    if (usage.flags.json) {
+      printJson(node ?? {});
+      return 0;
+    }
+    process.stdout.write(
+      `paired ${node?.name ?? host} (${node?.id ?? 'unknown'}) at ${node?.host ?? host}:${node?.port ?? 7777}\n`,
+    );
+    return 0;
+  }
+  if (verb === 'inspect') {
+    const only = usage.positionals[1];
+    let ids: string[];
+    if (only) ids = [only];
+    else {
+      const list = await api<{ data?: { nodes?: ComputeNodeRow[] } }>('/api/compute-nodes');
+      ids = (list.data?.nodes ?? []).map((node) => node.id);
+    }
+    const rows: ComputeNodeRow[] = [];
+    for (const id of ids) {
+      try {
+        const payload = await api<{ data?: { node: ComputeNodeRow } }>(
+          `/api/compute-nodes/${encodeURIComponent(id)}/inspect`,
+        );
+        if (payload.data?.node) rows.push(payload.data.node);
+      } catch (error) {
+        rows.push({
+          id,
+          name: id,
+          host: '',
+          port: 0,
+          online: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    if (usage.flags.json) {
+      printJson(only ? (rows[0] ?? {}) : { nodes: rows });
+      return 0;
+    }
+    for (const row of rows) printNodeInspect(row);
+    return 0;
+  }
+  if (verb === 'setup-prompt') {
+    const targetOs = textFlag(usage.flags, 'target-os') ?? 'linux';
+    if (!['linux', 'macos', 'windows'].includes(targetOs))
+      throw new Error('--target-os must be linux, macos, or windows');
+    const payload = await api<{ data?: { target_os: string; command: string; prompt: string } }>(
+      '/api/compute-nodes/setup-prompt',
+      'POST',
+      { target_os: targetOs },
+    );
+    if (usage.flags.json) {
+      printJson(payload.data ?? {});
+      return 0;
+    }
+    process.stdout.write(`${payload.data?.prompt ?? ''}\n`);
+    return 0;
+  }
+  throw new Error('Usage: koryphaios node list | discover | pair | inspect | setup-prompt');
+}
+
+async function commandMachine(usage: Usage): Promise<number> {
+  await requireHealth();
+  const verb = usage.positionals[0];
+  if (verb === 'list') {
+    const node = textFlag(usage.flags, 'node');
+    const path = node
+      ? `/api/compute-nodes/machines?node=${encodeURIComponent(node)}`
+      : '/api/compute-nodes/machines';
+    const payload = await api<{
+      data?: { machines?: MachineRow[]; capacity?: unknown; errors?: unknown[] };
+    }>(path);
+    const data = payload.data ?? { machines: [] };
+    if (usage.flags.json) {
+      printJson(data);
+      return 0;
+    }
+    const machines = data.machines ?? [];
+    if (machines.length === 0) process.stdout.write('no ephemeral machines\n');
+    for (const machine of machines) {
+      process.stdout.write(
+        `${machine.id.padEnd(14)} ${machine.node_id}  ${machine.target_id}  ${machine.status.padEnd(8)} ${machine.cpus} CPU  ${machine.ram_mb} MB\n`,
+      );
+    }
+    return 0;
+  }
+  if (verb === 'spawn') {
+    const node = textFlag(usage.flags, 'node');
+    const target = textFlag(usage.flags, 'target');
+    if (!node) throw new Error('machine spawn requires --node NODE_ID');
+    if (!target) throw new Error('machine spawn requires --target TARGET_ID');
+    const body = {
+      node_id: node,
+      target_id: target,
+      cpus: numberFlag(usage.flags, 'cpus', 2),
+      ram_mb: numberFlag(usage.flags, 'ram', 2048),
+      ...(textFlag(usage.flags, 'ttl') ? { ttl_sec: numberFlag(usage.flags, 'ttl', 3600) } : {}),
+      gui: usage.flags.gui === true,
+      ...(textFlag(usage.flags, 'workspace-mode')
+        ? { workspace_mode: textFlag(usage.flags, 'workspace-mode') }
+        : {}),
+    };
+    const payload = await api<{ data?: { machine: MachineRow; capacity?: unknown } }>(
+      '/api/compute-nodes/machines',
+      'POST',
+      body,
+    );
+    if (usage.flags.json) {
+      printJson(payload.data ?? {});
+      return 0;
+    }
+    const machine = payload.data?.machine;
+    process.stdout.write(
+      `started ${machine?.id ?? 'machine'} on ${node} (${machine?.status ?? 'starting'})\n`,
+    );
+    return 0;
+  }
+  if (verb === 'exec') {
+    const machineId = usage.positionals[1];
+    const node = textFlag(usage.flags, 'node');
+    if (!machineId) throw new Error('machine exec requires MACHINE_ID');
+    if (!node) throw new Error('machine exec requires --node NODE_ID');
+    const argv = usage.trailing.length > 0 ? usage.trailing : usage.positionals.slice(2);
+    if (argv.length === 0) throw new Error('machine exec requires a command after --');
+    const payload = await api<{
+      data?: { exit_code: number | null; stdout: string; stderr: string; timed_out: boolean };
+    }>(
+      `/api/compute-nodes/machines/${encodeURIComponent(node)}/${encodeURIComponent(machineId)}/exec`,
+      'POST',
+      {
+        command: argv[0],
+        args: argv.slice(1),
+      },
+    );
+    const result = payload.data;
+    if (usage.flags.json) {
+      printJson(result ?? {});
+      return result?.exit_code === 0 ? 0 : 1;
+    }
+    if (result?.stdout) process.stdout.write(result.stdout);
+    if (result?.stderr) process.stderr.write(result.stderr);
+    return result?.exit_code === 0 ? 0 : 1;
+  }
+  if (verb === 'stop') {
+    const machineId = usage.positionals[1];
+    const node = textFlag(usage.flags, 'node');
+    if (!machineId) throw new Error('machine stop requires MACHINE_ID');
+    if (!node) throw new Error('machine stop requires --node NODE_ID');
+    const payload = await api<{ data?: { machine: MachineRow; capacity?: unknown } }>(
+      `/api/compute-nodes/machines/${encodeURIComponent(node)}/${encodeURIComponent(machineId)}`,
+      'DELETE',
+    );
+    if (usage.flags.json) {
+      printJson(payload.data ?? {});
+      return 0;
+    }
+    process.stdout.write(`stopped ${machineId} (resources released)\n`);
+    return 0;
+  }
+  throw new Error('Usage: koryphaios machine list | spawn | exec | stop');
+}
+
 export async function runAgentCli(argv: string[]): Promise<number> {
   const usage = parseArgs(argv);
   applyTargetFlags(usage.flags);
@@ -1332,6 +1637,10 @@ export async function runAgentCli(argv: string[]): Promise<number> {
       return commandUnblock(usage);
     case 'collect':
       return commandCollect(usage);
+    case 'node':
+      return commandNode(usage);
+    case 'machine':
+      return commandMachine(usage);
     default:
       process.stderr.write(`unknown command: ${usage.command}\n\n${AGENT_HELP}`);
       return 64;

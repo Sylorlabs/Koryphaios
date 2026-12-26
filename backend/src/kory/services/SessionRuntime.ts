@@ -183,7 +183,7 @@ export class SessionRuntime {
 
   /** Skills whose full instructions this chat's agent already holds in its
    *  live context (load_skill_detail results not yet compacted, pruned, or
-   *  shrunk away). The feeder feeds these as minimal pointers only. */
+   *  shrunk away). The feeder feeds these as reminder pointers only. */
   skillDetailInContext = new Map<string, string>();
 
   /** Skills rendered in full in the current system prompt. */

@@ -205,12 +205,7 @@ export interface SkillRevision {
 }
 
 export type SkillUpdateConflictKind =
-  | 'up-to-date'
-  | 'no-bundled-change'
-  | 'local-only'
-  | 'clean-update'
-  | 'conflict'
-  | 'unknown-base';
+  'up-to-date' | 'no-bundled-change' | 'local-only' | 'clean-update' | 'conflict' | 'unknown-base';
 
 export interface SkillUpdateConflict {
   kind: SkillUpdateConflictKind;
@@ -397,7 +392,7 @@ export interface SkillResolutionPreview {
   selected: Array<{
     skill: SkillRevision;
     reason: string;
-    representation: 'full' | 'compact' | 'minimal';
+    representation: 'full' | 'compact' | 'minimal' | 'reminder';
     contextCost: number;
     fullContextCost: number;
     omittedDetailChars: number;
@@ -408,7 +403,7 @@ export interface SkillResolutionPreview {
   omittedByBudget: string[];
   compressedByBudget: Array<{
     name: string;
-    representation: 'compact' | 'minimal';
+    representation: 'compact' | 'minimal' | 'reminder';
     fullContextCost: number;
     contextCost: number;
     omittedDetailChars: number;

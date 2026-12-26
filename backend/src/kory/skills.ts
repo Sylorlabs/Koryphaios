@@ -223,7 +223,7 @@ export interface ResolvedSkill {
   omittedDetailChars: number;
 }
 
-export type SkillRepresentation = 'full' | 'compact' | 'minimal';
+export type SkillRepresentation = 'full' | 'compact' | 'minimal' | 'reminder';
 
 /** Older persisted resolutions have only human-readable reasons. */
 export function isDirectSkillSelection(
@@ -421,8 +421,29 @@ export function validateSkillDocument(
   };
 }
 
+function stripDerivedDepthForHash(content: string): string {
+  // `depth` is derived from the broader graph at runtime; it is never authored
+  // meaning. A depth-only correction (for example the installer fixing a stale
+  // `depth: 0`) must not rebind the revision hash and orphan recorded
+  // qualification evidence. Normalize every depth declaration to a fixed
+  // placeholder (preserving the hashes of skills already at depth 0) in both
+  // markdown metadata headers and v2 sidecars.
+  return content.replace(/^([^\S\r\n]*depth\s*:[^\S\r\n]*)\d+/gm, '$10');
+}
+
+/**
+ * Canonical content for revision hashing. Derived fields (hierarchy depth)
+ * are excluded so a bookkeeping-only rewrite of an installed copy never
+ * rebinds evidence recorded against this revision.
+ */
+export function canonicalSkillContentForHash(content: string): string {
+  return stripDerivedDepthForHash(content);
+}
+
 function stableRevisionHash(sidecarContent: string, sourceContent: string): string {
-  return sha256(`${sidecarContent}\n${sourceContent}`);
+  return sha256(
+    `${canonicalSkillContentForHash(sidecarContent)}\n${canonicalSkillContentForHash(sourceContent)}`,
+  );
 }
 const AUTHORITY_KEYS = ['allowed-tools', 'scripts', 'binaries', 'network', 'network-requirements'];
 const TRIGGER_STOP_WORDS = new Set([
@@ -2631,7 +2652,7 @@ function revisionFromContent(
     coreInstructions: match?.[2]?.trim() ?? '',
     content,
     instructions: match?.[2]?.trim() ?? '',
-    hash: sha256(content),
+    hash: sha256(canonicalSkillContentForHash(content)),
     validation,
     compatibility,
     metadata: {
@@ -3928,11 +3949,18 @@ export function validateSkillHierarchy(skills: SkillRevision[]): string[] {
     depthMemo.set(name, depth);
     return depth;
   };
+  // Depth is derived from the broader graph, never an authored contract.
+  // Normalize it at validation time so a stale stored value can neither warn
+  // on every launch nor reach the resolver's ordering/budget logic.
   for (const skill of skills) {
-    if (skill.metadata.depth !== actualDepth(skill.name)) {
-      hierarchyErrors.push(
-        `${skill.name} declares depth ${skill.metadata.depth}, expected ${actualDepth(skill.name)}`,
-      );
+    const expectedDepth = actualDepth(skill.name);
+    if (skill.metadata.depth !== expectedDepth) {
+      try {
+        skill.metadata.depth = expectedDepth;
+      } catch {
+        // Frozen revision objects keep their declared value; resolution still
+        // proceeds from the broader graph itself.
+      }
     }
     for (const facet of skill.metadata.facets) {
       if (hasBroader(facet, skill.name) || hasBroader(skill.name, facet)) {
@@ -4116,7 +4144,7 @@ function hierarchyBreadcrumbs(
     .sort();
   // Minimal is the context-pressure fallback. Hierarchy closure is still
   // enforced by the resolver; compact/full forms expose the readable graph.
-  if (representation === 'minimal') return [];
+  if (representation === 'minimal' || representation === 'reminder') return [];
   const visibleNarrower = representation === 'compact' ? narrower.slice(0, 6) : narrower;
   const hiddenNarrower = narrower.length - visibleNarrower.length;
   return [
@@ -4128,11 +4156,27 @@ function hierarchyBreadcrumbs(
   ].filter(Boolean);
 }
 
+function reminderInstructions(skill: SkillRevision): string {
+  // The full text is already in the live context (a load_skill_detail result
+  // that compaction/pruning has not removed, or `remind_of_skill`). Re-pasting
+  // it every turn burns the window twice for the same guidance; point back at
+  // the copy already held instead. Deliberately short: name, revision, where
+  // it was loaded, and the reload escape hatch only.
+  return [
+    `${skill.name} (${skill.source}) is already in your context in full - do not reload it.`,
+    `Revision: ${skill.hash}. It was loaded earlier in this conversation and is still above; follow it from there.`,
+    `If you can no longer see it, call load_skill_detail with reload=true, or call remind_of_skill ${skill.name} to re-point here.`,
+  ].join('\n');
+}
+
 function representationInstructions(
   skill: SkillRevision,
   representation: SkillRepresentation,
   availableSkills: readonly SkillRevision[],
 ): string {
+  if (representation === 'reminder') {
+    return reminderInstructions(skill);
+  }
   if (skill.storageVersion === 2) {
     const boundaries = [
       ...hierarchyBreadcrumbs(skill, representation, availableSkills),
@@ -4344,8 +4388,8 @@ export function resolveSkills(
     agentBlocked?: readonly string[];
     /** Skills whose full instructions the agent already holds in its live
      * context (a load_skill_detail result that compaction, pruning, or a
-     * context shrink has not removed). They are fed as minimal pointers only,
-     * so the feeder does not re-stuff text the agent already ate. */
+     * context shrink has not removed). They are fed as `reminder` pointers
+     * only, so the feeder does not re-stuff text the agent already ate. */
     detailAlreadyInContext?: readonly string[];
   } = {},
 ): SkillResolverResult {
@@ -4639,9 +4683,13 @@ export function resolveSkills(
       full: { block: renderSkillPromptBlock(skill, reason, 'full', candidates), cost: 0 },
       compact: { block: renderSkillPromptBlock(skill, reason, 'compact', candidates), cost: 0 },
       minimal: { block: renderSkillPromptBlock(skill, reason, 'minimal', candidates), cost: 0 },
+      reminder: {
+        block: renderSkillPromptBlock(skill, reason, 'reminder', candidates),
+        cost: 0,
+      },
     });
     const variants = representations.get(skill.name)!;
-    for (const representation of ['full', 'compact', 'minimal'] as const) {
+    for (const representation of ['full', 'compact', 'minimal', 'reminder'] as const) {
       variants[representation].cost = variants[representation].block.length;
     }
   }
@@ -4687,8 +4735,11 @@ export function resolveSkills(
   for (const skill of ordered.filter((item) => mandatory.has(item.name))) {
     const variants = representations.get(skill.name)!;
     includedNames.add(skill.name);
-    chosenRepresentation.set(skill.name, 'minimal');
+    // Already in the live context: a short reminder pointer, not minimal
+    // guidance (which for V1 packages still pastes the full body).
+    chosenRepresentation.set(skill.name, detailInContext.has(skill.name) ? 'reminder' : 'minimal');
     if (
+      !detailInContext.has(skill.name) &&
       (options.warnOnAuthoredBudgetOverflow ?? options.contextBudget !== undefined) &&
       variants.minimal.cost > skill.metadata.contextBudget
     ) {
@@ -4721,13 +4772,14 @@ export function resolveSkills(
     const dependencyMissing = dependencies.some((name) => !includedNames.has(name));
     const trialIncludedNames = new Set(includedNames).add(skill.name);
     const trialSkills = ordered.filter((item) => trialIncludedNames.has(item.name));
-    const trialChoices = new Map(chosenRepresentation).set(skill.name, 'minimal');
+    const floorRepresentation = detailInContext.has(skill.name) ? 'reminder' : 'minimal';
+    const trialChoices = new Map(chosenRepresentation).set(skill.name, floorRepresentation);
     const trialCost = renderResolvedSkillSection(
       materialize(trialSkills, trialChoices),
     ).totalContextCost;
     if (!dependencyMissing && trialCost <= contextBudget) {
       includedNames.add(skill.name);
-      chosenRepresentation.set(skill.name, 'minimal');
+      chosenRepresentation.set(skill.name, floorRepresentation);
     } else {
       omittedByBudget.push(skill.name);
       candidateRejections.set(
@@ -4842,7 +4894,7 @@ export function resolveSkills(
   const totalContextCost = renderedSection.totalContextCost;
   const compressedByBudget = selected
     .filter(
-      (item): item is ResolvedSkill & { representation: 'compact' | 'minimal' } =>
+      (item): item is ResolvedSkill & { representation: 'compact' | 'minimal' | 'reminder' } =>
         item.representation !== 'full',
     )
     .map((item) => ({
@@ -4903,7 +4955,7 @@ export function resolveSkills(
       .map((item) => item.skill.name);
     if (stillSelected.length > 0) {
       warnings.push(
-        `Fed as minimal pointers only; full guidance is already in this agent's context from load_skill_detail: ${stillSelected.join(', ')}`,
+        `Reminded only; full guidance is already in this agent's context from load_skill_detail: ${stillSelected.join(', ')}`,
       );
     }
   }
@@ -5123,11 +5175,7 @@ export function countBundledUpdates(): number {
 }
 
 export type DefaultUpdateChoice =
-  | 'replace'
-  | 'merge'
-  | 'keep-local'
-  | 'merge-with-agent'
-  | 'cherry-pick';
+  'replace' | 'merge' | 'keep-local' | 'merge-with-agent' | 'cherry-pick';
 
 export function applyDefaultUpdate(
   _projectRoot: string,
@@ -5207,7 +5255,8 @@ export function applyDefaultUpdate(
       if (local.storageVersion === 1) {
         const frontmatter =
           bundled.match(/^---\n[\s\S]*?\n---\n?/)?.[0] ??
-          (local.sourceContent.match(/^---\n[\s\S]*?\n---\n?/)?.[0] ?? '');
+          local.sourceContent.match(/^---\n[\s\S]*?\n---\n?/)?.[0] ??
+          '';
         const next = `${frontmatter}# ${name}\n\n${mergedBody}\n`;
         if (!validateSkillContent(next).valid) {
           throw new Error('Cherry-picked skill content is invalid');

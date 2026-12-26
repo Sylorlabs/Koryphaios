@@ -291,6 +291,7 @@ export const READ_ONLY_TOOLS = new Set([
   'get_model_pricing',
   'get_usage_summary',
   'load_skill_detail',
+  'remind_of_skill',
   'list_notes',
   'search_notes',
   'read_note',

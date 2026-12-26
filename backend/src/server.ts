@@ -87,6 +87,7 @@ import { feedRoutes } from './routes/v1/feed';
 import { agentMessageRoutes } from './routes/v1/agent-messages';
 import { appearanceRoutes } from './routes/v1/appearance';
 import { desktopUiRoutes } from './routes/v1/desktop-ui';
+import { computeNodeRoutes } from './compute-nodes/routes';
 import { runRoutes } from './routes/v1/runs';
 import { updateRoutes } from './routes/v1/updates';
 import { cliChatImportRoutes } from './routes/v1/cli-chat-import';
@@ -137,6 +138,7 @@ const baseApp = new Elysia()
   .use(desktopUiRoutes)
   .use(runRoutes)
   .use(updateRoutes)
+  .use(computeNodeRoutes)
   .use(cliChatImportRoutes);
 
 export type App = typeof baseApp;

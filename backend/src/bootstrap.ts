@@ -79,6 +79,7 @@ import {
   ManageContextTool,
   LoadSkillDetailTool,
   ManageSkillFeedingTool,
+  RemindOfSkillTool,
   ListWorkflowsTool,
   StartWorkflowTool,
   UpdateWorkflowTool,
@@ -461,9 +462,9 @@ export async function initTools(providers: ProviderRegistry) {
         supported.includes(context.activeProvider as CliResearchProviderName)
           ? (context.activeProvider as CliResearchProviderName)
           : null;
-      const candidates = [...new Set([preferred, ...supported].filter(Boolean))] as Array<
-        CliResearchProviderName
-      >;
+      const candidates = [
+        ...new Set([preferred, ...supported].filter(Boolean)),
+      ] as Array<CliResearchProviderName>;
 
       for (const providerName of candidates) {
         if (!cliResearchBoundary(providerName).eligible) continue;
@@ -575,6 +576,7 @@ export async function initTools(providers: ProviderRegistry) {
     new UpdateGoalTool(),
     new EditGoalChecklistTool(),
     new LoadSkillDetailTool(),
+    new RemindOfSkillTool(),
     new ManageSkillFeedingTool(),
     new ListWorkflowsTool(),
     new StartWorkflowTool(),

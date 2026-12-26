@@ -77,7 +77,7 @@ export { ManageMcpServerTool } from './manage-mcp';
 export { ManageSettingsTool } from './manage-settings';
 export { ListMcpToolsTool, InvokeMcpTool } from './external-mcp';
 export { FetchContextTool, PruneContextTool, ManageContextTool } from './context';
-export { LoadSkillDetailTool, ManageSkillFeedingTool } from './skills';
+export { LoadSkillDetailTool, ManageSkillFeedingTool, RemindOfSkillTool } from './skills';
 export { CreateGoalTool, UpdateGoalTool, EditGoalChecklistTool } from './goals';
 export { checklistTools } from './checklists';
 export {

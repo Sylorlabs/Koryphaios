@@ -18,7 +18,8 @@ export type SettingsTab =
   | 'images'
   | 'video'
   | 'mcp'
-  | 'agents';
+  | 'agents'
+  | 'compute';
 
 export type SettingsGroup =
   'Intelligence' | 'Workspace' | 'Knowledge' | 'Experience' | 'Operations';
@@ -104,6 +105,32 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogEntry[] = [
     scope: 'This device',
     group: 'Workspace',
     keywords: ['link', 'device', 'mobile', 'phone', 'qr', 'remote', 'desktop', 'computer', 'pair'],
+  },
+  {
+    id: 'compute',
+    label: 'Compute nodes',
+    description:
+      'Pair secondary computers for extra CPU, RAM, or another OS. Local execution stays the default.',
+    scope: 'This app',
+    group: 'Workspace',
+    keywords: [
+      'node',
+      'compute',
+      'remote',
+      'machine',
+      'vm',
+      'kvm',
+      'cgroup',
+      'os',
+      'target',
+      'windows',
+      'linux',
+      'cachyos',
+      'debian',
+      'pair',
+      'lan',
+      'mdns',
+    ],
   },
   {
     id: 'archived',

@@ -28,8 +28,7 @@ export interface ResponseCheckpoint {
 }
 
 export type DisplayFeedItem =
-  | { id: string; kind: 'entry'; entry: FeedEntryLocal; originalIndex: number }
-  | WorkedSummaryRow;
+  { id: string; kind: 'entry'; entry: FeedEntryLocal; originalIndex: number } | WorkedSummaryRow;
 
 export interface TurnDisplayModel {
   items: DisplayFeedItem[];
@@ -68,7 +67,12 @@ const ACTIVITY_AFTER_TEXT_TYPES = new Set<FeedEntryLocal['type']>([
  * (namespace prefixes stripped, snake_case) — kept local so this module
  * stays free of store imports.
  */
-const SKILL_LOAD_TOOL_NAMES = new Set(['skill', 'load_skill', 'load_skill_detail']);
+const SKILL_LOAD_TOOL_NAMES = new Set([
+  'skill',
+  'load_skill',
+  'load_skill_detail',
+  'remind_of_skill',
+]);
 
 function normalizeTurnToolName(name: string): string {
   const bare =
@@ -213,9 +217,8 @@ interface TurnMeta {
 
 function readTurnMeta(entry: FeedEntryLocal): TurnMeta {
   const meta = entry.metadata;
-  const directTurnId = typeof meta?.turnMessageId === 'string' && meta.turnMessageId
-    ? meta.turnMessageId
-    : undefined;
+  const directTurnId =
+    typeof meta?.turnMessageId === 'string' && meta.turnMessageId ? meta.turnMessageId : undefined;
   const directCompleted = meta?.turnCompleted === true;
   const directCompletedAt =
     typeof meta?.turnCompletedAt === 'number' && Number.isFinite(meta.turnCompletedAt)
@@ -312,11 +315,16 @@ function sumKnownDurationMs(entries: readonly FeedEntryLocal[]): number {
       total += sumKnownDurationMs(entry.entries);
       continue;
     }
-    if (typeof entry.durationMs === 'number' && Number.isFinite(entry.durationMs) && entry.durationMs > 0) {
+    if (
+      typeof entry.durationMs === 'number' &&
+      Number.isFinite(entry.durationMs) &&
+      entry.durationMs > 0
+    ) {
       total += entry.durationMs;
       continue;
     }
-    const toolResult = entry.metadata?.toolResult as { durationMs?: unknown; timeUnknown?: unknown } | undefined;
+    const toolResult = entry.metadata?.toolResult as
+      { durationMs?: unknown; timeUnknown?: unknown } | undefined;
     if (
       toolResult &&
       toolResult.timeUnknown !== true &&
@@ -345,7 +353,8 @@ function computeWorkedDurationMs(
   let endAt: number | undefined;
   for (const entry of workEntries) {
     const earliest = earliestTimestamp(entry);
-    if (earliest !== undefined) startAt = startAt === undefined ? earliest : Math.min(startAt, earliest);
+    if (earliest !== undefined)
+      startAt = startAt === undefined ? earliest : Math.min(startAt, earliest);
     const latest = latestTimestamp(entry);
     if (latest !== undefined) endAt = endAt === undefined ? latest : Math.max(endAt, latest);
   }
@@ -481,10 +490,7 @@ export function buildTurnDisplayModel(
       let finalIdx = -1;
       for (let i = lastIdx; i >= cursor; i--) {
         const candidate = segment[i];
-        if (
-          candidate.meta.turnKey === turnKey &&
-          hasVisibleFinalResponseBody(candidate.entry)
-        ) {
+        if (candidate.meta.turnKey === turnKey && hasVisibleFinalResponseBody(candidate.entry)) {
           finalIdx = i;
           break;
         }
@@ -516,8 +522,7 @@ export function buildTurnDisplayModel(
       let workStartIdx = -1;
       for (let i = cursor; i < finalIdx; i++) {
         const row = segment[i];
-        const belongsToOtherTurn =
-          row.meta.turnKey !== undefined && row.meta.turnKey !== turnKey;
+        const belongsToOtherTurn = row.meta.turnKey !== undefined && row.meta.turnKey !== turnKey;
         if (belongsToOtherTurn) continue;
         if (
           WORK_ENTRY_TYPES.has(row.entry.type) ||
@@ -555,11 +560,7 @@ export function buildTurnDisplayModel(
         // gets a worked bar, whatever the wall-clock latency was.
         const showWorkedBar = hasRealToolWork(workEntries);
         const { durationMs, timeUnknown } = showWorkedBar
-          ? computeWorkedDurationMs(
-              workEntries,
-              finalRow.entry,
-              turnCompletedAt,
-            )
+          ? computeWorkedDurationMs(workEntries, finalRow.entry, turnCompletedAt)
           : { durationMs: undefined, timeUnknown: false };
         const formatted = showWorkedBar ? formatWorkedDuration(durationMs) : undefined;
         const summaryText = formatted ? `Worked for ${formatted}` : 'Worked';

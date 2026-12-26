@@ -8,6 +8,7 @@
 
 import { browser } from '$app/environment';
 import { apiFetch } from '$lib/api.svelte';
+import { isPublicPreview } from '$lib/demo-flags';
 import { loadFont } from '$lib/fonts';
 import {
   DEFAULT_CUSTOM_BASE_COLOR,
@@ -336,6 +337,10 @@ function createThemeStore() {
   }
 
   function activeScheme(): ThemeScheme {
+    // The public preview always renders the dark Kintsugi theme so the embedded
+    // app matches the website and the light theme's tan fills never look like
+    // highlighted text.
+    if (isPublicPreview) return 'dark';
     return mode === 'system' ? systemScheme() : mode;
   }
 
@@ -383,20 +388,54 @@ function createThemeStore() {
     root.style.fontSize = z === 1 ? '' : `${(16 * z).toFixed(2)}px`;
     const scaled = (base: number) => `${(base * z).toFixed(2)}px`;
     for (const [token, px] of [
-      ['--space-1', 4], ['--space-2', 8], ['--space-3', 12], ['--space-4', 16],
-      ['--space-5', 20], ['--space-6', 24], ['--space-8', 32], ['--space-10', 40],
-      ['--space-12', 48], ['--space-16', 64], ['--space-20', 80], ['--space-24', 96],
-      ['--size-1', 4], ['--size-2', 8], ['--size-3', 12], ['--size-4', 16],
-      ['--size-5', 20], ['--size-6', 24], ['--size-7', 28], ['--size-8', 32],
-      ['--size-9', 36], ['--size-10', 40], ['--size-11', 44], ['--size-12', 48],
-      ['--size-14', 56], ['--size-16', 64], ['--size-20', 80], ['--size-24', 96],
-      ['--size-32', 128], ['--size-40', 160], ['--size-48', 192], ['--size-56', 224],
+      ['--space-1', 4],
+      ['--space-2', 8],
+      ['--space-3', 12],
+      ['--space-4', 16],
+      ['--space-5', 20],
+      ['--space-6', 24],
+      ['--space-8', 32],
+      ['--space-10', 40],
+      ['--space-12', 48],
+      ['--space-16', 64],
+      ['--space-20', 80],
+      ['--space-24', 96],
+      ['--size-1', 4],
+      ['--size-2', 8],
+      ['--size-3', 12],
+      ['--size-4', 16],
+      ['--size-5', 20],
+      ['--size-6', 24],
+      ['--size-7', 28],
+      ['--size-8', 32],
+      ['--size-9', 36],
+      ['--size-10', 40],
+      ['--size-11', 44],
+      ['--size-12', 48],
+      ['--size-14', 56],
+      ['--size-16', 64],
+      ['--size-20', 80],
+      ['--size-24', 96],
+      ['--size-32', 128],
+      ['--size-40', 160],
+      ['--size-48', 192],
+      ['--size-56', 224],
       ['--size-64', 256],
-      ['--radius-sm', 4], ['--radius-md', 8], ['--radius-lg', 10], ['--radius-xl', 14],
+      ['--radius-sm', 4],
+      ['--radius-md', 8],
+      ['--radius-lg', 10],
+      ['--radius-xl', 14],
       ['--radius-2xl', 18],
-      ['--text-xs', 11], ['--text-sm', 13], ['--text-base', 14], ['--text-md', 14],
-      ['--text-lg', 16], ['--text-xl', 18], ['--text-2xl', 20],
-      ['--sidebar-width-collapsed', 40], ['--header-height', 52], ['--footer-height', 56],
+      ['--text-xs', 11],
+      ['--text-sm', 13],
+      ['--text-base', 14],
+      ['--text-md', 14],
+      ['--text-lg', 16],
+      ['--text-xl', 18],
+      ['--text-2xl', 20],
+      ['--sidebar-width-collapsed', 40],
+      ['--header-height', 52],
+      ['--footer-height', 56],
       ['--drawer-width', 360],
     ] as const) {
       root.style.setProperty(token, scaled(px));

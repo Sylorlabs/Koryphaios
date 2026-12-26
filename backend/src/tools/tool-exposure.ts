@@ -78,6 +78,7 @@ const EXPOSURE_HINTS: Readonly<Record<string, string>> = Object.freeze({
   get_model_pricing: 'Read per-model prices before choosing a route. params: models, provider',
   get_usage_summary: 'Read spend so far, spend caps and quota states. params: scope, sessionId',
   load_skill_detail: 'Load the full instructions for one skill. params: name',
+  remind_of_skill: 'Short reminder pointer for a skill already in context. params: name',
   remember:
     'Save a durable fact, user preference, or rule to local universal/project memory without asking permission. params: text, scope (universal/project/session), kind (memory/rules/preferences), document?, section?, triggers?',
   recall:

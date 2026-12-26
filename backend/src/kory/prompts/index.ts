@@ -138,7 +138,7 @@ export interface PromptManifest {
     source: string;
     hash: string;
     reason: string;
-    representation: 'full' | 'compact' | 'minimal';
+    representation: 'full' | 'compact' | 'minimal' | 'reminder';
     contextCost: number;
     fullContextCost: number;
     omittedDetailChars: number;
@@ -840,7 +840,7 @@ export function compilePrompt(input: {
      * stops injecting them (see resolveSkills for the exact semantics). */
     agentBlocked?: string[];
     /** Skills whose full text the agent already holds in context from
-     * load_skill_detail; they are fed as minimal pointers only. */
+     * load_skill_detail; they are fed as reminder pointers only. */
     detailAlreadyInContext?: string[];
   };
 }): CompiledPrompt {

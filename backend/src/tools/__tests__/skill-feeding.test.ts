@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   LoadSkillDetailTool,
   ManageSkillFeedingTool,
+  RemindOfSkillTool,
   skillContextControls,
   toolResultsContain,
 } from '../skills';
@@ -92,6 +93,28 @@ describe('LoadSkillDetailTool feeder tracking', () => {
     expect(output.isError).toBe(false);
     expect(loaded).toEqual(['plan-mode']);
     expect(output.output).toContain('# plan-mode');
+  });
+
+  test('remind_of_skill returns a short pointer without re-pasting the body', async () => {
+    const ctx = {
+      ...baseCtx(),
+      ...skillContextControls({ owner: {}, fullInPrompt: (name) => name === 'plan-mode' }),
+    };
+    const output = await new RemindOfSkillTool().run(ctx, call({ name: 'plan-mode' }));
+    expect(output.isError).toBe(false);
+    expect(output.output).toContain('Reminder: plan-mode');
+    expect(output.output).toContain('Revision:');
+    expect(output.output).not.toContain('# plan-mode');
+    expect(output.output.length).toBeLessThan(600);
+  });
+
+  test('remind_of_skill points at load_skill_detail when the skill is not held yet', async () => {
+    const ctx = { ...baseCtx(), ...skillContextControls({ owner: {} }) };
+    const output = await new RemindOfSkillTool().run(ctx, call({ name: 'plan-mode' }));
+    expect(output.isError).toBe(true);
+    expect(output.output).toContain('not in your context yet');
+    expect(output.output).toContain('load_skill_detail');
+    expect(output.output).not.toContain('# plan-mode');
   });
 
   test('does not report when the skill is unknown', async () => {

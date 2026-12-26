@@ -27,6 +27,8 @@ const AGENT_COMMANDS = new Set([
   'dispatch',
   'wait',
   'unblock',
+  'node',
+  'machine',
 ]);
 /**
  * The command must be resolved before any parser runs: `parseAdminArgs` rejects

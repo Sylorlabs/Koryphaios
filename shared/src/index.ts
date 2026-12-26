@@ -44,6 +44,8 @@ export * from './transcript';
 export * from './next-step';
 export * from './source-control';
 export * from './remote-protocol';
+export * from './compute-nodes';
+export * from './compute-node-mdns';
 export * from './updates';
 
 // ============== Agent & Worker Types ==============
@@ -402,7 +404,14 @@ export type {
 } from './types/VoiceTypes';
 
 // ============== Chat Media ==============
-export { MAX_CHAT_MEDIA_BYTES, chatMediaMimeType, chatMediaKind, chatTextMimeType, LARGE_PASTE_ATTACHMENT_CHARS, largePasteThreshold } from './media';
+export {
+  MAX_CHAT_MEDIA_BYTES,
+  chatMediaMimeType,
+  chatMediaKind,
+  chatTextMimeType,
+  LARGE_PASTE_ATTACHMENT_CHARS,
+  largePasteThreshold,
+} from './media';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Backward Compatibility Re-exports

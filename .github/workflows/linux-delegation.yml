@@ -33,9 +33,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Delegated work transport tests
-        run: bun test backend/src/devices/delegated-work.test.ts
+        run: bun run scripts/test-backend-isolated.ts --file backend/src/devices/delegated-work.test.ts
       - name: Linked-device authority tests
-        run: bun test backend/src/devices/device-authority.test.ts
+        run: bun run scripts/test-backend-isolated.ts --file backend/src/devices/device-authority.test.ts
       - name: Agent CLI smoke
         run: |
           bun scripts/kory-cli.ts help

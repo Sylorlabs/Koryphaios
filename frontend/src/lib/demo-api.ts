@@ -11,7 +11,7 @@ import type { Goal, GoalChecklistItem, GoalScope, Session } from '@koryphaios/sh
 import type { ChangeSummary } from '@koryphaios/shared';
 import type { Checklist, ChecklistItem, ChecklistItemStatus } from '@koryphaios/shared';
 import type { FallbackChain, FallbackChainRole } from '@koryphaios/shared';
-import { isPublicPreview } from '$lib/demo-flags';
+import { PUBLIC_PREVIEW_MODEL, PUBLIC_PREVIEW_REASONING, isPublicPreview } from '$lib/demo-flags';
 
 const now = Date.now();
 
@@ -509,17 +509,32 @@ const BILLING_LIVE = {
   balances: BILLING_CREDITS.balances,
 };
 
-// ─── Public preview: verified sample model catalog ─────────────────────────
-// Model IDs and display names come from current app catalog evidence
-// (cline-catalog.generated.ts): deepseek/deepseek-v4.1-flash and
-// deepseek/deepseek-v4-pro, with their catalog-reported reasoning ladders.
-export const PREVIEW_PRIMARY_MODEL = 'deepseek:deepseek-v4.1-flash';
+// ─── Public preview: current sample model catalog ───────────────────────────
+// Model IDs and display names come from current app catalog evidence:
+// - GPT-6.2 Sol and GPT-6.2 Astra: Codex CLI and OpenAI API catalog rows
+//   (backend/.koryphaios/codex-home/skills/.system/openai-docs/references/latest-model.md,
+//   backend/koryphaios.json).
+// - Claude Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5: the latest Anthropic
+//   rows in cline-catalog.generated.ts and shared fusion fixtures.
+// - DeepSeek V4.1 Flash: the single DeepSeek row, with its catalog ladder.
+// The primary model is GPT-6.2 Sol on Codex CLI at high reasoning.
+export const PREVIEW_PRIMARY_MODEL = PUBLIC_PREVIEW_MODEL;
+export const PREVIEW_PRIMARY_REASONING = PUBLIC_PREVIEW_REASONING;
 export const PREVIEW_MODEL_LABELS: Record<string, string> = {
+  'codex:gpt-6.2-sol': 'GPT-6.2 Sol',
+  'codex:gpt-6.2-astra': 'GPT-6.2 Astra',
+  'claude:claude-fable-5-2': 'Claude Fable 5.2',
+  'claude:claude-opus-5-5': 'Claude Opus 5.5',
+  'claude:claude-sonnet-5-5': 'Claude Sonnet 5.5',
+  'claude:claude-haiku-5-5': 'Claude Haiku 5.5',
+  'openai:gpt-6.2-sol': 'GPT-6.2 Sol',
+  'openai:gpt-6.2-astra': 'GPT-6.2 Astra',
+  'openai:gpt-6.1-terra': 'GPT-6.1 Terra',
   'deepseek:deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
-  'deepseek:deepseek-v4-pro': 'DeepSeek V4 Pro',
 };
 export const PREVIEW_MODEL_STEPS = [
-  { provider: 'deepseek', model: 'deepseek-v4-pro', reasoningLevel: 'high' as const },
+  { provider: 'claude', model: 'claude-fable-5-2', reasoningLevel: 'high' as const },
+  { provider: 'openai', model: 'gpt-6.2-astra', reasoningLevel: 'high' as const },
   { provider: 'deepseek', model: 'deepseek-v4.1-flash', reasoningLevel: 'high' as const },
 ];
 

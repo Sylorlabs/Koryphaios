@@ -6,6 +6,7 @@ import { createSessionWorkspace } from '../../kory/session-workspace';
 import { BashTool } from '../bash';
 import { ReadFileTool } from '../files';
 import { ToolRegistry, type ToolContext } from '../registry';
+import { osSandboxOperational } from '../../security/os-sandbox';
 
 // The mandatory boundary used to come only from ownership: a Koryphaios-owned
 // session checkout or an explicit review root. Workers pointed straight at an
@@ -68,9 +69,16 @@ describe('host-issued requiredWorkspaceRoot grant', () => {
     const read = await execute('read_file', { path: 'a.txt' }, ctx);
     expect(read.isError).toBeFalsy();
     expect(String(read.output)).toContain('hello');
+    // bash under a mandatory grant is kernel-confined; where no engine can
+    // confine (bwrap installed but user namespaces denied), the sandboxed
+    // command must fail closed rather than run unconfined.
     const ls = await execute('bash', { command: 'ls' }, ctx);
-    expect(ls.isError).toBeFalsy();
-    expect(String(ls.output)).toContain('a.txt');
+    if (osSandboxOperational()) {
+      expect(ls.isError).toBeFalsy();
+      expect(String(ls.output)).toContain('a.txt');
+    } else {
+      expect(ls.isError).toBeTruthy();
+    }
     rmSync(repo, { recursive: true, force: true });
   });
 

@@ -95,6 +95,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   respan: 'Respan',
   vertexai: 'Vertex AI',
   copilot: 'Copilot',
+  deepseek: 'DeepSeek',
   kimicode: 'Kimi Code',
   grok: 'Grok Build',
   opencode: 'OpenCode',

@@ -88,6 +88,7 @@
   import AgentModePicker from '$lib/composer/AgentModePicker.svelte';
   import ComposerAttachMenu from '$lib/composer/ComposerAttachMenu.svelte';
   import ComposerModelControl from '$lib/composer/ComposerModelControl.svelte';
+  import MachinePicker from '$lib/composer/MachinePicker.svelte';
   import ComposerReasoningControl from '$lib/composer/ComposerReasoningControl.svelte';
   import ComposerMoreActionsMenu from '$lib/composer/ComposerMoreActionsMenu.svelte';
   import { createModelParameters } from '$lib/composer/model-parameters.svelte';
@@ -177,6 +178,8 @@
     placeholder?: string;
     /** Optional preselected model for controlled surfaces such as the static demo. */
     initialModel?: string;
+    /** Optional initial reasoning effort for controlled surfaces such as the static demo. */
+    initialReasoningLevel?: string;
     /** Keep context preview entirely client-side on static surfaces with no backend. */
     disableModelPreviewRequests?: boolean;
     /** Bindable mirror of the composer's selected model (e.g. "claude:sonnet")
@@ -219,6 +222,7 @@
     disabledMessage = 'Open a project to start chatting',
     placeholder = 'Ask Koryphaios to inspect, explain, or change this project...',
     initialModel = '',
+    initialReasoningLevel = '',
     disableModelPreviewRequests = false,
     selectedModel = $bindable(''),
     selectedReasoningLevel = $bindable(''),
@@ -323,10 +327,12 @@
 
   function restoreComposerControls(scope: string) {
     const saved = loadComposerSessionState(scope);
-    if (saved.model) {
+    // The restricted public preview always uses its seeded model and reasoning
+    // level, never a previous visitor's saved controls.
+    if (saved.model && !isPublicPreview) {
       suppressPreferenceRestoreFor = saved.model;
       if (saved.model !== selectedModel) selectedModel = saved.model;
-    } else {
+    } else if (!isPublicPreview) {
       suppressPreferenceRestoreFor = '';
       // This chat never picked a model: fall back to the last model used
       // anywhere so the picker isn't empty, matching brand-new chats.
@@ -336,7 +342,9 @@
         if (lastUsed && lastUsed !== selectedModel) selectedModel = lastUsed;
       } catch {}
     }
-    if (saved.reasoningLevel !== undefined) reasoningLevel = saved.reasoningLevel;
+    if (saved.reasoningLevel !== undefined && !isPublicPreview) {
+      reasoningLevel = saved.reasoningLevel;
+    }
     let scopeDef = findModelDef(currentProvider, currentModel);
     // A chat saved on a legacy per-pairing `devin:fusion-…` id restores onto
     // the single `devin:fusion` model with its slot selection prefilled.
@@ -510,7 +518,7 @@
   }
 
   // Reasoning state - now tracks provider AND model
-  let reasoningLevel = $state('medium');
+  let reasoningLevel = $state(initialReasoningLevel || 'medium');
   let showReasoningMenu = $state(false);
   let restoredComposerPreferenceFor = $state('');
 
@@ -643,7 +651,7 @@
       return;
     }
     const saved = loadComposerPreference(model);
-    if (saved.reasoningLevel) reasoningLevel = saved.reasoningLevel;
+    if (saved.reasoningLevel && !isPublicPreview) reasoningLevel = saved.reasoningLevel;
     const def = findModelDef(currentProvider, currentModel);
     speed.tier = def
       ? initialSpeedTier(saved, def.speedTiers ?? [])
@@ -1611,6 +1619,9 @@
         {fusion}
         onOpenSettings={onOpenSettings ? () => onOpenSettings() : undefined}
       />
+
+      <!-- Execution target: Local by default, or a paired compute node -->
+      <MachinePicker />
 
       <!-- Reasoning toggle - shows/hides based on provider+model -->
       {#if reasoningSupported && reasoningConfig && !fusion.catalog}

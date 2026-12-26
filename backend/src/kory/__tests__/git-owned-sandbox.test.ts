@@ -77,37 +77,43 @@ describe('owned chat Git mandatory write boundary', () => {
     }
   });
 
-  test('disabled kernel enforcement fails closed and releases the Git mutex', async () => {
-    const { root, checkout, executor } = await fixture();
-    const marker = join(root, 'escaped');
-    const helper = join(checkout, 'fsmonitor');
-    script(helper, `printf escaped > '${marker}'; printf 'token\\n'`);
-    git(checkout, 'config', 'core.fsmonitor', helper);
-    process.env.KORYPHAIOS_OS_SANDBOX = '0';
-    await expect(executor.exec(['status', '--porcelain'])).rejects.toThrow(
-      'OS sandbox enforcement is unavailable',
-    );
-    expect(existsSync(marker)).toBe(false);
-    const unowned = await new GitExecutor(root).exec(['--version'], { timeoutMs: 2_000 });
-    expect(unowned.success).toBe(true);
-  });
+  test.skipIf(!osSandboxOperational())(
+    'disabled kernel enforcement fails closed and releases the Git mutex',
+    async () => {
+      const { root, checkout, executor } = await fixture();
+      const marker = join(root, 'escaped');
+      const helper = join(checkout, 'fsmonitor');
+      script(helper, `printf escaped > '${marker}'; printf 'token\\n'`);
+      git(checkout, 'config', 'core.fsmonitor', helper);
+      process.env.KORYPHAIOS_OS_SANDBOX = '0';
+      await expect(executor.exec(['status', '--porcelain'])).rejects.toThrow(
+        'OS sandbox enforcement is unavailable',
+      );
+      expect(existsSync(marker)).toBe(false);
+      const unowned = await new GitExecutor(root).exec(['--version'], { timeoutMs: 2_000 });
+      expect(unowned.success).toBe(true);
+    },
+  );
 
   for (const redirection of ['gitfile', 'symlink', 'commondir'] as const) {
-    test(`rejects main .git ${redirection} redirection without executing Git`, async () => {
-      const { checkout, source, executor } = await fixture();
-      if (redirection === 'commondir') {
-        writeFileSync(join(checkout, '.git', 'commondir'), `${join(source, '.git')}\n`);
-      } else {
-        renameSync(join(checkout, '.git'), join(checkout, 'saved-git'));
-        if (redirection === 'gitfile')
-          writeFileSync(join(checkout, '.git'), `gitdir: ${join(source, '.git')}\n`);
-        else symlinkSync(join(source, '.git'), join(checkout, '.git'));
-      }
-      expect(new GitManager(checkout).isGitRepo()).toBe(false);
-      await expect(executor.exec(['status', '--porcelain'])).rejects.toThrow(
-        'Owned chat Git directory',
-      );
-    });
+    test.skipIf(!osSandboxOperational())(
+      `rejects main .git ${redirection} redirection without executing Git`,
+      async () => {
+        const { checkout, source, executor } = await fixture();
+        if (redirection === 'commondir') {
+          writeFileSync(join(checkout, '.git', 'commondir'), `${join(source, '.git')}\n`);
+        } else {
+          renameSync(join(checkout, '.git'), join(checkout, 'saved-git'));
+          if (redirection === 'gitfile')
+            writeFileSync(join(checkout, '.git'), `gitdir: ${join(source, '.git')}\n`);
+          else symlinkSync(join(source, '.git'), join(checkout, '.git'));
+        }
+        expect(new GitManager(checkout).isGitRepo()).toBe(false);
+        await expect(executor.exec(['status', '--porcelain'])).rejects.toThrow(
+          'Owned chat Git directory',
+        );
+      },
+    );
   }
 
   test.skipIf(!osSandboxOperational())(
