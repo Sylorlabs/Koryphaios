@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { loadV5SkillPackages } from '../skill-packages';
-import { auditV5SkillLibraryQuality, explicitSkillReferences } from '../skill-v5-quality';
+import { loadV1SkillPackages } from '../skill-packages';
+import { auditV1SkillLibraryQuality, explicitSkillReferences } from '../skill-v1-quality';
 
 describe('authored skill routing references', () => {
   test('detects nonexistent ownership and delegation targets beyond the metadata graph', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const broken = {
       ...catalog,
       packages: catalog.packages.map((skill) =>
@@ -17,13 +17,13 @@ describe('authored skill routing references', () => {
       ),
     };
     expect(broken.errors).toEqual([]);
-    expect(auditV5SkillLibraryQuality(broken).missingRoutingReferences).toEqual([
+    expect(auditV1SkillLibraryQuality(broken).missingRoutingReferences).toEqual([
       {
         skill: 'applied-cryptography',
         targets: ['full-text-search-systems', 'transport-security'],
       },
     ]);
-    expect(auditV5SkillLibraryQuality(catalog).missingRoutingReferences).toEqual([]);
+    expect(auditV1SkillLibraryQuality(catalog).missingRoutingReferences).toEqual([]);
   });
 
   test('does not confuse flags, ordinary prose, quoted input, or fenced code with skill ownership', () => {

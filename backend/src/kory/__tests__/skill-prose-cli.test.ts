@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 
 const script = resolve(
   import.meta.dir,
-  '../../../../skills-v5/dash-free-writing/scripts/check-prose.mjs',
+  '../../../../skills-v1/dash-free-writing/scripts/check-prose.mjs',
 );
 let root = '';
 beforeEach(() => {

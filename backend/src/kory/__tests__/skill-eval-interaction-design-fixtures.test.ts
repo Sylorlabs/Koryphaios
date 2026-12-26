@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PILOT_SKILL_EVAL_SCORERS } from '../../eval/skills/skill-eval-pilot-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 test('resumable-import scorer accepts a guarded dynamic restore to a named remote state', async () => {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'interaction-design',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

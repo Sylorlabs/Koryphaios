@@ -24,7 +24,7 @@ const FEED = 'android-compose-full-task-2-individual';
 type AndroidScenario = typeof EDIT | typeof FEED;
 export const ANDROID_COMPOSE_NATIVE_SCENARIOS = { edit: EDIT, feed: FEED } as const;
 
-const BASE = join(import.meta.dir, 'fixtures/android-compose-v5');
+const BASE = join(import.meta.dir, 'fixtures/android-compose-v1');
 const CONTRACT = '.kory-eval/android-native-contract.json';
 const PACKAGE = 'com.kory.eval';
 const APP_SOURCE = 'app/src/main/java/com/kory/eval';
@@ -331,7 +331,7 @@ function contractContent(scenarioId: AndroidScenario): string {
       {
         scenarioId,
         skill: 'android-compose',
-        kind: 'native-android-compose-v5',
+        kind: 'native-android-compose-v1',
         broader: 'native-interface',
         nearNeighbor: scenarioId === EDIT ? 'desktop-electron-tauri' : 'ios-swiftui',
         boundary: 'android-jetpack-compose-gradle-instrumentation',
@@ -568,7 +568,7 @@ export function runAndroidComposeNativeRuntime(
   if (readiness.blockers.length || !readiness.tools)
     return blocked(readiness.blockers.join('; ') || 'Android toolchain unavailable');
   const tools = readiness.tools;
-  const work = mkdtempSync(join(tmpdir(), 'kory-compose-native-v5-'));
+  const work = mkdtempSync(join(tmpdir(), 'kory-compose-native-v1-'));
   const checks: AndroidNativeCheck[] = [];
   let fontScale: string | null = null;
   let screenshotSha256: string | null = null;
@@ -746,7 +746,7 @@ export function runAndroidComposeNativeRuntime(
       limitations: [
         'Actual TalkBack speech and manual assistive-technology traversal remain unverified.',
         'Switch Access was not exercised and has no evidence from this run.',
-        'A separate paired same-model skill/no-skill blind evaluation is still required for V5 promotion.',
+        'A separate paired same-model skill/no-skill blind evaluation is still required for V1 promotion.',
         'Physical hardware-specific integrations were not exercised by these fixtures.',
       ],
     };
@@ -790,7 +790,7 @@ function score(root: string, id: AndroidScenario): SkillEvalDeterministicScore {
   };
 }
 
-/** Standalone sidecar; parent must wire these into the central V5 registry. */
+/** Standalone sidecar; parent must wire these into the central V1 registry. */
 export const ANDROID_COMPOSE_NATIVE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
     id: 'android-compose/native-edit-process-recreation@2',

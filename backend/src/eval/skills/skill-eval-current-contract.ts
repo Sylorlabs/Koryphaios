@@ -1,15 +1,15 @@
 import { createRequire } from 'node:module';
 import { sep } from 'node:path';
-import { skillEvaluationV5ContractHash } from './skill-eval-contract-hash';
-import { EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS } from './skill-eval-embedded-contracts';
-import { currentEmbeddedV5SkillEvaluationContracts } from './skill-eval-embedded-contract-validation';
+import { skillEvaluationV1ContractHash } from './skill-eval-contract-hash';
+import { EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS } from './skill-eval-embedded-contracts';
+import { currentEmbeddedV1SkillEvaluationContracts } from './skill-eval-embedded-contract-validation';
 import type { SkillEvalScenarioV3 } from './skill-eval-harness';
-import type { V5CompiledSkillPackage } from '../../kory/skill-packages';
+import type { V1CompiledSkillPackage } from '../../kory/skill-packages';
 
 const isExternalEnvironmentPlaceholder = (id: string): boolean =>
   id.includes('/external-environment-gate');
 
-export interface CurrentV5SkillEvaluationContract {
+export interface CurrentV1SkillEvaluationContract {
   evaluationContractVersion: number;
   evaluationContractHash: string;
   materializerIds: readonly string[];
@@ -24,11 +24,11 @@ export interface CurrentV5SkillEvaluationContract {
 }
 
 /** Resolve real registered identities only after the ledger/fixture modules have initialized. */
-export function currentV5SkillEvaluationContracts(
-  skillPackage: V5CompiledSkillPackage,
+export function currentV1SkillEvaluationContracts(
+  skillPackage: V1CompiledSkillPackage,
   contractVersion: number,
-): ReadonlyMap<string, CurrentV5SkillEvaluationContract> {
-  const contracts = new Map<string, CurrentV5SkillEvaluationContract>();
+): ReadonlyMap<string, CurrentV1SkillEvaluationContract> {
+  const contracts = new Map<string, CurrentV1SkillEvaluationContract>();
   // Fixtures include optional browser/native runtimes. Resolve only at the gate.
   // A genuinely absent registry can use the real build's lightweight identities;
   // an existing source registry that fails initialization must stay fail-closed.
@@ -48,10 +48,10 @@ export function currentV5SkillEvaluationContracts(
       'code' in error &&
       error.code === 'MODULE_NOT_FOUND'
     ) {
-      return currentEmbeddedV5SkillEvaluationContracts(
+      return currentEmbeddedV1SkillEvaluationContracts(
         skillPackage,
         contractVersion,
-        EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS,
+        EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS,
       );
     }
     return contracts;
@@ -123,7 +123,7 @@ export function currentV5SkillEvaluationContracts(
     if (!materializerIds.length || !scorerIds.length) continue;
     contracts.set(task.id, {
       evaluationContractVersion: contractVersion,
-      evaluationContractHash: skillEvaluationV5ContractHash({
+      evaluationContractHash: skillEvaluationV1ContractHash({
         contractVersion,
         skill: skillPackage.sidecar.name,
         packageVersion: skillPackage.sidecar.version,

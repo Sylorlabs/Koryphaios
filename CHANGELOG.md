@@ -6,6 +6,23 @@ All notable Koryphaios changes are recorded here. Release automation prepends a 
 
 ### ✨ Features
 
+- **App zoom**: Cmd/Ctrl `+`, `-`, and `0`, plus pinch, scale the whole app through the theme font-size system (60% to 250%), persisted with your appearance settings. A stepper lives in Settings → Appearance.
+- **Recent-chat shortcuts**: Cmd/Ctrl `1`–`9` jump to your most recent chats in the project currently most visible in the sidebar.
+- **Chat media**: images and videos render natively in chat, including tool-generated and provider-generated media.
+- **Paste as file**: pasting more than 6,000 characters attaches the text as a file chip you can put back into the text field or detach as a text-file attachment.
+- **Appearance**: the custom color picker opens reliably, primary/secondary accent "Choose" opens the picker, and the font picker is larger, categorized, searchable, and previews fonts live.
+- **Goals**: `/goal` creates or shows your current goal; `/goal create` can create several. Goals persist across chats.
+- **Skills**: no more "v5" anywhere; the package tree is now `skills-v1`, and native skills carry a non-invasive in-border badge ("Koryphaios native skill" on hover).
+- **Skill updates**: if you customized an installed skill, update conflicts offer keep mine / update / cherry-pick, or let an agent handle it in a new chat with the prompt prefilled unsent.
+- **Scheduled tasks** are on by default and show inactivity; agents can create automations and set settings you ask for under your permission preset.
+- **Model matching** tolerates `:free`/`-free` suffixes, provider names inside model IDs, and dot/dash/underscore separators.
+- **MCP**: agents can search and connect registry servers on request.
+- **Voice Conductor** is labelled beta/experimental, and saying "stop" stops the conductor itself.
+- **Phone/tablet pairing** QR and pairing code connect again.
+- **Terminal** via Cmd/Ctrl+J is usable again.
+- **Providers**: Freecode desktop sign-in errors and DeepAI stalls are fixed; CLI providers (Grok, Hermes, Qoder, Omnirush, Codex) have bounded probes, version floors, honest stale-catalog and maintenance states, and safer update handling. Compaction progress now grows steadily instead of jumping.
+- **Goal picker** no longer leaks goals across chats, and the empty goal bar is gone.
+
 - **OpenCode provider**: the official `opencode` CLI is now a first-class CLI provider. Chat turns run through `opencode acp` (Agent Client Protocol, protocolVersion 1) — the CLI owns auth (`opencode auth login`, detected via `~/.local/share/opencode/auth.json`) and inference; Koryphaios owns the tool loop. Host actions flow through the Kory MCP bridge passed per ACP session (`session/new.mcpServers`) with a session-scoped grant — nothing is written into your workspace or OpenCode configuration. Models, context windows, output limits, reasoning-effort ladders, capabilities, and pricing come from the CLI's authenticated live catalog (`opencode api model.list`, with a `--standalone` fallback) — never from bundled tables. Native-tool asks are vetoed at the ACP layer (read-like kinds allowed; mutating kinds rejected); research-only turns run the read-only `plan` agent. See [OpenCode CLI provider](docs/opencode-cli.md).
 
 ## [0.5.0] - 2026-10-03
@@ -22,7 +39,7 @@ All notable Koryphaios changes are recorded here. Release automation prepends a 
 - **API usage ledger**: every billable image/voice call is recorded with an estimated cost and surfaced via `GET /api/usage`.
 - **Multi-provider voice**: speech synthesis dispatches to the selected provider — OpenAI TTS, Groq PlayAI TTS, Deepgram Aura, and local/custom OpenAI-compatible endpoints — with per-provider voice lists and speech models discovered from connected providers.
 - **Voice model discovery**: transcription and speech model dropdowns merge models discovered from authenticated providers, so local endpoints and newly released audio models appear without app changes.
-- **Skill library growth**: new `computer-use` and `response-style` packages, a dash-free prose ratchet covering every package, and additional qualified V5 evaluation fixtures.
+- **Skill library growth**: new `computer-use` and `response-style` packages, a dash-free prose ratchet covering every package, and additional qualified V1 evaluation fixtures.
 
 ### 🐛 Fixes
 

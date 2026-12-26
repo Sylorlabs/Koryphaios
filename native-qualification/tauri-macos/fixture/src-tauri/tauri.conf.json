@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Koryphaios V5 Tauri Scenario 2",
+  "productName": "Koryphaios V1 Tauri Scenario 2",
   "version": "0.1.0",
-  "identifier": "dev.koryphaios.v5.tauri.scenario2",
+  "identifier": "dev.koryphaios.v1.tauri.scenario2",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Koryphaios V5 Native Scenario 2",
+        "title": "Koryphaios V1 Native Scenario 2",
         "width": 880,
         "height": 630,
         "resizable": false,

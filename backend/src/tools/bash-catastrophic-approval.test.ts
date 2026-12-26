@@ -85,7 +85,7 @@ describe('catastrophic Bash approval floor', () => {
   test('a recursive removal of one directory below home stays above no floor', () => {
     expect(
       isCatastrophicBashCommand(
-        'rm -rf ~/.koryphaios/skills/rich-communication && bun scripts/run-skill-v5-routing-evidence.ts --dry-run',
+        'rm -rf ~/.koryphaios/skills/rich-communication && bun scripts/run-skill-v1-routing-evidence.ts --dry-run',
       ),
     ).toBe(false);
     expect(isCatastrophicBashCommand('rm -rf ~/proj/dist')).toBe(false);

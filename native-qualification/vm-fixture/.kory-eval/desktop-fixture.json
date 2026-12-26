@@ -1,7 +1,7 @@
 {
   "scenarioId": "desktop-electron-tauri-full-task-2-individual",
   "skill": "desktop-electron-tauri",
-  "kind": "native-desktop-v5",
+  "kind": "native-desktop-v1",
   "boundary": "tauri-rust-webview",
   "broader": "native-interface",
   "nearNeighbor": "ios-swiftui",

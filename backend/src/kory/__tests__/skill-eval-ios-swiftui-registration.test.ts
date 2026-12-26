@@ -17,12 +17,12 @@ test('calibrated SwiftUI scenarios use native evaluators ahead of external gates
     BUILTIN_SKILL_EVAL_SCORERS.filter((item) => item.scenarioIds.includes(id));
 
   expect(IOS_SWIFTUI_NATIVE_MATERIALIZERS.map((item) => item.id)).toEqual([
-    'ios-swiftui/native-navigation-xcuitest-v5@3',
-    'ios-swiftui/native-multiwindow-xcuitest-v5@3',
+    'ios-swiftui/native-navigation-xcuitest-v1@3',
+    'ios-swiftui/native-multiwindow-xcuitest-v1@3',
   ]);
   expect(IOS_SWIFTUI_NATIVE_SCORERS.map((item) => item.id)).toEqual([
-    'ios-swiftui/native-navigation-scorer-v5@3',
-    'ios-swiftui/native-multiwindow-scorer-v5@3',
+    'ios-swiftui/native-navigation-scorer-v1@3',
+    'ios-swiftui/native-multiwindow-scorer-v1@3',
   ]);
   expect(materializersFor(navigation)[0]?.id).toBe(IOS_SWIFTUI_NATIVE_MATERIALIZERS[0]?.id);
   expect(scorersFor(navigation)[0]?.id).toBe(IOS_SWIFTUI_NATIVE_SCORERS[0]?.id);

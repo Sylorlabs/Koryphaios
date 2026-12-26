@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   SHELL_CLI_SKILL_EVAL_MATERIALIZERS,
   SHELL_CLI_SKILL_EVAL_SCORERS,
@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('shell CLI full-task fixtures', () => {
   test('both real shell fixtures start red', async () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'shell-cli-engineering',
     )!;
     const suite = buildSkillEvalSuiteV3(skillPackage);

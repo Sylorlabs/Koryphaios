@@ -9,12 +9,12 @@ import {
   recordSkillEvaluationRun,
 } from '../skill-evaluations';
 import { listSkills } from '../skills';
-import { loadV5SkillPackages } from '../skill-packages';
-import { currentV5SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
+import { loadV1SkillPackages } from '../skill-packages';
+import { currentV1SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
 
 function currentTaskIdentity(skill: string, scenarioId: string) {
-  const pkg = loadV5SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
-  const contract = currentV5SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION).get(
+  const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
+  const contract = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION).get(
     scenarioId,
   )!;
   return {
@@ -29,8 +29,8 @@ let root = '';
 let skillsHome = '';
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'kory-v5-regression-closure-'));
-  skillsHome = mkdtempSync(join(tmpdir(), 'kory-v5-regression-closure-home-'));
+  root = mkdtempSync(join(tmpdir(), 'kory-v1-regression-closure-'));
+  skillsHome = mkdtempSync(join(tmpdir(), 'kory-v1-regression-closure-home-'));
   process.env.KORYPHAIOS_SKILLS_HOME = skillsHome;
   mkdirSync(join(root, '.git'));
 });
@@ -67,7 +67,7 @@ describe('protocol-v3 regression closure', () => {
       caseCategory: 'full-task',
       comparisonId: 'corrupted-baseline-pair',
       routing: { expectedSelection: true, selected: true },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: scenario.id,
       experimentId: 'corrupted-baseline-without-skill',
       ...currentTaskIdentity(skill.name, scenario.id),
@@ -114,7 +114,7 @@ describe('protocol-v3 regression closure', () => {
           caseCategory: 'full-task',
           comparisonId: `${input.id}-pair`,
           routing: { expectedSelection: true, selected: true },
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: scenario.id,
           experimentId: `${input.id}-${variant}`,
           ...currentTaskIdentity(skill.name, scenario.id),
@@ -219,7 +219,7 @@ describe('protocol-v3 regression closure', () => {
         caseCategory: 'full-task',
         comparisonId: 'current-active-pair',
         routing: { expectedSelection: true, selected: true },
-        suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+        suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
         scenarioId: scenario.id,
         experimentId: `current-active-${variant}`,
         ...currentTaskIdentity(skill.name, scenario.id),
@@ -268,7 +268,7 @@ describe('protocol-v3 regression closure', () => {
           caseCategory: 'full-task',
           comparisonId: `${input.id}-pair`,
           routing: { expectedSelection: true, selected: true },
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: scenario.id,
           experimentId: `${input.id}-${variant}`,
           evaluationContractHash: input.contractHash,
@@ -341,7 +341,7 @@ describe('aborted arms are not candidate findings', () => {
       caseCategory: 'full-task',
       comparisonId: 'aborted-arms-pair',
       routing: { expectedSelection: true, selected: true },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId,
       experimentId: input.id,
       ...(input.aborted ? { executionAborted: true } : {}),

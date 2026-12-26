@@ -14,7 +14,7 @@ import {
   MARKET_RESEARCH_SKILL_EVAL_SCORERS,
   scoreMarketResearchRuntime,
 } from '../../eval/skills/skill-eval-market-research-runtime';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 // All response bodies in this file are CONTROLLED TEST FIXTURES. Injected
 // responses must never be treated as actual vendor prices or Census evidence.
@@ -66,7 +66,7 @@ interface ControlledSource {
   contentType: string;
 }
 
-const packageForSkill = loadV5SkillPackages().packages.find(
+const packageForSkill = loadV1SkillPackages().packages.find(
   (item) => item.sidecar.name === 'market-competitive-research',
 )!;
 const scenarios = MARKET_RESEARCH_CASES.map((task) =>
@@ -74,7 +74,7 @@ const scenarios = MARKET_RESEARCH_CASES.map((task) =>
 );
 
 function setup(scenario: SkillEvalScenarioV3): string {
-  const root = mkdtempSync(join(tmpdir(), 'kory-market-research-v5-'));
+  const root = mkdtempSync(join(tmpdir(), 'kory-market-research-v1-'));
   roots.push(root);
   const materializer = MARKET_RESEARCH_SKILL_EVAL_MATERIALIZERS.find((item) =>
     item.matches(scenario),
@@ -374,7 +374,7 @@ const options = (request: ReturnType<typeof transport>['request']) => ({
 });
 const failedChecks = (evidence: string[]) => evidence.filter((line) => line.endsWith(': fail'));
 
-describe('market competitive research V5 public-source contract', () => {
+describe('market competitive research V1 public-source contract', () => {
   test('source/task definitions and exported scorer contracts are deeply immutable', () => {
     expect(Object.isFrozen(MARKET_RESEARCH_CASES)).toBe(true);
     expect(Object.isFrozen(MARKET_RESEARCH_SKILL_EVAL_SCORERS)).toBe(true);

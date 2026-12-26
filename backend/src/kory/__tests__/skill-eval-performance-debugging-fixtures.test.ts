@@ -12,12 +12,12 @@ import {
   PERFORMANCE_DEBUGGING_SKILL_EVAL_MATERIALIZERS,
   PERFORMANCE_DEBUGGING_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-performance-debugging-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 
 function scenario(id: string) {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'performance-debugging',
   )!;
   return buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === id)!;

@@ -24,7 +24,7 @@ import type {
 import { readJsonArtifact, readFixtureText, writeFixtureFile } from './skill-eval-fixture-helpers';
 import type { SkillEvalScenarioV3 } from './skill-eval-harness';
 
-/** Browser-only evidence for V5 task 1. Task 2 requires a native macOS inspector. */
+/** Browser-only evidence for V1 task 1. Task 2 requires a native macOS inspector. */
 export const VISUAL_VERIFICATION_BROWSER_SCENARIO = 'visual-verification-full-task-1';
 
 const {
@@ -341,7 +341,7 @@ function validateIndependentReview(
 }
 
 /**
- * Actually runs Chromium, captures every V5 dashboard state, and checks DOM,
+ * Actually runs Chromium, captures every V1 dashboard state, and checks DOM,
  * accessibility semantics, browser identity, screenshot bytes, and candidate audit.
  * Full verification stays red without independently authenticated human and
  * live screen-reader review supplied through an evaluator-owned authority.

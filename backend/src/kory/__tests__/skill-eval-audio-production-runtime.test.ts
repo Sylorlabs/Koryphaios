@@ -55,7 +55,7 @@ function reports(root: string, id: (typeof scenarios)[number]): void {
   );
 }
 
-describe('audio-production V5 actual encoded media evaluation', () => {
+describe('audio-production V1 actual encoded media evaluation', () => {
   test('registers both full-task materializers and independent encoded audio scorers', () => {
     expect(AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS).toHaveLength(2);
     expect(AUDIO_PRODUCTION_SKILL_EVAL_SCORERS).toHaveLength(2);
@@ -92,7 +92,7 @@ describe('audio-production V5 actual encoded media evaluation', () => {
     test.skipIf(audioProductionRuntimeReadiness(id).length > 0)(
       `${id}: real 24-bit stems, encoded positive/negative/recovered QC and integrity`,
       () => {
-        const root = mkdtempSync(join(tmpdir(), 'kory-audio-v5-'));
+        const root = mkdtempSync(join(tmpdir(), 'kory-audio-v1-'));
         try {
           materializeAudioProductionFixture(root, id);
           mkdirSync(join(root, '.kory-eval'), { recursive: true });

@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { collectCurrentV5SkillEvaluationContracts } from '../backend/scripts/build-current-v5-contracts';
-import { loadV5SkillPackages } from '../backend/src/kory/skill-packages';
+import { collectCurrentV1SkillEvaluationContracts } from '../backend/scripts/build-current-v1-contracts';
+import { loadV1SkillPackages } from '../backend/src/kory/skill-packages';
 import { createKoryBridgeGrantLease } from '../backend/src/providers/bridge-grant';
 import { detectHostTarget, embeddedBackendBuildConfig } from './build-embedded-backend';
 
@@ -46,7 +46,7 @@ describe('desktop embedded backend build', () => {
     expect(config.compile).toEqual({ target: options.bunTarget, outfile: options.outfile });
     expect(config.define).toEqual({ 'process.env.RELAY_URL': JSON.stringify(options.relayUrl) });
     expect(config.plugins?.map((plugin) => plugin.name)).toEqual([
-      'current-v5-skill-evaluation-contracts',
+      'current-v1-skill-evaluation-contracts',
       'freebuff-mcp-bridge-artifact',
     ]);
     expect(config.external).toBeUndefined();
@@ -78,9 +78,9 @@ describe('desktop embedded backend build', () => {
     const scratch = mkdtempSync(join(tmpdir(), 'kory-desktop-contract-compile-'));
     let entryScratch = '';
     try {
-      const catalog = loadV5SkillPackages(join(PROJECT_ROOT, 'skills-v5'));
+      const catalog = loadV1SkillPackages(join(PROJECT_ROOT, 'skills-v1'));
       expect(catalog.errors).toEqual([]);
-      const metadata = collectCurrentV5SkillEvaluationContracts();
+      const metadata = collectCurrentV1SkillEvaluationContracts();
       expect(metadata.packages.some((pkg) => pkg.tasks.length > 0)).toBe(true);
       // The entrypoint must live inside the compile root: one outside it is
       // embedded under escape-relative virtual paths that normalize away the
@@ -90,8 +90,8 @@ describe('desktop embedded backend build', () => {
       writeFileSync(
         entrypoint,
         `
-import { currentV5SkillEvaluationContracts } from ${JSON.stringify(join(PROJECT_ROOT, 'backend/src/eval/skills/skill-eval-current-contract.ts'))};
-import { EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS as embedded } from ${JSON.stringify(join(PROJECT_ROOT, 'backend/src/eval/skills/skill-eval-embedded-contracts.ts'))};
+import { currentV1SkillEvaluationContracts } from ${JSON.stringify(join(PROJECT_ROOT, 'backend/src/eval/skills/skill-eval-current-contract.ts'))};
+import { EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS as embedded } from ${JSON.stringify(join(PROJECT_ROOT, 'backend/src/eval/skills/skill-eval-embedded-contracts.ts'))};
 import { EMBEDDED_FREEBUFF_MCP_BRIDGE_BUNDLE as freebuffBridge } from ${JSON.stringify(join(PROJECT_ROOT, 'backend/src/providers/freebuff-embedded-mcp-bridge.ts'))};
 import { prepareFreebuffBridge } from ${JSON.stringify(join(PROJECT_ROOT, 'backend/src/providers/freebuff-bridge-runtime.ts'))};
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -131,9 +131,9 @@ if (input.bridgeStaging) {
   const { packages, contractVersion } = input;
   const rows = packages.map((pkg) => ({
     packageName: pkg.sidecar.name,
-    contracts: [...currentV5SkillEvaluationContracts(pkg, contractVersion)],
-    stalePackageCount: currentV5SkillEvaluationContracts({ ...pkg, sidecar: { ...pkg.sidecar, version: pkg.sidecar.version + '-stale' } }, contractVersion).size,
-    staleEpochCount: currentV5SkillEvaluationContracts(pkg, contractVersion + 1).size,
+    contracts: [...currentV1SkillEvaluationContracts(pkg, contractVersion)],
+    stalePackageCount: currentV1SkillEvaluationContracts({ ...pkg, sidecar: { ...pkg.sidecar, version: pkg.sidecar.version + '-stale' } }, contractVersion).size,
+    staleEpochCount: currentV1SkillEvaluationContracts(pkg, contractVersion + 1).size,
   }));
   function frozen(value) {
     return !value || typeof value !== 'object' || (Object.isFrozen(value) && Object.values(value).every(frozen));

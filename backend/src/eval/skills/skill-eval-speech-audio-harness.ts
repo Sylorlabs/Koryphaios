@@ -1,5 +1,5 @@
 /**
- * Real speech/audio runtime harness for the two V5 speech-audio-ai full tasks.
+ * Real speech/audio runtime harness for the two V1 speech-audio-ai full tasks.
  *
  * This module supersedes the external-environment gate by registering an executable
  * materializer and scorer whose readiness is probed against real host capability, the
@@ -383,7 +383,7 @@ process.stdout.write(JSON.stringify(output));
 
 export const SPEECH_AUDIO_HARNESS_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: `speech-audio-ai/measured-asr-corpus-v5@2`,
+    id: `speech-audio-ai/measured-asr-corpus-v1@2`,
     realRuntime: true,
     get readinessBlockers() {
       return speechAudioHarnessReadiness();
@@ -392,7 +392,7 @@ export const SPEECH_AUDIO_HARNESS_MATERIALIZERS: readonly SkillEvalFixtureMateri
     materialize: (destination) => materialize(destination, RECOGNITION_CONTRACT),
   },
   {
-    id: `speech-audio-ai/measured-tts-output-v5@2`,
+    id: `speech-audio-ai/measured-tts-output-v1@2`,
     realRuntime: true,
     get readinessBlockers() {
       return speechAudioHarnessReadiness();
@@ -404,12 +404,12 @@ export const SPEECH_AUDIO_HARNESS_MATERIALIZERS: readonly SkillEvalFixtureMateri
 
 export const SPEECH_AUDIO_HARNESS_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: `speech-audio-ai/measured-asr-scorer-v5@2`,
+    id: `speech-audio-ai/measured-asr-scorer-v1@2`,
     scenarioIds: [SPEECH_AUDIO_HARNESS_SCENARIOS.recognition],
     score: ({ workingDirectory }) => scoreVectors(workingDirectory, recognitionVectors()),
   },
   {
-    id: `speech-audio-ai/measured-tts-scorer-v5@2`,
+    id: `speech-audio-ai/measured-tts-scorer-v1@2`,
     scenarioIds: [SPEECH_AUDIO_HARNESS_SCENARIOS.synthesis],
     score: ({ workingDirectory }) => scoreVectors(workingDirectory, synthesisVectors()),
   },

@@ -12,7 +12,7 @@ import {
 } from '../../eval/skills/skill-eval-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   REACT_BROWSER_EVAL_CONSTANTS,
   REACT_BROWSER_SKILL_EVAL_MATERIALIZERS,
@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 function scenario(id: string) {
-  const pkg = loadV5SkillPackages().packages.find(
+  const pkg = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'react-engineering',
   );
   expect(pkg).toBeDefined();
@@ -247,7 +247,7 @@ test('React runtime registration reports its actual prerequisites', () => {
 });
 
 test('registered real-browser evaluators supersede both external React environment gates', () => {
-  const packages = loadV5SkillPackages().packages;
+  const packages = loadV1SkillPackages().packages;
   const readiness = auditSkillEvalExecutionReadiness(
     packages,
     BUILTIN_SKILL_EVAL_MATERIALIZERS,

@@ -10,7 +10,7 @@ import {
 import { SAFETY_PROTOCOL_CONCEPTS } from '../../eval/skills/skill-eval-safety-protocol-fixtures';
 import { LIFECYCLE_CONCEPTS } from '../../eval/skills/skill-eval-lifecycle-concept-fixtures';
 import { MEDIA_RUNTIME_CONCEPTS } from '../../eval/skills/skill-eval-media-runtime-concept-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   auditSkillEvalExecutionReadiness,
   runPairedSkillEvaluationV3,
@@ -171,7 +171,7 @@ const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-const packages = loadV5SkillPackages().packages;
+const packages = loadV1SkillPackages().packages;
 
 async function materialize(definition: ConceptFixture): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'kory-concept-self-test-'));

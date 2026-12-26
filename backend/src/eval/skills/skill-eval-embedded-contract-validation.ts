@@ -1,7 +1,7 @@
-import { skillEvaluationV5ContractHash } from './skill-eval-contract-hash';
-import type { CurrentV5SkillEvaluationContract } from './skill-eval-current-contract';
-import type { EmbeddedCurrentV5SkillEvaluationContracts } from './skill-eval-embedded-contracts';
-import type { V5CompiledSkillPackage } from '../../kory/skill-packages';
+import { skillEvaluationV1ContractHash } from './skill-eval-contract-hash';
+import type { CurrentV1SkillEvaluationContract } from './skill-eval-current-contract';
+import type { EmbeddedCurrentV1SkillEvaluationContracts } from './skill-eval-embedded-contracts';
+import type { V1CompiledSkillPackage } from '../../kory/skill-packages';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -20,7 +20,7 @@ function isIdentityList(value: unknown): value is readonly string[] {
   );
 }
 
-function isEmbeddedContracts(value: unknown): value is EmbeddedCurrentV5SkillEvaluationContracts {
+function isEmbeddedContracts(value: unknown): value is EmbeddedCurrentV1SkillEvaluationContracts {
   if (
     !isRecord(value) ||
     value.schemaVersion !== 1 ||
@@ -59,12 +59,12 @@ function isEmbeddedContracts(value: unknown): value is EmbeddedCurrentV5SkillEva
 }
 
 /** Missing/malformed/stale embedded metadata never supplies evidence authority. */
-export function currentEmbeddedV5SkillEvaluationContracts(
-  skillPackage: V5CompiledSkillPackage,
+export function currentEmbeddedV1SkillEvaluationContracts(
+  skillPackage: V1CompiledSkillPackage,
   contractVersion: number,
   embedded: unknown,
-): ReadonlyMap<string, CurrentV5SkillEvaluationContract> {
-  const contracts = new Map<string, CurrentV5SkillEvaluationContract>();
+): ReadonlyMap<string, CurrentV1SkillEvaluationContract> {
+  const contracts = new Map<string, CurrentV1SkillEvaluationContract>();
   if (!isEmbeddedContracts(embedded) || embedded.contractVersion !== contractVersion)
     return contracts;
   const pkg = embedded.packages.find((item) => item.packageName === skillPackage.sidecar.name);
@@ -73,7 +73,7 @@ export function currentEmbeddedV5SkillEvaluationContracts(
   for (const task of pkg.tasks) {
     const scenario = currentTasks.get(task.taskId);
     if (!scenario) return new Map();
-    const evaluationContractHash = skillEvaluationV5ContractHash({
+    const evaluationContractHash = skillEvaluationV1ContractHash({
       contractVersion,
       skill: skillPackage.sidecar.name,
       packageVersion: skillPackage.sidecar.version,

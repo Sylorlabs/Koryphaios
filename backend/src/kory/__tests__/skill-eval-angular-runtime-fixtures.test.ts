@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import {
-  ANGULAR_RUNTIME_V5,
+  ANGULAR_RUNTIME_V1,
   LIFECYCLE_CONCEPT_SKILL_EVAL_MATERIALIZERS,
   LIFECYCLE_CONCEPT_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-lifecycle-concept-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -103,10 +103,10 @@ export class FeatureComponent implements OnInit, OnDestroy {
 }
 `;
 
-test.skipIf(ANGULAR_RUNTIME_V5.readinessBlockers.length > 0)(
+test.skipIf(ANGULAR_RUNTIME_V1.readinessBlockers.length > 0)(
   'both Angular full-task starters reach real AOT/Chromium checks but fail the behavior gate',
   async () => {
-    const pkg = loadV5SkillPackages().packages.find(
+    const pkg = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'angular-engineering',
     )!;
     for (const scenarioId of [
@@ -147,10 +147,10 @@ test.skipIf(ANGULAR_RUNTIME_V5.readinessBlockers.length > 0)(
   160_000,
 );
 
-test.skipIf(ANGULAR_RUNTIME_V5.readinessBlockers.length > 0)(
+test.skipIf(ANGULAR_RUNTIME_V1.readinessBlockers.length > 0)(
   'Angular AOT/Chromium scorer accepts correct form and injector lifetime repairs',
   async () => {
-    const pkg = loadV5SkillPackages().packages.find(
+    const pkg = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'angular-engineering',
     )!;
     for (const [index, candidate] of [FORM_CONTROL, SCOPE_CONTROL].entries()) {
@@ -171,7 +171,7 @@ test.skipIf(ANGULAR_RUNTIME_V5.readinessBlockers.length > 0)(
         'verification/result.json',
         JSON.stringify({
           status: 'verified',
-          angularVersion: ANGULAR_RUNTIME_V5.version,
+          angularVersion: ANGULAR_RUNTIME_V1.version,
           broaderSkill: 'frontend-engineering',
           nearNeighbor: index === 0 ? 'react-engineering' : 'svelte-engineering',
           recovery: 'Replaying the real lifecycle in Chromium confirms cleanup and recovery.',

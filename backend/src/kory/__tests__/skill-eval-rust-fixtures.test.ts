@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   RUST_SKILL_EVAL_MATERIALIZERS,
   RUST_SKILL_EVAL_SCORERS,
@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('Rust runtime skill fixtures', () => {
   test('both rustc-backed fixtures start red', async () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'rust-engineering',
     )!;
     for (const scenario of buildSkillEvalSuiteV3(skillPackage).scenarios.filter(

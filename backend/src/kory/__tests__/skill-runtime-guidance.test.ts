@@ -11,7 +11,7 @@ import {
   MIN_SKILL_CONTEXT_BUDGET,
   resolveSkills,
   type SkillRevision,
-  V5_SKILL_PACKAGE_CATALOG,
+  V1_SKILL_PACKAGE_CATALOG,
 } from '../skills';
 
 let root: string;
@@ -85,7 +85,7 @@ describe('lossless selected package guidance', () => {
   });
 
   test('preserves each complete authored discovery contract within the runtime budget', () => {
-    for (const skillPackage of V5_SKILL_PACKAGE_CATALOG.packages) {
+    for (const skillPackage of V1_SKILL_PACKAGE_CATALOG.packages) {
       const { name, description } = skillPackage.definition;
       const revision = revisions.find((skill) => skill.name === name)!;
       expect(revision, name).toBeDefined();
@@ -240,7 +240,7 @@ describe('lossless selected package guidance', () => {
     expect(children).not.toContain(original.name);
   });
 
-  const names = V5_SKILL_PACKAGE_CATALOG.packages.map((p) => p.sidecar.name);
+  const names = V1_SKILL_PACKAGE_CATALOG.packages.map((p) => p.sidecar.name);
   for (let start = 0; start < names.length; start += 20) {
     test(`complete entrypoints and dependency closure for packages ${start + 1} through ${Math.min(start + 20, names.length)}`, () => {
       const prompt = 'Return only the supplied value.';

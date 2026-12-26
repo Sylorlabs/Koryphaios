@@ -8,7 +8,7 @@ import {
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   SYSTEMS_PROTOCOL_CONCEPTS,
   SYSTEMS_PROTOCOL_SKILL_EVAL_MATERIALIZERS,
@@ -22,7 +22,7 @@ afterEach(() => {
 
 describe('systems protocol concept fixtures', () => {
   test('explicit scenarios honor the selected full-task materializer and its blockers', () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const readiness = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -58,7 +58,7 @@ describe('systems protocol concept fixtures', () => {
       SYSTEMS_PROTOCOL_CONCEPTS[14]!,
       SYSTEMS_PROTOCOL_CONCEPTS[20]!,
     ]) {
-      const skillPackage = loadV5SkillPackages().packages.find(
+      const skillPackage = loadV1SkillPackages().packages.find(
         (item) => item.sidecar.name === definition.skill,
       )!;
       const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -105,7 +105,7 @@ describe('systems protocol concept fixtures', () => {
       'recovery for misalignment is',
     ])
       expect(definition.contract).toContain(term);
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === definition.skill,
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -248,7 +248,7 @@ describe('systems protocol concept fixtures', () => {
   });
 
   test('payment contracts expose the exact input and output structures scored by deep equality', async () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const cases = [
       {
         id: 'payment-integration-full-task-1-individual',
@@ -384,7 +384,7 @@ describe('systems protocol concept fixtures', () => {
   });
 
   test('reference communication contracts expose the source representation they score', async () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const cases = [
       {
         id: 'reference-communication-full-task-1-individual',

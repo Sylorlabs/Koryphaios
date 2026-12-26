@@ -2405,6 +2405,34 @@
         "x-koryphaios-auth": "local-bearer"
       }
     },
+    "/api/agent/skills/update-conflicts": {
+      "get": {
+        "operationId": "getApiAgentSkillsUpdateConflicts",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/agent/skills/update-conflicts",
+        "tags": ["Agents"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
     "/api/agent/skills/validate": {
       "post": {
         "operationId": "postApiAgentSkillsValidate",
@@ -3156,6 +3184,10 @@
                       {
                         "const": "merge-with-agent",
                         "type": "string"
+                      },
+                      {
+                        "const": "cherry-pick",
+                        "type": "string"
                       }
                     ]
                   },
@@ -3163,6 +3195,33 @@
                     "maxLength": 64,
                     "minLength": 64,
                     "type": "string"
+                  },
+                  "sectionChoices": {
+                    "items": {
+                      "properties": {
+                        "section": {
+                          "maxLength": 240,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "source": {
+                          "anyOf": [
+                            {
+                              "const": "local",
+                              "type": "string"
+                            },
+                            {
+                              "const": "bundled",
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["section", "source"],
+                      "type": "object"
+                    },
+                    "maxItems": 200,
+                    "type": "array"
                   }
                 },
                 "required": ["choice"],
@@ -10348,6 +10407,50 @@
       }
     },
     "/api/memory/documents/{kind}/{name}": {
+      "delete": {
+        "operationId": "deleteApiMemoryDocumentsByKindByName",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE /api/memory/documents/{kind}/{name}",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      },
       "get": {
         "operationId": "getApiMemoryDocumentsByKindByName",
         "parameters": [
@@ -11420,6 +11523,464 @@
         "x-koryphaios-auth": "local-bearer"
       }
     },
+    "/api/memory/universal-preferences": {
+      "get": {
+        "operationId": "getApiMemoryUniversalPreferences",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/memory/universal-preferences",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      },
+      "put": {
+        "operationId": "putApiMemoryUniversalPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "expectedRevision": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["content"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT /api/memory/universal-preferences",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/memory/universal-preferences/init": {
+      "post": {
+        "operationId": "postApiMemoryUniversalPreferencesInit",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/memory/universal-preferences/init",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/memory/universal-rules": {
+      "get": {
+        "operationId": "getApiMemoryUniversalRules",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/memory/universal-rules",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      },
+      "put": {
+        "operationId": "putApiMemoryUniversalRules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "expectedRevision": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["content"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT /api/memory/universal-rules",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/memory/universal-rules/init": {
+      "post": {
+        "operationId": "postApiMemoryUniversalRulesInit",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/memory/universal-rules/init",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/memory/universal/documents": {
+      "get": {
+        "operationId": "getApiMemoryUniversalDocuments",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/memory/universal/documents",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      },
+      "post": {
+        "operationId": "postApiMemoryUniversalDocuments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "const": "memory",
+                        "type": "string"
+                      },
+                      {
+                        "const": "rules",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["name", "kind"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/memory/universal/documents",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/memory/universal/documents/{kind}/{name}": {
+      "delete": {
+        "operationId": "deleteApiMemoryUniversalDocumentsByKindByName",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE /api/memory/universal/documents/{kind}/{name}",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      },
+      "get": {
+        "operationId": "getApiMemoryUniversalDocumentsByKindByName",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/memory/universal/documents/{kind}/{name}",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      },
+      "put": {
+        "operationId": "putApiMemoryUniversalDocumentsByKindByName",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "expectedRevision": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["content"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT /api/memory/universal/documents/{kind}/{name}",
+        "tags": ["Memory"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
     "/api/memory/universal/init": {
       "post": {
         "operationId": "postApiMemoryUniversalInit",
@@ -11457,6 +12018,9 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "accountId": {
+                    "type": "string"
+                  },
                   "attachments": {
                     "items": {
                       "properties": {
@@ -11584,6 +12148,9 @@
                   },
                   "speedTier": {
                     "type": "string"
+                  },
+                  "steerNow": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["sessionId", "content"],
@@ -11614,6 +12181,60 @@
           }
         ],
         "summary": "Send a message",
+        "tags": ["Messages"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/messages/auto-reply": {
+      "post": {
+        "operationId": "postApiMessagesAutoReply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "content": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "model": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["sessionId", "content", "model"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/messages/auto-reply",
         "tags": ["Messages"],
         "x-koryphaios-auth": "local-bearer"
       }
@@ -16043,7 +16664,13 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "addAccount": {
+                    "type": "boolean"
+                  },
                   "deviceCode": {
+                    "type": "string"
+                  },
+                  "label": {
                     "type": "string"
                   }
                 },
@@ -16352,7 +16979,13 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "accountId": {
+                    "type": "string"
+                  },
                   "deviceCode": {
+                    "type": "string"
+                  },
+                  "profileDir": {
                     "type": "string"
                   }
                 },
@@ -16811,6 +17444,273 @@
         "x-koryphaios-auth": "local-bearer"
       }
     },
+    "/api/providers/{name}/accounts/cli-attach": {
+      "post": {
+        "operationId": "postApiProvidersByNameAccountsCliAttach",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "launchCommand": {
+                    "type": "string"
+                  },
+                  "profileDir": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/providers/{name}/accounts/cli-attach",
+        "tags": ["Providers"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/providers/{name}/accounts/cli-login": {
+      "post": {
+        "operationId": "postApiProvidersByNameAccountsCliLogin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "accountId": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/providers/{name}/accounts/cli-login",
+        "tags": ["Providers"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/providers/{name}/accounts/cli-login/{loginId}": {
+      "delete": {
+        "operationId": "deleteApiProvidersByNameAccountsCliLoginByLoginId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "loginId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE /api/providers/{name}/accounts/cli-login/{loginId}",
+        "tags": ["Providers"],
+        "x-koryphaios-auth": "local-bearer"
+      },
+      "get": {
+        "operationId": "getApiProvidersByNameAccountsCliLoginByLoginId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "loginId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/providers/{name}/accounts/cli-login/{loginId}",
+        "tags": ["Providers"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/providers/{name}/accounts/cli-login/{loginId}/input": {
+      "post": {
+        "operationId": "postApiProvidersByNameAccountsCliLoginByLoginIdInput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "loginId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "input": {
+                    "type": "string"
+                  }
+                },
+                "required": ["input"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/providers/{name}/accounts/cli-login/{loginId}/input",
+        "tags": ["Providers"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
     "/api/providers/{name}/accounts/{accountId}": {
       "delete": {
         "operationId": "deleteApiProvidersByNameAccountsByAccountId",
@@ -16976,6 +17876,27 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "accountId": {
+                    "type": "string"
+                  },
+                  "addAccount": {
+                    "type": "boolean"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "description": "Successful response"
@@ -17014,6 +17935,27 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "accountId": {
+                    "type": "string"
+                  },
+                  "addAccount": {
+                    "type": "boolean"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "200": {
             "description": "Successful response"

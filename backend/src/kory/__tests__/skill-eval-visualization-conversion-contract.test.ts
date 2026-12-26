@@ -8,7 +8,7 @@ import {
   DATA_PERFORMANCE_VISUALIZATION_SCORERS,
 } from '../../eval/skills/skill-eval-data-performance-visualization-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 const artifactPath = '.kory-eval/visualization-conversion.json';
@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 async function fixture() {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'data-visualization',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 describe('skill audit CLI output', () => {
   test('independent routing covers personal host pins and rejects implicit personal selection', () => {
@@ -13,7 +13,7 @@ describe('skill audit CLI output', () => {
       const result = spawnSync(
         process.execPath,
         [
-          resolve(projectRoot, 'scripts/evaluate-skill-v5-independent-routing.ts'),
+          resolve(projectRoot, 'scripts/evaluate-skill-v1-independent-routing.ts'),
           '--summary',
           '--skill=response-style',
         ],
@@ -28,8 +28,8 @@ describe('skill audit CLI output', () => {
       expect(result.error).toBeUndefined();
       expect(result.status, `${result.stderr}\n${result.stdout}`).toBe(0);
       const report = JSON.parse(result.stdout);
-      expect(report.coveredSkills).toBe(182);
-      expect(report.corpusCases).toBe(187);
+      expect(report.coveredSkills).toBe(186);
+      expect(report.corpusCases).toBe(195);
       expect(report.cases).toBe(2);
       expect(report.failedCases).toBe(0);
       expect(report.expectedSkillRecall).toBe(1);
@@ -42,7 +42,7 @@ describe('skill audit CLI output', () => {
   test('emits complete piped JSON before the readiness exit and keeps summaries consistent', () => {
     const script = resolve(
       import.meta.dir,
-      '../../../../scripts/audit-skill-v5-execution-readiness.ts',
+      '../../../../scripts/audit-skill-v1-execution-readiness.ts',
     );
     // Exercise the complete real catalog and readiness checks on a host with
     // no optional toolchains. Output/exit semantics must not depend on which
@@ -82,7 +82,7 @@ describe('skill audit CLI output', () => {
         expect(report.ready + report.blocked).toBe(report.scenarios);
         return report;
       });
-      const expectedCount = loadV5SkillPackages().packages.reduce(
+      const expectedCount = loadV1SkillPackages().packages.reduce(
         (count, skill) => count + skill.evaluation.tasks.length,
         0,
       );

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   SYSTEMS_PROTOCOL_CONCEPTS,
   SYSTEMS_PROTOCOL_SKILL_EVAL_MATERIALIZERS,
@@ -13,7 +13,7 @@ import {
 const definition = SYSTEMS_PROTOCOL_CONCEPTS.find(
   (item) => item.id === 'ml-evaluation-full-task-1-individual',
 )!;
-const skillPackage = loadV5SkillPackages().packages.find(
+const skillPackage = loadV1SkillPackages().packages.find(
   (item) => item.sidecar.name === definition.skill,
 )!;
 const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

@@ -38,7 +38,7 @@ const originalEnvironment = {
 const electronBlockers = desktopRuntimeReadiness(electron);
 const tauriBlockers = desktopRuntimeReadiness(tauri);
 
-function workspace(prefix = 'kory-native-desktop-v5-'): string {
+function workspace(prefix = 'kory-native-desktop-v1-'): string {
   const path = mkdtempSync(join(tmpdir(), prefix));
   roots.push(path);
   return path;
@@ -84,7 +84,7 @@ function scenario(id: string) {
   const name = id === electron ? 'scenario-1.json' : 'scenario-2.json';
   const source = join(
     import.meta.dir,
-    '../../../../skills-v5/desktop-electron-tauri/evals/tasks',
+    '../../../../skills-v1/desktop-electron-tauri/evals/tasks',
     name,
   );
   return JSON.parse(readFileSync(source, 'utf8')) as {
@@ -211,7 +211,7 @@ describe('packaged native artifact identity', () => {
   });
 });
 
-describe('desktop-electron-tauri native V5 evaluation fixture', () => {
+describe('desktop-electron-tauri native V1 evaluation fixture', () => {
   test('uses the two declared device full-task scenarios without absorbing adjacent skills', () => {
     const first = scenario(electron);
     const second = scenario(tauri);

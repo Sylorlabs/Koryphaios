@@ -2,14 +2,14 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function isolatedCatalog() {
-  const catalog = loadV5SkillPackages();
+  const catalog = loadV1SkillPackages();
   const root = mkdtempSync(join(tmpdir(), 'kory-graph-control-'));
   roots.push(root);
   for (const name of ['task-routing', 'plan-mode', 'planning']) {
@@ -34,7 +34,7 @@ describe('complete package composition validation', () => {
         conflicts: [],
         [kind]: ['missing-skill'],
       });
-      expect(loadV5SkillPackages(root).errors).toContain(
+      expect(loadV1SkillPackages(root).errors).toContain(
         `plan-mode: missing ${kind} skill missing-skill`,
       );
     }
@@ -43,8 +43,8 @@ describe('complete package composition validation', () => {
     const root = isolatedCatalog();
     change(root, 'task-routing', { requires: ['plan-mode'] });
     change(root, 'plan-mode', { broader: ['task-routing'] });
-    const errors = loadV5SkillPackages(root).errors;
-    expect(errors.some((e) => e.startsWith('V5 composition cycle:'))).toBe(true);
+    const errors = loadV1SkillPackages(root).errors;
+    expect(errors.some((e) => e.startsWith('V1 composition cycle:'))).toBe(true);
     expect(errors).toContain(
       'task-routing: model-invoked composition cannot implicitly depend on user-invoked skill plan-mode',
     );
@@ -57,24 +57,24 @@ describe('complete package composition validation', () => {
       facets: [],
       conflicts: [],
     });
-    expect(loadV5SkillPackages(root).errors).toEqual([]);
+    expect(loadV1SkillPackages(root).errors).toEqual([]);
   });
   test('rejects self references while the full deployed graph remains valid', () => {
     const root = isolatedCatalog();
     change(root, 'plan-mode', { conflicts: ['plan-mode'] });
-    expect(loadV5SkillPackages(root).errors).toContain('plan-mode: self reference in conflicts');
-    expect(loadV5SkillPackages().errors).toEqual([]);
+    expect(loadV1SkillPackages(root).errors).toContain('plan-mode: self reference in conflicts');
+    expect(loadV1SkillPackages().errors).toEqual([]);
   });
   test('does not let an explicit skill implicitly invoke a second explicit skill', () => {
     const root = isolatedCatalog();
-    const communication = loadV5SkillPackages().packages.find(
+    const communication = loadV1SkillPackages().packages.find(
       (skill) => skill.sidecar.name === 'documents-communication',
     )!;
     cpSync(communication.directory, join(root, 'documents-communication'), { recursive: true });
     change(root, 'plan-mode', { requires: ['documents-communication'] });
-    expect(loadV5SkillPackages(root).errors).toEqual([]);
+    expect(loadV1SkillPackages(root).errors).toEqual([]);
     change(root, 'documents-communication', { invocationMode: 'user-invoked' });
-    expect(loadV5SkillPackages(root).errors).toEqual([
+    expect(loadV1SkillPackages(root).errors).toEqual([
       'plan-mode: user-invoked composition cannot implicitly depend on user-invoked skill documents-communication',
     ]);
   });

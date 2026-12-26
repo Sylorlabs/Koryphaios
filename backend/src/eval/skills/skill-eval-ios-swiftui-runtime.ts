@@ -23,7 +23,7 @@ const NAV = 'ios-swiftui-full-task-1-individual';
 const DOC = 'ios-swiftui-full-task-2-individual';
 type IOSScenario = typeof NAV | typeof DOC;
 export const IOS_SWIFTUI_NATIVE_SCENARIOS = { navigation: NAV, documents: DOC } as const;
-const BASE = join(import.meta.dir, 'fixtures/ios-swiftui-v5');
+const BASE = join(import.meta.dir, 'fixtures/ios-swiftui-v1');
 const SOURCE = 'Sources';
 const CONTRACT = '.kory-eval/ios-swiftui-native-contract.json';
 const CANDIDATE = ['DetailFeature.swift', 'DocumentFeature.swift'] as const;
@@ -138,7 +138,7 @@ function contractContent(id: IOSScenario): string {
       {
         scenarioId: id,
         skill: 'ios-swiftui',
-        kind: 'native-xcode-27-swiftui-xcuitest-v5',
+        kind: 'native-xcode-27-swiftui-xcuitest-v1',
         broader: 'native-interface',
         nearNeighbor: id === NAV ? 'android-compose' : 'desktop-electron-tauri',
         boundary: 'real-ios-27-simulator-windowgroup-navigation-and-xcuitest',
@@ -766,7 +766,7 @@ export function runIOSSwiftUINativeRuntime(
     limitations: [
       'Native XCTest accessibility tree is verified; spoken VoiceOver and manual traversal are not.',
       'A physical device, physical keyboard, sensors, notifications, and entitlements are untested.',
-      'V5 skill/no-skill paired blind-review results require separate orchestration.',
+      'V1 skill/no-skill paired blind-review results require separate orchestration.',
     ],
   };
   const integrity = sourceIntegrity(root, id);
@@ -796,7 +796,7 @@ export function runIOSSwiftUINativeRuntime(
     selected.length === expected.length && expected.every((name) => selected.includes(name));
   // Candidate evaluation has no results, Xcode project or evaluator test content in its
   // workspace. Each invocation injects independently hashed fixed assets into private tmp.
-  const work = mkdtempSync(join(tmpdir(), 'kory-ios-v5-native-'));
+  const work = mkdtempSync(join(tmpdir(), 'kory-ios-v1-native-'));
   result.evidence.push('Private native Xcode results: ' + work);
   let originalContentSize: string | null = null;
   let mustRestoreContentSize = false;
@@ -977,7 +977,7 @@ export function runIOSSwiftUINativeControl(
   variant: 'defective' | 'repaired',
   options: NativeRunOptions = {},
 ): IOSNativeResult {
-  const root = mkdtempSync(join(tmpdir(), 'kory-ios-v5-control-'));
+  const root = mkdtempSync(join(tmpdir(), 'kory-ios-v1-control-'));
   materializeIOSSwiftUIFixture(root, id);
   if (variant === 'repaired') {
     const name = id === NAV ? CANDIDATE[0] : CANDIDATE[1];
@@ -1002,7 +1002,7 @@ function score(root: string, id: IOSScenario): SkillEvalDeterministicScore {
 /** Register in the shared fixture registry only after independent red/green controls pass. */
 export const IOS_SWIFTUI_NATIVE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: 'ios-swiftui/native-navigation-xcuitest-v5@3',
+    id: 'ios-swiftui/native-navigation-xcuitest-v1@3',
     realRuntime: true,
     get readinessBlockers() {
       return iosSwiftUINativeReadiness(NAV);
@@ -1011,7 +1011,7 @@ export const IOS_SWIFTUI_NATIVE_MATERIALIZERS: readonly SkillEvalFixtureMaterial
     materialize: (destination) => materializeIOSSwiftUIFixture(destination, NAV),
   },
   {
-    id: 'ios-swiftui/native-multiwindow-xcuitest-v5@3',
+    id: 'ios-swiftui/native-multiwindow-xcuitest-v1@3',
     realRuntime: true,
     get readinessBlockers() {
       return iosSwiftUINativeReadiness(DOC);
@@ -1023,12 +1023,12 @@ export const IOS_SWIFTUI_NATIVE_MATERIALIZERS: readonly SkillEvalFixtureMaterial
 
 export const IOS_SWIFTUI_NATIVE_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'ios-swiftui/native-navigation-scorer-v5@3',
+    id: 'ios-swiftui/native-navigation-scorer-v1@3',
     scenarioIds: [NAV],
     score: ({ workingDirectory }) => score(workingDirectory, NAV),
   },
   {
-    id: 'ios-swiftui/native-multiwindow-scorer-v5@3',
+    id: 'ios-swiftui/native-multiwindow-scorer-v1@3',
     scenarioIds: [DOC],
     score: ({ workingDirectory }) => score(workingDirectory, DOC),
   },

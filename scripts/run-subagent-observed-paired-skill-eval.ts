@@ -1,5 +1,5 @@
 /**
- * Subagent-driven V5 paired qualification helper with observed final output.
+ * Subagent-driven V1 paired qualification helper with observed final output.
  *
  * This is the observed-output sibling of `run-subagent-paired-skill-eval.ts`.
  * That helper is the right tool when a deterministic scorer reads only the
@@ -32,15 +32,15 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
-import { loadV5SkillPackages } from '../backend/src/kory/skill-packages';
+import { loadV1SkillPackages } from '../backend/src/kory/skill-packages';
 import { listSkills } from '../backend/src/kory/skills';
 import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../backend/src/eval/skills/skill-eval-fixtures';
 import { runPairedSkillEvaluationV3 } from '../backend/src/eval/skills/skill-eval-execution';
-import { skillEvaluationV5ContractHash } from '../backend/src/eval/skills/skill-eval-contract-hash';
-import { skillEvalCampaignHarnessVersion } from './skill-v5-qualification-executor';
+import { skillEvaluationV1ContractHash } from '../backend/src/eval/skills/skill-eval-contract-hash';
+import { skillEvalCampaignHarnessVersion } from './skill-v1-qualification-executor';
 
 const projectRoot = resolve(import.meta.dir, '..');
 const CONTRACT_VERSION = 3;
@@ -75,9 +75,9 @@ if (!requestedSkill || !requestedScenario || !pairDir) {
   throw new Error('--skill, --scenario and --pair are required');
 }
 
-const packages = loadV5SkillPackages(join(projectRoot, 'skills-v5')).packages;
+const packages = loadV1SkillPackages(join(projectRoot, 'skills-v1')).packages;
 const skillPackage = packages.find((item) => item.sidecar.name === requestedSkill);
-if (!skillPackage) throw new Error(`Unknown V5 skill package ${requestedSkill}`);
+if (!skillPackage) throw new Error(`Unknown V1 skill package ${requestedSkill}`);
 const revision = listSkills(projectRoot).find(
   (item) => item.name === requestedSkill && item.state === 'active' && item.validation.valid,
 );
@@ -93,7 +93,7 @@ const materializerIds = BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((item) =>
 const scorerIds = BUILTIN_SKILL_EVAL_SCORERS.filter((item) => item.scenarioIds.includes(task.id))
   .map((item) => item.id)
   .sort();
-const evaluationContractHash = skillEvaluationV5ContractHash({
+const evaluationContractHash = skillEvaluationV1ContractHash({
   contractVersion: CONTRACT_VERSION,
   skill: skillPackage.sidecar.name,
   packageVersion: skillPackage.sidecar.version,

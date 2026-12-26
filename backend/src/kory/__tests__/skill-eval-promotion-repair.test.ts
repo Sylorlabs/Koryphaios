@@ -333,7 +333,7 @@ describe('promotion repair evaluator regressions', () => {
       for (const scenario of ['scenario-1.json', 'scenario-2.json']) {
         const task = JSON.parse(
           readFileSync(
-            join(repositoryRoot, 'skills-v5', skill, 'evals', 'tasks', scenario),
+            join(repositoryRoot, 'skills-v1', skill, 'evals', 'tasks', scenario),
             'utf8',
           ),
         ) as { prompt: string; requiredEvidence: string[] };

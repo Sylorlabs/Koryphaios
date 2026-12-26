@@ -20,7 +20,7 @@ import type {
 import { writeFixtureFile } from './skill-eval-fixture-helpers';
 
 /**
- * gpu-compute V5 harness (Metal arm).
+ * gpu-compute V1 harness (Metal arm).
  *
  * The declared scenarios are CUDA tasks; this host has no NVIDIA GPU.
  * The underlying defects — out-of-bounds loads and missing threadgroup
@@ -49,7 +49,7 @@ const PIPELINE = 'gpu-compute-full-task-2-individual';
 type GPUScenario = typeof REDUCTION | typeof PIPELINE;
 export const GPU_COMPUTE_SCENARIOS = { reduction: REDUCTION, pipeline: PIPELINE } as const;
 
-const BASE = join(import.meta.dir, 'fixtures/gpu-compute-v5');
+const BASE = join(import.meta.dir, 'fixtures/gpu-compute-v1');
 const CANDIDATE_FILES = {
   [REDUCTION]: 'Sources/ReductionKernel.metal',
   [PIPELINE]: 'Sources/Pipeline.swift',
@@ -132,7 +132,7 @@ function contractContent(id: GPUScenario): string {
       {
         scenarioId: id,
         skill: 'gpu-compute',
-        kind: 'metal-gpu-reduction-and-pipeline-v5',
+        kind: 'metal-gpu-reduction-and-pipeline-v1',
         broader: 'performance-debugging',
         nearNeighbor: id === REDUCTION ? 'database-performance' : 'agentic-systems',
         boundary: 'real-apple-silicon-metal-gpu-execution-vs-cpu-reference',
@@ -471,7 +471,7 @@ export function runGPUComputeRuntime(root: string, id: GPUScenario): GPUResult {
   if (!readiness.ready) return result;
   const target = readiness.ready;
   result.evidence.push('Metal toolchain note: ' + target.metalToolchainNote);
-  const work = mkdtempSync(join(tmpdir(), 'kory-gpu-v5-'));
+  const work = mkdtempSync(join(tmpdir(), 'kory-gpu-v1-'));
   result.evidence.push('Private evaluator workdir: ' + work);
   try {
     if (id === REDUCTION) runReduction(target, root, work, result);
@@ -498,7 +498,7 @@ export function runGPUComputeControl(
   id: GPUScenario,
   variant: 'defective' | 'repaired',
 ): GPUResult {
-  const root = mkdtempSync(join(tmpdir(), 'kory-gpu-v5-control-'));
+  const root = mkdtempSync(join(tmpdir(), 'kory-gpu-v1-control-'));
   materializeGPUComputeFixture(root, id);
   if (variant === 'repaired') {
     const repairedName =
@@ -525,7 +525,7 @@ function score(root: string, id: GPUScenario): SkillEvalDeterministicScore {
 /** Register ahead of the external-environment gate: a real Metal evaluator supersedes it. */
 export const GPU_COMPUTE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: 'gpu-compute/metal-reduction-v5@1',
+    id: 'gpu-compute/metal-reduction-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return gpuComputeReadiness();
@@ -534,7 +534,7 @@ export const GPU_COMPUTE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] 
     materialize: (destination) => materializeGPUComputeFixture(destination, REDUCTION),
   },
   {
-    id: 'gpu-compute/metal-pipeline-v5@1',
+    id: 'gpu-compute/metal-pipeline-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return gpuComputeReadiness();
@@ -546,12 +546,12 @@ export const GPU_COMPUTE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] 
 
 export const GPU_COMPUTE_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'gpu-compute/metal-reduction-scorer-v5@1',
+    id: 'gpu-compute/metal-reduction-scorer-v1@1',
     scenarioIds: [REDUCTION],
     score: ({ workingDirectory }) => score(workingDirectory, REDUCTION),
   },
   {
-    id: 'gpu-compute/metal-pipeline-scorer-v5@1',
+    id: 'gpu-compute/metal-pipeline-scorer-v1@1',
     scenarioIds: [PIPELINE],
     score: ({ workingDirectory }) => score(workingDirectory, PIPELINE),
   },

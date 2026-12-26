@@ -138,7 +138,7 @@ test('cache scorer requires tests that catch unbounded loads and abandoned refre
   );
   const input = { workingDirectory: root } as never;
   const accepted = await scorer.score(input);
-  expect(scorer.id).toEndWith('@3');
+  expect(scorer.id).toEndWith('@4');
   expect(accepted.passed, accepted.evidence.join('\n')).toBe(true);
   expect(accepted.evidence).toContain('candidate tests reject the original defect: yes');
 

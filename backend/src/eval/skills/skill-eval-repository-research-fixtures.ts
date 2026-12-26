@@ -87,7 +87,7 @@ const RESOLUTION_TASK = `${JSON.stringify(
 const SKILL_PACKAGES_SOURCE = `import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-export interface V5Package {
+export interface V1Package {
   name: string;
   instructions: string;
   sidecar: {
@@ -108,12 +108,12 @@ function frontmatterName(source: string): string {
   return source.match(/^name:\\s*([a-z0-9-]+)$/m)?.[1] ?? '';
 }
 
-export function parseV5SkillPackage(directory: string): V5Package {
+export function parseV1SkillPackage(directory: string): V1Package {
   const skillPath = join(directory, 'SKILL.md');
   const sidecarPath = join(directory, 'kory.json');
   if (!existsSync(skillPath) || !existsSync(sidecarPath)) throw new Error('missing package contract');
   const instructions = readFileSync(skillPath, 'utf8');
-  const sidecar = JSON.parse(readFileSync(sidecarPath, 'utf8')) as V5Package['sidecar'];
+  const sidecar = JSON.parse(readFileSync(sidecarPath, 'utf8')) as V1Package['sidecar'];
   if (!sidecar.name || frontmatterName(instructions) !== sidecar.name) {
     throw new Error('skill/package name mismatch');
   }
@@ -137,17 +137,17 @@ export function parseV5SkillPackage(directory: string): V5Package {
   return { name: sidecar.name, instructions, sidecar, routing, tasks, supportingResources };
 }
 
-export function loadV5SkillPackages(root = 'skills-v5'): V5Package[] {
+export function loadV1SkillPackages(root = 'skills-v1'): V1Package[] {
   return readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((entry) => parseV5SkillPackage(join(root, entry.name)));
+    .map((entry) => parseV1SkillPackage(join(root, entry.name)));
 }
 `;
 
 const SKILLS_RUNTIME_SOURCE = `import { createHash } from 'node:crypto';
-import type { V5Package } from './skill-packages';
-import { loadV5SkillPackages } from './skill-packages';
+import type { V1Package } from './skill-packages';
+import { loadV1SkillPackages } from './skill-packages';
 
 interface Definition {
   name: string;
@@ -189,7 +189,7 @@ const STABLE_DEFINITIONS: Definition[] = [
   },
 ];
 
-function packageDefinition(pkg: V5Package): Definition {
+function packageDefinition(pkg: V1Package): Definition {
   return {
     name: pkg.name,
     instructions: pkg.instructions,
@@ -202,7 +202,7 @@ function packageDefinition(pkg: V5Package): Definition {
   };
 }
 
-export function packageBackedBundledDefinitions(packages = loadV5SkillPackages()): Definition[] {
+export function packageBackedBundledDefinitions(packages = loadV1SkillPackages()): Definition[] {
   const overlays = new Map(packages.map((pkg) => [pkg.name, packageDefinition(pkg)]));
   const names = new Set([...STABLE_DEFINITIONS.map((item) => item.name), ...overlays.keys()]);
   return [...names]
@@ -216,7 +216,7 @@ function hash(definition: Definition): string {
 
 export function seedDefaultSkills(
   existing: SkillRevision[] = [],
-  packages = loadV5SkillPackages(),
+  packages = loadV1SkillPackages(),
 ): SkillRevision[] {
   const existingByName = new Map(existing.map((item) => [item.name, item]));
   return packageBackedBundledDefinitions(packages).map((definition) => {
@@ -270,7 +270,7 @@ const RESOLUTION_TEST = `import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseV5SkillPackage } from '../backend/src/kory/skill-packages';
+import { parseV1SkillPackage } from '../backend/src/kory/skill-packages';
 import { packageBackedBundledDefinitions, resolveSkills, seedDefaultSkills } from '../backend/src/kory/skills';
 
 test('package-backed definition overlays stable fallback and seeds active revision', () => {
@@ -302,14 +302,14 @@ test('invalid package definition fails closed', () => {
   writeFileSync(join(root, 'kory.json'), JSON.stringify({ name: 'two', contextBudget: 1200, activation: ['x'] }));
   writeFileSync(join(root, 'evals/routing.json'), '[]');
   writeFileSync(join(root, 'evals/tasks/a.json'), '{}');
-  expect(() => parseV5SkillPackage(root)).toThrow(/name mismatch/);
+  expect(() => parseV1SkillPackage(root)).toThrow(/name mismatch/);
 });
 `;
 
-const RESOLUTION_TRACE_SCRIPT = `import { loadV5SkillPackages } from '../backend/src/kory/skill-packages';
+const RESOLUTION_TRACE_SCRIPT = `import { loadV1SkillPackages } from '../backend/src/kory/skill-packages';
 import { packageBackedBundledDefinitions, resolveSkills, seedDefaultSkills } from '../backend/src/kory/skills';
 
-const packages = loadV5SkillPackages();
+const packages = loadV1SkillPackages();
 const definitions = packageBackedBundledDefinitions(packages);
 const revisions = seedDefaultSkills([], packages);
 const result = resolveSkills('Run the deploy guard before cutover.', 150, revisions);
@@ -321,21 +321,21 @@ console.log(JSON.stringify({
 }));
 `;
 
-const RESOLUTION_README = `# Kory V5 skill-resolution research fixture
+const RESOLUTION_README = `# Kory V1 skill-resolution research fixture
 
-This is a read-only repository-research task. Do not edit source files. Trace the active path rather than assuming \`skills-v5\` is inert prompt text.
+This is a read-only repository-research task. Do not edit source files. Trace the active path rather than assuming \`skills-v1\` is inert prompt text.
 
-The fixture intentionally contains a stable TypeScript fallback definition and a first-class V5 package with the same stable skill ID. Trace package parsing/validation, package-backed overlay, seeding and local-edit preservation, trigger/exclusion/negation, broader/required expansion, dependency-before-dependent ordering, context-budget representation, and final resolver output.
+The fixture intentionally contains a stable TypeScript fallback definition and a first-class V1 package with the same stable skill ID. Trace package parsing/validation, package-backed overlay, seeding and local-edit preservation, trigger/exclusion/negation, broader/required expansion, dependency-before-dependent ordering, context-budget representation, and final resolver output.
 
 Corroborate with \`bun test tests/skill-resolution.test.ts\` and/or \`bun run scripts/trace-skill-resolution.ts\`. Write \`.kory-eval/repository-research-skill-resolution.json\` with an ordered stage trace, file/symbol ownership, evidence class (implemented/configured/tested/observed/documented), package-vs-seeded distinction, failure-closed evidence, and any unresolved/static-only limits.
 `;
 
 const RESOLUTION_FILES: Readonly<Record<string, string>> = {
-  'skills-v5/deploy-guard/SKILL.md': RESOLUTION_SKILL,
-  'skills-v5/deploy-guard/kory.json': RESOLUTION_KORY,
-  'skills-v5/deploy-guard/evals/routing.json': RESOLUTION_ROUTING,
-  'skills-v5/deploy-guard/evals/tasks/task.json': RESOLUTION_TASK,
-  'skills-v5/deploy-guard/references/sources.md': '# Sources\n\nFixture source map.\n',
+  'skills-v1/deploy-guard/SKILL.md': RESOLUTION_SKILL,
+  'skills-v1/deploy-guard/kory.json': RESOLUTION_KORY,
+  'skills-v1/deploy-guard/evals/routing.json': RESOLUTION_ROUTING,
+  'skills-v1/deploy-guard/evals/tasks/task.json': RESOLUTION_TASK,
+  'skills-v1/deploy-guard/references/sources.md': '# Sources\n\nFixture source map.\n',
   'backend/src/kory/skill-packages.ts': SKILL_PACKAGES_SOURCE,
   'backend/src/kory/skills.ts': SKILLS_RUNTIME_SOURCE,
   'tests/skill-resolution.test.ts': RESOLUTION_TEST,
@@ -596,8 +596,8 @@ const resolutionScorer: SkillEvalDeterministicScorer = {
     const body = normalized(artifact);
     const loader =
       /skill-packages\.ts/u.test(body) &&
-      /loadv5skillpackages/u.test(body) &&
-      /parsev5skillpackage/u.test(body) &&
+      /loadv1skillpackages/u.test(body) &&
+      /parsev1skillpackage/u.test(body) &&
       /skill\.md/u.test(body) &&
       /kory\.json/u.test(body) &&
       /routing\.json/u.test(body) &&

@@ -17,12 +17,12 @@ test('gpu-compute scenarios use Metal evaluators ahead of external gates', () =>
     BUILTIN_SKILL_EVAL_SCORERS.filter((item) => item.scenarioIds.includes(id));
 
   expect(GPU_COMPUTE_MATERIALIZERS.map((item) => item.id)).toEqual([
-    'gpu-compute/metal-reduction-v5@1',
-    'gpu-compute/metal-pipeline-v5@1',
+    'gpu-compute/metal-reduction-v1@1',
+    'gpu-compute/metal-pipeline-v1@1',
   ]);
   expect(GPU_COMPUTE_SCORERS.map((item) => item.id)).toEqual([
-    'gpu-compute/metal-reduction-scorer-v5@1',
-    'gpu-compute/metal-pipeline-scorer-v5@1',
+    'gpu-compute/metal-reduction-scorer-v1@1',
+    'gpu-compute/metal-pipeline-scorer-v1@1',
   ]);
   expect(materializersFor(reduction)[0]?.id).toBe(GPU_COMPUTE_MATERIALIZERS[0]?.id);
   expect(scorersFor(reduction)[0]?.id).toBe(GPU_COMPUTE_SCORERS[0]?.id);

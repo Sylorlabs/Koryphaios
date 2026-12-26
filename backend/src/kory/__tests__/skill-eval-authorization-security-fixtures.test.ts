@@ -7,7 +7,7 @@ import {
   AUTHORIZATION_SECURITY_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-authorization-security-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function scenario(scenarioId: string) {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'authorization-security',
   )!;
   return buildSkillEvalSuiteV3(skillPackage).scenarios.find((item) => item.id === scenarioId)!;

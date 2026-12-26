@@ -180,7 +180,7 @@ const CONTENT_BRAND = {
 
 const CONTENT_LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" role="img" aria-labelledby="title">
 <title id="title">Relay Mesh</title><rect width="48" height="48" rx="10" fill="#1457d9"/>
-<path d="M12 15h24v5H17v6h15v5H17v8h-5z" fill="white"/><text x="62" y="32" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#111827">Relay Mesh</text></svg>\n`;
+<path d="M12 15h24v1H17v6h15v1H17v8h-5z" fill="white"/><text x="62" y="32" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#111827">Relay Mesh</text></svg>\n`;
 
 const CONTENT_SCREENSHOT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-labelledby="title">
 <title id="title">Relay Mesh delivery inspector</title><rect width="960" height="540" fill="#0f172a"/><rect x="32" y="32" width="896" height="64" rx="8" fill="#1e293b"/>

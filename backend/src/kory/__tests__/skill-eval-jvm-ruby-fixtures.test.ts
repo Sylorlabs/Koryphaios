@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   JVM_RUBY_SKILL_EVAL_MATERIALIZERS,
   JVM_RUBY_SKILL_EVAL_SCORERS,
@@ -192,7 +192,7 @@ end
     },
   );
   test('materializer readiness comes from usable runtimes, not launcher file existence', async () => {
-    const packages = loadV5SkillPackages().packages.filter(
+    const packages = loadV1SkillPackages().packages.filter(
       (item) =>
         item.sidecar.name === 'java-jvm-engineering' || item.sidecar.name === 'ruby-engineering',
     );
@@ -236,7 +236,7 @@ end
     test.skipIf(runtimeReadiness[language].reasons.length > 0)(
       `${language} fixtures start red on a working runtime`,
       async () => {
-        const skillPackage = loadV5SkillPackages().packages.find(
+        const skillPackage = loadV1SkillPackages().packages.find(
           (item) => item.sidecar.name === name,
         )!;
         const scenarios = buildSkillEvalSuiteV3(skillPackage).scenarios.filter(

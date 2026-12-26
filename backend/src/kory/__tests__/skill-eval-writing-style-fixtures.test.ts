@@ -12,7 +12,7 @@ import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
 
 const roots: string[] = [];
@@ -139,7 +139,7 @@ describe('dash free writing artifact evaluator', () => {
     expect(scoreWritingStyle(root, id).passed).toBe(false);
   });
   test('both packets have one dispatch and no invented semantic qualification', () => {
-    const pkg = loadV5SkillPackages().packages.find((p) => p.sidecar.name === 'dash-free-writing')!;
+    const pkg = loadV1SkillPackages().packages.find((p) => p.sidecar.name === 'dash-free-writing')!;
     const rows = auditSkillEvalExecutionReadiness(
       [pkg],
       BUILTIN_SKILL_EVAL_MATERIALIZERS,

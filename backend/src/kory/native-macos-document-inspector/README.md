@@ -1,4 +1,4 @@
-# macOS native document inspector — V5 scenario 2
+# macOS native document inspector — V1 scenario 2
 
 This directory contains a native AppKit document-inspector fixture and an
 independent WindowServer/Accessibility/PNG observer. No webview, Playwright,

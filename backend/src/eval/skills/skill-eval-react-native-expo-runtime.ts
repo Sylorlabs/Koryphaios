@@ -24,7 +24,7 @@ const UPLOAD = 'react-native-expo-full-task-1-individual';
 const CHECKOUT = 'react-native-expo-full-task-2-individual';
 type ExpoScenario = typeof UPLOAD | typeof CHECKOUT;
 export const REACT_NATIVE_EXPO_SCENARIOS = { upload: UPLOAD, checkout: CHECKOUT } as const;
-const BASE = join(import.meta.dir, 'fixtures/react-native-expo-v5');
+const BASE = join(import.meta.dir, 'fixtures/react-native-expo-v1');
 const CONTRACT = '.kory-eval/react-native-expo-contract.json';
 const FIXED_FILES = [
   'app.json',
@@ -115,7 +115,7 @@ function contractContent(id: ExpoScenario): string {
       {
         scenarioId: id,
         skill: 'react-native-expo',
-        kind: 'expo-sdk58-embedded-release-bundle-ios27-simulator-v5',
+        kind: 'expo-sdk58-embedded-release-bundle-ios27-simulator-v1',
         broader: 'native-interface',
         nearNeighbor: id === UPLOAD ? 'android-compose' : 'desktop-electron-tauri',
         boundary: 'real-ios-27-simulator-embedded-release-bundle-simctl-lifecycle-and-disk-oracle',
@@ -560,7 +560,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Inject the evaluator-owned checkout XCUITest target into the prebuilt
- * Expo workspace (mirrors the ios-swiftui-v5 `@testable`/UITests pattern).
+ * Expo workspace (mirrors the ios-swiftui-v1 `@testable`/UITests pattern).
  * Deterministic pbxproj/scheme rewrite; fails the run closed if the
  * generated project drifts from the expected prebuild shape.
  */
@@ -687,7 +687,7 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
       'expo-dev-client does not compile on Xcode 27; an embedded Release bundle is used instead of a Metro dev client.',
       'Android, physical device, hardware keyboard, and real network are not exercised; iOS 27 simulator only.',
       'A spoken VoiceOver pass and manual keyboard traversal are not performed; accessibility is checked via labels/evidence, not speech.',
-      'V5 skill/no-skill paired blind-review results require separate orchestration.',
+      'V1 skill/no-skill paired blind-review results require separate orchestration.',
     ],
   };
   const integrity = sourceIntegrity(root, id);
@@ -701,7 +701,7 @@ export function runReactNativeExpoRuntime(root: string, id: ExpoScenario): ExpoN
   if (!readiness.ready) return result;
   const target = readiness.ready;
   result.deviceUDID = target.udid;
-  const work = mkdtempSync(join(tmpdir(), 'kory-rn-expo-v5-'));
+  const work = mkdtempSync(join(tmpdir(), 'kory-rn-expo-v1-'));
   result.evidence.push('Private Expo build/simulator work: ' + work);
   const captureDir = join(work, 'captures');
   try {
@@ -975,7 +975,7 @@ export function runReactNativeExpoControl(
   id: ExpoScenario,
   variant: 'defective' | 'repaired',
 ): ExpoNativeResult {
-  const root = mkdtempSync(join(tmpdir(), 'kory-rn-expo-v5-control-'));
+  const root = mkdtempSync(join(tmpdir(), 'kory-rn-expo-v1-control-'));
   materializeReactNativeExpoFixture(root, id);
   if (variant === 'repaired') {
     const name = id === UPLOAD ? 'upload-store.ts' : 'checkout-form.ts';
@@ -999,7 +999,7 @@ function score(root: string, id: ExpoScenario): SkillEvalDeterministicScore {
 /** Registered ahead of the external-environment gate: matching is first-wins. */
 export const REACT_NATIVE_EXPO_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: 'react-native-expo/embedded-release-ios27-v5@1',
+    id: 'react-native-expo/embedded-release-ios27-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return reactNativeExpoReadiness(UPLOAD);
@@ -1008,7 +1008,7 @@ export const REACT_NATIVE_EXPO_MATERIALIZERS: readonly SkillEvalFixtureMateriali
     materialize: (destination) => materializeReactNativeExpoFixture(destination, UPLOAD),
   },
   {
-    id: 'react-native-expo/embedded-release-ios27-v5@1',
+    id: 'react-native-expo/embedded-release-ios27-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return reactNativeExpoReadiness(CHECKOUT);
@@ -1020,12 +1020,12 @@ export const REACT_NATIVE_EXPO_MATERIALIZERS: readonly SkillEvalFixtureMateriali
 
 export const REACT_NATIVE_EXPO_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'react-native-expo/embedded-release-scorer-v5@1',
+    id: 'react-native-expo/embedded-release-scorer-v1@1',
     scenarioIds: [UPLOAD],
     score: ({ workingDirectory }) => score(workingDirectory, UPLOAD),
   },
   {
-    id: 'react-native-expo/embedded-release-scorer-v5@1',
+    id: 'react-native-expo/embedded-release-scorer-v1@1',
     scenarioIds: [CHECKOUT],
     score: ({ workingDirectory }) => score(workingDirectory, CHECKOUT),
   },

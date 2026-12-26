@@ -87,7 +87,7 @@ const procurementVendorEvaluationScenarioIds = new Set<string>(
 );
 const v2ScenarioIds = new Set<string>([EXPERIMENTATION_AB_TESTING_SCENARIO_2]);
 const v3ScenarioIds = new Set<string>([]);
-const v5ScenarioIds = new Set<string>([
+const sealedEvidenceScenarioIds = new Set<string>([
   'content-error-design-full-task-compiler-diagnostics',
   'content-error-design-full-task-offline-sync-language',
   'human-experience-full-task-cross-channel-recovery',
@@ -127,7 +127,7 @@ const v1ScenarioIds = new Set<string>(
     (id) =>
       !v2ScenarioIds.has(id) &&
       !v3ScenarioIds.has(id) &&
-      !v5ScenarioIds.has(id) &&
+      !sealedEvidenceScenarioIds.has(id) &&
       !procurementVendorEvaluationScenarioIds.has(id) &&
       !EXPLORATORY_SCENARIO_IDS.has(id) &&
       !PAIRED_ARTIFACT_OWNERSHIP_SCENARIO_IDS.has(id),
@@ -511,7 +511,7 @@ export const SEALED_EVIDENCE_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixture
   {
     id: 'sealed-evidence/professional-judgment@5',
     matches: (scenario) =>
-      v5ScenarioIds.has(scenario.id) && scenario.environment.kind === 'synthetic',
+      sealedEvidenceScenarioIds.has(scenario.id) && scenario.environment.kind === 'synthetic',
     materialize: (root, scenario) => {
       for (const [path, content] of Object.entries(fixedFiles(scenario))) {
         writeFixtureFile(root, path, content);
@@ -562,7 +562,7 @@ export const SEALED_EVIDENCE_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministic
   },
   {
     id: 'sealed-evidence/professional-judgment-scorer@5',
-    scenarioIds: [...v5ScenarioIds],
+    scenarioIds: [...sealedEvidenceScenarioIds],
     score: ({ scenario, workingDirectory }) =>
       scoreSealedEvidenceFixture(scenario, workingDirectory),
   },

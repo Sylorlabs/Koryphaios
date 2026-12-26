@@ -99,7 +99,7 @@ export function createCacheLane(input: CacheLaneInput): CacheLaneIdentity {
   const reasoningDomain = reasoningScope === 'shared' ? 'shared-reasoning' : reasoning;
   const routingKey = `kory-route-${sha256(
     [
-      'kory-cache-fabric-v5',
+      'kory-cache-fabric-v1',
       kind,
       input.baseCacheKey,
       input.stablePrefixHash,
@@ -111,8 +111,8 @@ export function createCacheLane(input: CacheLaneInput): CacheLaneIdentity {
   // Reasoning always stays in the execution-lane identity. It leaves the
   // provider cache-domain identity only when provider/model capability policy
   // says that reasoning variants share one native cache namespace.
-  const slotKey = `kory-slot-${sha256(['v5', sessionFingerprint, kind].join('\0')).slice(0, 32)}`;
-  const key = `kory-lane-${sha256(['v5', routingKey, sessionFingerprint, reasoning].join('\0')).slice(0, 48)}`;
+  const slotKey = `kory-slot-${sha256(['v1', sessionFingerprint, kind].join('\0')).slice(0, 32)}`;
+  const key = `kory-lane-${sha256(['v1', routingKey, sessionFingerprint, reasoning].join('\0')).slice(0, 48)}`;
   return {
     key,
     routingKey,

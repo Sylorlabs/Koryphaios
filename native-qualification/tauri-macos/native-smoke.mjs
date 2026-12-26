@@ -17,8 +17,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const APP = join(HERE, '.build/target/debug/bundle/macos/Koryphaios V5 Tauri Scenario 2.app');
-const EXECUTABLE = join(APP, 'Contents/MacOS/kory-tauri-v5-scenario2');
+const APP = join(HERE, '.build/target/debug/bundle/macos/Koryphaios V1 Tauri Scenario 2.app');
+const EXECUTABLE = join(APP, 'Contents/MacOS/kory-tauri-v1-scenario2');
 
 function inspectPackage() {
   const plist = join(APP, 'Contents/Info.plist');
@@ -37,8 +37,8 @@ function inspectPackage() {
     timeout: 3_000,
   }).trim();
   if (
-    id !== 'dev.koryphaios.v5.tauri.scenario2' ||
-    executableName !== 'kory-tauri-v5-scenario2' ||
+    id !== 'dev.koryphaios.v1.tauri.scenario2' ||
+    executableName !== 'kory-tauri-v1-scenario2' ||
     !fileType.includes('Mach-O') ||
     !fileType.includes('arm64')
   ) {

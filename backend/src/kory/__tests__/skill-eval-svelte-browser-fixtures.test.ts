@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   SVELTE_BROWSER_EVAL_CONSTANTS,
   SVELTE_BROWSER_SKILL_EVAL_MATERIALIZERS,
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function scenario(id: string) {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'svelte-engineering',
   )!;
   return buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === id)!;
@@ -198,7 +198,7 @@ function writeArtifacts(root: string, number: 1 | 2): void {
   );
 }
 
-describe('Svelte 5 real-browser V5 fixtures', () => {
+describe('Svelte 5 real-browser V1 fixtures', () => {
   test('both Svelte scenarios keep their real-runtime registrations when assets are unavailable', () => {
     for (const id of [
       SVELTE_BROWSER_EVAL_CONSTANTS.stateScenario,

@@ -9,7 +9,7 @@ import {
   LANGUAGE_RUNTIME_SKILL_EVAL_MATERIALIZERS,
   LANGUAGE_RUNTIME_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-language-runtime-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 async function pythonFixture(scenarioId: string) {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'python-engineering',
   )!;
   const scenario = buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === scenarioId)!;
@@ -43,7 +43,7 @@ async function pythonFixture(scenarioId: string) {
 }
 
 async function nodeFixture(scenarioId: string) {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'nodejs-runtime',
   )!;
   const scenario = buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === scenarioId)!;
@@ -664,7 +664,7 @@ export function csvTransform(): Transform { return new Transform({objectMode: tr
   }, 60_000);
 
   test('TypeScript webhook scorer observes the repository typecheck', async () => {
-    const skill = loadV5SkillPackages().packages.find(
+    const skill = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'typescript-javascript-engineering',
     )!;
     const scenario = buildSkillEvalSuiteV3(skill).scenarios.find(
@@ -765,7 +765,7 @@ test('unknown version and malformed nested amount are rejected', () => {
   }, 30_000);
 
   test('webhook scorer rejects runtime validation without a compile-time exhaustive guard', async () => {
-    const skill = loadV5SkillPackages().packages.find(
+    const skill = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'typescript-javascript-engineering',
     )!;
     const scenario = buildSkillEvalSuiteV3(skill).scenarios.find(

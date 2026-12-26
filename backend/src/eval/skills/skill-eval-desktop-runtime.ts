@@ -840,7 +840,7 @@ export function materializeDesktopFixture(root: string, scenarioId: DesktopScena
       {
         scenarioId,
         skill: 'desktop-electron-tauri',
-        kind: 'native-desktop-v5',
+        kind: 'native-desktop-v1',
         boundary: scenarioId === ELECTRON ? 'electron-main-preload-renderer' : 'tauri-rust-webview',
         broader: 'native-interface',
         nearNeighbor: NEAR_NEIGHBOR[scenarioId],
@@ -1306,7 +1306,7 @@ function sourceContract(root: string, id: DesktopScenario): boolean {
     const result = JSON.parse(readFixtureText(root, CONTRACT_FILE)) as Record<string, unknown>;
     return (
       result.scenarioId === id &&
-      result.kind === 'native-desktop-v5' &&
+      result.kind === 'native-desktop-v1' &&
       result.skill === 'desktop-electron-tauri' &&
       result.broader === 'native-interface' &&
       result.nearNeighbor === NEAR_NEIGHBOR[id] &&

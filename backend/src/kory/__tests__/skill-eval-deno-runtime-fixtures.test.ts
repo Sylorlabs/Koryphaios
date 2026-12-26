@@ -9,7 +9,7 @@ import {
   denoPermissionReadiness,
   scoreDenoPermissions,
 } from '../../eval/skills/skill-eval-deno-runtime-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
 import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -60,7 +60,7 @@ const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-const packages = loadV5SkillPackages().packages;
+const packages = loadV1SkillPackages().packages;
 const task = packages
   .find((p) => p.sidecar.name === 'bun-deno-runtime')!
   .evaluation.tasks.find((t) => t.id === DENO_PERMISSION_SCENARIO)!;

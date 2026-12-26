@@ -6,10 +6,10 @@ import type {
   SkillEvaluatorProvenance,
 } from '../../kory/skill-evaluations';
 import type {
-  V5CompiledSkillPackage,
-  V5EvalEnvironment,
-  V5EvalScorer,
-  V5FullTaskFixture,
+  V1CompiledSkillPackage,
+  V1EvalEnvironment,
+  V1EvalScorer,
+  V1FullTaskFixture,
 } from '../../kory/skill-packages';
 
 export type SkillEvalSubject = 'kory' | 'codex' | 'claude' | 'other';
@@ -33,9 +33,9 @@ export interface SkillEvalScenarioV3 {
   heldOut: boolean;
   adjacentSkills: string[];
   tags: string[];
-  environment: V5EvalEnvironment;
-  falsifiableChecks: V5FullTaskFixture['falsifiableChecks'];
-  scorers: V5EvalScorer[];
+  environment: V1EvalEnvironment;
+  falsifiableChecks: V1FullTaskFixture['falsifiableChecks'];
+  scorers: V1EvalScorer[];
   requiredEvidence: string[];
   requiredArtifacts: string[];
   regressionOfRunId?: string;
@@ -96,7 +96,7 @@ export interface SkillBlindSemanticJudgeResult {
 
 const stableJson = (value: unknown) => JSON.stringify(value, Object.keys(value as object).sort());
 
-const routingScorer = (): V5EvalScorer => ({
+const routingScorer = (): V1EvalScorer => ({
   id: 'routing-selection',
   kind: 'deterministic',
   weight: 1,
@@ -121,7 +121,7 @@ function caseToRegressionScenario(
     tags: [...(testCase.tags ?? []), 'regression'],
     environment:
       testCase.environment ??
-      ({ kind: 'synthetic', startingState: 'none', requirements: [] } satisfies V5EvalEnvironment),
+      ({ kind: 'synthetic', startingState: 'none', requirements: [] } satisfies V1EvalEnvironment),
     falsifiableChecks: [],
     scorers: testCase.scorers?.length ? [...testCase.scorers] : [routingScorer()],
     requiredEvidence: [...testCase.requiredEvidence],
@@ -131,7 +131,7 @@ function caseToRegressionScenario(
 }
 
 export function buildSkillEvalSuiteV3(
-  skillPackage: V5CompiledSkillPackage,
+  skillPackage: V1CompiledSkillPackage,
   regressionCases: SkillEvaluationCase[] = [],
 ): SkillEvalSuiteV3 {
   const routingScenarios: SkillEvalScenarioV3[] = skillPackage.evaluation.routing.map((item) => ({
@@ -175,7 +175,7 @@ export function buildSkillEvalSuiteV3(
   const scenarios = [...routingScenarios, ...taskScenarios, ...regressions];
   if (new Set(scenarios.map((item) => item.id)).size !== scenarios.length) {
     throw new Error(
-      `V5 evaluation suite for ${skillPackage.sidecar.name} contains duplicate scenario IDs`,
+      `V1 evaluation suite for ${skillPackage.sidecar.name} contains duplicate scenario IDs`,
     );
   }
   return {

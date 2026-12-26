@@ -36,7 +36,7 @@ const env = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 const callerScopedDeveloper = env.KORY_IOS_EVAL_DEVELOPER_DIR ?? env.DEVELOPER_DIR;
 
 function temp(): string {
-  const root = mkdtempSync(join(tmpdir(), 'kory-ios-v5-unit-'));
+  const root = mkdtempSync(join(tmpdir(), 'kory-ios-v1-unit-'));
   roots.push(root);
   return root;
 }
@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('iOS 27 native SwiftUI evaluator sidecar', () => {
-  test('matches only the two V5 full-task scenarios with real runtime requirements', () => {
+  test('matches only the two V1 full-task scenarios with real runtime requirements', () => {
     expect(IOS_SWIFTUI_NATIVE_MATERIALIZERS.map((item) => item.realRuntime)).toEqual([true, true]);
     expect(IOS_SWIFTUI_NATIVE_MATERIALIZERS[0]!.matches({ id: navigation } as never)).toBe(true);
     expect(IOS_SWIFTUI_NATIVE_MATERIALIZERS[1]!.matches({ id: documents } as never)).toBe(true);
@@ -108,7 +108,7 @@ describe('iOS 27 native SwiftUI evaluator sidecar', () => {
       ) as { fixedSHA256: Record<string, string> };
       expect(Object.keys(contract.fixedSHA256).sort()).toEqual(fixedFiles);
       for (const file of fixedFiles) {
-        const fixedPath = join(import.meta.dir, '../../eval/skills/fixtures/ios-swiftui-v5', file);
+        const fixedPath = join(import.meta.dir, '../../eval/skills/fixtures/ios-swiftui-v1', file);
         const digest = createHash('sha256').update(readFileSync(fixedPath)).digest('hex');
         expect(contract.fixedSHA256[file]).toBe(digest);
       }

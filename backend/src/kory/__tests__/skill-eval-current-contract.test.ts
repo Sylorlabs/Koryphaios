@@ -6,8 +6,8 @@ import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
-import { skillEvaluationV5ContractHash } from '../../eval/skills/skill-eval-contract-hash';
-import { currentV5SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
+import { skillEvaluationV1ContractHash } from '../../eval/skills/skill-eval-contract-hash';
+import { currentV1SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
 import { speechAudioHarnessReadiness } from '../../eval/skills/skill-eval-speech-audio-harness';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import {
@@ -18,7 +18,7 @@ import {
   skillEvaluationLedgerDigest,
   type SkillEvaluationRun,
 } from '../skill-evaluations';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { listSkills } from '../skills';
 import { buildSkillStewardDisplayLabel, ensureSkillSteward } from '../skill-stewards';
 
@@ -39,7 +39,7 @@ afterEach(() => {
 function setup(skillName = 'debugging') {
   const skill = listSkills(root).find((item) => item.name === skillName)!;
   ensureSkillSteward(root, skill.name);
-  const pkg = loadV5SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
+  const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
   const task = pkg.evaluation.tasks[0]!;
   const scenario = buildSkillEvalSuiteV3(pkg).scenarios.find((item) => item.id === task.id)!;
   const materializerIds = BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((item) =>
@@ -50,7 +50,7 @@ function setup(skillName = 'debugging') {
   ).map((item) => item.id);
   const identity = {
     evaluationContractVersion: CURRENT_SKILL_EVAL_CONTRACT_VERSION,
-    evaluationContractHash: skillEvaluationV5ContractHash({
+    evaluationContractHash: skillEvaluationV1ContractHash({
       contractVersion: CURRENT_SKILL_EVAL_CONTRACT_VERSION,
       skill: skill.name,
       packageVersion: pkg.sidecar.version,
@@ -84,7 +84,7 @@ function setup(skillName = 'debugging') {
         caseCategory: 'full-task',
         comparisonId: label,
         routing: { expectedSelection: true, selected: variant === 'with-skill' },
-        suiteId: `${skill.name}:v5:held-out`,
+        suiteId: `${skill.name}:v1:held-out`,
         scenarioId: task.id,
         experimentId: `${label}-${variant}`,
         ...identity,
@@ -114,7 +114,7 @@ function setup(skillName = 'debugging') {
       caseCategory: 'full-task',
       comparisonId: label,
       routing: { expectedSelection: true, selected: true },
-      suiteId: `${skill.name}:v5:held-out`,
+      suiteId: `${skill.name}:v1:held-out`,
       scenarioId: task.id,
       experimentId: `${label}-review`,
       evaluatorProvenance: {
@@ -134,7 +134,7 @@ function setup(skillName = 'debugging') {
   return { skill, task, identity, pair, blind };
 }
 
-describe('current source V5 promotion contracts', () => {
+describe('current source V1 promotion contracts', () => {
   test.each(
     ['debugging', 'data-visualization'].flatMap((skillName) =>
       ['scorer', 'materializer', 'task-hash', 'hashless'].map((change) => [skillName, change]),
@@ -383,7 +383,7 @@ describe('current source V5 promotion contracts', () => {
           caseCategory: 'full-task',
           comparisonId: label,
           routing: { expectedSelection: true, selected: variant === 'with-skill' },
-          suiteId: `${skill.name}:v5:held-out`,
+          suiteId: `${skill.name}:v1:held-out`,
           experimentId: `${label}-${variant}`,
           ...(variant === 'with-skill' ? { regressionId: 'old-failure-with-skill' } : {}),
           ...identity,
@@ -420,21 +420,26 @@ describe('current source V5 promotion contracts', () => {
   });
 
   test('names the evaluator environment boundary instead of demanding unreachable full-task evidence', () => {
-    const gated = setup('gpu-compute');
+    // game-spatial-interface is the all-gate case on every host: each full-task
+    // scenario only has the fail-closed external-environment gate, so no
+    // registered evaluator can execute it anywhere. (gpu-compute used to fill
+    // this role, but its Metal materializer is a real runtime ahead of the
+    // gate now, so on an Apple-silicon host its scenarios are executable.)
+    const gated = setup('game-spatial-interface');
     gated.pair('gated-current');
     const gate = evaluateSkillPromotion(root, gated.skill.name, gated.skill.hash);
     expect(gate.categoryCoverage['full-task']).toBe(1);
     const boundary = gate.reasons.find((reason) =>
       reason.startsWith('Every full-task scenario is a registered evaluator environment boundary'),
     );
-    expect(boundary).toContain('GPU/CUDA');
+    expect(boundary).toContain('VR/AR');
     // The scenario cannot execute anywhere, so the paired full-task baseline and the
     // blind review of one are not missing work: they are impossible work.
     expect(gate.reasons).not.toContain(
       'At least one blind review with persisted evaluator provenance is required.',
     );
     expect(gate.reasons).not.toContain(
-      'V5 promotion requires at least two observed full-task candidate evaluations.',
+      'V1 promotion requires at least two observed full-task candidate evaluations.',
     );
     expect(
       gate.reasons.some((reason) => reason.includes('baselines are missing for: full-task')),
@@ -445,8 +450,8 @@ describe('current source V5 promotion contracts', () => {
     // accessibility-verification now replays recorded live sessions, so its
     // scenarios declare no environment boundary. The declaration is a statement
     // about the evaluator rather than something every fixture carries.
-    const accessibility = currentV5SkillEvaluationContracts(
-      loadV5SkillPackages().packages.find(
+    const accessibility = currentV1SkillEvaluationContracts(
+      loadV1SkillPackages().packages.find(
         (item) => item.sidecar.name === 'accessibility-verification',
       )!,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
@@ -455,8 +460,8 @@ describe('current source V5 promotion contracts', () => {
       [...accessibility.values()].every((contract) => !(contract.readinessBlockers ?? []).length),
     ).toBe(true);
     // A scenario the evaluator can execute declares nothing.
-    const executable = currentV5SkillEvaluationContracts(
-      loadV5SkillPackages().packages.find((item) => item.sidecar.name === 'debugging')!,
+    const executable = currentV1SkillEvaluationContracts(
+      loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'debugging')!,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     expect([...executable.values()].every((contract) => !contract.readinessBlockers?.length)).toBe(
@@ -464,8 +469,8 @@ describe('current source V5 promotion contracts', () => {
     );
     // A real-runtime harness still declares exactly what its own availability
     // probe reports on this host, verbatim.
-    const speech = currentV5SkillEvaluationContracts(
-      loadV5SkillPackages().packages.find((item) => item.sidecar.name === 'speech-audio-ai')!,
+    const speech = currentV1SkillEvaluationContracts(
+      loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'speech-audio-ai')!,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     const declared = speechAudioHarnessReadiness();
@@ -480,8 +485,8 @@ describe('current source V5 promotion contracts', () => {
     // speech-audio-ai has a measured corpus harness registered against the same
     // scenario the gate placeholder names. The placeholder is the absence of an
     // evaluator, so its blocker must stand down once a real one covers the scenario.
-    const speech = currentV5SkillEvaluationContracts(
-      loadV5SkillPackages().packages.find((item) => item.sidecar.name === 'speech-audio-ai')!,
+    const speech = currentV1SkillEvaluationContracts(
+      loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'speech-audio-ai')!,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     expect(
@@ -497,8 +502,8 @@ describe('current source V5 promotion contracts', () => {
     ).toBe(true);
     // computer-use now replays recorded desktop sessions, so it declares no
     // environment boundary either.
-    const computerUse = currentV5SkillEvaluationContracts(
-      loadV5SkillPackages().packages.find((item) => item.sidecar.name === 'computer-use')!,
+    const computerUse = currentV1SkillEvaluationContracts(
+      loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'computer-use')!,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     expect(
@@ -570,7 +575,7 @@ describe('current source V5 promotion contracts', () => {
         caseCategory: 'full-task',
         comparisonId: 'regresses-later',
         routing: { expectedSelection: true, selected: variant === 'with-skill' },
-        suiteId: `${skill.name}:v5:held-out`,
+        suiteId: `${skill.name}:v1:held-out`,
         scenarioId: task.id,
         experimentId: `regresses-later-${variant}`,
         ...identity,

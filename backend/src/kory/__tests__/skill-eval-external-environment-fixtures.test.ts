@@ -17,7 +17,7 @@ import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 describe('external full-task environment gates', () => {
   test('resolves materializer and scorer identities without registry collisions', () => {
@@ -30,7 +30,7 @@ describe('external full-task environment gates', () => {
   });
 
   test('covers every otherwise-unmaterialized full task with a specific fail-closed gate', () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const knownScenarios = new Set(
       packages.flatMap((skill) => skill.evaluation.tasks.map((task) => task.id)),
     );
@@ -290,7 +290,7 @@ const nextActionRuntimeTest = browserControlTest(
 );
 
 function realFixture(skill: string, scenarioId: string) {
-  const pkg = loadV5SkillPackages().packages.find((candidate) => candidate.sidecar.name === skill)!;
+  const pkg = loadV1SkillPackages().packages.find((candidate) => candidate.sidecar.name === skill)!;
   const scenario = buildSkillEvalSuiteV3(pkg).scenarios.find(
     (candidate) => candidate.id === scenarioId,
   )!;

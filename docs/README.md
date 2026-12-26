@@ -63,12 +63,12 @@ kept for provenance; verify against the tree before relying on specifics.
 
 ## Campaign and program documents
 
-The V5 skill-library program and the universal caching plan are tracked in
+The V1 skill-library program and the universal caching plan are tracked in
 handoff/masterplan documents. They carry status labels at the top describing
 whether the program is active or the record is closed.
 
-- [skill-library-v5-masterplan.md](skill-library-v5-masterplan.md) — the skill-quality program plan
-- [skill-library-v5-execution-handoff.md](skill-library-v5-execution-handoff.md) — resumable execution handoff
-- [skill-library-v5-blind-review-handoff.md](skill-library-v5-blind-review-handoff.md) — resumable blind-review handoff
-- [skill-library-v5-source-synthesis.md](skill-library-v5-source-synthesis.md) — point-in-time source adoption record
+- [skill-library-v1-masterplan.md](skill-library-v1-masterplan.md) — the skill-quality program plan
+- [skill-library-v1-execution-handoff.md](skill-library-v1-execution-handoff.md) — resumable execution handoff
+- [skill-library-v1-blind-review-handoff.md](skill-library-v1-blind-review-handoff.md) — resumable blind-review handoff
+- [skill-library-v1-source-synthesis.md](skill-library-v1-source-synthesis.md) — point-in-time source adoption record
 - [cache-universal-masterplan.md](cache-universal-masterplan.md) — forward plan; implemented portions are documented in [prompt-caching.md](prompt-caching.md)

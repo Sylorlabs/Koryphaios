@@ -8,7 +8,7 @@ import {
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   MODEL_DATA_CONCEPTS,
   MODEL_DATA_SKILL_EVAL_MATERIALIZERS,
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 describe('model and data concept fixtures', () => {
   test('all four fixed-corpus scenarios are executable', () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const rows = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -37,7 +37,7 @@ describe('model and data concept fixtures', () => {
   });
   test('representative scenarios start red', async () => {
     for (const d of [MODEL_DATA_CONCEPTS[0]!, MODEL_DATA_CONCEPTS[2]!]) {
-      const p = loadV5SkillPackages().packages.find((x) => x.sidecar.name === d.skill)!;
+      const p = loadV1SkillPackages().packages.find((x) => x.sidecar.name === d.skill)!;
       const s = buildSkillEvalSuiteV3(p).scenarios.find((x) => x.id === d.id)!;
       const root = mkdtempSync(join(tmpdir(), 'kory-model-data-test-'));
       roots.push(root);

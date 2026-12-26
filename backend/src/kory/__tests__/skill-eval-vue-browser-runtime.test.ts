@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import { browserControlTest } from './browser-runtime-test-policy';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   VUE_NATIVE_BROWSER_EVAL_CONSTANTS,
   VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS,
@@ -24,7 +24,7 @@ afterEach(() => {
 function fixture(number: 1 | 2, runtime = false) {
   const root = mkdtempSync(join(tmpdir(), 'kory-vue-native-test-'));
   roots.push(root);
-  const pkg = loadV5SkillPackages().packages.find(
+  const pkg = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'vue-engineering',
   );
   if (!pkg) throw new Error('The real Vue skill package was not loaded');
@@ -162,7 +162,7 @@ export default defineComponent({ props: { record: Object, resetEpoch: Number },
 `;
 
 describe('isolated native Vue 3 + Chromium skill evaluation sidecar', () => {
-  test('matches both authentic V5 scenarios and explicitly reports runtime availability', () => {
+  test('matches both authentic V1 scenarios and explicitly reports runtime availability', () => {
     expect(VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS).toHaveLength(2);
     expect(VUE_NATIVE_BROWSER_SKILL_EVAL_SCORERS).toHaveLength(2);
     expect(VUE_NATIVE_BROWSER_EVAL_CONSTANTS.vueVersion).toBe('3.5.30');

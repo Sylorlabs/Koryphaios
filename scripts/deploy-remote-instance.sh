@@ -28,7 +28,7 @@ trap 'ssh -T "$TARGET" "rm -rf -- $REMOTE_DIR"' EXIT
 COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR" \
   backend/src shared/src backend/package.json shared/package.json \
   frontend/package.json desktop/package.json mcp-server/package.json \
-  package.json bun.lock skills-v5 docker/freebuff-runtime \
+  package.json bun.lock skills-v1 docker/freebuff-runtime \
   relay/server.ts relay/devices.ts relay/mobile.ts relay/mobile-client.ts scripts/install-remote-instance.sh scripts/install-antigravity-runtime.ts scripts/link-device.ts scripts/koryphaios.ts scripts/admin-cli.ts | \
   ssh -T "$TARGET" "umask 077; cat > $REMOTE_DIR/runtime.tar.gz && tar -xzf $REMOTE_DIR/runtime.tar.gz -C $REMOTE_DIR scripts/install-remote-instance.sh"
 

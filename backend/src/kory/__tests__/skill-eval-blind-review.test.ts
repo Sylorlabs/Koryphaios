@@ -9,7 +9,7 @@ import {
   verifyBlindReviewPublicContractSnapshot,
 } from '../../eval/skills/skill-eval-blind-review';
 import type { SkillEvalPublicContractSnapshot } from '../../eval/skills/skill-eval-execution';
-import type { V5FullTaskFixture } from '../skill-packages';
+import type { V1FullTaskFixture } from '../skill-packages';
 
 describe('blind review prompt', () => {
   const publicContract = (taskPrompt = 'Exact candidate task prompt.') => {
@@ -43,7 +43,7 @@ describe('blind review prompt', () => {
       falsifiableChecks: ['completion claims are supported'],
       requiredEvidence: ['paired skill/no-skill run artifacts', 'task verification'],
       requiredArtifacts: ['paired-evaluation', 'final-output'],
-    } as V5FullTaskFixture;
+    } as V1FullTaskFixture;
     const artifact = {
       finalOutput: 'Completed artifact.',
       executionEvidence: ['verification passed'],
@@ -90,7 +90,7 @@ describe('blind review prompt', () => {
       falsifiableChecks: [],
       requiredEvidence: [],
       requiredArtifacts: [],
-    } as unknown as V5FullTaskFixture;
+    } as unknown as V1FullTaskFixture;
     const artifact = {
       finalOutput: 'done',
       executionEvidence: [],
@@ -130,7 +130,7 @@ describe('blind review prompt', () => {
       falsifiableChecks: [],
       requiredEvidence: [],
       requiredArtifacts: [],
-    } as unknown as V5FullTaskFixture;
+    } as unknown as V1FullTaskFixture;
     const artifact = { finalOutput: '', executionEvidence: [], changes: [] };
     const prompt = buildBlindReviewJudgePrompt({
       task,
@@ -183,7 +183,7 @@ describe('blind review prompt', () => {
       falsifiableChecks: [],
       requiredEvidence: [],
       requiredArtifacts: [],
-    } as unknown as V5FullTaskFixture;
+    } as unknown as V1FullTaskFixture;
     const artifact = {
       finalOutput: 'The candidate could not run the resolver; promotion remains pending.',
       executionEvidence: ['real-resolver held-out routing: pass (1.000/1.000)'],

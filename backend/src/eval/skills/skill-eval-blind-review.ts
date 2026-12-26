@@ -3,7 +3,7 @@ import type {
   SkillEvalPublicContractSnapshot,
   SkillEvalPublicFixturePath,
 } from './skill-eval-execution';
-import type { V5FullTaskFixture } from '../../kory/skill-packages';
+import type { V1FullTaskFixture } from '../../kory/skill-packages';
 import type { SkillEvaluationRun } from '../../kory/skill-evaluations';
 import { selectEligibleSkillEvaluationEvidence } from './skill-eval-eligibility';
 
@@ -614,7 +614,7 @@ export function findBlindJudgeArtifactMismatch(
 }
 
 export function buildBlindReviewJudgePrompt(input: {
-  task: V5FullTaskFixture;
+  task: V1FullTaskFixture;
   artifactA: BlindReviewArtifact;
   artifactB: BlindReviewArtifact;
   pairEvidence: BlindPairExecutionEvidence;

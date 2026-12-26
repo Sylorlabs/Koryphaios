@@ -3,14 +3,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import {
-  loadV5SkillPackages,
+  loadV1SkillPackages,
   resolveSkillsPackageRoot,
-  type V5SkillPackageCatalog,
+  type V1SkillPackageCatalog,
 } from '../skill-packages';
 
 const digest = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 
-function packageBytes(catalog: V5SkillPackageCatalog): string[] {
+function packageBytes(catalog: V1SkillPackageCatalog): string[] {
   return catalog.packages.map((skillPackage) => {
     const files = [
       skillPackage.sourcePath,
@@ -26,35 +26,29 @@ function packageBytes(catalog: V5SkillPackageCatalog): string[] {
   });
 }
 
-function packageFingerprints(catalog: V5SkillPackageCatalog): string[] {
+function packageFingerprints(catalog: V1SkillPackageCatalog): string[] {
   return packageBytes(catalog).map(digest);
 }
 
 describe('Skills package-root terminology aliases', () => {
-  test('loads all Kory bundled aliases through the unchanged skills-v5 bytes', () => {
-    const canonical = loadV5SkillPackages('skills-v5');
-    const skills = loadV5SkillPackages('skills');
-    const skillsV1 = loadV5SkillPackages('skills-v1');
-    const skillsV5 = loadV5SkillPackages('skills-v5');
+  test('loads canonical skills-v1 and its bare-name alias through the same bytes', () => {
+    const canonical = loadV1SkillPackages('skills-v1');
+    const skills = loadV1SkillPackages('skills');
+    const skillsV1 = loadV1SkillPackages('skills-v1');
 
     expect(canonical.errors).toEqual([]);
     expect(skills.errors).toEqual([]);
     expect(skillsV1.errors).toEqual([]);
-    expect(skillsV5.errors).toEqual([]);
-    expect(canonical.packages).toHaveLength(184);
-    expect(skills.packages).toHaveLength(184);
-    expect(skillsV1.packages).toHaveLength(184);
-    expect(skillsV5.packages).toHaveLength(184);
+    expect(canonical.packages).toHaveLength(186);
+    expect(skills.packages).toHaveLength(186);
+    expect(skillsV1.packages).toHaveLength(186);
     expect(resolveSkillsPackageRoot('skills')).toBe(canonical.root);
     expect(resolveSkillsPackageRoot('skills-v1')).toBe(canonical.root);
-    expect(resolveSkillsPackageRoot('skills-v5')).toBe(canonical.root);
 
     expect(packageBytes(skills)).toEqual(packageBytes(canonical));
     expect(packageBytes(skillsV1)).toEqual(packageBytes(canonical));
-    expect(packageBytes(skillsV5)).toEqual(packageBytes(canonical));
     expect(packageFingerprints(skills)).toEqual(packageFingerprints(canonical));
     expect(packageFingerprints(skillsV1)).toEqual(packageFingerprints(canonical));
-    expect(packageFingerprints(skillsV5)).toEqual(packageFingerprints(canonical));
   });
 
   test('does not treat inherited names as aliases or hijack custom roots', () => {

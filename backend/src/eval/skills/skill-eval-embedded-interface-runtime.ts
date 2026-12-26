@@ -19,7 +19,7 @@ import type {
 import { embeddedRuntimeReadiness, embeddedToolchain } from './skill-eval-embedded-runtime';
 
 /**
- * Faithful embedded-interface harness for the `embedded-interface` V5 skill.
+ * Faithful embedded-interface harness for the `embedded-interface` V1 skill.
  *
  * Both scenarios run as real `thumbv7m-none-eabi` firmware under QEMU
  * `mps2-an386` (Cortex-M4) — the same proven infrastructure as
@@ -1475,7 +1475,7 @@ export function materializeEmbeddedInterfaceFixture(destination: string, id: EII
     '{\n' +
     `  "scenarioId": ${JSON.stringify(id)},\n` +
     '  "skill": "embedded-interface",\n' +
-    '  "kind": "qemu-thumbv7m-mps2-an386-embedded-interface-v5@1",\n' +
+    '  "kind": "qemu-thumbv7m-mps2-an386-embedded-interface-v1@1",\n' +
     '  "candidateEditableFiles": ["app.c"],\n' +
     '  "evaluatorOwned": ["src/"],\n' +
     '  "device": "128x64 framebuffer, rotary encoder + push, 3 buttons, 2 LEDs, 2-page journalled flash",\n' +
@@ -1936,7 +1936,7 @@ function score(result: EmbeddedInterfaceResult): {
 
 export const EMBEDDED_INTERFACE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: 'embedded-interface/qemu-calibration-state-machine-v5@1',
+    id: 'embedded-interface/qemu-calibration-state-machine-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return embeddedInterfaceReadiness();
@@ -1945,7 +1945,7 @@ export const EMBEDDED_INTERFACE_MATERIALIZERS: readonly SkillEvalFixtureMaterial
     materialize: (destination) => materializeEmbeddedInterfaceFixture(destination, EMBEDDED_INTERFACE_SCENARIO_1),
   },
   {
-    id: 'embedded-interface/qemu-alarm-acknowledgement-v5@1',
+    id: 'embedded-interface/qemu-alarm-acknowledgement-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return embeddedInterfaceReadiness();
@@ -1957,12 +1957,12 @@ export const EMBEDDED_INTERFACE_MATERIALIZERS: readonly SkillEvalFixtureMaterial
 
 export const EMBEDDED_INTERFACE_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'embedded-interface/qemu-calibration-scorer-v5@1',
+    id: 'embedded-interface/qemu-calibration-scorer-v1@1',
     scenarioIds: [EMBEDDED_INTERFACE_SCENARIO_1],
     score: ({ workingDirectory }) => score(runEmbeddedInterfaceRuntime(workingDirectory, EMBEDDED_INTERFACE_SCENARIO_1)),
   },
   {
-    id: 'embedded-interface/qemu-alarm-scorer-v5@1',
+    id: 'embedded-interface/qemu-alarm-scorer-v1@1',
     scenarioIds: [EMBEDDED_INTERFACE_SCENARIO_2],
     score: ({ workingDirectory }) => score(runEmbeddedInterfaceRuntime(workingDirectory, EMBEDDED_INTERFACE_SCENARIO_2)),
   },

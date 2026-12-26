@@ -4,7 +4,7 @@ game-spatial-interface scenarios 1 (VR diegetic inventory) and 2 (AR placement).
 
 SEMI-PASS EVIDENCE ONLY: this script is the light/emulation evaluation recorded
 for this skill. It passing does NOT qualify the skill. See
-skills-v5/game-spatial-interface/evals/EVALUATION-NOTES.md.
+skills-v1/game-spatial-interface/evals/EVALUATION-NOTES.md.
 
 Exercises, frame-by-frame from recorded synthetic traces:
  S1: head pose, controller ray hit, hand pinch select, seated recenter,

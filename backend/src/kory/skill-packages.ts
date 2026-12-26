@@ -3,7 +3,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { PROJECT_ROOT } from '../runtime/paths';
 
-export const V5_SKILL_KINDS = [
+export const V1_SKILL_KINDS = [
   'router',
   'workflow',
   'rulebook',
@@ -14,40 +14,35 @@ export const V5_SKILL_KINDS = [
   'orchestrator',
 ] as const;
 
-export type V5SkillKind = (typeof V5_SKILL_KINDS)[number];
+export type V1SkillKind = (typeof V1_SKILL_KINDS)[number];
 
-export const V5_SOURCE_TYPES = [
+export const V1_SOURCE_TYPES = [
   'official-docs',
   'spec',
   'reference-implementation',
   'community-pattern',
 ] as const;
 
-export type V5SourceType = (typeof V5_SOURCE_TYPES)[number];
-export type V5SourceFreshness = 'fresh' | 'stale';
+export type V1SourceType = (typeof V1_SOURCE_TYPES)[number];
+export type V1SourceFreshness = 'fresh' | 'stale';
 
-export const V5_SELECTION_MODES = ['conditional', 'universal'] as const;
-export type V5SelectionMode = (typeof V5_SELECTION_MODES)[number];
+export const V1_SELECTION_MODES = ['conditional', 'universal'] as const;
+export type V1SelectionMode = (typeof V1_SELECTION_MODES)[number];
 
-export const V5_INVOCATION_MODES = ['model-invoked', 'user-invoked'] as const;
-export type V5InvocationMode = (typeof V5_INVOCATION_MODES)[number];
+export const V1_INVOCATION_MODES = ['model-invoked', 'user-invoked'] as const;
+export type V1InvocationMode = (typeof V1_INVOCATION_MODES)[number];
 
-/** Runtime control skills live alongside the V5 library but are not packages:
- *  the host injects them itself (critic auto-selection, critic review), so the
- *  package catalog, its audits, and its routing gates count exactly the
- *  authored packages and never these two. They still validate with the same
- *  sidecar schema and stay active in listSkills(). */
-export const RUNTIME_CONTROL_SKILL_NAMES = ['critic-auto-selection', 'critic-review'] as const;
+/** Critic auto-selection and critic review are host-injected (the manager pin
+ *  for critic-auto-selection in Auto mode, the critic-role pin for
+ *  critic-review), but they are ordinary V1 packages for every inventory,
+ *  audit, and routing purpose. Host injection is a feeding decision, not an
+ *  exemption from qualification. */
 
-export function isRuntimeControlSkillName(name: string): boolean {
-  return (RUNTIME_CONTROL_SKILL_NAMES as readonly string[]).includes(name);
-}
+export const V1_ROUTING_CATEGORIES = ['positive', 'negative', 'ambiguous', 'adversarial'] as const;
 
-export const V5_ROUTING_CATEGORIES = ['positive', 'negative', 'ambiguous', 'adversarial'] as const;
+export type V1RoutingCategory = (typeof V1_ROUTING_CATEGORIES)[number];
 
-export type V5RoutingCategory = (typeof V5_ROUTING_CATEGORIES)[number];
-
-export const V5_EVAL_ENVIRONMENT_KINDS = [
+export const V1_EVAL_ENVIRONMENT_KINDS = [
   'synthetic',
   'repository',
   'cli',
@@ -56,14 +51,14 @@ export const V5_EVAL_ENVIRONMENT_KINDS = [
   'device',
 ] as const;
 
-export type V5EvalEnvironmentKind = (typeof V5_EVAL_ENVIRONMENT_KINDS)[number];
+export type V1EvalEnvironmentKind = (typeof V1_EVAL_ENVIRONMENT_KINDS)[number];
 
-export const V5_EVAL_SCORER_KINDS = ['deterministic', 'blind-semantic'] as const;
-export type V5EvalScorerKind = (typeof V5_EVAL_SCORER_KINDS)[number];
+export const V1_EVAL_SCORER_KINDS = ['deterministic', 'blind-semantic'] as const;
+export type V1EvalScorerKind = (typeof V1_EVAL_SCORER_KINDS)[number];
 
-export interface V5SkillSourceRecord {
+export interface V1SkillSourceRecord {
   url: string;
-  sourceType: V5SourceType;
+  sourceType: V1SourceType;
   versionScope: string;
   revision?: string;
   verifiedAt: string;
@@ -72,7 +67,7 @@ export interface V5SkillSourceRecord {
   notes?: string;
 }
 
-export interface V5RoutingCase {
+export interface V1RoutingCase {
   id: string;
   prompt: string;
   expectedSelection: boolean;
@@ -84,48 +79,48 @@ export interface V5RoutingCase {
   tags: string[];
 }
 
-export interface V5HeldOutRoutingCase extends V5RoutingCase {
-  category: V5RoutingCategory;
+export interface V1HeldOutRoutingCase extends V1RoutingCase {
+  category: V1RoutingCategory;
 }
 
-export interface V5EvalEnvironment {
-  kind: V5EvalEnvironmentKind;
+export interface V1EvalEnvironment {
+  kind: V1EvalEnvironmentKind;
   startingState: string;
   requirements: string[];
 }
 
-export interface V5EvalScorer {
+export interface V1EvalScorer {
   id: string;
-  kind: V5EvalScorerKind;
+  kind: V1EvalScorerKind;
   weight: number;
   evidence: string[];
   blindTo?: string[];
 }
 
-export interface V5FullTaskFixture {
+export interface V1FullTaskFixture {
   id: string;
   maturity: 'scaffold' | 'individual';
   prompt: string;
-  environment: V5EvalEnvironment;
+  environment: V1EvalEnvironment;
   falsifiableChecks: Array<{
     id: string;
     assertion: string;
     source?: string;
   }>;
-  scorers: V5EvalScorer[];
+  scorers: V1EvalScorer[];
   requiredEvidence: string[];
   requiredArtifacts: string[];
 }
 
-export interface V5SkillPackageSidecar {
+export interface V1SkillPackageSidecar {
   schemaVersion: 1;
   name: string;
   version: string;
   /** How deliberately the package itself was authored. Qualification is tracked only in the audit/evaluation ledger. */
   authoringMaturity: 'scaffold' | 'individual';
-  skillKind: V5SkillKind;
-  selectionMode: V5SelectionMode;
-  invocationMode: V5InvocationMode;
+  skillKind: V1SkillKind;
+  selectionMode: V1SelectionMode;
+  invocationMode: V1InvocationMode;
   domains: string[];
   targetMedia: string[];
   pathScopes: string[];
@@ -140,13 +135,13 @@ export interface V5SkillPackageSidecar {
   routing: {
     positive: string[];
     negative: string[];
-    ambiguous: V5RoutingCase[];
-    adversarial: V5RoutingCase[];
+    ambiguous: V1RoutingCase[];
+    adversarial: V1RoutingCase[];
   };
-  sources: V5SkillSourceRecord[];
+  sources: V1SkillSourceRecord[];
 }
 
-export interface V5CompiledSkillDefinition {
+export interface V1CompiledSkillDefinition {
   name: string;
   description: string;
   domains: string[];
@@ -163,38 +158,36 @@ export interface V5CompiledSkillDefinition {
   excludes: string[];
 }
 
-export interface V5CompiledSkillPackage {
+export interface V1CompiledSkillPackage {
   directory: string;
   sourcePath: string;
   sidecarPath: string;
   sourceContent: string;
   instructions: string;
-  sidecar: V5SkillPackageSidecar;
+  sidecar: V1SkillPackageSidecar;
   supportingResources: string[];
   evaluation: {
-    routing: V5HeldOutRoutingCase[];
-    tasks: V5FullTaskFixture[];
+    routing: V1HeldOutRoutingCase[];
+    tasks: V1FullTaskFixture[];
   };
-  definition: V5CompiledSkillDefinition;
+  definition: V1CompiledSkillDefinition;
 }
 
-export interface V5SkillPackageValidation {
+export interface V1SkillPackageValidation {
   valid: boolean;
   errors: string[];
   warnings: string[];
-  package?: V5CompiledSkillPackage;
+  package?: V1CompiledSkillPackage;
 }
 
-export interface V5SkillPackageCatalog {
+export interface V1SkillPackageCatalog {
   root: string;
-  /** The authored V5 packages: counts, audits, and routing gates cover exactly
-   *  these. Runtime control skills are deliberately not here. */
-  packages: V5CompiledSkillPackage[];
-  /** Host-owned runtime control skills (critic auto-selection, critic review).
-   *  They validate with the same sidecar schema and their content still feeds
-   *  the deployed definition overlay and eval contracts — they only stay out
-   *  of the package inventory, its audits, and its routing gates. */
-  runtimeControls: V5CompiledSkillPackage[];
+  /** Every authored V1 package, including the host-injected critic controls:
+   *  counts, audits, and routing gates cover exactly these. */
+  packages: V1CompiledSkillPackage[];
+  /** Retained for catalog-shape compatibility; always empty since the critic
+   *  controls joined the ordinary package inventory. */
+  runtimeControls: V1CompiledSkillPackage[];
   errors: string[];
   warnings: string[];
 }
@@ -205,14 +198,12 @@ export interface V5SkillPackageCatalog {
  * root should pass its path explicitly, preferably as an absolute path when
  * its name could collide with a reserved alias.
  *
- * The compatibility names intentionally resolve to the V5 directory rather
- * than creating a second tree. Keep `skills-v5` as the canonical on-disk name
- * because existing commands, exports, and evidence refer to it.
+ * `skills-v1` is the canonical on-disk name; `skills` is a bare-name alias
+ * for the same tree.
  */
 export const SKILLS_PACKAGE_ROOT_ALIASES = {
-  skills: 'skills-v5',
-  'skills-v1': 'skills-v5',
-  'skills-v5': 'skills-v5',
+  skills: 'skills-v1',
+  'skills-v1': 'skills-v1',
 } as const;
 
 export type SkillsPackageRootAlias = keyof typeof SKILLS_PACKAGE_ROOT_ALIASES;
@@ -220,7 +211,7 @@ export type SkillsPackageRootAlias = keyof typeof SKILLS_PACKAGE_ROOT_ALIASES;
 const sourceSchema = z
   .object({
     url: z.string().url(),
-    sourceType: z.enum(V5_SOURCE_TYPES),
+    sourceType: z.enum(V1_SOURCE_TYPES),
     versionScope: z.string().trim().min(1).max(300),
     revision: z.string().trim().min(1).max(200).optional(),
     verifiedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -247,12 +238,12 @@ const routingCaseSchema = z
   .strict();
 
 const heldOutRoutingCaseSchema = routingCaseSchema.extend({
-  category: z.enum(V5_ROUTING_CATEGORIES),
+  category: z.enum(V1_ROUTING_CATEGORIES),
 });
 
 const evalEnvironmentSchema = z
   .object({
-    kind: z.enum(V5_EVAL_ENVIRONMENT_KINDS),
+    kind: z.enum(V1_EVAL_ENVIRONMENT_KINDS),
     startingState: z.string().trim().min(1).max(1000),
     requirements: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
   })
@@ -264,7 +255,7 @@ const evalScorerSchema = z
       .string()
       .trim()
       .regex(/^[a-z0-9][a-z0-9-]{1,95}$/),
-    kind: z.enum(V5_EVAL_SCORER_KINDS),
+    kind: z.enum(V1_EVAL_SCORER_KINDS),
     weight: z.number().positive().max(1),
     evidence: z.array(z.string().trim().min(1).max(500)).min(1).max(50),
     blindTo: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
@@ -307,9 +298,9 @@ const sidecarSchema = z
     name: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/),
     version: z.string().regex(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/),
     authoringMaturity: z.enum(['scaffold', 'individual']).default('individual'),
-    skillKind: z.enum(V5_SKILL_KINDS),
-    selectionMode: z.enum(V5_SELECTION_MODES).default('conditional'),
-    invocationMode: z.enum(V5_INVOCATION_MODES).default('model-invoked'),
+    skillKind: z.enum(V1_SKILL_KINDS),
+    selectionMode: z.enum(V1_SELECTION_MODES).default('conditional'),
+    invocationMode: z.enum(V1_INVOCATION_MODES).default('model-invoked'),
     domains: z.array(z.string().trim().min(1)).min(1).max(30),
     targetMedia: z.array(z.string().trim().min(1)).min(1).max(20),
     pathScopes: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
@@ -353,9 +344,9 @@ function parseJsonFile<T>(path: string, schema: z.ZodType<T>, label: string): T 
   }
 }
 
-function parseRoutingJsonl(path: string): V5HeldOutRoutingCase[] {
+function parseRoutingJsonl(path: string): V1HeldOutRoutingCase[] {
   const source = readFileSync(path, 'utf8');
-  const cases: V5HeldOutRoutingCase[] = [];
+  const cases: V1HeldOutRoutingCase[] = [];
   for (const [index, line] of source.split(/\r?\n/).entries()) {
     if (!line.trim()) continue;
     try {
@@ -377,15 +368,15 @@ function parseRoutingJsonl(path: string): V5HeldOutRoutingCase[] {
 }
 
 function loadEvaluationFixtures(packageDirectory: string): {
-  routing: V5HeldOutRoutingCase[];
-  tasks: V5FullTaskFixture[];
+  routing: V1HeldOutRoutingCase[];
+  tasks: V1FullTaskFixture[];
   errors: string[];
 } {
   const errors: string[] = [];
   const routingPath = join(packageDirectory, 'evals', 'routing.jsonl');
-  let routing: V5HeldOutRoutingCase[] = [];
+  let routing: V1HeldOutRoutingCase[] = [];
   if (!existsSync(routingPath)) {
-    errors.push('evals/routing.jsonl is required for a V5 package');
+    errors.push('evals/routing.jsonl is required for a V1 package');
   } else {
     try {
       routing = parseRoutingJsonl(routingPath);
@@ -395,9 +386,9 @@ function loadEvaluationFixtures(packageDirectory: string): {
   }
 
   const tasksDirectory = join(packageDirectory, 'evals', 'tasks');
-  const tasks: V5FullTaskFixture[] = [];
+  const tasks: V1FullTaskFixture[] = [];
   if (!existsSync(tasksDirectory)) {
-    errors.push('evals/tasks is required for a V5 package');
+    errors.push('evals/tasks is required for a V1 package');
   } else {
     for (const entry of readdirSync(tasksDirectory, { withFileTypes: true }).sort((a, b) =>
       a.name.localeCompare(b.name),
@@ -512,7 +503,7 @@ function duplicateErrors(label: string, values: string[]): string[] {
   return [...duplicates].map((value) => `${label} contains duplicate ${value}`);
 }
 
-export function sourceFreshness(source: V5SkillSourceRecord, now = new Date()): V5SourceFreshness {
+export function sourceFreshness(source: V1SkillSourceRecord, now = new Date()): V1SourceFreshness {
   const verified = new Date(`${source.verifiedAt}T00:00:00.000Z`);
   if (Number.isNaN(verified.getTime())) return 'stale';
   return now.getTime() - verified.getTime() > source.staleAfterDays * 86_400_000
@@ -520,10 +511,10 @@ export function sourceFreshness(source: V5SkillSourceRecord, now = new Date()): 
     : 'fresh';
 }
 
-export function validateV5SkillPackage(
+export function validateV1SkillPackage(
   packageDirectory: string,
   options: { now?: Date } = {},
-): V5SkillPackageValidation {
+): V1SkillPackageValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
   const directory = resolve(packageDirectory);
@@ -535,7 +526,7 @@ export function validateV5SkillPackage(
 
   let sourceContent = '';
   let parsedPortable: ReturnType<typeof parsePortableSkillSource> | null = null;
-  let sidecar: V5SkillPackageSidecar | null = null;
+  let sidecar: V1SkillPackageSidecar | null = null;
   try {
     const sourceStat = lstatSync(sourcePath);
     const sidecarStat = lstatSync(sidecarPath);
@@ -609,16 +600,16 @@ export function validateV5SkillPackage(
   errors.push(...duplicateErrors('routing.negative', sidecar.routing.negative));
 
   if (sidecar.routing.positive.length < 5) {
-    errors.push('V5 packages require at least 5 realistic positive routing cases');
+    errors.push('V1 packages require at least 5 realistic positive routing cases');
   }
   if (sidecar.routing.negative.length < 5) {
-    errors.push('V5 packages require at least 5 realistic near-neighbor negative routing cases');
+    errors.push('V1 packages require at least 5 realistic near-neighbor negative routing cases');
   }
   if (sidecar.routing.ambiguous.length < 3) {
-    errors.push('V5 packages require at least 3 ambiguous or compound routing cases');
+    errors.push('V1 packages require at least 3 ambiguous or compound routing cases');
   }
   if (sidecar.routing.adversarial.length < 3) {
-    errors.push('V5 packages require at least 3 adversarial or negated routing cases');
+    errors.push('V1 packages require at least 3 adversarial or negated routing cases');
   }
   if (
     sidecar.selectionMode === 'conditional' &&
@@ -648,7 +639,7 @@ export function validateV5SkillPackage(
     (source) => source.sourceType !== 'community-pattern',
   );
   if (!authoritativeSources.length) {
-    errors.push('V5 packages require at least one authoritative official/spec/reference source');
+    errors.push('V1 packages require at least one authoritative official/spec/reference source');
   }
   const now = options.now ?? new Date();
   for (const source of sidecar.sources) {
@@ -677,22 +668,22 @@ export function validateV5SkillPackage(
   errors.push(...evaluation.errors);
   if (!evaluation.errors.length) {
     const routingCounts = Object.fromEntries(
-      V5_ROUTING_CATEGORIES.map((category) => [
+      V1_ROUTING_CATEGORIES.map((category) => [
         category,
         evaluation.routing.filter((item) => item.category === category).length,
       ]),
-    ) as Record<V5RoutingCategory, number>;
+    ) as Record<V1RoutingCategory, number>;
     if (routingCounts.positive < 5) {
-      errors.push('Held-out V5 routing suite requires at least 5 positive cases');
+      errors.push('Held-out V1 routing suite requires at least 5 positive cases');
     }
     if (routingCounts.negative < 5) {
-      errors.push('Held-out V5 routing suite requires at least 5 negative cases');
+      errors.push('Held-out V1 routing suite requires at least 5 negative cases');
     }
     if (routingCounts.ambiguous < 3) {
-      errors.push('Held-out V5 routing suite requires at least 3 ambiguous cases');
+      errors.push('Held-out V1 routing suite requires at least 3 ambiguous cases');
     }
     if (routingCounts.adversarial < 3) {
-      errors.push('Held-out V5 routing suite requires at least 3 adversarial cases');
+      errors.push('Held-out V1 routing suite requires at least 3 adversarial cases');
     }
     const routingIds = evaluation.routing.map((item) => item.id);
     errors.push(...duplicateErrors('evals/routing.jsonl ids', routingIds));
@@ -748,7 +739,7 @@ export function validateV5SkillPackage(
     }
 
     if (evaluation.tasks.length < 2) {
-      errors.push('V5 packages require at least 2 realistic full-task evaluation scenarios');
+      errors.push('V1 packages require at least 2 realistic full-task evaluation scenarios');
     }
     errors.push(
       ...duplicateErrors(
@@ -778,7 +769,7 @@ export function validateV5SkillPackage(
     return { valid: false, errors: [...new Set(errors)], warnings: [...new Set(warnings)] };
   }
 
-  const definition: V5CompiledSkillDefinition = {
+  const definition: V1CompiledSkillDefinition = {
     name: sidecar.name,
     description: parsedPortable.description,
     domains: [...sidecar.domains],
@@ -816,33 +807,32 @@ export function validateV5SkillPackage(
   };
 }
 
-export function bundledV5SkillsRoot(): string {
-  const primary = join(PROJECT_ROOT, 'skills-v5');
+export function bundledV1SkillsRoot(): string {
+  const primary = join(PROJECT_ROOT, 'skills-v1');
   if (existsSync(primary)) return primary;
-  const sourceRelative = join(import.meta.dir, '..', '..', '..', 'skills-v5');
+  const sourceRelative = join(import.meta.dir, '..', '..', '..', 'skills-v1');
   if (existsSync(sourceRelative)) return sourceRelative;
   return primary;
 }
 
 /**
- * Resolve a catalog path or a public terminology alias to the single V5 root.
+ * Resolve a catalog path or a public terminology alias to the single V1 root.
  * Only the aliases' own properties are meaningful. Inherited names such as
  * `__proto__`, `constructor`, and `toString` remain ordinary custom paths.
  */
-export function resolveSkillsPackageRoot(root: string = 'skills-v5'): string {
+export function resolveSkillsPackageRoot(root: string = 'skills-v1'): string {
   if (Object.hasOwn(SKILLS_PACKAGE_ROOT_ALIASES, root)) {
-    return resolve(bundledV5SkillsRoot());
+    return resolve(bundledV1SkillsRoot());
   }
   return resolve(root);
 }
 
-export function loadV5SkillPackages(root = 'skills-v5'): V5SkillPackageCatalog {
+export function loadV1SkillPackages(root = 'skills-v1'): V1SkillPackageCatalog {
   const resolvedRoot = resolveSkillsPackageRoot(root);
   if (!existsSync(resolvedRoot)) {
     return { root: resolvedRoot, packages: [], runtimeControls: [], errors: [], warnings: [] };
   }
-  const packages: V5CompiledSkillPackage[] = [];
-  const runtimeControls: V5CompiledSkillPackage[] = [];
+  const packages: V1CompiledSkillPackage[] = [];
   const errors: string[] = [];
   const warnings: string[] = [];
   for (const entry of readdirSync(resolvedRoot, { withFileTypes: true }).sort((a, b) =>
@@ -852,22 +842,11 @@ export function loadV5SkillPackages(root = 'skills-v5'): V5SkillPackageCatalog {
     const directory = join(resolvedRoot, entry.name);
     if (!existsSync(join(directory, 'SKILL.md')) && !existsSync(join(directory, 'kory.json')))
       continue;
-    const validation = validateV5SkillPackage(directory);
+    const validation = validateV1SkillPackage(directory);
     errors.push(...validation.errors.map((error) => `${entry.name}: ${error}`));
     warnings.push(...validation.warnings.map((warning) => `${entry.name}: ${warning}`));
     if (!validation.package) continue;
-    // Runtime control skills validate with the same schema and their content
-    // still feeds the deployed overlay, but they are host-owned: they never
-    // enter the package graph, the audits, or the routing gates.
-    if (!validation.package) continue;
-    // Runtime control skills validate with the same schema and their content
-    // still feeds the deployed overlay, but they are host-owned: they never
-    // enter the package graph, the audits, or the routing gates.
-    if (isRuntimeControlSkillName(validation.package.sidecar.name)) {
-      runtimeControls.push(validation.package);
-    } else {
-      packages.push(validation.package);
-    }
+    packages.push(validation.package);
   }
   const byName = new Map(packages.map((skillPackage) => [skillPackage.sidecar.name, skillPackage]));
   // Validate the complete graph before any package can be used by the runtime or eval harness.
@@ -887,7 +866,7 @@ export function loadV5SkillPackages(root = 'skills-v5'): V5SkillPackageCatalog {
   const visit = (name: string): void => {
     if (visiting.has(name)) {
       errors.push(
-        `V5 composition cycle: ${[...path.slice(path.indexOf(name)), name].join(' -> ')}`,
+        `V1 composition cycle: ${[...path.slice(path.indexOf(name)), name].join(' -> ')}`,
       );
       return;
     }
@@ -920,7 +899,7 @@ export function loadV5SkillPackages(root = 'skills-v5'): V5SkillPackageCatalog {
   return {
     root: resolvedRoot,
     packages,
-    runtimeControls,
+    runtimeControls: [],
     errors: [...new Set(errors)],
     warnings: [...new Set(warnings)],
   };

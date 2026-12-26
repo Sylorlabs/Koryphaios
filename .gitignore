@@ -133,7 +133,7 @@ koryphaios.json
 # Hidden one-off scripts are scratch, not source
 scripts/.*-tmp.*
 
-# Malformed shell-output captures (e.g. files named `{[r[v5Status]`)
+# Malformed shell-output captures (e.g. files named `{[r[v1Status]`)
 /[{]*
 
 # Screenshots dropped at repo root are scratch; evidence screenshots belong
@@ -146,8 +146,8 @@ scripts/.*-tmp.*
 # cites it as design provenance.
 /outputs/*
 !/outputs/t3code-teardown.md
-/outputs/skill-v5-pairs/
-/outputs/skill-v5-blind-review/
+/outputs/skill-v1-pairs/
+/outputs/skill-v1-blind-review/
 /outputs/skill-library-finish-plan/overnight/
 /outputs/*.pid
 /outputs/source-refresh-*.json

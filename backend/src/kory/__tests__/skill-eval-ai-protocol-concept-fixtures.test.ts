@@ -8,7 +8,7 @@ import {
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   AI_PROTOCOL_CONCEPTS,
   AI_PROTOCOL_SKILL_EVAL_MATERIALIZERS,
@@ -23,7 +23,7 @@ afterEach(() => {
 describe('AI/retrieval protocol concept fixtures', () => {
   test('all explicit protocol scenarios are registered with their active full-task gates', () => {
     const skills = new Set(AI_PROTOCOL_CONCEPTS.map((definition) => definition.skill));
-    const packages = loadV5SkillPackages().packages.filter((pkg) => skills.has(pkg.sidecar.name));
+    const packages = loadV1SkillPackages().packages.filter((pkg) => skills.has(pkg.sidecar.name));
     const readiness = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -65,7 +65,7 @@ describe('AI/retrieval protocol concept fixtures', () => {
     const definition = AI_PROTOCOL_CONCEPTS.find(
       (item) => item.id === 'agentic-systems-full-task-2-individual',
     )!;
-    expect(definition.generation).toBe(2);
+    expect(definition.generation).toBe(3);
     for (const vector of definition.vectors()) {
       const specialists = (vector.input as { specialists: Array<Record<string, unknown>> })
         .specialists;
@@ -104,7 +104,7 @@ describe('AI/retrieval protocol concept fixtures', () => {
       AI_PROTOCOL_CONCEPTS[6]!,
       AI_PROTOCOL_CONCEPTS[14]!,
     ]) {
-      const skillPackage = loadV5SkillPackages().packages.find(
+      const skillPackage = loadV1SkillPackages().packages.find(
         (item) => item.sidecar.name === definition.skill,
       )!;
       const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

@@ -8,7 +8,7 @@ import {
 } from '../../eval/skills/skill-eval-delivery-platform-fixtures';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 
@@ -23,7 +23,7 @@ function workspace(): string {
 }
 
 function containerMultiarchScenario() {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (candidate) => candidate.sidecar.name === 'container-engineering',
   );
   if (!skillPackage) throw new Error('container-engineering package not found');

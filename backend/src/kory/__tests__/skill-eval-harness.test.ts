@@ -18,8 +18,8 @@ import {
   skillEvaluationLedgerDigest,
   type SkillEvaluationRun,
 } from '../skill-evaluations';
-import { loadV5SkillPackages } from '../skill-packages';
-import { currentV5SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
+import { loadV1SkillPackages } from '../skill-packages';
+import { currentV1SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
 import { isDirectSkillSelection, listSkills, resolveSkills } from '../skills';
 import { createTaskContract } from '../prompts/index';
 import { ensureSkillSteward } from '../skill-stewards';
@@ -28,8 +28,8 @@ let root = '';
 let skillsHome = '';
 
 function currentTaskIdentity(skill: string, scenarioId: string) {
-  const pkg = loadV5SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
-  const contract = currentV5SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION).get(
+  const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
+  const contract = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION).get(
     scenarioId,
   )!;
   return {
@@ -43,8 +43,8 @@ function currentTaskIdentity(skill: string, scenarioId: string) {
 setDefaultTimeout(60_000);
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'kory-v5-eval-project-'));
-  skillsHome = mkdtempSync(join(tmpdir(), 'kory-v5-eval-home-'));
+  root = mkdtempSync(join(tmpdir(), 'kory-v1-eval-project-'));
+  skillsHome = mkdtempSync(join(tmpdir(), 'kory-v1-eval-home-'));
   process.env.KORYPHAIOS_SKILLS_HOME = skillsHome;
   mkdirSync(join(root, '.git'));
 });
@@ -55,9 +55,9 @@ afterEach(() => {
   rmSync(skillsHome, { recursive: true, force: true });
 });
 
-describe('V5 evaluation harness', () => {
+describe('V1 evaluation harness', () => {
   test('builds a held-out scenario suite from the first-class skill package', () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'skill-authoring-evaluation',
     )!;
     const suite = buildSkillEvalSuiteV3(skillPackage);
@@ -80,7 +80,7 @@ describe('V5 evaluation harness', () => {
   test('creates strict same-model skill/no-skill pairs and reports competitor control mismatches', () => {
     const pair = createPairedSkillExperimentsV3({
       pairId: 'skill-authoring-pair-1',
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       skill: 'skill-authoring-evaluation',
       skillRevisionHash: 'abc123',
       provider: 'openai',
@@ -157,7 +157,7 @@ describe('V5 evaluation harness', () => {
       caseCategory: 'positive',
       comparisonId: 'pair-infra',
       routing: { expectedSelection: true, selected: false },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: scenario.id,
       experimentId: 'pair-infra:with-skill',
       infrastructureFailure: {
@@ -204,7 +204,7 @@ describe('V5 evaluation harness', () => {
       caseCategory: 'negative',
       comparisonId: 'pair-routing',
       routing: { expectedSelection: false, selected: true, selectedSkills: [skill.name] },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: testCase.id,
       experimentId: 'pair-routing:with-skill',
     };
@@ -220,10 +220,10 @@ describe('V5 evaluation harness', () => {
 
   // Bound each test as the library grows; every original case and gate still runs.
   // A single synchronous sweep of the original 179 packages exceeded the test timeout.
-  const routingPackages = loadV5SkillPackages().packages;
+  const routingPackages = loadV1SkillPackages().packages;
   for (let offset = 0; offset < routingPackages.length; offset += 20) {
     const batch = routingPackages.slice(offset, offset + 20);
-    test(`routes held-out package batch ${offset / 20 + 1}/${Math.ceil(routingPackages.length / 20)} through the real resolver at V5 gates`, () => {
+    test(`routes held-out package batch ${offset / 20 + 1}/${Math.ceil(routingPackages.length / 20)} through the real resolver at V1 gates`, () => {
       const skillRevisions = listSkills(root);
       const routingFailures: Array<Record<string, unknown>> = [];
       const routingGateFailures: Array<{
@@ -331,7 +331,7 @@ describe('V5 evaluation harness', () => {
         expectedSkills: [...(positive.expectedSkills ?? [])],
         forbiddenSkills: [...(positive.forbiddenSkills ?? [])],
       },
-      suiteId: 'task-routing:v5.0.0:held-out',
+      suiteId: 'task-routing:v1.0.0:held-out',
       scenarioId: positive.id,
       experimentId: 'universal-route-positive:with-skill',
     });
@@ -362,7 +362,7 @@ describe('V5 evaluation harness', () => {
         expectedSkills: [...(negative.expectedSkills ?? [])],
         forbiddenSkills: [...(negative.forbiddenSkills ?? [])],
       },
-      suiteId: 'task-routing:v5.0.0:held-out',
+      suiteId: 'task-routing:v1.0.0:held-out',
       scenarioId: negative.id,
       experimentId: 'universal-route-negative:with-skill',
     });
@@ -397,7 +397,7 @@ describe('V5 evaluation harness', () => {
       caseCategory: 'positive',
       comparisonId: 'historical-routing-pair',
       routing: { expectedSelection: true, selected: false },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: scenario.id,
       experimentId: 'historical-routing-pair:with-skill',
     });
@@ -450,7 +450,7 @@ describe('V5 evaluation harness', () => {
                   evidence: ['blind-assignment'],
                 }
               : undefined,
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: testCase.id,
           experimentId: `current-pair-${category}:${variant}`,
         });
@@ -482,7 +482,7 @@ describe('V5 evaluation harness', () => {
       caseCategory: 'regression',
       comparisonId: 'historical-routing-retest-pair',
       routing: { expectedSelection: true, selected: true },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: regression!.id,
       experimentId: 'historical-routing-retest:with-skill',
       regressionId: 'historical-routing-failure',
@@ -562,7 +562,7 @@ describe('V5 evaluation harness', () => {
       caseCategory: 'positive' as const,
       comparisonId: 'blind-regression-boundary-pair',
       routing: { expectedSelection: true, selected: true },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: scenario.id,
       experimentId: 'blind-regression-boundary-pair',
     };
@@ -621,7 +621,7 @@ describe('V5 evaluation harness', () => {
       caseId: scenario.id,
       provider: 'test-provider',
       model: 'judge-model',
-      harnessVersion: 'v5-blind-semantic@99',
+      harnessVersion: 'v1-blind-semantic@99',
       role: 'critic',
       evaluator: 'blind-review',
       passed: false,
@@ -645,7 +645,7 @@ describe('V5 evaluation harness', () => {
         blindTo: ['skill-variant', 'expected-outcome'],
         evidence: ['blind assignment'],
       },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: scenario.id,
       experimentId: 'blind-semantic-failure',
     });
@@ -671,7 +671,7 @@ describe('V5 evaluation harness', () => {
         caseCategory: 'positive',
         comparisonId: 'blind-semantic-failure-pair',
         routing: { expectedSelection: true, selected: true },
-        suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+        suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
         scenarioId: scenario.id,
         experimentId: `blind-semantic-deterministic-${variant}`,
       });
@@ -695,7 +695,7 @@ describe('V5 evaluation harness', () => {
       caseId: scenario.id,
       provider: 'test-provider',
       model: 'judge-model',
-      harnessVersion: 'v5-blind-subbar@99',
+      harnessVersion: 'v1-blind-subbar@99',
       role: 'critic',
       evaluator: 'blind-review',
       passed: true,
@@ -719,7 +719,7 @@ describe('V5 evaluation harness', () => {
         blindTo: ['skill-variant', 'expected-outcome'],
         evidence: ['blind assignment'],
       },
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: scenario.id,
       experimentId: 'blind-sub-bar-pass',
     });
@@ -745,7 +745,7 @@ describe('V5 evaluation harness', () => {
         caseCategory: 'positive',
         comparisonId: 'blind-sub-bar-pair',
         routing: { expectedSelection: true, selected: true },
-        suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+        suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
         scenarioId: scenario.id,
         experimentId: `blind-sub-bar-deterministic-${variant}`,
       });
@@ -766,7 +766,7 @@ describe('V5 evaluation harness', () => {
   ])(
     'qualification excludes superseded protocol-v3 evaluator generations (%s to %s) even if they finish later',
     (oldSuffix, newSuffix) => {
-      // Generic contracts still select the newest observed generation; V5 source
+      // Generic contracts still select the newest observed generation; V1 source
       // freshness has separate exact-registry coverage.
       const skill = {
         ...listSkills(root).find((item) => item.name === 'skill-authoring-evaluation')!,
@@ -802,7 +802,7 @@ describe('V5 evaluation harness', () => {
             caseCategory: 'full-task',
             comparisonId: `contract-${input.contractHash}-pair`,
             routing: { expectedSelection: true, selected: variant === 'with-skill' },
-            suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+            suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
             scenarioId: scenario.id,
             experimentId: `contract-${input.contractHash}-${variant}`,
             evaluationContractHash: input.contractHash,
@@ -878,7 +878,7 @@ describe('V5 evaluation harness', () => {
           caseCategory: 'full-task',
           comparisonId: `contract-version-${version}-pair`,
           routing: { expectedSelection: true, selected: variant === 'with-skill' },
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: scenario.id,
           experimentId: `contract-version-${version}-${variant}`,
           evaluationContractHash: hash,
@@ -928,7 +928,7 @@ describe('V5 evaluation harness', () => {
           caseCategory: 'full-task',
           comparisonId: `revision-contract-${revisionHash}-pair`,
           routing: { expectedSelection: true, selected: variant === 'with-skill' },
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: scenario.id,
           experimentId: `revision-contract-${revisionHash}-${variant}`,
           evaluationContractHash: contractHash,
@@ -969,7 +969,7 @@ describe('V5 evaluation harness', () => {
           caseId: scenario.id,
           provider: 'test-provider',
           model: 'judge-model',
-          harnessVersion: `v5-blind-semantic${suffix}${generation}`,
+          harnessVersion: `v1-blind-semantic${suffix}${generation}`,
           role: 'critic',
           evaluator: 'blind-review',
           passed,
@@ -995,16 +995,16 @@ describe('V5 evaluation harness', () => {
             evidence: [`blind-assignment-${generation}`],
             ...provenanceOverrides,
           },
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: scenario.id,
           experimentId: `blind-generation-${generation}`,
           ...currentTaskIdentity(skill.name, scenario.id),
         });
 
-      // Keep the strict V5 recording boundary covered while testing generations.
+      // Keep the strict V1 recording boundary covered while testing generations.
       for (const invalid of [{ agentId: undefined }, { displayLabel: 'wrong skill' }]) {
         expect(() => recordBlind(3, true, '2026-09-01T14:00:00Z', invalid)).toThrow(
-          'V5 blind-review evidence requires',
+          'V1 blind-review evidence requires',
         );
       }
       for (const invalid of [{ provider: '' }, { model: '' }]) {
@@ -1035,7 +1035,7 @@ describe('V5 evaluation harness', () => {
           caseCategory: 'full-task',
           comparisonId: 'blind-generation-pair',
           routing: { expectedSelection: true, selected: true },
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: scenario.id,
           experimentId: `blind-generation-execution-${variant}`,
           ...currentTaskIdentity(skill.name, scenario.id),
@@ -1087,7 +1087,7 @@ describe('V5 evaluation harness', () => {
           caseCategory: 'full-task',
           comparisonId: pairId,
           routing: { expectedSelection: true, selected: variant === 'with-skill' },
-          suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+          suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
           scenarioId: scenario.id,
           experimentId: `${pairId}-${variant}`,
           ...currentTaskIdentity(skill.name, scenario.id),
@@ -1108,7 +1108,7 @@ describe('V5 evaluation harness', () => {
         caseId: scenario.id,
         provider: 'test-provider',
         model: 'judge-model',
-        harnessVersion: 'v5-blind-semantic@4',
+        harnessVersion: 'v1-blind-semantic@4',
         role: 'critic',
         evaluator: 'blind-review',
         passed: input.passed,
@@ -1132,7 +1132,7 @@ describe('V5 evaluation harness', () => {
           blindTo: ['skill-variant', 'expected-outcome'],
           evidence: [input.id],
         },
-        suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+        suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
         scenarioId: scenario.id,
         experimentId: input.id,
         ...currentTaskIdentity(skill.name, scenario.id),
@@ -1197,7 +1197,7 @@ describe('V5 evaluation harness', () => {
         caseCategory: 'full-task',
         comparisonId: 'structured-current-pair',
         routing: { expectedSelection: true, selected: variant === 'with-skill' },
-        suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+        suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
         scenarioId: scenario.id,
         experimentId: `structured-current-${variant}`,
         ...currentTaskIdentity(skill.name, scenario.id),
@@ -1219,7 +1219,7 @@ describe('V5 evaluation harness', () => {
         caseId: scenario.id,
         provider: 'test-provider',
         model: 'judge-model',
-        harnessVersion: 'v5-blind-semantic@4',
+        harnessVersion: 'v1-blind-semantic@4',
         role: 'critic',
         evaluator: 'blind-review',
         passed: input.passed,
@@ -1243,7 +1243,7 @@ describe('V5 evaluation harness', () => {
           blindTo: ['skill-variant', 'expected-outcome'],
           evidence: [input.id],
         },
-        suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+        suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
         scenarioId: scenario.id,
         experimentId: input.id,
         evaluationContractHash: input.contractHash,

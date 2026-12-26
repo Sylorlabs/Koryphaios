@@ -81,7 +81,7 @@ function writeDecisionAndReview(root: string, scenarioId: (typeof scenarios)[num
   writeFileSync(join(root, '.kory-eval', 'verification.json'), JSON.stringify(verification));
 }
 
-describe('video-production V5 real-media harness', () => {
+describe('video-production V1 real-media harness', () => {
   test('has scenario-specific fixture and scorer registrations ready for parent integration', () => {
     expect(VIDEO_PRODUCTION_SKILL_EVAL_MATERIALIZERS).toHaveLength(2);
     expect(VIDEO_PRODUCTION_SKILL_EVAL_SCORERS).toHaveLength(2);
@@ -125,7 +125,7 @@ describe('video-production V5 real-media harness', () => {
     test.skipIf(readiness[id]!.length > 0)(
       `${id}: real sources, successful exports, defective sync, recovery and integrity failures`,
       () => {
-        const root = mkdtempSync(join(tmpdir(), 'kory-video-production-v5-'));
+        const root = mkdtempSync(join(tmpdir(), 'kory-video-production-v1-'));
         try {
           materializeVideoProductionFixture(root, id);
           const sources =

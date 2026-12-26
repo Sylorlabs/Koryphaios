@@ -17,14 +17,14 @@ import { dirname, join, resolve } from 'node:path';
 import { serverLog } from '../logger';
 import type { SkillRevision } from './skills';
 import {
-  loadV5SkillPackages,
-  validateV5SkillPackage,
-  type V5EvalEnvironment,
-  type V5EvalScorer,
+  loadV1SkillPackages,
+  validateV1SkillPackage,
+  type V1EvalEnvironment,
+  type V1EvalScorer,
 } from './skill-packages';
 import {
-  currentV5SkillEvaluationContracts,
-  type CurrentV5SkillEvaluationContract,
+  currentV1SkillEvaluationContracts,
+  type CurrentV1SkillEvaluationContract,
 } from '../eval/skills/skill-eval-current-contract';
 import { externalEnvironmentBlockerFor } from '../eval/skills/skill-eval-external-environment-boundaries';
 import { getSkillSteward, isEligibleBlindReviewerProvenance } from './skill-stewards';
@@ -99,8 +99,8 @@ export interface SkillEvaluationCase {
   heldOut?: boolean;
   adjacentSkills?: string[];
   tags?: string[];
-  environment?: V5EvalEnvironment;
-  scorers?: V5EvalScorer[];
+  environment?: V1EvalEnvironment;
+  scorers?: V1EvalScorer[];
   requiredArtifacts?: string[];
   originCaseId?: string;
   regressionOfRunId?: string;
@@ -238,9 +238,9 @@ const BLIND_DIMENSIONS: SkillBlindDimension[] = [
   'expected-outcome',
 ];
 
-const V5_PACKAGES_BY_NAME = new Map(
+const V1_PACKAGES_BY_NAME = new Map(
   (() => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     return [...catalog.packages, ...catalog.runtimeControls];
   })().map((skillPackage) => [skillPackage.sidecar.name, skillPackage]),
 );
@@ -939,14 +939,14 @@ function validateSkillEvaluationRunForRecording(run: SkillEvaluationRun): void {
           'Protocol v2 blind reviews require provenance that is blind to the skill variant',
         );
       }
-      if (run.protocolVersion === 3 && V5_PACKAGES_BY_NAME.has(run.skill)) {
+      if (run.protocolVersion === 3 && V1_PACKAGES_BY_NAME.has(run.skill)) {
         const provenance = run.evaluatorProvenance;
         if (
           !provenance.agentId ||
           (provenance.displayLabel && !provenance.displayLabel.includes(run.skill))
         ) {
           throw new Error(
-            'V5 blind-review evidence requires an independent reviewer agent id; provider, model and display label are recorded metadata, not eligibility gates',
+            'V1 blind-review evidence requires an independent reviewer agent id; provider, model and display label are recorded metadata, not eligibility gates',
           );
         }
       }
@@ -959,7 +959,7 @@ function validateSkillEvaluationRunForRecording(run: SkillEvaluationRun): void {
     if (run.scenarioId !== run.caseId) {
       throw new Error('Protocol v3 scenarioId must equal caseId for stable regression identity');
     }
-    const skillPackage = V5_PACKAGES_BY_NAME.get(run.skill);
+    const skillPackage = V1_PACKAGES_BY_NAME.get(run.skill);
     if (skillPackage) {
       const scenarioIds = new Set([
         ...skillPackage.evaluation.routing.map((item) => item.id),
@@ -967,7 +967,7 @@ function validateSkillEvaluationRunForRecording(run: SkillEvaluationRun): void {
       ]);
       if (!scenarioIds.has(run.scenarioId) && run.caseCategory !== 'regression') {
         throw new Error(
-          `Protocol v3 scenario ${run.scenarioId} is not in the held-out V5 package suite`,
+          `Protocol v3 scenario ${run.scenarioId} is not in the held-out V1 package suite`,
         );
       }
     }
@@ -987,7 +987,7 @@ export function recordSkillEvaluationRun(
 }
 
 /**
- * Persist a validated set of evaluation observations atomically. Large V5
+ * Persist a validated set of evaluation observations atomically. Large V1
  * routing campaigns can contain thousands of paired rows; append-only sharding keeps any
  * one committed evidence file small enough for confined development shells.
  */
@@ -1060,7 +1060,7 @@ function withSkillEvaluationLedgerLock<T>(path: string, operation: () => T): T {
 }
 
 function baseSkillEvaluationCases(skill: SkillRevision): SkillEvaluationCase[] {
-  const skillPackage = V5_PACKAGES_BY_NAME.get(skill.name);
+  const skillPackage = V1_PACKAGES_BY_NAME.get(skill.name);
   if (skillPackage) {
     const routing = skillPackage.evaluation.routing.map((item) => ({
       id: item.id,
@@ -1552,7 +1552,7 @@ function regressionSignals(
   const deterministicHistoricalRuns = historicalRuns.filter(
     (run) => run.evaluator === 'deterministic',
   );
-  const activePackage = V5_PACKAGES_BY_NAME.get(skill);
+  const activePackage = V1_PACKAGES_BY_NAME.get(skill);
   const activeScenarioIds = activePackage
     ? new Set([
         ...activePackage.evaluation.routing.map((item) => item.id),
@@ -1937,27 +1937,27 @@ function selectQualificationContractRuns(
   relevantRevisionHashes: ReadonlySet<string>,
 ) {
   const eligibility = selectEligibleSkillEvaluationEvidence(runs);
-  const v5Contracts = new Map<string, ReadonlyMap<string, CurrentV5SkillEvaluationContract>>();
+  const v1Contracts = new Map<string, ReadonlyMap<string, CurrentV1SkillEvaluationContract>>();
   for (const skill of new Set(runs.map((run) => run.skill))) {
-    const bundledPackage = V5_PACKAGES_BY_NAME.get(skill);
+    const bundledPackage = V1_PACKAGES_BY_NAME.get(skill);
     if (!bundledPackage) continue;
     // Re-read the source task, not a ledger observation or an import-time catalog snapshot.
     // Invalid/missing current source fails closed for full-task credit.
-    const currentPackage = validateV5SkillPackage(bundledPackage.directory).package;
-    v5Contracts.set(
+    const currentPackage = validateV1SkillPackage(bundledPackage.directory).package;
+    v1Contracts.set(
       skill,
       currentPackage
-        ? currentV5SkillEvaluationContracts(currentPackage, CURRENT_SKILL_EVAL_CONTRACT_VERSION)
+        ? currentV1SkillEvaluationContracts(currentPackage, CURRENT_SKILL_EVAL_CONTRACT_VERSION)
         : new Map(),
     );
   }
   const currentContractExclusions: SkillEvaluationEvidenceExclusion[] = [];
-  // Resolve V5 deterministic generations against the actual source before
+  // Resolve V1 deterministic generations against the actual source before
   // selecting a maximal ledger generation. An incomparable obsolete generation
   // can otherwise suppress valid current observations as a false conflict.
   // Keep every obsolete observation in historicalRuns for regression tracking.
   const sourceScopedRuns = eligibility.runs.filter((run) => {
-    const current = v5Contracts.get(run.skill)?.get(run.scenarioId ?? '');
+    const current = v1Contracts.get(run.skill)?.get(run.scenarioId ?? '');
     if (!current || run.protocolVersion !== 3 || run.evaluator !== 'deterministic') return true;
     const matchesGeneration =
       run.evaluationContractVersion === current.evaluationContractVersion &&
@@ -1967,7 +1967,7 @@ function selectQualificationContractRuns(
       currentContractExclusions.push({
         runId: run.id,
         scenarioId: run.scenarioId,
-        reason: `V5 full-task evidence does not match the exact current source task/materializer/scorer contract for ${run.scenarioId}; fresh qualification is required.`,
+        reason: `V1 full-task evidence does not match the exact current source task/materializer/scorer contract for ${run.scenarioId}; fresh qualification is required.`,
       });
     }
     // Leave unexpected hashes from the CURRENT generation visible to the
@@ -1979,14 +1979,14 @@ function selectQualificationContractRuns(
   const eligibleContracts = {
     ...observedContracts,
     runs: observedContracts.runs.filter((run) => {
-      const contracts = v5Contracts.get(run.skill);
-      if (!contracts) return true; // Generic non-V5 selection retains its existing semantics.
+      const contracts = v1Contracts.get(run.skill);
+      if (!contracts) return true; // Generic non-V1 selection retains its existing semantics.
       // Explicit regression cases have their own case id. Closure credit for a
       // full-task failure must still bind to the original task's current authority,
       // not escape freshness checks by relabeling a stale/hashless run "regression".
       const source = run.regressionId ? sourceRunsById.get(run.regressionId) : undefined;
       const taskId = source?.scenarioId ?? source?.caseId ?? run.scenarioId ?? run.caseId;
-      const bundledPackage = V5_PACKAGES_BY_NAME.get(run.skill)!;
+      const bundledPackage = V1_PACKAGES_BY_NAME.get(run.skill)!;
       const isFullTask =
         inferredCategory(run, run.skill) === 'full-task' ||
         (source && inferredCategory(source, run.skill) === 'full-task') ||
@@ -2009,8 +2009,8 @@ function selectQualificationContractRuns(
           runId: run.id,
           ...(current ? {} : {}),
           reason: current
-            ? `V5 full-task evidence does not match the exact current source task/materializer/scorer contract for ${taskId}; fresh qualification is required.`
-            : `Current V5 full-task contract authority is unavailable for ${taskId}; evidence cannot earn promotion credit.`,
+            ? `V1 full-task evidence does not match the exact current source task/materializer/scorer contract for ${taskId}; fresh qualification is required.`
+            : `Current V1 full-task contract authority is unavailable for ${taskId}; evidence cannot earn promotion credit.`,
         });
       }
       return matchesCurrent;
@@ -2018,13 +2018,13 @@ function selectQualificationContractRuns(
   };
   const historicalContracts = (historicalRuns: SkillEvaluationRun[]) => [
     ...selectContractRuns(
-      historicalRuns.filter((run) => !v5Contracts.has(run.skill)),
+      historicalRuns.filter((run) => !v1Contracts.has(run.skill)),
       relevantRevisionHashes,
     ).runs,
-    // Current-source invalidation revokes credit, never erases immutable V5 failures.
+    // Current-source invalidation revokes credit, never erases immutable V1 failures.
     // regressionSignals groups source observations by their original semantic identities;
     // only eligible current attempts above can close them.
-    ...historicalRuns.filter((run) => v5Contracts.has(run.skill)),
+    ...historicalRuns.filter((run) => v1Contracts.has(run.skill)),
   ];
   if (!eligibility.excludedEvidence.length) {
     return {
@@ -2215,22 +2215,22 @@ export function evaluateSkillPromotion(
     (run) => run.evaluator === 'deterministic',
   );
   const modernProtocol = revisionRuns.some(usesModernEvidenceProtocol);
-  const v5Package = V5_PACKAGES_BY_NAME.get(skill);
-  const isV5Package = Boolean(v5Package);
+  const v1Package = V1_PACKAGES_BY_NAME.get(skill);
+  const isV1Package = Boolean(v1Package);
   // A skill whose every full-task scenario is a registered evaluator environment
   // boundary cannot produce full-task pairs or a blind review of one on any host.
   // The checklist below would then demand evidence that can never exist, which
   // reads as a candidate failure. Name the boundary instead.
   const fullTaskRequirement = (() => {
-    if (!v5Package)
+    if (!v1Package)
       return { boundary: null as string[] | null, executableCases: null as number | null };
-    const currentPackage = validateV5SkillPackage(v5Package.directory).package;
+    const currentPackage = validateV1SkillPackage(v1Package.directory).package;
     if (!currentPackage?.evaluation.tasks.length) {
       return { boundary: null, executableCases: null };
     }
     // Ask dispatch which evaluator would actually run, not the gate inventory: a
     // registered real-runtime materializer outranks the fail-closed gate.
-    const contracts = currentV5SkillEvaluationContracts(
+    const contracts = currentV1SkillEvaluationContracts(
       currentPackage,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
@@ -2318,7 +2318,7 @@ export function evaluateSkillPromotion(
   const humanBlindReviews = candidateRuns.filter(
     (run) => run.evaluator === 'human-blind-review',
   ).length;
-  const skillSteward = isV5Package ? getSkillSteward(projectRoot, skill) : undefined;
+  const skillSteward = isV1Package ? getSkillSteward(projectRoot, skill) : undefined;
   // A blind review is a judgement of one observed pair. If that pair is not complete
   // eligible evidence, the judgement is about an artifact that no longer exists (an arm
   // that never applied its patch, a superseded contract) and cannot describe current
@@ -2351,7 +2351,7 @@ export function evaluateSkillPromotion(
       return false;
     }
     if (run.comparisonId && !liveComparisonIds.has(run.comparisonId)) return false;
-    if (!isV5Package) return true;
+    if (!isV1Package) return true;
     return isEligibleBlindReviewerProvenance(skill, run.evaluatorProvenance, skillSteward);
   });
   // Blind judging describes current behaviour like every other measurement, so it
@@ -2406,7 +2406,7 @@ export function evaluateSkillPromotion(
   const baselineDelta =
     baselineScore === null || candidateScore === null ? null : candidateScore - baselineScore;
   const withWithout = compareWithSkillToWithoutSkill(skill, candidateRuns, noSkillRuns);
-  const routingPackage = V5_PACKAGES_BY_NAME.get(skill);
+  const routingPackage = V1_PACKAGES_BY_NAME.get(skill);
   const routingCaseIds = routingPackage
     ? new Set(routingPackage.evaluation.routing.map((item) => item.id))
     : undefined;
@@ -2428,9 +2428,9 @@ export function evaluateSkillPromotion(
       `Evaluation contract conflict for scenario(s): ${qualificationContracts.conflicts.join(', ')}. Increment the materializer/scorer version for semantic changes before qualification.`,
     );
   }
-  if (v5Package?.evaluation.tasks.some((task) => task.maturity !== 'individual')) {
+  if (v1Package?.evaluation.tasks.some((task) => task.maturity !== 'individual')) {
     reasons.push(
-      'V5 promotion requires individually authored concrete full-task scenarios; migration scaffolds cannot qualify a skill.',
+      'V1 promotion requires individually authored concrete full-task scenarios; migration scaffolds cannot qualify a skill.',
     );
   }
   if (recentCandidateRuns.some((run) => run.integrityFailure)) {
@@ -2493,7 +2493,7 @@ export function evaluateSkillPromotion(
         'Routing precision and recall require observed positive and negative decisions.',
       );
     } else {
-      const routingThreshold = isV5Package ? 0.95 : 0.8;
+      const routingThreshold = isV1Package ? 0.95 : 0.8;
       const routingPercent = Math.round(routingThreshold * 100);
       if (routing.precision < routingThreshold) {
         reasons.push(`Observed routing precision is below ${routingPercent}%.`);
@@ -2510,11 +2510,11 @@ export function evaluateSkillPromotion(
       ? Math.max(1, Math.min(2, fullTaskRequirement.executableCases))
       : 2;
     if (
-      isV5Package &&
+      isV1Package &&
       categoryCoverage['full-task'] < requiredFullTaskEvaluations &&
       !fullTaskBoundary
     ) {
-      reasons.push('V5 promotion requires at least two observed full-task candidate evaluations.');
+      reasons.push('V1 promotion requires at least two observed full-task candidate evaluations.');
     }
     const missingBaselineCategories = REQUIRED_BENCHMARK_CATEGORIES.filter(
       (category) =>
@@ -2529,11 +2529,11 @@ export function evaluateSkillPromotion(
       // The paired-baseline bar follows the same rule as the candidate bar: blocking pairs that
       // this host cannot execute would make a correct skill permanently ineligible.
       if (
-        isV5Package &&
+        isV1Package &&
         withWithout.pairedCategoryCounts['full-task'] < requiredFullTaskEvaluations &&
         !fullTaskBoundary
       ) {
-        reasons.push('V5 promotion requires two paired full-task skill-vs-no-skill baselines.');
+        reasons.push('V1 promotion requires two paired full-task skill-vs-no-skill baselines.');
       }
       const deltas = [
         withWithout.passRateDelta,

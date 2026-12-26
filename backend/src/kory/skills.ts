@@ -31,7 +31,7 @@ import {
 } from './response-style-skill';
 import { isSuppliedArtifactOnlyTask, routingClauses, routingRelevantText } from './routing-text';
 import { PROJECT_ROOT } from '../runtime/paths';
-import { loadV5SkillPackages, type V5CompiledSkillPackage } from './skill-packages';
+import { loadV1SkillPackages, type V1CompiledSkillPackage } from './skill-packages';
 import {
   classifySkillUpdate,
   countChoosableSections,
@@ -1720,32 +1720,32 @@ Exercise timing, sensor and actuator ranges, noise, saturation, disconnects, pow
   },
 ];
 
-/** The complete legacy TypeScript-defined library used while skills migrate to first-class V5 packages. */
+/** The complete legacy TypeScript-defined library used while skills migrate to first-class V1 packages. */
 const GENERATED_BUNDLED_SKILL_DEFINITIONS: readonly SkillDefinition[] = [
   ...BASE_SKILL_DEFINITIONS,
   ...PROFESSIONAL_SKILL_DEFINITIONS,
   ...SPECIALIST_SKILL_DEFINITIONS,
 ];
 
-/** Immutable TypeScript-defined source catalog used by V5 migration tooling. */
+/** Immutable TypeScript-defined source catalog used by V1 migration tooling. */
 export const LEGACY_BUNDLED_SKILL_DEFINITIONS: readonly SkillDefinition[] =
   GENERATED_BUNDLED_SKILL_DEFINITIONS;
 
-export const V5_SKILL_PACKAGE_CATALOG = loadV5SkillPackages();
-const V5_SKILL_PACKAGES_BY_NAME = new Map<string, V5CompiledSkillPackage>(
-  [...V5_SKILL_PACKAGE_CATALOG.packages, ...V5_SKILL_PACKAGE_CATALOG.runtimeControls].map(
+export const V1_SKILL_PACKAGE_CATALOG = loadV1SkillPackages();
+const V1_SKILL_PACKAGES_BY_NAME = new Map<string, V1CompiledSkillPackage>(
+  [...V1_SKILL_PACKAGE_CATALOG.packages, ...V1_SKILL_PACKAGE_CATALOG.runtimeControls].map(
     (skillPackage) => [skillPackage.sidecar.name, skillPackage],
   ),
 );
 
 /**
  * The deployed catalog preserves existing stable skill IDs while allowing an
- * individually-authored V5 package to replace its generated TypeScript
+ * individually-authored V1 package to replace its generated TypeScript
  * source one skill at a time.
  */
 export const BUNDLED_SKILL_DEFINITIONS: readonly SkillDefinition[] =
   GENERATED_BUNDLED_SKILL_DEFINITIONS.map((definition) => {
-    const skillPackage = V5_SKILL_PACKAGES_BY_NAME.get(definition.name);
+    const skillPackage = V1_SKILL_PACKAGES_BY_NAME.get(definition.name);
     if (!skillPackage) return definition;
     return {
       ...skillPackage.definition,
@@ -1789,7 +1789,7 @@ function triggerDescription(definition: SkillDefinition): string {
   // neighbor exclusions. Validate it at the Kory boundary instead of silently
   // truncating or expanding authored text. The portable format allows longer
   // descriptions than this runtime, so its independent validator stays intact.
-  if (V5_SKILL_PACKAGES_BY_NAME.has(definition.name)) return definition.description;
+  if (V1_SKILL_PACKAGES_BY_NAME.has(definition.name)) return definition.description;
   const summary = definition.description.trim().replace(/[.!?]+$/, '');
   if (definition.description.includes('Use when ')) {
     return definition.description.length <= MAX_TRIGGER_DESCRIPTION_LENGTH
@@ -1821,16 +1821,16 @@ export interface BundledSkillDefinitionAudit {
  * lenses and must not duplicate a hierarchical relationship.
  */
 export function auditBundledSkillDefinitions(): BundledSkillDefinitionAudit {
-  const errors: string[] = [...V5_SKILL_PACKAGE_CATALOG.errors];
+  const errors: string[] = [...V1_SKILL_PACKAGE_CATALOG.errors];
   for (const skillPackage of [
-    ...V5_SKILL_PACKAGE_CATALOG.packages,
-    ...V5_SKILL_PACKAGE_CATALOG.runtimeControls,
+    ...V1_SKILL_PACKAGE_CATALOG.packages,
+    ...V1_SKILL_PACKAGE_CATALOG.runtimeControls,
   ]) {
     if (
       !GENERATED_BUNDLED_SKILL_DEFINITIONS.some((item) => item.name === skillPackage.sidecar.name)
     ) {
       errors.push(
-        `V5 package ${skillPackage.sidecar.name} does not correspond to a stable bundled skill ID`,
+        `V1 package ${skillPackage.sidecar.name} does not correspond to a stable bundled skill ID`,
       );
     }
   }
@@ -1953,7 +1953,7 @@ export function auditBundledSkillDefinitions(): BundledSkillDefinitionAudit {
 
 function template(definition: SkillDefinition): string {
   const broader = definition.broader ?? [];
-  const skillPackage = V5_SKILL_PACKAGES_BY_NAME.get(definition.name);
+  const skillPackage = V1_SKILL_PACKAGES_BY_NAME.get(definition.name);
   const version = skillPackage?.sidecar.version ?? '3.0.0';
   const playbook = skillPackage ? '' : skillPlaybook(definition.name);
   const contextBudget = skillPackage?.sidecar.contextBudget ?? (broader.length > 0 ? 5000 : 4000);
@@ -2401,8 +2401,8 @@ export function seedDefaultSkills(): void {
   // Cheap guard: listSkills() calls this on every resolution, but seeding is
   // only needed when skills are missing or the bundled version moved (version
   // mismatch). One marker read plus a metadata-only presence sweep replaces
-  // ~180 readRevision parses per call. Note the v5 audit ledger
-  // (skills-v5/audit-ledger.json) is project-scoped; this marker tracks the
+  // ~180 readRevision parses per call. Note the v1 audit ledger
+  // (skills-v1/audit-ledger.json) is project-scoped; this marker tracks the
   // personal library the seeder actually writes.
   if (
     marker?.seedSchemaVersion === SEED_STATE_SCHEMA_VERSION &&
@@ -3745,7 +3745,7 @@ function evaluatePreparedSkillTrigger(
         evidenceUsed: [`example:${example}`],
       };
     }
-    // Generated V5 routing examples deliberately reuse a small set of framing
+    // Generated V1 routing examples deliberately reuse a small set of framing
     // sentences. Their discriminating phrase is already represented in
     // `activation`, so fuzzy matching the whole scaffold would let words such
     // as "task", "request", or "engineering" route unrelated specialties.
@@ -4166,21 +4166,21 @@ function representationInstructions(
       .join(representation === 'compact' ? '\n\n' : '\n');
   }
   const instructions = withoutSkillTitle(skill.instructions);
-  const v5Package = V5_SKILL_PACKAGES_BY_NAME.get(skill.name);
+  const v1Package = V1_SKILL_PACKAGES_BY_NAME.get(skill.name);
   // Remove only the exact generated suffix. A same-named section or additions
   // after it can be user-authored instructions and must never be discarded.
-  const generatedResourceSuffix = v5Package?.supportingResources.length
-    ? `\n\n## Kory package resources\n\nRoot: ${JSON.stringify(v5Package.directory)}. Resolve links there; read selectively. The presence of scripts or other files does not grant execution authority.`
+  const generatedResourceSuffix = v1Package?.supportingResources.length
+    ? `\n\n## Kory package resources\n\nRoot: ${JSON.stringify(v1Package.directory)}. Resolve links there; read selectively. The presence of scripts or other files does not grant execution authority.`
     : '';
   const instructionsWithoutPackageResources =
     generatedResourceSuffix && instructions.endsWith(generatedResourceSuffix)
       ? instructions.slice(0, -generatedResourceSuffix.length).trim()
       : instructions;
-  const v5RuntimeInstructions = v5Package
+  const v1RuntimeInstructions = v1Package
     ? withoutSkillTitle(instructionsWithoutPackageResources)
     : instructionsWithoutPackageResources;
-  const packageResourceHint = v5Package?.supportingResources.length
-    ? `Package resources: ${v5Package.directory}. Read only the source/reference needed for the current task.`
+  const packageResourceHint = v1Package?.supportingResources.length
+    ? `Package resources: ${v1Package.directory}. Read only the source/reference needed for the current task.`
     : '';
   const bundledPlaybook = skillPlaybook(skill.name).trim();
   const [corePart, ...professionalParts] = instructionsWithoutPackageResources.split(
@@ -4208,16 +4208,16 @@ function representationInstructions(
     .join('\n');
   const footer = [boundaries, `Completion evidence: ${evidence}`].filter(Boolean).join('\n\n');
   if (representation === 'full') {
-    return [v5Package ? v5RuntimeInstructions : skill.instructions, packageResourceHint, footer]
+    return [v1Package ? v1RuntimeInstructions : skill.instructions, packageResourceHint, footer]
       .filter(Boolean)
       .join('\n\n');
   }
-  if (v5Package) {
+  if (v1Package) {
     // Progressive disclosure selects packages and conditional resources. It
     // must not cut sentences, drop later prohibitions, flatten code, or guess
     // which author-written constraints are expendable. Pressure only reduces
     // discovery metadata; mandatory entrypoints remain complete or fail closed.
-    return [v5RuntimeInstructions, packageResourceHint, footer]
+    return [v1RuntimeInstructions, packageResourceHint, footer]
       .filter(Boolean)
       .join(representation === 'compact' ? '\n\n' : '\n');
   }

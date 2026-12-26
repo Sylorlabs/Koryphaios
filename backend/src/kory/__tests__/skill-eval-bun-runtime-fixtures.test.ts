@@ -9,7 +9,7 @@ import {
   bunMigrationReadiness,
   scoreBunMigration,
 } from '../../eval/skills/skill-eval-bun-runtime-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import type { SkillEvalScenarioV3 } from '../../eval/skills/skill-eval-harness';
 import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
 import {
@@ -22,7 +22,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 const prerequisites = bunMigrationReadiness();
-const skillPackage = loadV5SkillPackages().packages.find(
+const skillPackage = loadV1SkillPackages().packages.find(
   (p) => p.sidecar.name === 'bun-deno-runtime',
 )!;
 const task = skillPackage.evaluation.tasks.find((t) => t.id === BUN_MIGRATION_SCENARIO)!;

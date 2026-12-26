@@ -7,7 +7,7 @@ import {
   CRYPTO_CLOUD_SECURITY_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-crypto-cloud-security-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function scenario(skill: string, scenarioId: string) {
-  const skillPackage = loadV5SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
+  const skillPackage = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
   return buildSkillEvalSuiteV3(skillPackage).scenarios.find((item) => item.id === scenarioId)!;
 }
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { skillEvaluationV5ContractHash } from '../../eval/skills/skill-eval-contract-hash';
+import { skillEvaluationV1ContractHash } from '../../eval/skills/skill-eval-contract-hash';
 import {
   DELIVERY_PLATFORM_SKILL_EVAL_MATERIALIZERS,
   DELIVERY_PLATFORM_SKILL_EVAL_SCORERS,
@@ -10,9 +10,9 @@ import {
 import { CURRENT_SKILL_EVAL_CONTRACT_VERSION } from '../skill-evaluations';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
-const skillPackage = loadV5SkillPackages().packages.find(
+const skillPackage = loadV1SkillPackages().packages.find(
   (item) => item.sidecar.name === 'terraform-iac',
 )!;
 const scenarios = buildSkillEvalSuiteV3(skillPackage).scenarios;
@@ -183,13 +183,13 @@ describe('Terraform adoption starting-state toolchain evidence', () => {
           item.scenarioIds.includes(scenario.id),
         ).map((item) => item.id),
       };
-      const previousHash = skillEvaluationV5ContractHash({
+      const previousHash = skillEvaluationV1ContractHash({
         ...contract,
         materializerIds: materializerIds.map((id) =>
           id.replace('declarative-import-adoption@2', 'declarative-import-adoption@1'),
         ),
       });
-      expect(skillEvaluationV5ContractHash(contract) === previousHash).toBe(
+      expect(skillEvaluationV1ContractHash(contract) === previousHash).toBe(
         scenario.id === refactorScenario.id,
       );
     }

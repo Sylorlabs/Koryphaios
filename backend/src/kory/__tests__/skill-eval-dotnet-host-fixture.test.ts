@@ -9,18 +9,18 @@ import {
   DOTNET_DISPOSAL_SCENARIO,
   DOTNET_JSON_CONTROL,
   DOTNET_JSON_SCENARIO,
-  V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS,
-  V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS,
+  V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS,
+  V1_LANGUAGE_HOST_SKILL_EVAL_SCORERS,
   dotnetHostReadiness,
-} from '../../eval/skills/skill-eval-v5-language-host-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+} from '../../eval/skills/skill-eval-v1-language-host-fixtures';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const dotnetPackage = loadV5SkillPackages().packages.find(
+const dotnetPackage = loadV1SkillPackages().packages.find(
   (item) => item.sidecar.name === 'csharp-dotnet-engineering',
 )!;
 
@@ -140,10 +140,10 @@ test.skipIf(dotnetHostReadiness().length > 0)(
       const scenario = buildSkillEvalSuiteV3(dotnetPackage).scenarios.find(
         (item) => item.id === candidate.scenarioId,
       )!;
-      const materializer = V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
+      const materializer = V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
         item.matches(scenario),
       )!;
-      const scorer = V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS.find((item) =>
+      const scorer = V1_LANGUAGE_HOST_SKILL_EVAL_SCORERS.find((item) =>
         item.scenarioIds.includes(candidate.scenarioId),
       )!;
       const root = mkdtempSync(join(tmpdir(), 'kory-dotnet-positive-scorer-'));

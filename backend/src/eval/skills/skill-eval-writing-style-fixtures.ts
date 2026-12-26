@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lintProse } from '../../../../skills-v5/dash-free-writing/scripts/check-prose.mjs';
+import { lintProse } from '../../../../skills-v1/dash-free-writing/scripts/check-prose.mjs';
 import type {
   SkillEvalDeterministicScore,
   SkillEvalDeterministicScorer,

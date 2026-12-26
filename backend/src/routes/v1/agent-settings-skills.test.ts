@@ -188,7 +188,7 @@ Apply the ${name} procedure and report concise completion evidence.
           expectedSkills: ['skill-authoring-evaluation'],
           forbiddenSkills: ['plugin-creator'],
         },
-        suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+        suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
         scenarioId: 'skill-authoring-full-task-routing-repair',
         experimentId: 'route-protocol-v3-pair:without-skill',
         infrastructureFailure: {
@@ -223,7 +223,7 @@ Apply the ${name} procedure and report concise completion evidence.
     expect(payload.ok).toBe(true);
     expect(payload.data).toMatchObject({
       protocolVersion: 3,
-      suiteId: 'skill-authoring-evaluation:v5.0.0:held-out',
+      suiteId: 'skill-authoring-evaluation:v1.0.0:held-out',
       scenarioId: 'skill-authoring-full-task-routing-repair',
       experimentId: 'route-protocol-v3-pair:without-skill',
       routing: {

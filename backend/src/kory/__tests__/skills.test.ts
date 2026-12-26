@@ -35,7 +35,7 @@ import {
   getBundledSkillContent,
   INCOMPATIBLE_EXTERNAL_SKILL_RESOURCES,
   matchesSkillTrigger,
-  V5_SKILL_PACKAGE_CATALOG,
+  V1_SKILL_PACKAGE_CATALOG,
 } from '../skills';
 import {
   MANAGER_OUTPUT_TOKEN_LIMIT,
@@ -62,11 +62,11 @@ import {
   recordSkillEvaluationRuns,
 } from '../skill-evaluations';
 import { syncSkillStewardRegistry } from '../skill-stewards';
-import { currentV5SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
+import { currentV1SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
 
 function currentFullTaskEvidence(skill: string, scenarioId: string, experimentId: string) {
-  const pkg = V5_SKILL_PACKAGE_CATALOG.packages.find((item) => item.sidecar.name === skill)!;
-  const contract = currentV5SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION).get(
+  const pkg = V1_SKILL_PACKAGE_CATALOG.packages.find((item) => item.sidecar.name === skill)!;
+  const contract = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION).get(
     scenarioId,
   )!;
   return {
@@ -113,7 +113,8 @@ function stderrFailures(stderr: string): string[] {
     .split('\n')
     .map((line) => line.trim())
     .filter(
-      (line) => line.length > 0 && !/^\[\d{2}:\d{2}:\d{2}\]\s+(TRACE|DEBUG|INFO|WARN)/.test(line),
+      (line) =>
+        line.length > 0 && !/^\[\d{2}:\d{2}:\d{2}\]\s+(TRACE|DEBUG|INFO|WARN)/i.test(line),
     );
 }
 
@@ -132,7 +133,7 @@ function expectLosslessOrderedSkillContext(result: ReturnType<typeof resolveSkil
     expect(item.contextCost).toBe(item.promptText.length);
     expect(item.fullContextCost).toBeGreaterThanOrEqual(item.contextCost);
     expect(item.omittedDetailChars).toBe(item.fullContextCost - item.contextCost);
-    const authored = V5_SKILL_PACKAGE_CATALOG.packages.find(
+    const authored = V1_SKILL_PACKAGE_CATALOG.packages.find(
       (skillPackage) => skillPackage.sidecar.name === item.skill.name,
     )!;
     expect(item.promptText).toContain(
@@ -171,10 +172,9 @@ const MANDATORY_ACCESSIBLE_WEB_SKILLS = [
   'human-experience',
 ];
 
-// Host workflow controls are seeded at runtime, but have no V5 packages and
-// are not part of the 182-package qualification/promotion inventory. The
-// canonical definition lives in skill-packages.ts; imported below.
-const RUNTIME_CONTROL_SKILL_NAMES = ['critic-auto-selection', 'critic-review'];
+// The critic controls are host-injected at runtime but ordinary V1 packages
+// for inventory, audit, and routing purposes (see skill-packages.ts).
+const CRITIC_CONTROL_SKILL_NAMES = ['critic-auto-selection', 'critic-review'];
 
 describe('local Koryphaios skills', () => {
   test('enforces all three learning modes without limiting human control', () => {
@@ -187,16 +187,13 @@ describe('local Koryphaios skills', () => {
     expect(() => enforceSkillLearningPolicy('automatic', 'agent', 'activate', false)).toThrow();
     expect(() => enforceSkillLearningPolicy('automatic', 'agent', 'activate', true)).not.toThrow();
   });
-  test('seeds all 184 V5 packages plus exactly the two runtime critic controls', () => {
-    const packageNames = V5_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
-    expect(packageNames).toHaveLength(184);
-    expect(new Set(packageNames).size).toBe(184);
-    for (const name of RUNTIME_CONTROL_SKILL_NAMES) expect(packageNames).not.toContain(name);
+  test('seeds all 186 V1 packages, including the two host-injected critic controls', () => {
+    const packageNames = V1_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
+    expect(packageNames).toHaveLength(186);
+    expect(new Set(packageNames).size).toBe(186);
 
     const active = listSkills(root).filter((skill) => skill.state === 'active');
-    expect(active.map((skill) => skill.name).sort()).toEqual(
-      [...packageNames, ...RUNTIME_CONTROL_SKILL_NAMES].sort(),
-    );
+    expect(active.map((skill) => skill.name).sort()).toEqual(packageNames);
     expect(active.every((skill) => skill.validation.valid)).toBe(true);
     expect(active.every((skill) => skill.metadata.sourceScope === 'local-only')).toBe(true);
     for (const name of INCOMPATIBLE_EXTERNAL_SKILL_RESOURCES.keys()) {
@@ -316,11 +313,11 @@ Apply the ${name} procedure and report concise completion evidence.
     );
   });
 
-  test('audits 184 package definitions separately from the two runtime critic controls', () => {
-    const packageNames = V5_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
-    expect(packageNames).toHaveLength(184);
+  test('audits all 186 package definitions, including the critic controls', () => {
+    const packageNames = V1_SKILL_PACKAGE_CATALOG.packages.map((item) => item.sidecar.name).sort();
+    expect(packageNames).toHaveLength(186);
     const packageNameSet = new Set(packageNames);
-    expect(packageNameSet.size).toBe(184);
+    expect(packageNameSet.size).toBe(186);
     const audit = auditBundledSkillDefinitions();
     expect(audit).toEqual({
       valid: true,
@@ -333,16 +330,10 @@ Apply the ${name} procedure and report concise completion evidence.
     const names = BUNDLED_SKILL_DEFINITIONS.map((definition) => definition.name);
     expect(new Set(names).size).toBe(186);
     expect(names.filter((name) => packageNameSet.has(name)).sort()).toEqual(packageNames);
-    expect(names.filter((name) => !packageNameSet.has(name)).sort()).toEqual(
-      RUNTIME_CONTROL_SKILL_NAMES,
-    );
-    // Preserve the original 35 + 47 + 100 package cohorts. Only the runtime
-    // base inventory grows; qualification remains bound to the V5 catalog.
+    // The base cohort is 38 definitions, all package-backed now that the
+    // critic controls joined the ordinary inventory.
     const baseNames = names.slice(0, audit.baseCount);
-    expect(baseNames.filter((name) => packageNameSet.has(name))).toHaveLength(36);
-    expect(baseNames.filter((name) => !packageNameSet.has(name)).sort()).toEqual(
-      RUNTIME_CONTROL_SKILL_NAMES,
-    );
+    expect(baseNames.filter((name) => packageNameSet.has(name))).toHaveLength(38);
     expect(
       names
         .slice(audit.baseCount, audit.baseCount + audit.professionalCount)
@@ -356,7 +347,7 @@ Apply the ${name} procedure and report concise completion evidence.
 
     const activeByName = new Map(listSkills(root).map((skill) => [skill.name, skill]));
     const packageVersions = new Map(
-      [...V5_SKILL_PACKAGE_CATALOG.packages, ...V5_SKILL_PACKAGE_CATALOG.runtimeControls].map(
+      [...V1_SKILL_PACKAGE_CATALOG.packages, ...V1_SKILL_PACKAGE_CATALOG.runtimeControls].map(
         (skillPackage) => [skillPackage.sidecar.name, skillPackage.sidecar.version],
       ),
     );
@@ -368,20 +359,20 @@ Apply the ${name} procedure and report concise completion evidence.
       expect(skill.metadata.version).toBe(packageVersions.get(name) ?? '3.0.0');
       expect(skill.metadata.broader[0]).toBe(skill.metadata.parent);
     }
-    for (const name of RUNTIME_CONTROL_SKILL_NAMES) {
+    for (const name of CRITIC_CONTROL_SKILL_NAMES) {
       const definition = BUNDLED_SKILL_DEFINITIONS.find((item) => item.name === name)!;
       expect(activeByName.get(name)!.instructions).toContain(definition.instructions);
     }
   });
 
-  test('keeps package-backed V5 migration inside existing local-edit and update semantics', () => {
+  test('keeps package-backed V1 migration inside existing local-edit and update semantics', () => {
     const original = listSkills(root).find((skill) => skill.name === 'skill-authoring-evaluation')!;
     expect(original.metadata.version).toBe(
-      V5_SKILL_PACKAGE_CATALOG.packages.find((item) => item.sidecar.name === original.name)!.sidecar
+      V1_SKILL_PACKAGE_CATALOG.packages.find((item) => item.sidecar.name === original.name)!.sidecar
         .version,
     );
     expect(original.instructions).toContain('## Kory package resources');
-    expect(original.instructions).toContain('/skills-v5/skill-authoring-evaluation');
+    expect(original.instructions).toContain('/skills-v1/skill-authoring-evaluation');
     expect(original.instructions).toContain(
       'The presence of scripts or other files does not grant execution authority.',
     );
@@ -599,7 +590,7 @@ Apply the ${name} procedure and report concise completion evidence.
     expectLosslessOrderedSkillContext(pointer);
   });
 
-  test('loads V5 package cores without appending retired playbooks to migrated skills', () => {
+  test('loads V1 package cores without appending retired playbooks to migrated skills', () => {
     const skills = listSkills(root);
     const experience = skills.find((skill) => skill.name === 'human-experience')!;
     const visualDesign = skills.find((skill) => skill.name === 'visual-interface-design')!;
@@ -632,7 +623,7 @@ Apply the ${name} procedure and report concise completion evidence.
     expect(embedded.instructions).toContain('For embedded anti-slop');
   });
 
-  test('preserves historical playbooks without requiring one for a new V5 package', () => {
+  test('preserves historical playbooks without requiring one for a new V1 package', () => {
     expect(PROFESSIONAL_SKILL_DEFINITIONS).toHaveLength(48);
     const packagesWithoutPlaybooks = [
       'plan-mode',
@@ -640,10 +631,12 @@ Apply the ${name} procedure and report concise completion evidence.
       'response-style',
       'rich-communication',
       'design-taste',
+      'critic-auto-selection',
+      'critic-review',
     ];
-    // These three package-backed skills use standalone guidance; the runtime
-    // critic controls likewise have no historical playbooks. Compare exact names.
-    const historicalNames = V5_SKILL_PACKAGE_CATALOG.packages
+    // These package-backed skills use standalone guidance and have no
+    // historical playbooks. Compare exact names.
+    const historicalNames = V1_SKILL_PACKAGE_CATALOG.packages
       .map((item) => item.sidecar.name)
       .filter((name) => !packagesWithoutPlaybooks.includes(name))
       .sort();
@@ -652,7 +645,7 @@ Apply the ${name} procedure and report concise completion evidence.
     for (const name of historicalNames) {
       expect(SKILL_PLAYBOOKS[name]?.split(/\s+/).length).toBeGreaterThan(100);
     }
-    for (const name of [...packagesWithoutPlaybooks, ...RUNTIME_CONTROL_SKILL_NAMES]) {
+    for (const name of packagesWithoutPlaybooks) {
       expect(SKILL_PLAYBOOKS[name]).toBeUndefined();
     }
     expect(PLAN_MODE_SKILL_INSTRUCTIONS.split(/\s+/).length).toBeGreaterThan(100);
@@ -985,7 +978,7 @@ Apply the ${name} procedure and report concise completion evidence.
     const contract = createTaskContract('Fix the native settings crash');
     // ADR-008 requires complete direct/core guidance and its broader/requires
     // closure even when minimal exceeds the allowance. 30k is not a hard cap
-    // that permits truncating authored V5 bodies or dropping a live ancestor.
+    // that permits truncating authored V1 bodies or dropping a live ancestor.
     const mandatoryNames = [
       'task-routing',
       'debugging',
@@ -1025,7 +1018,7 @@ Apply the ${name} procedure and report concise completion evidence.
       for (const item of result.selected) {
         expect(item.representation).toBe('minimal');
         expect(item.contextCost).toBe(item.promptText.length);
-        const authored = V5_SKILL_PACKAGE_CATALOG.packages.find(
+        const authored = V1_SKILL_PACKAGE_CATALOG.packages.find(
           (skillPackage) => skillPackage.sidecar.name === item.skill.name,
         )!;
         expect(item.promptText).toContain(
@@ -1051,9 +1044,9 @@ Apply the ${name} procedure and report concise completion evidence.
     expect(pressured.omittedByBudget).toContain('interaction-design');
     // Facets are optional, unlike the live broader/requires closure. Exercise
     // their inclusion with enough capacity as well as their omission above.
-    const roomy = resolveSkills(root, web.goal, web, { contextBudget: 80_000 });
+    const roomy = resolveSkills(root, web.goal, web, { contextBudget: 85_000 });
     expectLosslessOrderedSkillContext(roomy);
-    expect(roomy.totalContextCost).toBeLessThanOrEqual(80_000);
+    expect(roomy.totalContextCost).toBeLessThanOrEqual(85_000);
     const webNames = roomy.selected.map((item) => item.skill.name);
     expect(webNames).toContain('frontend-engineering');
     expect(webNames).toContain('human-experience');
@@ -1656,7 +1649,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
 
   test('all bundled professional skills pass their visible trigger and non-trigger cases', () => {
     const universalSkills = new Set(
-      V5_SKILL_PACKAGE_CATALOG.packages
+      V1_SKILL_PACKAGE_CATALOG.packages
         .filter((skillPackage) => skillPackage.sidecar.selectionMode === 'universal')
         .map((skillPackage) => skillPackage.sidecar.name),
     );
@@ -2230,7 +2223,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
       skill: skill.name,
       revisionHash: skill.hash,
       provider: 'kory-resolver',
-      model: 'deterministic-v5',
+      model: 'deterministic-v1',
       harnessVersion: 'batch-test',
       role: 'worker' as const,
       evaluator: 'deterministic' as const,

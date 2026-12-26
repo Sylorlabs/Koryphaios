@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   REPOSITORY_COMMUNICATION_SKILL_EVAL_MATERIALIZERS,
   REPOSITORY_COMMUNICATION_SKILL_EVAL_SCORERS,
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 describe('repository communication and planning fixtures', () => {
   test('all four authored evidence packets start red', async () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const targets = new Set([
       'documents-communication-full-task-1-individual',
       'instructional-communication-full-task-1-individual',
@@ -48,7 +48,7 @@ describe('repository communication and planning fixtures', () => {
   });
 
   test('planning scorer rejects dangling, forward, duplicate, and malformed phase dependencies', async () => {
-    const planning = loadV5SkillPackages().packages.find(
+    const planning = loadV1SkillPackages().packages.find(
       (candidate) => candidate.sidecar.name === 'planning',
     )!;
     const scenario = buildSkillEvalSuiteV3(planning).scenarios.find(

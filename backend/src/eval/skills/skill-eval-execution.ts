@@ -33,7 +33,7 @@ import {
   type SkillInfrastructureFailure,
   type SkillRuntimeArtifact,
 } from '../../kory/skill-evaluations';
-import type { V5CompiledSkillPackage } from '../../kory/skill-packages';
+import type { V1CompiledSkillPackage } from '../../kory/skill-packages';
 import type { ProviderConfig } from '@koryphaios/shared';
 
 export interface SkillEvalFixtureMaterializer {
@@ -335,7 +335,7 @@ function matchingScorer(
 }
 
 export function auditSkillEvalExecutionReadiness(
-  skillPackages: readonly V5CompiledSkillPackage[],
+  skillPackages: readonly V1CompiledSkillPackage[],
   materializers: readonly SkillEvalFixtureMaterializer[],
   scorers: readonly SkillEvalDeterministicScorer[],
 ): SkillEvalExecutionReadiness[] {
@@ -653,7 +653,7 @@ function persistArmEvidence(input: {
 }
 
 function scenarioFromPackage(
-  skillPackage: V5CompiledSkillPackage,
+  skillPackage: V1CompiledSkillPackage,
   scenarioId: string,
 ): SkillEvalScenarioV3 {
   const task = skillPackage.evaluation.tasks.find((item) => item.id === scenarioId);
@@ -694,7 +694,7 @@ function infrastructureObservation(
 
 export async function runPairedSkillEvaluationV3(input: {
   projectRoot: string;
-  skillPackage: V5CompiledSkillPackage;
+  skillPackage: V1CompiledSkillPackage;
   scenarioId: string;
   skillRevisionHash: string;
   harnessVersion: string;

@@ -1,5 +1,5 @@
 [package]
-name = "kory-tauri-v5-scenario2"
+name = "kory-tauri-v1-scenario2"
 version = "0.1.0"
 edition = "2021"
 description = "Disposable native Tauri dialog/IPC qualification fixture"

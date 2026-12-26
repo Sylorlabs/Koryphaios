@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { lintProse } from '../../../../skills-v5/dash-free-writing/scripts/check-prose.mjs';
-import { auditV5SkillLibraryQuality, instructionParagraphs } from '../skill-v5-quality';
-import { loadV5SkillPackages } from '../skill-packages';
+import { lintProse } from '../../../../skills-v1/dash-free-writing/scripts/check-prose.mjs';
+import { auditV1SkillLibraryQuality, instructionParagraphs } from '../skill-v1-quality';
+import { loadV1SkillPackages } from '../skill-packages';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -35,7 +35,7 @@ function authoredMarkdownFiles(directory: string): string[] {
 
 describe('prose style and skill editorial diagnostics', () => {
   test('every package entrypoint and source map avoids authored em and en dashes', () => {
-    for (const skill of loadV5SkillPackages().packages) {
+    for (const skill of loadV1SkillPackages().packages) {
       for (const relative of ['SKILL.md', 'references/sources.md']) {
         const path = join(skill.directory, relative);
         const findings = lintProse(readFileSync(path, 'utf8')).findings.filter((finding) =>
@@ -46,11 +46,11 @@ describe('prose style and skill editorial diagnostics', () => {
     }
   });
   test('ratchets every authored dash finding and keeps migrated packages clean', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const skillNames = catalog.packages.map((skill) => skill.sidecar.name);
     const debt = JSON.parse(
       readFileSync(
-        join(import.meta.dir, '../../../../skills-v5/dash-free-writing/prose-debt.json'),
+        join(import.meta.dir, '../../../../skills-v1/dash-free-writing/prose-debt.json'),
         'utf8',
       ),
     ) as { schemaVersion: number; counts: Record<string, number> };
@@ -156,7 +156,7 @@ describe('prose style and skill editorial diagnostics', () => {
     expect(lintProse('The result is −12 and -3.')).toMatchObject({ findings: [] });
   });
   test('editorial audit detects duplicated paragraphs even when whole bodies differ', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const paragraph =
       'This is repeated generic guidance that belongs in a shared parent rather than every child. Preserve inputs, outputs, evidence and behavior across the selected domain boundary, without turning this editorial diagnostic into a semantic quality or qualification score.';
     const packages = catalog.packages.slice(0, 5).map((p, i) => ({
@@ -164,7 +164,7 @@ describe('prose style and skill editorial diagnostics', () => {
       instructions: `# Unique ${i}\n\n${paragraph}\n\n${paragraph}`,
       sourceContent: `${p.sourceContent}\n\nExtra\u2014aside.`,
     }));
-    const report = auditV5SkillLibraryQuality({ ...catalog, packages });
+    const report = auditV1SkillLibraryQuality({ ...catalog, packages });
     expect(report.duplicateBodyGroups).toEqual([]);
     expect(report.repeatedParagraphPackages).toHaveLength(5);
     expect(report.sharedBoilerplateGroups).toHaveLength(1);

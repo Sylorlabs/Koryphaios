@@ -6,7 +6,7 @@
  * Local `bun run build:desktop` calls this before `tauri build`; CI currently
  * has its own per-target compile route.
  *
- * Use the backend's fresh-source V5 contract plugin in the actual standalone
+ * Use the backend's fresh-source V1 contract plugin in the actual standalone
  * compile, not a generated manifest or a prebuilt backend/build artifact.
  * RELAY_URL is baked into the payload as before (an endpoint, not a secret).
  */
@@ -23,7 +23,7 @@ import { join, dirname } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { BuildConfig } from 'bun';
 import { hostOS } from '../backend/src/runtime/platform';
-import { currentV5SkillEvaluationContractsPlugin } from '../backend/scripts/build-current-v5-contracts';
+import { currentV1SkillEvaluationContractsPlugin } from '../backend/scripts/build-current-v1-contracts';
 import {
   buildFreebuffMcpBridgeArtifact,
   freebuffMcpBridgeArtifactPlugin,
@@ -131,7 +131,7 @@ export function embeddedBackendBuildConfig(options: EmbeddedBackendCompileOption
     define: Object.keys(define).length > 0 ? define : undefined,
     // Each invocation collects actual current source packages/registered IDs.
     plugins: [
-      currentV5SkillEvaluationContractsPlugin(),
+      currentV1SkillEvaluationContractsPlugin(),
       ...(options.freebuffBridgeArtifact
         ? [freebuffMcpBridgeArtifactPlugin(options.freebuffBridgeArtifact)]
         : []),

@@ -8,7 +8,7 @@ import {
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   INTERFACE_SEARCH_GRAPHICS_CONCEPTS,
   INTERFACE_SEARCH_GRAPHICS_SKILL_EVAL_MATERIALIZERS,
@@ -32,7 +32,7 @@ describe('interface search and graphics concept fixtures', () => {
   });
 
   test('all explicit local scenarios are executable', () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const readiness = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -65,7 +65,7 @@ describe('interface search and graphics concept fixtures', () => {
       INTERFACE_SEARCH_GRAPHICS_CONCEPTS[2]!,
       INTERFACE_SEARCH_GRAPHICS_CONCEPTS[4]!,
     ]) {
-      const skillPackage = loadV5SkillPackages().packages.find(
+      const skillPackage = loadV1SkillPackages().packages.find(
         (item) => item.sidecar.name === definition.skill,
       )!;
       const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

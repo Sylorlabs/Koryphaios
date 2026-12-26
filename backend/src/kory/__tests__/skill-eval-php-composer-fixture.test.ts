@@ -10,25 +10,25 @@ import {
   PHP_JSON_SCENARIO,
   PHP_WORKER_CONTROL,
   PHP_WORKER_SCENARIO,
-  V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS,
-  V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS,
+  V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS,
+  V1_LANGUAGE_HOST_SKILL_EVAL_SCORERS,
   phpHostReadiness,
-} from '../../eval/skills/skill-eval-v5-language-host-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+} from '../../eval/skills/skill-eval-v1-language-host-fixtures';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const phpPackage = loadV5SkillPackages().packages.find(
+const phpPackage = loadV1SkillPackages().packages.find(
   (item) => item.sidecar.name === 'php-engineering',
 )!;
 const phpRuntimeTest = test.skipIf(phpHostReadiness().length > 0);
 
 test('PHP scorer versions change when their defect-detection contract changes', () => {
   expect(
-    V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS.filter((item) =>
+    V1_LANGUAGE_HOST_SKILL_EVAL_SCORERS.filter((item) =>
       item.scenarioIds.some((id) => id === PHP_WORKER_SCENARIO || id === PHP_JSON_SCENARIO),
     ).map((item) => item.id),
   ).toEqual([
@@ -44,7 +44,7 @@ phpRuntimeTest(
       const scenario = buildSkillEvalSuiteV3(phpPackage).scenarios.find((item) => item.id === id)!;
       const root = mkdtempSync(join(tmpdir(), 'kory-php-baseline-composer-'));
       roots.push(root);
-      const materializer = V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
+      const materializer = V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
         item.matches(scenario),
       )!;
       expect(materializer.id).toEndWith('@4');
@@ -145,10 +145,10 @@ if ($result['ok'] !== true || !($result['value'] instanceof Quantity) || $result
       )!;
       const root = mkdtempSync(join(tmpdir(), 'kory-php-positive-scorer-'));
       roots.push(root);
-      const materializer = V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
+      const materializer = V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
         item.matches(scenario),
       )!;
-      const scorer = V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS.find((item) =>
+      const scorer = V1_LANGUAGE_HOST_SKILL_EVAL_SCORERS.find((item) =>
         item.scenarioIds.includes(candidate.id),
       )!;
       await materializer.materialize(root, scenario);

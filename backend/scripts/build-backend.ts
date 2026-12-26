@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { currentV5SkillEvaluationContractsPlugin } from './build-current-v5-contracts';
+import { currentV1SkillEvaluationContractsPlugin } from './build-current-v1-contracts';
 import {
   buildOmnirushPluginArtifact,
   omnirushPluginArtifactPlugin,
@@ -15,7 +15,7 @@ const result = await Bun.build({
   outdir: resolve(import.meta.dir, '../build'),
   target: 'bun',
   plugins: [
-    currentV5SkillEvaluationContractsPlugin(),
+    currentV1SkillEvaluationContractsPlugin(),
     omnirushPluginArtifactPlugin(omnirushPluginArtifact),
   ],
 });

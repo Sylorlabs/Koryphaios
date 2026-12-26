@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadV5SkillPackages, sourceFreshness, validateV5SkillPackage } from '../skill-packages';
-import { auditV5SkillLibraryQuality } from '../skill-v5-quality';
+import { loadV1SkillPackages, sourceFreshness, validateV1SkillPackage } from '../skill-packages';
+import { auditV1SkillLibraryQuality } from '../skill-v1-quality';
 
 const temporaryRoots: string[] = [];
 
@@ -11,9 +11,9 @@ afterEach(() => {
   for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-describe('V5 skill packages', () => {
+describe('V1 skill packages', () => {
   test('loads a first-class held-out package with source provenance and full-task evals', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     expect(catalog.errors).toEqual([]);
     // Source-freshness warnings advisory: they depend on wall-clock time and
     // inevitably appear as verifiedAt dates age. The guard here is against
@@ -23,7 +23,7 @@ describe('V5 skill packages', () => {
         (item) => !item.includes('Source is stale under its declared policy'),
       ),
     ).toEqual([]);
-    expect(catalog.packages).toHaveLength(184);
+    expect(catalog.packages).toHaveLength(186);
     const skillPackage = catalog.packages.find(
       (item) => item.sidecar.name === 'skill-authoring-evaluation',
     )!;
@@ -53,7 +53,7 @@ describe('V5 skill packages', () => {
   });
 
   test('supports universal router packages with downstream bundle assertions', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const router = catalog.packages.find((item) => item.sidecar.name === 'task-routing')!;
     expect(router.sidecar).toMatchObject({
       name: 'task-routing',
@@ -72,7 +72,7 @@ describe('V5 skill packages', () => {
   });
 
   test('keeps Plan mode explicit while preserving its host readiness contract', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const planMode = catalog.packages.find((item) => item.sidecar.name === 'plan-mode')!;
     expect(planMode.sidecar).toMatchObject({
       name: 'plan-mode',
@@ -88,7 +88,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads human experience as a thin cross-discipline orchestrator', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const humanExperience = catalog.packages.find(
       (item) => item.sidecar.name === 'human-experience',
     )!;
@@ -103,7 +103,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads user research with decision and evidence boundaries', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const userResearch = catalog.packages.find((item) => item.sidecar.name === 'user-research')!;
     expect(userResearch.sidecar).toMatchObject({
       name: 'user-research',
@@ -117,7 +117,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads interaction design with observable state and recovery contracts', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const interactionDesign = catalog.packages.find(
       (item) => item.sidecar.name === 'interaction-design',
     )!;
@@ -135,7 +135,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads information architecture with findability and organization boundaries', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const informationArchitecture = catalog.packages.find(
       (item) => item.sidecar.name === 'information-architecture',
     )!;
@@ -153,7 +153,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads visual interface design with brief-specific direction and rendered-state checks', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const visualInterfaceDesign = catalog.packages.find(
       (item) => item.sidecar.name === 'visual-interface-design',
     )!;
@@ -172,7 +172,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads content and error design with truthful action-oriented language boundaries', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const contentErrorDesign = catalog.packages.find(
       (item) => item.sidecar.name === 'content-error-design',
     )!;
@@ -189,7 +189,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads accessibility practice as cross-medium design guidance rather than a web-only audit', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const accessibilityPractice = catalog.packages.find(
       (item) => item.sidecar.name === 'accessibility-practice',
     )!;
@@ -209,7 +209,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads usability evaluation with scoped task evidence and retest discipline', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const usabilityEvaluation = catalog.packages.find(
       (item) => item.sidecar.name === 'usability-evaluation',
     )!;
@@ -231,7 +231,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads developer experience as an end-to-end developer journey workflow', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const developerExperience = catalog.packages.find(
       (item) => item.sidecar.name === 'developer-experience',
     )!;
@@ -249,7 +249,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads frontend engineering as a medium-neutral presentation boundary workflow', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const frontendEngineering = catalog.packages.find(
       (item) => item.sidecar.name === 'frontend-engineering',
     )!;
@@ -267,7 +267,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads web interface as a browser-specific semantic and runtime workflow', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const webInterface = catalog.packages.find((item) => item.sidecar.name === 'web-interface')!;
     expect(webInterface.sidecar).toMatchObject({
       name: 'web-interface',
@@ -284,7 +284,7 @@ describe('V5 skill packages', () => {
   });
 
   test('loads native interface with separate desktop and mobile platform contracts', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const nativeInterface = catalog.packages.find(
       (item) => item.sidecar.name === 'native-interface',
     )!;
@@ -303,8 +303,8 @@ describe('V5 skill packages', () => {
   });
 
   test('rejects a held-out suite that leaks public routing fixtures', () => {
-    const source = loadV5SkillPackages().packages[0]!;
-    const root = mkdtempSync(join(tmpdir(), 'kory-v5-package-'));
+    const source = loadV1SkillPackages().packages[0]!;
+    const root = mkdtempSync(join(tmpdir(), 'kory-v1-package-'));
     temporaryRoots.push(root);
     const copy = join(root, source.sidecar.name);
     cpSync(source.directory, copy, { recursive: true });
@@ -318,7 +318,7 @@ describe('V5 skill packages', () => {
     lines[0] = JSON.stringify(first);
     writeFileSync(routingPath, `${lines.join('\n')}\n`);
 
-    const validation = validateV5SkillPackage(copy, { now: new Date('2026-09-01T12:00:00Z') });
+    const validation = validateV1SkillPackage(copy, { now: new Date('2026-09-01T12:00:00Z') });
     expect(validation.valid).toBe(false);
     expect(
       validation.errors.some((error) => error.includes('duplicate public package fixtures')),
@@ -326,7 +326,7 @@ describe('V5 skill packages', () => {
   });
 
   test('computes freshness from the source-specific stale-after policy', () => {
-    const source = loadV5SkillPackages().packages.find(
+    const source = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'skill-authoring-evaluation',
     )!.sidecar.sources[0]!;
     // Derive the probe dates from the source's own verifiedAt and policy so a
@@ -338,19 +338,19 @@ describe('V5 skill packages', () => {
     expect(sourceFreshness(source, atDays(source.staleAfterDays + 1))).toBe('stale');
   });
 
-  test('keeps the complete V5 package library individually authored, fresh, portable, and non-generic', () => {
-    const audit = auditV5SkillLibraryQuality(
-      loadV5SkillPackages(),
+  test('keeps the complete V1 package library individually authored, fresh, portable, and non-generic', () => {
+    const audit = auditV1SkillLibraryQuality(
+      loadV1SkillPackages(),
       new Date('2026-09-05T00:00:00Z'),
     );
-    expect(audit.packageCount).toBe(184);
+    expect(audit.packageCount).toBe(186);
     expect(audit.catalogErrors).toEqual([]);
     expect(
       audit.catalogWarnings.filter(
         (item) => !item.includes('Source is stale under its declared policy'),
       ),
     ).toEqual([]);
-    expect(audit.maturityCounts).toEqual({ individual: 184, scaffold: 0 });
+    expect(audit.maturityCounts).toEqual({ individual: 186, scaffold: 0 });
     expect(audit.stalePackages).toEqual([]);
     expect(audit.weakSourceAuthorityPackages).toEqual([]);
     expect(audit.missingIndividualTaskPackages).toEqual([]);
@@ -365,14 +365,14 @@ describe('V5 skill packages', () => {
     expect(audit.proseEmDashPackages).toEqual([]);
     expect(audit.hierarchyGaps).toEqual([]);
     expect(audit.stats.heldOutRouting.min).toBeGreaterThanOrEqual(16);
-    expect(audit.stats.fullTasks).toEqual({ min: 2, median: 2, p95: 2, max: 2 });
+    expect(audit.stats.fullTasks).toEqual({ min: 2, median: 2, p95: 2, max: 3 });
   });
 
   test('validates invocation mode and repository-relative path scopes', () => {
-    const source = loadV5SkillPackages().packages.find(
+    const source = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'skill-authoring-evaluation',
     )!;
-    const root = mkdtempSync(join(tmpdir(), 'kory-v5-package-'));
+    const root = mkdtempSync(join(tmpdir(), 'kory-v1-package-'));
     temporaryRoots.push(root);
     const copy = join(root, source.sidecar.name);
     cpSync(source.directory, copy, { recursive: true });
@@ -383,7 +383,7 @@ describe('V5 skill packages', () => {
     sidecar.requires = ['task-routing'];
     writeFileSync(sidecarPath, `${JSON.stringify(sidecar, null, 2)}\n`);
 
-    const validation = validateV5SkillPackage(copy);
+    const validation = validateV1SkillPackage(copy);
     expect(validation.valid).toBe(false);
     expect(validation.errors).toEqual(
       expect.arrayContaining([
@@ -393,11 +393,11 @@ describe('V5 skill packages', () => {
   });
 
   test('prevents automatic composition from depending on an explicit-only skill', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const taskRouting = catalog.packages.find((item) => item.sidecar.name === 'task-routing')!;
     const planMode = catalog.packages.find((item) => item.sidecar.name === 'plan-mode')!;
     const planning = catalog.packages.find((item) => item.sidecar.name === 'planning')!;
-    const root = mkdtempSync(join(tmpdir(), 'kory-v5-catalog-'));
+    const root = mkdtempSync(join(tmpdir(), 'kory-v1-catalog-'));
     temporaryRoots.push(root);
     cpSync(taskRouting.directory, join(root, 'task-routing'), { recursive: true });
     cpSync(planMode.directory, join(root, 'plan-mode'), { recursive: true });
@@ -410,17 +410,17 @@ describe('V5 skill packages', () => {
     automaticSidecar.requires = [...automaticSidecar.requires, 'plan-mode'];
     writeFileSync(automaticSidecarPath, `${JSON.stringify(automaticSidecar, null, 2)}\n`);
 
-    expect(loadV5SkillPackages(root).errors).toContain(
+    expect(loadV1SkillPackages(root).errors).toContain(
       'task-routing: model-invoked composition cannot implicitly depend on user-invoked skill plan-mode',
     );
   });
 
   test('allows an explicit-only skill to compose ordinary model-invoked skills', () => {
-    const catalog = loadV5SkillPackages();
+    const catalog = loadV1SkillPackages();
     const taskRouting = catalog.packages.find((item) => item.sidecar.name === 'task-routing')!;
     const planMode = catalog.packages.find((item) => item.sidecar.name === 'plan-mode')!;
     const planning = catalog.packages.find((item) => item.sidecar.name === 'planning')!;
-    const root = mkdtempSync(join(tmpdir(), 'kory-v5-catalog-'));
+    const root = mkdtempSync(join(tmpdir(), 'kory-v1-catalog-'));
     temporaryRoots.push(root);
     cpSync(taskRouting.directory, join(root, 'task-routing'), { recursive: true });
     cpSync(planMode.directory, join(root, 'plan-mode'), { recursive: true });
@@ -433,6 +433,6 @@ describe('V5 skill packages', () => {
     explicitSidecar.requires = [...explicitSidecar.requires, 'task-routing'];
     writeFileSync(explicitSidecarPath, `${JSON.stringify(explicitSidecar, null, 2)}\n`);
 
-    expect(loadV5SkillPackages(root).errors).toEqual([]);
+    expect(loadV1SkillPackages(root).errors).toEqual([]);
   });
 });

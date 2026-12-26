@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { isMac } from '../../runtime/platform';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   SWIFT_SKILL_EVAL_MATERIALIZERS,
   SWIFT_SKILL_EVAL_SCORERS,
@@ -59,7 +59,7 @@ test.skipIf(!isMac() || compatibleSdkRoots.every((sdk) => !existsSync(sdk)))(
 
 describe.skipIf(readiness.reasons.length > 0)('Swift runtime skill fixtures', () => {
   test('both strict-concurrency fixtures compile and start red', async () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'swift-engineering',
     )!;
     for (const scenario of buildSkillEvalSuiteV3(skillPackage).scenarios.filter(
@@ -87,7 +87,7 @@ describe.skipIf(readiness.reasons.length > 0)('Swift runtime skill fixtures', ()
   }, 240_000);
 
   test('actor scorer compiles its hidden harness and requires executable regression code', async () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'swift-engineering',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -157,7 +157,7 @@ describe.skipIf(readiness.reasons.length > 0)('Swift runtime skill fixtures', ()
   }, 240_000);
 
   test('callback scorer covers stale retries and independent waiter cancellation', async () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'swift-engineering',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

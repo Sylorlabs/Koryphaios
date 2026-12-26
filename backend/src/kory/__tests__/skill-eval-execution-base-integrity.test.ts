@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { canonicalizePath } from '../../runtime/platform';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { listSkillEvaluationRuns } from '../skill-evaluations';
 import {
   fingerprintSkillEvalWorkspace,
@@ -26,7 +26,7 @@ const cleanups: Array<() => void> = [];
 afterEach(() => {
   while (cleanups.length) cleanups.pop()?.();
 });
-const skillPackage = loadV5SkillPackages().packages.find(
+const skillPackage = loadV1SkillPackages().packages.find(
   (item) => item.sidecar.name === 'deterministic-debugging',
 )!;
 const scenario = skillPackage.evaluation.tasks[0]!;

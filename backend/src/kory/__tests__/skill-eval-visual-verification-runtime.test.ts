@@ -104,7 +104,7 @@ function writeMeasuredCandidateAudit(
   );
 }
 
-describe('independent V5 browser visual verification runtime', () => {
+describe('independent V1 browser visual verification runtime', () => {
   browserTest(
     'collects 24 real viewport PNGs, browser semantics, keyboard evidence, and known layout failures',
     async () => {

@@ -12,15 +12,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  collectCurrentV5SkillEvaluationContracts,
-  currentV5SkillEvaluationContractsPlugin,
-} from '../../../scripts/build-current-v5-contracts';
-import { currentV5SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
-import { EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS } from '../../eval/skills/skill-eval-embedded-contracts';
-import { currentEmbeddedV5SkillEvaluationContracts } from '../../eval/skills/skill-eval-embedded-contract-validation';
+  collectCurrentV1SkillEvaluationContracts,
+  currentV1SkillEvaluationContractsPlugin,
+} from '../../../scripts/build-current-v1-contracts';
+import { currentV1SkillEvaluationContracts } from '../../eval/skills/skill-eval-current-contract';
+import { EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS } from '../../eval/skills/skill-eval-embedded-contracts';
+import { currentEmbeddedV1SkillEvaluationContracts } from '../../eval/skills/skill-eval-embedded-contract-validation';
 import { BUILTIN_SKILL_EVAL_SCORERS } from '../../eval/skills/skill-eval-fixtures';
 import { CURRENT_SKILL_EVAL_CONTRACT_VERSION } from '../skill-evaluations';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { directoryLinkType } from '../../runtime/platform';
 
 const backendRoot = resolve(import.meta.dir, '../../..');
@@ -28,7 +28,7 @@ const backendRoot = resolve(import.meta.dir, '../../..');
 // genuine-build test temporarily moves that directory and must work when the
 // repository and the system temp directory are mounted separately.
 const scratch = mkdtempSync(join(backendRoot, '.embedded-contract-tests-'));
-const pkg = loadV5SkillPackages(resolve(backendRoot, '../skills-v5')).packages.find(
+const pkg = loadV1SkillPackages(resolve(backendRoot, '../skills-v1')).packages.find(
   (item) => item.sidecar.name === 'debugging',
 )!;
 const epoch = CURRENT_SKILL_EVAL_CONTRACT_VERSION;
@@ -40,13 +40,13 @@ async function bundledHelper(label: string, embedded: boolean) {
   const entry = join(directory, 'entry.ts');
   writeFileSync(
     entry,
-    `export { currentV5SkillEvaluationContracts } from ${JSON.stringify(resolve(import.meta.dir, '../../eval/skills/skill-eval-current-contract.ts'))};\nexport { EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS } from ${JSON.stringify(resolve(import.meta.dir, '../../eval/skills/skill-eval-embedded-contracts.ts'))};\n`,
+    `export { currentV1SkillEvaluationContracts } from ${JSON.stringify(resolve(import.meta.dir, '../../eval/skills/skill-eval-current-contract.ts'))};\nexport { EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS } from ${JSON.stringify(resolve(import.meta.dir, '../../eval/skills/skill-eval-embedded-contracts.ts'))};\n`,
   );
   const result = await Bun.build({
     entrypoints: [entry],
     outdir: join(directory, 'output'),
     target: 'bun',
-    plugins: embedded ? [currentV5SkillEvaluationContractsPlugin()] : [],
+    plugins: embedded ? [currentV1SkillEvaluationContractsPlugin()] : [],
   });
   expect(result.success).toBe(true);
   const output = result.outputs[0]!.path;
@@ -54,32 +54,32 @@ async function bundledHelper(label: string, embedded: boolean) {
 }
 
 function assertEmbeddedMatchesSource(embedded: unknown) {
-  const source = collectCurrentV5SkillEvaluationContracts();
+  const source = collectCurrentV1SkillEvaluationContracts();
   expect(embedded).toEqual(source);
-  const contracts = currentEmbeddedV5SkillEvaluationContracts(pkg, epoch, embedded);
-  expect([...contracts]).toEqual([...currentV5SkillEvaluationContracts(pkg, epoch)]);
+  const contracts = currentEmbeddedV1SkillEvaluationContracts(pkg, epoch, embedded);
+  expect([...contracts]).toEqual([...currentV1SkillEvaluationContracts(pkg, epoch)]);
   expect(contracts.size).toBeGreaterThan(0);
 }
 
-describe('lightweight current V5 embedded identities', () => {
+describe('lightweight current V1 embedded identities', () => {
   test('source stub is null and dev resolves the actual current source registry', () => {
-    expect(EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS).toBeNull();
-    assertEmbeddedMatchesSource(collectCurrentV5SkillEvaluationContracts());
+    expect(EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS).toBeNull();
+    assertEmbeddedMatchesSource(collectCurrentV1SkillEvaluationContracts());
   });
 
   test('raw unsupported bundle without registry stays empty and does not throw', async () => {
     const { module } = await bundledHelper('raw', false);
-    expect(module.EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS).toBeNull();
-    expect(module.currentV5SkillEvaluationContracts(pkg, epoch).size).toBe(0);
+    expect(module.EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS).toBeNull();
+    expect(module.currentV1SkillEvaluationContracts(pkg, epoch).size).toBe(0);
   });
 
   test('real plugin embeds immutable current identities, not the execution graph', async () => {
     const { module, output } = await bundledHelper('embedded', true);
-    assertEmbeddedMatchesSource(module.EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS);
-    expect([...module.currentV5SkillEvaluationContracts(pkg, epoch)]).toEqual([
-      ...currentV5SkillEvaluationContracts(pkg, epoch),
+    assertEmbeddedMatchesSource(module.EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS);
+    expect([...module.currentV1SkillEvaluationContracts(pkg, epoch)]).toEqual([
+      ...currentV1SkillEvaluationContracts(pkg, epoch),
     ]);
-    const embedded = module.EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS;
+    const embedded = module.EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS;
     expect(Object.isFrozen(embedded)).toBe(true);
     expect(Object.isFrozen(embedded.packages)).toBe(true);
     expect(Object.isFrozen(embedded.packages[0].tasks)).toBe(true);
@@ -110,7 +110,7 @@ describe('lightweight current V5 embedded identities', () => {
     'duplicate-task',
     'duplicate-package',
   ])('rejects missing, malformed, or stale %s metadata', (change) => {
-    const embedded = structuredClone(collectCurrentV5SkillEvaluationContracts());
+    const embedded = structuredClone(collectCurrentV1SkillEvaluationContracts());
     const selected = embedded.packages.find((item) => item.packageName === pkg.sidecar.name)!;
     const task = selected.tasks[0]!;
     let value: unknown = embedded;
@@ -150,32 +150,32 @@ describe('lightweight current V5 embedded identities', () => {
     if (change === 'duplicate-task')
       value = { ...embedded, packages: [{ ...selected, tasks: [task, task] }] };
     if (change === 'duplicate-package') value = { ...embedded, packages: [selected, selected] };
-    expect(currentEmbeddedV5SkillEvaluationContracts(pkg, epoch, value).size).toBe(0);
+    expect(currentEmbeddedV1SkillEvaluationContracts(pkg, epoch, value).size).toBe(0);
   });
 
   test('recomputes against the complete current task shape', () => {
-    const embedded = collectCurrentV5SkillEvaluationContracts();
+    const embedded = collectCurrentV1SkillEvaluationContracts();
     const edited = structuredClone(pkg);
     edited.evaluation.tasks[0]!.prompt += '\nChanged current source task requirement.';
-    expect(currentEmbeddedV5SkillEvaluationContracts(edited, epoch, embedded).size).toBe(0);
+    expect(currentEmbeddedV1SkillEvaluationContracts(edited, epoch, embedded).size).toBe(0);
   });
 
   test('fresh generation observes an actual source-registry scorer bump', async () => {
-    const before = collectCurrentV5SkillEvaluationContracts();
-    const current = currentV5SkillEvaluationContracts(pkg, epoch).get(pkg.evaluation.tasks[0]!.id)!;
+    const before = collectCurrentV1SkillEvaluationContracts();
+    const current = currentV1SkillEvaluationContracts(pkg, epoch).get(pkg.evaluation.tasks[0]!.id)!;
     const scorer = BUILTIN_SKILL_EVAL_SCORERS.find((item) => item.id === current.scorerIds[0])!;
     const oldId = scorer.id;
     try {
       scorer.id = `${oldId}-fresh-build-bump`;
       const { module } = await bundledHelper('scorer-bump', true);
       const bumped = module
-        .currentV5SkillEvaluationContracts(pkg, epoch)
+        .currentV1SkillEvaluationContracts(pkg, epoch)
         .get(pkg.evaluation.tasks[0]!.id);
       expect(bumped.scorerIds).toContain(scorer.id);
       expect(bumped.scorerIds).not.toContain(oldId);
       expect(bumped.evaluationContractHash).not.toBe(current.evaluationContractHash);
-      expect(module.EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS).not.toEqual(before);
-      assertEmbeddedMatchesSource(module.EMBEDDED_CURRENT_V5_SKILL_EVALUATION_CONTRACTS);
+      expect(module.EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS).not.toEqual(before);
+      assertEmbeddedMatchesSource(module.EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS);
     } finally {
       scorer.id = oldId;
     }
@@ -187,7 +187,7 @@ describe('lightweight current V5 embedded identities', () => {
       join(resolve(output, '..'), 'skill-eval-fixtures.js'),
       "throw new Error('source registry initialization failed');\n",
     );
-    expect(module.currentV5SkillEvaluationContracts(pkg, epoch).size).toBe(0);
+    expect(module.currentV1SkillEvaluationContracts(pkg, epoch).size).toBe(0);
   });
 
   test.each(['empty', 'nested-dependency'])(
@@ -200,7 +200,7 @@ describe('lightweight current V5 embedded identities', () => {
           : "require('./missing-source-registry-dependency');\n";
       // A negative-only source fixture, never a production build input.
       writeFileSync(join(resolve(output, '..'), 'skill-eval-fixtures.js'), contents);
-      expect(module.currentV5SkillEvaluationContracts(pkg, epoch).size).toBe(0);
+      expect(module.currentV1SkillEvaluationContracts(pkg, epoch).size).toBe(0);
     },
   );
 

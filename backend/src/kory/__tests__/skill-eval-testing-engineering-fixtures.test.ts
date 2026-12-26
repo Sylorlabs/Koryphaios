@@ -5,7 +5,7 @@ import type { SkillEvalScenarioV3 } from '../../eval/skills/skill-eval-harness';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   TESTING_ENGINEERING_SKILL_EVAL_MATERIALIZERS,
   TESTING_ENGINEERING_SKILL_EVAL_SCORERS,
@@ -129,7 +129,7 @@ describe('testing-engineering mutation fixtures', () => {
     }, 30_000);
   }
   test('both suites start red before regressions are authored', async () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'testing-engineering',
     )!;
     for (const scenario of buildSkillEvalSuiteV3(skillPackage).scenarios.filter(

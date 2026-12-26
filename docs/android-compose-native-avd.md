@@ -4,7 +4,7 @@
 the reusable part; the dated host inventory below reflects one machine.
 
 This procedure runs the existing Android Compose red/green instrumented tests on
-an isolated, named Google Play emulator. It does not run a V5 campaign or write an
+an isolated, named Google Play emulator. It does not run a V1 campaign or write an
 evaluation ledger. The emulator uses its own AVD directory and a fixed, checked
 ADB serial. Never point these commands at a personal device or another AVD.
 

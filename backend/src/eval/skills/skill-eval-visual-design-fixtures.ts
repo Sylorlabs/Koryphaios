@@ -23,7 +23,7 @@ const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const VISUAL_EVIDENCE_BLOCKERS = [
   'Requires evaluator-supplied original UI source identity and current product screenshots; the sealed packet contains synthetic requirements only.',
   'Requires independent browser/native captures tied to that source for representative platforms, themes, states, and viewing conditions.',
-  'Requires an evaluator-owned rendered-condition verifier before visual claims can contribute to V5 scores.',
+  'Requires an evaluator-owned rendered-condition verifier before visual claims can contribute to V1 scores.',
 ] as const;
 
 const EDITOR_PACKET = {

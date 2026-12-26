@@ -77,7 +77,7 @@ async function fixture(scenarioId: string) {
   return { root, scenario, materializer };
 }
 
-describe('V5 accessibility verification infrastructure', () => {
+describe('V1 accessibility verification infrastructure', () => {
   test('materializes recorded live sessions for both accessibility scenarios', async () => {
     const web = await fixture(WEB_SCENARIO);
     const android = await fixture(ANDROID_SCENARIO);

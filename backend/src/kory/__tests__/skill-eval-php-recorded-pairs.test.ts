@@ -7,10 +7,10 @@ import type { SkillEvalScenarioV3 } from '../../eval/skills/skill-eval-harness';
 import {
   PHP_JSON_SCENARIO,
   PHP_WORKER_SCENARIO,
-  V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS,
-  V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS,
+  V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS,
+  V1_LANGUAGE_HOST_SKILL_EVAL_SCORERS,
   phpHostReadiness,
-} from '../../eval/skills/skill-eval-v5-language-host-fixtures';
+} from '../../eval/skills/skill-eval-v1-language-host-fixtures';
 
 // Replay saved, hash-checked PHP candidate files from the two genuine paired runs.
 // This exercises the local scorer only; it does not execute an agent, write to the
@@ -52,7 +52,7 @@ const phpAvailable = phpHostReadiness().length === 0;
 test('PHP JSON materializer publishes exact input distinctions and error contract', async () => {
   const root = mkdtempSync(join(tmpdir(), 'kory-php-contract-'));
   try {
-    const materializer = V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((entry) =>
+    const materializer = V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((entry) =>
       entry.id.startsWith('php-engineering/actual-php-strict-json@'),
     );
     expect(materializer).toBeDefined();
@@ -93,10 +93,10 @@ for (const entry of CASES) {
 
       const root = mkdtempSync(join(tmpdir(), 'kory-php-recorded-'));
       try {
-        const materializer = V5_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
+        const materializer = V1_LANGUAGE_HOST_SKILL_EVAL_MATERIALIZERS.find((item) =>
           item.matches(manifest.scenario),
         );
-        const scorer = V5_LANGUAGE_HOST_SKILL_EVAL_SCORERS.find((item) =>
+        const scorer = V1_LANGUAGE_HOST_SKILL_EVAL_SCORERS.find((item) =>
           item.scenarioIds.includes(entry.scenarioId),
         );
         expect(materializer).toBeDefined();

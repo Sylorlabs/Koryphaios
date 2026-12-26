@@ -8,7 +8,7 @@ import {
   BACKEND_STATE_SKILL_EVAL_MATERIALIZERS,
   BACKEND_STATE_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-backend-state-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const SCENARIO_ID = 'in-process-backend-full-task-1-individual';
 const roots: string[] = [];
@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('in-process backend queue evaluation fixture', () => {
   test('accepts durable exclusive claims with deterministic bounded backoff', async () => {
-    const skill = loadV5SkillPackages().packages.find(
+    const skill = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'in-process-backend',
     )!;
     const scenario = buildSkillEvalSuiteV3(skill).scenarios.find(

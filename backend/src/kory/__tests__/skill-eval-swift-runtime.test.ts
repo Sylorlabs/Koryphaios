@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import * as platform from '../../runtime/platform';
 import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   SWIFT_SKILL_EVAL_MATERIALIZERS,
   SWIFT_SKILL_EVAL_SCORERS,
@@ -276,7 +276,7 @@ describe('Swift runtime readiness and caller-selected compiler contract', () => 
     spawn.mockImplementation(
       () => ({ status: 1, signal: null, stdout: '', stderr: 'SDK/compiler mismatch' }) as never,
     );
-    const pkg = loadV5SkillPackages().packages.find(
+    const pkg = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'swift-engineering',
     )!;
     const rows = auditSkillEvalExecutionReadiness(

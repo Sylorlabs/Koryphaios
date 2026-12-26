@@ -347,7 +347,7 @@ older evaluator code, which is why the launcher rebuilds rather than trusting an
 An evaluation fixture builds, renders and screenshots, and the `guarded` agent preset refuses that
 shell: the backend records `SHELL_METACHARACTERS` or `EXECUTABLE_NOT_ALLOWED` and the subject's turn
 ends with no artifact to score. `scripts/eval-permission.ts` reads, sets and restores the project
-scoped preset through the product API; `scripts/run-skill-v5-qualification-campaign.ts
+scoped preset through the product API; `scripts/run-skill-v1-qualification-campaign.ts
 --permission-mode=<preset>` applies it for the run and restores it on the way out, and
 `scripts/eval-permission-profile.ts --mode=<preset> -- <command>` does the same around any command.
 The preset is project scoped, so a wrapper that forgets to restore leaves the operator's own chats
@@ -373,13 +373,13 @@ Delivery needs no frontend work: the scheduler diffs a catalog signature and bro
 
 Every native CLI provider writes configuration that the CLI only honours if it reads the exact path and schema. Getting this wrong is silent: no error, the turn still completes, and the enforcement layer simply never runs. Treat every config path as load-bearing. The verified per-CLI detail (codex, devin, claude, opencode, the unverified cursor/grok hedge, the `buildSoftJail` `$HOME` trap, and the per-event hook-decision vocabulary) lives in `docs/cli-provider-config-surfaces.md`.
 
-## Skill store installs and the V5 evidence windows
+## Skill store installs and the V1 evidence windows
 
-V5 skill packages are installed with `scripts/install-skill-v5-package.ts --root=personal`.
+V1 skill packages are installed with `scripts/install-skill-v1-package.ts --root=personal`.
 The flag is load-bearing: the default root is **project**, and a skill that exists in both
 stores (or a leftover `~/.koryphaios/skills/.<skill>.retired/` shadow that still holds a
 readable SKILL.md) is a resolver **collision** — `resolveSkills` returns `blocked: true` for
-every prompt, `run-skill-v5-routing-evidence.ts` fails hundreds of cases across _unrelated_
+every prompt, `run-skill-v1-routing-evidence.ts` fails hundreds of cases across _unrelated_
 skills (the children report the skill as a missing broader/facet), and the audit reads
 "Observed pass rate is below 80%" for skills whose own evidence never changed. The signature
 is a `collisions` entry in the resolver result and `blocked: true` with empty per-arm
@@ -393,15 +393,15 @@ Routing-evidence runs are recorded into the sharded evaluation ledger rooted at
 newest-3-runs-per-case window. The legacy monolithic `evaluations.json` is migrated on the
 first write and moved aside as a pre-shard backup. One collided routing run therefore poisons
 every held-out case it touched until newer clean runs flush it — after fixing a collision, run
-`run-skill-v5-routing-evidence.ts` twice (each run contributes one run per case) before
+`run-skill-v1-routing-evidence.ts` twice (each run contributes one run per case) before
 re-auditing.
 
 The promotion gate's candidate window filters by the **installed SKILL.md hash** (`listSkills`
 hash), while the audit ledger's staleness guard fingerprints the **source package**
-(`skills-v5/<skill>/` including `kory.json`). They move independently: refreshing an expired
+(`skills-v1/<skill>/` including `kory.json`). They move independently: refreshing an expired
 source `verifiedAt` in `kory.json` makes the package `fresh` again without changing the
 installed bytes, so qualification evidence recorded at the old hash stays valid — re-verify
-each URL first (all stale sources must return HTTP 200), then re-run `sync-skill-v5-audit.ts`;
+each URL first (all stale sources must return HTTP 200), then re-run `sync-skill-v1-audit.ts`;
 its reconcile pass re-applies the promotion gate over the fingerprint bump and the skill lands
 `qualified`, not blocked. Conversely, editing SKILL.md content (or reinstalling different
 bytes) changes the revision hash and orphans every prior pair, blind review and regression

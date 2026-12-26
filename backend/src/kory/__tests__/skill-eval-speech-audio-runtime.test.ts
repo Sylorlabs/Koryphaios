@@ -37,7 +37,7 @@ function command(name: string, args: string[]): boolean {
 const hasDeliveryTools = command('ffmpeg', ['-version']) && command('ffprobe', ['-version']);
 const hasSay = command('say', ['-v', '?']);
 
-describe('speech-audio V5 independent, unregistered real-model sidecar', () => {
+describe('speech-audio V1 independent, unregistered real-model sidecar', () => {
   test('refuses qualification despite partial batch or TTS probes', () => {
     for (const id of Object.values(SPEECH_AUDIO_SCENARIOS)) {
       const missing = speechAudioFullTaskGaps(id);

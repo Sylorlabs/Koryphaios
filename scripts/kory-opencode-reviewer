@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * kory-opencode-reviewer — blind-review generic reviewer adapter for the
- * Koryphaios V5 skill promotion campaign.
+ * Koryphaios V1 skill promotion campaign.
  *
  * Reads the sealed blind prompt from stdin (the fixed argv instruction text
  * passed by the campaign runner is intentionally ignored), asks a restricted

@@ -3,7 +3,7 @@
  *
  * This module measures real external ASR and TTS processes. Its results are
  * partial technical evidence, NOT a full-task scorer or a simulated streaming
- * service. The two V5 external-environment gates must remain in effect until
+ * service. The two V1 external-environment gates must remain in effect until
  * representative held-out, streaming, listening, and paired-review evidence
  * exists and is independently verified.
  */
@@ -645,5 +645,5 @@ export function speechAudioFullTaskGaps(scenarioId: string): string[] {
       'No streaming first-audio/interrupt/reconnect latency measurements or provider migration/rollback execution.',
       'No same-model skill/no-skill agent pair and independent blind semantic review.',
     ];
-  return ['Unknown speech/audio V5 scenario'];
+  return ['Unknown speech/audio V1 scenario'];
 }

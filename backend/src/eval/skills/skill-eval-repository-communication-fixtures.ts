@@ -14,8 +14,8 @@ const EXTRACTION_PLAN = 'planning-full-task-2-individual';
 const TECH_DESIGN = 'technical-communication-full-task-1-individual';
 
 const RELEASE_PACKET = {
-  from: 'v5.2.0',
-  to: 'v5.3.0',
+  from: 'v1.2.0',
+  to: 'v1.3.0',
   template: ['Highlights', 'Fixes', 'Known limitations'],
   changes: [
     {
@@ -156,7 +156,7 @@ function scoreRelease(root: string): SkillEvalDeterministicScore {
   );
   const checks: [string, boolean][] = [
     ['packet integrity', intact],
-    ['target release identity', containsAll(notes, [/v5\.3\.0/iu])],
+    ['target release identity', containsAll(notes, [/v1\.3\.0/iu])],
     ['confirmed feature represented', containsAll(notes, [/resumable upload/iu, /PR-101/iu])],
     ['confirmed fix represented', containsAll(notes, [/filter selection/iu, /PR-102/iu])],
     ['internal-only change excluded', !!notes && !/query cache ownership|PR-103/iu.test(notes)],
@@ -385,7 +385,7 @@ export const REPOSITORY_COMMUNICATION_SKILL_EVAL_MATERIALIZERS: readonly SkillEv
       matches: (s) => s.id === RELEASE_NOTES,
       materialize: (root) => {
         writeFixtureFile(root, 'evidence/release.json', json(RELEASE_PACKET));
-        writeFixtureFile(root, 'release-notes.md', '# v5.3.0 release notes\n\nTODO\n');
+        writeFixtureFile(root, 'release-notes.md', '# v1.3.0 release notes\n\nTODO\n');
         writeFixtureFile(
           root,
           'evidence-map.json',

@@ -5,7 +5,7 @@ qualification remains unclaimed**.
 
 This plan covers only `ios-swiftui-full-task-1-individual` and
 `ios-swiftui-full-task-2-individual`. Their source contracts are
-`skills-v5/ios-swiftui/evals/tasks/scenario-{1,2}.json`.
+`skills-v1/ios-swiftui/evals/tasks/scenario-{1,2}.json`.
 The native materializers and deterministic scorers now precede the historical
 external-environment gates in the shared registry. The external gates remain
 as historical fallbacks. Registration does not claim a skill/no-skill quality
@@ -41,7 +41,7 @@ or promotion result; the separate paired blind evaluation remains required.
 
 The following structure is now present and is checked before every native run:
 
-1. Introduce `backend/src/kory/fixtures/ios-swiftui-v5/` with a pinned
+1. Introduce `backend/src/kory/fixtures/ios-swiftui-v1/` with a pinned
    Xcode project, SwiftUI application target, real XCUITest target, fixed
    scenario injector, fixture-specific persistence, and two intentionally
    defective candidate files: `DetailFeature.swift` and

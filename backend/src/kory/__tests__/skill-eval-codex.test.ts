@@ -110,7 +110,7 @@ describe('Codex evaluator infrastructure boundary', () => {
   });
 });
 
-describe('Codex V5 research network boundary', () => {
+describe('Codex V1 research network boundary', () => {
   const scenario = (kind: SkillEvalScenarioV3['environment']['kind']): SkillEvalScenarioV3 =>
     ({ environment: { kind, startingState: 'fixture', requirements: [] } }) as SkillEvalScenarioV3;
 

@@ -11,7 +11,7 @@ import {
 import type { SkillEvalScenarioV3 } from '../../eval/skills/skill-eval-harness';
 
 const roots: string[] = [];
-const finopsTaskRoot = join(import.meta.dir, '../../../../skills-v5/finops-cloud-cost/evals/tasks');
+const finopsTaskRoot = join(import.meta.dir, '../../../../skills-v1/finops-cloud-cost/evals/tasks');
 
 interface AuthoredTaskContract {
   falsifiableChecks: Array<{ id: string; assertion: string }>;

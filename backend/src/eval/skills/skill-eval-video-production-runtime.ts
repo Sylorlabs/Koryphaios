@@ -364,7 +364,7 @@ function sourceNames(id: ScenarioId): string[] {
 function fixtureReadme(id: ScenarioId): string {
   const second = id === MULTICAM;
   return [
-    '# Real-media V5 video-production evaluation',
+    '# Real-media V1 video-production evaluation',
     '',
     'Source files in sources/ are encoded audiovisual media (not metadata stubs).',
     'The footage is evaluator-generated representative screen/camera imagery, and the speech in scenario 1 is real synthesized audio; do not claim a human field recording.',
@@ -1267,7 +1267,7 @@ function score(id: ScenarioId, root: string): SkillEvalDeterministicScore {
 
 export const VIDEO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: 'video-production/tutorial-real-media-v5@2',
+    id: 'video-production/tutorial-real-media-v1@2',
     realRuntime: true,
     get readinessBlockers() {
       return videoProductionRuntimeReadiness(TUTORIAL);
@@ -1276,7 +1276,7 @@ export const VIDEO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtur
     materialize: (destination) => materializeVideoProductionFixture(destination, TUTORIAL),
   },
   {
-    id: 'video-production/multicam-real-media-v5@2',
+    id: 'video-production/multicam-real-media-v1@2',
     realRuntime: true,
     get readinessBlockers() {
       return videoProductionRuntimeReadiness(MULTICAM);
@@ -1288,12 +1288,12 @@ export const VIDEO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtur
 
 export const VIDEO_PRODUCTION_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'video-production/tutorial-encoded-probe-scorer-v5@1',
+    id: 'video-production/tutorial-encoded-probe-scorer-v1@1',
     scenarioIds: [TUTORIAL],
     score: ({ workingDirectory }) => score(TUTORIAL, workingDirectory),
   },
   {
-    id: 'video-production/multicam-encoded-probe-scorer-v5@1',
+    id: 'video-production/multicam-encoded-probe-scorer-v1@1',
     scenarioIds: [MULTICAM],
     score: ({ workingDirectory }) => score(MULTICAM, workingDirectory),
   },

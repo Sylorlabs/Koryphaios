@@ -37,7 +37,7 @@ import { writeFixtureFile } from './skill-eval-fixture-helpers';
  * proper hardware evaluation still wanted. It is NOT full qualification and
  * must never be reported as physical-board or HITL evidence. This scorer
  * deliberately keeps `passed: false` and BLOCKED lines in every score; the
- * semi-pass lives in skills-v5/simulation-device-testing/evals/EVALUATION-NOTES.md.
+ * semi-pass lives in skills-v1/simulation-device-testing/evals/EVALUATION-NOTES.md.
  * A future evaluator with a physical STM32F4 Discovery board and a real PX4
  * flight controller (actuator-power interlock proven first) is explicitly
  * invited to run the full cross-level evaluation described there.
@@ -45,7 +45,7 @@ import { writeFixtureFile } from './skill-eval-fixture-helpers';
 
 export const SIM_S1 = 'simulation-device-testing-full-task-1';
 export const SIM_S2 = 'simulation-device-testing-full-task-2';
-const BASE = join(import.meta.dir, 'fixtures/simulation-device-testing-v5');
+const BASE = join(import.meta.dir, 'fixtures/simulation-device-testing-v1');
 const FIXTURE_FILES = ['firmware.c', 'link.ld', 'trace.robot'] as const;
 const LIMA = '/opt/homebrew/bin/limactl';
 const GUEST_DIR = 'simprobe/sdt-eval';
@@ -104,7 +104,7 @@ export function materializeSimulationDeviceFixture(destination: string, scenario
       {
         scenarioId,
         skill: 'simulation-device-testing',
-        kind: 'renode-emulation-only-v5',
+        kind: 'renode-emulation-only-v1',
         proof: 'emulation-only',
         evaluatedOnPhysicalDevice: false,
         hitlEvaluated: false,
@@ -260,7 +260,7 @@ function scoreEmulationOnly(root: string): SkillEvalDeterministicScore {
 
 export const SIMULATION_DEVICE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: 'simulation-device-testing/renode-emulation-v5@1',
+    id: 'simulation-device-testing/renode-emulation-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return simulationDeviceReadiness();
@@ -272,7 +272,7 @@ export const SIMULATION_DEVICE_MATERIALIZERS: readonly SkillEvalFixtureMateriali
 
 export const SIMULATION_DEVICE_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'simulation-device-testing/renode-emulation-scorer-v5@1',
+    id: 'simulation-device-testing/renode-emulation-scorer-v1@1',
     scenarioIds: [SIM_S1, SIM_S2],
     score: ({ workingDirectory }) => scoreEmulationOnly(workingDirectory),
   },

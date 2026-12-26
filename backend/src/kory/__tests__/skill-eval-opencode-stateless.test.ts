@@ -30,7 +30,7 @@ import type {
   SkillEvalScenarioV3,
 } from '../../eval/skills/skill-eval-harness';
 import type { SkillEvalExecutionObservation } from '../../eval/skills/skill-eval-execution';
-import { createExecutor } from '../../../../scripts/skill-v5-qualification-executor';
+import { createExecutor } from '../../../../scripts/skill-v1-qualification-executor';
 
 const roots: string[] = [];
 const environmentKeys = [

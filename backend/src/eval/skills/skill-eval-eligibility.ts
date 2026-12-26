@@ -53,7 +53,7 @@ function nativeReceiptValid(
     // what the receipt proves.
     const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
     const identity = new RegExp(
-      `^v5-campaign-2026-09-08:native-stateless-text-patch:native-stateless-text-patch:${escape(run.model)}:(.+):${escape(run.provider)}:${escape(run.model)}:${escape(run.provider)}:(.+):v2\\.1\\.309:no-tools-text-patch-v1:text-only-patch:([^:]+):([1-9][0-9]*)ms:([a-f0-9]{16,64})$`,
+      `^v1-campaign-2026-09-08:native-stateless-text-patch:native-stateless-text-patch:${escape(run.model)}:(.+):${escape(run.provider)}:${escape(run.model)}:${escape(run.provider)}:(.+):v2\\.1\\.309:no-tools-text-patch-v1:text-only-patch:([^:]+):([1-9][0-9]*)ms:([a-f0-9]{16,64})$`,
       'u',
     ).exec(run.harnessVersion);
     if (

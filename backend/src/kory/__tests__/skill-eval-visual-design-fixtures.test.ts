@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   VISUAL_DESIGN_SKILL_EVAL_MATERIALIZERS,
   VISUAL_DESIGN_SKILL_EVAL_SCORERS,
@@ -18,7 +18,7 @@ import {
 
 const roots: string[] = [];
 const skill = () =>
-  loadV5SkillPackages().packages.find((item) => item.sidecar.name === 'visual-interface-design')!;
+  loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'visual-interface-design')!;
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });

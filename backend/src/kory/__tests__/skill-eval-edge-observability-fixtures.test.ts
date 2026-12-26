@@ -7,7 +7,7 @@ import {
   EDGE_OBSERVABILITY_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-edge-observability-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 test('observability sampling fixture declares its simulator and replay corpus as fixed inputs', async () => {
   const root = mkdtempSync(join(tmpdir(), 'kory-observability-fixture-'));
@@ -31,7 +31,7 @@ test('observability sampling fixture declares its simulator and replay corpus as
 test('edge privacy scorer executes compression, stale-if-error, rollback, and rollout gates', async () => {
   const root = mkdtempSync(join(tmpdir(), 'kory-edge-cdn-fixture-'));
   try {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'edge-cdn',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

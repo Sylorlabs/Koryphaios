@@ -42,7 +42,7 @@ const envKeys = [
 const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
 const initiallyReady = androidComposeNativeReadiness(edit).length === 0;
 const nativeOptIn = process.env.KORY_SKILL_EVAL_ANDROID_NATIVE_TESTS === '1';
-const sourceBase = join(import.meta.dir, '../../eval/skills/fixtures/android-compose-v5');
+const sourceBase = join(import.meta.dir, '../../eval/skills/fixtures/android-compose-v1');
 
 function workspace(): string {
   const path = mkdtempSync(join(tmpdir(), 'kory-android-native-test-'));
@@ -67,7 +67,7 @@ function scenario(id: typeof edit | typeof feed) {
   const file = id === edit ? 'scenario-1.json' : 'scenario-2.json';
   return JSON.parse(
     readFileSync(
-      join(import.meta.dir, '../../../../skills-v5/android-compose/evals/tasks', file),
+      join(import.meta.dir, '../../../../skills-v1/android-compose/evals/tasks', file),
       'utf8',
     ),
   ) as {
@@ -97,7 +97,7 @@ function repair(root: string, name: 'EditFeature.kt' | 'FeedFeature.kt'): void {
   );
 }
 
-describe('Jetpack Compose V5 independent native sidecar', () => {
+describe('Jetpack Compose V1 independent native sidecar', () => {
   test('dedicated emulator guard requires the exact AVD and a successful console receipt', () => {
     expect(
       androidEmulatorAvdMatches('KoryComposeNativeApi37\r\nOK\r\n', 'KoryComposeNativeApi37'),

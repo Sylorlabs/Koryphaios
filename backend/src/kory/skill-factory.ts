@@ -31,7 +31,7 @@ import {
   getSkillSteward,
   type SkillStewardRecord,
 } from './skill-stewards';
-import { lintProse } from '../../../skills-v5/dash-free-writing/scripts/check-prose.mjs';
+import { lintProse } from '../../../skills-v1/dash-free-writing/scripts/check-prose.mjs';
 
 const FACTORY_SCHEMA_VERSION = 1 as const;
 const FACTORY_LOCK_STALE_MS = 5 * 60_000;

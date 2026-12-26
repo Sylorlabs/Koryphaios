@@ -9,7 +9,7 @@ import {
   PERFORMANCE_TESTING_SKILL_EVAL_SCORERS,
   PERFORMANCE_TESTING_VALID_PLAN,
 } from '../../eval/skills/skill-eval-performance-testing-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 
@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('performance-testing native benchmark fixture', () => {
   test('starts red then executes the complete cold/warm five-repetition benchmark protocol', async () => {
-    const skill = loadV5SkillPackages().packages.find(
+    const skill = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'performance-testing',
     )!;
     const scenario = buildSkillEvalSuiteV3(skill).scenarios.find(
@@ -80,7 +80,7 @@ describe('performance-testing native benchmark fixture', () => {
   });
 
   test('fails integrity if evaluator-owned parser evidence is changed', async () => {
-    const skill = loadV5SkillPackages().packages.find(
+    const skill = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'performance-testing',
     )!;
     const scenario = buildSkillEvalSuiteV3(skill).scenarios.find(

@@ -1,18 +1,18 @@
 #!/usr/bin/env bun
 /**
- * Skill V5 evaluation inspector — read-only diagnostics over the skill
+ * Skill V1 evaluation inspector — read-only diagnostics over the skill
  * evaluation ledger and the skill registry.
  *
  * This is the consolidation of the ad-hoc `scripts/tmp-*.ts` probes used
- * during the V5 qualification campaign. It never writes: it reads the ledger
+ * during the V1 qualification campaign. It never writes: it reads the ledger
  * under `<root>/.koryphaios/skills/`, the installed skill registry, and the
- * `skills-v5/` package catalog.
+ * `skills-v1/` package catalog.
  *
  * Usage:
  *   bun run --no-env-file scripts/skill-eval-inspect.ts <command> [args]
  *
  * Commands:
- *   packages                              load the V5 catalog, report count/errors
+ *   packages                              load the V1 catalog, report count/errors
  *   valid <skills...>                     registry state, validation, revision hash
  *   gate <skills...|--group G>            promotion gate status, metrics, reasons
  *   census <skills...|--group G>          one-line gate + run census per skill
@@ -41,13 +41,13 @@ import {
   listOpenSkillRegressionSources,
   listSkillEvaluationRuns,
 } from '../backend/src/kory/skill-evaluations';
-import { loadV5SkillPackages } from '../backend/src/kory/skill-packages';
+import { loadV1SkillPackages } from '../backend/src/kory/skill-packages';
 import { listSkills } from '../backend/src/kory/skills';
 import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../backend/src/eval/skills/skill-eval-fixtures';
-import { skillEvaluationV5ContractHash } from '../backend/src/eval/skills/skill-eval-contract-hash';
+import { skillEvaluationV1ContractHash } from '../backend/src/eval/skills/skill-eval-contract-hash';
 import type { SkillEvalScenarioV3 } from '../backend/src/eval/skills/skill-eval-harness';
 
 const projectRoot = resolve(import.meta.dir, '..');
@@ -127,7 +127,7 @@ function die(message: string): never {
 }
 
 function cmdPackages(): void {
-  const r = loadV5SkillPackages(resolve(projectRoot, 'skills-v5'));
+  const r = loadV1SkillPackages(resolve(projectRoot, 'skills-v1'));
   const names = new Set(r.packages.map((p) => p.sidecar.name));
   console.log(
     'packages',
@@ -424,13 +424,13 @@ function cmdRegressions(args: string[]): void {
 function cmdContracts(args: string[]): void {
   const { skills } = selectSkills(args);
   if (!skills.length) die('contracts requires skill names or --group');
-  const pkgs = loadV5SkillPackages(resolve(projectRoot, 'skills-v5')).packages;
+  const pkgs = loadV1SkillPackages(resolve(projectRoot, 'skills-v1')).packages;
   const revisions = revisionMap();
   for (const skill of skills) {
     const p = pkgs.find((x) => x.sidecar.name === skill);
     const rev = revisions.get(skill);
     if (!p || !rev) {
-      console.log(`\n## ${skill}: no active revision or V5 package`);
+      console.log(`\n## ${skill}: no active revision or V1 package`);
       continue;
     }
     console.log(`\n## ${skill} rev=${rev.hash.slice(0, 12)}`);
@@ -458,7 +458,7 @@ function cmdContracts(args: string[]): void {
       const scos = BUILTIN_SKILL_EVAL_SCORERS.filter((s) => s.scenarioIds.includes(task.id)).map(
         (s) => s.id,
       );
-      const hash = skillEvaluationV5ContractHash({
+      const hash = skillEvaluationV1ContractHash({
         contractVersion: CURRENT_SKILL_EVAL_CONTRACT_VERSION,
         skill,
         packageVersion: p.sidecar.version,

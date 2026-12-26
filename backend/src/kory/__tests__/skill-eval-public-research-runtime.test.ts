@@ -23,7 +23,7 @@ import {
   PUBLIC_RESEARCH_SKILL_EVAL_SCORERS,
   scorePublicResearchRuntime,
 } from '../../eval/skills/skill-eval-public-research-runtime';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const TIME = '2026-10-09T23:26:00.000Z';
 const roots: string[] = [];
@@ -389,8 +389,8 @@ function writeReports(root: string, scenario: SkillEvalScenarioV3, sources: Mock
   );
 }
 
-describe('public research V5 real-source scorer contract', () => {
-  const packages = loadV5SkillPackages().packages;
+describe('public research V1 real-source scorer contract', () => {
+  const packages = loadV1SkillPackages().packages;
   const scenarios = PUBLIC_RESEARCH_CASES.map((item) =>
     buildSkillEvalSuiteV3(
       packages.find((skill) => skill.sidecar.name === item.skill)!,

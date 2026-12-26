@@ -1,8 +1,8 @@
 /**
- * Subagent-driven V5 paired qualification helper.
+ * Subagent-driven V1 paired qualification helper.
  *
  * Purpose: produce genuine paired (with-skill vs no-skill) full-task evidence
- * for V5 skill packages using this harness's own subagents as the worker, when
+ * for V1 skill packages using this harness's own subagents as the worker, when
  * no qualified external executor is reachable.
  *
  * Integrity contract (do not weaken):
@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { createHash } from 'node:crypto';
 import { cpSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { loadV5SkillPackages } from '../backend/src/kory/skill-packages';
+import { loadV1SkillPackages } from '../backend/src/kory/skill-packages';
 import { listSkills } from '../backend/src/kory/skills';
 import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -36,8 +36,8 @@ import {
 } from '../backend/src/eval/skills/skill-eval-fixtures';
 import { runPairedSkillEvaluationV3 } from '../backend/src/eval/skills/skill-eval-execution';
 import { listOpenSkillRegressionSources } from '../backend/src/kory/skill-evaluations';
-import { skillEvaluationV5ContractHash } from '../backend/src/eval/skills/skill-eval-contract-hash';
-import { skillEvalCampaignHarnessVersion } from './skill-v5-qualification-executor';
+import { skillEvaluationV1ContractHash } from '../backend/src/eval/skills/skill-eval-contract-hash';
+import { skillEvalCampaignHarnessVersion } from './skill-v1-qualification-executor';
 import { randomUUID } from 'node:crypto';
 
 const projectRoot = resolve(import.meta.dir, '..');
@@ -57,9 +57,9 @@ const WORKER_MODEL = 'koryphaios-general-subagent';
 const WORKER_RUNTIME = 'koryphaios-subagent-runner:general-subagent:paired-v3';
 
 function loadPackage(skill: string, scenarioId: string) {
-  const packages = loadV5SkillPackages(join(projectRoot, 'skills-v5')).packages;
+  const packages = loadV1SkillPackages(join(projectRoot, 'skills-v1')).packages;
   const skillPackage = packages.find((item) => item.sidecar.name === skill);
-  if (!skillPackage) throw new Error(`Unknown V5 skill package ${skill}`);
+  if (!skillPackage) throw new Error(`Unknown V1 skill package ${skill}`);
   const revision = listSkills(projectRoot).find(
     (item) => item.name === skill && item.state === 'active' && item.validation.valid,
   );
@@ -111,7 +111,7 @@ function contractHashFor(
   const scorerIds = BUILTIN_SKILL_EVAL_SCORERS.filter((item) => item.scenarioIds.includes(task.id))
     .map((item) => item.id)
     .sort();
-  return skillEvaluationV5ContractHash({
+  return skillEvaluationV1ContractHash({
     contractVersion: CONTRACT_VERSION,
     skill: skillPackage.sidecar.name,
     packageVersion: skillPackage.sidecar.version,

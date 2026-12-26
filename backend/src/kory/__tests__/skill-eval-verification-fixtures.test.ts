@@ -8,7 +8,7 @@ import {
 } from '../../eval/skills/skill-eval-verification-fixtures';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 
@@ -21,7 +21,7 @@ async function scoreReport(
   report: Record<string, unknown>,
   finalResponse: string,
 ) {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'verification',
   )!;
   const scenario = buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === scenarioId)!;

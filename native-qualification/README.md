@@ -2,7 +2,7 @@
 
 **Status: point-in-time evaluation evidence and reusable fixtures — not a
 living test suite.** Everything here supports the `desktop-electron-tauri`
-V5 skill qualification (scenario `desktop-electron-tauri-full-task-2-individual`).
+V1 skill qualification (scenario `desktop-electron-tauri-full-task-2-individual`).
 Receipts record runs as they happened; paths embedded inside receipt JSON are
 historical locations (the fixtures previously lived under a root `.kory-tmp/`
 directory before being consolidated here).

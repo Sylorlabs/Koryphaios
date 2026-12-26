@@ -206,7 +206,7 @@ function produceStem(
 function fixtureReadme(id: Scenario): string {
   const interview = id === INTERVIEW;
   return [
-    '# Audio-production V5 real encoded media evaluation',
+    '# Audio-production V1 real encoded media evaluation',
     '',
     'The 48 kHz, 24-bit WAV source stems are real audio bytes, not supplied meter numbers.',
     'Spoken lines were synthesized by the host speech engine; do not claim human recordings or human listening.',
@@ -670,7 +670,7 @@ export const AUDIO_PRODUCTION_RUNTIME_SCENARIOS = { interview: INTERVIEW, narrat
 
 export const AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] = [
   {
-    id: 'audio-production/real-interview-media-v5@1',
+    id: 'audio-production/real-interview-media-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return audioProductionRuntimeReadiness(INTERVIEW);
@@ -679,7 +679,7 @@ export const AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtur
     materialize: (destination) => materializeAudioProductionFixture(destination, INTERVIEW),
   },
   {
-    id: 'audio-production/real-narration-media-v5@1',
+    id: 'audio-production/real-narration-media-v1@1',
     realRuntime: true,
     get readinessBlockers() {
       return audioProductionRuntimeReadiness(NARRATION);
@@ -691,12 +691,12 @@ export const AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtur
 
 export const AUDIO_PRODUCTION_SKILL_EVAL_SCORERS: readonly SkillEvalDeterministicScorer[] = [
   {
-    id: 'audio-production/encoded-interview-scorer-v5@3',
+    id: 'audio-production/encoded-interview-scorer-v1@3',
     scenarioIds: [INTERVIEW],
     score: ({ workingDirectory }) => score(INTERVIEW, workingDirectory),
   },
   {
-    id: 'audio-production/encoded-narration-scorer-v5@3',
+    id: 'audio-production/encoded-narration-scorer-v1@3',
     scenarioIds: [NARRATION],
     score: ({ workingDirectory }) => score(NARRATION, workingDirectory),
   },

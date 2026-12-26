@@ -493,7 +493,7 @@ describe('inter-agent messaging permissions', () => {
   it('defaults to the preset table per permission mode', () => {
     expect(resolveMessagingPermission({ permissionMode: 'yolo' }, 'subAgent')).toBe('allow');
     expect(resolveMessagingPermission({ permissionMode: 'guarded' }, 'manager')).toBe('allow');
-    expect(resolveMessagingPermission({ permissionMode: 'guarded' }, 'subAgent')).toBe('ask');
+    expect(resolveMessagingPermission({ permissionMode: 'guarded' }, 'subAgent')).toBe('allow');
     expect(resolveMessagingPermission({ permissionMode: 'ask' }, 'manager')).toBe('ask');
     expect(resolveMessagingPermission({ permissionMode: 'custom' }, 'subAgent')).toBe('ask');
   });
@@ -576,7 +576,7 @@ describe('inter-agent messaging permissions', () => {
       );
       const open = loadAgentSettings(root);
       expect(open.messagingPermissionsByTier).toEqual({});
-      expect(resolveMessagingPermission(open, 'subAgent')).toBe('ask');
+      expect(resolveMessagingPermission(open, 'subAgent')).toBe('allow');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

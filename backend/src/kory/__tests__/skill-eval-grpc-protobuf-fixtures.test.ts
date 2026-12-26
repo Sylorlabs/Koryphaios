@@ -7,7 +7,7 @@ import {
   GRPC_PROTOBUF_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-grpc-protobuf-fixtures';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -21,7 +21,7 @@ test.each([
 ])(
   'field-evolution scorer recognizes a valid post-window proto artifact named %s',
   async (filename) => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'grpc-protobuf',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -71,7 +71,7 @@ enum Priority {
 );
 
 test('field-evolution scorer evaluates each migration candidate independently', async () => {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'grpc-protobuf',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -129,7 +129,7 @@ enum Priority {
 });
 
 test('field-evolution scorer requires executable assertions, not codec calls alone', async () => {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'grpc-protobuf',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -168,7 +168,7 @@ decodeOld(encodeNew({ name: 'new', priority: 'HIGH', priorityNumeric: 2, unknown
 });
 
 test('stream scorer rejects lifecycle keywords without executable observations', async () => {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'grpc-protobuf',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -209,7 +209,7 @@ test.each([
 ] as const)(
   'field-evolution scorer rejects a post-window schema that changes %s',
   async (_label, packageName, messageName) => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'grpc-protobuf',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(

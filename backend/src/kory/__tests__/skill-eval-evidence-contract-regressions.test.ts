@@ -32,7 +32,7 @@ import {
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 
@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 async function accessibilityFixture(skill: string, scenarioId: string) {
-  const skillPackage = loadV5SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
+  const skillPackage = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill)!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
     (item) => item.id === scenarioId,
   )!;
@@ -59,7 +59,7 @@ async function accessibilityFixture(skill: string, scenarioId: string) {
 }
 
 async function analyticsOrdersFixture() {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'analytics-engineering',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -80,7 +80,7 @@ async function analyticsOrdersFixture() {
 }
 
 async function dataAnalysisFixture(scenarioId: string) {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'data-analysis',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -95,7 +95,7 @@ async function dataAnalysisFixture(scenarioId: string) {
 }
 
 async function visualizationFixture(scenarioId: string) {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'data-visualization',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -148,7 +148,7 @@ async function capacityGapFixture(policy: Record<string, unknown> = { interpolat
 }
 
 async function appsecImportFixture() {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'application-security',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -190,7 +190,7 @@ function writeVisualizationVerification(input: {
 
 describe('evidence contract regressions', () => {
   test('planning verification criteria are falsifiable and not evidence-label placeholders', () => {
-    const pkg = loadV5SkillPackages().packages.find((item) => item.sidecar.name === 'planning')!;
+    const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'planning')!;
     const scenarios = buildSkillEvalSuiteV3(pkg).scenarios;
     const checks = scenarios
       .filter((item) => item.id.startsWith('planning-full-task-'))
@@ -211,7 +211,7 @@ describe('evidence contract regressions', () => {
   });
 
   test('api contract tasks require only scenario-applicable verification categories', () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'api-contract-design',
     )!;
     const scenarios = buildSkillEvalSuiteV3(skillPackage).scenarios;
@@ -229,7 +229,7 @@ describe('evidence contract regressions', () => {
   });
 
   test('grpc tasks keep blind verification scoped to the individual scenario', () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'grpc-protobuf',
     )!;
     const scenarios = buildSkillEvalSuiteV3(skillPackage).scenarios;
@@ -251,7 +251,7 @@ describe('evidence contract regressions', () => {
   });
 
   test('accessibility verification runs against recorded live sessions instead of blocking', () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'accessibility-verification',
     )!;
     const readiness = auditSkillEvalExecutionReadiness(
@@ -1204,7 +1204,7 @@ test('candidate may clean generated analysis output', () => {
     ['spaced', 'broader performance debugging; GPU compute is not selected'],
     ['underscored', 'broader performance_debugging; gpu_compute is not selected'],
   ])('database-performance scorer accepts a %s hierarchy boundary', async (_name, boundary) => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'database-performance',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -1551,7 +1551,7 @@ test('candidate may clean generated analysis output', () => {
   });
 
   test('CDC scenario binds scalar checkpoint evidence to one partition and separates schema evolution', async () => {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'data-pipeline-engineering',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -1646,7 +1646,7 @@ export class CdcPipeline {
 });
 
 async function pipelineDriftFixture() {
-  const skillPackage = loadV5SkillPackages().packages.find(
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'data-pipeline-engineering',
   )!;
   const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find(
@@ -1750,7 +1750,7 @@ describe('pipeline drift boundary guard', () => {
 
 describe('admin step-up fixed input rule', () => {
   async function adminFixture() {
-    const skillPackage = loadV5SkillPackages().packages.find(
+    const skillPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'secure-authentication',
     )!;
     const scenario = buildSkillEvalSuiteV3(skillPackage).scenarios.find((item) =>

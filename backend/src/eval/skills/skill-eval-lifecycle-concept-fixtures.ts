@@ -373,14 +373,14 @@ const ANGULAR_READINESS = [
   ...chromiumBlockers(),
 ];
 
-export const ANGULAR_RUNTIME_V5 = {
+export const ANGULAR_RUNTIME_V1 = {
   version: ANGULAR_VERSION,
   readinessBlockers: ANGULAR_READINESS,
 } as const;
 
 const ANGULAR_PACKAGE = `${JSON.stringify(
   {
-    name: 'kory-angular-v5-runtime',
+    name: 'kory-angular-v1-runtime',
     private: true,
     type: 'module',
     dependencies: {
@@ -887,7 +887,7 @@ async function runAngularBrowser(
   number: 1 | 2,
   checks: RuntimeCheck[],
 ): Promise<void> {
-  const temporary = mkdtempSync(join(tmpdir(), 'kory-angular-v5-browser-'));
+  const temporary = mkdtempSync(join(tmpdir(), 'kory-angular-v1-browser-'));
   try {
     for (const [path, content] of Object.entries(angularFixed(number)))
       writeFixtureFile(temporary, path, content);

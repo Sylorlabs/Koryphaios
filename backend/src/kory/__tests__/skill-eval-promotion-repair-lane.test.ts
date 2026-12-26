@@ -15,10 +15,10 @@ import {
   buildSkillEvalSuiteV3,
   type SkillEvalScenarioV3,
 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { hasRegressionText } from '../../eval/skills/skill-eval-fixture-helpers';
 
-const packages = loadV5SkillPackages().packages;
+const packages = loadV1SkillPackages().packages;
 const roots: string[] = [];
 
 afterEach(() => {
@@ -63,7 +63,7 @@ async function materialize(s: SkillEvalScenarioV3): Promise<{
   return { root, scorer };
 }
 
-describe('V5 promotion repair lane evaluator contracts', () => {
+describe('V1 promotion repair lane evaluator contracts', () => {
   // Each adapter may spend 15s probing Docker (search probes each task for
   // up to 12s). Audit only the owned package, with a bounded per-engine budget.
   for (const skill of [

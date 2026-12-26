@@ -208,9 +208,27 @@ function modelSignature(modelId: string): string {
  *  names into one token that never equals a single tag, so they'd be dead
  *  entries — the component tags (xai, meta, llama) already cover them. */
 const KNOWN_PROVIDER_NAMES = [
-  'openai', 'anthropic', 'google', 'xai', 'meta', 'mistral', 'deepseek',
-  'qwen', 'alibaba', 'moonshotai', 'moonshot', 'zai', 'cohere', 'perplexity',
-  'microsoft', 'amazon', 'llama', 'openrouter', 'freebuff', 'codebuff',
+  'openai',
+  'anthropic',
+  'google',
+  'xai',
+  'meta',
+  'mistral',
+  'deepseek',
+  'qwen',
+  'alibaba',
+  'moonshotai',
+  'moonshot',
+  'zai',
+  'cohere',
+  'perplexity',
+  'microsoft',
+  'amazon',
+  'llama',
+  'openrouter',
+  'freebuff',
+  'codebuff',
+  'upstage',
 ];
 
 function ratesForPromptTokens(

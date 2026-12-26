@@ -107,7 +107,7 @@ describe('Redis owned-refresh-lock fixture contract', () => {
 
     const repo = resolve(import.meta.dir, '../../../..');
     const metadata = JSON.parse(
-      readFileSync(join(repo, 'skills-v5/redis-engineering/kory.json'), 'utf8'),
+      readFileSync(join(repo, 'skills-v1/redis-engineering/kory.json'), 'utf8'),
     );
     expect(metadata.version).toBe('5.1.3');
   });

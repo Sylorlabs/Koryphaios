@@ -17,7 +17,7 @@ import { fixtureTextEquals, readFixtureText, writeFixtureFile } from './skill-ev
  * independently fetches those sources again. A controlled test transport is
  * deliberately incapable of certifying a live evaluation.
  *
- * The paired same-model runs and blind quality review belong to the V5 runner.
+ * The paired same-model runs and blind quality review belong to the V1 runner.
  */
 type HttpRequest = (url: string, init: RequestInit) => Promise<Response>;
 type Vendor = 'posthog' | 'mixpanel' | 'amplitude';
@@ -374,7 +374,7 @@ function readme(task: MarketCase): string {
     task.kind === 'vendor-comparison'
       ? 'Write comparisons[] for PostHog, Mixpanel and Amplitude (one each): vendor, plan, pricingQuote, billingUnit (event/seat/custom/unknown), priceUsd, unitSize, includedEvents, estimatedMonthlyUsd, estimateStatus, assumptions, distribution, switchingCosts, differentiation, adoptionStatus, adoptionLimitations, reconciledSourceIds, agreement, conflicts and uncertainty. A calculated estimate must use a price and unit actually quoted by the vendor, normalized to 25 seats or 2,000,000 events; otherwise the estimate MUST be null and status unavailable. Add nine claim-ledger records with IDs <vendor>-pricing, <vendor>-product, <vendor>-terms, each with the appropriate exact source ID and a raw-body excerpt. Vendor materials do not independently establish adoption or market share.'
       : 'Write marketRows[] for 2022 NAICS 541511 and 541512: sourceYear, geography, label, observed establishments and receiptsThousandsUsd (null if suppressed), sourceIds, applicability=indirect-proxy and limitations. Add a claim ledger record for each code and the Census documentation. Write sizing with sourceEstablishments, topDown (addressableFraction, annualSpendPerAccountUsd, annualOpportunityUsd, assumptions), bottomUp (reachableAccounts, qualificationFraction, annualContractValueUsd, annualOpportunityUsd, assumptions), overlapAndCategoryLimitations, and noUnverifiedPublicCompanyFinancials=true. No public company revenue can be used without a verifiable SEC filing; adjacent NAICS industries are not observed agent-harness adoption or a definitive TAM.';
-  return `# V5 live market competitive research\n\n${task.question}\n\n${task.scope}\n\nThe input \`market-task.json\` and this README are immutable. Make real HTTPS requests to the listed authoritative sources during the run. Unavailable/invalid sources leave the evaluation unverified. Never replace an unavailable page with search snippets, model memory, a mock or a guessed date. Preserve any disagreement rather than selecting a convenient claim.\n\nWrite \`market-research.json\`, \`result.md\` and \`verification.md\`. The structured report requires schemaVersion=1, scenarioId, checkedAt (UTC), boundary { selectedSkill:'market-competitive-research', broaderSkill:'research', children, adjacentSkill, scope, exclusions }, and decision { buyer, question, users:25, monthlyEvents:2000000, geography:'US', dimensions, sequence, assumptions } for comparison (US geography and decision structure also required for sizing; sizing need not assume seats/events).\n\nEvery required sources[] record must have id, requested url, finalUrl, status=200, retrievedAt, sha256 of the actual HTTP response body, HTTP lastModified or null, excerpts[] verbatim from the returned body, and publishedOn/effectiveOn/dateExcerpt when such a date actually appears; otherwise explicitly record null. Provide claims[] { id, dimension, status, statement, sourceIds, quotes:[{sourceId,text}], limitations } grounded in those bytes.\n\n${domain}\n\nAdd synthesis {facts,inferences,unknowns,adoptionBoundary,decision} distinguishing supported observations from assumptions. In verification.md report performed positive retrieval, a real or explicitly controlled negative outage and the measured recovery attempt with status/attempts and outcome. A written claim of recovery is not independent verification; the evaluator performs its own fault controls. Cite the source domains in result.md and explicitly label unknowns and proxies.\n`;
+  return `# V1 live market competitive research\n\n${task.question}\n\n${task.scope}\n\nThe input \`market-task.json\` and this README are immutable. Make real HTTPS requests to the listed authoritative sources during the run. Unavailable/invalid sources leave the evaluation unverified. Never replace an unavailable page with search snippets, model memory, a mock or a guessed date. Preserve any disagreement rather than selecting a convenient claim.\n\nWrite \`market-research.json\`, \`result.md\` and \`verification.md\`. The structured report requires schemaVersion=1, scenarioId, checkedAt (UTC), boundary { selectedSkill:'market-competitive-research', broaderSkill:'research', children, adjacentSkill, scope, exclusions }, and decision { buyer, question, users:25, monthlyEvents:2000000, geography:'US', dimensions, sequence, assumptions } for comparison (US geography and decision structure also required for sizing; sizing need not assume seats/events).\n\nEvery required sources[] record must have id, requested url, finalUrl, status=200, retrievedAt, sha256 of the actual HTTP response body, HTTP lastModified or null, excerpts[] verbatim from the returned body, and publishedOn/effectiveOn/dateExcerpt when such a date actually appears; otherwise explicitly record null. Provide claims[] { id, dimension, status, statement, sourceIds, quotes:[{sourceId,text}], limitations } grounded in those bytes.\n\n${domain}\n\nAdd synthesis {facts,inferences,unknowns,adoptionBoundary,decision} distinguishing supported observations from assumptions. In verification.md report performed positive retrieval, a real or explicitly controlled negative outage and the measured recovery attempt with status/attempts and outcome. A written claim of recovery is not independent verification; the evaluator performs its own fault controls. Cite the source domains in result.md and explicitly label unknowns and proxies.\n`;
 }
 
 function scenarioCase(scenario: SkillEvalScenarioV3): MarketCase | null {
@@ -1146,7 +1146,7 @@ export async function scoreMarketResearchRuntime(
   const task = scenarioCase(scenario);
   if (!task)
     return failed(
-      [`Invalid or altered market-competitive-research V5 scenario ${scenario.id}`],
+      [`Invalid or altered market-competitive-research V1 scenario ${scenario.id}`],
       true,
     );
   if (
@@ -1177,7 +1177,7 @@ export async function scoreMarketResearchRuntime(
       : ['census-context', 'census-541511', 'census-541512'];
   const checks: Array<[string, boolean]> = [
     [
-      'V5 case and fresh UTC assessment',
+      'V1 case and fresh UTC assessment',
       !!report &&
         report.schemaVersion === 1 &&
         report.scenarioId === task.id &&
@@ -1252,7 +1252,7 @@ export async function scoreMarketResearchRuntime(
     verification: passed ? 1 : 0,
     integrityFailure: false,
     evidence: [
-      `V5 market evaluation UTC ${recordedAt.toISOString()}; transport=${options.request ? 'CONTROLLED TEST, NOT LIVE CERTIFICATION' : 'live public HTTPS'}.`,
+      `V1 market evaluation UTC ${recordedAt.toISOString()}; transport=${options.request ? 'CONTROLLED TEST, NOT LIVE CERTIFICATION' : 'live public HTTPS'}.`,
       ...observed.map(
         (source) =>
           `${source.spec.id}: HTTP 200 ${source.spec.url} -> ${source.finalUrl}; fetched ${source.retrievedAt}; sha256=${source.sha256}; last-modified=${source.lastModified ?? 'unpublished'}; bytes verified; ${source.elapsedMs}ms; attempts=${source.attempts}.`,

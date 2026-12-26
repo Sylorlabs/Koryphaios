@@ -13,6 +13,8 @@ import { SessionRunCoordinator } from '../../runs/session-run-coordinator';
 import { SessionRunStore } from '../../runs/session-run-store';
 import { ToolRegistry } from '../../tools';
 import { KoryManager } from '../manager';
+import { registerLiveModelResolver } from '../../providers/models';
+import type { ModelDef } from '../../providers/types';
 
 // Turn lifecycle contract: turn.provider_completed marks the end of provider work,
 // run.settled marks the end of the run after its follow-up work. Both are emitted
@@ -25,6 +27,7 @@ beforeAll(async () => {
 const MANAGER_AGENT = 'kory-manager';
 const fixtures: Array<{ manager: KoryManager; root: string }> = [];
 afterEach(async () => {
+  registerLiveModelResolver(() => undefined);
   for (const { manager, root } of fixtures.splice(0)) {
     await manager.shutdown();
     rmSync(root, { recursive: true, force: true });
@@ -329,9 +332,7 @@ describe('turn provider completion and run settlement', () => {
       yield* answer;
     });
     const internal = f.manager as unknown as {
-      createRewindCheckpoint: (
-        ...args: unknown[]
-      ) => Promise<void>;
+      createRewindCheckpoint: (...args: unknown[]) => Promise<void>;
     };
     internal.createRewindCheckpoint = async (...args: unknown[]) => {
       observedSignal = args[8] as AbortSignal | undefined;
@@ -364,12 +365,24 @@ describe('turn provider completion and run settlement', () => {
     mkdirSync(koryDir, { recursive: true });
     writeFileSync(join(koryDir, 'preferences.md'), 'Standing preference rule. '.repeat(4_000));
     const internal = f.manager as unknown as {
-      runtimes: { get(sessionId: string): { contextWindowOverride?: number; contextShrinkHints: Map<string, number> } };
+      runtimes: {
+        get(sessionId: string): {
+          contextWindowOverride?: number;
+          contextShrinkHints: Map<string, number>;
+        };
+      };
       createRewindCheckpoint: (...args: unknown[]) => Promise<void>;
     };
     internal.createRewindCheckpoint = async () => {};
     // Pin a 20k verified window (matching unorouter:claude-haiku-5-5:free) with large
     // standing preferences so shrink=0 throws PromptContextWindowExceededError and auto-shrinks.
+    // The trusted window comes only from the live resolver: report gpt-4o as a
+    // verified 20k-window model so the session override (also 20k) is honored.
+    registerLiveModelResolver((modelId) =>
+      modelId === 'gpt-4o'
+        ? ({ id: 'gpt-4o', contextWindow: 20_000, contextVerified: true } as ModelDef)
+        : undefined,
+    );
     const { result, published } = await captureBroker(async () => {
       const admission = await f.manager.reserveSessionTurn(f.session.id, 'user_turn');
       return f.manager.dispatchAdmittedTask(admission!, {

@@ -387,6 +387,11 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'GET /api/agent/skills/update-conflicts': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'POST /api/agent/skills/validate': {
     input?: {
       body?: {
@@ -501,8 +506,12 @@ export interface KoryApiOperations {
     input: {
       params: { name: string };
       body: {
-        choice: 'replace' | 'merge' | 'keep-local' | 'merge-with-agent';
+        choice: 'replace' | 'merge' | 'keep-local' | 'merge-with-agent' | 'cherry-pick';
         expectedHash?: string;
+        sectionChoices?: {
+          section: string;
+          source: 'local' | 'bundled';
+        }[];
       };
     };
     response: unknown;
@@ -1827,6 +1836,13 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'DELETE /api/memory/documents/{kind}/{name}': {
+    input: {
+      params: { kind: string; name: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'GET /api/memory/documents/{kind}/{name}': {
     input: {
       params: { kind: string; name: string };
@@ -2033,6 +2049,86 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'GET /api/memory/universal-preferences': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'PUT /api/memory/universal-preferences': {
+    input: {
+      body: {
+        content: string;
+        expectedRevision?: string | null;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/memory/universal-preferences/init': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/memory/universal-rules': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'PUT /api/memory/universal-rules': {
+    input: {
+      body: {
+        content: string;
+        expectedRevision?: string | null;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/memory/universal-rules/init': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/memory/universal/documents': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/memory/universal/documents': {
+    input: {
+      body: {
+        kind: 'memory' | 'rules';
+        name: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'DELETE /api/memory/universal/documents/{kind}/{name}': {
+    input: {
+      params: { kind: string; name: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/memory/universal/documents/{kind}/{name}': {
+    input: {
+      params: { kind: string; name: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'PUT /api/memory/universal/documents/{kind}/{name}': {
+    input: {
+      params: { kind: string; name: string };
+      body: {
+        content: string;
+        expectedRevision?: string | null;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'POST /api/memory/universal/init': {
     input: undefined;
     response: unknown;
@@ -2041,6 +2137,7 @@ export interface KoryApiOperations {
   'POST /api/messages': {
     input: {
       body: {
+        accountId?: string;
         attachments?: {
           data: string;
           mimeType?: string;
@@ -2065,6 +2162,18 @@ export interface KoryApiOperations {
         reasoningLevel?: string;
         sessionId: string;
         speedTier?: string;
+        steerNow?: boolean;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/messages/auto-reply': {
+    input: {
+      body: {
+        content: string;
+        model: string;
+        sessionId: string;
       };
     };
     response: unknown;
@@ -2864,7 +2973,9 @@ export interface KoryApiOperations {
   'POST /api/providers/copilot/auth/poll': {
     input: {
       body: {
+        addAccount?: boolean;
         deviceCode: string;
+        label?: string;
       };
     };
     response: unknown;
@@ -2923,7 +3034,9 @@ export interface KoryApiOperations {
   'POST /api/providers/kimicode/auth/poll': {
     input: {
       body: {
+        accountId?: string;
         deviceCode: string;
+        profileDir?: string;
       };
     };
     response: unknown;
@@ -3018,6 +3131,53 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'POST /api/providers/{name}/accounts/cli-attach': {
+    input: {
+      params: { name: string };
+      body?: {
+        label?: string;
+        launchCommand?: string;
+        profileDir?: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/providers/{name}/accounts/cli-login': {
+    input: {
+      params: { name: string };
+      body?: {
+        accountId?: string;
+        label?: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'DELETE /api/providers/{name}/accounts/cli-login/{loginId}': {
+    input: {
+      params: { name: string; loginId: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/providers/{name}/accounts/cli-login/{loginId}': {
+    input: {
+      params: { name: string; loginId: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/providers/{name}/accounts/cli-login/{loginId}/input': {
+    input: {
+      params: { name: string; loginId: string };
+      body: {
+        input: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'DELETE /api/providers/{name}/accounts/{accountId}': {
     input: {
       params: { name: string; accountId: string };
@@ -3045,6 +3205,11 @@ export interface KoryApiOperations {
   'POST /api/providers/{name}/auth/complete': {
     input: {
       params: { name: string };
+      body?: {
+        accountId?: string;
+        addAccount?: boolean;
+        label?: string;
+      };
     };
     response: unknown;
     auth: 'local-bearer';
@@ -3052,6 +3217,11 @@ export interface KoryApiOperations {
   'POST /api/providers/{name}/auth/start': {
     input: {
       params: { name: string };
+      body?: {
+        accountId?: string;
+        addAccount?: boolean;
+        label?: string;
+      };
     };
     response: unknown;
     auth: 'local-bearer';
@@ -4222,6 +4392,10 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   },
   'POST /api/agent/skills/resolve': { method: 'POST', path: '/api/agent/skills/resolve' },
   'GET /api/agent/skills/stewards': { method: 'GET', path: '/api/agent/skills/stewards' },
+  'GET /api/agent/skills/update-conflicts': {
+    method: 'GET',
+    path: '/api/agent/skills/update-conflicts',
+  },
   'POST /api/agent/skills/validate': { method: 'POST', path: '/api/agent/skills/validate' },
   'POST /api/agent/skills/{name}/activate': {
     method: 'POST',
@@ -4427,6 +4601,10 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   'GET /api/memory/context': { method: 'GET', path: '/api/memory/context' },
   'GET /api/memory/documents': { method: 'GET', path: '/api/memory/documents' },
   'POST /api/memory/documents': { method: 'POST', path: '/api/memory/documents' },
+  'DELETE /api/memory/documents/{kind}/{name}': {
+    method: 'DELETE',
+    path: '/api/memory/documents/{kind}/{name}',
+  },
   'GET /api/memory/documents/{kind}/{name}': {
     method: 'GET',
     path: '/api/memory/documents/{kind}/{name}',
@@ -4456,8 +4634,44 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   'GET /api/memory/stats': { method: 'GET', path: '/api/memory/stats' },
   'GET /api/memory/universal': { method: 'GET', path: '/api/memory/universal' },
   'PUT /api/memory/universal': { method: 'PUT', path: '/api/memory/universal' },
+  'GET /api/memory/universal-preferences': {
+    method: 'GET',
+    path: '/api/memory/universal-preferences',
+  },
+  'PUT /api/memory/universal-preferences': {
+    method: 'PUT',
+    path: '/api/memory/universal-preferences',
+  },
+  'POST /api/memory/universal-preferences/init': {
+    method: 'POST',
+    path: '/api/memory/universal-preferences/init',
+  },
+  'GET /api/memory/universal-rules': { method: 'GET', path: '/api/memory/universal-rules' },
+  'PUT /api/memory/universal-rules': { method: 'PUT', path: '/api/memory/universal-rules' },
+  'POST /api/memory/universal-rules/init': {
+    method: 'POST',
+    path: '/api/memory/universal-rules/init',
+  },
+  'GET /api/memory/universal/documents': { method: 'GET', path: '/api/memory/universal/documents' },
+  'POST /api/memory/universal/documents': {
+    method: 'POST',
+    path: '/api/memory/universal/documents',
+  },
+  'DELETE /api/memory/universal/documents/{kind}/{name}': {
+    method: 'DELETE',
+    path: '/api/memory/universal/documents/{kind}/{name}',
+  },
+  'GET /api/memory/universal/documents/{kind}/{name}': {
+    method: 'GET',
+    path: '/api/memory/universal/documents/{kind}/{name}',
+  },
+  'PUT /api/memory/universal/documents/{kind}/{name}': {
+    method: 'PUT',
+    path: '/api/memory/universal/documents/{kind}/{name}',
+  },
   'POST /api/memory/universal/init': { method: 'POST', path: '/api/memory/universal/init' },
   'POST /api/messages': { method: 'POST', path: '/api/messages' },
+  'POST /api/messages/auto-reply': { method: 'POST', path: '/api/messages/auto-reply' },
   'POST /api/messages/regenerate': { method: 'POST', path: '/api/messages/regenerate' },
   'POST /api/messages/variant': { method: 'POST', path: '/api/messages/variant' },
   'GET /api/messages/{sessionId}': { method: 'GET', path: '/api/messages/{sessionId}' },
@@ -4645,6 +4859,26 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   'GET /api/providers/{name}/account': { method: 'GET', path: '/api/providers/{name}/account' },
   'GET /api/providers/{name}/accounts': { method: 'GET', path: '/api/providers/{name}/accounts' },
   'POST /api/providers/{name}/accounts': { method: 'POST', path: '/api/providers/{name}/accounts' },
+  'POST /api/providers/{name}/accounts/cli-attach': {
+    method: 'POST',
+    path: '/api/providers/{name}/accounts/cli-attach',
+  },
+  'POST /api/providers/{name}/accounts/cli-login': {
+    method: 'POST',
+    path: '/api/providers/{name}/accounts/cli-login',
+  },
+  'DELETE /api/providers/{name}/accounts/cli-login/{loginId}': {
+    method: 'DELETE',
+    path: '/api/providers/{name}/accounts/cli-login/{loginId}',
+  },
+  'GET /api/providers/{name}/accounts/cli-login/{loginId}': {
+    method: 'GET',
+    path: '/api/providers/{name}/accounts/cli-login/{loginId}',
+  },
+  'POST /api/providers/{name}/accounts/cli-login/{loginId}/input': {
+    method: 'POST',
+    path: '/api/providers/{name}/accounts/cli-login/{loginId}/input',
+  },
   'DELETE /api/providers/{name}/accounts/{accountId}': {
     method: 'DELETE',
     path: '/api/providers/{name}/accounts/{accountId}',

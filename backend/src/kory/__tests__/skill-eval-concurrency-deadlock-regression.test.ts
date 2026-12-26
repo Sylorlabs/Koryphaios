@@ -10,7 +10,7 @@ import {
 import { runPairedSkillEvaluationV3 } from '../../eval/skills/skill-eval-execution';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import type { SkillEvalScenarioV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -227,7 +227,7 @@ artifact.repeatabilityRegression={name:'bounded fixed-simulation repeatability',
 
 for (const number of [1, 2] as const) {
   test(`task ${number}: paired runner seals the original-source receipt before either arm executes`, async () => {
-    const pkg = loadV5SkillPackages().packages.find(
+    const pkg = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'concurrency-debugging',
     )!;
     expect(pkg).toBeDefined();

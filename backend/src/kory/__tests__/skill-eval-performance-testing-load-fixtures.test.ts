@@ -11,7 +11,7 @@ import {
   PERFORMANCE_TESTING_LOAD_SKILL_EVAL_SCORERS,
   PERFORMANCE_TESTING_LOAD_VALID_PLAN,
 } from '../../eval/skills/skill-eval-performance-testing-load-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 const SCENARIO = 'performance-testing-full-task-1';
 const RESULT_ARTIFACT = 'evaluation/performance-testing-scenario-1-result.json';
@@ -66,7 +66,7 @@ interface LoadResultArtifact {
 }
 
 async function fixture() {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'performance-testing',
   )!;
   const scenario = buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === SCENARIO)!;

@@ -17,7 +17,7 @@ import {
 import { canonicalizePath, directoryLinkType, findExecutableOnPath } from '../../runtime/platform';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   auditSkillEvalExecutionReadiness,
   captureSkillEvalPublicContractSnapshot,
@@ -222,8 +222,8 @@ describe('public contract capture reader', () => {
   );
 });
 
-describe('V5 skill evaluation execution', () => {
-  const skillPackage = loadV5SkillPackages().packages.find(
+describe('V1 skill evaluation execution', () => {
+  const skillPackage = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'deterministic-debugging',
   )!;
   const scenario = skillPackage.evaluation.tasks[0]!;
@@ -608,7 +608,7 @@ describe('V5 skill evaluation execution', () => {
       'deterministic-debugging',
       'interaction-design',
     ]);
-    const packages = loadV5SkillPackages().packages.filter((item) =>
+    const packages = loadV1SkillPackages().packages.filter((item) =>
       pilotSkills.has(item.sidecar.name),
     );
     expect(packages).toHaveLength(6);
@@ -661,7 +661,7 @@ describe('V5 skill evaluation execution', () => {
   });
 
   test('keeps the task-routing expansion executable and red before model intervention', async () => {
-    const routingPackage = loadV5SkillPackages().packages.find(
+    const routingPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'task-routing',
     )!;
     const readiness = auditSkillEvalExecutionReadiness(
@@ -704,7 +704,7 @@ describe('V5 skill evaluation execution', () => {
   });
 
   test('keeps repository discovery fixtures executable and red before model intervention', async () => {
-    const discoveryPackage = loadV5SkillPackages().packages.find(
+    const discoveryPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'repository-environment-discovery',
     )!;
     const readiness = auditSkillEvalExecutionReadiness(
@@ -747,7 +747,7 @@ describe('V5 skill evaluation execution', () => {
   });
 
   test('keeps Plan-mode fixtures executable and red before model intervention', async () => {
-    const planModePackage = loadV5SkillPackages().packages.find(
+    const planModePackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'plan-mode',
     )!;
     const readiness = auditSkillEvalExecutionReadiness(
@@ -790,7 +790,7 @@ describe('V5 skill evaluation execution', () => {
   });
 
   test('keeps webhook integration fixtures executable and red before model intervention', async () => {
-    const webhookPackage = loadV5SkillPackages().packages.find(
+    const webhookPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'webhook-integration',
     )!;
     const readiness = auditSkillEvalExecutionReadiness(
@@ -833,7 +833,7 @@ describe('V5 skill evaluation execution', () => {
   });
 
   test('keeps API contract design fixtures executable and red before model intervention', async () => {
-    const apiPackage = loadV5SkillPackages().packages.find(
+    const apiPackage = loadV1SkillPackages().packages.find(
       (item) => item.sidecar.name === 'api-contract-design',
     )!;
     const readiness = auditSkillEvalExecutionReadiness(
@@ -875,8 +875,8 @@ describe('V5 skill evaluation execution', () => {
     }
   });
 
-  test('keeps every executable V5 full-task fixture red before model intervention', async () => {
-    const packages = loadV5SkillPackages().packages;
+  test('keeps every executable V1 full-task fixture red before model intervention', async () => {
+    const packages = loadV1SkillPackages().packages;
     const readiness = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,

@@ -9,7 +9,7 @@ import {
 } from '../../eval/skills/skill-eval-fixtures';
 import { readFixtureText, writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import {
   SEALED_EVIDENCE_SCENARIO_IDS,
   SEALED_EVIDENCE_SKILL_EVAL_MATERIALIZERS,
@@ -31,7 +31,7 @@ function workspace(): string {
 }
 
 function scenarioById(id: string) {
-  const skillPackage = loadV5SkillPackages().packages.find((candidate) =>
+  const skillPackage = loadV1SkillPackages().packages.find((candidate) =>
     candidate.evaluation.tasks.some((task) => task.id === id),
   );
   if (!skillPackage) throw new Error(`Package for scenario ${id} not found`);
@@ -44,7 +44,7 @@ function scenarioById(id: string) {
 
 describe('sealed evidence professional-task fixtures', () => {
   test('covers only the explicit synthetic allowlist and keeps genuinely unavailable runtime classes blocked', () => {
-    const packages = loadV5SkillPackages().packages;
+    const packages = loadV1SkillPackages().packages;
     const readiness = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -74,7 +74,7 @@ describe('sealed evidence professional-task fixtures', () => {
   }, 30_000);
 
   test('uses the current sealed-evidence generation for procurement contract revisions', () => {
-    const packages = loadV5SkillPackages().packages.filter(
+    const packages = loadV1SkillPackages().packages.filter(
       (skillPackage) => skillPackage.sidecar.name === 'procurement-vendor-evaluation',
     );
     const readiness = auditSkillEvalExecutionReadiness(
@@ -98,7 +98,7 @@ describe('sealed evidence professional-task fixtures', () => {
 
   test('states paired-artifact ownership for information architecture and only there', async () => {
     const row = (id: string) => {
-      const packages = loadV5SkillPackages().packages.filter(
+      const packages = loadV1SkillPackages().packages.filter(
         (skillPackage) => skillPackage.sidecar.name === 'information-architecture',
       );
       const readiness = auditSkillEvalExecutionReadiness(

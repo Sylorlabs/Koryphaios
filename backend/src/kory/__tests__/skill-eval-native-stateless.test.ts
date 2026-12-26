@@ -25,15 +25,15 @@ import {
   runPairedSkillEvaluationV3,
   type SkillEvalExecutionObservation,
 } from '../../eval/skills/skill-eval-execution';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { CURRENT_SKILL_EVAL_CONTRACT_VERSION, listSkillEvaluationRuns } from '../skill-evaluations';
 import { selectEligibleSkillEvaluationEvidence } from '../../eval/skills/skill-eval-eligibility';
-import { skillEvalCampaignHarnessVersion } from '../../../../scripts/skill-v5-qualification-executor';
+import { skillEvalCampaignHarnessVersion } from '../../../../scripts/skill-v1-qualification-executor';
 import {
   snapshotSkillEvalWorkspace,
   textPatchPrompt,
 } from '../../eval/skills/skill-eval-text-patch';
-import { createExecutor } from '../../../../scripts/skill-v5-qualification-executor';
+import { createExecutor } from '../../../../scripts/skill-v1-qualification-executor';
 
 const roots: string[] = [];
 const keys = [
@@ -281,7 +281,7 @@ describe.skipIf(!isUnix())('native stateless text-patch executor (fake CLI only)
     );
     const actualStream = lines.join('\n') + '\n';
     const f = fixture({ stdout: actualStream });
-    const original = loadV5SkillPackages().packages.find(
+    const original = loadV1SkillPackages().packages.find(
       (pkg) => pkg.sidecar.name === 'deterministic-debugging',
     )!;
     const task = original.evaluation.tasks[0]!;

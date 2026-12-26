@@ -43,7 +43,7 @@ function ledger(runs: SkillEvaluationRun[]): string {
   return root;
 }
 
-const oldHarness = 'v5-campaign-2026-09-08:opencode-text-patch:opencode-text-patch:subject:runtime';
+const oldHarness = 'v1-campaign-2026-09-08:opencode-text-patch:opencode-text-patch:subject:runtime';
 const guardHarness = `${oldHarness}:tool-event-guard-v1`;
 
 function pair(id: string, changes: Partial<SkillEvaluationRun> = {}): SkillEvaluationRun[] {
@@ -125,7 +125,7 @@ function nativeRun(
   roots.push(root);
   const contract = 'a'.repeat(16);
   const binary = '/opt/homebrew/bin/claude';
-  const harnessVersion = `v5-campaign-2026-09-08:native-stateless-text-patch:native-stateless-text-patch:${model}:${binary}:${provider}:${model}:${provider}:${binary}:v2.1.309:no-tools-text-patch-v1:text-only-patch:none:180000ms:${contract}`;
+  const harnessVersion = `v1-campaign-2026-09-08:native-stateless-text-patch:native-stateless-text-patch:${model}:${binary}:${provider}:${model}:${provider}:${binary}:v2.1.309:no-tools-text-patch-v1:text-only-patch:none:180000ms:${contract}`;
   const output = '<kory-eval-patch>[]</kory-eval-patch>';
   const sessionId = `native-session-${variant}`;
   let stream =
@@ -640,7 +640,7 @@ describe('derived OpenCode text-patch eligibility quarantine', () => {
 
   test('excludes unsigned stateless execution and linked blind review without mutating the ledger', () => {
     const harnessVersion =
-      'v5-campaign-2026-09-08:opencode-stateless-text-patch:opencode-stateless-text-patch:openrouter/openrouter/free:opencode:openrouter/openrouter/free:stateless-generate-v1:text-only-patch:none:120000ms:0d18c327f9b2ca75';
+      'v1-campaign-2026-09-08:opencode-stateless-text-patch:opencode-stateless-text-patch:openrouter/openrouter/free:opencode:openrouter/openrouter/free:stateless-generate-v1:text-only-patch:none:120000ms:0d18c327f9b2ca75';
     const runs = pair('stateless-unattested', { provider: 'opencode', harnessVersion });
     runs.push(review(runs[0]!));
     const root = ledger(runs);

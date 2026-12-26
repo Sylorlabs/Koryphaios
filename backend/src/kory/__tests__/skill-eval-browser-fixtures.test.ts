@@ -14,7 +14,7 @@ import {
 import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
 import { readJsonArtifact, writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { browserControlTest } from './browser-runtime-test-policy';
 
 const roots: string[] = [];
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 function scenarioById(id: string) {
-  for (const skill of loadV5SkillPackages().packages) {
+  for (const skill of loadV1SkillPackages().packages) {
     const scenario = buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === id);
     if (scenario) return scenario;
   }
@@ -180,7 +180,7 @@ async function scoreScenario(id: string, root: string) {
   };
 }
 
-describe('real browser V5 fixtures', () => {
+describe('real browser V1 fixtures', () => {
   browserTest(
     'async operations console starts red then passes real URL/history/focus/network/viewport checks',
     async () => {
@@ -381,7 +381,7 @@ describe('real browser V5 fixtures', () => {
 
   test('browser fixtures supersede the generic external gates in readiness', () => {
     const rows = auditSkillEvalExecutionReadiness(
-      loadV5SkillPackages().packages,
+      loadV1SkillPackages().packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
       BUILTIN_SKILL_EVAL_SCORERS,
     );

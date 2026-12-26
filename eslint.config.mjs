@@ -30,7 +30,7 @@ export default [
       'outputs/**',
       'artifacts/**',
       'coverage/**',
-      'skills-v5/**',
+      'skills-v1/**',
       // Local agent state and skill eval fixtures contain vendored
       // third-party trees (including their own eslint.config.js files).
       '.koryphaios/**',

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { skillEvaluationV5ContractHash } from '../../eval/skills/skill-eval-contract-hash';
-import type { V5FullTaskFixture } from '../skill-packages';
+import { skillEvaluationV1ContractHash } from '../../eval/skills/skill-eval-contract-hash';
+import type { V1FullTaskFixture } from '../skill-packages';
 
-describe('V5 qualification/blind review contract identity', () => {
+describe('V1 qualification/blind review contract identity', () => {
   const base = {
     contractVersion: 3,
     skill: 'factual-research',
@@ -15,10 +15,10 @@ describe('V5 qualification/blind review contract identity', () => {
     const scenario = {
       id: 'factual-research-fixture',
       environment: { kind: 'public-web' },
-    } as V5FullTaskFixture;
-    expect(skillEvaluationV5ContractHash({ ...base, scenario })).toBe('42bb2690963c9d24');
+    } as V1FullTaskFixture;
+    expect(skillEvaluationV1ContractHash({ ...base, scenario })).toBe('42bb2690963c9d24');
     expect(
-      skillEvaluationV5ContractHash({
+      skillEvaluationV1ContractHash({
         ...base,
         scenario,
         materializerIds: base.materializerIds.toReversed(),
@@ -31,7 +31,7 @@ describe('V5 qualification/blind review contract identity', () => {
     const scenario = {
       id: 'factual-research-fixture',
       environment: { kind: 'synthetic' },
-    } as V5FullTaskFixture;
-    expect(skillEvaluationV5ContractHash({ ...base, scenario })).toBe('d58ad6324d7a2b95');
+    } as V1FullTaskFixture;
+    expect(skillEvaluationV1ContractHash({ ...base, scenario })).toBe('d58ad6324d7a2b95');
   });
 });

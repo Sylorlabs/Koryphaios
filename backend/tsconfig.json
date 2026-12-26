@@ -18,6 +18,6 @@
     "node_modules",
     "build",
     "src/**/__tests__/**",
-    "src/eval/skills/fixtures/react-native-expo-v5/**"
+    "src/eval/skills/fixtures/react-native-expo-v1/**"
   ]
 }

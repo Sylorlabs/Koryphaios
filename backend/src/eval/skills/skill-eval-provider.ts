@@ -250,7 +250,7 @@ async function collectProviderText(input: {
 }
 
 /**
- * Execute a V5 full-task arm through a provider's text interface only.
+ * Execute a V1 full-task arm through a provider's text interface only.
  * The provider never receives tools or a writable workspace; the host applies
  * the returned structured patch after the stream has completed.
  */
@@ -554,7 +554,7 @@ export function createOpenRouterTextOnlyPatchSkillEvalExecutor(options?: {
     disabled: false,
     headers: {
       'HTTP-Referer': 'https://koryphaios.local',
-      'X-Title': 'Koryphaios V5 qualification',
+      'X-Title': 'Koryphaios V1 qualification',
     },
   };
   const provider = new OpenAIProvider(config, 'openrouter', config.baseUrl);
@@ -597,7 +597,7 @@ export function createInferHubTextOnlyPatchSkillEvalExecutor(options?: {
     baseUrl,
     disabled: false,
     headers: {
-      'X-Title': 'Koryphaios V5 qualification',
+      'X-Title': 'Koryphaios V1 qualification',
     },
   };
   const provider = new OpenAIProvider(config, 'inferhub', baseUrl);

@@ -14,7 +14,7 @@ function available(blockers: readonly string[]): boolean {
   return false;
 }
 
-describe('integration-fault-testing V5 local runtime', () => {
+describe('integration-fault-testing V1 local runtime', () => {
   test('readiness remains fail-closed unless every declared local runtime is available', () => {
     const blockers = integrationFaultRuntimeReadiness();
     expect(blockers.length === 0 || blockers.length === 1).toBe(true);

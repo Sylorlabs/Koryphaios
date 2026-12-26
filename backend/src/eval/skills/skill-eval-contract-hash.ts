@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import type { V5FullTaskFixture } from '../../kory/skill-packages';
+import type { V1FullTaskFixture } from '../../kory/skill-packages';
 
-export interface V5SkillEvaluationContract {
+export interface V1SkillEvaluationContract {
   contractVersion: number;
   skill: string;
   packageVersion: string;
-  scenario: V5FullTaskFixture;
+  scenario: V1FullTaskFixture;
   materializerIds: readonly string[];
   scorerIds: readonly string[];
 }
@@ -14,7 +14,7 @@ export interface V5SkillEvaluationContract {
 // A change here invalidates the relevant current public-web run pairs.
 const PUBLIC_WEB_EXECUTION_NETWORK_POLICY = 'codex-public-web-https-v1';
 
-export function skillEvaluationV5ContractHash(input: V5SkillEvaluationContract): string {
+export function skillEvaluationV1ContractHash(input: V1SkillEvaluationContract): string {
   const payload = {
     contractVersion: input.contractVersion,
     skill: input.skill,

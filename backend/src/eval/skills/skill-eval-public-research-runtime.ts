@@ -1194,7 +1194,7 @@ export async function scorePublicResearchRuntime(
 
   const checks: Array<[string, boolean]> = [
     [
-      'structured research artifact identifies V5 task and run date',
+      'structured research artifact identifies V1 task and run date',
       !!report &&
         report.schemaVersion === 1 &&
         report.scenarioId === task.id &&

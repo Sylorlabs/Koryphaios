@@ -4,8 +4,16 @@ import {
   SUBSCRIPTION_PROVIDERS,
   type ResolvedPricing,
 } from '../pricing';
-import type { CostSource, CreditUsageEventRow, UsageCostBreakdownRow } from '../credit-accountant/db';
-import { getFreebuffModelDisplayName } from '../providers/freebuff-model-catalog';
+import type {
+  CostSource,
+  CreditUsageEventRow,
+  UsageCostBreakdownRow,
+} from '../credit-accountant/db';
+import {
+  getFreebuffModelDisplayName,
+  resolveFreebuffOpenRouterPricing,
+} from '../providers/freebuff-model-catalog';
+import { getCachedOpenRouterPricingCatalog } from '../providers/openrouter-pricing';
 
 type PricingResolver = (provider: string, model: string) => ResolvedPricing | null;
 
@@ -363,7 +371,30 @@ function providerSummaries(
     }
 
     const apiProvider = inferApiProvider(row.provider, row.model);
-    const resolvedPricing = apiProvider ? pricing(apiProvider, row.model) : null;
+    // Catalog-resolved Freebuff picker models (freebuff/catalog-*) have opaque
+    // ids: the generic provider-keyed lookup cannot price them. Resolve them
+    // through the Freebuff catalog resolver (legacyDigests, then display name)
+    // and price the equivalent on the OpenRouter row it returns.
+    const freebuffPricing =
+      row.provider === 'freebuff'
+        ? (() => {
+            const catalog = getCachedOpenRouterPricingCatalog();
+            const hit = catalog ? resolveFreebuffOpenRouterPricing(catalog, row.model) : null;
+            return hit
+              ? {
+                  inPerM: hit.prompt * 1_000_000,
+                  outPerM: (hit.completion ?? 0) * 1_000_000,
+                  cacheReadPerM:
+                    hit.inputCacheRead === undefined ? undefined : hit.inputCacheRead * 1_000_000,
+                  cacheWritePerM:
+                    hit.inputCacheWrite === undefined ? undefined : hit.inputCacheWrite * 1_000_000,
+                  source: 'openrouter-equivalent' as const,
+                }
+              : null;
+          })()
+        : null;
+    const resolvedPricing =
+      freebuffPricing ?? (apiProvider ? pricing(apiProvider, row.model) : null);
     const equivalent = resolvedPricing
       ? costFromPricing(resolvedPricing, row.tokensIn, row.tokensOut, {
           cacheReadTokens: row.cacheReadTokens,
@@ -619,7 +650,9 @@ function buildWindowAnalytics(
     : config.granularity === 'hour'
       ? Math.floor(now / HOUR_MS) * HOUR_MS + HOUR_MS
       : Math.floor(now / DAY_MS) * DAY_MS + DAY_MS;
-  const startTs = config.range ? config.range.startTs : alignedEnd - config.bucketCount * config.bucketMs;
+  const startTs = config.range
+    ? config.range.startTs
+    : alignedEnd - config.bucketCount * config.bucketMs;
 
   const buckets: Array<
     UsageAnalyticsSeriesBucket & {
@@ -937,16 +970,27 @@ export function summarizeUsageAnalytics(
 }
 
 /** How a range is bucketed: hourly up to two days, then daily, then coarser. */
-export function planRangeGranularity(
-  range: UsageDateRange,
-): { granularity: 'hour' | 'day'; bucketCount: number; bucketMs: number } {
+export function planRangeGranularity(range: UsageDateRange): {
+  granularity: 'hour' | 'day';
+  bucketCount: number;
+  bucketMs: number;
+} {
   const spanMs = Math.max(DAY_MS, range.endTs - range.startTs);
   if (spanMs <= 2 * DAY_MS) {
-    return { granularity: 'hour', bucketCount: Math.min(MAX_RANGE_BUCKETS, Math.ceil(spanMs / HOUR_MS)), bucketMs: HOUR_MS };
+    return {
+      granularity: 'hour',
+      bucketCount: Math.min(MAX_RANGE_BUCKETS, Math.ceil(spanMs / HOUR_MS)),
+      bucketMs: HOUR_MS,
+    };
   }
   const days = Math.ceil(spanMs / DAY_MS);
-  const bucketMs = days <= MAX_RANGE_BUCKETS ? DAY_MS : DAY_MS * Math.ceil(days / MAX_RANGE_BUCKETS);
-  return { granularity: 'day', bucketCount: Math.min(MAX_RANGE_BUCKETS, Math.ceil(spanMs / bucketMs)), bucketMs };
+  const bucketMs =
+    days <= MAX_RANGE_BUCKETS ? DAY_MS : DAY_MS * Math.ceil(days / MAX_RANGE_BUCKETS);
+  return {
+    granularity: 'day',
+    bucketCount: Math.min(MAX_RANGE_BUCKETS, Math.ceil(spanMs / bucketMs)),
+    bucketMs,
+  };
 }
 
 /** Analytics for one arbitrary calendar range, shaped exactly like a preset window. */

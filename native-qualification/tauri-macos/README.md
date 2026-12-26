@@ -7,7 +7,7 @@ trusted independent external native _scenario driver_, so it must never be
 used to set `nativeDeviceVerified` or `scenarioQualified` true.
 
 The fixture deliberately lives outside
-`skills-v5/desktop-electron-tauri/evals/environment/tauri/`. None of the
+`skills-v1/desktop-electron-tauri/evals/environment/tauri/`. None of the
 scenario, scorer, ledger, or shared main checkout is modified.
 
 ## Reproduce the measured partial run
@@ -62,7 +62,7 @@ spoof the native checkpoint protocol.
 ### Observed host evidence: October 10, 2026 PDT
 
 - Successful arm64 ad hoc signed packaged `.app` build; bundle identifier
-  `dev.koryphaios.v5.tauri.scenario2`.
+  `dev.koryphaios.v1.tauri.scenario2`.
 - Packaged executable SHA-256:
   `857df3a962c33317dedea8e76df591beb5b40bac670257289da721f475f437a2`.
 - Three distinct packaged application PIDs: `40488`, `40508`, `40525`;
@@ -95,7 +95,7 @@ external scenario driver was created or silently substituted.
 
 ## Remaining gates
 
-The existing [native harness](../../skills-v5/desktop-electron-tauri/evals/environment/tauri/README.md)
+The existing [native harness](../../skills-v1/desktop-electron-tauri/evals/environment/tauri/README.md)
 requires a separately reviewed executable, an independently pinned SHA-256,
 real native picker cancel/select/reopen, symlink retarget and denied IPC,
 packaged process+window observations, compositor screenshots, quit/relaunch,
@@ -104,6 +104,6 @@ Recording authorization for the harness's System Events/compositor witness.
 
 Even a structurally accepted receipt only produces
 `native-window-observed` with `nativeDeviceVerified: false`.
-Full V5 qualification must be performed by the independent evaluator with
+Full V1 qualification must be performed by the independent evaluator with
 paired skill/no-skill runs and blind assessment. None of those gates was
 attempted or marked passed by this worktree.

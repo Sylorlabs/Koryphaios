@@ -8,7 +8,7 @@ import {
   LANGUAGE_RUNTIME_SKILL_EVAL_MATERIALIZERS,
   LANGUAGE_RUNTIME_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-language-runtime-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 
 // Exercises the evaluator's real Bun runtime and TypeScript compiler, rather than
 // asserting that its hidden test source happens to contain specific words.
@@ -89,7 +89,7 @@ afterEach(() => {
 });
 
 async function timeoutFixture() {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'typescript-javascript-engineering',
   )!;
   const scenario = buildSkillEvalSuiteV3(skill).scenarios.find(

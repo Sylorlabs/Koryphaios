@@ -16,7 +16,7 @@ import {
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
 import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import type { SkillEvalScenarioV3 } from '../../eval/skills/skill-eval-harness';
 
 const roots: string[] = [];
@@ -171,7 +171,7 @@ function controlArtifact(p: BusinessPacket) {
 type Artifact = ReturnType<typeof controlArtifact>;
 async function fixture(id: string) {
   const root = temporary();
-  const task = loadV5SkillPackages()
+  const task = loadV1SkillPackages()
     .packages.find((p) => p.sidecar.name === 'business-case-analysis')!
     .evaluation.tasks.find((t) => t.id === id)!;
   const scenario = {
@@ -478,7 +478,7 @@ describe('business-case evidence and arithmetic evaluator', () => {
     expect(scoreBusinessCase(root, id).integrityFailure).toBe(true);
   });
   test('both synthetic full-task packets are runnable but carry no qualification claim', () => {
-    const p = loadV5SkillPackages().packages.filter(
+    const p = loadV1SkillPackages().packages.filter(
       (p) => p.sidecar.name === 'business-case-analysis',
     );
     const rows = auditSkillEvalExecutionReadiness(

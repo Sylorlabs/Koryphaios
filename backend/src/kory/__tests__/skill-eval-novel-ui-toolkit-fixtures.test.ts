@@ -10,7 +10,7 @@ import {
   NOVEL_UI_TOOLKIT_SKILL_EVAL_MATERIALIZERS,
   NOVEL_UI_TOOLKIT_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-novel-ui-toolkit-fixtures';
-import { loadV5SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages } from '../skill-packages';
 import { isUnix } from '../../runtime/platform';
 
 const roots: string[] = [];
@@ -28,7 +28,7 @@ function workspace(prefix = 'kory-novel-ui-'): string {
 }
 
 function scenario(id: string) {
-  const skill = loadV5SkillPackages().packages.find(
+  const skill = loadV1SkillPackages().packages.find(
     (item) => item.sidecar.name === 'novel-ui-toolkit',
   )!;
   return buildSkillEvalSuiteV3(skill).scenarios.find((item) => item.id === id)!;
@@ -470,7 +470,7 @@ function expectScreenshot(root: string, relativePath: string): void {
   expect(lstatSync(path).size).toBeGreaterThan(1_000);
 }
 
-describe('novel-ui-toolkit real-browser V5 evaluators', () => {
+describe('novel-ui-toolkit real-browser V1 evaluators', () => {
   browserTest(
     'canvas editor starts red then a valid custom control passes real geometry, input, focus, semantics, contrast, and render budgets',
     async () => {
