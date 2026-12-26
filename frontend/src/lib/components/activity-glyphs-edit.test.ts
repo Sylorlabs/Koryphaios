@@ -13,7 +13,7 @@ it('keeps the lead on the newest stroke and all barrel corners inside the icon f
       expect(ink[j].slice(1).split('L')[0]).toBe(ink[j - 1].split('L').at(-1));
     }
     const [x, y, degrees] = transform.match(/-?[\d.]+/g)!.map(Number);
-    const angle = degrees * Math.PI / 180;
+    const angle = (degrees * Math.PI) / 180;
     for (const h of [-1.54, 1.54]) {
       const u = x + 15.8 * Math.cos(angle) - h * Math.sin(angle);
       const v = y + 15.8 * Math.sin(angle) + h * Math.cos(angle);
@@ -30,15 +30,29 @@ it('animates only visible, running edits and restores idle ink on completion', a
   const cancel = vi.fn();
   const motion = Object.assign(new EventTarget(), { matches: false });
   vi.stubGlobal('matchMedia', () => motion);
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(callback: typeof visible) { visible = callback; }
-    observe() {}
-    disconnect() {}
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof visible) {
+        visible = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
+    tick = fn;
+    return 7;
   });
-  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => { tick = fn; return 7; });
   vi.stubGlobal('cancelAnimationFrame', cancel);
   const entry = {
-    id: 'edit', type: 'tool_call', timestamp: 1, text: '', agentName: 'Kory', agentId: 'kory', glowClass: '',
+    id: 'edit',
+    type: 'tool_call',
+    timestamp: 1,
+    text: '',
+    agentName: 'Kory',
+    agentId: 'kory',
+    glowClass: '',
     metadata: { toolCall: { id: 'call', name: 'edit_file', input: { path: 'sample.ts' } } },
   } as FeedEntryLocal;
   try {
@@ -49,7 +63,9 @@ it('animates only visible, running edits and restores idle ink on completion', a
     visible([{ isIntersecting: true }]);
     tick(500);
     expect(pencil()).toBe(pencilFrame(16).transform);
-    expect(container.querySelector('.agi-ink path')?.getAttribute('d')).toBe(pencilFrame(16).ink[0]);
+    expect(container.querySelector('.agi-ink path')?.getAttribute('d')).toBe(
+      pencilFrame(16).ink[0],
+    );
     visible([{ isIntersecting: false }]);
     expect(cancel).toHaveBeenCalledWith(7);
     motion.matches = true;
