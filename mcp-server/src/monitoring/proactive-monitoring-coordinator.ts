@@ -8,8 +8,6 @@ import { EventEmitter } from 'events';
 import { promises as fs, watchFile, unwatchFile } from 'fs';
 import { join, extname, basename, relative } from 'path';
 
-import { watch, type FSWatcher as ChokidarFSWatcher } from 'chokidar';
-
 import type { ErrorDetectorManager } from '@/detectors/error-detector-manager.js';
 import {
   UnifiedFileWatcher,
@@ -273,23 +271,31 @@ export class ProactiveMonitoringCoordinator extends EventEmitter {
       return;
     }
 
-    const watcherPatterns = this.expandConfigWatchPattern(pattern);
-    const watcher = watch(watcherPatterns, {
-      cwd: this.config.workspaceRoot,
-      persistent: true,
-      ignoreInitial: true,
-      ignorePermissionErrors: true,
-    });
-    this.configWatchers.set(pattern, watcher);
+    // Poll with fs.watchFile + stat, the same mechanism watchEslintConfigFiles
+    // uses below, instead of chokidar/inotify. On Linux CI runners the native
+    // watcher delivered zero events for files created after startup (8/8
+    // config-watch cases timed out with 0 calls while passing locally), so
+    // event-based watching of a not-yet-existing file is unreliable there.
+    // watchFile polls stat, so creation and edits surface on every platform.
+    const fileName = type;
+    const filePath = join(this.config.workspaceRoot, fileName);
 
-    const emitConfigFileChange = (filePath: string) => {
-      const absolutePath = join(this.config.workspaceRoot, filePath);
-      this.logger.info(`Configuration file changed: ${type}`, { path: filePath });
+    let lastKnownMtime = 0;
+    let knownMissing = false;
+    try {
+      const existingStat = await fs.stat(filePath);
+      lastKnownMtime = existingStat.mtimeMs;
+    } catch {
+      knownMissing = true;
+    }
+
+    const emitConfigFileChange = () => {
+      this.logger.info(`Configuration file changed: ${type}`, { path: fileName });
       const event: FileChangeEvent = {
         type: 'config-changed',
-        path: absolutePath,
-        relativePath: filePath,
-        extension: extname(filePath),
+        path: filePath,
+        relativePath: fileName,
+        extension: extname(fileName),
         language: null,
         category: 'config',
         timestamp: new Date(),
@@ -297,13 +303,24 @@ export class ProactiveMonitoringCoordinator extends EventEmitter {
       this.handleConfigFileChange(event);
     };
 
-    watcher.on('add', emitConfigFileChange);
-    watcher.on('change', emitConfigFileChange);
-    watcher.on('error', error => {
-      this.logger.warn(`Failed to watch config pattern ${pattern}`, error);
-    });
+    const listener = (current: { mtimeMs: number }) => {
+      if (current.mtimeMs === 0) {
+        knownMissing = true;
+        return;
+      }
+      const created = knownMissing;
+      knownMissing = false;
+      if (!created && current.mtimeMs === lastKnownMtime) return;
+      lastKnownMtime = current.mtimeMs;
+      emitConfigFileChange();
+    };
 
-    await this.waitForChokidarReady(watcher);
+    watchFile(filePath, { persistent: true, interval: 200 }, listener);
+    this.configWatchers.set(pattern, {
+      close: () => {
+        unwatchFile(filePath, listener);
+      },
+    });
   }
 
   private async watchEslintConfigFiles(): Promise<void> {
@@ -372,33 +389,6 @@ export class ProactiveMonitoringCoordinator extends EventEmitter {
     });
 
     await Promise.all(watcherPromises);
-  }
-
-  private async waitForChokidarReady(watcher: ChokidarFSWatcher): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      const handleReady = () => {
-        watcher.off('ready', handleReady);
-        watcher.off('error', handleError);
-        resolve();
-      };
-      const handleError = (error: Error) => {
-        watcher.off('ready', handleReady);
-        reject(error);
-      };
-
-      watcher.once('ready', handleReady);
-      watcher.once('error', handleError);
-    }).catch(error => {
-      this.logger.warn('Failed to wait for config watcher ready', error);
-    });
-  }
-
-  private expandConfigWatchPattern(pattern: string): string | string[] {
-    // A literal missing file can reach Chokidar's ready event before realpath
-    // resolution, leaving its native event filter on an unresolved alias (e.g.
-    // /var instead of /private/var). Use an exact glob so it resolves and watches
-    // the existing parent directory, without matching nested or backup manifests.
-    return pattern === 'package.json' ? '[p]ackage.json' : pattern;
   }
 
   private handleFileChange(event: WorkspaceEvent): void {

@@ -42,6 +42,11 @@ import { canonicalizePath } from '../backend/src/runtime/platform';
 const PROJECT_ROOT = join(import.meta.dir, '..');
 const BACKEND_DIR = join(PROJECT_ROOT, 'backend');
 const BACKEND_TEST_TIMEOUT_MS = 60_000;
+/** Hard kill for one spawned test file. `bun test --timeout` bounds each test
+ * but not a hung process (open handle after the last test): without this a
+ * single wedged file stalls the whole suite until the job timeout, which is
+ * what repeatedly cancelled the Windows cross-platform job. */
+const BACKEND_FILE_HARD_TIMEOUT_MS = 180_000;
 /** A file slower than this is called out so slow tiers stay visible. */
 const SLOW_FILE_WARN_MS = 30_000;
 const LIVE_PROVIDER_TEST_FLAG = 'KORY_RUN_LIVE_PROVIDER_TESTS';
@@ -224,6 +229,8 @@ function runBackendTests(
       env: { ...env, DATABASE_URL: databaseUrl },
       stdio: ['inherit', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
+      timeout: BACKEND_FILE_HARD_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
     },
   );
   return {
