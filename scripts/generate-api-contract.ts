@@ -38,9 +38,11 @@ function isolateProcessEnvironment(): () => void {
 async function main(): Promise<number> {
   const cleanup = isolateProcessEnvironment();
   let files: Record<string, string>;
+  let normalizeContractText: (text: string) => string;
   try {
-    const { renderApiContract } = await import('../backend/src/api-contract/render');
-    files = await renderApiContract();
+    const rendered = await import('../backend/src/api-contract/render');
+    normalizeContractText = rendered.normalizeContractText;
+    files = await rendered.renderApiContract();
   } finally {
     cleanup();
   }
@@ -50,7 +52,10 @@ async function main(): Promise<number> {
       .sort()
       .filter((path) => {
         const full = join(ROOT, path);
-        return !existsSync(full) || readFileSync(full, 'utf8') !== files[path];
+        return (
+          !existsSync(full) ||
+          normalizeContractText(readFileSync(full, 'utf8')) !== normalizeContractText(files[path]!)
+        );
       });
     if (stale.length > 0) {
       console.error('API contract is stale. Run `bun run api:generate` and commit the result:');

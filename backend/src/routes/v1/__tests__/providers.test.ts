@@ -217,6 +217,20 @@ mock.module('../../../providers/auth-utils', () => ({
   clearCachedToken: () => {},
   clearTokenCache: () => {},
   getKoryCodexHome: () => '/tmp/codex-home',
+  // Markers added after this mock was written; cli-detection imports them
+  // unconditionally, so a missing export fails module load before any test.
+  createFreecodeDesktopAuthMarker: () => 'freecode-desktop:installed:test',
+  isFreecodeDesktopAuthMarker: (value: string | null | undefined) =>
+    typeof value === 'string' && value.startsWith('freecode-desktop:installed:'),
+  createDeepAiCodeAuthMarker: () => 'deepai-code:installed:test',
+  isDeepAiCodeAuthMarker: (value: string | null | undefined) =>
+    typeof value === 'string' && value.startsWith('deepai-code:installed:'),
+  detectQoderCliLogin: () => false,
+  createQoderCLIAuthMarker: () => 'qoder-cli-session',
+  isQoderCLIAuthMarker: (value: string | null | undefined) => value === 'qoder-cli-session',
+  detectHermesCliLogin: () => false,
+  createHermesCLIAuthMarker: () => 'hermes-cli-session',
+  isHermesCLIAuthMarker: (value: string | null | undefined) => value === 'hermes-cli-session',
 }));
 
 const { initDb } = await import('../../../db');

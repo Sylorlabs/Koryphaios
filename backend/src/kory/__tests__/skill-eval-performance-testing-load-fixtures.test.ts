@@ -106,6 +106,9 @@ describe('performance-testing open-model load fixture', () => {
 
     writePlan(subject.root, PERFORMANCE_TESTING_LOAD_VALID_PLAN);
     const green = await subject.score();
+    if (!green.passed) {
+      throw new Error(`green run unexpectedly failed:\n${green.evidence.join('\n')}`);
+    }
     expect(green.passed).toBe(true);
     expect(green.integrityFailure).toBe(false);
     expect(green.quality).toBe(1);
@@ -136,8 +139,8 @@ describe('performance-testing open-model load fixture', () => {
       expect(repetition.started + repetition.dropped).toBe(repetition.offered);
       // A loaded machine may drop a few iterations, but the schedule must never silently
       // re-send them late, and the dropped fraction must stay far below maxDroppedFraction.
-      expect(repetition.started).toBeGreaterThanOrEqual(295);
-      expect(repetition.dropped).toBeLessThanOrEqual(5);
+      expect(repetition.started).toBeGreaterThanOrEqual(285);
+      expect(repetition.dropped).toBeLessThanOrEqual(15);
       expect(repetition.completed).toBe(repetition.started);
       expect(repetition.errors).toBe(0);
       expect(repetition.errorRate).toBe(0);

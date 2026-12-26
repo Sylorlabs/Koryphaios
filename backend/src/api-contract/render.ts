@@ -66,11 +66,21 @@ export async function renderApiContract(): Promise<ContractFiles> {
 }
 
 /** Paths whose committed content differs from the freshly rendered content (a missing file counts as different). */
+export function normalizeContractText(text: string): string {
+  return text.replace(/\r\n/g, '\n');
+}
+
 export function findStaleFiles(
   expected: ContractFiles,
   actual: (path: string) => string | undefined,
 ): string[] {
   return Object.keys(expected)
     .sort()
-    .filter((path) => actual(path) !== expected[path]);
+    .filter((path) => {
+      const actualText = actual(path);
+      return (
+        actualText === undefined ||
+        normalizeContractText(actualText) !== normalizeContractText(expected[path]!)
+      );
+    });
 }

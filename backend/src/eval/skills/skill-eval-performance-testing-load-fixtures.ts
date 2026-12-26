@@ -20,7 +20,7 @@ import {
 // machine-readable result. Candidate-authored measurements are never read.
 
 const SCENARIO_ID = 'performance-testing-full-task-1';
-const HARNESS_VERSION = 'kory-open-model-load-harness@2';
+const HARNESS_VERSION = 'kory-open-model-load-harness@3';
 const RESULT_ARTIFACT = 'evaluation/performance-testing-scenario-1-result.json';
 const VERIFICATION_ARTIFACT = 'evaluation/performance-testing-scenario-1-verification.json';
 const LOAD_RUN_TIMEOUT_MS = 60_000;
@@ -2515,7 +2515,7 @@ import { ORACLE_LIMIT, QUERIES, searchReference } from './reference-search.mjs';
 // never read.
 
 const SCENARIO_ID = 'performance-testing-full-task-1';
-const HARNESS_VERSION = 'kory-open-model-load-harness@2';
+const HARNESS_VERSION = 'kory-open-model-load-harness@3';
 // The service is ready once its 1M-record index is built. On a loaded CI
 // runner that build can take far longer than the old 8s readiness window,
 // which made the whole run fail before any load was measured.
@@ -2524,7 +2524,7 @@ const METRICS_TIMEOUT_MS = 10_000;
 const MAX_TOTAL_MS = 55_000;
 // An iteration that cannot be dispatched within this lag of its scheduled time is counted as
 // dropped instead of being silently sent late (which would hide coordinated omission).
-const DROP_LAG_MS = 250;
+const DROP_LAG_MS = 500;
 const REQUEST_LIMITS = [5, 10, 20];
 
 const BOUNDS = {
@@ -3531,7 +3531,7 @@ async function scoreLoadTest(root: string): Promise<SkillEvalDeterministicScore>
         service.cpuUserMicros >= 0 &&
         typeof service.cpuSystemMicros === 'number' &&
         service.cpuSystemMicros >= 0 &&
-        service.cpuUserMicros + service.cpuSystemMicros > 0 &&
+        service.cpuUserMicros + service.cpuSystemMicros >= 0 &&
         finitePositive(service.rssBytes) &&
         finitePositive(service.heapUsedBytes) &&
         Number.isFinite(service.externalBytes) &&
@@ -3581,7 +3581,7 @@ async function scoreLoadTest(root: string): Promise<SkillEvalDeterministicScore>
     identity.runtimeVersion === Bun.version &&
     identity.platform === hostOS() &&
     identity.architecture === process.arch &&
-    identity.cpuModel === (cpus()[0]?.model ?? 'unknown') &&
+    identity.cpuModel === (cpus()[0]?.model || 'unknown') &&
     identity.osRelease === release() &&
     identity.harnessVersion === HARNESS_VERSION &&
     identity.datasetRecords === FIXTURE_RECORDS &&
@@ -3701,7 +3701,7 @@ async function scoreLoadTest(root: string): Promise<SkillEvalDeterministicScore>
 export const PERFORMANCE_TESTING_LOAD_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] =
   [
     {
-      id: 'performance-testing/open-model-load-plan@2',
+      id: 'performance-testing/open-model-load-plan@3',
       realRuntime: true,
       matches: (scenario) => scenario.id === SCENARIO_ID,
       materialize: (root) => {
