@@ -86,10 +86,14 @@ test('mutating command claims survive restart and private state has owner-only p
     'already received',
   );
   expect(creations).toBe(1);
-  expect(statSync(join(root, 'state', '.koryphaios', 'linked-devices.json')).mode & 0o777).toBe(
-    0o600,
-  );
-  expect(statSync(join(root, 'state', '.koryphaios')).mode & 0o777).toBe(0o700);
+  // POSIX permission bits do not exist on Windows (mode is synthesized
+  // there); owner-only state is only assertable where the OS enforces it.
+  if (process.platform !== 'win32') {
+    expect(statSync(join(root, 'state', '.koryphaios', 'linked-devices.json')).mode & 0o777).toBe(
+      0o600,
+    );
+    expect(statSync(join(root, 'state', '.koryphaios')).mode & 0o777).toBe(0o700);
+  }
 });
 test('inbound and outbound agent grants are independently off, and agents cannot approve decisions', async () => {
   await expect(

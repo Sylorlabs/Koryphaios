@@ -86,7 +86,7 @@ test('materializes a returned bundle for review without applying it', () => {
   const origin = temp();
   writeFileSync(join(origin, 'app.ts'), 'one\n');
   const result = materializeDelegatedWork(origin, bundle);
-  expect(result.directory).toContain('.koryphaios/incoming/transfer-1');
+  expect(result.directory.split('\\').join('/')).toContain('.koryphaios/incoming/transfer-1');
   expect(existsSync(join(result.directory, 'changes.patch'))).toBe(true);
   expect(readFileSync(join(result.directory, 'TRANSFER.md'), 'utf8')).toContain(
     'Nothing was committed or pushed',

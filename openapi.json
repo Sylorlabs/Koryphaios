@@ -7186,6 +7186,561 @@
         "x-koryphaios-auth": "local-bearer"
       }
     },
+    "/api/compute-nodes": {
+      "get": {
+        "operationId": "getApiComputeNodes",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/compute-nodes",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/discover": {
+      "post": {
+        "operationId": "postApiComputeNodesDiscover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "timeout_ms": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/compute-nodes/discover",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/enroll": {
+      "post": {
+        "operationId": "postApiComputeNodesEnroll",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [],
+        "summary": "POST /api/compute-nodes/enroll",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "none"
+      }
+    },
+    "/api/compute-nodes/invite": {
+      "post": {
+        "operationId": "postApiComputeNodesInvite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "target_os": {
+                    "maxLength": 16,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/compute-nodes/invite",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/machines": {
+      "get": {
+        "operationId": "getApiComputeNodesMachines",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/compute-nodes/machines",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      },
+      "post": {
+        "operationId": "postApiComputeNodesMachines",
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/compute-nodes/machines",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/machines/{nodeId}/{machineId}": {
+      "delete": {
+        "operationId": "deleteApiComputeNodesMachinesByNodeIdByMachineId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "machineId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE /api/compute-nodes/machines/{nodeId}/{machineId}",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/machines/{nodeId}/{machineId}/exec": {
+      "post": {
+        "operationId": "postApiComputeNodesMachinesByNodeIdByMachineIdExec",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nodeId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "machineId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/compute-nodes/machines/{nodeId}/{machineId}/exec",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/pair": {
+      "post": {
+        "operationId": "postApiComputeNodesPair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "client_name": {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "host": {
+                    "maxLength": 255,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "port": {
+                    "maximum": 65535,
+                    "minimum": 1,
+                    "type": "number"
+                  },
+                  "token": {
+                    "maxLength": 256,
+                    "type": "string"
+                  }
+                },
+                "required": ["host", "token"],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/compute-nodes/pair",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/setup-prompt": {
+      "post": {
+        "operationId": "postApiComputeNodesSetupPrompt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "invite_token": {
+                    "maxLength": 128,
+                    "type": "string"
+                  },
+                  "target_os": {
+                    "maxLength": 16,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/compute-nodes/setup-prompt",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/{id}": {
+      "delete": {
+        "operationId": "deleteApiComputeNodesById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE /api/compute-nodes/{id}",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/{id}/images": {
+      "post": {
+        "operationId": "postApiComputeNodesByIdImages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/compute-nodes/{id}/images",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/{id}/inspect": {
+      "get": {
+        "operationId": "getApiComputeNodesByIdInspect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/compute-nodes/{id}/inspect",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
+    "/api/compute-nodes/{id}/targets/{targetId}": {
+      "patch": {
+        "operationId": "patchApiComputeNodesByIdTargetsByTargetId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "targetId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Error response"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PATCH /api/compute-nodes/{id}/targets/{targetId}",
+        "tags": ["Compute Node"],
+        "x-koryphaios-auth": "local-bearer"
+      }
+    },
     "/api/debug/log-error": {
       "post": {
         "operationId": "postApiDebugLogError",
@@ -23918,6 +24473,9 @@
     },
     {
       "name": "Collaboration"
+    },
+    {
+      "name": "Compute Node"
     },
     {
       "name": "Create Computer Use Routes()"

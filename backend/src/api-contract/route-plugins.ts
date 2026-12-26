@@ -73,6 +73,7 @@ export const API_ROUTE_PLUGINS: readonly ApiRoutePluginEntry[] = [
   { name: 'desktopUiRoutes', module: 'routes/v1/desktop-ui', export: 'desktopUiRoutes' },
   { name: 'runRoutes', module: 'routes/v1/runs', export: 'runRoutes' },
   { name: 'updateRoutes', module: 'routes/v1/updates', export: 'updateRoutes' },
+  { name: 'computeNodeRoutes', module: 'compute-nodes/routes', export: 'computeNodeRoutes' },
   {
     name: 'cliChatImportRoutes',
     module: 'routes/v1/cli-chat-import',

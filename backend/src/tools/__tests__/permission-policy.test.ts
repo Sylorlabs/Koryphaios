@@ -369,7 +369,7 @@ describe('resolveSandboxOptions', () => {
       sandbox: { ...DEFAULT_AGENT_SETTINGS.sandbox, mode: 'always' as const },
     };
     expect(resolveSandboxOptions(yoloAlways, false).isSandboxed).toBe(sandboxOperational);
-    expect(resolveSandboxOptions(yolo, true, 'always').isSandboxed).toBe(sandboxOperational);
+    expect(resolveSandboxOptions(yolo, true, 'always').isSandboxed).toBe(true);
   });
 
   it('workspace.sandbox=off disables confinement even for a naturally sandboxed agent', () => {

@@ -1273,6 +1273,109 @@ export interface KoryApiOperations {
     response: unknown;
     auth: 'local-bearer';
   };
+  'GET /api/compute-nodes': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/compute-nodes/discover': {
+    input?: {
+      body?: {
+        timeout_ms?: number;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/compute-nodes/enroll': {
+    input: undefined;
+    response: unknown;
+    auth: 'none';
+  };
+  'POST /api/compute-nodes/invite': {
+    input?: {
+      body?: {
+        target_os?: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/compute-nodes/machines': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/compute-nodes/machines': {
+    input: undefined;
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'DELETE /api/compute-nodes/machines/{nodeId}/{machineId}': {
+    input: {
+      params: { nodeId: string; machineId: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/compute-nodes/machines/{nodeId}/{machineId}/exec': {
+    input: {
+      params: { nodeId: string; machineId: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/compute-nodes/pair': {
+    input: {
+      body: {
+        client_name?: string;
+        host: string;
+        name?: string;
+        port?: number;
+        token: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/compute-nodes/setup-prompt': {
+    input?: {
+      body?: {
+        invite_token?: string;
+        target_os?: string;
+      };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'DELETE /api/compute-nodes/{id}': {
+    input: {
+      params: { id: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'POST /api/compute-nodes/{id}/images': {
+    input: {
+      params: { id: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'GET /api/compute-nodes/{id}/inspect': {
+    input: {
+      params: { id: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
+  'PATCH /api/compute-nodes/{id}/targets/{targetId}': {
+    input: {
+      params: { id: string; targetId: string };
+    };
+    response: unknown;
+    auth: 'local-bearer';
+  };
   'POST /api/debug/log-error': {
     input: undefined;
     response: unknown;
@@ -4526,6 +4629,32 @@ export const KORY_API_ROUTES: Record<KoryApiOperationKey, { method: string; path
   'PATCH /api/collab/{id}/policy': { method: 'PATCH', path: '/api/collab/{id}/policy' },
   'POST /api/collab/{id}/start': { method: 'POST', path: '/api/collab/{id}/start' },
   'GET /api/collab/{id}/state': { method: 'GET', path: '/api/collab/{id}/state' },
+  'GET /api/compute-nodes': { method: 'GET', path: '/api/compute-nodes' },
+  'POST /api/compute-nodes/discover': { method: 'POST', path: '/api/compute-nodes/discover' },
+  'POST /api/compute-nodes/enroll': { method: 'POST', path: '/api/compute-nodes/enroll' },
+  'POST /api/compute-nodes/invite': { method: 'POST', path: '/api/compute-nodes/invite' },
+  'GET /api/compute-nodes/machines': { method: 'GET', path: '/api/compute-nodes/machines' },
+  'POST /api/compute-nodes/machines': { method: 'POST', path: '/api/compute-nodes/machines' },
+  'DELETE /api/compute-nodes/machines/{nodeId}/{machineId}': {
+    method: 'DELETE',
+    path: '/api/compute-nodes/machines/{nodeId}/{machineId}',
+  },
+  'POST /api/compute-nodes/machines/{nodeId}/{machineId}/exec': {
+    method: 'POST',
+    path: '/api/compute-nodes/machines/{nodeId}/{machineId}/exec',
+  },
+  'POST /api/compute-nodes/pair': { method: 'POST', path: '/api/compute-nodes/pair' },
+  'POST /api/compute-nodes/setup-prompt': {
+    method: 'POST',
+    path: '/api/compute-nodes/setup-prompt',
+  },
+  'DELETE /api/compute-nodes/{id}': { method: 'DELETE', path: '/api/compute-nodes/{id}' },
+  'POST /api/compute-nodes/{id}/images': { method: 'POST', path: '/api/compute-nodes/{id}/images' },
+  'GET /api/compute-nodes/{id}/inspect': { method: 'GET', path: '/api/compute-nodes/{id}/inspect' },
+  'PATCH /api/compute-nodes/{id}/targets/{targetId}': {
+    method: 'PATCH',
+    path: '/api/compute-nodes/{id}/targets/{targetId}',
+  },
   'POST /api/debug/log-error': { method: 'POST', path: '/api/debug/log-error' },
   'GET /api/desktop-ui': { method: 'GET', path: '/api/desktop-ui' },
   'POST /api/desktop-ui/onboarding/replay': {

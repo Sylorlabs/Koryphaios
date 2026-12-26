@@ -1369,6 +1369,27 @@ export const KORY_TOOLS: KoryToolDef[] = [
     role: 'any',
   },
   {
+    name: 'kory__remind_of_skill',
+    description:
+      'Re-point at a skill whose full instructions are already in your context. Returns a short reminder only - it never re-pastes the skill body. Use load_skill_detail to load a skill you do not yet hold.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: {
+          type: 'string',
+          description: 'Exact active skill name already loaded in this context.',
+        },
+        source: {
+          type: 'string',
+          enum: ['personal', 'project'],
+          description: 'Required only when both personal and project copies exist.',
+        },
+      },
+      required: ['name'],
+    },
+    role: 'any',
+  },
+  {
     name: 'kory__manage_skill_feeding',
     description:
       "Control which skills the host feeds into the chat's system prompt: report the fed/blocked/in-context state, block skills so the feeder stops injecting them, or unblock. Conversation control-plane only; never touches the workspace.",

@@ -6,9 +6,19 @@ import { getCreditDb, getUsageSamplesByProvider, initCreditDb, recordUsage } fro
 
 const root = mkdtempSync(join(tmpdir(), 'freebuff-attribution-'));
 const provider = 'freebuff-attribution-fixture';
-afterAll(() => {
+afterAll(async () => {
   getCreditDb().run('DELETE FROM credit_usage WHERE provider = ?', [provider]);
-  rmSync(root, { recursive: true, force: true });
+  // Windows keeps the SQLite file locked while the connection is open, so
+  // an immediate recursive delete fails with EBUSY; retry briefly, then
+  // leave the temp dir to the OS sweeper rather than failing the suite.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+      break;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
 });
 test('separates CLI account usage and admits legacy unattributed rows only when requested', () => {
   initCreditDb(root);
