@@ -19,6 +19,9 @@ const CARD_SOURCE = readFileSync(
   join(process.cwd(), 'src/lib/components/settings/providers/ProviderCardExpanded.svelte'),
   'utf8',
 );
+// The CLI provider set moved into the providers store when the settings pane
+// was decomposed; the badge helpers here consume it via `cliLoginProviders`.
+const STORE_SOURCE = readFileSync(join(process.cwd(), 'src/lib/stores/providers.svelte.ts'), 'utf8');
 
 describe('provider deployment badge', () => {
   it('labels hybrid as cloud + local rather than as a cloud-only agent', () => {
@@ -28,7 +31,8 @@ describe('provider deployment badge', () => {
   });
 
   it('classifies Freebuff with the CLI providers', () => {
-    expect(SOURCE).toMatch(/'freebuff',/);
+    expect(SOURCE).toMatch(/cliLoginProviders/);
+    expect(STORE_SOURCE).toMatch(/'freebuff',/);
   });
 
   it('describes hybrid as a per-thread choice between a sandbox and a local agent', () => {

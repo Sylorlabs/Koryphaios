@@ -141,7 +141,7 @@ describe('ChatHeader menu', () => {
     await fireEvent.click(within(menu).getByRole('menuitem', { name: /Scheduled tasks/ }));
 
     const panel = await screen.findByRole('dialog', { name: 'Scheduled tasks' });
-    expect(mocks.apiFetch).toHaveBeenCalledWith('/api/schedules?sessionId=source');
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/api/schedules?sessionId=source&includeInactive=1');
     const row = await within(panel).findByTestId('schedule-row');
     expect(row.textContent).toContain('Summarize overnight CI');
     expect(row.textContent).toContain('Weekdays');

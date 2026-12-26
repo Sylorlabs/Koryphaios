@@ -7,10 +7,12 @@ import {
   DELEGATION_LIMITS,
   describeReturnedWork,
   type DelegatedFileChange,
-  type DelegatedWorkBundle,
   type DelegationCommitPolicy,
   type DelegationPlacement,
 } from '@koryphaios/shared/src/compute-delegation';
+import type { DelegatedWorkBundle } from '@koryphaios/shared/src/compute-delegation';
+
+export type { DelegatedWorkBundle };
 
 const GIT_MAX_BUFFER = 8 * 1024 * 1024;
 

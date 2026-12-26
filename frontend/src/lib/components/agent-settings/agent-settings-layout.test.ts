@@ -40,8 +40,8 @@ describe('Agent behavior layout', () => {
     const routing = agentsGroup.slice(agentsGroup.indexOf('How Kory chooses a sub-agent'));
     expect(routing).toContain('id="restrict-delegation-to-pools"');
     expect(routing).toContain("toggleSetting('restrictDelegationToPools')");
-    expect(routing).toContain(
-      'checked={agentSettingsStore.settings.restrictDelegationToPools === true}',
+    expect(routing).toMatch(
+      /checked=\{agentSettingsStore\.settings\.restrictDelegationToPools ===\s*true\}/,
     );
     expect(routing).toMatch(/Off \(default\): the manager may name any connected model/);
   });

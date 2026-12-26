@@ -278,6 +278,11 @@ export const CLI_ADAPTER_COMPATIBILITY = [
         'locateDeepAiCodeInstall',
         'Install discovery for the DeepAI Code desktop app / CLI shim.',
       ),
+      fixture(
+        'deepai-code',
+        'readDeepAiCodeCachedModels',
+        'Cached catalog parsing fixtures and provider plumbing; live release not qualified.',
+      ),
     ],
     revalidate: [
       'CLI shim flags and output event shapes against the installed app version',
@@ -355,7 +360,7 @@ export const CLI_ADAPTER_COMPATIBILITY = [
       ),
       fixture(
         'qoder-cli',
-        'records reasoning, tool results and usage from stream-json records',
+        'maps an assistant text block to one content delta',
         'Canned stream-json fixtures; no live CLI release was exercised.',
       ),
     ],
@@ -378,7 +383,7 @@ export const CLI_ADAPTER_COMPATIBILITY = [
       ),
       fixture(
         'hermes-cli',
-        'records text, tool events and result usage and never fabricates reasoning',
+        'never fabricates reasoning: the protocol has no thinking event',
         'Canned JSONL fixtures for the documented five event types.',
       ),
     ],

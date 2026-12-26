@@ -23,7 +23,27 @@ describe('offline CLI compatibility evidence', () => {
       );
       // If the declaration changes shape, require an explicit inventory review.
       expect(declaration, `${name} declaration must remain auditable`).not.toBeNull();
-      return [...declaration![1]!.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+      const literals = [...declaration![1]!.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+      // The harness set spreads the ACP builtins from their own module; those
+      // ids are declared there, so read them from that source instead of
+      // silently dropping every entry past the spread.
+      const spread = declaration![1]!.match(/\.\.\.(\w+)/);
+      if (spread) {
+        // The ACP names are derived from BUILTIN_ACP_CLI_SPECS by mapping each
+        // spec's provider field; read the spec literals from that array.
+        const acpSource = read('backend/src/providers/acp/builtin-cli-provider.ts');
+        const specsStart = acpSource.indexOf('BUILTIN_ACP_CLI_SPECS');
+        expect(specsStart, 'BUILTIN_ACP_CLI_SPECS must remain auditable').toBeGreaterThan(-1);
+        const specsBlock = acpSource.slice(specsStart);
+        const specsEnd = specsBlock.indexOf('\n];');
+        expect(specsEnd, 'BUILTIN_ACP_CLI_SPECS block must remain auditable').toBeGreaterThan(-1);
+        literals.push(
+          ...[...specsBlock.slice(0, specsEnd).matchAll(/provider:\s*'([^']+)'/g)].map(
+            (match) => match[1]!,
+          ),
+        );
+      }
+      return literals;
     });
     const catalog = CLI_ADAPTER_COMPATIBILITY.map((entry) => entry.provider);
     expect(new Set(catalog).size).toBe(catalog.length);

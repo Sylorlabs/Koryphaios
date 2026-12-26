@@ -362,7 +362,11 @@
       <span class="target">View evaluation</span>
     {:else if spawnedAgentId}
       <span class="action">{tool.action}</span>
-      <span class="target">Open {tool.target} chat</span>
+      {#if delegatedStatus}
+        <span class="delegated-status" data-testid="delegated-status" data-tone={delegatedTone}>{delegatedStatus}</span>
+      {:else}
+        <span class="target">Open {tool.target} chat</span>
+      {/if}
     {:else if transcript !== undefined}
       <span class="action">Completed</span><span class="target">background task</span>
     {:else if grouped && groupNarration}

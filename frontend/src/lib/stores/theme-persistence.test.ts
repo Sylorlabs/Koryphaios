@@ -58,6 +58,68 @@ beforeEach(() => {
   mocks.apiFetch.mockClear();
 });
 
+describe('app zoom persistence', () => {
+  it('defaults to 100% and scales root font size plus design tokens', async () => {
+    const fresh = await freshStore({
+      version: 2,
+      mode: 'dark',
+      font: 'inter',
+      dark: { preset: 'kintsugi', accent: 'gold', secondaryAccent: 'gold' },
+      light: { preset: 'kintsugi-light', accent: 'gold', secondaryAccent: 'gold' },
+    });
+    expect(fresh.zoom).toBe(1);
+
+    expect(fresh.zoom).toBe(1);
+    fresh.setZoom(1.3);
+    expect(fresh.zoom).toBe(1.3);
+    fresh.init();
+
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue('--app-zoom')).toBe('1.3');
+    expect(root.style.fontSize).toBe('20.8px');
+    expect(root.style.getPropertyValue('--text-base')).toBe('18.20px');
+    expect(root.style.getPropertyValue('--space-4')).toBe('20.80px');
+    // Themes stay native: the accent variable is untouched by zoom.
+    expect(root.style.getPropertyValue('--color-accent')).toBeTruthy();
+  });
+
+  it('steps, resets, and survives a reload through localStorage', async () => {
+    const fresh = await freshStore({
+      version: 2,
+      mode: 'dark',
+      font: 'inter',
+      zoom: 1.3,
+      dark: { preset: 'kintsugi', accent: 'gold', secondaryAccent: 'gold' },
+      light: { preset: 'kintsugi-light', accent: 'gold', secondaryAccent: 'gold' },
+    });
+    expect(fresh.zoom).toBe(1.3);
+
+    fresh.zoomIn();
+    expect(fresh.zoom).toBe(1.45);
+    fresh.zoomOut();
+    expect(fresh.zoom).toBe(1.3);
+    fresh.resetZoom();
+    expect(fresh.zoom).toBe(1);
+
+    const stored = JSON.parse(localStorage.getItem('koryphaios-theme') ?? '{}') as {
+      zoom?: number;
+    };
+    expect(stored.zoom).toBe(1);
+  });
+
+  it('ignores invalid persisted zoom values', async () => {
+    const fresh = await freshStore({
+      version: 2,
+      mode: 'dark',
+      font: 'inter',
+      zoom: 'huge',
+      dark: { preset: 'kintsugi', accent: 'gold', secondaryAccent: 'gold' },
+      light: { preset: 'kintsugi-light', accent: 'gold', secondaryAccent: 'gold' },
+    });
+    expect(fresh.zoom).toBe(1);
+  });
+});
+
 describe('theme appearance persistence', () => {
   it('keeps primary and secondary custom accents in one persisted v2 appearance model', async () => {
     theme.setCustomAccent({ main: '#123456', hover: '#345678' });

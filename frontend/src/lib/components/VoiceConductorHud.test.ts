@@ -66,10 +66,21 @@ describe('VoiceConductorHud', () => {
 
   it('cancel leaves the agents running', async () => {
     render(VoiceConductorHud);
-    await voiceConductor.handleUtterance('stop');
+    // A targeted stop raises a confirm; cancelling it changes nothing.
+    await voiceConductor.handleUtterance('stop worker two');
     await fireEvent.click(await screen.findByTestId('voice-conductor-cancel'));
     expect(fake.cancelSession).not.toHaveBeenCalled();
+    expect(fake.cancelAgent).not.toHaveBeenCalled();
     expect(await screen.findByText('Cancelled — nothing changed')).toBeTruthy();
+  });
+
+  it('bare stop disarms the conductor itself and cancels nothing', async () => {
+    render(VoiceConductorHud);
+    await voiceConductor.handleUtterance('stop');
+    expect(fake.cancelSession).not.toHaveBeenCalled();
+    expect(fake.cancelAgent).not.toHaveBeenCalled();
+    expect(screen.getByTestId('voice-conductor-title')).toHaveTextContent('Voice conductor stopped');
+    expect(screen.queryByTestId('voice-conductor-cancel')).toBeNull();
   });
 
   it('shows status as text in a polite live region', async () => {

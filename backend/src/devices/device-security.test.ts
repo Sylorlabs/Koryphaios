@@ -24,7 +24,7 @@ function relay() {
     hostname: '127.0.0.1',
     port: 0,
     fetch: async (req, srv) =>
-      (await router.fetch(req, srv)) ?? new Response('Not found', { status: 404 }),
+      (await router.fetch(req, srv as never)) ?? new Response('Not found', { status: 404 }),
     websocket: {
       open: (ws) => router.open(ws),
       message: (ws, message) => router.message(ws, message),
@@ -121,7 +121,7 @@ test('code pairing requires matching commit/reveal verification and explicit hos
   expect(bPeers).toHaveLength(0);
   await host.decidePair(b.identity.id, true);
   await wait(() => bPeers.length === 1);
-  expect(await guest.rpc(a.identity.id, 'workspaces')).toEqual({
+  expect(await guest.rpc<{ os: string; workspaceId: string }>(a.identity.id, 'workspaces')).toEqual({
     os: 'macOS',
     workspaceId: 'opaque-host-id',
   });
@@ -252,7 +252,7 @@ test('a mobile gateway can await another desktop without blocking encrypted resp
     () => mobile.stop(),
   );
   await Promise.all([gateway.connect(), target.connect(), mobile.connect()]);
-  expect(await mobile.rpc(hostKeys.identity.id, 'forward', { operation: 'workspaces' })).toEqual({
+  expect(await mobile.rpc<{ workspace: string }>(hostKeys.identity.id, 'forward', { operation: 'workspaces' })).toEqual({
     workspace: 'linux-owned-id',
   });
 });
@@ -292,7 +292,7 @@ test('linked devices chunk encrypted RPC payloads larger than one device envelop
   );
   await Promise.all([host.connect(), mobile.connect()]);
   const payload = 'linked-payload-'.repeat(180_000);
-  const response = await mobile.rpc(
+  const response = await mobile.rpc<{ payload: string }>(
     hostKeys.identity.id,
     'echo',
     { payload },

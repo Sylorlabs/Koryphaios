@@ -100,7 +100,7 @@
     try {
       const [workspaces, sessions] = await Promise.all([
         deviceStore.workspaces(id),
-        deviceStore.rpc(id, 'sessions'),
+        deviceStore.rpc<DeviceChat[]>(id, 'sessions'),
       ]);
       if (sequence !== loadSequence) return;
       roots = workspaces;
@@ -248,7 +248,7 @@
     creating = true;
     error = '';
     try {
-      const chat = await deviceStore.rpc(deviceId, 'create_chat', { workspaceId: folder.id });
+      const chat = await deviceStore.rpc<DeviceChat>(deviceId, 'create_chat', { workspaceId: folder.id });
       collaborationStore.closeJoinedSession();
       if (local) {
         deviceStore.closeChat();

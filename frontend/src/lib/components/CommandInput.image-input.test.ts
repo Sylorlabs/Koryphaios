@@ -156,6 +156,7 @@ describe('composer image capability correction', () => {
       'allow',
       undefined,
       undefined,
+      undefined,
     ]);
     expect(hasTrustedImageModel(localStorage, model)).toBe(false);
   });

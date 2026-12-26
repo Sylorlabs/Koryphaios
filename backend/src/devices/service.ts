@@ -451,13 +451,13 @@ export class DeviceService {
       throw new Error('Chat is outside this device’s shared workspaces');
     return chat;
   }
-  async execute(
+  async execute<T = unknown>(
     peer: LinkedDevice | null,
     operation: string,
     input: Record<string, unknown>,
     actor: 'user' | 'agent',
     requestId: string,
-  ): Promise<unknown> {
+  ): Promise<T> {
     const authorize = () => {
       const current = peer ? this.store!.peers.find((p) => p.id === peer.id) : null;
       if (peer && !current) throw new Error('Device link was revoked');
@@ -500,9 +500,9 @@ export class DeviceService {
       requests[id] = now;
       this.save();
     };
-    if (operation === 'identity') return this.store!.identity;
+    if (operation === 'identity') return this.store!.identity as T;
     if (operation === 'devices')
-      return [this.store!.identity, ...this.status().peers.filter((p) => p.kind === 'desktop')];
+      return [this.store!.identity, ...this.status().peers.filter((p) => p.kind === 'desktop')] as T;
     if (operation === 'forward') {
       if (actor === 'agent' || !peer || peer.kind !== 'mobile')
         throw new Error('Only a linked mobile controller can use this gateway');
@@ -545,16 +545,16 @@ export class DeviceService {
         const key = `${input.deviceId}:${String((input.input as Record<string, unknown>)?.sessionId ?? '')}`;
         const watchers = this.gatewayWatches.get(key);
         watchers?.delete(peer.id);
-        if (watchers?.size) return { closed: true };
+        if (watchers?.size) return { closed: true } as T;
         this.gatewayWatches.delete(key);
       }
       return this.rpc(
         input.deviceId,
         String(input.operation),
         (input.input ?? {}) as Record<string, unknown>,
-      );
+      ) as Promise<T>;
     }
-    if (operation === 'workspaces') return this.workspaces();
+    if (operation === 'workspaces') return this.workspaces() as T;
     if (operation === 'browse_folders') {
       if (actor !== 'user') throw new Error('Only users can choose a local folder');
       const owner = peer?.id ?? 'local';
@@ -580,7 +580,7 @@ export class DeviceService {
         parent:
           dirname(root) === root ? null : this.folderHandle(realpathSync(dirname(root)), owner),
         folders,
-      };
+      } as T;
     }
     if (operation === 'folders') {
       const root = this.resolveWorkspace(input.workspaceId);
@@ -597,7 +597,7 @@ export class DeviceService {
           return isContainedBy(root, path)
             ? [{ id: this.workspaceId(path), name: e.name, displayPath: path }]
             : [];
-        });
+        }) as T;
     }
     const ctx = getContext();
     if (operation === 'sessions') {
@@ -617,7 +617,7 @@ export class DeviceService {
           /* Unshared chats never cross the link. */
         }
       }
-      return results;
+      return results as T;
     }
     if (operation === 'create_chat') {
       const picked =
@@ -664,7 +664,7 @@ export class DeviceService {
         deviceName: this.store!.identity.name,
         workspaceName: basename(root),
         delegation,
-      };
+      } as T;
     }
     if (operation === 'workbench' && peer?.kind === 'mobile') {
       if (actor !== 'user') throw new Error('Only a linked user can control the target workbench.');
@@ -675,7 +675,7 @@ export class DeviceService {
         typeof input.sessionId === 'string' && input.sessionId.length <= 200
           ? input.sessionId
           : null;
-      return executeDeviceWorkbench(sessionId, input, authorize, 'mobile');
+      return (await executeDeviceWorkbench(sessionId, input, authorize, 'mobile')) as T;
     }
     const chat = await this.requireChat(input.sessionId);
     authorize();
@@ -724,7 +724,7 @@ export class DeviceService {
           ? { ...event, type: 'session.replay_skipped', payload: null, replayed: true }
           : { ...event, replayed: true };
       });
-      if (!pruned) return replayed;
+      if (!pruned) return replayed as T;
       const marker: WSMessage<SessionHistoryPrunedPayload> = {
         type: 'session.history_pruned',
         sessionId: chat.id,
@@ -732,7 +732,7 @@ export class DeviceService {
         timestamp: Date.now(),
         payload: { epoch: pruned.epoch, throughSequence: pruned.sequence },
       };
-      return [marker, ...replayed];
+      return [marker, ...replayed] as T;
     }
     if (operation === 'workbench') {
       if (actor !== 'user' || peer?.kind !== 'desktop')
@@ -742,15 +742,15 @@ export class DeviceService {
       if (run && run.peerId !== peer.id)
         throw new Error('This provider run belongs to another linked desktop.');
       const call = () => executeDeviceWorkbench(chat.id, input, authorize, 'desktop');
-      if (run) return withProviderExecutionScope(run.staged.scope, call);
-      if (input.providerBundle === undefined) return call();
+      if (run) return (await withProviderExecutionScope(run.staged.scope, call)) as T;
+      if (input.providerBundle === undefined) return (await call()) as T;
       const staged = stageDeviceProviders(input.providerBundle, chat.id, authorize);
       try {
         const result = await withProviderExecutionScope(staged.scope, call);
         if (result.status >= 200 && result.status < 300)
           this.retainProviderRun(chat.id, peer.id, staged);
         else staged.cleanup();
-        return result;
+        return result as T;
       } catch (error) {
         staged.cleanup();
         throw error;
@@ -760,7 +760,7 @@ export class DeviceService {
       const key = `${peer?.id}:${chat.id}`;
       this.watches.get(key)?.();
       this.watches.delete(key);
-      return { closed: true };
+      return { closed: true } as T;
     }
     if (operation === 'open_chat' || operation === 'snapshot') {
       // Capture the replay boundary before awaiting snapshot reads. Events
@@ -793,7 +793,7 @@ export class DeviceService {
         question: await getPendingQuestion(chat.id),
         review: await getPendingSessionReview(chat.id),
         eventCursor,
-      };
+      } as T;
     }
     if (operation === 'prompt') {
       const prompt = parseDevicePrompt(input);
@@ -843,7 +843,7 @@ export class DeviceService {
         // admitted as its next turn — there is no provider execution to
         // retain on this peer yet.
         staged?.cleanup();
-        return { accepted: true, runId: '', steeringCommandId: submission.steeringCommandId };
+        return { accepted: true, runId: '', steeringCommandId: submission.steeringCommandId } as T;
       }
       if (staged && submission.accepted === true) {
         const previous = this.providerRuns.get(chat.id);
@@ -853,9 +853,9 @@ export class DeviceService {
         }
         this.retainProviderRun(chat.id, peer!.id, staged, submission.completion);
       } else staged?.cleanup();
-      if (!submission.accepted) return { accepted: false, result: submission.result };
+      if (!submission.accepted) return { accepted: false, result: submission.result } as T;
       void submission.completion.catch(() => undefined);
-      return { accepted: true, runId: submission.runId };
+      return { accepted: true, runId: submission.runId } as T;
     }
     if (operation === 'cancel') {
       claim();
@@ -868,7 +868,7 @@ export class DeviceService {
         run.staged.cleanup();
         this.providerRuns.delete(chat.id);
       }
-      return { cancelled: true };
+      return { cancelled: true } as T;
     }
     if (operation === 'answer') {
       if (actor === 'agent')
@@ -893,7 +893,7 @@ export class DeviceService {
         throw new Error('This provider run belongs to another linked desktop.');
       if (run) await withProviderExecutionScope(run.staged.scope, answer);
       else await answer();
-      return { answered: true };
+      return { answered: true } as T;
     }
     if (operation === 'permission') {
       if (actor === 'agent') throw new Error('Agents cannot approve remote permissions');
@@ -915,7 +915,7 @@ export class DeviceService {
               : undefined;
       if (!option || !toolApprovalQueue.respond(chat.id, permissionId, option))
         throw new Error('This permission request could not be settled');
-      return { responded: true, permissionId };
+      return { responded: true, permissionId } as T;
     }
     if (operation === 'export_work') {
       const stored = this.store!.delegations?.[chat.id] ?? {
@@ -940,7 +940,7 @@ export class DeviceService {
         sourceSessionId: stored.sourceSessionId,
         transferId: typeof input.transferId === 'string' ? input.transferId : stored.transferId,
         summary: typeof input.summary === 'string' ? input.summary : undefined,
-      });
+      }) as T;
     }
     if (operation === 'review') {
       if (actor === 'agent') throw new Error('Agents cannot approve remote changes');
@@ -978,7 +978,7 @@ export class DeviceService {
         reviewId: resolved.reviewId,
         reviewRevision: resolved.reviewRevision,
         status: resolved.status,
-      };
+      } as T;
     }
     throw new Error('Unsupported device operation');
   }

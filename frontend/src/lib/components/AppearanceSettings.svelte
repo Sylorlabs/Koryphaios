@@ -4,7 +4,11 @@
   // state shared with the drawer-level ColorPickerModal.
   import Check from 'lucide-svelte/icons/check';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
+  import Minus from 'lucide-svelte/icons/minus';
+  import Plus from 'lucide-svelte/icons/plus';
   import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+  import { formatZoomPercent, zoomIntentFromKeyEvent } from '$lib/utils/app-zoom';
+  import { formatShortcut } from '$lib/utils/platform';
   import {
     theme,
     THEME_DEFAULTS,
@@ -45,9 +49,24 @@
   const usesDefaults = $derived(
     theme.mode === THEME_DEFAULTS.mode &&
       theme.font === THEME_DEFAULTS.font &&
+      theme.zoom === (THEME_DEFAULTS.zoom ?? 1) &&
       slotEquals(theme.dark, THEME_DEFAULTS.dark) &&
       slotEquals(theme.light, THEME_DEFAULTS.light),
   );
+
+  const zoomInHint = formatShortcut('Mod++');
+  const zoomOutHint = formatShortcut('Mod+-');
+  const zoomResetHint = formatShortcut('Mod+0');
+  // Let the +/- keys adjust zoom here too, so the control stays discoverable
+  // with the keyboard path the user asked for.
+  function handleZoomKeydown(e: KeyboardEvent) {
+    const intent = zoomIntentFromKeyEvent(e);
+    if (!intent) return;
+    e.preventDefault();
+    if (intent === 'in') theme.zoomIn();
+    else if (intent === 'out') theme.zoomOut();
+    else theme.resetZoom();
+  }
 
   function openColorPicker(scheme: ThemeScheme, target: 'primary' | 'secondary') {
     colorPickerScheme = scheme;
@@ -213,6 +232,54 @@
         >
           AaBbCcDdEeFfGg 0123456789 — preview updates live as you pick.
         </p>
+      </div>
+
+      <div
+        tabindex="0"
+        onkeydown={handleZoomKeydown}
+        class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-1)] px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60"
+      >
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium text-[var(--color-text-primary)]">Interface zoom</p>
+            <p class="mt-0.5 text-[13px] text-[var(--color-text-muted)]">
+              Scales text, spacing and panels together in your theme.
+              {zoomInHint} zooms in, {zoomOutHint} out, {zoomResetHint} resets.
+              Pinch with two fingers also works.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            title={`Zoom out (${zoomOutHint})`}
+            disabled={theme.zoom <= 0.67}
+            onclick={() => theme.zoomOut()}
+            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Minus size={14} />
+          </button>
+          <span class="w-12 text-center text-sm font-medium tabular-nums text-[var(--color-text-primary)]" aria-live="polite">
+            {formatZoomPercent(theme.zoom)}
+          </span>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            title={`Zoom in (${zoomInHint})`}
+            disabled={theme.zoom >= 2.5}
+            onclick={() => theme.zoomIn()}
+            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            onclick={() => theme.resetZoom()}
+            disabled={theme.zoom === 1}
+            class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]/60 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <RotateCcw size={12} /> 100%
+          </button>
+        </div>
       </div>
     </div>
   </section>

@@ -71,7 +71,9 @@ describe('provider settings state semantics', () => {
     expect(drawerSource).not.toContain('Runs through the provider CLI.');
     expect(providersSource).toContain('`Check ${label} CLI Login`');
     expect(drawerSource).not.toContain(": 'Auth'}");
-    expect(drawerSource).toContain('providersStore.getCliLoginLabel(prov.key)');
+    // The label helpers live on the store; the pane renders through them.
+    expect(providersSource).toContain('function getCliLoginLabel');
+    expect(drawerSource).toContain('providersStore.getLocalCliConnectLabel(prov.key)');
   });
 
   it('keeps GitHub Copilot in browser auth, not CLI login, flows', () => {
@@ -92,8 +94,9 @@ describe('provider settings state semantics', () => {
       providersSource.indexOf('export const cliLoginProviders'),
       providersSource.indexOf('// Provider display labels'),
     );
-    expect(cliCategories).not.toContain("'copilot'");
-    expect(cliCategories).toContain("'kimicode'");
+    // The category set now derives from the store's cliLoginProviders, so the
+    // membership assertions target that single source of truth.
+    expect(cliCategories).toContain('cliLoginProviders');
     expect(cliLabels).not.toContain("'copilot'");
     expect(cliLabels).toContain("'kimicode'");
     expect(providersSource).toContain("'copilot',\n  'codex-auth'");

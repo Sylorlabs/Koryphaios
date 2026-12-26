@@ -1,6 +1,6 @@
 import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
 import { apiUrl } from '$lib/utils/api-url';
-import { sessionStore } from './sessions.svelte';
+import { sessionStore, type LifecycleSession } from './sessions.svelte';
 import { wsStore } from './websocket.svelte';
 import { deviceRouting, deviceSessionKey, mapDeviceSessionIds } from './device-routing.svelte';
 import type { KoryAskUserPayload, KorySessionChangesPayload } from '@koryphaios/shared';
@@ -427,7 +427,12 @@ export const deviceStore = {
     const pending = ticket(owner);
     listen();
     try {
-      const result = await this.rpc(chat.deviceId, 'open_chat', { sessionId: chat.id });
+      const result =
+        await this.rpc<RemoteSnapshot & { session?: LifecycleSession }>(
+        chat.deviceId,
+        'open_chat',
+        { sessionId: chat.id },
+      );
       if (own === generation && applySnapshot(result, pending)) {
         if (result.session) {
           sessionStore.attachDeviceSession(mapDeviceSessionIds(result.session, chat, true));
@@ -446,7 +451,7 @@ export const deviceStore = {
     const chat = owner.chat;
     const pending = ticket(owner);
     try {
-      const result = await this.rpc(chat.deviceId, operation, { sessionId: chat.id });
+      const result = await this.rpc<RemoteSnapshot>(chat.deviceId, operation, { sessionId: chat.id });
       return applySnapshot(result, pending);
     } catch (e) {
       if (ownsChat(owner) && pending.request === snapshotRequest)
@@ -480,7 +485,7 @@ export const deviceStore = {
     actions = new Map(actions).set(key, attempt);
     error = '';
     try {
-      const result = await this.rpc(owner.chat.deviceId, 'prompt', {
+      const result = await this.rpc<{ accepted?: boolean }>(owner.chat.deviceId, 'prompt', {
         sessionId: owner.chat.id,
         content,
       });
@@ -510,7 +515,9 @@ export const deviceStore = {
     const attempt = {};
     actions = new Map(actions).set(key, attempt);
     try {
-      const result = await this.rpc(owner.chat.deviceId, 'cancel', { sessionId: owner.chat.id });
+      const result = await this.rpc<{ cancelled?: boolean }>(owner.chat.deviceId, 'cancel', {
+        sessionId: owner.chat.id,
+      });
       if (!result.cancelled) throw new Error('The host did not confirm the stop request.');
       if (ownsChat(owner)) await this.refreshChat(owner);
     } catch (e) {
@@ -538,7 +545,7 @@ export const deviceStore = {
     };
     answerResponses = new Map(answerResponses).set(key, attempt);
     try {
-      const result = await this.rpc(owner.chat.deviceId, 'answer', {
+      const result = await this.rpc<{ answered?: boolean }>(owner.chat.deviceId, 'answer', {
         sessionId: owner.chat.id,
         questionId: expected.questionId,
         selection,

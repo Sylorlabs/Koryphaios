@@ -380,10 +380,11 @@
                               </div>
                               {#if (cli.apiValueCoverage === 'full' ? cli.apiFreshValueUsd : cli.apiFreshInputValueUsd) !== undefined}
                                 <div class="text-[11px] text-[var(--color-text-muted)]">
-                                  fresh-rate value ${(cli.apiValueCoverage === 'full'
-                                    ? cli.apiFreshValueUsd
-                                    : cli.apiFreshInputValueUsd
-                                  ).toFixed(4)}
+                                  fresh-rate value ${(
+                                    cli.apiValueCoverage === 'full'
+                                      ? cli.apiFreshValueUsd
+                                      : cli.apiFreshInputValueUsd
+                                  )?.toFixed(4) ?? ''}
                                 </div>
                               {/if}
                               {#if cli.apiCacheAdjustedValueUsd !== undefined}

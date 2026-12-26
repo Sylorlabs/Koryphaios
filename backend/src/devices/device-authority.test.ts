@@ -186,7 +186,7 @@ test('remote open snapshot captures its replay boundary before asynchronous read
     releaseRecent([]);
     const result = await request;
     expect(capturedBeforeMessages).toBe(1);
-    expect(result.eventCursor).toEqual(boundary);
+    expect((result as { eventCursor?: unknown }).eventCursor).toEqual(boundary);
   } finally {
     releaseRecent([]);
     cursor.mockRestore();
@@ -233,7 +233,7 @@ test('mobile forwarding cannot bypass durable command deduplication', async () =
   let calls = 0;
   service.rpc = async () => {
     calls++;
-    return { accepted: true };
+    return { accepted: true } as never;
   };
   const id = crypto.randomUUID();
   const input = {
@@ -305,12 +305,23 @@ test('user folder browsing reaches nested local folders with peer-bound handles 
     },
     wsManager: { onSessionEvent: () => () => {} },
   } as unknown as AppContext);
+  type FolderListing = {
+    current: { id: string; displayPath: string };
+    parent: { id: string } | null;
+    folders: Array<{ id: string; name: string }>;
+  };
   const browse = (workspaceId: string) =>
-    service.execute(peer, 'browse_folders', { workspaceId }, 'user', crypto.randomUUID());
+    service.execute<FolderListing>(
+      peer,
+      'browse_folders',
+      { workspaceId },
+      'user',
+      crypto.randomUUID(),
+    );
   const initial = await browse(service.workspaces()[0]!.id);
-  const parent = await browse(initial.parent.id);
-  const outsideListing = await browse(parent.folders.find((f: any) => f.name === 'outside').id);
-  const chosen = await browse(outsideListing.folders.find((f: any) => f.name === 'nested').id);
+  const parent = await browse(initial.parent!.id);
+  const outsideListing = await browse(parent.folders.find((f) => f.name === 'outside')!.id);
+  const chosen = await browse(outsideListing.folders.find((f) => f.name === 'nested')!.id);
   expect(chosen.current.displayPath).toBe(nested);
   expect(service.workspaces()).toHaveLength(1);
   await expect(

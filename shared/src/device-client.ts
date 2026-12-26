@@ -105,7 +105,7 @@ export class DeviceClient {
   get connected() {
     return this.socket?.readyState === WebSocket.OPEN;
   }
-  private async fetch(path: string, body: unknown) {
+  private async fetch<TResponse = { error?: string }>(path: string, body: unknown): Promise<TResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
@@ -131,7 +131,7 @@ export class DeviceClient {
         throw new Error(
           result.error || `Device relay unavailable (HTTP ${response.status})`,
         );
-      return result;
+      return result as TResponse;
     } finally {
       clearTimeout(timer);
     }
@@ -154,12 +154,12 @@ export class DeviceClient {
     return connecting;
   }
   private async connectOnce(generation: number): Promise<void> {
-    const { nonce } = await this.fetch('/devices/challenge', {});
+    const { nonce } = await this.fetch<{ nonce: string }>('/devices/challenge', {});
     const signature = await this.cryptography.deviceSign(
       this.options.privateKey,
       JSON.stringify([nonce, this.options.identity]),
     );
-    const registration = await this.fetch('/devices/register', {
+    const registration = await this.fetch<{ token: string }>('/devices/register', {
       identity: this.options.identity,
       nonce,
       signature,
@@ -271,8 +271,10 @@ export class DeviceClient {
   async pair(code: string, pinnedId?: string) {
     if (!this.connected) await this.connect();
     const identity = (
-      await this.fetch('/devices/pair/lookup', { hash: await this.cryptography.pairingHash(code) })
-    ).identity as DeviceIdentity;
+      await this.fetch<{ identity: DeviceIdentity }>('/devices/pair/lookup', {
+        hash: await this.cryptography.pairingHash(code),
+      })
+    ).identity;
     if (
       (await this.cryptography.deviceKeyId(identity.publicKey)) !== identity.id ||
       (pinnedId && pinnedId !== identity.id) ||

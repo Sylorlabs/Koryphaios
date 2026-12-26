@@ -25,6 +25,7 @@
   import DOMPurify from 'dompurify';
   import { dispatchNoteLinkClick } from '$lib/utils/kory-link-favicon';
   import { handleCodeCopyClick } from '$lib/utils/code-block';
+  import { pinchFactorFromDeltaY, zoomIntentFromKeyEvent } from '$lib/utils/app-zoom';
 
   let { children } = $props();
   let showInitialLoad = $state(true);
@@ -256,11 +257,56 @@
     };
     document.addEventListener('copy', handleCopy);
 
+    // App zoom: Mod/Ctrl +/-/0 and pinch (ctrl+wheel, and Safari's gesturestart
+    // family) scale the whole interface through the theme store instead of the
+    // browser page zoom. Capture phase + preventDefault stops the webview's
+    // own zoom; the zoom is persisted with the appearance config.
+    const handleZoomKey = (e: KeyboardEvent) => {
+      const intent = zoomIntentFromKeyEvent(e);
+      if (!intent) return;
+      e.preventDefault();
+      if (intent === 'in') theme.zoomIn();
+      else if (intent === 'out') theme.zoomOut();
+      else theme.resetZoom();
+    };
+    let pinchActive = false;
+    const handlePinchWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      pinchActive = true;
+      theme.setZoom(theme.zoom * pinchFactorFromDeltaY(e.deltaY, e.deltaMode));
+    };
+    const handleGestureStart = (e: Event) => {
+      e.preventDefault();
+      pinchActive = true;
+    };
+    const handleGestureChange = (e: Event) => {
+      e.preventDefault();
+      const scale = (e as unknown as { scale?: number }).scale;
+      if (pinchActive && typeof scale === 'number' && Number.isFinite(scale) && scale > 0) {
+        theme.setZoom(scale);
+      }
+    };
+    const handleGestureEnd = (e: Event) => {
+      e.preventDefault();
+      pinchActive = false;
+    };
+    window.addEventListener('keydown', handleZoomKey, true);
+    window.addEventListener('wheel', handlePinchWheel, { passive: false });
+    window.addEventListener('gesturestart', handleGestureStart as EventListener);
+    window.addEventListener('gesturechange', handleGestureChange as EventListener);
+    window.addEventListener('gestureend', handleGestureEnd as EventListener);
+
     return () => {
       clearTimeout(startupNotice);
       window.removeEventListener('click', handleExternalLinks);
       window.removeEventListener('click', handleCodeCopy, true);
       document.removeEventListener('copy', handleCopy);
+      window.removeEventListener('keydown', handleZoomKey, true);
+      window.removeEventListener('wheel', handlePinchWheel);
+      window.removeEventListener('gesturestart', handleGestureStart as EventListener);
+      window.removeEventListener('gesturechange', handleGestureChange as EventListener);
+      window.removeEventListener('gestureend', handleGestureEnd as EventListener);
     };
   });
 

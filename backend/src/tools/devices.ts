@@ -416,7 +416,11 @@ export class TransferSessionTool implements Tool {
           ? call.input.title.trim()
           : `${origin.title} (moved)`
       ).slice(0, 80);
-      const chat = await this.devices.rpc<{ id: string; deviceName?: unknown }>(
+      const chat = await this.devices.rpc<{
+        id: string;
+        deviceName?: unknown;
+        workspaceName?: unknown;
+      }>(
         deviceId,
         'create_chat',
         { workspaceId, title, delegation },

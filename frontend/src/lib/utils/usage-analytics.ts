@@ -1,3 +1,5 @@
+import type { FreebuffAccountSnapshot } from '@koryphaios/shared';
+
 export type UsageWindowKey = '24h' | '7d' | '30d' | '90d';
 /** A preset window, or `custom` when the user picked a calendar range. */
 export type UsageRangeKey = UsageWindowKey | 'custom';
@@ -230,12 +232,50 @@ export interface RawUsageModel {
   spendUsd?: number;
   spendCents?: number;
   apiEquivalentUsd?: number;
+  apiEquivalent?: string;
+  apiProvider?: string;
   apiValueUsd?: number;
+  apiValueCoverage?: 'full' | 'input-only';
+  apiValueMinUsd?: number;
+  apiValueMaxUsd?: number;
+  apiCacheAdjustedValueUsd?: number;
   inferenceValueUsd?: number;
-  tokensIn?: number;
-  tokensOut?: number;
+  tokensIn: number;
+  tokensOut: number;
+  promptUsdPerMillion?: number;
+  completionUsdPerMillion?: number;
+  cacheReadUsdPerMillion?: number;
+  cacheWriteUsdPerMillion?: number;
+  pricingHasThresholds?: boolean;
   hasKnownCost?: boolean;
   pricingIncomplete?: boolean;
+}
+
+export interface RawUsageQuota {
+  label: string;
+  usedPercent: number;
+  resetsAt: number | null;
+  windowMinutes: number | null;
+}
+
+export interface RawDetectedCliAccount {
+  id: string;
+  provider: string;
+  label: string;
+  email?: string | null;
+  plan?: string | null;
+  connectionState?: string;
+}
+
+export interface RawProviderBalance {
+  provider: string;
+  availableUsd: number | null;
+  usedUsd?: number;
+  detail?: string;
+  plan?: string;
+  allowanceUsedPercent?: number;
+  allowanceResetsAt?: number;
+  fetchedAt: number;
 }
 
 export interface RawUsageProvider {
@@ -253,8 +293,8 @@ export interface RawUsageProvider {
 
 export interface RawUsageWindowEntry {
   period?: string;
-  tokensIn?: number;
-  tokensOut?: number;
+  tokensIn: number;
+  tokensOut: number;
   cacheRead?: number;
   activeDays?: number;
   apiValueUsd?: number;
@@ -263,11 +303,33 @@ export interface RawUsageWindowEntry {
 }
 
 export interface RawCliUsage {
-  provider?: string;
+  provider: string;
+  accountId?: string;
+  accountLabel?: string;
+  accountEmail?: string;
+  available?: boolean;
+  attribution?: 'account' | 'unavailable';
+  attributionNote?: string;
+  planType?: string;
+  creditBalance?: string | null;
+  freebuffAccount?: FreebuffAccountSnapshot;
+  usageSource?: 'local-session-history' | 'codex-app-server' | 'kory-provider-events';
+  usagePrecision?: 'provider-reported' | 'input-context-only';
   windows?: RawUsageWindowEntry[];
   dailyUsage?: Array<{ date: string; tokens: number }>;
   apiValueUsd?: number;
+  apiValueCoverage?: 'full' | 'input-only';
+  apiValueMinUsd?: number;
+  apiValueMaxUsd?: number;
+  apiFreshInputValueUsd?: number;
+  apiFreshValueUsd?: number;
+  apiCacheAdjustedValueUsd?: number;
+  cacheAccounting?: 'provider-reported' | 'unavailable';
+  quotaSource?: 'live-cli-account';
+  quotas?: RawUsageQuota[];
   byModel?: RawUsageModel[];
+  apiProviderName?: string;
+  updatedAt?: number;
 }
 
 export interface RawUsageSeriesBucket {
@@ -308,6 +370,8 @@ export interface BillingCreditsRaw {
   };
   byProvider?: RawUsageProvider[];
   cliUsage?: RawCliUsage[];
+  detectedCliAccounts?: RawDetectedCliAccount[];
+  balances?: RawProviderBalance[];
   availableBillingProviders?: string[];
   hasKnownSpend?: boolean;
   pricingIncomplete?: boolean;
@@ -540,7 +604,7 @@ export function deriveUsageWindowView(
   const processedTokens =
     rawWindow && filterNorm === 'all' && (rawWindow.totals?.processedTokens ?? 0) > 0
       ? Math.max(
-          rawWindow.totals.processedTokens,
+          rawWindow.totals?.processedTokens ?? 0,
           providers.reduce((sum, p) => sum + p.tokens, 0),
         )
       : providers.reduce((sum, p) => sum + p.tokens, 0);
@@ -557,7 +621,7 @@ export function deriveUsageWindowView(
   const outputTokens =
     rawWindow && filterNorm === 'all' && (rawWindow.totals?.outputTokens ?? 0) > 0
       ? Math.max(
-          rawWindow.totals.outputTokens,
+          rawWindow.totals?.outputTokens ?? 0,
           providers.reduce((sum, p) => sum + p.tokensOut, 0),
         )
       : providers.reduce((sum, p) => sum + p.tokensOut, 0);
@@ -666,7 +730,7 @@ export function deriveUsageWindowView(
 
   const sessionCount =
     rawWindow && filterNorm === 'all' && (rawWindow.sessionCount ?? 0) > 0
-      ? rawWindow.sessionCount
+      ? rawWindow.sessionCount ?? 0
       : providers.reduce((sum, p) => sum + p.sessionCount, 0);
 
   const hasKnownSpend =

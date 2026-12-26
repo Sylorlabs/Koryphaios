@@ -68,6 +68,13 @@ function codexIdleMs(): number {
   const raw = Number(process.env.KORY_TEST_CODEX_IDLE_MS ?? '');
   return Number.isFinite(raw) && raw > 0 ? raw : CODEX_TIMEOUT_MS;
 }
+/** Absolute bound for one codex turn. The CLI's own "waiting for network"
+ *  reconnect notices are complete JSONL lines, so they re-arm the idle
+ *  clock by design (they are real progress while the CLI retries). Without
+ *  a ceiling a permanently unreachable backend would hold the turn open
+ *  forever on keepalive lines alone. 4x the idle window, deferred while a
+ *  tool/command item is open (genuine work in progress). */
+const CODEX_CEILING_FACTOR = 4;
 
 const CODEX_MODEL_LIST_TIMEOUT_MS = 15_000;
 const CODEX_MODELS_CACHE_MS = 5 * 60_000;
@@ -1262,9 +1269,20 @@ export class CodexCliProvider implements Provider {
     // Items the CLI started and has not completed. A command or tool call that
     // runs for minutes prints nothing, which is not a hung turn.
     const openItems = new Set<string>();
-    const timeout = idleTurnTimeout(request.sessionId, codexIdleMs(), requestTermination, {
-      deferWhile: () => openItems.size > 0,
-    });
+    let timedOut = false;
+    const timeout = idleTurnTimeout(
+      request.sessionId,
+      codexIdleMs(),
+      () => {
+        timedOut = true;
+        requestTermination();
+      },
+      {
+        deferWhile: () => openItems.size > 0,
+        ceilingMs: codexIdleMs() * CODEX_CEILING_FACTOR,
+        ceilingDeferWhile: () => openItems.size > 0,
+      },
+    );
 
     child.stderr.on('data', (chunk: Buffer) => (stderr = appendPrivateDiagnostic(stderr, chunk)));
     const consumeLine = (line: string) => {
@@ -1359,6 +1377,22 @@ export class CodexCliProvider implements Provider {
       consumeLine(stdoutBuffer);
       while (queue.length) yield queue.shift()!;
       if (request.signal?.aborted) return;
+      // The idle/ceiling timeout killed the child: surface a transient
+      // error instead of synthesizing a successful complete from the
+      // SIGTERM exit (same guard as cursor/qoder/hermes/codebuddy). The
+      // remembered reconnect class decides transience when present.
+      if (timedOut) {
+        if (reconnectProgress !== undefined && isTransientCodexFailure(reconnectProgress)) {
+          yield { type: 'error', error: codexTransientFailureMessage() };
+        } else {
+          yield {
+            type: 'error',
+            error: 'Codex CLI timed out and was stopped. Try again.',
+            errorTransient: true,
+          };
+        }
+        return;
+      }
       if (exitCode !== 0) {
         const diagnostic = safeProviderDiagnostic('codex', 'stderr', stderr, { exitCode });
         providerLog.warn(diagnostic, 'Codex CLI exited unsuccessfully');

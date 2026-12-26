@@ -1129,11 +1129,11 @@ export function toolPresentation(entry: FeedEntryLocal) {
     action = complete ? 'Read terminal' : 'Reading terminal';
     target = text(input.terminalId) || 'terminal';
     icon = 'command';
-  } else if (name === 'detect-errors' || name === 'analyze-error' || name === 'suggest-fixes') {
+  } else if (name === 'detect_errors' || name === 'analyze_error' || name === 'suggest_fixes') {
     const labels: Record<string, [string, string]> = {
-      'detect-errors': ['Detecting errors', 'Detected errors'],
-      'analyze-error': ['Analyzing error', 'Analyzed error'],
-      'suggest-fixes': ['Suggesting fixes', 'Suggested fixes'],
+      detect_errors: ['Detecting errors', 'Detected errors'],
+      analyze_error: ['Analyzing error', 'Analyzed error'],
+      suggest_fixes: ['Suggesting fixes', 'Suggested fixes'],
     };
     action = complete ? labels[name][1] : labels[name][0];
     target = text(input.errorId) || text(input.language) || 'errors';

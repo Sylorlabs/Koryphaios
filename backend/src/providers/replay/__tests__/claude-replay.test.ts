@@ -81,13 +81,20 @@ describe('claude replay through ClaudeCodeProvider', () => {
       type: 'thinking_delta',
       thinking: 'The user wants the file list, so I will run ls first.',
     });
-    expect(events[3]).toEqual({
+    expect(events[3]).toMatchObject({
       type: 'tool_executed',
       toolName: 'Bash',
       toolInput: JSON.stringify({ command: 'ls src', description: 'List the src directory' }),
       toolOutput: 'main.ts\nroutes.ts\nserver.ts',
       isError: false,
     });
+    // Wall-clock tool duration is measured, so exact replay equality cannot
+    // pin a value; only that a positive duration was reported. (Bun's
+    // toMatchObject with an asymmetric matcher mutates the received value,
+    // so assert on the number directly.)
+    const durationMs = (events[3] as { durationMs?: number }).durationMs;
+    expect(typeof durationMs).toBe('number');
+    expect(durationMs).toBeGreaterThan(0);
     expect(events[4]).toEqual({
       type: 'thinking_delta',
       thinking: 'main.ts is the entry point, so I will summarise it.',

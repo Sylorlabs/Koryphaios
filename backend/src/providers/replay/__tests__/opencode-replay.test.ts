@@ -52,6 +52,7 @@ describe('opencode replay through OpenCodeCliProvider (ACP)', () => {
 
     expect(events.map((event) => event.type)).toEqual([
       'thinking_delta',
+      'thinking_stop',
       'tool_executed',
       'thinking_delta',
       'content_delta',
@@ -64,32 +65,35 @@ describe('opencode replay through OpenCodeCliProvider (ACP)', () => {
       type: 'thinking_delta',
       thinking: 'The user wants the file list. I will run ls first.',
     });
-    expect(events[1]).toMatchObject({
+    // The ACP tool_call closes the reasoning timer; the completed call itself
+    // is only reported after the CLI has run it.
+    expect(events[1]).toEqual({ type: 'thinking_stop' });
+    expect(events[2]).toMatchObject({
       type: 'tool_executed',
       toolName: 'bash',
       toolInput: JSON.stringify({ command: 'ls src' }),
       toolOutput: 'main.ts\nroutes.ts\nserver.ts',
       isError: false,
     });
-    expect(events[2]).toEqual({
+    expect(events[3]).toEqual({
       type: 'thinking_delta',
       thinking: 'main.ts is the entry point, so I will summarise it.',
     });
-    expect(events[3]).toEqual({
+    expect(events[4]).toEqual({
       type: 'content_delta',
       content: '`main.ts` starts the HTTP server ',
     });
-    expect(events[4]).toEqual({
+    expect(events[5]).toEqual({
       type: 'content_delta',
       content: 'and wires in the routes from `routes.ts`.',
     });
-    expect(events[5]).toMatchObject({ type: 'usage_update', tokensIn: 3100 });
-    expect(events[6]).toMatchObject({
+    expect(events[6]).toMatchObject({ type: 'usage_update', tokensIn: 3100 });
+    expect(events[7]).toMatchObject({
       type: 'usage_update',
       billingTokensIn: 3100,
       billingTokensOut: 110,
     });
-    expect(events[7]).toEqual({ type: 'complete', finishReason: 'end_turn' });
+    expect(events[8]).toEqual({ type: 'complete', finishReason: 'end_turn' });
   });
 
   test('sends the ACP requests the transcript expects, with the prompt and session id', async () => {

@@ -55,7 +55,9 @@ describe('inter-agent messaging grid state', () => {
       'allow',
     );
     const next = withoutMessagingTier(start, 'ask');
-    expect(next).toEqual({ guarded: { subAgents: 'allow' } });
+    // Guarded subAgents default to allow, so recording allow is a no-op cell
+    // and the tier entry is dropped rather than persisted.
+    expect(next).toEqual({});
     expect(messagingCellState(next, 'ask', 'manager')).toBe('ask');
   });
 });

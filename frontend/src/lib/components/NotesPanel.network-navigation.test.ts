@@ -30,7 +30,7 @@ it('routes chat note targets through the draft guarded editor after mounting Not
     panel.indexOf('  function handleReviewDraftEvent('),
   );
   expect(handler).toContain('await notesStore.resolveNoteTarget(target)');
-  expect(handler).toContain('project === projectStore.currentPath');
+  expect(handler).toContain('ownerProject !== projectStore.currentPath');
   expect(handler).toContain('await openNote(id)');
   expect(handler).not.toContain('notesStore.fetchNote');
   const route = page.slice(

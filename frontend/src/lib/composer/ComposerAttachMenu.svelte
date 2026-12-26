@@ -106,7 +106,7 @@
   multiple
   accept="image/*,audio/*,video/*,.txt,.md,.markdown,.json,.csv,.log,text/*,application/json"
   class="hidden"
-  aria-label="Attach images, audio, video, or text files"
+  aria-label="Attach images, audio, or video"
   bind:this={mediaFileInputRef}
   onchange={handleMediaInput}
 />

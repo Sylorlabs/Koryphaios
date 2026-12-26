@@ -318,10 +318,15 @@ export class CompactionService {
       extra: Record<string, unknown> = {},
     ) => {
       const terminal = phase === 'complete';
+      // The failed phase is terminal for the UI even though it shares no
+      // progress movement with the previous emission: deduplicating it away
+      // (next === lastEmittedProgress when the failure lands right after a
+      // phase emission) would leave the client spinning on a compaction
+      // that already died. Always emit failed.
       const next = terminal
         ? 100
         : advanceCompactionProgress(lastEmittedProgress < 0 ? 0 : lastEmittedProgress, progress);
-      if (!terminal && next === lastEmittedProgress) return;
+      if (!terminal && phase !== 'failed' && next === lastEmittedProgress) return;
       lastEmittedProgress = next;
       this.host.emitWSMessage(
         input.sessionId,

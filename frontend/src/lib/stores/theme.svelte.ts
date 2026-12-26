@@ -22,6 +22,7 @@ import {
 } from '$lib/theme-palette';
 import { readableForeground } from '$lib/theme-contrast';
 import { apiUrl } from '$lib/utils/api-url';
+import { ZOOM_DEFAULT, clampZoom, snapZoom, stepZoom } from '$lib/utils/app-zoom';
 
 export {
   DEFAULT_CUSTOM_BASE_COLOR,
@@ -54,6 +55,9 @@ export interface ThemeConfig {
   version: 2;
   mode: ThemeMode;
   font: FontFamily;
+  /** App zoom scale (1 = default). Optional: configs written before zoom
+   *  existed have no value and normalize to the default. */
+  zoom?: number;
   dark: ModeAppearance;
   light: ModeAppearance;
 }
@@ -138,6 +142,7 @@ export const THEME_DEFAULTS: ThemeConfig = {
   version: 2,
   mode: 'system',
   font: 'inter',
+  zoom: ZOOM_DEFAULT,
   dark: { preset: 'kintsugi', accent: 'gold', secondaryAccent: 'gold' },
   light: { preset: 'kintsugi-light', accent: 'gold', secondaryAccent: 'gold' },
 };
@@ -205,6 +210,15 @@ function normalizeFont(value: unknown, fallback: FontFamily): FontFamily {
   return typeof value === 'string' && value in FONT_FAMILIES ? (value as FontFamily) : fallback;
 }
 
+/** Persisted zoom: absent (older config) or invalid means the default. Pinch
+ *  results snap to the nearest step so a later keyboard step is predictable. */
+function normalizeZoom(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return clampZoom(fallback);
+  }
+  return snapZoom(value);
+}
+
 function normalizeConfig(value: unknown, fallback: ThemeConfig = THEME_DEFAULTS): ThemeConfig {
   if (!value || typeof value !== 'object') {
     return { ...fallback, dark: { ...fallback.dark }, light: { ...fallback.light } };
@@ -217,6 +231,7 @@ function normalizeConfig(value: unknown, fallback: ThemeConfig = THEME_DEFAULTS)
       version: 2,
       mode: candidate.mode,
       font: normalizeFont(candidate.font, fallback.font),
+      zoom: normalizeZoom(candidate.zoom, fallback.zoom ?? ZOOM_DEFAULT),
       dark: normalizeSlot(candidate.dark, 'dark', fallback.dark),
       light: normalizeSlot(candidate.light, 'light', fallback.light),
     };
@@ -232,11 +247,13 @@ function normalizeConfig(value: unknown, fallback: ThemeConfig = THEME_DEFAULTS)
       customSecondaryAccent: legacy.customSecondaryAccent,
     };
     const font = normalizeFont(legacy.font, fallback.font);
+    const zoom = normalizeZoom(candidate.zoom, fallback.zoom ?? ZOOM_DEFAULT);
     if (legacy.preset === 'system') {
       return {
         version: 2,
         mode: 'system',
         font,
+        zoom,
         dark: normalizeSlot({ ...slotSource, preset: 'kintsugi' }, 'dark', fallback.dark),
         light: normalizeSlot({ ...slotSource, preset: 'light' }, 'light', fallback.light),
       };
@@ -250,6 +267,7 @@ function normalizeConfig(value: unknown, fallback: ThemeConfig = THEME_DEFAULTS)
         version: 2,
         mode: 'light',
         font,
+        zoom,
         dark: { ...fallback.dark },
         light: normalizeSlot({ ...slotSource, preset: legacy.preset }, 'light', fallback.light),
       };
@@ -259,6 +277,7 @@ function normalizeConfig(value: unknown, fallback: ThemeConfig = THEME_DEFAULTS)
         version: 2,
         mode: 'dark',
         font,
+        zoom,
         dark: normalizeSlot({ ...slotSource, preset: legacy.preset }, 'dark', fallback.dark),
         light: { ...fallback.light },
       };
@@ -283,6 +302,7 @@ function createThemeStore() {
 
   let mode = $state<ThemeMode>(savedConfig.mode);
   let font = $state<FontFamily>(savedConfig.font);
+  let zoom = $state<number>(normalizeZoom(savedConfig.zoom, ZOOM_DEFAULT));
   let dark = $state<ModeAppearance>({ ...savedConfig.dark });
   let light = $state<ModeAppearance>({ ...savedConfig.light });
   let backendHydrated = false;
@@ -354,6 +374,34 @@ function createThemeStore() {
     );
     root.style.setProperty('--font-sans', FONT_FAMILIES[font]);
 
+    // App zoom scales the root font size (so every rem-based Tailwind layout
+    // value grows together) and multiplies the px design tokens, so spacing,
+    // sizes, radii and the layout constants follow the same scale. Themes and
+    // accents are untouched — only the measurements move.
+    const z = clampZoom(zoom);
+    root.style.setProperty('--app-zoom', String(z));
+    root.style.fontSize = z === 1 ? '' : `${(16 * z).toFixed(2)}px`;
+    const scaled = (base: number) => `${(base * z).toFixed(2)}px`;
+    for (const [token, px] of [
+      ['--space-1', 4], ['--space-2', 8], ['--space-3', 12], ['--space-4', 16],
+      ['--space-5', 20], ['--space-6', 24], ['--space-8', 32], ['--space-10', 40],
+      ['--space-12', 48], ['--space-16', 64], ['--space-20', 80], ['--space-24', 96],
+      ['--size-1', 4], ['--size-2', 8], ['--size-3', 12], ['--size-4', 16],
+      ['--size-5', 20], ['--size-6', 24], ['--size-7', 28], ['--size-8', 32],
+      ['--size-9', 36], ['--size-10', 40], ['--size-11', 44], ['--size-12', 48],
+      ['--size-14', 56], ['--size-16', 64], ['--size-20', 80], ['--size-24', 96],
+      ['--size-32', 128], ['--size-40', 160], ['--size-48', 192], ['--size-56', 224],
+      ['--size-64', 256],
+      ['--radius-sm', 4], ['--radius-md', 8], ['--radius-lg', 10], ['--radius-xl', 14],
+      ['--radius-2xl', 18],
+      ['--text-xs', 11], ['--text-sm', 13], ['--text-base', 14], ['--text-md', 14],
+      ['--text-lg', 16], ['--text-xl', 18], ['--text-2xl', 20],
+      ['--sidebar-width-collapsed', 40], ['--header-height', 52], ['--footer-height', 56],
+      ['--drawer-width', 360],
+    ] as const) {
+      root.style.setProperty(token, scaled(px));
+    }
+
     const scheme = THEME_SCHEME[slot.preset];
     root.setAttribute('data-theme', scheme);
     root.style.colorScheme = scheme;
@@ -364,6 +412,7 @@ function createThemeStore() {
       version: 2,
       mode,
       font,
+      zoom,
       dark: { ...dark },
       light: { ...light },
     };
@@ -404,6 +453,7 @@ function createThemeStore() {
         const next = normalizeConfig(payload.data, snapshot());
         mode = next.mode;
         font = next.font;
+        zoom = next.zoom ?? ZOOM_DEFAULT;
         dark = { ...next.dark };
         light = { ...next.light };
         localStorage.setItem('koryphaios-theme', JSON.stringify(snapshot()));
@@ -463,6 +513,9 @@ function createThemeStore() {
     get font() {
       return font;
     },
+    get zoom() {
+      return zoom;
+    },
     get customAccent() {
       return slotFor(activeScheme()).customAccent;
     },
@@ -484,7 +537,7 @@ function createThemeStore() {
     get renderKey(): string {
       const scheme = activeScheme();
       const slot = slotFor(scheme);
-      return `${scheme}:${slot.preset}:${slot.customBaseColor ?? ''}:${slot.accent}:${slot.customAccent?.main ?? ''}:${slot.secondaryAccent}:${slot.customSecondaryAccent?.main ?? ''}:${font}`;
+      return `${scheme}:${slot.preset}:${slot.customBaseColor ?? ''}:${slot.accent}:${slot.customAccent?.main ?? ''}:${slot.secondaryAccent}:${slot.customSecondaryAccent?.main ?? ''}:${font}:${zoom}`;
     },
 
     setMode(value: ThemeMode) {
@@ -534,10 +587,29 @@ function createThemeStore() {
       save();
       void loadFont(value);
     },
+    setZoom(value: number) {
+      zoom = snapZoom(value);
+      save();
+    },
+    zoomIn() {
+      zoom = stepZoom(zoom, 1);
+      save();
+    },
+    zoomOut() {
+      zoom = stepZoom(zoom, -1);
+      save();
+    },
+    resetZoom() {
+      zoom = ZOOM_DEFAULT;
+      if (browser) applyToDOM();
+      if (browser) localStorage.setItem('koryphaios-theme', JSON.stringify(snapshot()));
+      if (browser) void persistToBackend();
+    },
 
     reset() {
       mode = defaults.mode;
       font = defaults.font;
+      zoom = defaults.zoom ?? ZOOM_DEFAULT;
       dark = { ...defaults.dark };
       light = { ...defaults.light };
       save();

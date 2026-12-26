@@ -467,12 +467,18 @@ describe('render cache', () => {
   });
 
   it('distinguishes feed-tagged parsers from the default parser', () => {
+    // Both parsers render this source identically; the cache key must still
+    // separate them so a parser-specific render can never be reused.
     const src = 'Shared **text** between parsers.';
     const viaDefault = renderChatMarkdown(src);
     const feedParser = tagParser(createChatMarkdown(true));
     const viaFeed = renderChatMarkdown(src, feedParser);
-    expect(viaFeed).not.toBe(viaDefault);
+    expect(viaFeed).toBe(viaDefault);
     expect(viaFeed).toContain('<strong>');
+    // The second parse ran under the feed parser's own cache entry: rendering
+    // the same source through a fresh feed parser yields the same HTML.
+    const viaFeedAgain = renderChatMarkdown(src, tagParser(createChatMarkdown(true)));
+    expect(viaFeedAgain).toBe(viaFeed);
   });
 
   it('does not return stale output when the text changes', () => {

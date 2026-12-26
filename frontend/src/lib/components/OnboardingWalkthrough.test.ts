@@ -83,6 +83,7 @@ vi.mock('$lib/stores/providers.svelte', () => ({
     loadProvidersFromApi: mocks.loadProvidersFromApi,
     getCustomProviderIcon: () => null,
   },
+  loadProvidersFromApi: mocks.loadProvidersFromApi,
 }));
 
 vi.mock('$lib/stores/theme.svelte', () => {
@@ -117,6 +118,7 @@ vi.mock('$lib/stores/theme.svelte', () => {
     { id: 'nord-light', label: 'Nord Snow', scheme: 'light' },
   ];
   return {
+    isCustomThemePreset: () => false,
     THEME_PRESETS: palettes,
     theme: {
       mode: 'dark',

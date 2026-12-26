@@ -54,8 +54,10 @@ describe('codex replay through CodexCliProvider', () => {
 
     expect(events.map((event) => event.type)).toEqual([
       'thinking_delta',
+      'thinking_stop',
       'tool_executed',
       'thinking_delta',
+      'thinking_stop',
       'content_delta',
       'usage_update',
       'complete',
@@ -65,23 +67,27 @@ describe('codex replay through CodexCliProvider', () => {
       thinking:
         '**Planning the listing**\n\nI need the contents of src/ before I can summarise main.ts.\n\n',
     });
-    expect(events[1]).toEqual({
+    // A completed Codex reasoning item is also its end marker: the stop closes
+    // the reasoning timer even though elapsed time is not measurable.
+    expect(events[1]).toEqual({ type: 'thinking_stop', timeUnknown: true });
+    expect(events[2]).toEqual({
       type: 'tool_executed',
       toolName: 'command_execution',
       toolInput: JSON.stringify({ command: 'ls src' }),
       toolOutput: 'main.ts\nroutes.ts\nserver.ts\n',
       isError: false,
     });
-    expect(events[2]).toEqual({
+    expect(events[3]).toEqual({
       type: 'thinking_delta',
       thinking:
         '**Reading the entry point**\n\nmain.ts is the likely entry point, so it is the file to summarise.\n\n',
     });
-    expect(events[3]).toEqual({
+    expect(events[4]).toEqual({ type: 'thinking_stop', timeUnknown: true });
+    expect(events[5]).toEqual({
       type: 'content_delta',
       content: '`main.ts` starts the HTTP server and wires in the routes from `routes.ts`.',
     });
-    expect(events[4]).toMatchObject({
+    expect(events[6]).toMatchObject({
       type: 'usage_update',
       tokensIn: 1840,
       tokensOut: 96,
@@ -90,7 +96,7 @@ describe('codex replay through CodexCliProvider', () => {
       billingTokensOut: 96,
       estimated: true,
     });
-    expect(events[5]).toEqual({ type: 'complete', finishReason: 'end_turn' });
+    expect(events[7]).toEqual({ type: 'complete', finishReason: 'end_turn' });
   });
 
   test('spawns the turn with the codex exec argv and writes the prompt to stdin', async () => {

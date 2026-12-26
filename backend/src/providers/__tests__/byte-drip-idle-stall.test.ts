@@ -170,6 +170,29 @@ describe.skipIf(!isUnix)('byte-drip idle stall (NDJSON providers)', () => {
     expect(events.some((e) => e.type === 'error') || !events.some((e) => e.type === 'complete')).toBe(true);
   }, 15000);
 
+  it('codex: complete-line reconnect keepalives hit the absolute ceiling instead of hanging', async () => {
+    // Live-observed stall (2026-12-25): with the ChatGPT backend unreachable
+    // the CLI emits complete "waiting for network" JSONL lines forever. Each
+    // line is genuine progress for the idle clock, so only the absolute
+    // ceiling (4x idle here) can end the turn.
+    setIdleEnv('CODEX', 150);
+    fakeBinary(
+      'codex',
+      `
+process.stdin.resume();
+setInterval(() => {
+  process.stdout.write(JSON.stringify({ type: 'error', message: 'Reconnecting... waiting for network (Connection failed: error sending request)' }) + String.fromCharCode(10));
+}, 40);
+`,
+    );
+    const { CodexCliProvider } = await import('../codex-cli');
+    const provider = new CodexCliProvider({ name: 'codex', disabled: false } as never, undefined as never, root);
+    const started = Date.now();
+    const events = await collect(provider.streamResponse(request('gpt-5-codex')));
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(events.some((e) => e.type === 'error') || !events.some((e) => e.type === 'complete')).toBe(true);
+  }, 15000);
+
   it('codex: chunk boundary mid-line then completion yields joined text', async () => {
     setIdleEnv('CODEX', 2000);
     const lines = [

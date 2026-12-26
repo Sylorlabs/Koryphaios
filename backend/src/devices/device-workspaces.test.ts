@@ -34,14 +34,14 @@ test('workspace IDs are device-bound and symlink escapes and foreign OS paths ne
   await other.initialize();
   expect(other.workspaces()[0]?.id).not.toBe(roots[0]?.id);
   other.stop();
-  const folders = await service.execute(
+  const folders = await service.execute<Array<{ name: string }>>(
     null,
     'folders',
     { workspaceId: roots[0]!.id },
     'user',
     crypto.randomUUID(),
   );
-  expect(folders.map((folder: any) => folder.name)).toEqual(['project']);
+  expect(folders.map((folder) => folder.name)).toEqual(['project']);
   await expect(
     service.execute(
       null,
