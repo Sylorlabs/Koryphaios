@@ -20,7 +20,7 @@ env:
 
 jobs:
   lint-and-test:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -109,11 +109,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [blacksmith-2vcpu-windows-2025, blacksmith-6vcpu-macos-latest]
+        os: [windows-2025, macos-latest]
         include:
-          - os: blacksmith-2vcpu-windows-2025
+          - os: windows-2025
             platform: windows
-          - os: blacksmith-6vcpu-macos-latest
+          - os: macos-latest
             platform: macos
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -145,7 +145,7 @@ jobs:
         run: bun run --filter frontend test
 
   legacy-mcp-tests:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6

@@ -110,7 +110,7 @@ jobs:
   smoke-windows:
     needs: resolve-tag
     if: needs.resolve-tag.outputs.should_run == 'true'
-    runs-on: blacksmith-2vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 12
     steps:
       - name: Download Windows installer from draft release
@@ -206,7 +206,7 @@ jobs:
   smoke-macos:
     needs: resolve-tag
     if: needs.resolve-tag.outputs.should_run == 'true'
-    runs-on: blacksmith-6vcpu-macos-latest
+    runs-on: macos-latest
     timeout-minutes: 12
     steps:
       - name: Download universal macOS DMG from draft release
@@ -287,7 +287,7 @@ jobs:
   smoke-linux:
     needs: resolve-tag
     if: needs.resolve-tag.outputs.should_run == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Install packaged-runtime dependencies
@@ -362,7 +362,7 @@ jobs:
   smoke-linux-deb:
     needs: resolve-tag
     if: needs.resolve-tag.outputs.should_run == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Install packaged-runtime dependencies
@@ -491,7 +491,7 @@ jobs:
 
   upgrade-windows:
     needs: [resolve-tag, promote-release]
-    runs-on: blacksmith-2vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - name: Install v0.1.0 and inject the upgrade driver
@@ -543,7 +543,7 @@ jobs:
 
   upgrade-macos:
     needs: [resolve-tag, promote-release]
-    runs-on: blacksmith-6vcpu-macos-latest
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - name: Install v0.1.0 and inject the upgrade driver
@@ -597,7 +597,7 @@ jobs:
 
   upgrade-linux-appimage:
     needs: [resolve-tag, promote-release]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Repack v0.1.0 AppImage with the upgrade driver
@@ -654,7 +654,7 @@ jobs:
 
   upgrade-linux-deb:
     needs: [resolve-tag, promote-release]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Install dependencies and v0.1.0

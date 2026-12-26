@@ -165,7 +165,7 @@ jobs:
           fi
 
   build-frontend:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [preflight]
     steps:
@@ -186,7 +186,7 @@ jobs:
           retention-days: 1
 
   build-backends:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [build-frontend]
     strategy:
@@ -233,7 +233,7 @@ jobs:
           retention-days: 1
 
   download-shells:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [preflight]
     steps:
@@ -285,7 +285,7 @@ jobs:
           retention-days: 1
 
   assemble-windows:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     needs: [preflight, build-frontend, build-backends, download-shells]
     steps:
@@ -339,7 +339,7 @@ jobs:
           if-no-files-found: error
 
   assemble-macos:
-    runs-on: blacksmith-6vcpu-macos-latest
+    runs-on: macos-latest
     timeout-minutes: 18
     needs: [preflight, build-frontend, build-backends, download-shells]
     strategy:
@@ -402,7 +402,7 @@ jobs:
           if-no-files-found: error
 
   assemble-linux:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: [preflight, build-frontend, build-backends, download-shells]
     steps:
@@ -472,7 +472,7 @@ jobs:
           if-no-files-found: error
 
   assemble-macos-universal:
-    runs-on: blacksmith-6vcpu-macos-latest
+    runs-on: macos-latest
     timeout-minutes: 10
     needs: [preflight, assemble-macos]
     steps:
@@ -529,7 +529,7 @@ jobs:
           if-no-files-found: error
 
   publish-release-assets:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs:
       [
@@ -574,7 +574,7 @@ jobs:
           gh release upload "$TAG" "${ASSETS[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 
   publish-updater-manifest:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [preflight, publish-release-assets]
     env:

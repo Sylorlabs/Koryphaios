@@ -35,7 +35,7 @@ jobs:
   # We build it once per platform and cache the raw binary.
 
   build-shell-windows:
-    runs-on: blacksmith-2vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
@@ -104,7 +104,7 @@ jobs:
           retention-days: 90
 
   build-shell-macos:
-    runs-on: blacksmith-6vcpu-macos-latest
+    runs-on: macos-latest
     timeout-minutes: 45
     strategy:
       matrix:
@@ -172,7 +172,7 @@ jobs:
           retention-days: 90
 
   build-shell-linux:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
