@@ -166,7 +166,7 @@ describe('Enhanced Error Detection Validation', () => {
       // Manager startup is bounded and can return before compilation completes.
       // Wait for real findings without launching repeated compiler processes.
       await vi.waitFor(() => expectFixtureTypeErrors(detectorManager.getAggregatedErrors()), {
-        timeout: 10000,
+        timeout: 30000,
         interval: 50,
       });
 

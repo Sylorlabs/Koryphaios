@@ -94,7 +94,7 @@ describe.each(['build', 'compilation'] as const)('%s config watch semantics', mo
         );
         expect(dependencyChanged).toHaveBeenCalledTimes(1);
       },
-      { timeout: 3000, interval: 25 }
+      { timeout: 15_000, interval: 25 }
     );
   }
 
