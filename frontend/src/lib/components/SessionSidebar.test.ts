@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatChord } from '$lib/utils/platform';
+import { formatChord, isMac } from '$lib/utils/platform';
 import { shortcutStore } from '$lib/stores/shortcuts.svelte';
 
 const session = {
@@ -414,7 +414,14 @@ describe('SessionSidebar session controls', () => {
     );
     render(SessionSidebar);
 
-    await fireEvent.keyDown(window, { key: 'A', metaKey: true, shiftKey: true });
+    // 'Mod' is Meta on macOS and Ctrl elsewhere; firing metaKey unconditionally
+    // only matches the macOS branch and fails on Linux/Windows runners.
+    await fireEvent.keyDown(window, {
+      key: 'A',
+      metaKey: isMac(),
+      ctrlKey: !isMac(),
+      shiftKey: true,
+    });
     expect(mocks.sessionStore.archiveSession).toHaveBeenCalledWith('session-1');
   });
 
@@ -427,7 +434,12 @@ describe('SessionSidebar session controls', () => {
     const input = document.createElement('input');
     document.body.appendChild(input);
 
-    await fireEvent.keyDown(input, { key: 'A', metaKey: true, shiftKey: true });
+    await fireEvent.keyDown(input, {
+      key: 'A',
+      metaKey: isMac(),
+      ctrlKey: !isMac(),
+      shiftKey: true,
+    });
     expect(mocks.sessionStore.archiveSession).not.toHaveBeenCalled();
     input.remove();
   });
@@ -741,12 +753,8 @@ describe('SessionSidebar session controls', () => {
     projectOrderPrefs.setOrder([]);
 
     const { container } = render(SessionSidebar);
-    const alphaRow = container.querySelector(
-      '[data-session-id="session-alpha"]',
-    ) as HTMLElement;
-    const gammaRow = container.querySelector(
-      '[data-session-id="session-gamma"]',
-    ) as HTMLElement;
+    const alphaRow = container.querySelector('[data-session-id="session-alpha"]') as HTMLElement;
+    const gammaRow = container.querySelector('[data-session-id="session-gamma"]') as HTMLElement;
     expect(alphaRow).toBeTruthy();
     expect(gammaRow).toBeTruthy();
 
@@ -815,10 +823,7 @@ describe('SessionSidebar session controls', () => {
     } finally {
       document.elementFromPoint = originalElementFromPoint;
     }
-    expect(projectOrderPrefs.getOrder()).toEqual([
-      '/tmp/workspace/beta',
-      '/tmp/workspace/alpha',
-    ]);
+    expect(projectOrderPrefs.getOrder()).toEqual(['/tmp/workspace/beta', '/tmp/workspace/alpha']);
 
     projectOrderPrefs.setOrder([]);
     chatOrderPrefs.setOrder('/tmp/workspace/alpha', []);
