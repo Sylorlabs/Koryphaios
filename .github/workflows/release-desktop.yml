@@ -28,7 +28,7 @@ permissions:
 jobs:
   preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 16
     outputs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
@@ -166,7 +166,7 @@ jobs:
 
   build-frontend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     needs: [preflight]
     steps:
       - uses: actions/checkout@v6
@@ -187,7 +187,7 @@ jobs:
 
   build-backends:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     needs: [build-frontend]
     strategy:
       matrix:
@@ -234,7 +234,7 @@ jobs:
 
   download-shells:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     needs: [preflight]
     steps:
       - name: Download Windows shell from pinned build run
@@ -286,7 +286,7 @@ jobs:
 
   assemble-windows:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 24
     needs: [preflight, build-frontend, build-backends, download-shells]
     steps:
       - uses: actions/checkout@v6
@@ -473,7 +473,7 @@ jobs:
 
   assemble-macos-universal:
     runs-on: macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     needs: [preflight, assemble-macos]
     steps:
       - uses: actions/checkout@v6
@@ -530,7 +530,7 @@ jobs:
 
   publish-release-assets:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     needs:
       [
         preflight,
@@ -575,7 +575,7 @@ jobs:
 
   publish-updater-manifest:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     needs: [preflight, publish-release-assets]
     env:
       # Oldest installed build that must be offered this release. v0.1.0 is the
