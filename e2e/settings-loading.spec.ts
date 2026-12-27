@@ -20,7 +20,13 @@ test.describe('Settings drawer loading', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     page.on('console', (message) => {
-      if (message.type() === 'error') pageErrors.push(message.text());
+      if (message.type() !== 'error') return;
+      const text = message.text();
+      // Chromium on CI logs a console error for every cross-origin subresource
+      // its network policy blocks (external favicon fetches). That is runner
+      // policy, not an app error on this page.
+      if (text.startsWith('Failed to load resource')) return;
+      pageErrors.push(text);
     });
 
     await page.goto('/');
@@ -48,7 +54,13 @@ test.describe('Settings drawer loading', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     page.on('console', (message) => {
-      if (message.type() === 'error') pageErrors.push(message.text());
+      if (message.type() !== 'error') return;
+      const text = message.text();
+      // Chromium on CI logs a console error for every cross-origin subresource
+      // its network policy blocks (external favicon fetches). That is runner
+      // policy, not an app error on this page.
+      if (text.startsWith('Failed to load resource')) return;
+      pageErrors.push(text);
     });
 
     await page.goto('/');
