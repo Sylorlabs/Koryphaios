@@ -37,11 +37,9 @@ test('note icons can be customized from editor and graph and survive reload', as
     const graph = page.getByLabel('Interactive note graph', { exact: true });
     await expect(graph).toBeVisible();
     await graph.press('Home');
-    const bounds = await graph.boundingBox();
-    await graph.click({
-      button: 'right',
-      position: { x: bounds!.width / 2, y: bounds!.height / 2 },
-    });
+    // Right-clicking canvas centre hoped a node sat there; the keyboard path
+    // (Home selects the first node, Shift+F10 opens its icon menu) is exact.
+    await graph.press('Shift+F10');
     await expect(page.getByRole('menu', { name: 'Note icon' })).toBeVisible();
     await expect(page.getByRole('menuitemradio', { name: 'Idea', exact: true })).toHaveAttribute(
       'aria-checked',

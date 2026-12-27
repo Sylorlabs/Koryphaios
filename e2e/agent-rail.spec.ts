@@ -88,7 +88,11 @@ async function openRail(
     mod.sessionStore.activeSessionId = sid;
   }, id);
 
-  await expect(page.getByTestId('active-agent-tabs')).toBeVisible({ timeout: 20_000 });
+  // A finished worker has no strip tab: it lives only in Activity. Only wait
+  // for the strip when at least one seeded agent is still active.
+  if (threads.some((thread) => !['done', 'idle'].includes(thread.status))) {
+    await expect(page.getByTestId('active-agent-tabs')).toBeVisible({ timeout: 20_000 });
+  }
 
   // Opening a session triggers competing store writes: activateSessionFeed()
   // prunes agents while loadAgentThreads() repopulates them. Settle first so the
@@ -130,10 +134,14 @@ async function waitForStableRail(page: import('@playwright/test').Page): Promise
     );
 
   let previous = await signature();
+  let stableEmpty = 0;
   for (let i = 0; i < 40; i += 1) {
     await page.waitForTimeout(250);
     const current = await signature();
     if (current === previous && current.length > 0) return;
+    // No strip at all (e.g. only a finished worker, which lives in Activity):
+    // a few stable empty polls are settled enough.
+    if (current === previous && current.length === 0 && ++stableEmpty >= 4) return;
     previous = current;
   }
 }

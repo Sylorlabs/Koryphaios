@@ -2,17 +2,24 @@ import { test, expect } from '@playwright/test';
 import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { E2E_BACKEND_URL } from './helpers/urls';
 import { createIdleSessionRun } from '../shared/src/run/SessionRun';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('open project activity tracks live outcomes and cross-window chat membership', async ({
   page,
   request,
 }) => {
   const auth = await createAuthSession(request);
+  // Real folder: selecting a session whose folder does not exist is rejected
+  // by the workspace fence (the app clears the active session), which is
+  // correct product behavior but not what this spec exercises.
+  const projectDir = await mkdtemp(join(tmpdir(), 'kory-project-activity-e2e-'));
   const headers = { Authorization: auth.bearerToken };
   const create = async (title: string) => {
     const response = await request.post(`${E2E_BACKEND_URL}/api/sessions`, {
       headers,
-      data: { title, workingDirectory: '/synthetic-chart-project' },
+      data: { title, workingDirectory: projectDir },
     });
     expect(response.ok()).toBe(true);
     return (await response.json()).data.id as string;
@@ -28,7 +35,9 @@ test('open project activity tracks live outcomes and cross-window chat membershi
   page.on('pageerror', (error) => errors.push(error.message));
   await injectAuthIntoPage(page, auth.bearerToken);
   await page.goto('/');
-  const activity = page.getByRole('button', { name: 'Show synthetic-chart-project chat activity' });
+  const activity = page.getByRole('button', {
+    name: new RegExp(`Show ${projectDir.split('/').pop()} chat activity`),
+  });
   await expect(activity).toBeVisible();
   await expect.poll(() => Boolean(push)).toBe(true);
   const outcome = (id: string, phase: 'done' | 'error', revision: number) =>
@@ -51,7 +60,9 @@ test('open project activity tracks live outcomes and cross-window chat membershi
     );
   outcome(first, 'done', 100);
   await activity.click();
-  const dialog = page.getByRole('dialog', { name: 'synthetic-chart-project activity' });
+  const dialog = page.getByRole('dialog', {
+    name: new RegExp(`${projectDir.split('/').pop()} activity`),
+  });
   const summary = dialog.locator('.status-detail-summary');
   await expect(summary).toContainText('Completed');
   outcome(first, 'error', 101);
@@ -77,11 +88,15 @@ test('open project activity tracks live outcomes and cross-window chat membershi
 
 test('unread activity dot stays fixed when row actions open', async ({ page, request }) => {
   const auth = await createAuthSession(request);
+  // Real folder: selecting a session whose folder does not exist is rejected
+  // by the workspace fence (the app clears the active session), which is
+  // correct product behavior but not what this spec exercises.
+  const projectDir = await mkdtemp(join(tmpdir(), 'kory-project-activity-e2e-'));
   const headers = { Authorization: auth.bearerToken };
   const create = async (title: string) => {
     const response = await request.post(`${E2E_BACKEND_URL}/api/sessions`, {
       headers,
-      data: { title, workingDirectory: '/synthetic-chart-project' },
+      data: { title, workingDirectory: projectDir },
     });
     expect(response.ok()).toBe(true);
     return (await response.json()).data.id as string;
@@ -106,8 +121,11 @@ test('unread activity dot stays fixed when row actions open', async ({ page, req
   const unreadRow = page.locator('.session-row').filter({ hasText: unreadTitle }).first();
   await expect(openRow).toBeVisible();
   await expect(unreadRow).toBeVisible();
-  await openRow.locator('button').first().click();
-  await expect(openRow).toHaveClass(/active-session/);
+  // Click the visible row (what a user clicks); the overlay open button is
+  // covered by the row copy layer in some layouts, so target the row itself
+  // and assert via aria-current, the stable selection contract.
+  await openRow.click();
+  await expect(openRow).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => Boolean(push)).toBe(true);
 
   const runState = (phase: 'streaming' | 'done', revision: number) =>

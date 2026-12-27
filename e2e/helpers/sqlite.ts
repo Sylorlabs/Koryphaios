@@ -37,12 +37,29 @@ const backendRequire = createRequire(resolve(__dirname, '../../backend/package.j
  * whatever module format the Playwright transform emits — builtin specifiers
  * resolve from any `createRequire` base.
  */
+function configureSeedDatabase(db: SeedDatabase): SeedDatabase {
+  // The backend holds this DB open in WAL mode. The side-channel connection
+  // must speak WAL too and wait out the backend's write lock instead of
+  // failing (or, worse, checkpointing under it).
+  try {
+    db.prepare('PRAGMA journal_mode=WAL').run();
+  } catch {
+    /* journal mode is best-effort for seeding */
+  }
+  try {
+    db.prepare('PRAGMA busy_timeout=10000').run();
+  } catch {
+    /* busy handling is best-effort for seeding */
+  }
+  return db;
+}
+
 function openWithNodeSqlite(dbPath: string): SeedDatabase | null {
   try {
     const { DatabaseSync } = backendRequire('node:sqlite') as {
       DatabaseSync: new (path: string) => SeedDatabase;
     };
-    return new DatabaseSync(dbPath);
+    return configureSeedDatabase(new DatabaseSync(dbPath));
   } catch {
     return null;
   }
@@ -50,7 +67,7 @@ function openWithNodeSqlite(dbPath: string): SeedDatabase | null {
 
 function openWithBetterSqlite3(dbPath: string): SeedDatabase {
   const Database = backendRequire('better-sqlite3') as new (path: string) => SeedDatabase;
-  return new Database(dbPath);
+  return configureSeedDatabase(new Database(dbPath));
 }
 
 export function openSqlite(dbPath: string): SeedDatabase {

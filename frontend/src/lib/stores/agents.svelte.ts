@@ -1841,11 +1841,17 @@ function setAgentSteeringQueue(
   agentId: string,
   commands: AgentSteeringCommand[],
 ): void {
-  agentSteeringQueues = new Map(agentSteeringQueues).set(steeringKey(sessionId, agentId), commands);
+  // A linked device (or a malformed event) can hand us a non-array payload;
+  // storing it verbatim poisons every later `.filter` read in the composer
+  // and worker cards. Normalize at the boundary so the map only ever holds
+  // arrays.
+  const safe = Array.isArray(commands) ? commands : [];
+  agentSteeringQueues = new Map(agentSteeringQueues).set(steeringKey(sessionId, agentId), safe);
 }
 
 function getAgentSteeringQueue(sessionId: string, agentId: string): AgentSteeringCommand[] {
-  return agentSteeringQueues.get(steeringKey(sessionId, agentId)) ?? [];
+  const stored = agentSteeringQueues.get(steeringKey(sessionId, agentId));
+  return Array.isArray(stored) ? stored : [];
 }
 
 async function loadAgentSteeringQueue(sessionId: string, agentId: string): Promise<void> {

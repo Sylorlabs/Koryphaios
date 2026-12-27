@@ -3,6 +3,9 @@ import { createAuthSession, injectAuthIntoPage } from './helpers/auth';
 import { ApiClient } from './helpers/api';
 import { E2E_BACKEND_URL as BACKEND_URL } from './helpers/urls';
 import { waitForAppShell } from './helpers/app-shell';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /**
  * Verifies Goal Mode slash commands reveal the Critic-aware control surface.
@@ -19,14 +22,17 @@ test('Goal Mode slash commands reveal a scoped, Critic-aware control surface', a
   await injectAuthIntoPage(page, auth.bearerToken);
   const api = new ApiClient(request, BACKEND_URL, auth.bearerToken);
   const sessionTitle = `Goal Mode E2E ${Date.now()}`;
-  await api.createSession(sessionTitle);
+  const projectDir = await mkdtemp(join(tmpdir(), 'kory-goal-mode-e2e-'));
+  await api.createSession(sessionTitle, projectDir);
 
   await page.goto('/');
   await waitForAppShell(page, 30_000);
   // Session rows expose a full-row accessible button so the title and
   // goal/status chips remain non-interactive descendants. Click that public
   // interaction target instead of relying on text hit-testing.
-  await page.getByRole('button', { name: `Open session ${sessionTitle}` }).click();
+  const openBtn = page.getByRole('button', { name: `Open session ${sessionTitle}` });
+  await expect(openBtn).toBeVisible({ timeout: 30_000 });
+  await openBtn.click();
 
   // Wait for the composer to be ready
   const composer = page.getByTestId('composer-input');
@@ -85,7 +91,8 @@ test('Goal Mode steers a goal and lets the plan be edited by hand', async ({ pag
   await injectAuthIntoPage(page, auth.bearerToken);
   const api = new ApiClient(request, BACKEND_URL, auth.bearerToken);
   const sessionTitle = `Goal Steering E2E ${Date.now()}`;
-  const sessionId = await api.createSession(sessionTitle);
+  const projectDir = await mkdtemp(join(tmpdir(), 'kory-goal-steer-e2e-'));
+  const sessionId = await api.createSession(sessionTitle, projectDir);
 
   // Seed the goal BEFORE the page loads. Goal Mode refreshes once on mount and
   // then follows the websocket, so a goal created after that first read would
@@ -100,7 +107,9 @@ test('Goal Mode steers a goal and lets the plan be edited by hand', async ({ pag
 
   await page.goto('/');
   await waitForAppShell(page, 30_000);
-  await page.getByRole('button', { name: `Open session ${sessionTitle}` }).click();
+  const openBtn = page.getByRole('button', { name: `Open session ${sessionTitle}` });
+  await expect(openBtn).toBeVisible({ timeout: 30_000 });
+  await openBtn.click();
   const composer = page.getByTestId('composer-input');
   await expect(composer).toBeEnabled({ timeout: 30_000 });
 

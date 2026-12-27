@@ -175,7 +175,7 @@ test('relationship proposals can be accepted, rejected, and refreshed after evid
       project,
     );
     expect(changed.ok()).toBe(true);
-    await page.getByRole('button', { name: 'Refresh' }).click();
+    await review.getByRole('button', { name: 'Refresh', exact: true }).click();
     await expect(review.getByText('Stale evidence (1)')).toBeVisible();
     const refreshEvidence = review.getByRole('button', {
       name: 'Open Network to refresh evidence for Relationship Alpha supports Relationship Beta',
@@ -380,7 +380,7 @@ test('chat note links open encoded paths and protect unsaved drafts', async ({
     await expect(editor).toHaveValue('Finding edited before following a link.');
     await page.getByRole('link', { name: 'Missing destination', exact: true }).click();
     await expect(
-      page.getByText('The linked note was not found in this project.', { exact: true }),
+      page.getByText('The linked note was not found in any project.', { exact: true }),
     ).toBeVisible();
     await expect(editor).toHaveValue('Finding edited before following a link.');
     expect(errors).toEqual([]);
