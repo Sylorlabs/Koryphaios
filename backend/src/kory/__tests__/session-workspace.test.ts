@@ -18,6 +18,7 @@ import {
 } from '../session-workspace';
 import { resolveMemoryRoot } from '../../memory/unified-memory';
 import { ConflictError } from '../../errors/types';
+import { canonicalizePath } from '../../runtime/platform';
 
 const roots: string[] = [];
 function git(cwd: string, ...args: string[]): string {
@@ -57,8 +58,8 @@ describe('independent chat repositories', () => {
     const stderr = await new Response(child.stderr).text();
     expect(await child.exited, stderr).toBe(0);
     const owner = JSON.parse(output.trim().split('\n').at(-1)!);
-    expect(owner.sourceRoot).toBe(source);
-    expect(owner.checkout).toBe(workspace.path);
+    expect(canonicalizePath(owner.sourceRoot)).toBe(canonicalizePath(source));
+    expect(canonicalizePath(owner.checkout)).toBe(canonicalizePath(workspace.path));
     rmSync(join(workspace.path, '..'), { recursive: true, force: true });
   });
 
@@ -71,7 +72,7 @@ describe('independent chat repositories', () => {
     expect(existsSync(marker)).toBe(false);
     expect(child.path).not.toBe(parent.path);
     expect(git(child.path, 'rev-parse', '--git-common-dir')).toBe('.git');
-    expect(sessionSettingsRoot(child.path)).toBe(source);
+    expect(canonicalizePath(sessionSettingsRoot(child.path))).toBe(canonicalizePath(source));
   });
 
   test('legacy migration refuses dirty work instead of disconnecting it from the chat', async () => {
@@ -91,7 +92,7 @@ describe('independent chat repositories', () => {
     const legacy = join(root, 'legacy');
     git(source, 'worktree', 'add', '-b', 'legacy', legacy);
     const workspace = await createSessionWorkspace(legacy, { storageRoot, settingsRoot: source });
-    expect(sessionSettingsRoot(workspace.path)).toBe(source);
+    expect(canonicalizePath(sessionSettingsRoot(workspace.path))).toBe(canonicalizePath(source));
     git(workspace.path, 'config', '--local', 'test.private', 'yes');
     expect(git(source, 'config', '--local', '--list')).not.toContain('test.private');
   });
@@ -138,17 +139,22 @@ describe('independent chat repositories', () => {
     expect(git(source, 'status', '--porcelain')).toBe(sourceStatus);
     expect(git(source, 'rev-parse', 'HEAD')).toBe(sourceHead);
     expect(readFileSync(join(source, 'untracked.txt'), 'utf8')).toBe('source private\n');
-    expect(sessionSettingsRoot(a.path)).toBe(source);
-    expect(resolveMemoryRoot(a.path)).toBe(source);
+    expect(canonicalizePath(sessionSettingsRoot(a.path))).toBe(canonicalizePath(source));
+    expect(canonicalizePath(resolveMemoryRoot(a.path))).toBe(canonicalizePath(source));
   });
 
   test('retains selected project subdirectory and authoritative source settings', async () => {
     const { source, storageRoot } = setup();
     const workspace = await createSessionWorkspace(join(source, 'package'), { storageRoot });
-    expect(workspace.path.endsWith('/checkout/package')).toBe(true);
+    // Separator-agnostic: endsWith('/checkout/package') never matches a backslash path.
+    expect(workspace.path.replaceAll('\\', '/').endsWith('/checkout/package')).toBe(true);
     expect(readFileSync(join(workspace.path, 'index.ts'), 'utf8')).toBe('export {};\n');
-    expect(sessionSettingsRoot(workspace.path)).toBe(join(source, 'package'));
-    expect(sessionWorkspaceOwnership(workspace.path)?.checkout).toBe(join(workspace.path, '..'));
+    expect(canonicalizePath(sessionSettingsRoot(workspace.path))).toBe(
+      canonicalizePath(join(source, 'package')),
+    );
+    expect(canonicalizePath(sessionWorkspaceOwnership(workspace.path)?.checkout ?? '')).toBe(
+      canonicalizePath(join(workspace.path, '..')),
+    );
   });
 
   test('non-Git and unborn projects get independent snapshots without initializing the source', async () => {
