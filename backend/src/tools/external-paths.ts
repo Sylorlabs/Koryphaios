@@ -1,6 +1,6 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
-import { canonicalizePath, isContainedBy } from '../runtime/platform';
+import { canonicalizePath, isCanonicallyContainedBy, isContainedBy } from '../runtime/platform';
 import { validatePathAccess, type PathValidationResult } from '../security/path-security';
 import type { ToolCallInput, ToolContext } from './registry';
 
@@ -177,12 +177,18 @@ export class FilePathScope {
     const source = this.reviewSource;
     if (!source) return literal;
     // A copy nested under the producer root must not remap its own paths.
-    if (isContainedBy(this.literalCwd, literal) || isContainedBy(this.cwd, literal)) return literal;
+    // Canonically: a literal path under an aliased (symlinked or 8.3-spelled)
+    // copy root is still inside the copy and must not be remapped.
+    if (
+      isCanonicallyContainedBy(this.literalCwd, literal) ||
+      isCanonicallyContainedBy(this.cwd, literal)
+    )
+      return literal;
     if (isContainedBy(source.literal, literal))
       return resolve(this.literalCwd, relative(source.literal, literal));
     try {
       const canonical = canonicalTarget(literal);
-      if (isContainedBy(source.canonical, canonical))
+      if (isCanonicallyContainedBy(source.canonical, canonical))
         return resolve(this.literalCwd, relative(source.canonical, canonical));
     } catch {
       // A dangling producer path falls through unmapped; the normal

@@ -30,7 +30,7 @@ import { getProviderHarnessCapabilities } from '../../providers/provider-harness
 import { waitForProviderRetry } from '../../providers/provider-retry';
 import { computeCostUsd } from '../../pricing';
 import type { CheckpointStore } from '../checkpoint-store';
-import { canonicalizePath, isContainedBy } from '../../runtime/platform';
+import { canonicalizePath, isCanonicallyContainedBy, isContainedBy } from '../../runtime/platform';
 import {
   normalizeSkillAssignment,
   type SkillAssignment,
@@ -430,7 +430,10 @@ export class WorkerPipelineService {
 
   private isWithinProject(root: string, path: string): boolean {
     const target = isAbsolute(path) ? resolve(path) : resolve(root, path);
-    return isContainedBy(root, target);
+    // The session project root and the worktree path can carry different
+    // spellings of the same directory (Windows 8.3 tmpdirs), so compare
+    // canonically - this gate asks where the worktree actually lands.
+    return isCanonicallyContainedBy(root, target);
   }
 
   private checkpointChanges(

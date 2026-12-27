@@ -239,10 +239,44 @@ export function openssl3ExecutableCandidates(): readonly string[] {
  * Containment is inclusive: the root itself is inside it, because a caller
  * scoped to a workspace must be able to act on that workspace's own directory.
  */
+/**
+ * Literal containment: is `target` inside `root` by path spelling alone?
+ * This does NOT follow symlinks, so a symlink inside the root pointing
+ * outside still reads as contained. That is the right answer wherever the
+ * caller separately polices symlink crossings (snapshot-manager walks the
+ * ancestors itself) or needs the spelling preserved. Where the question is
+ * "where does this path actually land", use {@link isCanonicallyContainedBy}.
+ */
 export function isContainedBy(root: string, target: string): boolean {
-  // Compare canonical paths where they exist: Windows tmpdirs handed out as
-  // 8.3 short names (RUNNER~1) must still contain their long-name children
-  // (runneradmin), or every containment gate splits on the spelling.
+  const relation = relative(root, target);
+  if (relation === '') return true;
+  if (isAbsolute(relation)) return false;
+  if (relation === '..') return false;
+  const parentPrefix = isWindows() ? '..\\' : '../';
+  return !relation.startsWith(parentPrefix);
+}
+
+/**
+ * Canonical containment: is `target` inside `root` once both spellings are
+ * resolved the way the OS resolves them? This is the one comparison that
+ * must agree with the kernel on every spelling the OS hands out - Windows
+ * 8.3 short names (RUNNER~1 vs runneradmin), macOS /var vs /private/var,
+ * symlinked tmpdirs - so security gates that compare a *resolved* path
+ * against a root spelled some other way go through here instead of
+ * re-deriving it from {@link isContainedBy}.
+ *
+ * A target that does not exist yet is re-expressed under the canonical
+ * root spelling (through the root's own literal relative path), so a
+ * not-yet-created child still compares in one spelling. A target that
+ * genuinely escapes (a `..` climb past the root, or a sibling tree) is
+ * untouched by that re-expression and still reads as outside.
+ *
+ * Note this follows symlinks in both arguments, so it answers "lands
+ * inside" - it cannot detect a symlink crossing. Callers that must reject
+ * crossings themselves keep using {@link isContainedBy} plus their own
+ * ancestor walk.
+ */
+export function isCanonicallyContainedBy(root: string, target: string): boolean {
   let canonicalRoot = root;
   let canonicalTarget = target;
   try {
@@ -253,20 +287,14 @@ export function isContainedBy(root: string, target: string): boolean {
   try {
     canonicalTarget = canonicalizePath(target);
   } catch {
-    /* Target does not exist yet (a not-yet-created child, or a path built
-       from the root's own spelling): re-express it under the canonical
-       root so root and target share one spelling. Relative targets the
-       same way, against the canonical root instead of the process cwd. */
+    /* Target does not exist yet: re-express it under the canonical root so
+       both sides share one spelling (relative targets resolve there too,
+       not against the process cwd). */
     canonicalTarget = isAbsolute(canonicalTarget)
       ? join(canonicalRoot, relative(root, canonicalTarget))
       : resolve(canonicalRoot, canonicalTarget);
   }
-  const relation = relative(canonicalRoot, canonicalTarget);
-  if (relation === '') return true;
-  if (isAbsolute(relation)) return false;
-  if (relation === '..') return false;
-  const parentPrefix = isWindows() ? '..\\' : '../';
-  return !relation.startsWith(parentPrefix);
+  return isContainedBy(canonicalRoot, canonicalTarget);
 }
 
 /**
