@@ -65,7 +65,9 @@ test('concurrent first-use calls resolve a legacy chat directly in its folder', 
     kory.resolveSessionWorkingDirectoryPublic('legacy'),
   ]);
   expect(a).toBe(b);
-  expect(a).toBe(source);
+  // Product canonicalizes the session working directory (8.3 tmpdir spellings
+  // differ between fixture root and resolved path on Windows).
+  expect(canonicalizePath(a)).toBe(canonicalizePath(source));
   expect(rows.get('legacy')!.version).toBe(1);
   expect(await manager(rows, source).resolveSessionWorkingDirectoryPublic('legacy')).toBe(a);
 });

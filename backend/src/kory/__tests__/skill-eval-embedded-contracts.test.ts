@@ -214,7 +214,8 @@ describe('lightweight current V1 embedded identities', () => {
     if (hadTarget) renameSync(target, saved);
     try {
       symlinkSync(output, target, directoryLinkType());
-      const process = Bun.spawn(['bun', 'run', 'build'], {
+      // process.execPath: bare 'bun' does not resolve on Windows spawns.
+      const process = Bun.spawn([process.execPath, 'run', 'build'], {
         cwd: backendRoot,
         stdout: 'pipe',
         stderr: 'pipe',
