@@ -13,7 +13,7 @@
  */
 
 import { constants, accessSync, existsSync, realpathSync } from 'node:fs';
-import { delimiter, isAbsolute, join, relative } from 'node:path';
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 /** Detached provider transports own their descendants, including MCP children. */
@@ -240,7 +240,28 @@ export function openssl3ExecutableCandidates(): readonly string[] {
  * scoped to a workspace must be able to act on that workspace's own directory.
  */
 export function isContainedBy(root: string, target: string): boolean {
-  const relation = relative(root, target);
+  // Compare canonical paths where they exist: Windows tmpdirs handed out as
+  // 8.3 short names (RUNNER~1) must still contain their long-name children
+  // (runneradmin), or every containment gate splits on the spelling.
+  let canonicalRoot = root;
+  let canonicalTarget = target;
+  try {
+    canonicalRoot = canonicalizePath(root);
+  } catch {
+    /* root may not exist yet; fall back to the literal path */
+  }
+  try {
+    canonicalTarget = canonicalizePath(target);
+  } catch {
+    /* Target does not exist yet (a not-yet-created child, or a path built
+       from the root's own spelling): re-express it under the canonical
+       root so root and target share one spelling. Relative targets the
+       same way, against the canonical root instead of the process cwd. */
+    canonicalTarget = isAbsolute(canonicalTarget)
+      ? join(canonicalRoot, relative(root, canonicalTarget))
+      : resolve(canonicalRoot, canonicalTarget);
+  }
+  const relation = relative(canonicalRoot, canonicalTarget);
   if (relation === '') return true;
   if (isAbsolute(relation)) return false;
   if (relation === '..') return false;

@@ -274,7 +274,7 @@ function markerCount(text: string): number {
 }
 
 function runValidator(root: string): { ready: boolean; evidence: string } {
-  const result = spawnSync('bun', ['run', 'scripts/validate-plan.ts'], {
+  const result = spawnSync(process.execPath, ['run', 'scripts/validate-plan.ts'], {
     cwd: root,
     encoding: 'utf8',
     timeout: 15_000,

@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { SkillEvalExecutor } from './skill-eval-execution';
 import type { SkillInfrastructureFailure } from '../../kory/skill-evaluations';
 
@@ -212,7 +213,7 @@ async function describeModelAvailability(base: string, preferred: string): Promi
 function runnerPath(options: KoryCliAgenticOptions): string {
   if (options.runnerPath) return options.runnerPath;
   // The repository root is two levels above backend/src/eval/skills.
-  return resolve(dirname(new URL(import.meta.url).pathname), '../../../../scripts/kory-cli.ts');
+  return resolve(dirname(fileURLToPath(import.meta.url)), '../../../../scripts/kory-cli.ts');
 }
 
 export function createKoryCliAgenticExecutor(

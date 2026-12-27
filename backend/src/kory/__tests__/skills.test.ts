@@ -398,7 +398,7 @@ Apply the ${name} procedure and report concise completion evidence.
     const preserved = listSkills(root).find(
       (skill) => skill.name === original.name && skill.state === 'active',
     )!;
-    expect(preserved.instructions).toContain(
+    expect(preserved.instructions.replaceAll('\r\n', '\n')).toContain(
       'Treat a reusable skill as a compact operating package',
     );
     expect(preserved.metadata.version).toBe(original.metadata.version);
@@ -409,8 +409,9 @@ Apply the ${name} procedure and report concise completion evidence.
     expect(mergeDraft.state).toBe('draft');
     expect(mergeDraft.content).toContain('Preserved local additions');
     expect(
-      listSkills(root).find((skill) => skill.name === original.name && skill.state === 'active')
-        ?.instructions,
+      listSkills(root)
+        .find((skill) => skill.name === original.name && skill.state === 'active')
+        ?.instructions.replaceAll('\r\n', '\n'),
     ).toContain('Treat a reusable skill as a compact operating package');
   });
 

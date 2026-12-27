@@ -41,7 +41,7 @@ function run(
   args: string[],
   env: NodeJS.ProcessEnv = {},
 ): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync('bun', args, {
+  const result = spawnSync(process.execPath, args, {
     cwd: root,
     encoding: 'utf8',
     timeout: 15_000,

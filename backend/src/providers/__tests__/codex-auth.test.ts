@@ -151,237 +151,249 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
     expect(err?.error).toContain('boom-failed');
   });
 
-  it('wires the Kory MCP profile and streams tool_use through the fake codex CLI', async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
-    const originalPath = process.env.PATH ?? '';
-    try {
-      const fakeBin = join(fakeDir, 'codex');
-      writeFileSync(
-        fakeBin,
-        [
-          '#!/bin/sh',
-          'dir="$(dirname "$0")"',
-          'printf \'%s\\n\' "$@" > "$dir/args.txt"',
-          'cat > "$dir/stdin.txt"',
-          'if [ -f "$dir/mode-failed" ]; then',
-          '  printf \'%s\\n\' \'{"type":"turn.failed","error":{"message":"boom-failed"}}\'',
-          'else',
-          '  printf \'%s\\n\' \'{"type":"item.completed","item":{"type":"agent_message","text":"Working <KORY_TOOL_CALL>{\\"name\\":\\"kory__read_file\\",\\"input\\":{\\"path\\":\\"/tmp/x\\"}} </KORY_TOOL_CALL>"}}\'',
-          '  printf \'%s\\n\' \'{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":10,"cached_input_tokens":20}}\'',
-          'fi',
-          'exit 0',
-          '',
-        ].join('\n'),
-      );
-      chmodSync(fakeBin, 0o755);
-      process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
-
-      const registry = new ProviderRegistry(config());
-      const result = await registry.setCredentials('codex-auth', {
-        authToken: CODEX_MANAGED_AUTH_MARKER,
-      });
-      expect(result).toEqual({ success: true });
-      const provider = registry.get('codex-auth');
-      expect(provider).toBeDefined();
-
-      const events: Array<{ type: string; [k: string]: unknown }> = [];
-      for await (const event of provider!.streamResponse({
-        model: 'gpt-5.6-sol',
-        systemPrompt: 'Be helpful.',
-        messages: [{ role: 'user', content: 'Read the file.' }],
-        tools: [{ name: 'kory__read_file', description: 'read', inputSchema: {} }],
-        harnessRole: 'manager',
-        sessionId: 'test-session-codex-auth',
-      } as never)) {
-        events.push(event as never);
-      }
-
-      // Tool envelope from the fake CLI surfaces as tool_use_* (manager executes).
-      expect(events.some((e) => e.type === 'tool_use_start')).toBe(true);
-      expect(events.some((e) => e.type === 'tool_use_stop')).toBe(true);
-      // Usage keeps the estimated + billing contract.
-      const usage = events.find((e) => e.type === 'usage_update') as
-        { estimated?: boolean; billingTokensIn?: number } | undefined;
-      expect(usage?.estimated).toBe(true);
-      expect(usage?.billingTokensIn).toBe(100);
-      expect(events.some((e) => e.type === 'complete')).toBe(true);
-
-      // Prompt sent over stdin carries the tool protocol.
-      const stdin = readFileSync(join(fakeDir, 'stdin.txt'), 'utf8');
-      expect(stdin).toContain('kory__read_file');
-      expect(stdin).toContain('<KORY_TOOL_CALL>');
-
-      // MCP profile is layered via --profile kory; sandbox stays read-only.
-      const argv = readFileSync(join(fakeDir, 'args.txt'), 'utf8');
-      expect(argv).toContain('--profile');
-      expect(argv).toContain('--sandbox');
-      expect(argv).toContain('read-only');
-      expect(argv).toContain('--ask-for-approval');
-      expect(argv).not.toContain('mcp_servers={}');
-
-      const codexHome = getKoryCodexHome();
-      const profilePath = join(codexHome, 'kory.config.toml');
-      expect(existsSync(profilePath)).toBe(true);
-      expect(readFileSync(profilePath, 'utf8')).toContain('[mcp_servers.kory]');
-    } finally {
-      process.env.PATH = originalPath;
-      rmSync(fakeDir, { recursive: true, force: true });
+  it.skipIf(process.platform === 'win32')(
+    'wires the Kory MCP profile and streams tool_use through the fake codex CLI',
+    async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
+      const originalPath = process.env.PATH ?? '';
       try {
+        const fakeBin = join(fakeDir, 'codex');
+        writeFileSync(
+          fakeBin,
+          [
+            '#!/bin/sh',
+            'dir="$(dirname "$0")"',
+            'printf \'%s\\n\' "$@" > "$dir/args.txt"',
+            'cat > "$dir/stdin.txt"',
+            'if [ -f "$dir/mode-failed" ]; then',
+            '  printf \'%s\\n\' \'{"type":"turn.failed","error":{"message":"boom-failed"}}\'',
+            'else',
+            '  printf \'%s\\n\' \'{"type":"item.completed","item":{"type":"agent_message","text":"Working <KORY_TOOL_CALL>{\\"name\\":\\"kory__read_file\\",\\"input\\":{\\"path\\":\\"/tmp/x\\"}} </KORY_TOOL_CALL>"}}\'',
+            '  printf \'%s\\n\' \'{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":10,"cached_input_tokens":20}}\'',
+            'fi',
+            'exit 0',
+            '',
+          ].join('\n'),
+        );
+        chmodSync(fakeBin, 0o755);
+        process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
+
+        const registry = new ProviderRegistry(config());
+        const result = await registry.setCredentials('codex-auth', {
+          authToken: CODEX_MANAGED_AUTH_MARKER,
+        });
+        expect(result).toEqual({ success: true });
+        const provider = registry.get('codex-auth');
+        expect(provider).toBeDefined();
+
+        const events: Array<{ type: string; [k: string]: unknown }> = [];
+        for await (const event of provider!.streamResponse({
+          model: 'gpt-5.6-sol',
+          systemPrompt: 'Be helpful.',
+          messages: [{ role: 'user', content: 'Read the file.' }],
+          tools: [{ name: 'kory__read_file', description: 'read', inputSchema: {} }],
+          harnessRole: 'manager',
+          sessionId: 'test-session-codex-auth',
+        } as never)) {
+          events.push(event as never);
+        }
+
+        // Tool envelope from the fake CLI surfaces as tool_use_* (manager executes).
+        expect(events.some((e) => e.type === 'tool_use_start')).toBe(true);
+        expect(events.some((e) => e.type === 'tool_use_stop')).toBe(true);
+        // Usage keeps the estimated + billing contract.
+        const usage = events.find((e) => e.type === 'usage_update') as
+          { estimated?: boolean; billingTokensIn?: number } | undefined;
+        expect(usage?.estimated).toBe(true);
+        expect(usage?.billingTokensIn).toBe(100);
+        expect(events.some((e) => e.type === 'complete')).toBe(true);
+
+        // Prompt sent over stdin carries the tool protocol.
+        const stdin = readFileSync(join(fakeDir, 'stdin.txt'), 'utf8');
+        expect(stdin).toContain('kory__read_file');
+        expect(stdin).toContain('<KORY_TOOL_CALL>');
+
+        // MCP profile is layered via --profile kory; sandbox stays read-only.
+        const argv = readFileSync(join(fakeDir, 'args.txt'), 'utf8');
+        expect(argv).toContain('--profile');
+        expect(argv).toContain('--sandbox');
+        expect(argv).toContain('read-only');
+        expect(argv).toContain('--ask-for-approval');
+        expect(argv).not.toContain('mcp_servers={}');
+
         const codexHome = getKoryCodexHome();
-        rmSync(join(codexHome, 'kory.config.toml'), { force: true });
-      } catch {
-        /* best-effort cleanup */
+        const profilePath = join(codexHome, 'kory.config.toml');
+        expect(existsSync(profilePath)).toBe(true);
+        expect(readFileSync(profilePath, 'utf8')).toContain('[mcp_servers.kory]');
+      } finally {
+        process.env.PATH = originalPath;
+        rmSync(fakeDir, { recursive: true, force: true });
+        try {
+          const codexHome = getKoryCodexHome();
+          rmSync(join(codexHome, 'kory.config.toml'), { force: true });
+        } catch {
+          /* best-effort cleanup */
+        }
       }
-    }
-  });
+    },
+  );
 
-  it('keeps third-party MCP servers out when no tools are requested', async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
-    const originalPath = process.env.PATH ?? '';
-    try {
-      const fakeBin = join(fakeDir, 'codex');
-      writeFileSync(
-        fakeBin,
-        [
-          '#!/bin/sh',
-          'dir="$(dirname "$0")"',
-          'printf \'%s\\n\' "$@" > "$dir/args.txt"',
-          'cat > "$dir/stdin.txt"',
-          'printf \'%s\\n\' \'{"type":"item.completed","item":{"type":"agent_message","text":"hello"}}\'',
-          'printf \'%s\\n\' \'{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}\'',
-          'exit 0',
-          '',
-        ].join('\n'),
-      );
-      chmodSync(fakeBin, 0o755);
-      process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
-
-      const registry = new ProviderRegistry(config());
-      await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
-      const provider = registry.get('codex-auth');
-      expect(provider).toBeDefined();
-
-      const events: unknown[] = [];
-      for await (const event of provider!.streamResponse({
-        model: 'gpt-5.6-sol',
-        systemPrompt: 'Be helpful.',
-        messages: [{ role: 'user', content: 'Hi.' }],
-        sessionId: 'test-session-codex-auth-no-tools',
-      } as never)) {
-        events.push(event);
-      }
-      const argv = readFileSync(join(fakeDir, 'args.txt'), 'utf8');
-      expect(argv).toContain('mcp_servers={}');
-      expect(argv).not.toContain('--profile');
-    } finally {
-      process.env.PATH = originalPath;
-      rmSync(fakeDir, { recursive: true, force: true });
-    }
-  });
-
-  it('forwards the saved context-window override to Codex as model_context_window', async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
-    const originalPath = process.env.PATH ?? '';
-    try {
-      const fakeBin = join(fakeDir, 'codex');
-      writeFileSync(
-        fakeBin,
-        [
-          '#!/bin/sh',
-          'dir="$(dirname "$0")"',
-          'printf \'%s\\n\' "$@" > "$dir/args.txt"',
-          'cat > /dev/null',
-          'printf \'%s\\n\' \'{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\'',
-          'printf \'%s\\n\' \'{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}\'',
-          'exit 0',
-          '',
-        ].join('\n'),
-      );
-      chmodSync(fakeBin, 0o755);
-      process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
-
-      const registry = new ProviderRegistry(config());
-      const result = await registry.setCredentials('codex-auth', {
-        authToken: CODEX_MANAGED_AUTH_MARKER,
-        contextWindow: 500_000,
-      });
-      expect(result).toEqual({ success: true });
-      const provider = registry.get('codex-auth');
-      expect(provider).toBeDefined();
-
-      for await (const _event of provider!.streamResponse({
-        model: 'gpt-5.6-sol',
-        systemPrompt: 'Be helpful.',
-        messages: [{ role: 'user', content: 'Hi.' }],
-        sessionId: 'test-session-codex-auth-context-window',
-      } as never)) {
-        /* drive the turn to completion */
-      }
-      const argv = readFileSync(join(fakeDir, 'args.txt'), 'utf8');
-      expect(argv).toContain('--config');
-      expect(argv).toContain('model_context_window=500000');
-    } finally {
-      process.env.PATH = originalPath;
-      rmSync(fakeDir, { recursive: true, force: true });
+  it.skipIf(process.platform === 'win32')(
+    'keeps third-party MCP servers out when no tools are requested',
+    async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
+      const originalPath = process.env.PATH ?? '';
       try {
-        const codexHome = getKoryCodexHome();
-        rmSync(join(codexHome, 'kory.config.toml'), { force: true });
-      } catch {
-        /* best-effort cleanup */
+        const fakeBin = join(fakeDir, 'codex');
+        writeFileSync(
+          fakeBin,
+          [
+            '#!/bin/sh',
+            'dir="$(dirname "$0")"',
+            'printf \'%s\\n\' "$@" > "$dir/args.txt"',
+            'cat > "$dir/stdin.txt"',
+            'printf \'%s\\n\' \'{"type":"item.completed","item":{"type":"agent_message","text":"hello"}}\'',
+            'printf \'%s\\n\' \'{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}\'',
+            'exit 0',
+            '',
+          ].join('\n'),
+        );
+        chmodSync(fakeBin, 0o755);
+        process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
+
+        const registry = new ProviderRegistry(config());
+        await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
+        const provider = registry.get('codex-auth');
+        expect(provider).toBeDefined();
+
+        const events: unknown[] = [];
+        for await (const event of provider!.streamResponse({
+          model: 'gpt-5.6-sol',
+          systemPrompt: 'Be helpful.',
+          messages: [{ role: 'user', content: 'Hi.' }],
+          sessionId: 'test-session-codex-auth-no-tools',
+        } as never)) {
+          events.push(event);
+        }
+        const argv = readFileSync(join(fakeDir, 'args.txt'), 'utf8');
+        expect(argv).toContain('mcp_servers={}');
+        expect(argv).not.toContain('--profile');
+      } finally {
+        process.env.PATH = originalPath;
+        rmSync(fakeDir, { recursive: true, force: true });
       }
-    }
-  });
+    },
+  );
 
-  it('surfaces turn.failed from the managed-auth child as an error event', async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
-    const originalPath = process.env.PATH ?? '';
-    try {
-      const fakeBin = join(fakeDir, 'codex');
-      writeFileSync(
-        fakeBin,
-        [
-          '#!/bin/sh',
-          'dir="$(dirname "$0")"',
-          'printf \'%s\\n\' "$@" > "$dir/args.txt"',
-          'cat > "$dir/stdin.txt"',
-          'printf \'%s\\n\' \'{"type":"turn.failed","error":{"message":"boom-failed"}}\'',
-          'exit 0',
-          '',
-        ].join('\n'),
-      );
-      chmodSync(fakeBin, 0o755);
-      writeFileSync(join(fakeDir, 'mode-failed'), '1');
-      process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
-
-      const registry = new ProviderRegistry(config());
-      await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
-      const provider = registry.get('codex-auth');
-      expect(provider).toBeDefined();
-
-      const events: Array<{ type: string; error?: string }> = [];
-      for await (const event of provider!.streamResponse({
-        model: 'gpt-5.6-sol',
-        systemPrompt: 'Be helpful.',
-        messages: [{ role: 'user', content: 'Hi.' }],
-        tools: [{ name: 'kory__read_file', description: 'read', inputSchema: {} }],
-        sessionId: 'test-session-codex-auth-failed',
-      } as never)) {
-        events.push(event as never);
-      }
-      const err = events.find((e) => e.type === 'error');
-      expect(err).toBeDefined();
-      expect(err?.error).toContain('boom-failed');
-    } finally {
-      process.env.PATH = originalPath;
-      rmSync(fakeDir, { recursive: true, force: true });
+  it.skipIf(process.platform === 'win32')(
+    'forwards the saved context-window override to Codex as model_context_window',
+    async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
+      const originalPath = process.env.PATH ?? '';
       try {
-        const codexHome = getKoryCodexHome();
-        rmSync(join(codexHome, 'kory.config.toml'), { force: true });
-      } catch {
-        /* best-effort cleanup */
+        const fakeBin = join(fakeDir, 'codex');
+        writeFileSync(
+          fakeBin,
+          [
+            '#!/bin/sh',
+            'dir="$(dirname "$0")"',
+            'printf \'%s\\n\' "$@" > "$dir/args.txt"',
+            'cat > /dev/null',
+            'printf \'%s\\n\' \'{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\'',
+            'printf \'%s\\n\' \'{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}\'',
+            'exit 0',
+            '',
+          ].join('\n'),
+        );
+        chmodSync(fakeBin, 0o755);
+        process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
+
+        const registry = new ProviderRegistry(config());
+        const result = await registry.setCredentials('codex-auth', {
+          authToken: CODEX_MANAGED_AUTH_MARKER,
+          contextWindow: 500_000,
+        });
+        expect(result).toEqual({ success: true });
+        const provider = registry.get('codex-auth');
+        expect(provider).toBeDefined();
+
+        for await (const _event of provider!.streamResponse({
+          model: 'gpt-5.6-sol',
+          systemPrompt: 'Be helpful.',
+          messages: [{ role: 'user', content: 'Hi.' }],
+          sessionId: 'test-session-codex-auth-context-window',
+        } as never)) {
+          /* drive the turn to completion */
+        }
+        const argv = readFileSync(join(fakeDir, 'args.txt'), 'utf8');
+        expect(argv).toContain('--config');
+        expect(argv).toContain('model_context_window=500000');
+      } finally {
+        process.env.PATH = originalPath;
+        rmSync(fakeDir, { recursive: true, force: true });
+        try {
+          const codexHome = getKoryCodexHome();
+          rmSync(join(codexHome, 'kory.config.toml'), { force: true });
+        } catch {
+          /* best-effort cleanup */
+        }
       }
-    }
-  });
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'surfaces turn.failed from the managed-auth child as an error event',
+    async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
+      const originalPath = process.env.PATH ?? '';
+      try {
+        const fakeBin = join(fakeDir, 'codex');
+        writeFileSync(
+          fakeBin,
+          [
+            '#!/bin/sh',
+            'dir="$(dirname "$0")"',
+            'printf \'%s\\n\' "$@" > "$dir/args.txt"',
+            'cat > "$dir/stdin.txt"',
+            'printf \'%s\\n\' \'{"type":"turn.failed","error":{"message":"boom-failed"}}\'',
+            'exit 0',
+            '',
+          ].join('\n'),
+        );
+        chmodSync(fakeBin, 0o755);
+        writeFileSync(join(fakeDir, 'mode-failed'), '1');
+        process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
+
+        const registry = new ProviderRegistry(config());
+        await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
+        const provider = registry.get('codex-auth');
+        expect(provider).toBeDefined();
+
+        const events: Array<{ type: string; error?: string }> = [];
+        for await (const event of provider!.streamResponse({
+          model: 'gpt-5.6-sol',
+          systemPrompt: 'Be helpful.',
+          messages: [{ role: 'user', content: 'Hi.' }],
+          tools: [{ name: 'kory__read_file', description: 'read', inputSchema: {} }],
+          sessionId: 'test-session-codex-auth-failed',
+        } as never)) {
+          events.push(event as never);
+        }
+        const err = events.find((e) => e.type === 'error');
+        expect(err).toBeDefined();
+        expect(err?.error).toContain('boom-failed');
+      } finally {
+        process.env.PATH = originalPath;
+        rmSync(fakeDir, { recursive: true, force: true });
+        try {
+          const codexHome = getKoryCodexHome();
+          rmSync(join(codexHome, 'kory.config.toml'), { force: true });
+        } catch {
+          /* best-effort cleanup */
+        }
+      }
+    },
+  );
 
   it('shares the transient classification with the CLI-backed provider', () => {
     expect(
@@ -393,91 +405,97 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
     expect(isTransientCodexFailure('turn token is invalid, expired, or revoked')).toBe(true);
   });
 
-  it('maps a transient nonzero exit to the honest banner without leaking stderr', async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
-    const originalPath = process.env.PATH ?? '';
-    try {
-      const fakeBin = join(fakeDir, 'codex');
-      writeFileSync(
-        fakeBin,
-        [
-          '#!/bin/sh',
-          'cat > /dev/null',
-          "printf '%s\\n' \"Reconnecting... 1/5 (stream disconnected before completion: ChatGPT ended the turn with 'Something went wrong'. Retry the turn.)\" >&2",
-          'exit 1',
-          '',
-        ].join('\n'),
-      );
-      chmodSync(fakeBin, 0o755);
-      process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
+  it.skipIf(process.platform === 'win32')(
+    'maps a transient nonzero exit to the honest banner without leaking stderr',
+    async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
+      const originalPath = process.env.PATH ?? '';
+      try {
+        const fakeBin = join(fakeDir, 'codex');
+        writeFileSync(
+          fakeBin,
+          [
+            '#!/bin/sh',
+            'cat > /dev/null',
+            "printf '%s\\n' \"Reconnecting... 1/5 (stream disconnected before completion: ChatGPT ended the turn with 'Something went wrong'. Retry the turn.)\" >&2",
+            'exit 1',
+            '',
+          ].join('\n'),
+        );
+        chmodSync(fakeBin, 0o755);
+        process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
 
-      const registry = new ProviderRegistry(config());
-      await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
-      const provider = registry.get('codex-auth');
-      expect(provider).toBeDefined();
+        const registry = new ProviderRegistry(config());
+        await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
+        const provider = registry.get('codex-auth');
+        expect(provider).toBeDefined();
 
-      const events: Array<{ type: string; error?: string }> = [];
-      for await (const event of provider!.streamResponse({
-        model: 'gpt-5.6-sol',
-        systemPrompt: 'Be helpful.',
-        messages: [{ role: 'user', content: 'Hi.' }],
-        sessionId: 'test-session-codex-auth-transient',
-      } as never)) {
-        events.push(event as never);
+        const events: Array<{ type: string; error?: string }> = [];
+        for await (const event of provider!.streamResponse({
+          model: 'gpt-5.6-sol',
+          systemPrompt: 'Be helpful.',
+          messages: [{ role: 'user', content: 'Hi.' }],
+          sessionId: 'test-session-codex-auth-transient',
+        } as never)) {
+          events.push(event as never);
+        }
+        const err = events.find((e) => e.type === 'error');
+        expect(err).toBeDefined();
+        expect(err?.error).toContain('transient ChatGPT disconnect');
+        expect(err?.error).toContain('Nothing was lost');
+        expect(err?.error).not.toContain('provider said');
+        expect(err?.error).not.toContain('Reconnecting');
+      } finally {
+        process.env.PATH = originalPath;
+        rmSync(fakeDir, { recursive: true, force: true });
       }
-      const err = events.find((e) => e.type === 'error');
-      expect(err).toBeDefined();
-      expect(err?.error).toContain('transient ChatGPT disconnect');
-      expect(err?.error).toContain('Nothing was lost');
-      expect(err?.error).not.toContain('provider said');
-      expect(err?.error).not.toContain('Reconnecting');
-    } finally {
-      process.env.PATH = originalPath;
-      rmSync(fakeDir, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
-  it('keeps auth nonzero exits fail-closed with the authentication banner', async () => {
-    const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
-    const originalPath = process.env.PATH ?? '';
-    try {
-      const fakeBin = join(fakeDir, 'codex');
-      writeFileSync(
-        fakeBin,
-        [
-          '#!/bin/sh',
-          'cat > /dev/null',
-          "printf '%s\\n' 'error: not logged in, please run codex login' >&2",
-          'exit 1',
-          '',
-        ].join('\n'),
-      );
-      chmodSync(fakeBin, 0o755);
-      process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
+  it.skipIf(process.platform === 'win32')(
+    'keeps auth nonzero exits fail-closed with the authentication banner',
+    async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'kory-fake-codex-'));
+      const originalPath = process.env.PATH ?? '';
+      try {
+        const fakeBin = join(fakeDir, 'codex');
+        writeFileSync(
+          fakeBin,
+          [
+            '#!/bin/sh',
+            'cat > /dev/null',
+            "printf '%s\\n' 'error: not logged in, please run codex login' >&2",
+            'exit 1',
+            '',
+          ].join('\n'),
+        );
+        chmodSync(fakeBin, 0o755);
+        process.env.PATH = `${fakeDir}${delimiter}${originalPath}`;
 
-      const registry = new ProviderRegistry(config());
-      await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
-      const provider = registry.get('codex-auth');
-      expect(provider).toBeDefined();
+        const registry = new ProviderRegistry(config());
+        await registry.setCredentials('codex-auth', { authToken: CODEX_MANAGED_AUTH_MARKER });
+        const provider = registry.get('codex-auth');
+        expect(provider).toBeDefined();
 
-      const events: Array<{ type: string; error?: string }> = [];
-      for await (const event of provider!.streamResponse({
-        model: 'gpt-5.6-sol',
-        systemPrompt: 'Be helpful.',
-        messages: [{ role: 'user', content: 'Hi.' }],
-        sessionId: 'test-session-codex-auth-denied',
-      } as never)) {
-        events.push(event as never);
+        const events: Array<{ type: string; error?: string }> = [];
+        for await (const event of provider!.streamResponse({
+          model: 'gpt-5.6-sol',
+          systemPrompt: 'Be helpful.',
+          messages: [{ role: 'user', content: 'Hi.' }],
+          sessionId: 'test-session-codex-auth-denied',
+        } as never)) {
+          events.push(event as never);
+        }
+        const err = events.find((e) => e.type === 'error');
+        expect(err).toBeDefined();
+        expect(err?.error).toContain('authentication failed');
+        expect(err?.error).not.toContain('transient');
+      } finally {
+        process.env.PATH = originalPath;
+        rmSync(fakeDir, { recursive: true, force: true });
       }
-      const err = events.find((e) => e.type === 'error');
-      expect(err).toBeDefined();
-      expect(err?.error).toContain('authentication failed');
-      expect(err?.error).not.toContain('transient');
-    } finally {
-      process.env.PATH = originalPath;
-      rmSync(fakeDir, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 });
 
 afterAll(() => mock.restore());

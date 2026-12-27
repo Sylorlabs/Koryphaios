@@ -1060,7 +1060,9 @@ export class ShadowRepo {
         rmSync(reaperPath, { recursive: true, force: true });
         throw new ShadowRepoError(`Could not write shadow lock reaper owner: ${String(error)}`);
       }
-      if (code !== 'EEXIST') {
+      // Windows can report EPERM here (instead of EEXIST) while a sibling
+      // process is mid-rename of the lease; that is contention, not failure.
+      if (code !== 'EEXIST' && code !== 'EPERM') {
         throw new ShadowRepoError(`Could not acquire shadow lock reaper: ${String(error)}`);
       }
     }

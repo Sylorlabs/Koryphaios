@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { KoryManager } from '../manager';
 import { SessionRuntimeRegistry } from '../services/SessionRuntime';
 import { createSessionWorkspace } from '../session-workspace';
+import { canonicalizePath } from '../../runtime/platform';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -76,7 +77,9 @@ test('retries a workspace after a transient directory outage instead of serving 
   const rows = new Map([['temporary', { id: 'temporary', workingDirectory: project, version: 1 }]]);
   const kory = manager(rows, source);
 
-  expect(await kory.resolveSessionWorkingDirectoryPublic('temporary')).toBe(project);
+  expect(await kory.resolveSessionWorkingDirectoryPublic('temporary')).toBe(
+    canonicalizePath(project),
+  );
   rmSync(project, { recursive: true, force: true });
   await expect(kory.resolveSessionWorkingDirectoryPublic('temporary')).rejects.toThrow(
     'unavailable',
@@ -90,7 +93,9 @@ test('retries a workspace after a transient directory outage instead of serving 
   rmSync(project);
 
   mkdirSync(project);
-  expect(await kory.resolveSessionWorkingDirectoryPublic('temporary')).toBe(project);
-  expect(rows.get('temporary')!.workingDirectory).toBe(project);
+  expect(await kory.resolveSessionWorkingDirectoryPublic('temporary')).toBe(
+    canonicalizePath(project),
+  );
+  expect(canonicalizePath(rows.get('temporary')!.workingDirectory)).toBe(canonicalizePath(project));
   expect(rows.get('temporary')!.version).toBe(1);
 });

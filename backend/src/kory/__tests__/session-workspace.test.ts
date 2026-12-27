@@ -34,6 +34,8 @@ function setup() {
   git(source, 'config', 'user.name', 'Test');
   git(source, 'config', 'user.email', 'test@example.invalid');
   git(source, 'config', 'commit.gpgsign', 'false');
+  git(source, 'config', 'core.autocrlf', 'false');
+  git(source, 'config', 'core.eol', 'lf');
   writeFileSync(join(source, 'file.txt'), 'baseline\n');
   mkdirSync(join(source, 'package'));
   writeFileSync(join(source, 'package', 'index.ts'), 'export {};\n');

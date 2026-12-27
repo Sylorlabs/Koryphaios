@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { DevinLiveTail } from '../devin-live-tail';
 
 const SCHEMA = `
-CREATE TABLE sessions (id TEXT PRIMARY KEY);
-CREATE TABLE message_nodes (
+CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS message_nodes (
   row_id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id TEXT NOT NULL,
   node_id INTEGER NOT NULL,
@@ -16,7 +16,7 @@ CREATE TABLE message_nodes (
   created_at INTEGER,
   metadata TEXT
 );
-CREATE TABLE tool_call_state (
+CREATE TABLE IF NOT EXISTS tool_call_state (
   session_id TEXT NOT NULL,
   tool_call_id TEXT NOT NULL,
   tool_call_json TEXT,

@@ -102,7 +102,7 @@ export function scoreConceptFixture(
     };
   }
   const vectors = definition.vectors();
-  const result = spawnSync('bun', ['--eval', RUNNER], {
+  const result = spawnSync(process.execPath, ['--eval', RUNNER], {
     cwd: root,
     input: JSON.stringify(vectors.map((v) => v.input)),
     encoding: 'utf8',

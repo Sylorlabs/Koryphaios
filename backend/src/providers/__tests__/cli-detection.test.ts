@@ -218,15 +218,18 @@ describe('whichBinary', () => {
     expect(whichBinary('opencode')).toBe(nvmFake);
   });
 
-  it('does not count a non-executable file in ~/.opencode/bin as an install', () => {
-    const bin = join(tmpHome, '.opencode', 'bin');
-    mkdirSync(bin, { recursive: true });
-    const fake = join(bin, 'opencode');
-    writeFileSync(fake, '#!/bin/sh\n');
-    chmodSync(fake, 0o644);
-    process.env.PATH = '';
-    expect(whichBinary('opencode')).toBeNull();
-  });
+  it.skipIf(process.platform === 'win32')(
+    'does not count a non-executable file in ~/.opencode/bin as an install',
+    () => {
+      const bin = join(tmpHome, '.opencode', 'bin');
+      mkdirSync(bin, { recursive: true });
+      const fake = join(bin, 'opencode');
+      writeFileSync(fake, '#!/bin/sh\n');
+      chmodSync(fake, 0o644);
+      process.env.PATH = '';
+      expect(whichBinary('opencode')).toBeNull();
+    },
+  );
 
   it('prefers an opencode on PATH over ~/.opencode/bin', () => {
     const fallbackBin = join(tmpHome, '.opencode', 'bin');

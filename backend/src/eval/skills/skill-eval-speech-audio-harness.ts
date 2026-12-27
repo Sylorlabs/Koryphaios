@@ -332,7 +332,7 @@ function scoreVectors(
       };
     }
   }
-  const probe = spawnSync('bun', ['--eval', RUNNER], {
+  const probe = spawnSync(process.execPath, ['--eval', RUNNER], {
     cwd: workingDirectory,
     input: JSON.stringify(vectors.map((vector) => vector.input)),
     encoding: 'utf8',

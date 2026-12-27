@@ -69,7 +69,7 @@ type BlackholeObservation = {
 };
 
 function run(root: string, code: string): { status: number | null; output: string } {
-  const result = spawnSync('bun', ['-e', code], {
+  const result = spawnSync(process.execPath, ['-e', code], {
     cwd: root,
     encoding: 'utf8',
     timeout: 15_000,

@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { hasPosixPermissionBits } from '../../runtime/platform';
 import { tmpdir } from 'node:os';
 import {
   readPortableAntigravityCredential,
@@ -41,8 +42,10 @@ test('stages only native authentication in private files and deletes the entire 
   const parent = root();
   const staged = stageAntigravityCredential(credential, parent);
   const file = join(staged.home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
-  expect(statSync(staged.home).mode & 0o777).toBe(0o700);
-  expect(statSync(file).mode & 0o777).toBe(0o600);
+  if (hasPosixPermissionBits()) {
+    expect(statSync(staged.home).mode & 0o777).toBe(0o700);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  }
   expect(JSON.parse(readFileSync(file, 'utf8'))).not.toHaveProperty('hooks');
   staged.cleanup();
   expect(() => statSync(staged.home)).toThrow();
@@ -74,20 +77,23 @@ test('falls back to the exact keychain item when no portable login exists', asyn
     }),
   ).toBe(validateAntigravityCredential(credential));
 });
-test('native file fallback rejects links and malformed records without echoing secrets', async () => {
-  const home = root();
-  const dir = join(home, '.gemini', 'antigravity-cli');
-  mkdirSync(dir, { recursive: true });
-  const source = join(home, 'credential');
-  writeFileSync(source, credential, { mode: 0o600 });
-  symlinkSync(source, join(dir, 'antigravity-oauth-token'));
-  await expect(readPortableAntigravityCredential({ home, platform: 'linux' })).rejects.toThrow(
-    'cannot be transferred',
-  );
-  expect(() =>
-    validateAntigravityCredential(JSON.stringify({ token: { access_token: 'private-value' } })),
-  ).toThrow('cannot be transferred');
-});
+test.skipIf(process.platform === 'win32')(
+  'native file fallback rejects links and malformed records without echoing secrets',
+  async () => {
+    const home = root();
+    const dir = join(home, '.gemini', 'antigravity-cli');
+    mkdirSync(dir, { recursive: true });
+    const source = join(home, 'credential');
+    writeFileSync(source, credential, { mode: 0o600 });
+    symlinkSync(source, join(dir, 'antigravity-oauth-token'));
+    await expect(readPortableAntigravityCredential({ home, platform: 'linux' })).rejects.toThrow(
+      'cannot be transferred',
+    );
+    expect(() =>
+      validateAntigravityCredential(JSON.stringify({ token: { access_token: 'private-value' } })),
+    ).toThrow('cannot be transferred');
+  },
+);
 test('cancelled keychain requests never fall back to another login', async () => {
   const controller = new AbortController();
   await expect(

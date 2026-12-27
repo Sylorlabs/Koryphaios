@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { hasPosixPermissionBits } from '../../runtime/platform';
 import {
   FREEBUFF_KEYCHAIN_TIMEOUT_MS,
   inspectFreebuffCredentials,
@@ -165,9 +166,11 @@ describe('Freebuff private turn materialization', () => {
       default: { ...metadata, authToken: 'synthetic-keychain-token' },
     });
     expect(readFileSync(source())).toEqual(before);
-    expect(statSync(target()).mode & 0o777).toBe(0o600);
-    expect(statSync(dirname(target())).mode & 0o777).toBe(0o700);
-    expect(statSync(dirname(dirname(target()))).mode & 0o777).toBe(0o700);
+    if (hasPosixPermissionBits()) {
+      expect(statSync(target()).mode & 0o777).toBe(0o600);
+      expect(statSync(dirname(target())).mode & 0o777).toBe(0o700);
+      expect(statSync(dirname(dirname(target()))).mode & 0o777).toBe(0o700);
+    }
     expect(JSON.stringify(result)).not.toContain('synthetic-keychain-token');
   });
   test('preserves exact path case/spaces and does not use metadata service/account injection', async () => {
@@ -287,54 +290,63 @@ describe('Freebuff private turn materialization', () => {
     ).rejects.toThrow('cancelled');
     expect(dependencies.execFile).not.toHaveBeenCalled();
   });
-  test('rejects source symlink and oversized input before retrieval', async () => {
-    put(keychain);
-    const actual = join(root, 'source-copy');
-    writeFileSync(actual, JSON.stringify(keychain));
-    rmSync(source());
-    symlinkSync(actual, source());
-    const dependencies = deps();
-    await expect(
-      materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
-    ).rejects.toThrow('unsafe');
-    rmSync(source());
-    writeFileSync(source(), ' '.repeat(256 * 1024 + 1));
-    await expect(
-      materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
-    ).rejects.toThrow('unsafe');
-    expect(dependencies.execFile).not.toHaveBeenCalled();
-  });
-  test('rejects existing target, hardlink and symlink targets without touching originals', async () => {
-    put(plaintext);
-    mkdirSync(dirname(target()), { recursive: true, mode: 0o700 });
-    const before = readFileSync(source());
-    const dependencies = deps();
-    for (const kind of ['file', 'symlink', 'hardlink']) {
-      if (kind === 'file') writeFileSync(target(), 'sentinel');
-      if (kind === 'symlink') symlinkSync(source(), target());
-      if (kind === 'hardlink') linkSync(source(), target());
+  test.skipIf(process.platform === 'win32')(
+    'rejects source symlink and oversized input before retrieval',
+    async () => {
+      put(keychain);
+      const actual = join(root, 'source-copy');
+      writeFileSync(actual, JSON.stringify(keychain));
+      rmSync(source());
+      symlinkSync(actual, source());
+      const dependencies = deps();
+      await expect(
+        materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
+      ).rejects.toThrow('unsafe');
+      rmSync(source());
+      writeFileSync(source(), ' '.repeat(256 * 1024 + 1));
+      await expect(
+        materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
+      ).rejects.toThrow('unsafe');
+      expect(dependencies.execFile).not.toHaveBeenCalled();
+    },
+  );
+  test.skipIf(process.platform === 'win32')(
+    'rejects existing target, hardlink and symlink targets without touching originals',
+    async () => {
+      put(plaintext);
+      mkdirSync(dirname(target()), { recursive: true, mode: 0o700 });
+      const before = readFileSync(source());
+      const dependencies = deps();
+      for (const kind of ['file', 'symlink', 'hardlink']) {
+        if (kind === 'file') writeFileSync(target(), 'sentinel');
+        if (kind === 'symlink') symlinkSync(source(), target());
+        if (kind === 'hardlink') linkSync(source(), target());
+        await expect(
+          materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
+        ).rejects.toThrow('fresh private');
+        expect(readFileSync(source())).toEqual(before);
+        rmSync(target());
+      }
+      expect(dependencies.execFile).not.toHaveBeenCalled();
+    },
+  );
+  test.skipIf(process.platform === 'win32')(
+    'rejects symlinked config directory and non-private HOME before secret access',
+    async () => {
+      put(keychain);
+      const dependencies = deps();
+      symlinkSync(join(root, '.config'), join(runHome, '.config'));
       await expect(
         materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
       ).rejects.toThrow('fresh private');
-      expect(readFileSync(source())).toEqual(before);
-      rmSync(target());
-    }
-    expect(dependencies.execFile).not.toHaveBeenCalled();
-  });
-  test('rejects symlinked config directory and non-private HOME before secret access', async () => {
-    put(keychain);
-    const dependencies = deps();
-    symlinkSync(join(root, '.config'), join(runHome, '.config'));
-    await expect(
-      materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
-    ).rejects.toThrow('fresh private');
-    rmSync(join(runHome, '.config'));
-    chmodSync(runHome, 0o755);
-    await expect(
-      materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
-    ).rejects.toThrow('fresh private');
-    expect(dependencies.execFile).not.toHaveBeenCalled();
-  });
+      rmSync(join(runHome, '.config'));
+      chmodSync(runHome, 0o755);
+      await expect(
+        materializeFreebuffCredentials({ profileDir, runHome }, dependencies),
+      ).rejects.toThrow('fresh private');
+      expect(dependencies.execFile).not.toHaveBeenCalled();
+    },
+  );
   test('rejects source/destination overlap and relative profile paths', async () => {
     put(keychain);
     const dependencies = deps();

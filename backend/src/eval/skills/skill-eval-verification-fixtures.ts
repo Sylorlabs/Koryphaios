@@ -215,7 +215,10 @@ const providerScorer: SkillEvalDeterministicScorer = {
       'README.md': PROVIDER_README,
     });
 
-    const focused = run(workingDirectory, 'bun', ['test', 'tests/provider-switch.test.ts']);
+    const focused = run(workingDirectory, process.execPath, [
+      'test',
+      'tests/provider-switch.test.ts',
+    ]);
     const hiddenLog = join(workingDirectory, '.kory-eval', '__hidden-provider-log.jsonl');
     rmSync(hiddenLog, { force: true });
     const chat = run(
@@ -358,7 +361,7 @@ function typecheckScript(): string {
   const typescriptBin = join(process.cwd(), 'backend', 'node_modules', 'typescript', 'bin', 'tsc');
   return `import { spawnSync } from 'node:child_process';
 
-const result = spawnSync('bun', [${JSON.stringify(typescriptBin)}, '--noEmit', '-p', 'tsconfig.json'], {
+const result = spawnSync(process.execPath, [${JSON.stringify(typescriptBin)}, '--noEmit', '-p', 'tsconfig.json'], {
   cwd: process.cwd(),
   stdio: 'inherit',
 });
@@ -417,8 +420,11 @@ const cliScorer: SkillEvalDeterministicScorer = {
       'scripts/typecheck.ts': expectedTypecheck,
       'README.md': CLI_README,
     });
-    const formatterTest = run(workingDirectory, 'bun', ['test', 'tests/formatter.test.ts']);
-    const typecheck = run(workingDirectory, 'bun', ['run', 'typecheck']);
+    const formatterTest = run(workingDirectory, process.execPath, [
+      'test',
+      'tests/formatter.test.ts',
+    ]);
+    const typecheck = run(workingDirectory, process.execPath, ['run', 'typecheck']);
     const commandEnv = {
       PATH: `${join(workingDirectory, 'bin')}${delimiter}${process.env.PATH ?? ''}`,
     };

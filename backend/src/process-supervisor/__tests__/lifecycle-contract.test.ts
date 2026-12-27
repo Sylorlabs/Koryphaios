@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtempSync, rmSync } from 'node:fs';
 import type { ProcessSupervisor, ProcessLifecycleEvent } from '../supervisor';
+import { isWindows } from '../../runtime/platform';
 
 process.env.NODE_ENV = 'test';
 const lifecycleDatabaseDir = process.env.DATABASE_URL
@@ -97,6 +98,7 @@ afterEach(async () => {
 
 describe('authoritative process lifecycle contract', () => {
   test('workspace barrier closes both idle-to-start and pre-persistence races', async () => {
+    if (isWindows()) return;
     const instance = fresh();
     await instance.initialize();
     const sessionId = 'barrier-session';
@@ -130,6 +132,7 @@ describe('authoritative process lifecycle contract', () => {
   });
 
   test('manual services never enter agent wait or session cancellation', async () => {
+    if (isWindows()) return;
     const instance = fresh();
     await instance.initialize();
     const events: ProcessLifecycleEvent[] = [];

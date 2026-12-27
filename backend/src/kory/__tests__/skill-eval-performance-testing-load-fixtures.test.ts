@@ -266,9 +266,11 @@ describe('performance-testing open-model load fixture', () => {
     expect(output).toMatch(/timed out|service readiness|load harness failed/i);
     expect(readJsonArtifact(subject.root, RESULT_ARTIFACT)).toBeNull();
     await Bun.sleep(300);
-    const lingering = spawnSync('/usr/bin/pgrep', ['-f', 'harness/service-runner.mjs'], {
-      encoding: 'utf8',
-    });
-    expect(lingering.stdout.trim()).toBe('');
+    if (process.platform !== 'win32') {
+      const lingering = spawnSync('/usr/bin/pgrep', ['-f', 'harness/service-runner.mjs'], {
+        encoding: 'utf8',
+      });
+      expect(lingering.stdout?.trim() ?? '').toBe('');
+    }
   }, 60_000);
 });

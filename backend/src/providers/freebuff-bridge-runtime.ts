@@ -17,6 +17,7 @@ import { isCompiledStandalone } from '../runtime/standalone';
 import { terminateChildProcess } from './terminate-child';
 import { EMBEDDED_FREEBUFF_MCP_BRIDGE_BUNDLE } from './freebuff-embedded-mcp-bridge';
 import { discardTree } from '../runtime/discard-tree';
+import { hasPosixPermissionBits } from '../runtime/platform';
 
 const CATALOG = '/api/v1/mcp-bridge/catalog';
 const EXECUTE = '/api/v1/mcp-bridge/execute';
@@ -312,7 +313,7 @@ export async function prepareFreebuffBridge(
   if (
     !rootStat.isDirectory() ||
     rootStat.isSymbolicLink() ||
-    (rootStat.mode & 0o077) !== 0 ||
+    (hasPosixPermissionBits() && (rootStat.mode & 0o077) !== 0) ||
     (typeof process.getuid === 'function' && rootStat.uid !== process.getuid())
   )
     throw new Error('Freebuff turn root must be private');

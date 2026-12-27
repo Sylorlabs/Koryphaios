@@ -139,7 +139,11 @@ async function collectEvents(gen: AsyncGenerator<ProviderEvent>): Promise<Provid
   return events;
 }
 
-function fakeProcess(lines: string[], exitCode = 0, stderrLines: string[] = []): DeepAiSpawnedProcess {
+function fakeProcess(
+  lines: string[],
+  exitCode = 0,
+  stderrLines: string[] = [],
+): DeepAiSpawnedProcess {
   async function* stream(items: string[]): AsyncGenerator<Uint8Array> {
     for (const item of items) yield new TextEncoder().encode(item);
   }
@@ -240,31 +244,40 @@ describe('locateDeepAiCodeInstall', () => {
   });
 
   it('builds a safe minimal env (allowlist + T3CODE_HOME, no secrets)', () => {
+    const fakeHome = join('Users', 'test');
     const env = buildDeepAiCodeEnv(
-      { PATH: '/usr/bin', HOME: '/Users/test', DEEPAI_CODE_API_KEY: 'nope', OPENAI_API_KEY: 'nope' },
-      '/Users/test/.deepai-code',
+      { PATH: '/usr/bin', HOME: fakeHome, DEEPAI_CODE_API_KEY: 'nope', OPENAI_API_KEY: 'nope' },
+      join(fakeHome, '.deepai-code'),
     );
-    expect(env.T3CODE_HOME).toBe('/Users/test/.deepai-code');
-    expect(env.PATH).toContain('/Users/test/.deepai-code/bin');
+    expect(env.T3CODE_HOME).toBe(join(fakeHome, '.deepai-code'));
+    expect(env.PATH).toContain(join(fakeHome, '.deepai-code', 'bin'));
     expect(env.DEEPAI_CODE_API_KEY).toBeUndefined();
     expect(env.OPENAI_API_KEY).toBeUndefined();
   });
 
   it('points the download URL at the verified official installer host', () => {
-    expect(DEEPAI_CODE_DOWNLOAD_URL).toBe('https://deepai.org/download/deepai-code/mac-apple-silicon');
+    expect(DEEPAI_CODE_DOWNLOAD_URL).toBe(
+      'https://deepai.org/download/deepai-code/mac-apple-silicon',
+    );
   });
 });
 
 describe('DeepAiCodeProvider', () => {
   it('isAvailable requires an install with a CLI shim', () => {
     setDeepAiCodeTestHooksForTesting({ locate: () => INSTALL });
-    expect(new DeepAiCodeProvider({ name: 'deepai-code', disabled: false }).isAvailable()).toBe(true);
+    expect(new DeepAiCodeProvider({ name: 'deepai-code', disabled: false }).isAvailable()).toBe(
+      true,
+    );
 
     setDeepAiCodeTestHooksForTesting({ locate: () => ({ ...INSTALL, cliPath: undefined }) });
-    expect(new DeepAiCodeProvider({ name: 'deepai-code', disabled: false }).isAvailable()).toBe(false);
+    expect(new DeepAiCodeProvider({ name: 'deepai-code', disabled: false }).isAvailable()).toBe(
+      false,
+    );
 
     setDeepAiCodeTestHooksForTesting({ locate: () => null });
-    expect(new DeepAiCodeProvider({ name: 'deepai-code', disabled: false }).isAvailable()).toBe(false);
+    expect(new DeepAiCodeProvider({ name: 'deepai-code', disabled: false }).isAvailable()).toBe(
+      false,
+    );
   });
 
   it('listModels reads the live cached catalog and negative-caches failures', () => {
@@ -372,7 +385,8 @@ describe('DeepAiCodeProvider', () => {
   it('turns a non-zero exit into an error carrying stderr detail (not transient for usage exit 2)', async () => {
     setDeepAiCodeTestHooksForTesting({
       locate: () => INSTALL,
-      spawn: () => fakeProcess(['{"type":"content_delta","content":"partial"}\n'], 2, ['bad model slug']),
+      spawn: () =>
+        fakeProcess(['{"type":"content_delta","content":"partial"}\n'], 2, ['bad model slug']),
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
     const events = await collectEvents(provider.streamResponse(makeRequest()));
@@ -403,7 +417,13 @@ describe('DeepAiCodeProvider', () => {
       await gate;
       yield new TextEncoder().encode('{"type":"content_delta","content":"late"}\n');
     })();
-    const child: TerminableChildProcess = { pid: 777, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    const child: TerminableChildProcess = {
+      pid: 777,
+      exitCode: null,
+      signalCode: null,
+      kill: () => true,
+      once: () => undefined,
+    };
 
     setDeepAiCodeTestHooksForTesting({
       locate: () => INSTALL,
@@ -451,7 +471,9 @@ describe('DeepAiCodeProvider', () => {
       spawn: () => fakeProcess(LIVE_LINES),
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
-    const events = await collectEvents(provider.streamResponse(makeRequest({ model: 'deepai/nemotron-3.5-lightning-free' })));
+    const events = await collectEvents(
+      provider.streamResponse(makeRequest({ model: 'deepai/nemotron-3.5-lightning-free' })),
+    );
     expect(events.map((e) => e.type)).toEqual(['content_delta', 'usage_update', 'complete']);
     expect(events[0]).toMatchObject({ content: 'OK' });
     expect(events[1]?.tokensIn).toBe(26849);
@@ -468,7 +490,9 @@ describe('DeepAiCodeProvider', () => {
       },
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
-    await collectEvents(provider.streamResponse(makeRequest({ model: 'deepai/nemotron-3.5-lightning-free' })));
+    await collectEvents(
+      provider.streamResponse(makeRequest({ model: 'deepai/nemotron-3.5-lightning-free' })),
+    );
     expect(seenArgs).toContain('deepai/nemotron-3.5-lightning-free');
   });
 
@@ -497,7 +521,9 @@ describe('DeepAiCodeProvider', () => {
       locate: () => INSTALL,
       spawn: () =>
         fakeProcess(
-          ['{"type":"result","status":"usage","exitCode":2,"result":"","threadId":null,"error":"No model X is ready."}\n'],
+          [
+            '{"type":"result","status":"usage","exitCode":2,"result":"","threadId":null,"error":"No model X is ready."}\n',
+          ],
           2,
         ),
     });
@@ -509,7 +535,13 @@ describe('DeepAiCodeProvider', () => {
 
   it('stall timeout: start/tool lines then silence (wedged server) still errors and terminates', async () => {
     const terminated: TerminableChildProcess[] = [];
-    const child: TerminableChildProcess = { pid: 999, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    const child: TerminableChildProcess = {
+      pid: 999,
+      exitCode: null,
+      signalCode: null,
+      kill: () => true,
+      once: () => undefined,
+    };
     const wedgedStdout = (async function* () {
       yield new TextEncoder().encode(
         '{"type":"start","threadId":null,"model":"deepai/deepai/x","mode":"ask"}\n{"type":"tool_start","id":"t","tool":"command_execution","subject":"Preparing workspace"}\n',
@@ -523,7 +555,13 @@ describe('DeepAiCodeProvider', () => {
       terminate: async (c) => {
         terminated.push(c);
       },
-      spawn: () => ({ stdout: wedgedStdout, stderr: null, stdin: null, exited: new Promise(() => undefined), child }),
+      spawn: () => ({
+        stdout: wedgedStdout,
+        stderr: null,
+        stdin: null,
+        exited: new Promise(() => undefined),
+        child,
+      }),
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
     const events = await collectEvents(provider.streamResponse(makeRequest()));
@@ -535,7 +573,13 @@ describe('DeepAiCodeProvider', () => {
 
   it('first-output timeout yields a clear error and terminates the child (never hangs forever)', async () => {
     const terminated: TerminableChildProcess[] = [];
-    const child: TerminableChildProcess = { pid: 888, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    const child: TerminableChildProcess = {
+      pid: 888,
+      exitCode: null,
+      signalCode: null,
+      kill: () => true,
+      once: () => undefined,
+    };
     const neverStdout = (async function* () {
       await new Promise(() => undefined);
       yield new TextEncoder().encode('late\n');
@@ -546,7 +590,13 @@ describe('DeepAiCodeProvider', () => {
       terminate: async (c) => {
         terminated.push(c);
       },
-      spawn: () => ({ stdout: neverStdout, stderr: null, stdin: null, exited: new Promise(() => undefined), child }),
+      spawn: () => ({
+        stdout: neverStdout,
+        stderr: null,
+        stdin: null,
+        exited: new Promise(() => undefined),
+        child,
+      }),
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
     const events = await collectEvents(provider.streamResponse(makeRequest()));
@@ -558,7 +608,13 @@ describe('DeepAiCodeProvider', () => {
 
   it('drip-feed stall: keepalive bytes just under the deadline still times out (watchdog is not re-armed past a fired deadline)', async () => {
     const terminated: TerminableChildProcess[] = [];
-    const child: TerminableChildProcess = { pid: 321, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    const child: TerminableChildProcess = {
+      pid: 321,
+      exitCode: null,
+      signalCode: null,
+      kill: () => true,
+      once: () => undefined,
+    };
     // Partial line (no newline) every 40ms with a 100ms deadline: each chunk
     // re-arms the watchdog, so only the no-rearm-after-fire guard makes this
     // terminate. Without it the turn would hang forever.
@@ -571,8 +627,16 @@ describe('DeepAiCodeProvider', () => {
     setDeepAiCodeTestHooksForTesting({
       locate: () => INSTALL,
       firstOutputTimeoutMs: 100,
-      terminate: async (c) => { terminated.push(c); },
-      spawn: () => ({ stdout: drip, stderr: null, stdin: null, exited: new Promise(() => undefined), child }),
+      terminate: async (c) => {
+        terminated.push(c);
+      },
+      spawn: () => ({
+        stdout: drip,
+        stderr: null,
+        stdin: null,
+        exited: new Promise(() => undefined),
+        child,
+      }),
     });
     const started = Date.now();
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
@@ -585,13 +649,21 @@ describe('DeepAiCodeProvider', () => {
 
   it('stdout closed but child never exits: bounded post-stream wait terminates and errors instead of hanging', async () => {
     const terminated: TerminableChildProcess[] = [];
-    const child: TerminableChildProcess = { pid: 654, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    const child: TerminableChildProcess = {
+      pid: 654,
+      exitCode: null,
+      signalCode: null,
+      kill: () => true,
+      once: () => undefined,
+    };
     const proc = fakeProcess(['{"type":"message_delta","messageId":"m","text":"hi"}\n'], 0);
     proc.exited = new Promise(() => undefined); // stdout ends, process lingers
     setDeepAiCodeTestHooksForTesting({
       locate: () => INSTALL,
       firstOutputTimeoutMs: 120,
-      terminate: async (c) => { terminated.push(c); },
+      terminate: async (c) => {
+        terminated.push(c);
+      },
       spawn: () => proc,
     });
     void child;
@@ -615,14 +687,22 @@ describe('DeepAiCodeProvider', () => {
     const splitChunks = lines.flatMap((line) => [line.slice(0, 17), line.slice(17)]);
     // 2MB of stderr before stdout: a non-drained stderr pipe would block the
     // child on write and deadlock the turn. The provider drains it.
-    const heavyStderr = Array.from({ length: 2000 }, (_v, i) => `stderr filler line ${i} ${'x'.repeat(900)}\n`);
+    const heavyStderr = Array.from(
+      { length: 2000 },
+      (_v, i) => `stderr filler line ${i} ${'x'.repeat(900)}\n`,
+    );
     setDeepAiCodeTestHooksForTesting({
       locate: () => INSTALL,
       spawn: () => fakeProcess(splitChunks, 0, heavyStderr),
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
     const events = await collectEvents(provider.streamResponse(makeRequest()));
-    expect(events.filter((e) => e.type === 'content_delta').map((e) => e.content).join('')).toBe('Hello, world');
+    expect(
+      events
+        .filter((e) => e.type === 'content_delta')
+        .map((e) => e.content)
+        .join(''),
+    ).toBe('Hello, world');
     expect(events.at(-1)?.type).toBe('complete');
   });
 
@@ -659,7 +739,11 @@ describe('DeepAiCodeProvider', () => {
             role: 'user',
             content: [
               { type: 'tool_result', toolCallId: 'kept-call', toolOutput: 'valid-result-output' },
-              { type: 'tool_result', toolCallId: 'orphaned-foreign-call', toolOutput: 'stale-foreign-output' },
+              {
+                type: 'tool_result',
+                toolCallId: 'orphaned-foreign-call',
+                toolOutput: 'stale-foreign-output',
+              },
               { type: 'text', text: 'continue please' },
             ],
             producerProvider: 'openai',
@@ -686,7 +770,9 @@ describe('DeepAiCodeProvider', () => {
 
   it('isDeepAiOwnershipBusy recognises the real lease-loss strings only', () => {
     expect(isDeepAiOwnershipBusy('DEEPAI_STARTUP_FAILURE:ownership_busy')).toBe(true);
-    expect(isDeepAiOwnershipBusy('HostOwnershipBusyError: Another process owns this data directory.')).toBe(true);
+    expect(
+      isDeepAiOwnershipBusy('HostOwnershipBusyError: Another process owns this data directory.'),
+    ).toBe(true);
     expect(isDeepAiOwnershipBusy('DeepAI worker unavailable')).toBe(true);
     expect(isDeepAiOwnershipBusy('bad model slug')).toBe(false);
     expect(isDeepAiOwnershipBusy('')).toBe(false);
@@ -701,7 +787,9 @@ describe('DeepAiCodeProvider', () => {
       spawn: () => {
         spawns += 1;
         if (spawns === 1) {
-          return fakeProcess([], 1, ['DEEPAI_STARTUP_FAILURE:ownership_busy HostOwnershipBusyError: Another process owns this data directory.']);
+          return fakeProcess([], 1, [
+            'DEEPAI_STARTUP_FAILURE:ownership_busy HostOwnershipBusyError: Another process owns this data directory.',
+          ]);
         }
         return fakeProcess([
           '{"type":"result","status":"completed","exitCode":0,"result":"OK","usage":{"inputTokens":10,"outputTokens":2}}\n',
@@ -722,7 +810,9 @@ describe('DeepAiCodeProvider', () => {
       retryDelayMs: 0,
       spawn: () => {
         spawns += 1;
-        return fakeProcess(['{"type":"content_delta","content":"partial"}\n'], 1, ['ownership_busy']);
+        return fakeProcess(['{"type":"content_delta","content":"partial"}\n'], 1, [
+          'ownership_busy',
+        ]);
       },
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
@@ -737,7 +827,9 @@ describe('DeepAiCodeProvider', () => {
     let active = 0;
     let maxActive = 0;
     let releaseFirst: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
     let calls = 0;
     setDeepAiCodeTestHooksForTesting({
       locate: () => INSTALL,
@@ -752,10 +844,24 @@ describe('DeepAiCodeProvider', () => {
           maxActive = Math.max(maxActive, active);
           if (mine === 1) await gate;
           active -= 1;
-          yield new TextEncoder().encode('{"type":"result","status":"completed","exitCode":0,"result":"OK"}\n');
+          yield new TextEncoder().encode(
+            '{"type":"result","status":"completed","exitCode":0,"result":"OK"}\n',
+          );
         })();
         void base;
-        return { stdout, stderr: null, stdin: null, exited: Promise.resolve(0), child: { pid: mine, exitCode: null, signalCode: null, kill: () => true, once: () => undefined } };
+        return {
+          stdout,
+          stderr: null,
+          stdin: null,
+          exited: Promise.resolve(0),
+          child: {
+            pid: mine,
+            exitCode: null,
+            signalCode: null,
+            kill: () => true,
+            once: () => undefined,
+          },
+        };
       },
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
@@ -772,7 +878,13 @@ describe('DeepAiCodeProvider', () => {
 
   it('terminates the CLI child when the consumer abandons the generator mid-turn', async () => {
     const terminated: TerminableChildProcess[] = [];
-    const child: TerminableChildProcess = { pid: 555, exitCode: null, signalCode: null, kill: () => true, once: () => undefined };
+    const child: TerminableChildProcess = {
+      pid: 555,
+      exitCode: null,
+      signalCode: null,
+      kill: () => true,
+      once: () => undefined,
+    };
     const hanging = (async function* () {
       yield new TextEncoder().encode('{"type":"content_delta","content":"partial"}\n');
       await new Promise(() => undefined);
@@ -780,8 +892,16 @@ describe('DeepAiCodeProvider', () => {
     })();
     setDeepAiCodeTestHooksForTesting({
       locate: () => INSTALL,
-      terminate: async (c) => { terminated.push(c); },
-      spawn: () => ({ stdout: hanging, stderr: null, stdin: null, exited: new Promise(() => undefined), child }),
+      terminate: async (c) => {
+        terminated.push(c);
+      },
+      spawn: () => ({
+        stdout: hanging,
+        stderr: null,
+        stdin: null,
+        exited: new Promise(() => undefined),
+        child,
+      }),
     });
     const provider = new DeepAiCodeProvider({ name: 'deepai-code', disabled: false });
     const gen = provider.streamResponse(makeRequest());

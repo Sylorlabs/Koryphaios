@@ -42,6 +42,8 @@ beforeEach(() => {
   git(repo, 'config', 'user.name', 'Hunk Test');
   git(repo, 'config', 'user.email', 'hunk@example.test');
   git(repo, 'config', 'commit.gpgsign', 'false');
+  git(repo, 'config', 'core.autocrlf', 'false');
+  git(repo, 'config', 'core.eol', 'lf');
   writeFileSync(join(repo, 'notes.txt'), numbered(30));
   git(repo, 'add', '.');
   git(repo, 'commit', '-m', 'Initial');

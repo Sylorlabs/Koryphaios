@@ -157,21 +157,24 @@ describe('OpenCode text-patch evaluator boundary', () => {
     expect(agent).not.toContain('"changes"');
   });
 
-  test('discovers the OpenCode CLI from PATH when no binary override is set', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
-    roots.push(root);
-    writeOpenCodeStub(root, 'opencode');
-    delete process.env.KORY_SKILL_EVAL_OPENCODE_BINARY;
-    process.env.KORY_TEST_OPENCODE_MODE = 'success';
-    process.env.PATH = [root, originalPath].filter(Boolean).join(':');
+  test.skipIf(!isUnix())(
+    'discovers the OpenCode CLI from PATH when no binary override is set',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
+      roots.push(root);
+      writeOpenCodeStub(root, 'opencode');
+      delete process.env.KORY_SKILL_EVAL_OPENCODE_BINARY;
+      process.env.KORY_TEST_OPENCODE_MODE = 'success';
+      process.env.PATH = [root, originalPath].filter(Boolean).join(':');
 
-    const result = await createOpenCodeTextOnlyPatchSkillEvalExecutor({ model: 'stub' }).execute(
-      input(root),
-    );
+      const result = await createOpenCodeTextOnlyPatchSkillEvalExecutor({ model: 'stub' }).execute(
+        input(root),
+      );
 
-    expect(result.taskFailure).toBeUndefined();
-    expect(readFileSync(join(root, 'result.txt'), 'utf8')).toBe('done\n');
-  });
+      expect(result.taskFailure).toBeUndefined();
+      expect(readFileSync(join(root, 'result.txt'), 'utf8')).toBe('done\n');
+    },
+  );
 
   test('fails closed when an explicitly configured binary is missing', () => {
     const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
@@ -184,24 +187,27 @@ describe('OpenCode text-patch evaluator boundary', () => {
     );
   });
 
-  test('parses noisy JSONL streams, replaces repeated parts, and applies the completed patch', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
-    roots.push(root);
-    const binary = writeOpenCodeStub(root);
+  test.skipIf(!isUnix())(
+    'parses noisy JSONL streams, replaces repeated parts, and applies the completed patch',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
+      roots.push(root);
+      const binary = writeOpenCodeStub(root);
 
-    const candidate = executor(binary, 'success');
-    expect(candidate.runtimeIdentity).toBe(
-      `opencode-cli:${binary}:text-only-patch:tool-event-guard-v1`,
-    );
-    const result = await candidate.execute(input(root));
+      const candidate = executor(binary, 'success');
+      expect(candidate.runtimeIdentity).toBe(
+        `opencode-cli:${binary}:text-only-patch:tool-event-guard-v1`,
+      );
+      const result = await candidate.execute(input(root));
 
-    expect(result.infrastructureFailure).toBeUndefined();
-    expect(result.taskFailure).toBeUndefined();
-    expect(readFileSync(join(root, 'result.txt'), 'utf8')).toBe('done\n');
-    expect(result.output).toContain('<kory-eval-patch>');
-    expect(result.evidence).toContain('OpenCode session session-success completed.');
-    expect(result.evidence).toContain('Applied 1 text-patch operation(s).');
-  });
+      expect(result.infrastructureFailure).toBeUndefined();
+      expect(result.taskFailure).toBeUndefined();
+      expect(readFileSync(join(root, 'result.txt'), 'utf8')).toBe('done\n');
+      expect(result.output).toContain('<kory-eval-patch>');
+      expect(result.evidence).toContain('OpenCode session session-success completed.');
+      expect(result.evidence).toContain('Applied 1 text-patch operation(s).');
+    },
+  );
 
   const toolEvents = ['part', 'event'].flatMap((location) =>
     ['tool', 'tool-call', 'tool_call', 'tool_use', 'tool_result', 'toolCall'].map(
@@ -209,7 +215,7 @@ describe('OpenCode text-patch evaluator boundary', () => {
     ),
   );
 
-  test.each(toolEvents)(
+  test.skipIf(!isUnix()).each(toolEvents)(
     'rejects valid patches surrounding a %s %s event without exposing tool data',
     async (location, type) => {
       const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
@@ -232,7 +238,7 @@ describe('OpenCode text-patch evaluator boundary', () => {
     },
   );
 
-  test.each(toolEvents)(
+  test.skipIf(!isUnix()).each(toolEvents)(
     'rejects tool-only %s %s output without a session or raw diagnostics',
     async (location, type) => {
       const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
@@ -251,7 +257,7 @@ describe('OpenCode text-patch evaluator boundary', () => {
     },
   );
 
-  test.each(['error', 'nonzero', 'timeout'])(
+  test.skipIf(!isUnix()).each(['error', 'nonzero', 'timeout'])(
     'retains the tool boundary failure when the process also reports %s',
     async (outcome) => {
       const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
@@ -269,16 +275,19 @@ describe('OpenCode text-patch evaluator boundary', () => {
     },
   );
 
-  test('classifies a wall-clock timeout and does not apply partial output', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
-    roots.push(root);
-    const binary = writeOpenCodeStub(root);
+  test.skipIf(!isUnix())(
+    'classifies a wall-clock timeout and does not apply partial output',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
+      roots.push(root);
+      const binary = writeOpenCodeStub(root);
 
-    const result = await executor(binary, 'timeout', 20).execute(input(root));
+      const result = await executor(binary, 'timeout', 20).execute(input(root));
 
-    expect(result.infrastructureFailure).toMatchObject({ kind: 'timeout', retryable: false });
-    expect(existsSync(join(root, 'result.txt'))).toBe(false);
-  });
+      expect(result.infrastructureFailure).toMatchObject({ kind: 'timeout', retryable: false });
+      expect(existsSync(join(root, 'result.txt'))).toBe(false);
+    },
+  );
 
   test.skipIf(!isUnix()).each(['orphan', 'group-survivor'])(
     'allows natural outer harness exit on timeout with descendant mode %s',
@@ -360,7 +369,7 @@ describe('OpenCode text-patch evaluator boundary', () => {
     10_000,
   );
 
-  test.each(['structured-error', 'empty-structured-error'])(
+  test.skipIf(!isUnix()).each(['structured-error', 'empty-structured-error'])(
     'rejects a valid patch followed by %s and exit zero, with redacted details',
     async (mode) => {
       const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
@@ -376,41 +385,50 @@ describe('OpenCode text-patch evaluator boundary', () => {
     },
   );
 
-  test('reports provider process errors without applying stdout or leaking credentials', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
-    roots.push(root);
-    const binary = writeOpenCodeStub(root);
+  test.skipIf(!isUnix())(
+    'reports provider process errors without applying stdout or leaking credentials',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
+      roots.push(root);
+      const binary = writeOpenCodeStub(root);
 
-    const result = await executor(binary, 'provider-error').execute(input(root));
+      const result = await executor(binary, 'provider-error').execute(input(root));
 
-    expect(result.infrastructureFailure).toMatchObject({ kind: 'provider', retryable: true });
-    expect(result.infrastructureFailure?.detail).toContain('provider unavailable');
-    expect(result.infrastructureFailure?.detail).not.toContain('secret-token');
-    expect(existsSync(join(root, 'result.txt'))).toBe(false);
-  });
+      expect(result.infrastructureFailure).toMatchObject({ kind: 'provider', retryable: true });
+      expect(result.infrastructureFailure?.detail).toContain('provider unavailable');
+      expect(result.infrastructureFailure?.detail).not.toContain('secret-token');
+      expect(existsSync(join(root, 'result.txt'))).toBe(false);
+    },
+  );
 
-  test('rejects otherwise valid output when the provider omits a session id', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
-    roots.push(root);
-    const binary = writeOpenCodeStub(root);
+  test.skipIf(!isUnix())(
+    'rejects otherwise valid output when the provider omits a session id',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
+      roots.push(root);
+      const binary = writeOpenCodeStub(root);
 
-    const result = await executor(binary, 'missing-session').execute(input(root));
+      const result = await executor(binary, 'missing-session').execute(input(root));
 
-    expect(result.infrastructureFailure).toMatchObject({ kind: 'provider', retryable: true });
-    expect(result.infrastructureFailure?.detail).toContain('kory-eval-patch');
-    expect(existsSync(join(root, 'result.txt'))).toBe(false);
-  });
+      expect(result.infrastructureFailure).toMatchObject({ kind: 'provider', retryable: true });
+      expect(result.infrastructureFailure?.detail).toContain('kory-eval-patch');
+      expect(existsSync(join(root, 'result.txt'))).toBe(false);
+    },
+  );
 
-  test('surfaces malformed patch output as a task failure after a completed session', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
-    roots.push(root);
-    const binary = writeOpenCodeStub(root);
+  test.skipIf(!isUnix())(
+    'surfaces malformed patch output as a task failure after a completed session',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'kory-opencode-eval-'));
+      roots.push(root);
+      const binary = writeOpenCodeStub(root);
 
-    const result = await executor(binary, 'malformed-patch').execute(input(root));
+      const result = await executor(binary, 'malformed-patch').execute(input(root));
 
-    expect(result.infrastructureFailure).toBeUndefined();
-    expect(result.taskFailure).toContain('patch contract');
-    expect(result.evidence).toContain('OpenCode session session-malformed completed.');
-    expect(existsSync(join(root, 'result.txt'))).toBe(false);
-  });
+      expect(result.infrastructureFailure).toBeUndefined();
+      expect(result.taskFailure).toContain('patch contract');
+      expect(result.evidence).toContain('OpenCode session session-malformed completed.');
+      expect(existsSync(join(root, 'result.txt'))).toBe(false);
+    },
+  );
 });

@@ -129,24 +129,26 @@ describe('Codex V1 research network boundary', () => {
     }
   });
 
-  test('both native arms inherit the same scenario-scoped CLI sandbox and prompt', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'kory-eval-network-boundary-'));
-    const sourceHome = join(root, 'source-home');
-    const capture = join(root, 'capture.json');
-    const binary = join(root, 'codex-stub');
-    const saved = Object.fromEntries(
-      [
-        'KORY_SKILL_EVAL_CODEX_BINARY',
-        'KORY_SKILL_EVAL_SOURCE_CODEX_HOME',
-        'KORY_SKILL_EVAL_TEST_CAPTURE',
-      ].map((key) => [key, process.env[key]]),
-    );
-    try {
-      mkdirSync(sourceHome);
-      writeFileSync(join(sourceHome, 'auth.json'), '{}');
-      writeFileSync(
-        binary,
-        `#!/usr/bin/env bun
+  test.skipIf(!isUnix())(
+    'both native arms inherit the same scenario-scoped CLI sandbox and prompt',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'kory-eval-network-boundary-'));
+      const sourceHome = join(root, 'source-home');
+      const capture = join(root, 'capture.json');
+      const binary = join(root, 'codex-stub');
+      const saved = Object.fromEntries(
+        [
+          'KORY_SKILL_EVAL_CODEX_BINARY',
+          'KORY_SKILL_EVAL_SOURCE_CODEX_HOME',
+          'KORY_SKILL_EVAL_TEST_CAPTURE',
+        ].map((key) => [key, process.env[key]]),
+      );
+      try {
+        mkdirSync(sourceHome);
+        writeFileSync(join(sourceHome, 'auth.json'), '{}');
+        writeFileSync(
+          binary,
+          `#!/usr/bin/env bun
 import { writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
@@ -159,78 +161,85 @@ writeFileSync(process.env.KORY_SKILL_EVAL_TEST_CAPTURE, JSON.stringify({ args, p
 const outputPath = args[args.indexOf('--output-last-message') + 1];
 writeFileSync(outputPath, 'stub completed');
 `,
-      );
-      chmodSync(binary, 0o700);
-      process.env.KORY_SKILL_EVAL_CODEX_BINARY = binary;
-      process.env.KORY_SKILL_EVAL_SOURCE_CODEX_HOME = sourceHome;
-      process.env.KORY_SKILL_EVAL_TEST_CAPTURE = capture;
-      const executor = createIsolatedCodexSkillEvalExecutor({ model: 'stub', wallClockMs: 5_000 });
-      expect(executor.toolsForScenario?.(scenario('public-web'))).toEqual([
-        'filesystem',
-        'shell',
-        'public-https',
-      ]);
-      expect(executor.toolsForScenario?.(scenario('repository'))).toEqual(['filesystem', 'shell']);
+        );
+        chmodSync(binary, 0o700);
+        process.env.KORY_SKILL_EVAL_CODEX_BINARY = binary;
+        process.env.KORY_SKILL_EVAL_SOURCE_CODEX_HOME = sourceHome;
+        process.env.KORY_SKILL_EVAL_TEST_CAPTURE = capture;
+        const executor = createIsolatedCodexSkillEvalExecutor({
+          model: 'stub',
+          wallClockMs: 5_000,
+        });
+        expect(executor.toolsForScenario?.(scenario('public-web'))).toEqual([
+          'filesystem',
+          'shell',
+          'public-https',
+        ]);
+        expect(executor.toolsForScenario?.(scenario('repository'))).toEqual([
+          'filesystem',
+          'shell',
+        ]);
 
-      for (const kind of ['public-web', 'repository'] as const) {
-        for (const skillContext of [null, 'Use the provided portable skill.']) {
-          const result = await executor.execute({
-            experiment: {} as SkillEvalExperimentV3,
-            scenario: scenario(kind),
-            workingDirectory: root,
-            taskPrompt: 'Complete the fixture.',
-            skillContext,
-          });
-          expect(result.infrastructureFailure).toBeUndefined();
-          expect(result.output).toBe('stub completed');
-          const captured = JSON.parse(readFileSync(capture, 'utf8')) as {
-            args: string[];
-            prompt: string;
-            home: string;
-            bunCache?: string;
-          };
-          expect(captured.home).not.toBe(process.env.HOME);
-          if (existsSync(join(process.env.HOME ?? '', '.bun', 'install', 'cache'))) {
-            expect(captured.bunCache).toBe(
-              join(process.env.HOME ?? '', '.bun', 'install', 'cache'),
+        for (const kind of ['public-web', 'repository'] as const) {
+          for (const skillContext of [null, 'Use the provided portable skill.']) {
+            const result = await executor.execute({
+              experiment: {} as SkillEvalExperimentV3,
+              scenario: scenario(kind),
+              workingDirectory: root,
+              taskPrompt: 'Complete the fixture.',
+              skillContext,
+            });
+            expect(result.infrastructureFailure).toBeUndefined();
+            expect(result.output).toBe('stub completed');
+            const captured = JSON.parse(readFileSync(capture, 'utf8')) as {
+              args: string[];
+              prompt: string;
+              home: string;
+              bunCache?: string;
+            };
+            expect(captured.home).not.toBe(process.env.HOME);
+            if (existsSync(join(process.env.HOME ?? '', '.bun', 'install', 'cache'))) {
+              expect(captured.bunCache).toBe(
+                join(process.env.HOME ?? '', '.bun', 'install', 'cache'),
+              );
+            }
+            expect(captured.args).toContain('--sandbox');
+            expect(captured.args[captured.args.indexOf('--sandbox') + 1]).toBe('workspace-write');
+            expect(captured.args).toContain(
+              `sandbox_workspace_write.network_access=${kind === 'public-web' ? 'true' : 'false'}`,
+            );
+            expect(captured.args).toContain('mcp_servers={}');
+            expect(captured.prompt).toContain('Complete the fixture.');
+            expect(captured.prompt).toContain(
+              kind === 'public-web' ? 'Use real HTTPS requests' : 'Do not use network access',
             );
           }
-          expect(captured.args).toContain('--sandbox');
-          expect(captured.args[captured.args.indexOf('--sandbox') + 1]).toBe('workspace-write');
-          expect(captured.args).toContain(
-            `sandbox_workspace_write.network_access=${kind === 'public-web' ? 'true' : 'false'}`,
-          );
-          expect(captured.args).toContain('mcp_servers={}');
-          expect(captured.prompt).toContain('Complete the fixture.');
-          expect(captured.prompt).toContain(
-            kind === 'public-web' ? 'Use real HTTPS requests' : 'Do not use network access',
-          );
         }
-      }
 
-      const patchExecutor = createTextOnlyPatchSkillEvalExecutor({ model: 'stub' });
-      const unavailable = await patchExecutor.execute({
-        experiment: {} as SkillEvalExperimentV3,
-        scenario: scenario('public-web'),
-        workingDirectory: root,
-        taskPrompt: 'Read official sources live.',
-        skillContext: null,
-      });
-      expect(unavailable.infrastructureFailure).toMatchObject({
-        kind: 'tool',
-        retryable: false,
-      });
-      expect(unavailable.evidence).toContain(
-        'Text-only patch evaluation cannot retrieve live public-web evidence',
-      );
-    } finally {
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
+        const patchExecutor = createTextOnlyPatchSkillEvalExecutor({ model: 'stub' });
+        const unavailable = await patchExecutor.execute({
+          experiment: {} as SkillEvalExperimentV3,
+          scenario: scenario('public-web'),
+          workingDirectory: root,
+          taskPrompt: 'Read official sources live.',
+          skillContext: null,
+        });
+        expect(unavailable.infrastructureFailure).toMatchObject({
+          kind: 'tool',
+          retryable: false,
+        });
+        expect(unavailable.evidence).toContain(
+          'Text-only patch evaluation cannot retrieve live public-web evidence',
+        );
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+        rmSync(root, { recursive: true, force: true });
       }
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
   test.skipIf(!isUnix())(
     'a detached descendant holding stdio cannot keep a timed-out evaluation pending',

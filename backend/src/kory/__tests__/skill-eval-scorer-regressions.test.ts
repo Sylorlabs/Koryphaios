@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   CORE_EXECUTION_SKILL_EVAL_MATERIALIZERS,
   CORE_EXECUTION_SKILL_EVAL_SCORERS,
@@ -199,10 +200,9 @@ test('mutates the owning source', () => {
       'src/cli.ts',
       `if (process.env.KORY_EVAL_TEST_SECRET) throw new Error('ambient credential inherited');\n${cli}`,
     );
-    const modulePath = new URL(
-      '../../eval/skills/skill-eval-core-execution-fixtures.ts',
-      import.meta.url,
-    ).pathname;
+    const modulePath = fileURLToPath(
+      new URL('../../eval/skills/skill-eval-core-execution-fixtures.ts', import.meta.url),
+    );
     const probe = spawnSync(
       process.execPath,
       [

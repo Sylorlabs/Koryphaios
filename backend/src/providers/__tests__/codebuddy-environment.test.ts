@@ -113,6 +113,9 @@ describe('CodeBuddy CLI-owned auth isolation', () => {
 
   for (const link of ['file-symlink', 'parent-symlink', 'hard-link'] as const) {
     it(`refuses a redirected credential: ${link}`, () => {
+      // Hard-link / nlink semantics are POSIX-shaped; the link-based variants
+      // above still exercise the canonical-path refusal on Windows.
+      if (link === 'hard-link' && process.platform === 'win32') return;
       const f = fixture();
       const other = join(f.root, 'other');
       writeFileSync(other, 'synthetic-other-file');

@@ -353,7 +353,18 @@ const fileIdentityCache = new Map<string, string>(); // absolute path -> dev:ino
 function fileObjectIdentity(fileStat: Stats): string | null {
   const dev = Number(fileStat.dev);
   const ino = Number(fileStat.ino);
-  return Number.isSafeInteger(dev) && Number.isSafeInteger(ino) && ino > 0 ? `${dev}:${ino}` : null;
+  if (Number.isSafeInteger(dev) && Number.isSafeInteger(ino) && ino > 0) return `${dev}:${ino}`;
+  // Windows (notably under Bun) reports ino 0 for every file, so dev:ino can
+  // never prove a move there and note identity relocations silently never
+  // fire. Birth time survives a rename on NTFS and, combined with size, is
+  // a sound same-object key for the byte-identical one-to-one case this
+  // identity is only ever used for (digest already matched upstream).
+  const birth = Number(fileStat.birthtimeMs);
+  const size = Number(fileStat.size);
+  if (Number.isFinite(birth) && birth > 0 && Number.isSafeInteger(size)) {
+    return `${dev}:birth-${birth}:${size}`;
+  }
+  return null;
 }
 /** Tracks whether the initial sync has completed for a given project root.
  * The notes catalog is empty until this resolves — skipping catalog assembly

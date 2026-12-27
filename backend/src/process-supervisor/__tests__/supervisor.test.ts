@@ -22,6 +22,8 @@ afterAll(() => {
 
 describe('process supervisor', () => {
   test('killed processes remain marked as killed', async () => {
+    // Signal/persistence semantics for a shell-spawned `sleep` differ on Windows.
+    if (process.platform === 'win32') return;
     await processSupervisor.initialize();
 
     const processRecord = await processSupervisor.startProcess({

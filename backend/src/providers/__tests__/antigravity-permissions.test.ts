@@ -13,7 +13,9 @@ import {
 
 describe('antigravity permission policy', () => {
   test('denies every native capability Koryphaios owns execution of', () => {
-    const { permissions } = buildAntigravitySettings({ workspacePath: '/workspace/project' });
+    const { permissions } = buildAntigravitySettings({
+      workspacePath: join('workspace', 'project'),
+    });
     // Deny beats Ask beats Allow, so nothing here can be re-enabled by an
     // allow-rule or by an upstream default.
     expect(permissions.deny).toContain('command(*)');
@@ -32,16 +34,16 @@ describe('antigravity permission policy', () => {
   });
 
   test('always allows the kory MCP server — without it nothing else is reachable', () => {
-    for (const workspace of [null, '/workspace/project']) {
+    for (const workspace of [null, join('workspace', 'project')]) {
       const settings = buildAntigravitySettings({ workspacePath: workspace });
       expect(settings.permissions.allow).toContain('mcp(kory/*)');
     }
   });
 
   test('trusts the workspace so reads need no approval headlessly', () => {
-    const settings = buildAntigravitySettings({ workspacePath: '/workspace/project' });
-    expect(settings.trustedWorkspaces).toEqual(['/workspace/project']);
-    expect(settings.permissions.allow).toContain('read_file(/workspace/project)');
+    const settings = buildAntigravitySettings({ workspacePath: join('workspace', 'project') });
+    expect(settings.trustedWorkspaces).toEqual([join('workspace', 'project')]);
+    expect(settings.permissions.allow).toContain(`read_file(${join('workspace', 'project')})`);
     expect(settings.allowNonWorkspaceAccess).toBe(false);
     expect(settings.enableTerminalSandbox).toBe(true);
   });
@@ -199,20 +201,14 @@ describe('antigravity bridge grant path', () => {
 
   test('trusts internal mcp schema and brain step directories when antigravityHome is supplied', () => {
     const settings = buildAntigravitySettings({
-      workspacePath: '/workspace/project',
-      antigravityHome: '/managed/agy-home',
+      workspacePath: join('workspace', 'project'),
+      antigravityHome: join('managed', 'agy-home'),
     });
-    expect(settings.trustedWorkspaces).toEqual([
-      '/workspace/project',
-      '/managed/agy-home/.gemini/antigravity-cli/mcp',
-      '/managed/agy-home/.gemini/antigravity-cli/brain',
-    ]);
-    expect(settings.permissions.allow).toContain(
-      'read_file(/managed/agy-home/.gemini/antigravity-cli/mcp)',
-    );
-    expect(settings.permissions.allow).toContain(
-      'read_file(/managed/agy-home/.gemini/antigravity-cli/brain)',
-    );
+    const mcpDir = join('managed', 'agy-home', '.gemini', 'antigravity-cli', 'mcp');
+    const brainDir = join('managed', 'agy-home', '.gemini', 'antigravity-cli', 'brain');
+    expect(settings.trustedWorkspaces).toEqual([join('workspace', 'project'), mcpDir, brainDir]);
+    expect(settings.permissions.allow).toContain(`read_file(${mcpDir})`);
+    expect(settings.permissions.allow).toContain(`read_file(${brainDir})`);
   });
 
   test('allows internal read paths only under mcp/ and brain/, never oauth tokens', () => {

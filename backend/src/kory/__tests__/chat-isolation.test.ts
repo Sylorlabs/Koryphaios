@@ -52,6 +52,8 @@ function setup() {
   git(source, 'config', 'user.name', 'Test');
   git(source, 'config', 'user.email', 'test@example.invalid');
   git(source, 'config', 'commit.gpgsign', 'false');
+  git(source, 'config', 'core.autocrlf', 'false');
+  git(source, 'config', 'core.eol', 'lf');
   writeFileSync(join(source, 'file.txt'), 'baseline\n');
   git(source, 'add', '.');
   git(source, 'commit', '-m', 'baseline');
@@ -274,9 +276,7 @@ describe('isolateSessionWorkspace', () => {
     };
     const before = new Set(readdirSync(SESSION_WORKSPACE_ROOT));
     try {
-      await expect(kory.isolateSessionWorkspace('c1', 'r')).rejects.toThrow(
-        'gained a workspace',
-      );
+      await expect(kory.isolateSessionWorkspace('c1', 'r')).rejects.toThrow('gained a workspace');
     } finally {
       // The rejected isolate preserves the prepared copy for the caller to
       // recover; register it so this test's afterEach cleans it up.

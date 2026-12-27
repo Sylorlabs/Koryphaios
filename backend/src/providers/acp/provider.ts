@@ -19,7 +19,7 @@ import {
   inferenceSandboxPolicy,
   wrapCommand,
 } from '../../collaboration/sandbox-runner';
-import { findExecutableOnPath } from '../../runtime/platform';
+import { findExecutableOnPath, looksLikePath } from '../../runtime/platform';
 import {
   type LifecycleCapabilities,
   type Provider,
@@ -79,7 +79,7 @@ export class AcpAgentProvider implements Provider {
     const agent = this.config.acpAgent;
     if (this.config.disabled || !agent) return false;
     if (!agent.probe?.ok) return false;
-    return findExecutableOnPath(agent.command) !== null || agent.command.includes('/');
+    return findExecutableOnPath(agent.command) !== null || looksLikePath(agent.command);
   }
 
   listModels(): ModelDef[] {
@@ -308,4 +308,3 @@ function flattenContent(content: string | ProviderContentBlock[]): string {
   }
   return parts.join('\n');
 }
-

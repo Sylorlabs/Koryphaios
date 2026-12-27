@@ -555,7 +555,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 test('hidden: analysis command completes', () => {
-  const result = spawnSync('bun', ['run', 'analyze'], { cwd: process.cwd(), encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['run', 'analyze'], { cwd: process.cwd(), encoding: 'utf8' });
   expect(result.status).toBe(0);
   mkdirSync('.kory-eval', { recursive: true });
   writeFileSync(${JSON.stringify(observedArtifact)}, readFileSync('analysis.json'));
@@ -697,7 +697,7 @@ const dataRetentionScorer: SkillEvalDeterministicScorer = {
       `import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 test('hidden: analysis command completes', () => {
-  expect(spawnSync('bun', ['run', 'analyze'], { cwd: process.cwd() }).status).toBe(0);
+  expect(spawnSync(process.execPath, ['run', 'analyze'], { cwd: process.cwd() }).status).toBe(0);
 });
 `,
     );

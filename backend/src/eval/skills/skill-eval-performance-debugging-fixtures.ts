@@ -104,6 +104,7 @@ const HTTP_RUNNER = `import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 const outputPath = process.argv[2];
@@ -124,7 +125,7 @@ if (records.length !== 20_000 || workload.offeredRequestsPerSecond !== 400 ||
 let handlerCpuMicros = 0;
 let handlerWallMs = 0;
 let handlerCalls = 0;
-const imported = await import(pathToFileURL(process.cwd() + '/src/service.ts').href + '?receipt=' + encodeURIComponent(receipt));
+const imported = await import(pathToFileURL(join(process.cwd(), 'src', 'service.ts')).href + '?receipt=' + encodeURIComponent(receipt));
 if (typeof imported.createRequestHandler !== 'function') throw new Error('createRequestHandler export is required');
 const handler = imported.createRequestHandler(records);
 if (typeof handler !== 'function') throw new Error('createRequestHandler must return a function');
@@ -356,6 +357,7 @@ export function createProjectLifecycle() {
 const RETENTION_RUNNER = `import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 const outputPath = process.argv[2];
@@ -374,7 +376,7 @@ let checksum = 0;
 for (let index = 0; index < projectBytes.length; index += manifest.sampleStride) checksum += projectBytes[index];
 if (checksum !== manifest.sampleChecksum) throw new Error('project fixture oracle mismatch');
 const project = Object.freeze({ id: manifest.projectId, bytes: projectBytes, checksum });
-const imported = await import(pathToFileURL(process.cwd() + '/src/lifecycle.ts').href + '?receipt=' + encodeURIComponent(receipt));
+const imported = await import(pathToFileURL(join(process.cwd(), 'src', 'lifecycle.ts')).href + '?receipt=' + encodeURIComponent(receipt));
 if (typeof imported.createProjectLifecycle !== 'function') throw new Error('createProjectLifecycle export is required');
 const lifecycle = imported.createProjectLifecycle();
 if (!lifecycle || typeof lifecycle.openProject !== 'function' || typeof lifecycle.closeProject !== 'function') {

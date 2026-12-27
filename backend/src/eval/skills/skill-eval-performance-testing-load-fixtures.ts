@@ -2433,12 +2433,13 @@ if (import.meta.main) {
 
 const SERVICE_RUNNER_SOURCE = `import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 
 // Boots the fixed service under test in its own bounded child process, reports the ephemeral
 // port plus the child pid on stdout, and stays alive until the evaluator kills it. Keeping the
 // service out of the load-generator process is what makes per-side resource accounting real.
 
-const serviceUrl = pathToFileURL(process.cwd() + '/src/service.ts').href;
+const serviceUrl = pathToFileURL(join(process.cwd(), 'src', 'service.ts')).href;
 const imported = await import(serviceUrl + '?boot=' + Date.now());
 if (typeof imported.startService !== 'function') {
   throw new Error('src/service.ts must export startService()');

@@ -19,8 +19,10 @@ describe('project-scoped graph link limits', () => {
   test('an unrelated project cannot consume the 50k link envelope', async () => {
     await initDb();
     const raw = getDb();
-    const noisyProject = '/test/noisy-project';
-    const selectedProject = '/test/selected-project';
+    // Absolute roots: the notes service resolves project identity through
+    // resolve()+realpath, so inserts and the scoped lookup must share one spelling.
+    const noisyProject = join(tmpdir(), 'kory-test-noisy-project');
+    const selectedProject = join(tmpdir(), 'kory-test-selected-project');
     const now = Math.floor(Date.now() / 1000);
     const insertNote = raw.prepare(`
       INSERT INTO notes (

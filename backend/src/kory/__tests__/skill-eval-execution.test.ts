@@ -181,7 +181,7 @@ describe('public contract capture reader', () => {
       }
     });
 
-  const mkfifo = findExecutableOnPath('mkfifo');
+  const mkfifo = process.platform !== 'win32' ? findExecutableOnPath('mkfifo') : null;
   (mkfifo ? test : test.skip)(
     'refuses a real FIFO replacement before open without blocking',
     () => {

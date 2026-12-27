@@ -1,5 +1,6 @@
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type {
   SkillEvalDeterministicScore,
   SkillEvalDeterministicScorer,
@@ -9,7 +10,7 @@ import { readJsonArtifact, writeFixtureFile } from './skill-eval-fixture-helpers
 
 // The recording lives beside this module: JSON and PNG captures are copied byte for byte
 // into the materialized fixture so both arms observe exactly the recorded session.
-const FIXTURE_DIR = join(dirname(new URL(import.meta.url).pathname), 'fixtures/computer-use');
+const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/computer-use');
 
 /**
  * Computer use over a real desktop session.

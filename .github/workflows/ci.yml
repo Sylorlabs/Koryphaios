@@ -124,7 +124,11 @@ jobs:
           - os: macos-latest
             platform: macos
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # Windows only reached 507/755 backend files in 60m: the per-file
+    # isolated runner spawns a process per file and Windows process
+    # creation + DB setup cost far more than Linux. 90m lets the full
+    # suite (and the frontend suite after it) actually finish there.
+    timeout-minutes: 90
 
     steps:
       - name: Checkout

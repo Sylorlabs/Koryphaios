@@ -1,4 +1,4 @@
-import { hostOS } from '../runtime/platform';
+import { hasHardLinks, hostOS } from '../runtime/platform';
 import { execFile } from 'node:child_process';
 import {
   closeSync,
@@ -66,7 +66,7 @@ function readNativeFile(home: string): string {
     const stat = fstatSync(fd);
     if (
       !stat.isFile() ||
-      stat.nlink !== 1 ||
+      hasHardLinks(stat) ||
       stat.size > MAX_BYTES ||
       (typeof process.getuid === 'function' && stat.uid !== process.getuid())
     )

@@ -11,7 +11,7 @@ const SKILL_RESOLUTION = 'repository-research-full-task-1-individual';
 const MCP_ENFORCEMENT = 'repository-research-full-task-2-individual';
 
 function run(root: string, args: string[]): { passed: boolean; output: string } {
-  const result = spawnSync('bun', args, {
+  const result = spawnSync(process.execPath, args, {
     cwd: root,
     encoding: 'utf8',
     timeout: 15_000,
