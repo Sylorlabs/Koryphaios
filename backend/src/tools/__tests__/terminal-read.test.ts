@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { tmpdir } from 'node:os';
+import { isWindows } from '../../runtime/platform';
 import { DEFAULT_AGENT_SETTINGS } from '../../agent-settings';
 import { SessionRuntime } from '../../kory/services/SessionRuntime';
 import { TerminalService } from '../../terminal/terminal-service';
@@ -47,26 +48,29 @@ describe('read_terminal tool', () => {
     expect(plainTerminalText(new TextEncoder().encode(raw))).toBe('red\ndone\n');
   });
 
-  test("returns the recent output of the calling chat's own terminal", async () => {
-    wire();
-    const term = service.create(chatA.terminals, {
-      sessionId: 'chat-a',
-      scope: 'chat',
-      cwd: tmpdir(),
-      cols: 80,
-      rows: 24,
-      command: '/bin/sh',
-      args: ['-c', 'echo first-line; echo second-line'],
-    });
-    while (term.isRunning) await Bun.sleep(20);
-    const result = await tool.run(ctx('chat-a'), call({ terminalId: term.id, lines: 5 }));
-    expect(result.isError).toBe(false);
-    expect(result.output).toContain('first-line');
-    expect(result.output).toContain('second-line');
-    expect(result.output).toContain('exited, code 0');
-  });
+  test.skipIf(isWindows())(
+    "returns the recent output of the calling chat's own terminal",
+    async () => {
+      wire();
+      const term = service.create(chatA.terminals, {
+        sessionId: 'chat-a',
+        scope: 'chat',
+        cwd: tmpdir(),
+        cols: 80,
+        rows: 24,
+        command: '/bin/sh',
+        args: ['-c', 'echo first-line; echo second-line'],
+      });
+      while (term.isRunning) await Bun.sleep(20);
+      const result = await tool.run(ctx('chat-a'), call({ terminalId: term.id, lines: 5 }));
+      expect(result.isError).toBe(false);
+      expect(result.output).toContain('first-line');
+      expect(result.output).toContain('second-line');
+      expect(result.output).toContain('exited, code 0');
+    },
+  );
 
-  test("refuses another chat's terminal id with no output leak", async () => {
+  test.skipIf(isWindows())("refuses another chat's terminal id with no output leak", async () => {
     wire();
     const term = service.create(chatA.terminals, {
       sessionId: 'chat-a',

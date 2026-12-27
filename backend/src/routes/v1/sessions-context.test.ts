@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { canonicalizePath } from '../../runtime/platform';
 
 const isolatedRoot = mkdtempSync(join(tmpdir(), 'kory-session-context-route-'));
 process.env.NODE_ENV = 'test';
@@ -123,8 +124,11 @@ describe('session context archive route', () => {
     ]);
     expect(JSON.stringify(body)).not.toContain('synthetic-secret');
     expect(JSON.stringify(body)).not.toContain('private description');
-    expect(listMcpServers).toHaveBeenCalledWith(realpathSync(isolatedRoot));
-    expect(getMcpClient).toHaveBeenCalledWith('live_server', realpathSync(isolatedRoot));
+    expect(listMcpServers).toHaveBeenCalledWith(canonicalizePath(realpathSync(isolatedRoot)));
+    expect(getMcpClient).toHaveBeenCalledWith(
+      'live_server',
+      canonicalizePath(realpathSync(isolatedRoot)),
+    );
   });
 
   test('returns the archived tool failure bit', async () => {

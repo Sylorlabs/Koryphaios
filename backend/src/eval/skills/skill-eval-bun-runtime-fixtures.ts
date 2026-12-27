@@ -219,7 +219,10 @@ function run(
   args: string[],
   phase: string,
 ): RunRecord {
-  const result = spawnSync(runtime, args, {
+  // A bare 'bun' does not resolve under spawnSync on Windows runners; the
+  // running Bun binary always does.
+  const binary = runtime === 'bun' ? process.execPath : runtime;
+  const result = spawnSync(binary, args, {
     cwd: root,
     env: { ...environment(), BUN_INSTALL_CACHE_DIR: join(root, '.cache') },
     encoding: 'utf8',

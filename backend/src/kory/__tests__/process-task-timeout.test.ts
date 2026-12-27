@@ -173,10 +173,13 @@ describe('PROCESS_TASK_TIMEOUT_MS wall-clock kill', () => {
 
   test('control: a turn that finishes under the limit completes normally', async () => {
     const f = await fixture(async function* () {
-      const deadline = Date.now() + 150;
+      // The whole-turn cap is 400ms (beforeEach). A 150ms script is fine on a
+      // fast host but a loaded Windows runner can blow past the cap between
+      // yields; finish in ~50ms so the control stays a control everywhere.
+      const deadline = Date.now() + 50;
       while (Date.now() < deadline) {
         yield { type: 'content_delta', content: '.' } as ProviderEvent;
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => setTimeout(resolve, 10));
       }
       yield { type: 'content_delta', content: 'Done.' } as ProviderEvent;
       yield { type: 'complete' } as ProviderEvent;

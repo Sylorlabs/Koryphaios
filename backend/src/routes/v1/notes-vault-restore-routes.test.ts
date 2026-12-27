@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { discardTree } from '../../runtime/discard-tree';
 
 process.env.NODE_ENV = 'test';
 process.env.SESSION_TOKEN_SECRET =
@@ -31,8 +32,8 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  rmSync(fixtureRoot, { recursive: true, force: true });
-  rmSync(databaseDirectory, { recursive: true, force: true });
+  discardTree(fixtureRoot);
+  discardTree(databaseDirectory);
 });
 
 function request(

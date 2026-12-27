@@ -392,7 +392,7 @@ describe('provider verification truth', () => {
     if (process.platform === 'win32') {
       writeFileSync(
         join(dir, 'claude.cmd'),
-        '@echo off\nif "%1"=="auth" (echo {"loggedIn":true} & exit /b 0)\necho 1.0.0-test\nexit /b 0\n',
+        '@echo off\nif "%1"=="auth" (echo {"loggedIn":true} & exit /b 0)\necho 2.1.337-test\nexit /b 0\n',
       );
     } else {
       writeFileSync(

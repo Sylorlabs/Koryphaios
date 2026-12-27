@@ -364,6 +364,14 @@ function fileObjectIdentity(fileStat: Stats): string | null {
   if (Number.isFinite(birth) && birth > 0 && Number.isSafeInteger(size)) {
     return `${dev}:birth-${birth}:${size}`;
   }
+  // Some Windows/Bun builds report birthtimeMs 0 even when ino is also 0.
+  // ctimeMs (metadata change time on NTFS) survives a pure rename, so with
+  // ino 0 it is the next best same-object key; callers only use this after
+  // a byte-identical digest match in a one-to-one candidate set.
+  const changed = Number(fileStat.ctimeMs);
+  if (Number.isFinite(changed) && changed > 0 && Number.isSafeInteger(size)) {
+    return `${dev}:birth-${changed}:${size}`;
+  }
   return null;
 }
 /** Tracks whether the initial sync has completed for a given project root.

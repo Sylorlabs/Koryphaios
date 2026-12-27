@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { hasPosixPermissionBits } from '../../runtime/platform';
+import { discardTree } from '../../runtime/discard-tree';
 import { tmpdir } from 'node:os';
 import {
   readPortableAntigravityCredential,
@@ -35,7 +36,7 @@ function root() {
   return path;
 }
 afterEach(() => {
-  for (const path of roots.splice(0)) rmSync(path, { recursive: true, force: true });
+  for (const path of roots.splice(0)) discardTree(path);
 });
 
 test('stages only native authentication in private files and deletes the entire run home', () => {

@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DevinLiveTail } from '../devin-live-tail';
+import { discardTree } from '../../runtime/discard-tree';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
@@ -67,7 +68,9 @@ function updateTool(db: Database, toolCallId: string, update: object): void {
 }
 
 afterEach(() => {
-  if (home) rmSync(home, { recursive: true, force: true });
+  // Windows keeps the tail's SQLite handle open briefly; a plain rmSync races
+  // it with EBUSY. discardTree renames aside first, so cleanup cannot throw.
+  if (home) discardTree(home);
   home = null;
 });
 

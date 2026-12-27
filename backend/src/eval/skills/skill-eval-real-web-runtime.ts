@@ -157,10 +157,16 @@ export async function runBounded(
 }
 
 export async function installPinnedOffline(root: string): Promise<void> {
-  await runBounded('bun', ['install', '--offline', '--ignore-scripts', '--no-save'], root, 45_000, {
-    ...process.env,
-    BUN_INSTALL_CACHE_DIR: browserRuntimePackageCache(),
-  });
+  await runBounded(
+    process.execPath,
+    ['install', '--offline', '--ignore-scripts', '--no-save'],
+    root,
+    45_000,
+    {
+      ...process.env,
+      BUN_INSTALL_CACHE_DIR: browserRuntimePackageCache(),
+    },
+  );
 }
 
 let browser: Browser | null = null;

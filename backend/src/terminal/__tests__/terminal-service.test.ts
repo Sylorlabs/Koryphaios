@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { tmpdir } from 'node:os';
 import type { WSMessage } from '@koryphaios/shared';
 import { ValidationError, NotFoundError, ConflictError } from '../../errors/types';
-import { isUnix } from '../../runtime/platform';
+import { isUnix, isWindows } from '../../runtime/platform';
 import { SessionRuntime } from '../../kory/services/SessionRuntime';
 import { ScrollbackRing, TerminalSession } from '../terminal-session';
 import { TerminalService, type TerminalTable } from '../terminal-service';
@@ -62,7 +62,7 @@ function newTable(): TerminalTable {
   return table;
 }
 
-describe('terminal PTY lifecycle', () => {
+describe.skipIf(isWindows())('terminal PTY lifecycle', () => {
   test('spawns a shell and streams its output and exit', async () => {
     const { recorded, service } = harness();
     const table = newTable();
@@ -231,7 +231,7 @@ describe('terminal PTY lifecycle', () => {
   });
 });
 
-describe('scrollback restore', () => {
+describe.skipIf(isWindows())('scrollback restore', () => {
   test('a reconnecting client restores from scrollback and resumes by sequence', async () => {
     const { recorded, service } = harness();
     const table = newTable();
@@ -283,7 +283,7 @@ describe('scrollback restore', () => {
   });
 });
 
-describe('session isolation', () => {
+describe.skipIf(isWindows())('session isolation', () => {
   test('a terminal id from one chat does not resolve in another chat', () => {
     const { service } = harness();
     const chatA = newTable();

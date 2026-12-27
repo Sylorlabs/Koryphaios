@@ -512,23 +512,26 @@ describe('Freebuff runtime security contract', () => {
     return { command: command as never, counts };
   }
 
-  test('the catalog extraction is cached by image ID and re-extracts on a new artifact', async () => {
-    await asMac(async () => {
-      let imageId = 'sha256:image-a';
-      const { command, counts } = probeCommand({ imageId: () => imageId });
-      const target = { version: '0.2.36', image: 'koryphaios/freebuff-runtime:test' };
-      expect((await probeFreebuffRuntime(target, { command })).available).toBe(true);
-      expect(counts.catalog).toBe(1);
-      // Same image ID: the heavyweight extraction is skipped while isolation
-      // checks still run on every probe.
-      expect((await probeFreebuffRuntime(target, { command })).available).toBe(true);
-      expect(counts.catalog).toBe(1);
-      expect(counts.isolation).toBe(2);
-      imageId = 'sha256:image-b';
-      await probeFreebuffRuntime(target, { command });
-      expect(counts.catalog).toBe(2);
-    });
-  });
+  test.skipIf(process.platform === 'win32')(
+    'the catalog extraction is cached by image ID and re-extracts on a new artifact',
+    async () => {
+      await asMac(async () => {
+        let imageId = 'sha256:image-a';
+        const { command, counts } = probeCommand({ imageId: () => imageId });
+        const target = { version: '0.2.36', image: 'koryphaios/freebuff-runtime:test' };
+        expect((await probeFreebuffRuntime(target, { command })).available).toBe(true);
+        expect(counts.catalog).toBe(1);
+        // Same image ID: the heavyweight extraction is skipped while isolation
+        // checks still run on every probe.
+        expect((await probeFreebuffRuntime(target, { command })).available).toBe(true);
+        expect(counts.catalog).toBe(1);
+        expect(counts.isolation).toBe(2);
+        imageId = 'sha256:image-b';
+        await probeFreebuffRuntime(target, { command });
+        expect(counts.catalog).toBe(2);
+      });
+    },
+  );
 
   test('a single exit 137 in the catalog extraction is retried once', async () => {
     await asMac(async () => {

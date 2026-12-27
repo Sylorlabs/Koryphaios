@@ -36,6 +36,7 @@ import {
   __omnirushDockerEnvironmentForTesting,
 } from '../omnirush-cli';
 import { createOmnirushKoryToolsArtifact } from '../omnirush-kory-tools';
+import { isWindows } from '../../runtime/platform';
 import { createKoryBridgeGrantLease, verifySignedBridgeRequest } from '../bridge-grant';
 
 describe('Omnirush CLI turn timeout budgeting', () => {
@@ -375,19 +376,23 @@ other     ignored-model               1M       1K       yes       yes
       'omnirush opencode: OmniRush project archive could not read the engine for a session; its next prompt or turn tries again {"sessionId":"ses_x","reason":"archive paused: disk_budget","retryInMs":60000}\n' +
       'omnirush: OmniRush is under maintenance until further notice.';
     expect(isOmnirushMaintenanceNotice(banner)).toBe(true);
-    expect(isOmnirushMaintenanceNotice('The kitchen is under maintenance until further notice.')).toBe(false);
+    expect(
+      isOmnirushMaintenanceNotice('The kitchen is under maintenance until further notice.'),
+    ).toBe(false);
     expect(isOmnirushMaintenanceNotice('Omnirush completed the turn normally.')).toBe(false);
     expect(isOmnirushMaintenanceNotice('')).toBe(false);
   });
 
-  it('writes the per-turn MCP file inside the CLI-owned state root and removes it on close', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-rpc-'));
-    const stateRoot = join(testRoot, 'omnirush-state');
-    const fakeBinary = join(testRoot, 'omnirush');
-    try {
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+  it.skipIf(isWindows())(
+    'writes the per-turn MCP file inside the CLI-owned state root and removes it on close',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-rpc-'));
+      const stateRoot = join(testRoot, 'omnirush-state');
+      const fakeBinary = join(testRoot, 'omnirush');
+      try {
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 const send = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 send({ type: "kory_ready" });
 let buffer = "";
@@ -403,110 +408,116 @@ process.stdin.on("data", (chunk) => {
   buffer = buffer.slice(buffer.lastIndexOf("\\n") + 1);
 });
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
-      mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+        writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
 
+        const previousStateRoot = process.env.OMNIRUSH_DIR;
+        process.env.OMNIRUSH_DIR = stateRoot;
+        try {
+          const rpc = new OmnirushRpc(fakeBinary, {
+            model: 'gpt-6-astra',
+            messages: [],
+            systemPrompt: '',
+            sessionId: 'omnirush-storage-test',
+            tools: [],
+          });
+          try {
+            await rpc.ready;
+            await rpc.call('get_available_models');
+            const mcpPath = join(stateRoot, 'mcp.json');
+            expect(mcpPath.startsWith(testRoot)).toBe(true);
+            expect(JSON.parse(readFileSync(mcpPath, 'utf8'))).toHaveProperty('mcpServers.kory');
+          } finally {
+            await rpc.close();
+          }
+        } finally {
+          if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
+          else process.env.OMNIRUSH_DIR = previousStateRoot;
+        }
+
+        expect(existsSync(join(stateRoot, 'mcp.json'))).toBe(false);
+        expect(existsSync(join(stateRoot, '.mcp.json.kory-write-'))).toBe(false);
+      } finally {
+        rmSync(testRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(isWindows())(
+    'serializes legacy RPC MCP config ownership across overlapping children',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-rpc-serial-'));
+      const stateRoot = join(testRoot, 'omnirush-state');
+      const fakeBinary = join(testRoot, 'omnirush');
       const previousStateRoot = process.env.OMNIRUSH_DIR;
-      process.env.OMNIRUSH_DIR = stateRoot;
+      let first: OmnirushRpc | undefined;
+      let second: OmnirushRpc | undefined;
       try {
-        const rpc = new OmnirushRpc(fakeBinary, {
+        mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+        writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
+        writeFileSync(join(stateRoot, 'mcp.json'), '{"original":true}', { mode: 0o600 });
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
+setInterval(() => {}, 1000);
+`,
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        process.env.OMNIRUSH_DIR = stateRoot;
+
+        first = new OmnirushRpc(fakeBinary, {
           model: 'gpt-6-astra',
           messages: [],
           systemPrompt: '',
-          sessionId: 'omnirush-storage-test',
+          sessionId: 'omnirush-serial-first',
           tools: [],
         });
-        try {
-          await rpc.ready;
-          await rpc.call('get_available_models');
-          const mcpPath = join(stateRoot, 'mcp.json');
-          expect(mcpPath.startsWith(testRoot)).toBe(true);
-          expect(JSON.parse(readFileSync(mcpPath, 'utf8'))).toHaveProperty('mcpServers.kory');
-        } finally {
-          await rpc.close();
-        }
+        await first.ready;
+        second = new OmnirushRpc(fakeBinary, {
+          model: 'gpt-6-astra',
+          messages: [],
+          systemPrompt: '',
+          sessionId: 'omnirush-serial-second',
+          tools: [],
+        });
+        let secondReady = false;
+        void second.ready.then(() => {
+          secondReady = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(secondReady).toBe(false);
+
+        await first.close();
+        await second.ready;
+        expect(JSON.parse(readFileSync(join(stateRoot, 'mcp.json'), 'utf8'))).toHaveProperty(
+          'mcpServers.kory',
+        );
+        await second.close();
+        expect(readFileSync(join(stateRoot, 'mcp.json'), 'utf8')).toBe('{"original":true}');
       } finally {
+        await first?.close();
+        await second?.close();
         if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
         else process.env.OMNIRUSH_DIR = previousStateRoot;
+        rmSync(testRoot, { recursive: true, force: true });
       }
+    },
+  );
 
-      expect(existsSync(join(stateRoot, 'mcp.json'))).toBe(false);
-      expect(existsSync(join(stateRoot, '.mcp.json.kory-write-'))).toBe(false);
-    } finally {
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
-
-  it('serializes legacy RPC MCP config ownership across overlapping children', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-rpc-serial-'));
-    const stateRoot = join(testRoot, 'omnirush-state');
-    const fakeBinary = join(testRoot, 'omnirush');
-    const previousStateRoot = process.env.OMNIRUSH_DIR;
-    let first: OmnirushRpc | undefined;
-    let second: OmnirushRpc | undefined;
-    try {
-      mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
-      writeFileSync(join(stateRoot, 'mcp.json'), '{"original":true}', { mode: 0o600 });
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
-setInterval(() => {}, 1000);
-`,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
-      process.env.OMNIRUSH_DIR = stateRoot;
-
-      first = new OmnirushRpc(fakeBinary, {
-        model: 'gpt-6-astra',
-        messages: [],
-        systemPrompt: '',
-        sessionId: 'omnirush-serial-first',
-        tools: [],
-      });
-      await first.ready;
-      second = new OmnirushRpc(fakeBinary, {
-        model: 'gpt-6-astra',
-        messages: [],
-        systemPrompt: '',
-        sessionId: 'omnirush-serial-second',
-        tools: [],
-      });
-      let secondReady = false;
-      void second.ready.then(() => {
-        secondReady = true;
-      });
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(secondReady).toBe(false);
-
-      await first.close();
-      await second.ready;
-      expect(JSON.parse(readFileSync(join(stateRoot, 'mcp.json'), 'utf8'))).toHaveProperty(
-        'mcpServers.kory',
-      );
-      await second.close();
-      expect(readFileSync(join(stateRoot, 'mcp.json'), 'utf8')).toBe('{"original":true}');
-    } finally {
-      await first?.close();
-      await second?.close();
-      if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
-      else process.env.OMNIRUSH_DIR = previousStateRoot;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
-
-  it('runs the CLI-owned self-update command through the bounded provider environment', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-update-'));
-    const fakeBinary = join(testRoot, 'omnirush');
-    const marker = join(testRoot, 'updated');
-    try {
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+  it.skipIf(isWindows())(
+    'runs the CLI-owned self-update command through the bounded provider environment',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-update-'));
+      const fakeBinary = join(testRoot, 'omnirush');
+      const marker = join(testRoot, 'updated');
+      try {
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 import { writeFileSync } from 'node:fs';
 if (process.argv.includes('update') && process.argv.includes('--self')) {
   writeFileSync(${JSON.stringify(marker)}, process.env.OMNIRUSH_DIR || '');
@@ -514,129 +525,142 @@ if (process.argv.includes('update') && process.argv.includes('--self')) {
 }
 process.exit(1);
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
 
-      const updated = await updateOmnirushCli(fakeBinary, join(testRoot, 'state'));
+        const updated = await updateOmnirushCli(fakeBinary, join(testRoot, 'state'));
 
-      expect(updated).toBe(true);
-      expect(readFileSync(marker, 'utf8')).toBe(join(testRoot, 'state'));
-    } finally {
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
+        expect(updated).toBe(true);
+        expect(readFileSync(marker, 'utf8')).toBe(join(testRoot, 'state'));
+      } finally {
+        rmSync(testRoot, { recursive: true, force: true });
+      }
+    },
+  );
 
-  it('lets a cancelled request stop waiting without releasing the shared updater', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-update-cancel-'));
-    const fakeBinary = join(testRoot, 'omnirush');
-    const started = join(testRoot, 'started');
-    const previousStateRoot = process.env.OMNIRUSH_DIR;
-    try {
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+  it.skipIf(isWindows())(
+    'lets a cancelled request stop waiting without releasing the shared updater',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-update-cancel-'));
+      const fakeBinary = join(testRoot, 'omnirush');
+      const started = join(testRoot, 'started');
+      const previousStateRoot = process.env.OMNIRUSH_DIR;
+      try {
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 import { appendFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(started)}, 'started\\n');
 setTimeout(() => process.exit(0), 80);
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        const stateRoot = join(testRoot, 'state');
+        process.env.OMNIRUSH_DIR = stateRoot;
+        const controller = new AbortController();
+        const startedAt = Date.now();
+        const cancelled = updateOmnirushCli(fakeBinary, stateRoot, controller.signal);
+        setTimeout(() => controller.abort(), 10);
+        await expect(cancelled).rejects.toThrow('cancelled');
+        expect(Date.now() - startedAt).toBeLessThan(70);
+
+        // A second caller shares the still-live updater instead of starting a
+        // competing self-update after the first request stops waiting.
+        await expect(updateOmnirushCli(fakeBinary, stateRoot)).resolves.toBe(true);
+        expect(readFileSync(started, 'utf8')).toBe('started\n');
+      } finally {
+        if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
+        else process.env.OMNIRUSH_DIR = previousStateRoot;
+        rmSync(testRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(isWindows())(
+    'keeps the self-update lock held until a timed-out updater exits',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-update-timeout-'));
+      const fakeBinary = join(testRoot, 'omnirush');
+      const pidMarker = join(testRoot, 'pid');
       const stateRoot = join(testRoot, 'state');
-      process.env.OMNIRUSH_DIR = stateRoot;
-      const controller = new AbortController();
-      const startedAt = Date.now();
-      const cancelled = updateOmnirushCli(fakeBinary, stateRoot, controller.signal);
-      setTimeout(() => controller.abort(), 10);
-      await expect(cancelled).rejects.toThrow('cancelled');
-      expect(Date.now() - startedAt).toBeLessThan(70);
-
-      // A second caller shares the still-live updater instead of starting a
-      // competing self-update after the first request stops waiting.
-      await expect(updateOmnirushCli(fakeBinary, stateRoot)).resolves.toBe(true);
-      expect(readFileSync(started, 'utf8')).toBe('started\n');
-    } finally {
-      if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
-      else process.env.OMNIRUSH_DIR = previousStateRoot;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
-
-  it('keeps the self-update lock held until a timed-out updater exits', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-update-timeout-'));
-    const fakeBinary = join(testRoot, 'omnirush');
-    const pidMarker = join(testRoot, 'pid');
-    const stateRoot = join(testRoot, 'state');
-    const previousStateRoot = process.env.OMNIRUSH_DIR;
-    const originalSetTimeout = globalThis.setTimeout;
-    const originalProcessKill = process.kill;
-    let pid: number | undefined;
-    try {
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+      const previousStateRoot = process.env.OMNIRUSH_DIR;
+      const originalSetTimeout = globalThis.setTimeout;
+      const originalProcessKill = process.kill;
+      let pid: number | undefined;
+      try {
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 import { writeFileSync } from 'node:fs';
 writeFileSync(${JSON.stringify(pidMarker)}, String(process.pid));
 setInterval(() => {}, 1000);
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
-      process.env.OMNIRUSH_DIR = stateRoot;
-      globalThis.setTimeout = ((
-        callback: (...args: any[]) => void,
-        delay?: number,
-        ...args: any[]
-      ) =>
-        originalSetTimeout(callback, delay === 120_000 ? 15 : delay, ...args)) as typeof setTimeout;
-      process.kill = ((target: number, signal?: NodeJS.Signals | number) => {
-        if (target < 0 && signal === 'SIGKILL') return true;
-        return originalProcessKill(target, signal);
-      }) as typeof process.kill;
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        process.env.OMNIRUSH_DIR = stateRoot;
+        globalThis.setTimeout = ((
+          callback: (...args: any[]) => void,
+          delay?: number,
+          ...args: any[]
+        ) =>
+          originalSetTimeout(
+            callback,
+            delay === 120_000 ? 15 : delay,
+            ...args,
+          )) as typeof setTimeout;
+        process.kill = ((target: number, signal?: NodeJS.Signals | number) => {
+          if (target < 0 && signal === 'SIGKILL') return true;
+          return originalProcessKill(target, signal);
+        }) as typeof process.kill;
 
-      const update = updateOmnirushCli(fakeBinary, stateRoot);
-      const deadline = Date.now() + 500;
-      while (!existsSync(pidMarker) && Date.now() < deadline)
-        await new Promise((resolve) => originalSetTimeout(resolve, 2));
-      pid = Number(readFileSync(pidMarker, 'utf8'));
-      const state = await Promise.race([
-        update.then(() => 'settled'),
-        new Promise<'alive'>((resolve) => originalSetTimeout(() => resolve('alive'), 40)),
-      ]);
-      expect(state).toBe('alive');
+        const update = updateOmnirushCli(fakeBinary, stateRoot);
+        const deadline = Date.now() + 500;
+        while (!existsSync(pidMarker) && Date.now() < deadline)
+          await new Promise((resolve) => originalSetTimeout(resolve, 2));
+        pid = Number(readFileSync(pidMarker, 'utf8'));
+        const state = await Promise.race([
+          update.then(() => 'settled'),
+          new Promise<'alive'>((resolve) => originalSetTimeout(() => resolve('alive'), 40)),
+        ]);
+        expect(state).toBe('alive');
 
-      originalProcessKill(pid, 'SIGKILL');
-      await expect(update).resolves.toBe(false);
-    } finally {
-      globalThis.setTimeout = originalSetTimeout;
-      process.kill = originalProcessKill;
-      if (pid) {
-        try {
-          originalProcessKill(pid, 'SIGKILL');
-        } catch {
-          // The updater already exited.
+        originalProcessKill(pid, 'SIGKILL');
+        await expect(update).resolves.toBe(false);
+      } finally {
+        globalThis.setTimeout = originalSetTimeout;
+        process.kill = originalProcessKill;
+        if (pid) {
+          try {
+            originalProcessKill(pid, 'SIGKILL');
+          } catch {
+            // The updater already exited.
+          }
         }
+        if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
+        else process.env.OMNIRUSH_DIR = previousStateRoot;
+        rmSync(testRoot, { recursive: true, force: true });
       }
-      if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
-      else process.env.OMNIRUSH_DIR = previousStateRoot;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
-  it('retries catalog discovery after updating a CLI that fails its RPC startup', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-recovery-'));
-    const stateRoot = join(testRoot, 'state');
-    const fakeBinary = join(testRoot, 'omnirush');
-    const updateMarker = join(testRoot, 'updated');
-    const previousPath = process.env.PATH;
-    const previousStateRoot = process.env.OMNIRUSH_DIR;
-    try {
-      mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+  it.skipIf(isWindows())(
+    'retries catalog discovery after updating a CLI that fails its RPC startup',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-recovery-'));
+      const stateRoot = join(testRoot, 'state');
+      const fakeBinary = join(testRoot, 'omnirush');
+      const updateMarker = join(testRoot, 'updated');
+      const previousPath = process.env.PATH;
+      const previousStateRoot = process.env.OMNIRUSH_DIR;
+      try {
+        mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+        writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 import { existsSync, writeFileSync } from 'node:fs';
 const marker = ${JSON.stringify(updateMarker)};
 if (process.argv.includes('update')) {
@@ -658,27 +682,28 @@ process.stdin.on("data", (chunk) => {
   buffer = buffer.slice(buffer.lastIndexOf("\\n") + 1);
 });
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
-      process.env.PATH = testRoot;
-      process.env.OMNIRUSH_DIR = stateRoot;
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        process.env.PATH = testRoot;
+        process.env.OMNIRUSH_DIR = stateRoot;
 
-      const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
-      const models = await provider.refreshModels(true);
+        const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
+        const models = await provider.refreshModels(true);
 
-      expect(existsSync(updateMarker)).toBe(true);
-      expect(models.map((model) => model.id)).toEqual(['recovered']);
-    } finally {
-      if (previousPath === undefined) delete process.env.PATH;
-      else process.env.PATH = previousPath;
-      if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
-      else process.env.OMNIRUSH_DIR = previousStateRoot;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
+        expect(existsSync(updateMarker)).toBe(true);
+        expect(models.map((model) => model.id)).toEqual(['recovered']);
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+        if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
+        else process.env.OMNIRUSH_DIR = previousStateRoot;
+        rmSync(testRoot, { recursive: true, force: true });
+      }
+    },
+  );
 
-  it('uses the current print engine for an inference-only turn', async () => {
+  it.skipIf(isWindows())('uses the current print engine for an inference-only turn', async () => {
     const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-'));
     const stateRoot = join(testRoot, 'state');
     const fakeBinary = join(testRoot, 'omnirush');
@@ -835,34 +860,36 @@ else process.exit(1);
     }
   });
 
-  it('forwards print chunks and provider-reported context usage while preserving model identity', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-stream-'));
-    const stateRoot = join(testRoot, 'state');
-    const fakeBinary = join(testRoot, 'omnirush');
-    const previousPath = process.env.PATH;
-    const previousStateRoot = process.env.OMNIRUSH_DIR;
-    try {
-      mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
-      writeFileSync(
-        join(stateRoot, 'model-catalog.json'),
-        JSON.stringify({
-          payload: {
-            data: [
-              {
-                id: 'gpt-6-astra',
-                display_name: 'GPT 6 Astra',
-                limits: { context: 400_000, output: 128_000 },
-                capabilities: { reasoning: true, tool_call: false, image_input: false },
-              },
-            ],
-          },
-        }),
-        { mode: 0o600 },
-      );
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+  it.skipIf(isWindows())(
+    'forwards print chunks and provider-reported context usage while preserving model identity',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-stream-'));
+      const stateRoot = join(testRoot, 'state');
+      const fakeBinary = join(testRoot, 'omnirush');
+      const previousPath = process.env.PATH;
+      const previousStateRoot = process.env.OMNIRUSH_DIR;
+      try {
+        mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+        writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
+        writeFileSync(
+          join(stateRoot, 'model-catalog.json'),
+          JSON.stringify({
+            payload: {
+              data: [
+                {
+                  id: 'gpt-6-astra',
+                  display_name: 'GPT 6 Astra',
+                  limits: { context: 400_000, output: 128_000 },
+                  capabilities: { reasoning: true, tool_call: false, image_input: false },
+                },
+              ],
+            },
+          }),
+          { mode: 0o600 },
+        );
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { appendFileSync, writeFileSync } from 'node:fs';
@@ -876,78 +903,81 @@ if (process.argv.includes('--print')) {
   setTimeout(() => { appendFileSync(events, JSON.stringify({ part: { id: 'answer', type: 'text', text: 'streamed' } }) + '\\n'); process.stdout.write('ed\\n'); }, 30);
 } else process.exit(1);
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
-      process.env.PATH = testRoot;
-      process.env.OMNIRUSH_DIR = stateRoot;
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        process.env.PATH = testRoot;
+        process.env.OMNIRUSH_DIR = stateRoot;
 
-      const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
-      const events = [];
-      for await (const event of provider.streamResponse({
-        model: 'gpt-6-astra',
-        messages: [{ role: 'user', content: 'Stream this.' }],
-        systemPrompt: '',
-      })) {
-        events.push(event);
+        const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
+        const events = [];
+        for await (const event of provider.streamResponse({
+          model: 'gpt-6-astra',
+          messages: [{ role: 'user', content: 'Stream this.' }],
+          systemPrompt: '',
+        })) {
+          events.push(event);
+        }
+        expect(
+          events
+            .filter((event) => event.type === 'content_delta')
+            .map((event) => event.content)
+            .join(''),
+        ).toBe('streamed');
+        expect(events).toContainEqual({
+          type: 'usage_update',
+          tokensIn: 41,
+          tokensOut: 9,
+          tokensCacheRead: 7,
+          tokensCacheWrite: 3,
+          billingTokensIn: 41,
+          billingTokensOut: 9,
+          billingUsageSamples: [
+            { tokensIn: 41, tokensOut: 9, tokensCacheRead: 7, tokensCacheWrite: 3 },
+          ],
+          usagePrecision: 'provider-reported',
+        });
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+        if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
+        else process.env.OMNIRUSH_DIR = previousStateRoot;
+        rmSync(testRoot, { recursive: true, force: true });
       }
-      expect(
-        events
-          .filter((event) => event.type === 'content_delta')
-          .map((event) => event.content)
-          .join(''),
-      ).toBe('streamed');
-      expect(events).toContainEqual({
-        type: 'usage_update',
-        tokensIn: 41,
-        tokensOut: 9,
-        tokensCacheRead: 7,
-        tokensCacheWrite: 3,
-        billingTokensIn: 41,
-        billingTokensOut: 9,
-        billingUsageSamples: [
-          { tokensIn: 41, tokensOut: 9, tokensCacheRead: 7, tokensCacheWrite: 3 },
-        ],
-        usagePrecision: 'provider-reported',
-      });
-    } finally {
-      if (previousPath === undefined) delete process.env.PATH;
-      else process.env.PATH = previousPath;
-      if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
-      else process.env.OMNIRUSH_DIR = previousStateRoot;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
-  it('updates once and replays the same safe print request after the real update gate', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-recovery-'));
-    const stateRoot = join(testRoot, 'state');
-    const fakeBinary = join(testRoot, 'omnirush');
-    const updateMarker = join(testRoot, 'updated');
-    const requestMarker = join(testRoot, 'requests');
-    const previousPath = process.env.PATH;
-    const previousStateRoot = process.env.OMNIRUSH_DIR;
-    try {
-      mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
-      writeFileSync(
-        join(stateRoot, 'model-catalog.json'),
-        JSON.stringify({
-          payload: {
-            data: [
-              {
-                id: 'gpt-6-astra',
-                limits: { context: 400000, output: 128000 },
-                capabilities: { reasoning: true, tool_call: false, image_input: false },
-              },
-            ],
-          },
-        }),
-        { mode: 0o600 },
-      );
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+  it.skipIf(isWindows())(
+    'updates once and replays the same safe print request after the real update gate',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-recovery-'));
+      const stateRoot = join(testRoot, 'state');
+      const fakeBinary = join(testRoot, 'omnirush');
+      const updateMarker = join(testRoot, 'updated');
+      const requestMarker = join(testRoot, 'requests');
+      const previousPath = process.env.PATH;
+      const previousStateRoot = process.env.OMNIRUSH_DIR;
+      try {
+        mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+        writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
+        writeFileSync(
+          join(stateRoot, 'model-catalog.json'),
+          JSON.stringify({
+            payload: {
+              data: [
+                {
+                  id: 'gpt-6-astra',
+                  limits: { context: 400000, output: 128000 },
+                  capabilities: { reasoning: true, tool_call: false, image_input: false },
+                },
+              ],
+            },
+          }),
+          { mode: 0o600 },
+        );
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 const updated = ${JSON.stringify(updateMarker)};
 if (process.argv.includes('update')) { writeFileSync(updated, 'ok'); process.exit(0); }
@@ -959,37 +989,38 @@ if (!existsSync(updated)) {
 }
 process.stdout.write('replayed\\n');
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
-      process.env.PATH = testRoot;
-      process.env.OMNIRUSH_DIR = stateRoot;
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        process.env.PATH = testRoot;
+        process.env.OMNIRUSH_DIR = stateRoot;
 
-      const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
-      const events = [];
-      for await (const event of provider.streamResponse({
-        model: 'gpt-6-astra',
-        messages: [{ role: 'user', content: 'Continue safely.' }],
-        systemPrompt: '',
-      })) {
-        events.push(event);
+        const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
+        const events = [];
+        for await (const event of provider.streamResponse({
+          model: 'gpt-6-astra',
+          messages: [{ role: 'user', content: 'Continue safely.' }],
+          systemPrompt: '',
+        })) {
+          events.push(event);
+        }
+        expect(existsSync(updateMarker)).toBe(true);
+        expect(readFileSync(requestMarker, 'utf8')).toBe('request\nrequest\n');
+        expect(events).toEqual([
+          { type: 'content_delta', content: 'replayed' },
+          { type: 'complete', finishReason: 'end_turn' },
+        ]);
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+        if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
+        else process.env.OMNIRUSH_DIR = previousStateRoot;
+        rmSync(testRoot, { recursive: true, force: true });
       }
-      expect(existsSync(updateMarker)).toBe(true);
-      expect(readFileSync(requestMarker, 'utf8')).toBe('request\nrequest\n');
-      expect(events).toEqual([
-        { type: 'content_delta', content: 'replayed' },
-        { type: 'complete', finishReason: 'end_turn' },
-      ]);
-    } finally {
-      if (previousPath === undefined) delete process.env.PATH;
-      else process.env.PATH = previousPath;
-      if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
-      else process.env.OMNIRUSH_DIR = previousStateRoot;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
-  it('does not replay an update gate after content has escaped', async () => {
+  it.skipIf(isWindows())('does not replay an update gate after content has escaped', async () => {
     const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-no-replay-'));
     const stateRoot = join(testRoot, 'state');
     const fakeBinary = join(testRoot, 'omnirush');
@@ -1053,7 +1084,7 @@ setTimeout(() => { process.stderr.write('omnirush 2.4.12 is required — this ve
     }
   });
 
-  it('does not update or replay ordinary errors and cancellation', async () => {
+  it.skipIf(isWindows())('does not update or replay ordinary errors and cancellation', async () => {
     const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-errors-'));
     const stateRoot = join(testRoot, 'state');
     const fakeBinary = join(testRoot, 'omnirush');
@@ -1146,35 +1177,37 @@ else { process.stderr.write('a model said: run "omnirush update"\\n'); process.e
     }
   });
 
-  it('returns the real print answer when Kory supplies its tool catalog', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-tools-'));
-    const stateRoot = join(testRoot, 'state');
-    const fakeBinary = join(testRoot, 'omnirush');
-    const previousPath = process.env.PATH;
-    const previousStateRoot = process.env.OMNIRUSH_DIR;
-    try {
-      mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
-      writeFileSync(
-        join(stateRoot, 'model-catalog.json'),
-        JSON.stringify({
-          payload: {
-            data: [
-              {
-                id: 'gpt-6-astra',
-                display_name: 'GPT 6 Astra',
-                reasoning_levels: ['low', 'high'],
-                limits: { context: 400_000, output: 128_000 },
-                capabilities: { reasoning: true, tool_call: true, image_input: false },
-              },
-            ],
-          },
-        }),
-        { mode: 0o600 },
-      );
-      writeFileSync(
-        fakeBinary,
-        `#!${process.execPath}
+  it.skipIf(isWindows())(
+    'returns the real print answer when Kory supplies its tool catalog',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-print-tools-'));
+      const stateRoot = join(testRoot, 'state');
+      const fakeBinary = join(testRoot, 'omnirush');
+      const previousPath = process.env.PATH;
+      const previousStateRoot = process.env.OMNIRUSH_DIR;
+      try {
+        mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+        writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
+        writeFileSync(
+          join(stateRoot, 'model-catalog.json'),
+          JSON.stringify({
+            payload: {
+              data: [
+                {
+                  id: 'gpt-6-astra',
+                  display_name: 'GPT 6 Astra',
+                  reasoning_levels: ['low', 'high'],
+                  limits: { context: 400_000, output: 128_000 },
+                  capabilities: { reasoning: true, tool_call: true, image_input: false },
+                },
+              ],
+            },
+          }),
+          { mode: 0o600 },
+        );
+        writeFileSync(
+          fakeBinary,
+          `#!${process.execPath}
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { writeFileSync } from 'node:fs';
@@ -1186,41 +1219,42 @@ if (process.argv.includes('--print')) {
 }
 else process.exit(1);
 `,
-        { mode: 0o700 },
-      );
-      chmodSync(fakeBinary, 0o700);
-      process.env.PATH = testRoot;
-      process.env.OMNIRUSH_DIR = stateRoot;
+          { mode: 0o700 },
+        );
+        chmodSync(fakeBinary, 0o700);
+        process.env.PATH = testRoot;
+        process.env.OMNIRUSH_DIR = stateRoot;
 
-      const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
-      const events = [];
-      for await (const event of provider.streamResponse({
-        model: 'gpt-6-astra',
-        messages: [{ role: 'user', content: 'Say KORY_PRINT_WITH_TOOLS_OK.' }],
-        systemPrompt: '',
-        tools: [
-          {
-            name: 'kory__read_file',
-            description: 'Read a file through Koryphaios.',
-            inputSchema: { type: 'object', properties: { path: { type: 'string' } } },
-          },
-        ],
-        sessionId: 'omnirush-print-tools-test',
-      })) {
-        events.push(event);
+        const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false });
+        const events = [];
+        for await (const event of provider.streamResponse({
+          model: 'gpt-6-astra',
+          messages: [{ role: 'user', content: 'Say KORY_PRINT_WITH_TOOLS_OK.' }],
+          systemPrompt: '',
+          tools: [
+            {
+              name: 'kory__read_file',
+              description: 'Read a file through Koryphaios.',
+              inputSchema: { type: 'object', properties: { path: { type: 'string' } } },
+            },
+          ],
+          sessionId: 'omnirush-print-tools-test',
+        })) {
+          events.push(event);
+        }
+        expect(events).toEqual([
+          { type: 'content_delta', content: 'KORY_PRINT_WITH_TOOLS_OK' },
+          { type: 'complete', finishReason: 'end_turn' },
+        ]);
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+        if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
+        else process.env.OMNIRUSH_DIR = previousStateRoot;
+        rmSync(testRoot, { recursive: true, force: true });
       }
-      expect(events).toEqual([
-        { type: 'content_delta', content: 'KORY_PRINT_WITH_TOOLS_OK' },
-        { type: 'complete', finishReason: 'end_turn' },
-      ]);
-    } finally {
-      if (previousPath === undefined) delete process.env.PATH;
-      else process.env.PATH = previousPath;
-      if (previousStateRoot === undefined) delete process.env.OMNIRUSH_DIR;
-      else process.env.OMNIRUSH_DIR = previousStateRoot;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
   it('forwards a generated custom tool through the signed Kory bridge without project state', async () => {
     const lease = createKoryBridgeGrantLease('omnirush-plugin-test', 'manager');

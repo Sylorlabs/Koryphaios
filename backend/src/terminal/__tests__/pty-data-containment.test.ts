@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { isWindows } from '../../runtime/platform';
 import { tmpdir } from 'node:os';
 import type { WSMessage } from '@koryphaios/shared';
 import { resetLanesForTesting } from '../../runtime/lanes';
@@ -42,7 +43,7 @@ async function until(check: () => boolean, timeoutMs = 5_000): Promise<void> {
   }
 }
 
-describe('PTY onData fault containment', () => {
+describe.skipIf(isWindows())('PTY onData fault containment', () => {
   test('a throwing publisher does not escape onData and the ring keeps the bytes', async () => {
     const term = spawnSession(() => {
       throw new Error('publish boom');

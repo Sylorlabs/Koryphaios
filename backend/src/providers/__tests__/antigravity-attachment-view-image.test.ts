@@ -72,7 +72,7 @@ describe('antigravity attachment view_image bridge path', () => {
           input: { path },
         });
         expect(result.isError).toBe(false);
-        expect(String(result.output)).toContain(canonicalizePath(path!));
+        expect(JSON.parse(String(result.output)).path).toBe(canonicalizePath(path!));
         // Bridge CLIs only see the tool result, so the bytes must ride on it.
         expect(result.images?.length).toBe(1);
       } finally {

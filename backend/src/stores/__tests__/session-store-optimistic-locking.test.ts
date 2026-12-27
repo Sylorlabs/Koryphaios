@@ -73,7 +73,8 @@ describe('SessionStore optimistic locking (expectedVersion)', () => {
       store.create('local-user', 'A', undefined, source),
       store.create('local-user', 'B', undefined, source),
     ]);
-    const canonicalSource = realpathSync(source);
+    const { canonicalizePath } = await import('../../runtime/platform');
+    const canonicalSource = canonicalizePath(realpathSync(source));
     expect(a.workingDirectory).toBe(canonicalSource);
     expect(b.workingDirectory).toBe(canonicalSource);
     expect(a.gitWorkspace).toBeUndefined();

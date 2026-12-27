@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { canonicalizePath } from '../../runtime/platform';
 
 const root = mkdtempSync(join(tmpdir(), 'kory-git-workspace-api-'));
 process.env.NODE_ENV = 'test';
@@ -93,7 +94,7 @@ describe('Git workspace chat API', () => {
     const response = await app.handle(request('/api/git/selection'));
     expect(response.status).toBe(200);
     expect(inspectProjectSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ path: realpathSync(repo) }),
+      expect.objectContaining({ path: canonicalizePath(realpathSync(repo)) }),
     );
     expect(await response.json()).toMatchObject({
       ok: true,
@@ -110,7 +111,7 @@ describe('Git workspace chat API', () => {
     );
     expect(response.status).toBe(200);
     expect(createChatWorkspaceSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ path: realpathSync(repo) }),
+      expect.objectContaining({ path: canonicalizePath(realpathSync(repo)) }),
       expect.objectContaining({
         ref: 'refs/heads/main',
         expectedHash: head,

@@ -614,6 +614,7 @@ function runLocalEvaluator<T>(input: {
         env: {
           PATH: process.env.PATH ?? '',
           HOME: root,
+          USERPROFILE: root,
           XDG_CONFIG_HOME: join(root, 'config'),
           XDG_CACHE_HOME: join(root, 'cache'),
           TMPDIR: root,

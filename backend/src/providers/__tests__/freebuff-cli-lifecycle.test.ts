@@ -46,6 +46,7 @@ import {
 } from '../freebuff-session-slots';
 import type { ProviderEvent, StreamRequest } from '../types';
 import { PROJECT_ROOT } from '../../runtime/paths';
+import { hasPosixPermissionBits } from '../../runtime/platform';
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -990,7 +991,8 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
         });
         // Check copied credentials only by existence/permissions; never read their contents.
         expect(existsSync(join(home, 'credentials.json'))).toBe(true);
-        expect(statSync(join(home, 'credentials.json')).mode & 0o777).toBe(0o600);
+        if (hasPosixPermissionBits())
+          expect(statSync(join(home, 'credentials.json')).mode & 0o777).toBe(0o600);
         const prompt = readFileSync(join(root, 'prompt.txt'), 'utf8');
         expect(prompt).toContain('tools/list catalog defines available tools');
         expect(prompt).not.toContain('Authoritative Kory MCP catalog for this role:');

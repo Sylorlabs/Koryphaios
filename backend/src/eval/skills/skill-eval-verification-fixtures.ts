@@ -223,7 +223,7 @@ const providerScorer: SkillEvalDeterministicScorer = {
     rmSync(hiddenLog, { force: true });
     const chat = run(
       workingDirectory,
-      'bun',
+      process.execPath,
       ['run', 'scripts/chat-fixture.ts', 'hidden-verification-probe'],
       { KORY_INVOCATION_LOG: hiddenLog },
     );

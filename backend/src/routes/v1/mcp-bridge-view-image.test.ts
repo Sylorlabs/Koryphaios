@@ -97,7 +97,7 @@ describe('MCP bridge /execute lets kory__view_image read a staged CLI attachment
       images?: Array<{ mimeType?: string }>;
     };
     expect(body.isError).toBe(false);
-    expect(body.output).toContain(path!);
+    expect(JSON.parse(String(body.output)).path).toBe(path!);
     // Bridge CLIs only see the tool result, so the bytes must ride on it.
     expect(body.images?.length).toBe(1);
 

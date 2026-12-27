@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { canonicalizePath } from '../runtime/platform';
 import { BashTool } from './bash';
 import { defaultAllowedRoots, osSandboxOperational, spawnSandboxed } from '../security/os-sandbox';
 
@@ -163,7 +164,7 @@ describe('Bash kernel sandbox boundary', () => {
     // defaultAllowedRoots canonicalizes through realpathSync. On macOS,
     // tmpdir() may be under a symlinked root (e.g. /var → /private/var),
     // so compare against the canonical form.
-    expect(defaultAllowedRoots(root)).toEqual([realpathSync(root)]);
+    expect(defaultAllowedRoots(root)).toEqual([canonicalizePath(realpathSync(root))]);
   });
 
   test.skipIf(!KERNEL_SANDBOX_OPERATIONAL)(

@@ -68,10 +68,7 @@ describe('Codex CLI Kory control-plane bridge', () => {
   });
 
   it('forwards the provider context-window override to model_context_window', () => {
-    expect(codexContextWindowArgs(872_000)).toEqual([
-      '--config',
-      'model_context_window=872000',
-    ]);
+    expect(codexContextWindowArgs(872_000)).toEqual(['--config', 'model_context_window=872000']);
     expect(codexContextWindowArgs(undefined)).toEqual([]);
     expect(codexContextWindowArgs(8_000)).toEqual([]);
     expect(codexContextWindowArgs(100_000.5)).toEqual([]);
@@ -247,7 +244,7 @@ describe('Codex CLI Kory control-plane bridge', () => {
       expect(args[0]).toBe('--image');
       imagePath = args[1]!;
       expect(existsSync(imagePath)).toBe(true);
-      expect(prompt).toContain(imagePath);
+      expect(prompt.replaceAll('\\\\', '\\')).toContain(imagePath);
       expect(prompt).not.toContain(imageData);
 
       // Rehydrated history containing the same image does not create a second

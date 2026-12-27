@@ -192,7 +192,9 @@ describe('antigravity bridge grant path', () => {
       mkdirSync(join(dir, 'nested'), { recursive: true });
       const authFile = join(dir, 'nested', 'bridge-grant.json');
       const parsed = JSON.parse(buildAntigravityHooks({ hookScript: '/a.js', authFile }));
-      expect(parsed['kory-permission-gate'].PreToolUse[0].hooks[0].command).toContain(authFile);
+      expect(
+        parsed['kory-permission-gate'].PreToolUse[0].hooks[0].command.replaceAll('\\\\', '\\'),
+      ).toContain(authFile);
       expect(dirname(authFile)).toBe(join(dir, 'nested'));
     } finally {
       rmSync(dir, { recursive: true, force: true });

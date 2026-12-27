@@ -215,15 +215,15 @@ describe('lightweight current V1 embedded identities', () => {
     try {
       symlinkSync(output, target, directoryLinkType());
       // process.execPath: bare 'bun' does not resolve on Windows spawns.
-      const process = Bun.spawn([process.execPath, 'run', 'build'], {
+      const buildProcess = Bun.spawn([process.execPath, 'run', 'build'], {
         cwd: backendRoot,
         stdout: 'pipe',
         stderr: 'pipe',
       });
       const [code, stdout, stderr] = await Promise.all([
-        process.exited,
-        new Response(process.stdout).text(),
-        new Response(process.stderr).text(),
+        buildProcess.exited,
+        new Response(buildProcess.stdout).text(),
+        new Response(buildProcess.stderr).text(),
       ]);
       expect({ code, diagnostics: code === 0 ? '' : `${stdout}\n${stderr}` }).toEqual({
         code: 0,

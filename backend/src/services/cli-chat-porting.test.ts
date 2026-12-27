@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inArray } from 'drizzle-orm';
 import { canonicalizePath } from '../runtime/platform';
+import { pathToFileURL } from 'node:url';
 
 const isolatedDbDir = !process.env.DATABASE_URL
   ? mkdtempSync(join(tmpdir(), 'kory-cli-port-db-'))
@@ -326,8 +327,8 @@ describe('CLI Chat Porting Service', () => {
         4,
         '2026-10-15 12:00:00+00:00',
         JSON.stringify([
-          `file://${join(homeDir, '.gemini', 'antigravity-cli', 'skills')}`,
-          `file://${projectBeta}`,
+          pathToFileURL(join(homeDir, '.gemini', 'antigravity-cli', 'skills')).href,
+          pathToFileURL(projectBeta).href,
         ]),
         'Review the architecture',
       );

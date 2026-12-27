@@ -93,7 +93,7 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
         scope,
       );
       imagePath = scope.artifacts[0]!.path;
-      expect(prompt).toContain(imagePath);
+      expect(prompt.replaceAll('\\\\', '\\')).toContain(imagePath);
       expect(prompt).not.toContain(imageData);
       expect(existsSync(imagePath)).toBe(true);
     } finally {

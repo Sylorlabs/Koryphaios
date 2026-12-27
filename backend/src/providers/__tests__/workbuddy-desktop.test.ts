@@ -64,7 +64,11 @@ function makeFakeApp(): string {
     );
   } else {
     mkdirSync(app, { recursive: true });
-    writeFileSync(join(app, 'workbuddy-ai'), '#!/bin/sh\n', { mode: 0o755 });
+    writeFileSync(
+      join(app, hostOS() === 'win32' ? 'WorkBuddy AI.exe' : 'workbuddy-ai'),
+      '#!/bin/sh\n',
+      { mode: 0o755 },
+    );
   }
   mkdirSync(join(cliDir, 'bin'), { recursive: true });
   writeFileSync(join(cliDir, 'bin', 'codebuddy'), '#!/usr/bin/env node\n', { mode: 0o755 });
@@ -260,7 +264,9 @@ describe('workbuddy-desktop adapter offline contracts', () => {
       expect(runtime!.electronBin).toBe(
         hostOS() === 'darwin'
           ? join(app, 'Contents', 'MacOS', 'Electron')
-          : join(app, 'workbuddy-ai'),
+          : hostOS() === 'win32'
+            ? join(app, 'WorkBuddy AI.exe')
+            : join(app, 'workbuddy-ai'),
       );
       expect(runtime!.cliBin).toContain('codebuddy');
       expect(runtime!.version).toBe('5.8.4');
@@ -461,7 +467,12 @@ describe('workbuddy-desktop adapter offline contracts', () => {
         disabled: false,
       } as ProviderConfig);
 
-      for (const badModel of ['', '   ', 'workbuddy-desktop-', 'workbuddy-desktop-does-not-exist']) {
+      for (const badModel of [
+        '',
+        '   ',
+        'workbuddy-desktop-',
+        'workbuddy-desktop-does-not-exist',
+      ]) {
         const events = [];
         for await (const ev of provider.streamResponse({
           model: badModel,

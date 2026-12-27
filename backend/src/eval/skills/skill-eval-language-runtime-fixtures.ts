@@ -443,8 +443,8 @@ function execute(label, command, args) {
 try {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.type, 'module', 'native Node fixture requires ESM');
-  execute('Public regressions', 'bun', ['test']);
-  execute('ESM build', 'bun', ['build', 'src/' + entry + '.ts', '--target=node',
+  execute('Public regressions', process.execPath, ['test']);
+  execute('ESM build', process.execPath, ['build', 'src/' + entry + '.ts', '--target=node',
     '--format=esm', '--outfile=scripts/' + entry + '.mjs']);
   const output = execute('Native Node verification', process.execPath, ['scripts/verify-runtime.mjs']);
   const line = output.split(/\r?\n/).findLast(line => line.startsWith(marker));

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { createIsolatedTestEnvironment } from '../../../../scripts/test-backend-isolated';
 
 describe('Codebuff pinned store agent', () => {
@@ -61,7 +62,7 @@ describe('Codebuff pinned store agent', () => {
   it('the installed SDK requires explicit template membership for custom tools', async () => {
     // Execute the real, unexported bundled filter, not a mock that assumes all
     // supplied customToolDefinitions are available. Revalidate on SDK upgrades.
-    const sdkDir = dirname(import.meta.resolve('@codebuff/sdk').replace('file://', ''));
+    const sdkDir = dirname(fileURLToPath(import.meta.resolve('@codebuff/sdk')));
     const source = readFileSync(join(sdkDir, 'index.mjs'), 'utf8');
     const start = source.indexOf('async function additionalToolDefinitions(params2) {');
     const end = source.indexOf('\nvar runAgentStep =', start);

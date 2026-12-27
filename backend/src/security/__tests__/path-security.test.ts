@@ -14,9 +14,11 @@ import { join, resolve, sep } from 'path';
 // On Windows, path.resolve('/base') returns 'C:\base' (prepends current drive).
 // Use platform-aware expected paths in assertions.
 const isWindows = process.platform === 'win32';
-const expectedBase = isWindows ? 'C:\\base' : '/base';
-const expectedBaseDir = isWindows ? 'C:\\base\\dir' : '/base/dir';
-const expectedBaseDirFile = isWindows ? 'C:\\base\\dir\\file.txt' : '/base/dir/file.txt';
+// path.resolve('/base') anchors to the *current* drive on Windows (the runner
+// cwd is D:\\...), so compose the expectation from resolve() itself.
+const expectedBase = resolve('/base');
+const expectedBaseDir = resolve('/base', 'dir');
+const expectedBaseDirFile = resolve('/base', 'dir', 'file.txt');
 
 describe('Path Security', () => {
   const testRoot = tmpdir();

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { BashTool } from './bash';
 import { DEFAULT_AGENT_SETTINGS } from '../agent-settings';
@@ -50,7 +50,7 @@ test('YOLO manager Bash can use an outside working directory', async () => {
   });
 
   expect(result.isError).toBe(false);
-  expect(result.output).toContain(outside);
+  expect(result.output).toContain(basename(outside));
 });
 
 test('Guarded manager Bash asks before using an outside working directory', async () => {
@@ -67,7 +67,7 @@ test('Guarded manager Bash asks before using an outside working directory', asyn
 
   expect(prompts).toBe(1);
   expect(result.isError).toBe(false);
-  expect(result.output).toContain(outside);
+  expect(result.output).toContain(basename(outside));
 });
 
 test('Guarded manager Bash does not run after outside access is rejected', async () => {

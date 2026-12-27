@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { writeFileSync, unlinkSync, mkdirSync, readFileSync, existsSync, rmSync } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { tmpdir } from 'os';
 import {
   ReadFileTool,
@@ -20,7 +20,7 @@ function createMockContext(overrides: any = {}) {
   return {
     workingDirectory: TEST_DIR,
     isSandboxed: false,
-    allowedPaths: ['/'],
+    allowedPaths: [resolve('/')],
     emitFileEdit: undefined,
     emitFileComplete: undefined,
     recordChange: undefined,

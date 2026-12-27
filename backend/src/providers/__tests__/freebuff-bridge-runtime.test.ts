@@ -14,6 +14,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isMac } from '../../runtime/platform';
+import { discardTree } from '../../runtime/discard-tree';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
@@ -36,7 +37,7 @@ const cleanup: Array<() => unknown | Promise<unknown>> = [];
 describe('bridge bundle staging plan', () => {
   it('copies the shipped sibling bundle when only the packaged layout exists', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kory-bridge-plan-'));
-    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanup.push(() => discardTree(dir));
     writeFileSync(join(dir, 'kory-mcp-bridge.js'), 'export {};');
     const plan = freebuffBridgeStagePlan(dir);
     expect(plan.prebuilt).toBe(join(dir, 'kory-mcp-bridge.js'));
@@ -44,7 +45,7 @@ describe('bridge bundle staging plan', () => {
 
   it('rebuilds from source whenever the TypeScript entry is present', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kory-bridge-plan-'));
-    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanup.push(() => discardTree(dir));
     writeFileSync(join(dir, 'kory-mcp-bridge.ts'), 'export {};');
     writeFileSync(join(dir, 'kory-mcp-bridge.js'), 'export {};');
     const plan = freebuffBridgeStagePlan(dir);
@@ -288,7 +289,7 @@ describe('Freebuff fixed-route authenticated relay', () => {
 async function stagedFixture(runtimeKind: 'native' | 'docker' = 'native') {
   const f = fixture();
   const root = mkdtempSync(join(tmpdir(), 'kory-staged-bridge-'));
-  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  cleanup.push(() => discardTree(root));
   const prepared = await prepareFreebuffBridge({
     runRoot: root,
     bunBinary: process.execPath,
@@ -426,7 +427,7 @@ describe('standalone staged bridge and real stdio MCP', () => {
       const parent = join(homedir(), '.koryphaios', 'freebuff-runs');
       mkdirSync(parent, { recursive: true, mode: 0o700 });
       const root = mkdtempSync(join(realpathSync(parent), 'bridge-synthetic-'));
-      cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+      cleanup.push(() => discardTree(root));
       for (const name of ['home', 'workspace', 'tmp']) mkdirSync(join(root, name), { mode: 0o700 });
       const runtime = await createFreebuffTurnRuntime({
         runRoot: root,

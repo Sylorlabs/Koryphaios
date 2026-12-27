@@ -91,14 +91,17 @@ describe('executable lookup', () => {
     asHost('linux', () => expect(findOnPath('kory-ext', root)).toBeNull());
   });
 
-  it('rejects a non-executable file when the execute bit is required', () => {
-    writeFileSync(join(root, 'kory-inert'), '');
-    chmodSync(join(root, 'kory-inert'), 0o600);
-    asHost('linux', () => {
-      expect(findExecutableOnPath('kory-inert', root)).toBeNull();
-      expect(findExecutableOnPath('kory-probe', root)).toBe(join(root, 'kory-probe'));
-    });
-  });
+  it.skipIf(process.platform === 'win32')(
+    'rejects a non-executable file when the execute bit is required',
+    () => {
+      writeFileSync(join(root, 'kory-inert'), '');
+      chmodSync(join(root, 'kory-inert'), 0o600);
+      asHost('linux', () => {
+        expect(findExecutableOnPath('kory-inert', root)).toBeNull();
+        expect(findExecutableOnPath('kory-probe', root)).toBe(join(root, 'kory-probe'));
+      });
+    },
+  );
 
   it('returns null for an empty PATH instead of scanning the process cwd', () => {
     expect(findOnPath('kory-probe', '')).toBeNull();

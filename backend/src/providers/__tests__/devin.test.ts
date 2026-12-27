@@ -38,7 +38,6 @@ describe('Devin CLI provider', () => {
     expect(research).not.toContain('--model');
   });
 
-
   test('builds direct ACP argv in-process without print-mode artifacts', () => {
     const args = devinAcpCliArgs({ researchOnly: false, modelSlug: 'swe-2-1' });
     expect(args).toEqual(['acp', '--process-model', 'in-process', '--model', 'swe-2-1']);
@@ -54,8 +53,10 @@ describe('Devin CLI provider', () => {
   });
 
   test('keeps the managed Devin home inside a sandbox', () => {
-    expect(sandboxHome({ cwd: '/workspace', homeDir: '/managed/devin' })).toBe('/managed/devin');
-    expect(sandboxHome({ cwd: '/workspace' })).toBe('/workspace');
+    expect(sandboxHome({ cwd: join('', 'workspace'), homeDir: join('', 'managed', 'devin') })).toBe(
+      join('', 'managed', 'devin'),
+    );
+    expect(sandboxHome({ cwd: join('', 'workspace') })).toBe(join('', 'workspace'));
 
     expect(
       buildDevinProcessEnv(
@@ -68,16 +69,16 @@ describe('Devin CLI provider', () => {
           XDG_CACHE_HOME: '/temporary/jail/.cache',
           XDG_STATE_HOME: '/temporary/jail/.local/state',
         },
-        '/managed/devin',
+        join('', 'managed', 'devin'),
       ),
     ).toMatchObject({
-      HOME: '/managed/devin',
-      USERPROFILE: '/managed/devin',
-      XDG_CONFIG_HOME: '/managed/devin',
-      XDG_DATA_HOME: '/managed/devin/.local/share',
-      XDG_CACHE_HOME: '/managed/devin/.cache',
-      XDG_STATE_HOME: '/managed/devin/.local/state',
-      DEVIN_CONFIG_DIR: '/managed/devin',
+      HOME: join('', 'managed', 'devin'),
+      USERPROFILE: join('', 'managed', 'devin'),
+      XDG_CONFIG_HOME: join('', 'managed', 'devin'),
+      XDG_DATA_HOME: join('', 'managed', 'devin', '.local', 'share'),
+      XDG_CACHE_HOME: join('', 'managed', 'devin', '.cache'),
+      XDG_STATE_HOME: join('', 'managed', 'devin', '.local', 'state'),
+      DEVIN_CONFIG_DIR: join('', 'managed', 'devin'),
       NO_COLOR: '1',
       TERM: 'dumb',
     });

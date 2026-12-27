@@ -25,7 +25,7 @@ const { buildLocalBearerToken } = await import('../../auth/local-route-auth');
 const { localAuth } = await import('../../auth/local-auth');
 const { errorHandler } = await import('../../middleware/error-handling');
 const { workspaceRoutes } = await import('./workspace');
-const { isWindows } = await import('../../runtime/platform');
+const { isWindows, canonicalizePath } = await import('../../runtime/platform');
 
 const app = new Elysia().onError(errorHandler).use(workspaceRoutes);
 const workspaceRoot = join(isolatedRoot, 'workspace');
@@ -43,7 +43,7 @@ beforeAll(async () => {
  *  (macOS resolves /var → /private/var via realpathSync inside the store). */
 function canonical(path: string): string {
   try {
-    return realpathSync(path);
+    return canonicalizePath(realpathSync(path));
   } catch {
     return path;
   }

@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { discardTree } from '../../runtime/discard-tree';
 import type { WSMessage } from '@koryphaios/shared';
 import { OrderedEventLog } from '../ordered-event-log';
 
@@ -157,7 +158,7 @@ describe('OrderedEventLog', () => {
         payload: { error: 'Provider failed before relaunch.' },
       });
     } finally {
-      await rm(root, { recursive: true, force: true });
+      discardTree(root);
     }
   });
 

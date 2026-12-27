@@ -160,7 +160,7 @@ describe('create_chat', () => {
     expect(result.isError).toBe(false);
     expect(harness.created).toHaveLength(1);
     const created = harness.created[0];
-    expect(created.workingDirectory).toBe(dir);
+    expect(created.workingDirectory.split('\\\\').join('/')).toBe(dir.split('\\\\').join('/'));
     expect(created.createdByAgent).toEqual({ sessionId: caller.id, agentId: 'kory-manager' });
 
     const stored = (await sessions.listActive()).find(

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DEFAULT_COLLABORATION_POLICY } from '@koryphaios/shared';
+import { hasPosixPermissionBits } from './runtime/platform';
 
 const chat = {
   id: 'durable-chat',
@@ -91,7 +92,7 @@ test('restart reuses the chat and records the actual isolated execution checkout
   expect(state.baseSessionId).toBe(chat.id);
   expect(state.workspacePath).toBe(chat.gitWorkspace.path);
   expect(state.joinCode).toBe('ABCDEFGH');
-  expect((await stat(path)).mode & 0o777).toBe(0o600);
+  if (hasPosixPermissionBits()) expect((await stat(path)).mode & 0o777).toBe(0o600);
   expect(await readFile(path, 'utf8')).not.toContain('test-relay-secret');
 });
 

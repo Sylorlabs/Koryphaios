@@ -21,6 +21,7 @@ import {
   hasHardLinks,
   hasUnexpectedMode,
   hasUnexpectedOwner,
+  isCanonicallyContainedBy,
   isContainedBy,
   isUnix,
 } from '../runtime/platform';
@@ -59,13 +60,15 @@ function resolveManagedRoot(path: string, options: ManagedCliStorageOptions): st
   const target = resolve(path);
   if (options.root) {
     const explicitRoot = resolve(options.root);
-    if (!isContainedBy(explicitRoot, target)) {
+    if (!isCanonicallyContainedBy(explicitRoot, target)) {
       throw new Error('Managed CLI storage escaped its explicit Koryphaios root');
     }
     return explicitRoot;
   }
 
-  const root = defaultManagedRoots().find((candidate) => isContainedBy(candidate, target));
+  const root = defaultManagedRoots().find((candidate) =>
+    isCanonicallyContainedBy(candidate, target),
+  );
   if (!root) throw new Error('Managed CLI storage escaped the Koryphaios roots');
   return root;
 }

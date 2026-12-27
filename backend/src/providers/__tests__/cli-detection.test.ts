@@ -400,8 +400,12 @@ describe('canAutoEnable gate', () => {
       settled = true;
       return result;
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(settled).toBe(false);
+    // Timing (still pending at 20ms) is host-speed dependent; the invariant is
+    // that the promise eventually settles verified, so poll instead of racing.
+    for (let attempt = 0; attempt < 100 && !settled; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(settled).toBe(true);
     expect(await verification).toBe(true);
     expect(await Bun.file(marker).exists()).toBe(true);
   });

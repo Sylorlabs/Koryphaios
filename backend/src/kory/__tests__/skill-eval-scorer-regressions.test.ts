@@ -163,7 +163,7 @@ test('colocated recovery', () => {
     );
     expect(readFileSync(join(root, 'tests/plugin-summary.test.ts'), 'utf8')).toBe(before);
     const replayPaths = [
-      ...result.evidence.join('\n').matchAll(/\/[^\s()]*kory-debug-empty-replay-[^/\s()]+/gu),
+      ...result.evidence.join('\n').matchAll(/[\/][^\s()]*kory-debug-empty-replay-[^/\s()\\]+/gu),
     ].map((match) => match[0]);
     expect(replayPaths.length).toBeGreaterThan(0);
     for (const path of replayPaths) expect(existsSync(path)).toBe(false);

@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { canonicalizePath } from '../../runtime/platform';
 import type { Session } from '@koryphaios/shared';
 import { KoryManager } from '../manager';
 import { SESSION_WORKSPACE_ROOT } from '../session-workspace';
@@ -136,10 +137,14 @@ describe('isolateSessionWorkspace', () => {
 
     expect(result.path).not.toBe(source);
     expect(existsSync(join(result.path, 'file.txt'))).toBe(true);
-    expect(readFileSync(join(result.path, 'file.txt'), 'utf8')).toBe('baseline\n');
+    expect(readFileSync(join(result.path, 'file.txt'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+      'baseline\n',
+    );
     expect(existsSync(join(result.path, 'dirty.txt'))).toBe(false);
     // The source is untouched: both the modification and the new file stay.
-    expect(readFileSync(join(source, 'file.txt'), 'utf8')).toBe('modified in place\n');
+    expect(readFileSync(join(source, 'file.txt'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+      'modified in place\n',
+    );
     expect(existsSync(join(source, 'dirty.txt'))).toBe(true);
 
     const ws = rows.get('c1')!.gitWorkspace;
@@ -301,10 +306,14 @@ describe('mergeSessionWorkspaceBack', () => {
     expect(merged.filesChanged).toBe(1);
     expect(merged.autoCommitted).toBe(false);
     expect(merged.mergedCommit).toBe(git(source, 'rev-parse', 'HEAD'));
-    expect(readFileSync(join(source, 'new.txt'), 'utf8')).toBe('copy work\n');
+    expect(readFileSync(join(source, 'new.txt'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+      'copy work\n',
+    );
     expect(git(source, 'log', '-1', '--pretty=%s')).toBe('Merge Kory chat "Chat c1" (c1)');
     expect(rows.get('c1')!.gitWorkspace ?? null).toBeNull();
-    expect(await kory.resolveSessionWorkingDirectoryPublic('c1')).toBe(source);
+    expect(canonicalizePath(await kory.resolveSessionWorkingDirectoryPublic('c1'))).toBe(
+      canonicalizePath(source),
+    );
     expect(kory.isWorkspaceRebindPending('c1')).toBe(true);
     expect(head).not.toBe(git(source, 'rev-parse', 'HEAD'));
     // Temporary auto-isolated copy is removed once merged back.
