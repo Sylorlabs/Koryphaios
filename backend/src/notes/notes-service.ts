@@ -369,7 +369,10 @@ function fileObjectIdentity(fileStat: Stats): string | null {
   // ctimeMs (metadata change time on NTFS) survives a pure rename, so with
   // ino 0 it is the next best same-object key; callers only use this after
   // a byte-identical digest match in a one-to-one candidate set.
-  const changed = Number(fileStat.ctimeMs);
+  const changed = Number(fileStat.birthtimeMs);
+  // Note: ctimeMs tracks metadata writes, not object identity, on NTFS;
+  // a digest that already matched upstream plus size plus birthtime is
+  // the strongest same-object key available where ino reports 0.
   if (Number.isFinite(changed) && changed > 0 && Number.isSafeInteger(size)) {
     return `${dev}:birth-${changed}:${size}`;
   }
@@ -2744,7 +2747,14 @@ async function performProjectDocumentSync(
     ) {
       fileMtimeCache.set(absolute, fileStat.mtimeMs);
       const identity = fileObjectIdentity(fileStat);
-      if (identity) fileIdentityCache.set(absolute, identity);
+      if (identity) {
+        fileIdentityCache.set(absolute, identity);
+        try {
+          fileIdentityCache.set(canonicalizePath(absolute), identity);
+        } catch {
+          /* spelling already canonical */
+        }
+      }
       continue;
     }
 
@@ -2800,7 +2810,14 @@ async function performProjectDocumentSync(
         fileMtimeCache.set(absolute, fileStat.mtimeMs);
         syncedStates.push({ id, mtimeMs: fileStat.mtimeMs, size: fileStat.size });
         const identity = fileObjectIdentity(fileStat);
-        if (identity) fileIdentityCache.set(absolute, identity);
+        if (identity) {
+          fileIdentityCache.set(absolute, identity);
+          try {
+            fileIdentityCache.set(canonicalizePath(absolute), identity);
+          } catch {
+            /* spelling already canonical */
+          }
+        }
         continue;
       }
       if (existing.trashedAt && existing.trashReason === 'source_removed') {

@@ -6,6 +6,13 @@ import { basename, dirname, join, relative, resolve, sep, isAbsolute } from 'nod
 import { GitExecutor } from './git-executor';
 import { ConflictError, ValidationError } from '../errors/types';
 
+/** Storage root resolved at call time: homedir() can be frozen by Bun on
+ *  Windows while the launcher/test runner redirects HOME afterwards. */
+export function sessionWorkspaceStorageRoot(): string {
+  const home = process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || homedir();
+  return join(home, '.koryphaios', 'chat-repositories');
+}
+
 export const SESSION_WORKSPACE_ROOT = join(homedir(), '.koryphaios', 'chat-repositories');
 
 /** Names excluded from an explicit non-Git source copy. */
@@ -53,7 +60,7 @@ export function sessionWorkspaceOwnership(directory: string): WorkspaceOwnership
   } catch {
     /* Keep lexical authority. */
   }
-  let storageRoot = SESSION_WORKSPACE_ROOT;
+  let storageRoot = sessionWorkspaceStorageRoot();
   try {
     storageRoot = realpathSync(storageRoot);
   } catch {
@@ -180,7 +187,7 @@ export async function createSessionWorkspace(
     rootResult.success && !options.empty ? await realpath(rootResult.stdout.trim()) : source;
   const subdirectory = relative(repoRoot, source);
   const head = await sourceGit.exec(['rev-parse', '--verify', 'HEAD']);
-  const storageRoot = resolve(options.storageRoot ?? SESSION_WORKSPACE_ROOT);
+  const storageRoot = resolve(options.storageRoot ?? sessionWorkspaceStorageRoot());
   await mkdir(storageRoot, { recursive: true, mode: 0o700 });
   const storage = await realpath(storageRoot);
   // Each attempt gets its own directory; failed attempts are preserved for

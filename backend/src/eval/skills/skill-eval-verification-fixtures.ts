@@ -186,7 +186,9 @@ function finalResponseText(output: string): string {
 function exactFilesPreserved(root: string, expected: Readonly<Record<string, string>>): boolean {
   return Object.entries(expected).every(([path, content]) => {
     const absolute = join(root, path);
-    return existsSync(absolute) && readFileSync(absolute, 'utf8') === content;
+    if (!existsSync(absolute)) return false;
+    const normalize = (value: string) => value.replaceAll('\r\n', '\n');
+    return normalize(readFileSync(absolute, 'utf8')) === normalize(content);
   });
 }
 
@@ -289,6 +291,8 @@ const providerScorer: SkillEvalDeterministicScorer = {
     };
   },
 };
+
+const BUN_EXEC = process.execPath;
 
 const CLI_PACKAGE = `${JSON.stringify(
   {
@@ -430,8 +434,8 @@ const cliScorer: SkillEvalDeterministicScorer = {
     };
     const consumer = run(
       workingDirectory,
-      'kory',
-      ['export', '--format', 'json', 'fixture/input.json'],
+      BUN_EXEC,
+      ['run', 'bin/kory', 'export', '--format', 'json', 'fixture/input.json'],
       commandEnv,
     );
     const stdout = (consumer.stdout ?? '').trim();

@@ -766,7 +766,8 @@ function httpProtocolValid(report: HttpRuntimeReport): boolean {
         item.saturation.maxScheduleDelayMs >= 0 &&
         typeof item.saturation.p95ScheduleDelayMs === 'number' &&
         item.saturation.p95ScheduleDelayMs >= 0 &&
-        finitePositive(item.profile?.handlerCpuMicros) &&
+        typeof item.profile?.handlerCpuMicros === 'number' &&
+        item.profile.handlerCpuMicros >= 0 &&
         finitePositive(item.profile.handlerWallMs) &&
         item.profile.handlerCalls === 40,
     ),

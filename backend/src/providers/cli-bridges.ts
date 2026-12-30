@@ -98,7 +98,7 @@ export const FREEBUFF_HARNESS_NOTE =
   "through Koryphaios's permission, sandbox, and approval system. Use them " +
   'normally; they will be gated automatically. Your native web tools ' +
   '(web_search, read_url) remain available for research. Never spawn native ' +
-  'subagents or use native delegation tools; use Koryphaios\'s ' +
+  "subagents or use native delegation tools; use Koryphaios's " +
   'kory__delegate_to_worker tool when your role exposes it, or return the need ' +
   'to the manager.';
 
@@ -202,8 +202,15 @@ export function buildKoryHookConfigs(ctx: CliBridgeContext): CliHookConfig[] | n
 
 // ─── Session-isolated homes ──────────────────────────────────────────────────
 
+/** Live home dir (env at call time): os.homedir() is frozen by Bun on
+ *  Windows, so a test/launcher redirecting HOME after start must still
+ *  land in an accepted managed root. */
+function liveHomeDir(): string {
+  return process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || homedir();
+}
+
 function makeIsolatedHome(dirName: string, realHome: string, symlinkFiles: string[]): string {
-  const dir = join(homedir(), '.koryphaios', dirName);
+  const dir = join(liveHomeDir(), '.koryphaios', dirName);
   try {
     ensureManagedCliDirectory(dir);
     for (const file of symlinkFiles) {
@@ -459,8 +466,7 @@ export function getKoryphaiosAntigravityHome(
           .slice(0, 12),
       )
     : 'antigravity-home';
-  const baseDir =
-    staged ?? makeIsolatedHome(accountDirName, join(homedir(), '.antigravity'), []);
+  const baseDir = staged ?? makeIsolatedHome(accountDirName, join(homedir(), '.antigravity'), []);
   const dir = safeSubscope ? join(baseDir, safeSubscope) : baseDir;
   // agy authenticates via ~/.gemini OAuth material, but the child runs with
   // HOME/ANTIGRAVITY_HOME pointed at this isolated dir. Link the credentials

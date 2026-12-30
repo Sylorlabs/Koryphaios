@@ -10,9 +10,9 @@ import {
   renameSync,
   copyFileSync,
   readFileSync,
-} from 'fs';
-import type { Dirent } from 'fs';
-import { join, relative, dirname, basename, resolve, isAbsolute, sep } from 'path';
+} from 'node:fs';
+import type { Dirent } from 'node:fs';
+import { join, relative, dirname, basename, resolve, isAbsolute, sep } from 'node:path';
 import type { Tool, ToolContext, ToolCallInput, ToolCallOutput } from './registry';
 import { mutateFileConfined } from '../security/confined-file-mutation';
 import { serverLog } from '../logger';

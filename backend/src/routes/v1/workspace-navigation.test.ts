@@ -25,7 +25,8 @@ const { buildLocalBearerToken } = await import('../../auth/local-route-auth');
 const { localAuth } = await import('../../auth/local-auth');
 const { errorHandler } = await import('../../middleware/error-handling');
 const { workspaceRoutes } = await import('./workspace');
-const { isWindows, canonicalizePath } = await import('../../runtime/platform');
+const { isWindows, canonicalizePath, canonicalizeExistingAncestor } =
+  await import('../../runtime/platform');
 
 const app = new Elysia().onError(errorHandler).use(workspaceRoutes);
 const workspaceRoot = join(isolatedRoot, 'workspace');
@@ -43,6 +44,11 @@ beforeAll(async () => {
  *  (macOS resolves /var → /private/var via realpathSync inside the store). */
 /** Compare path spellings the way the OS resolves them (8.3 vs long). */
 function canonPath(v: string): string {
+  // On Windows the product persists the 8.3 spelling it was handed while
+  // the test builds the long spelling; canonicalize through existing
+  // ancestors so both sides meet in one spelling. Unix keeps strict
+  // realpath-or-literal behaviour.
+  if (isWindows()) return canonicalizeExistingAncestor(v);
   try {
     return canonicalizePath(v);
   } catch {
@@ -357,7 +363,7 @@ describe('workspace navigation routes', () => {
     expect((await created.json()) as unknown).toEqual({
       ok: true,
       data: {
-        path: join(canonicalWorkspaceRoot, 'Mobile_Project'),
+        path: canonPath(join(canonicalWorkspaceRoot, 'Mobile_Project')),
         name: 'Mobile_Project',
       },
     });

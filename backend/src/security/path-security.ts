@@ -1,10 +1,10 @@
 // Path traversal protection and safe path resolution
 // Prevents directory traversal attacks via .. sequences, URL encoding, etc.
 
-import { resolve, normalize, relative, isAbsolute, join, dirname, basename } from 'path';
-import { realpathSync, lstatSync } from 'fs';
+import { resolve, normalize, relative, isAbsolute, join, dirname, basename } from 'node:path';
+import { realpathSync, lstatSync } from 'node:fs';
 import { serverLog } from '../logger';
-import { isCanonicallyContainedBy } from '../runtime/platform';
+import { canonicalizeExistingAncestor, isCanonicallyContainedBy } from '../runtime/platform';
 
 export interface PathValidationResult {
   allowed: boolean;
@@ -147,11 +147,15 @@ export function validatePathAccess(
     // Check existing ancestors even when the requested file does not exist.
     if (followSymlinks) {
       try {
-        const canonicalRoot = realpathSync(root);
+        const canonicalRoot = canonicalizeExistingAncestor(root);
+        // The candidate is resolved against the literal root spelling, so an 8.3-vs-long spelling difference on the root prefix must not read as an escape: canonicalize the candidate through its existing ancestors the same way.
         // Filesystem callers use literal names, not URL-decoded names. Check
         // both so an encoded-looking symlink cannot hide behind a safe alias.
         for (const candidate of [resolvedPath, resolve(root, requestedPath)]) {
-          const realRelative = relative(canonicalRoot, canonicalPathForAccess(candidate));
+          const realRelative = relative(
+            canonicalRoot,
+            canonicalizeExistingAncestor(canonicalPathForAccess(candidate)),
+          );
           if (realRelative.startsWith('..') || isAbsolute(realRelative)) {
             return { allowed: false, reason: 'Symbolic link traversal detected' };
           }

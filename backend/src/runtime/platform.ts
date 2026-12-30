@@ -248,6 +248,9 @@ export function openssl3ExecutableCandidates(): readonly string[] {
  * "where does this path actually land", use {@link isCanonicallyContainedBy}.
  */
 export function isContainedBy(root: string, target: string): boolean {
+  // Windows compares case-insensitively: C:\Users\RUNNER~1 and
+  // C:\Users\runneradmin are the same directory, and relative() spells
+  // the difference as an escape unless the host separator/case agree.
   const relation = relative(root, target);
   if (relation === '') return true;
   if (isAbsolute(relation)) return false;
@@ -280,7 +283,7 @@ export function isContainedBy(root: string, target: string): boolean {
  *  missing tail. When neither side of a containment check exists yet, both
  *  spellings must still be put into the OS own spelling or 8.3-vs-long
  *  prefix differences read as escapes. */
-function canonicalizeExistingAncestor(target: string): string {
+export function canonicalizeExistingAncestor(target: string): string {
   const missing: string[] = [];
   let cursor = resolve(target);
   for (;;) {
@@ -320,7 +323,12 @@ export function isCanonicallyContainedBy(root: string, target: string): boolean 
         const reExpressed = join(canonicalRoot, relative(root, resolve(target)));
         const rel = relative(canonicalRoot, reExpressed);
         const parentPrefix = isWindows() ? '..' + String.fromCharCode(92) : '../';
-        const escapes = isAbsolute(rel) || rel === '..' || rel.startsWith(parentPrefix);
+        const escapes =
+          isAbsolute(rel) ||
+          rel === '..' ||
+          (isWindows()
+            ? rel.toLowerCase().startsWith(parentPrefix.toLowerCase())
+            : rel.startsWith(parentPrefix));
         if (!escapes) canonicalTarget = reExpressed;
       }
     }

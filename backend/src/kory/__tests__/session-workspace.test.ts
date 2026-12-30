@@ -54,11 +54,19 @@ describe('independent chat repositories', () => {
     const { source } = setup();
     const workspace = await createSessionWorkspace(source);
     const script = `import { sessionWorkspaceOwnership } from ${JSON.stringify(pathToFileURL(join(import.meta.dir, '../session-workspace.ts')).href)}; console.log(JSON.stringify(sessionWorkspaceOwnership(${JSON.stringify(workspace.path)})));`;
-    const child = Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'pipe' });
+    const child = Bun.spawn([process.execPath, '-e', script], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      // The isolated runner redirects HOME/USERPROFILE at process start;
+      // a fresh child must inherit the same disposable home or it reads
+      // the real profile storage root and finds no ownership record.
+      env: { ...process.env },
+    });
     const output = await new Response(child.stdout).text();
     const stderr = await new Response(child.stderr).text();
     expect(await child.exited, stderr).toBe(0);
-    const owner = JSON.parse(output.trim().split('\n').at(-1)!);
+    const lines = output.trim().split('\n').filter(Boolean);
+    const owner = JSON.parse(lines.at(-1)!) as { sourceRoot: string; checkout: string };
     expect(canonicalizePath(owner.sourceRoot)).toBe(canonicalizePath(source));
     expect(canonicalizePath(owner.checkout)).toBe(canonicalizePath(workspace.path));
     rmSync(join(workspace.path, '..'), { recursive: true, force: true });

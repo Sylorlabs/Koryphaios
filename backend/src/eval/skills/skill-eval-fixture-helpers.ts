@@ -71,7 +71,10 @@ export function readFixtureText(root: string, path: string): string {
 /** Missing, unsafe, or changed immutable inputs fail integrity without a scorer crash. */
 export function fixtureTextEquals(root: string, path: string, expected: string): boolean {
   try {
-    return readFixtureText(root, path) === expected;
+    // A checkout or editor may hand back CRLF line endings; the content
+    // is identical, so compare line endings normalized on both sides.
+    const normalize = (value: string) => value.replaceAll('\r\n', '\n');
+    return normalize(readFixtureText(root, path)) === normalize(expected);
   } catch {
     return false;
   }

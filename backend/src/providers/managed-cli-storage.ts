@@ -29,6 +29,16 @@ import { ensureSecureDir } from '../security/fs-permissions';
 import { currentProviderExecutionScope } from './execution-scope';
 
 const HOME_MANAGED_CLI_ROOT = resolve(homedir(), '.koryphaios');
+
+/** homedir() read at call time: the isolated test runner and packaged
+ *  launches point HOME/USERPROFILE at a disposable home after process start,
+ *  and Bun freezes homedir() on Windows, so the module constant above can
+ *  name a root no managed write will ever use. Env wins so tests that set
+ *  HOME/USERPROFILE after start still land inside an accepted root. */
+function liveHomeManagedRoot(): string {
+  const envHome = process.env.HOME?.trim() || process.env.USERPROFILE?.trim();
+  return resolve(envHome || homedir(), '.koryphaios');
+}
 const PROJECT_MANAGED_CLI_ROOT = resolve(PROJECT_ROOT, '.koryphaios');
 const STALE_ATOMIC_WRITE_MS = 60 * 60_000;
 
@@ -63,6 +73,7 @@ function defaultManagedRoots(): string[] {
   const dataRoot = dataDirManagedRoot();
   return [
     ...new Set([
+      liveHomeManagedRoot(),
       HOME_MANAGED_CLI_ROOT,
       PROJECT_MANAGED_CLI_ROOT,
       ...(dataRoot ? [dataRoot] : []),
