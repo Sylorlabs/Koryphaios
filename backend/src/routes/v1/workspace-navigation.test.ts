@@ -41,6 +41,14 @@ beforeAll(async () => {
 
 /** Resolve symlinks so comparisons match the canonical paths the store persists
  *  (macOS resolves /var → /private/var via realpathSync inside the store). */
+/** Compare path spellings the way the OS resolves them (8.3 vs long). */
+function canonPath(v: string): string {
+  try {
+    return canonicalizePath(v);
+  } catch {
+    return v;
+  }
+}
 function canonical(path: string): string {
   try {
     return canonicalizePath(realpathSync(path));
@@ -115,8 +123,10 @@ describe('workspace navigation routes', () => {
         workspaceRoot: string | null;
         seq: number;
       };
-      expect(selected.workspaceRoot).toBe(canonicalWorkspaceRoot);
-      expect(selected.selectedProject).toBe(canonical(join(workspaceRoot, 'alpha')));
+      expect(canonPath(selected.workspaceRoot ?? '')).toBe(canonPath(canonicalWorkspaceRoot));
+      expect(canonPath(selected.selectedProject ?? '')).toBe(
+        canonPath(join(workspaceRoot, 'alpha')),
+      );
       // Sequence advances monotonically across every mutation broadcast.
       const seqs = updates.map((message) => (message.payload as { seq: number }).seq);
       for (let index = 1; index < seqs.length; index++) {
@@ -155,15 +165,21 @@ describe('workspace navigation routes', () => {
         body: JSON.stringify({ path: join(workspaceRoot, 'gamma') }),
       }),
     );
-    expect((await body(selected)).data.selectedProject).toBe(join(canonicalWorkspaceRoot, 'gamma'));
+    expect(canonPath(String((await body(selected)).data.selectedProject ?? ''))).toBe(
+      canonPath(join(canonicalWorkspaceRoot, 'gamma')),
+    );
 
     rmSync(join(workspaceRoot, 'gamma'), { recursive: true });
     const missing = await body(await app.handle(request('/api/workspace/state')));
     expect(missing.data.selectedProject).toBeNull();
-    expect(missing.data.unavailableProject).toBe(join(canonicalWorkspaceRoot, 'gamma'));
+    expect(canonPath(String(missing.data.unavailableProject ?? ''))).toBe(
+      canonPath(join(canonicalWorkspaceRoot, 'gamma')),
+    );
 
     const stillMissing = await body(await app.handle(request('/api/workspace/state')));
-    expect(stillMissing.data.unavailableProject).toBe(join(canonicalWorkspaceRoot, 'gamma'));
+    expect(canonPath(String(stillMissing.data.unavailableProject ?? ''))).toBe(
+      canonPath(join(canonicalWorkspaceRoot, 'gamma')),
+    );
 
     const acknowledged = await body(
       await app.handle(request('/api/workspace/acknowledge-unavailable', { method: 'POST' })),
@@ -270,7 +286,9 @@ describe('workspace navigation routes', () => {
     // The sidebar lists the project from its chats, so the snapshot has already
     // recorded the missing folder as unavailable by the time it is closed.
     const missing = await body(await app.handle(request('/api/workspace/state')));
-    expect(missing.data.unavailableProject).toBe(join(canonicalWorkspaceRoot, 'delta'));
+    expect(canonPath(String(missing.data.unavailableProject ?? ''))).toBe(
+      canonPath(join(canonicalWorkspaceRoot, 'delta')),
+    );
 
     const closed = await app.handle(
       request('/api/workspace/projects/close', {
@@ -284,7 +302,9 @@ describe('workspace navigation routes', () => {
     expect(payload.ok).toBe(true);
     expect(payload.data.selectedProject).toBeNull();
     expect(payload.data.unavailableProject).toBeNull();
-    expect(payload.data.workspaceRoot).toBe(canonicalWorkspaceRoot);
+    expect(canonPath(String(payload.data.workspaceRoot ?? ''))).toBe(
+      canonPath(canonicalWorkspaceRoot),
+    );
   });
 
   test('closing an empty or unknown project path is a no-op success', async () => {
@@ -323,7 +343,7 @@ describe('workspace navigation routes', () => {
       ok: boolean;
       data: { path: string; directories: Array<{ name: string; path: string }> };
     };
-    expect(listing.data.path).toBe(canonicalWorkspaceRoot);
+    expect(canonPath(String(listing.data.path ?? ''))).toBe(canonPath(canonicalWorkspaceRoot));
     expect(listing.data.directories.some((entry) => entry.name === 'escape')).toBe(false);
 
     const created = await app.handle(

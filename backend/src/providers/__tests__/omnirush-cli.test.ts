@@ -784,40 +784,42 @@ else process.exit(1);
     }
   });
 
-  it('keeps a provider turn on the launcher captured before PATH changes', async () => {
-    const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-binding-'));
-    const launcherA = join(testRoot, 'a', 'omnirush');
-    const launcherB = join(testRoot, 'b', 'omnirush');
-    const stateRoot = join(testRoot, 'state');
-    const used = join(testRoot, 'used.log');
-    const previousPath = process.env.PATH;
-    try {
-      mkdirSync(join(testRoot, 'a'), { recursive: true, mode: 0o700 });
-      mkdirSync(join(testRoot, 'b'), { recursive: true, mode: 0o700 });
-      mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
-      writeFileSync(
-        join(stateRoot, 'model-catalog.json'),
-        JSON.stringify({
-          payload: {
-            data: [
-              {
-                id: 'gpt-6-astra',
-                limits: { context: 400_000, output: 128_000 },
-                capabilities: { reasoning: false, tool_call: false, image_input: false },
-              },
-            ],
-          },
-        }),
-        { mode: 0o600 },
-      );
-      for (const [launcher, label] of [
-        [launcherA, 'A'],
-        [launcherB, 'B'],
-      ] as const) {
+  it.skipIf(isWindows())(
+    'keeps a provider turn on the launcher captured before PATH changes',
+    async () => {
+      const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-binding-'));
+      const launcherA = join(testRoot, 'a', 'omnirush');
+      const launcherB = join(testRoot, 'b', 'omnirush');
+      const stateRoot = join(testRoot, 'state');
+      const used = join(testRoot, 'used.log');
+      const previousPath = process.env.PATH;
+      try {
+        mkdirSync(join(testRoot, 'a'), { recursive: true, mode: 0o700 });
+        mkdirSync(join(testRoot, 'b'), { recursive: true, mode: 0o700 });
+        mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
+        writeFileSync(join(stateRoot, 'auth.json'), '{}', { mode: 0o600 });
         writeFileSync(
-          launcher,
-          `#!${process.execPath}
+          join(stateRoot, 'model-catalog.json'),
+          JSON.stringify({
+            payload: {
+              data: [
+                {
+                  id: 'gpt-6-astra',
+                  limits: { context: 400_000, output: 128_000 },
+                  capabilities: { reasoning: false, tool_call: false, image_input: false },
+                },
+              ],
+            },
+          }),
+          { mode: 0o600 },
+        );
+        for (const [launcher, label] of [
+          [launcherA, 'A'],
+          [launcherB, 'B'],
+        ] as const) {
+          writeFileSync(
+            launcher,
+            `#!${process.execPath}
 import { appendFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(used)}, '${label}:' + process.argv.slice(2).join(' ') + '\\n');
 if (process.argv.includes('--version')) process.stdout.write('omnirush ${label}\\n');
@@ -825,40 +827,41 @@ else if (process.argv.includes('whoami')) process.stdout.write('verified\\n');
 else if (process.argv.includes('--print')) process.stdout.write('${label}\\n');
 else process.exit(1);
 `,
-          { mode: 0o700 },
-        );
-        chmodSync(launcher, 0o700);
+            { mode: 0o700 },
+          );
+          chmodSync(launcher, 0o700);
+        }
+
+        process.env.PATH = join(testRoot, 'a');
+        const binding = resolveOmnirushRuntimeBinding({ stateRoot });
+        expect(binding.binary).toBe(launcherA);
+        process.env.PATH = join(testRoot, 'b');
+
+        const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false }, binding);
+        const events = [];
+        for await (const event of provider.streamResponse({
+          model: 'gpt-6-astra',
+          messages: [{ role: 'user', content: 'Use A.' }],
+          systemPrompt: '',
+          nativeToolsDisabled: true,
+        })) {
+          events.push(event);
+        }
+
+        expect(events).toEqual([
+          { type: 'content_delta', content: 'A' },
+          { type: 'complete', finishReason: 'end_turn' },
+        ]);
+        expect(readFileSync(used, 'utf8')).toContain('A:--version');
+        expect(readFileSync(used, 'utf8')).toContain('A:--model gpt-6-astra --print');
+        expect(readFileSync(used, 'utf8')).not.toContain('B:');
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+        rmSync(testRoot, { recursive: true, force: true });
       }
-
-      process.env.PATH = join(testRoot, 'a');
-      const binding = resolveOmnirushRuntimeBinding({ stateRoot });
-      expect(binding.binary).toBe(launcherA);
-      process.env.PATH = join(testRoot, 'b');
-
-      const provider = new OmnirushCliProvider({ name: 'omnirush', disabled: false }, binding);
-      const events = [];
-      for await (const event of provider.streamResponse({
-        model: 'gpt-6-astra',
-        messages: [{ role: 'user', content: 'Use A.' }],
-        systemPrompt: '',
-        nativeToolsDisabled: true,
-      })) {
-        events.push(event);
-      }
-
-      expect(events).toEqual([
-        { type: 'content_delta', content: 'A' },
-        { type: 'complete', finishReason: 'end_turn' },
-      ]);
-      expect(readFileSync(used, 'utf8')).toContain('A:--version');
-      expect(readFileSync(used, 'utf8')).toContain('A:--model gpt-6-astra --print');
-      expect(readFileSync(used, 'utf8')).not.toContain('B:');
-    } finally {
-      if (previousPath === undefined) delete process.env.PATH;
-      else process.env.PATH = previousPath;
-      rmSync(testRoot, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
   it.skipIf(isWindows())(
     'forwards print chunks and provider-reported context usage while preserving model identity',
@@ -1365,7 +1368,7 @@ else process.exit(1);
     expect(source).not.toContain('inferenceSandboxPolicy(');
   });
 
-  it('does not pin a failed docker probe, and caches a successful one', () => {
+  it.skipIf(isWindows())('does not pin a failed docker probe, and caches a successful one', () => {
     const testRoot = mkdtempSync(join(tmpdir(), 'kory-omnirush-docker-env-'));
     const previousPath = process.env.PATH;
     const previousDockerHost = process.env.DOCKER_HOST;

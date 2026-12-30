@@ -4,6 +4,7 @@
 import { resolve, normalize, relative, isAbsolute, join, dirname, basename } from 'path';
 import { realpathSync, lstatSync } from 'fs';
 import { serverLog } from '../logger';
+import { isCanonicallyContainedBy } from '../runtime/platform';
 
 export interface PathValidationResult {
   allowed: boolean;
@@ -135,11 +136,11 @@ export function validatePathAccess(
   for (const root of allowedRoots) {
     const resolvedPath = resolve(root, normalizedPath);
 
-    // Ensure resolved path is within the root
-    const relativeToRoot = relative(root, resolvedPath);
-
-    // Check if path escapes root (starts with .. or is absolute)
-    if (relativeToRoot.startsWith('..') || isAbsolute(relativeToRoot)) {
+    // Ensure resolved path is within the root. Canonical containment: the
+    // root and the resolved path can carry different spellings of the same
+    // directory (Windows 8.3 tmpdirs, macOS /var) and a literal relative()
+    // would read that spelling difference as an escape.
+    if (!isCanonicallyContainedBy(root, resolvedPath)) {
       continue; // Try next root
     }
 

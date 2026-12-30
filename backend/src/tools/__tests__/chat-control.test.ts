@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { nanoid } from 'nanoid';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { StoredMessage } from '@koryphaios/shared';
 import { DEFAULT_AGENT_SETTINGS } from '../../agent-settings';
 import { initDb } from '../../db';
@@ -105,7 +107,7 @@ afterEach(() => {
 
 /** A project folder unique per test run, so chats from other tests never collide. */
 function projectDir(label: string): string {
-  return `/tmp/kory-chat-control-${label}-${nanoid(6)}`;
+  return join(tmpdir(), `kory-chat-control-${label}-${nanoid(6)}`);
 }
 
 async function chat(title: string, workingDirectory?: string) {

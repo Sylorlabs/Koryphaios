@@ -19,6 +19,7 @@ import {
 import { resolveMemoryRoot } from '../../memory/unified-memory';
 import { ConflictError } from '../../errors/types';
 import { canonicalizePath } from '../../runtime/platform';
+import { pathToFileURL } from 'node:url';
 
 const roots: string[] = [];
 function git(cwd: string, ...args: string[]): string {
@@ -52,7 +53,7 @@ describe('independent chat repositories', () => {
   test('ownership and source settings survive a fresh backend process', async () => {
     const { source } = setup();
     const workspace = await createSessionWorkspace(source);
-    const script = `import { sessionWorkspaceOwnership } from ${JSON.stringify(join(import.meta.dir, '../session-workspace.ts'))}; console.log(JSON.stringify(sessionWorkspaceOwnership(${JSON.stringify(workspace.path)})));`;
+    const script = `import { sessionWorkspaceOwnership } from ${JSON.stringify(pathToFileURL(join(import.meta.dir, '../session-workspace.ts')).href)}; console.log(JSON.stringify(sessionWorkspaceOwnership(${JSON.stringify(workspace.path)})));`;
     const child = Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'pipe' });
     const output = await new Response(child.stdout).text();
     const stderr = await new Response(child.stderr).text();
@@ -122,7 +123,9 @@ describe('independent chat repositories', () => {
     writeFileSync(join(b.path, 'file.txt'), 'B stash\n');
     git(b.path, 'stash', 'push', '-m', 'private B');
     git(b.path, 'stash', 'pop');
-    expect(readFileSync(join(b.path, 'file.txt'), 'utf8')).toBe('B stash\n');
+    expect(readFileSync(join(b.path, 'file.txt'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+      'B stash\n',
+    );
     expect(git(a.path, 'stash', 'list')).toContain('private A');
     git(a.path, 'config', '--local', 'test.chat', 'A');
     expect(git(b.path, 'config', '--local', '--list')).not.toContain('test.chat');
@@ -135,7 +138,9 @@ describe('independent chat repositories', () => {
     git(a.path, '-c', 'commit.gpgsign=false', 'commit', '-m', 'A only');
     git(a.path, 'reset', '--hard', 'HEAD~1');
     git(a.path, 'clean', '-fd');
-    expect(readFileSync(join(b.path, 'file.txt'), 'utf8')).toBe('B stash\n');
+    expect(readFileSync(join(b.path, 'file.txt'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+      'B stash\n',
+    );
     expect(git(source, 'status', '--porcelain')).toBe(sourceStatus);
     expect(git(source, 'rev-parse', 'HEAD')).toBe(sourceHead);
     expect(readFileSync(join(source, 'untracked.txt'), 'utf8')).toBe('source private\n');
@@ -148,7 +153,9 @@ describe('independent chat repositories', () => {
     const workspace = await createSessionWorkspace(join(source, 'package'), { storageRoot });
     // Separator-agnostic: endsWith('/checkout/package') never matches a backslash path.
     expect(workspace.path.replaceAll('\\', '/').endsWith('/checkout/package')).toBe(true);
-    expect(readFileSync(join(workspace.path, 'index.ts'), 'utf8')).toBe('export {};\n');
+    expect(readFileSync(join(workspace.path, 'index.ts'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+      'export {};\n',
+    );
     expect(canonicalizePath(sessionSettingsRoot(workspace.path))).toBe(
       canonicalizePath(join(source, 'package')),
     );

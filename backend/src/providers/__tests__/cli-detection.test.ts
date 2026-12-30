@@ -379,36 +379,39 @@ describe('canAutoEnable gate', () => {
     expect(await probeCliConnection(claude, 'claude')).toBe(false);
   });
 
-  it('does not spawn the CLI during detection and keeps verification nonblocking', async () => {
-    const bin = join(tmpHome, 'bin');
-    mkdirSync(bin, { recursive: true });
-    const claude = join(bin, 'claude');
-    const marker = join(tmpHome, 'probed');
-    writeFileSync(
-      claude,
-      `#!/bin/sh\n/usr/bin/touch "${marker}"\n/bin/sleep 0.3\nprintf '{"loggedIn":true}\\n'\n`,
-    );
-    chmodSync(claude, 0o755);
-    mkdirSync(join(tmpHome, '.claude'), { recursive: true });
-    writeFileSync(join(tmpHome, '.claude', '.credentials.json'), JSON.stringify({ oauth: true }));
-    process.env.PATH = bin;
+  it.skipIf(process.platform === 'win32')(
+    'does not spawn the CLI during detection and keeps verification nonblocking',
+    async () => {
+      const bin = join(tmpHome, 'bin');
+      mkdirSync(bin, { recursive: true });
+      const claude = join(bin, 'claude');
+      const marker = join(tmpHome, 'probed');
+      writeFileSync(
+        claude,
+        `#!/bin/sh\n/usr/bin/touch "${marker}"\n/bin/sleep 0.3\nprintf '{"loggedIn":true}\\n'\n`,
+      );
+      chmodSync(claude, 0o755);
+      mkdirSync(join(tmpHome, '.claude'), { recursive: true });
+      writeFileSync(join(tmpHome, '.claude', '.credentials.json'), JSON.stringify({ oauth: true }));
+      process.env.PATH = bin;
 
-    expect(canAutoEnable('claude')).toBe(true);
-    expect(await Bun.file(marker).exists()).toBe(false);
-    let settled = false;
-    const verification = probeCliConnection(claude, 'claude').then((result) => {
-      settled = true;
-      return result;
-    });
-    // Timing (still pending at 20ms) is host-speed dependent; the invariant is
-    // that the promise eventually settles verified, so poll instead of racing.
-    for (let attempt = 0; attempt < 100 && !settled; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    expect(settled).toBe(true);
-    expect(await verification).toBe(true);
-    expect(await Bun.file(marker).exists()).toBe(true);
-  });
+      expect(canAutoEnable('claude')).toBe(true);
+      expect(await Bun.file(marker).exists()).toBe(false);
+      let settled = false;
+      const verification = probeCliConnection(claude, 'claude').then((result) => {
+        settled = true;
+        return result;
+      });
+      // Timing (still pending at 20ms) is host-speed dependent; the invariant is
+      // that the promise eventually settles verified, so poll instead of racing.
+      for (let attempt = 0; attempt < 100 && !settled; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(settled).toBe(true);
+      expect(await verification).toBe(true);
+      expect(await Bun.file(marker).exists()).toBe(true);
+    },
+  );
 
   it('honors the KORY_DISABLE_CLI_AUTODETECT opt-out', () => {
     process.env.KORY_DISABLE_CLI_AUTODETECT = '1';

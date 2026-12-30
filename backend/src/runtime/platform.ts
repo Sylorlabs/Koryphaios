@@ -13,7 +13,7 @@
  */
 
 import { constants, accessSync, existsSync, realpathSync } from 'node:fs';
-import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 /** Detached provider transports own their descendants, including MCP children. */
@@ -276,6 +276,25 @@ export function isContainedBy(root: string, target: string): boolean {
  * crossings themselves keep using {@link isContainedBy} plus their own
  * ancestor walk.
  */
+/** Canonicalize the nearest existing ancestor of target and re-append the
+ *  missing tail. When neither side of a containment check exists yet, both
+ *  spellings must still be put into the OS own spelling or 8.3-vs-long
+ *  prefix differences read as escapes. */
+function canonicalizeExistingAncestor(target: string): string {
+  const missing: string[] = [];
+  let cursor = resolve(target);
+  for (;;) {
+    try {
+      return resolve(canonicalizePath(cursor), ...missing);
+    } catch {
+      const parent = dirname(cursor);
+      if (parent === cursor) return resolve(target);
+      missing.unshift(basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
 export function isCanonicallyContainedBy(root: string, target: string): boolean {
   let canonicalRoot = root;
   let canonicalTarget = target;
@@ -287,12 +306,24 @@ export function isCanonicallyContainedBy(root: string, target: string): boolean 
   try {
     canonicalTarget = canonicalizePath(target);
   } catch {
-    /* Target does not exist yet: re-express it under the canonical root so
-       both sides share one spelling (relative targets resolve there too,
-       not against the process cwd). */
-    canonicalTarget = isAbsolute(canonicalTarget)
-      ? join(canonicalRoot, relative(root, canonicalTarget))
-      : resolve(canonicalRoot, canonicalTarget);
+    /* Target does not exist yet: canonicalize its nearest existing ancestor
+       and re-append the missing tail, so an 8.3/long spelling difference on
+       the existing prefix cannot make a not-yet-created child read as
+       escaping. If that still reads outside (the root itself may not exist
+       yet), fall back to the literal re-expression under the canonical root
+       when that spelling lands inside. */
+    if (!isAbsolute(target)) {
+      canonicalTarget = resolve(canonicalRoot, target);
+    } else {
+      canonicalTarget = canonicalizeExistingAncestor(canonicalTarget);
+      if (!isContainedBy(canonicalRoot, canonicalTarget)) {
+        const reExpressed = join(canonicalRoot, relative(root, resolve(target)));
+        const rel = relative(canonicalRoot, reExpressed);
+        const parentPrefix = isWindows() ? '..' + String.fromCharCode(92) : '../';
+        const escapes = isAbsolute(rel) || rel === '..' || rel.startsWith(parentPrefix);
+        if (!escapes) canonicalTarget = reExpressed;
+      }
+    }
   }
   return isContainedBy(canonicalRoot, canonicalTarget);
 }

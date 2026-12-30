@@ -128,11 +128,11 @@ describe('chat-scoped Git API and tools', () => {
     const second = await (await app.handle(request('/chat', b.id))).json();
     expect(first.data.branch).toBe('chat-a');
     expect(second.data.branch).toBe('chat-b');
-    expect(String(first.data.repositoryPath).replaceAll('\\/', '/')).toBe(
-      a.path.replaceAll('\\/', '/'),
+    expect(String(first.data.repositoryPath).replaceAll('\\', '/')).toBe(
+      a.path.replaceAll('\\', '/'),
     );
-    expect(String(second.data.repositoryPath).replaceAll('\\/', '/')).toBe(
-      b.path.replaceAll('\\/', '/'),
+    expect(String(second.data.repositoryPath).replaceAll('\\', '/')).toBe(
+      b.path.replaceAll('\\', '/'),
     );
     expect(chatFacadeSpy).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: a.id, workspaceRoot: realpathSync(a.path) }),

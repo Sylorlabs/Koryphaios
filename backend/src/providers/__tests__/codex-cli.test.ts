@@ -15,6 +15,7 @@ import {
   isTransientCodexFailure,
 } from '../codex-cli';
 import { createCliAttachmentScope } from '../cli-attachments';
+import { canonicalizePath } from '../../runtime/platform';
 import { supportsKoryControlPlaneTools } from '../provider-harness';
 
 describe('Codex CLI Kory control-plane bridge', () => {
@@ -244,7 +245,7 @@ describe('Codex CLI Kory control-plane bridge', () => {
       expect(args[0]).toBe('--image');
       imagePath = args[1]!;
       expect(existsSync(imagePath)).toBe(true);
-      expect(prompt.replaceAll('\\\\', '\\')).toContain(imagePath);
+      expect(prompt.replaceAll('\\\\', '\\')).toContain(canonicalizePath(imagePath));
       expect(prompt).not.toContain(imageData);
 
       // Rehydrated history containing the same image does not create a second

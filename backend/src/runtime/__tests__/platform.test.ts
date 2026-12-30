@@ -160,9 +160,11 @@ describe('path containment', () => {
   });
 
   it('rejects a sibling that merely shares a name prefix', () => {
-    asHost('linux', () =>
-      expect(isContainedBy('/srv/koryphaios', '/srv/koryphaios-backup')).toBe(false),
-    );
+    // path.relative is bound to the host OS, so spell the sibling with the
+    // host separator (stubbing process.platform does not restyle paths).
+    const root = isWindows() ? 'C:\\srv\\koryphaios' : '/srv/koryphaios';
+    const sibling = isWindows() ? 'C:\\srv\\koryphaios-backup' : '/srv/koryphaios-backup';
+    expect(isContainedBy(root, sibling)).toBe(false);
   });
 
   it('rejects a traversal out of the root', () => {

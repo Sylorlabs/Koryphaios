@@ -149,7 +149,9 @@ describe('isolateSessionWorkspace', () => {
 
     const ws = rows.get('c1')!.gitWorkspace;
     expect(ws?.isolation).toBe('independent-repository');
-    expect(ws?.autoIsolated?.sourceDirectory).toBe(source);
+    expect(canonicalizePath(ws?.autoIsolated?.sourceDirectory ?? '')).toBe(
+      canonicalizePath(source),
+    );
     expect(ws?.autoIsolated?.sourceBranch).toBe('main');
     expect(ws?.autoIsolated?.sourceHead).toBe(git(source, 'rev-parse', 'HEAD'));
     expect(ws?.autoIsolated?.reason).toBe('colliding edits');
@@ -360,7 +362,9 @@ describe('mergeSessionWorkspaceBack', () => {
     expect(merged.noop).toBe(true);
     expect(merged.mergedCommit).toBeUndefined();
     expect(rows.get('c1')!.gitWorkspace ?? null).toBeNull();
-    expect(await kory.resolveSessionWorkingDirectoryPublic('c1')).toBe(source);
+    expect(canonicalizePath(await kory.resolveSessionWorkingDirectoryPublic('c1'))).toBe(
+      canonicalizePath(source),
+    );
     expect(existsSync(result.path)).toBe(false);
     expect(existsSync(dirname(result.path))).toBe(false);
   });

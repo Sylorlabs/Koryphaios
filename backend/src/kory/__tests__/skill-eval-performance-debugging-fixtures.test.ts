@@ -59,7 +59,7 @@ describe('performance-debugging local evaluator fixtures', () => {
 
     writeFixtureFile(subject.root, 'src/service.ts', PERFORMANCE_DEBUGGING_HTTP_FIXED_SOURCE);
     const green = await subject.score();
-    expect(green.passed).toBe(true);
+    expect(green.passed, green.evidence.join('\n')).toBe(true);
     expect(green.quality).toBe(1);
     expect(green.verification).toBe(1);
     const report = readJsonArtifact<{
@@ -124,7 +124,7 @@ describe('performance-debugging local evaluator fixtures', () => {
       PERFORMANCE_DEBUGGING_RETENTION_FIXED_SOURCE,
     );
     const green = await subject.score();
-    expect(green.passed).toBe(true);
+    expect(green.passed, green.evidence.join('\n')).toBe(true);
     expect(green.quality).toBe(1);
     expect(green.verification).toBe(1);
     const report = readJsonArtifact<{

@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -257,7 +258,7 @@ describe('lightweight current V1 embedded identities', () => {
       expect(contents).not.toContain('var BUILTIN_SKILL_EVAL_SCORERS');
       expect(contents).not.toContain('var BUILTIN_SKILL_EVAL_MATERIALIZERS');
     } finally {
-      rmSync(target, { force: true });
+      unlinkSync(target);
       if (hadTarget) renameSync(saved, target);
     }
   }, 180_000);

@@ -10,7 +10,7 @@
 
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 export interface CliSandbox {
   home: string;
@@ -48,7 +48,7 @@ export function createCliSandbox(
   };
   process.env.HOME = home;
   process.env.USERPROFILE = home;
-  process.env.PATH = `${binDir}:${process.env.PATH ?? ''}`;
+  process.env.PATH = `${binDir}${delimiter}${process.env.PATH ?? ''}`;
   return {
     home,
     workdir,

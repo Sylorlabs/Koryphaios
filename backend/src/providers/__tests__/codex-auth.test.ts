@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path';
 import { createCliAttachmentScope } from '../cli-attachments';
 import { codexJsonEvents, isTransientCodexFailure } from '../codex-cli';
 import { getKoryCodexHome } from '../auth-utils';
+import { canonicalizePath } from '../../runtime/platform';
 
 // Codex auth tests involve provider instantiation that can be slow under
 // parallel test load.
@@ -93,7 +94,7 @@ describe('OpenAI Codex managed ChatGPT auth', () => {
         scope,
       );
       imagePath = scope.artifacts[0]!.path;
-      expect(prompt.replaceAll('\\\\', '\\')).toContain(imagePath);
+      expect(prompt.replaceAll('\\\\', '\\')).toContain(canonicalizePath(imagePath));
       expect(prompt).not.toContain(imageData);
       expect(existsSync(imagePath)).toBe(true);
     } finally {

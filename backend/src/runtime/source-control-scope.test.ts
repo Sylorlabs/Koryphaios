@@ -56,8 +56,8 @@ describe('source-control scope', () => {
     } as never);
 
     const scope = await taskScopeFromRequest(request(project, 'chat-1'));
-    expect(scope.projectRoot.path).toBe(realpathSync(project));
-    expect(scope.workspaceRoot).toBe(realpathSync(checkout));
+    expect(canonicalizePath(scope.projectRoot.path)).toBe(canonicalizePath(realpathSync(project)));
+    expect(canonicalizePath(scope.workspaceRoot)).toBe(canonicalizePath(realpathSync(checkout)));
     expect(scope.projectRoot.path).not.toBe(scope.workspaceRoot);
   });
 

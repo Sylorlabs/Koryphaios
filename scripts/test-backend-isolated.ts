@@ -36,7 +36,9 @@ import {
 } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+
+const MAX_CAPTURED_OUTPUT_BYTES = 64 * 1024 * 1024;
 import { canonicalizePath } from '../backend/src/runtime/platform';
 
 const PROJECT_ROOT = join(import.meta.dir, '..');
@@ -208,35 +210,95 @@ function runBackendTests(
   databaseUrl: string,
   testArguments: string[],
   testTargets: string[],
-) {
+): Promise<{ status: number; output: string }> {
   // Capture per-file output instead of inheriting it: a flake is only
   // actionable if the failing file's assertion detail survives the scroll past
   // hundreds of files. The caller echoes it and persists it on failure.
-  const result = spawnSync(
-    process.execPath,
-    [
-      '--no-env-file',
-      'test',
-      '--timeout',
-      String(BACKEND_TEST_TIMEOUT_MS),
-      '--preload',
-      './backend/src/__tests__/setup-db.ts',
-      ...testArguments,
-      ...testTargets,
-    ],
-    {
-      cwd: PROJECT_ROOT,
-      env: { ...env, DATABASE_URL: databaseUrl },
-      stdio: ['inherit', 'pipe', 'pipe'],
-      maxBuffer: 64 * 1024 * 1024,
-      timeout: BACKEND_FILE_HARD_TIMEOUT_MS,
-      killSignal: 'SIGKILL',
-    },
-  );
-  return {
-    status: result.status ?? 1,
-    output: `${result.stdout?.toString() ?? ''}${result.stderr?.toString() ?? ''}`,
-  };
+  //
+  // Some suites finish every test but never exit on Windows (an open handle
+  // outlives the last test). Bun prints its summary before that hang, so a
+  // summary watch kills a child that still has not exited shortly after
+  // printing it; a captured "0 fail" summary still reports green instead of
+  // the kill, and any fail count keeps a nonzero status. `stdin: 'ignore'`
+  // also stops an inherited stdin handle keeping the child alive. The 180s
+  // hard timeout remains the backstop for a suite that never prints a summary.
+  return new Promise((resolvePromise) => {
+    const child = spawn(
+      process.execPath,
+      [
+        '--no-env-file',
+        'test',
+        '--timeout',
+        String(BACKEND_TEST_TIMEOUT_MS),
+        '--preload',
+        './backend/src/__tests__/setup-db.ts',
+        ...testArguments,
+        ...testTargets,
+      ],
+      {
+        cwd: PROJECT_ROOT,
+        env: { ...env, DATABASE_URL: databaseUrl },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    const chunks: Buffer[] = [];
+    let capturedBytes = 0;
+    let outputTail = '';
+    let summaryTimer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    const collect = (chunk: Buffer) => {
+      if (capturedBytes >= MAX_CAPTURED_OUTPUT_BYTES) return;
+      const remaining = MAX_CAPTURED_OUTPUT_BYTES - capturedBytes;
+      const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+      chunks.push(slice);
+      capturedBytes += slice.length;
+      outputTail = (outputTail + slice.toString()).slice(-8192);
+      if (!summaryTimer && /Ran \d+ tests across \d+ file/.test(outputTail)) {
+        summaryTimer = setTimeout(() => {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            /* already exited */
+          }
+        }, 5_000);
+        summaryTimer.unref?.();
+      }
+    };
+    child.stdout?.on('data', collect);
+    child.stderr?.on('data', collect);
+    const hardTimeout = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        /* already exited */
+      }
+    }, BACKEND_FILE_HARD_TIMEOUT_MS);
+    hardTimeout.unref?.();
+    child.once('error', (error) => {
+      clearTimeout(hardTimeout);
+      if (summaryTimer) clearTimeout(summaryTimer);
+      resolvePromise({
+        status: 1,
+        output: `Failed to start backend test process: ${error.message}`,
+      });
+    });
+    child.once('close', (code) => {
+      clearTimeout(hardTimeout);
+      if (summaryTimer) clearTimeout(summaryTimer);
+      const captured = Buffer.concat(chunks).toString();
+      const summaryKilled =
+        !timedOut && code === null && /Ran \d+ tests across \d+ file/.test(captured);
+      const greenSummary = summaryKilled && /\n\s*0 fail\s*(\n|$)/.test(captured);
+      const suffix = timedOut
+        ? `Hard timeout: killed the test process after ${BACKEND_FILE_HARD_TIMEOUT_MS / 1000}s.\n`
+        : '';
+      resolvePromise({
+        status: timedOut ? 1 : greenSummary ? 0 : (code ?? 1),
+        output: `${captured}${suffix}`,
+      });
+    });
+  });
 }
 
 /** Explicit file selection keeps focused runs on the same database/credential
@@ -267,7 +329,7 @@ export function parseTestSelection(args: string[], root = PROJECT_ROOT) {
   return { files, runnerArguments };
 }
 
-function main() {
+async function main() {
   const { files: selectedFiles, runnerArguments } = parseTestSelection(process.argv.slice(2));
   const singleProcess = runnerArguments.includes('--single-process');
   const testArguments = runnerArguments.filter((argument) => argument !== '--single-process');
@@ -281,7 +343,7 @@ function main() {
     const env = createIsolatedTestEnvironment(process.env, testHome);
     if (singleProcess) {
       console.log('Testing backend in one process with a disposable database');
-      const result = runBackendTests(
+      const result = await runBackendTests(
         env,
         `sqlite:${join(testDbDir, 'db', 'suite.db')}`,
         testArguments,
@@ -323,7 +385,7 @@ function main() {
       console.log(`Testing ${display}`);
       const dbUrl = `sqlite:${join(testDbDir, 'db', `${testIndex}.db`)}`;
 
-      const result = runBackendTests(env, dbUrl, testArguments, [testFile]);
+      const result = await runBackendTests(env, dbUrl, testArguments, [testFile]);
       const elapsedMs = Date.now() - startedAt;
       durations.push({ display, ms: elapsedMs });
       process.stdout.write(result.output);

@@ -3068,9 +3068,16 @@ function chooseBestAntigravityWorkspace(
       .map((u) => canonicalizeProjectPath(u, fallback));
     if (paths.length === 0) return fallback;
     // Prefer user project folders over internal skill directories (.gemini/ or .agents/skills)
-    const nonSkill = paths.find(
-      (p) => !p.includes('/.gemini/') && !p.endsWith('/.gemini') && !p.includes('/.agents/skills'),
-    );
+    const nonSkill = paths.find((p) => {
+      // Canonical paths use the host separator; normalize so the internal
+      // .gemini/.agents filter also fires on Windows backslash paths.
+      const normalized = p.split(String.fromCharCode(92)).join('/');
+      return (
+        !normalized.includes('/.gemini/') &&
+        !normalized.endsWith('/.gemini') &&
+        !normalized.includes('/.agents/skills')
+      );
+    });
     return nonSkill ?? paths[0];
   } catch {
     return fallback;

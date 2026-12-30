@@ -9,6 +9,7 @@
 import { nanoid } from 'nanoid';
 import { isNoteIcon, validateNoteCanvas } from '@koryphaios/shared';
 import { db, getDb } from '../db';
+import { canonicalizePath } from '../runtime/platform';
 import {
   notes,
   noteLinks,
@@ -2651,7 +2652,24 @@ async function performProjectDocumentSync(
     const oldRow = oldRows[0];
     const oldSource = resolveProjectDocument(oldRow.id);
     const newStat = newDocumentStats.get(newIds[0]);
-    const oldObjectIdentity = oldSource ? fileIdentityCache.get(oldSource) : undefined;
+    let oldObjectIdentity = oldSource ? fileIdentityCache.get(oldSource) : undefined;
+    if (!oldObjectIdentity && oldSource) {
+      // The cache is keyed by the path spelling seen at scan time; the
+      // resolved source can carry the other spelling (Windows 8.3 vs long).
+      // Try the canonical spelling, then stat the source directly.
+      try {
+        oldObjectIdentity = fileIdentityCache.get(canonicalizePath(oldSource));
+      } catch {
+        /* source gone or unreadable */
+      }
+      if (!oldObjectIdentity) {
+        try {
+          oldObjectIdentity = fileObjectIdentity(await stat(oldSource)) ?? undefined;
+        } catch {
+          /* source unreadable */
+        }
+      }
+    }
     const newObjectIdentity = newStat ? fileObjectIdentity(newStat) : null;
     if (!oldObjectIdentity || oldObjectIdentity !== newObjectIdentity) {
       ambiguousMoveCandidates++;

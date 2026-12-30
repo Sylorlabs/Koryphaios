@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isMac } from '../../runtime/platform';
+import { hasPosixPermissionBits, isMac } from '../../runtime/platform';
 import { discardTree } from '../../runtime/discard-tree';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -335,7 +335,7 @@ describe('standalone staged bridge and real stdio MCP', () => {
       'kory-mcp-bridge.js',
       'run.js',
     ]);
-    for (const name of readdirSync(join(f.root, 'bridge')))
+    for (const name of hasPosixPermissionBits() ? readdirSync(join(f.root, 'bridge')) : [])
       expect(statSync(join(f.root, 'bridge', name)).mode & 0o077).toBe(0);
     const result = await probe(f);
     expect(result.code).toBe(0);

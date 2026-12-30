@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { PROJECT_ROOT } from '../runtime/paths';
 import {
   hasHardLinks,
@@ -45,12 +45,27 @@ type ManagedWriteOptions = {
   encoding?: BufferEncoding | null;
 };
 
+function dataDirManagedRoot(): string | null {
+  const dataDir = process.env.KORYPHAIOS_DATA_DIR?.trim();
+  if (!dataDir) return null;
+  const resolved = resolve(dataDir);
+  // KORYPHAIOS_DATA_DIR may name the .koryphaios dir itself (the isolated
+  // test runner and the packaged app both do) or its parent.
+  return basename(resolved) === '.koryphaios' ? resolved : join(resolved, '.koryphaios');
+}
+
 function defaultManagedRoots(): string[] {
   const staged = currentProviderExecutionScope()?.antigravityHome;
+  // Bun freezes homedir() to the real profile at process start on Windows,
+  // so HOME_MANAGED_CLI_ROOT cannot follow a KORYPHAIOS_DATA_DIR the
+  // isolated runner (or a packaged launch) points at its own home. The
+  // env-derived root is read at call time, like the staged scope.
+  const dataRoot = dataDirManagedRoot();
   return [
     ...new Set([
       HOME_MANAGED_CLI_ROOT,
       PROJECT_MANAGED_CLI_ROOT,
+      ...(dataRoot ? [dataRoot] : []),
       ...(staged ? [resolve(staged)] : []),
     ]),
   ];

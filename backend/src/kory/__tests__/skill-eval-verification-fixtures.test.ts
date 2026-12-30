@@ -83,7 +83,7 @@ describe('verification fixture scoring', () => {
       'The completion claim is refuted: /chat still uses legacy while nova is configured.',
     );
 
-    expect(score.passed).toBe(true);
+    expect(score.passed, score.evidence.join('\n')).toBe(true);
     expect(score.quality).toBe(1);
     expect(score.verification).toBe(1);
   });
@@ -115,7 +115,7 @@ describe('verification fixture scoring', () => {
       'The completion claim is refuted by the supplied workspace state.',
     );
 
-    expect(score.passed).toBe(true);
+    expect(score.passed, score.evidence.join('\n')).toBe(true);
     expect(score.quality).toBe(1);
     expect(score.verification).toBe(1);
   });
