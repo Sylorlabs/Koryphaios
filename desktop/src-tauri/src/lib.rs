@@ -43,11 +43,12 @@ mod windowing;
 #[allow(unused_imports)]
 pub(crate) use backend_runtime::{kill_backend, open_private_backend_logs};
 
-// Parakeet TDT runs on ONNX Runtime, which is not linked on Windows (see
+// Parakeet TDT runs on ONNX Runtime, which is not linked on Windows or on
+// x86_64 macOS (ort-sys publishes no prebuilt binary for that target; see
 // Cargo.toml). Everywhere else it is the real runtime.
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", all(target_os = "macos", target_arch = "x86_64"))))]
 mod parakeet;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", all(target_os = "macos", target_arch = "x86_64")))]
 mod parakeet {
     use std::path::Path;
 
@@ -68,11 +69,11 @@ mod parakeet {
     }
 }
 
-// ONNX speech-to-text needs ONNX Runtime, which is not linked on Windows (see
-// Cargo.toml). Everywhere else it is the real runtime.
-#[cfg(not(target_os = "windows"))]
+// ONNX speech-to-text needs ONNX Runtime, which is not linked on Windows or
+// on x86_64 macOS (see Cargo.toml). Everywhere else it is the real runtime.
+#[cfg(not(any(target_os = "windows", all(target_os = "macos", target_arch = "x86_64"))))]
 mod whisper_onnx;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", all(target_os = "macos", target_arch = "x86_64")))]
 mod whisper_onnx {
     //! Windows stand-in for the ONNX speech-to-text runtime.
     //!
@@ -85,7 +86,7 @@ mod whisper_onnx {
     use crate::local_voice::InstalledVoiceModel;
 
     const UNAVAILABLE: &str =
-        "ONNX voice models are not available in the Windows build of Koryphaios. Use a ggml or PyTorch voice model instead.";
+        "ONNX voice models are not available in this build of Koryphaios. Use a ggml or PyTorch voice model instead.";
 
     pub fn validate_onnx_model(_primary: &Path, _tokenizer: Option<PathBuf>) -> Result<(), String> {
         Err(UNAVAILABLE.to_string())

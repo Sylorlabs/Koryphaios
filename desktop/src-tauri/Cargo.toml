@@ -47,11 +47,13 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 # prebuilt runtime is fetched at build time and linked statically, the same way
 # whisper.cpp is compiled.
 #
-# Windows is excluded on purpose. Only execution-provider builds of ONNX Runtime
-# are published for it, and picking one here would add an unverified 31 MB
-# dependency to the Windows shell; `whisper_onnx` falls back to a stub there that
-# says so instead. ggml and PyTorch voice models work on Windows as before.
-[target.'cfg(not(target_os = "windows"))'.dependencies]
+# Windows and x86_64 macOS are excluded on purpose. Only execution-provider
+# builds of ONNX Runtime are published for Windows, and ort-sys publishes no
+# prebuilt binary at all for x86_64-apple-darwin; picking an unverified build
+# would add a large unvetted dependency. `whisper_onnx` and `parakeet` fall
+# back to stubs there that say so instead. ggml and PyTorch voice models work
+# on those targets as before.
+[target.'cfg(not(any(target_os = "windows", all(target_os = "macos", target_arch = "x86_64"))))'.dependencies]
 ort = { version = "2.0.0-rc.13", default-features = false, features = [
   "std",
   "ndarray",
