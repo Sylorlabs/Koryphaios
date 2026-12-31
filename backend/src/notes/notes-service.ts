@@ -9,7 +9,7 @@
 import { nanoid } from 'nanoid';
 import { isNoteIcon, validateNoteCanvas } from '@koryphaios/shared';
 import { db, getDb } from '../db';
-import { canonicalizePath } from '../runtime/platform';
+import { canonicalizeExistingAncestor, canonicalizePath } from '../runtime/platform';
 import {
   notes,
   noteLinks,
@@ -369,12 +369,12 @@ function fileObjectIdentity(fileStat: Stats): string | null {
   // ctimeMs (metadata change time on NTFS) survives a pure rename, so with
   // ino 0 it is the next best same-object key; callers only use this after
   // a byte-identical digest match in a one-to-one candidate set.
-  const changed = Number(fileStat.birthtimeMs);
+  const changed = Number(fileStat.ctimeMs);
   // Note: ctimeMs tracks metadata writes, not object identity, on NTFS;
   // a digest that already matched upstream plus size plus birthtime is
   // the strongest same-object key available where ino reports 0.
   if (Number.isFinite(changed) && changed > 0 && Number.isSafeInteger(size)) {
-    return `${dev}:birth-${changed}:${size}`;
+    return `${dev}:ctime-${changed}:${size}`;
   }
   return null;
 }
@@ -2661,7 +2661,7 @@ async function performProjectDocumentSync(
       // resolved source can carry the other spelling (Windows 8.3 vs long).
       // Try the canonical spelling, then stat the source directly.
       try {
-        oldObjectIdentity = fileIdentityCache.get(canonicalizePath(oldSource));
+        oldObjectIdentity = fileIdentityCache.get(canonicalizeExistingAncestor(oldSource));
       } catch {
         /* source gone or unreadable */
       }
@@ -2750,7 +2750,7 @@ async function performProjectDocumentSync(
       if (identity) {
         fileIdentityCache.set(absolute, identity);
         try {
-          fileIdentityCache.set(canonicalizePath(absolute), identity);
+          fileIdentityCache.set(canonicalizeExistingAncestor(absolute), identity);
         } catch {
           /* spelling already canonical */
         }
@@ -2813,7 +2813,7 @@ async function performProjectDocumentSync(
         if (identity) {
           fileIdentityCache.set(absolute, identity);
           try {
-            fileIdentityCache.set(canonicalizePath(absolute), identity);
+            fileIdentityCache.set(canonicalizeExistingAncestor(absolute), identity);
           } catch {
             /* spelling already canonical */
           }
@@ -3007,7 +3007,10 @@ async function performProjectDocumentSync(
     fileMtimeCache.set(absolute, fileStat.mtimeMs);
     syncedStates.push({ id, mtimeMs: fileStat.mtimeMs, size: fileStat.size });
     const identity = fileObjectIdentity(fileStat);
-    if (identity) fileIdentityCache.set(absolute, identity);
+    if (identity) {
+      fileIdentityCache.set(absolute, identity);
+      fileIdentityCache.set(canonicalizeExistingAncestor(absolute), identity);
+    }
     if (needsRelink) {
       const existed = Boolean(existing);
       changed.push({

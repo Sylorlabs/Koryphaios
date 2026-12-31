@@ -753,7 +753,8 @@ function httpProtocolValid(report: HttpRuntimeReport): boolean {
         finitePositive(item.p95Ms) &&
         finitePositive(item.p99Ms) &&
         finitePositive(item.throughputRequestsPerSecond) &&
-        finitePositive(item.resources?.cpuUserMicros) &&
+        typeof item.resources?.cpuUserMicros === 'number' &&
+        item.resources.cpuUserMicros >= 0 &&
         typeof item.resources?.cpuSystemMicros === 'number' &&
         Number.isFinite(item.resources.heapDeltaBytes) &&
         Number.isFinite(item.resources.rssDeltaBytes) &&

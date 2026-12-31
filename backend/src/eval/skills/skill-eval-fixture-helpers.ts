@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 
 const MAX_FIXTURE_TEXT_BYTES = 2_000_000;
 
@@ -243,7 +243,7 @@ export function runCandidateBunTests(
     const executionOptions = {
       cwd: privateHome,
       env: {
-        PATH: process.env.PATH ?? '',
+        PATH: [dirname(process.execPath), process.env.PATH ?? ''].filter(Boolean).join(delimiter),
         HOME: privateHome,
         XDG_CONFIG_HOME: join(privateHome, 'config'),
         XDG_CACHE_HOME: join(privateHome, 'cache'),
@@ -320,7 +320,7 @@ export function runHiddenBunTest(
       // retains fixture-relative runtime behavior without executing its config.
       cwd: privateHome,
       env: {
-        PATH: process.env.PATH ?? '',
+        PATH: [dirname(process.execPath), process.env.PATH ?? ''].filter(Boolean).join(delimiter),
         HOME: privateHome,
         XDG_CONFIG_HOME: join(privateHome, 'config'),
         XDG_CACHE_HOME: join(privateHome, 'cache'),

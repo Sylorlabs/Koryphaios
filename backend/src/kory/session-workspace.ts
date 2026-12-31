@@ -4,6 +4,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep, isAbsolute } from 'node:path';
 import { GitExecutor } from './git-executor';
+import { canonicalizeExistingAncestor } from '../runtime/platform';
 import { ConflictError, ValidationError } from '../errors/types';
 
 /** Storage root resolved at call time: homedir() can be frozen by Bun on
@@ -73,19 +74,23 @@ export function sessionWorkspaceOwnership(directory: string): WorkspaceOwnership
     }
     let cursor = path;
     while (dirname(cursor) !== cursor) {
-      if (basename(cursor) === 'checkout' && dirname(dirname(cursor)) === storageRoot) {
+      if (
+        basename(cursor) === 'checkout' &&
+        canonicalizeExistingAncestor(dirname(dirname(cursor))) ===
+          canonicalizeExistingAncestor(storageRoot)
+      ) {
         try {
           const owner = JSON.parse(
             readFileSync(join(dirname(cursor), 'owner.json'), 'utf8'),
           ) as WorkspaceOwnership;
           if (
             owner.version !== 1 ||
-            owner.checkout !== cursor ||
+            canonicalizeExistingAncestor(owner.checkout) !== canonicalizeExistingAncestor(cursor) ||
             typeof owner.sourceRoot !== 'string' ||
             !isAbsolute(owner.sourceRoot)
           )
             return undefined;
-          owners.set(cursor, owner);
+          owners.set(canonicalizeExistingAncestor(cursor), owner);
           return owner;
         } catch {
           return undefined;

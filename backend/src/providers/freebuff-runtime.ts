@@ -999,7 +999,11 @@ async function makeRuntime(
   // bwrap creates missing parents mode0700; root-controlled Docker setup must
   // make only the empty synthetic ancestor chain traversable after UID drop.
   const ancestors: string[] = [];
-  for (let parent = dirname(sandboxRoot); parent !== '/'; parent = dirname(parent))
+  for (
+    let parent = dirname(sandboxRoot);
+    parent !== '/' && dirname(parent) !== parent;
+    parent = dirname(parent)
+  )
     ancestors.unshift(parent);
   for (const parent of ancestors) bwrap.push('--perms', '0755', '--dir', parent);
   // The transport workspace mounts read-only over the writable run root:
