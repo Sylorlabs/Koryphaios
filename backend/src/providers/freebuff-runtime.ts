@@ -813,7 +813,11 @@ export function validateFreebuffRuntimePaths(options: FreebuffRuntimeOptions): v
       throw new Error('Freebuff runtime paths must stay inside runRoot');
     }
     // macOS /var -> /private/var is a system alias; require callers to canonicalize it.
-    if (!existsSync(path) || !lstatSync(path).isDirectory() || canonicalizePath(path) !== path) {
+    const canonical = canonicalizePath(path);
+    const isCanonical =
+      canonical === path ||
+      (process.platform === 'win32' && canonical.toLowerCase() === path.toLowerCase());
+    if (!existsSync(path) || !lstatSync(path).isDirectory() || !isCanonical) {
       throw new Error(
         'Freebuff runtime paths must be existing canonical directories without symlinks',
       );

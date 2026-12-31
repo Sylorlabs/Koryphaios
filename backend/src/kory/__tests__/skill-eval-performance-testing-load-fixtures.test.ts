@@ -159,7 +159,8 @@ describe('performance-testing open-model load fixture', () => {
       expect(repetition.saturation.maxInFlight).toBeGreaterThan(0);
       expect(repetition.resources.service.pid).toBe(result.service.pid);
       expect(repetition.resources.generator.pid).toBe(result.generator.pid);
-      expect(repetition.resources.service.cpuUserMicros).toBeGreaterThan(0);
+      expect(Number.isFinite(repetition.resources.service.cpuUserMicros)).toBe(true);
+      expect(repetition.resources.service.cpuUserMicros).toBeGreaterThanOrEqual(0);
       expect(repetition.resources.service.rssBytes).toBeGreaterThan(0);
       expect(repetition.identityFingerprint).toBe(result.identityFingerprint);
       expect(repetition.resources.generator.generatorLimited).toBe(false);

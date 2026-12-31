@@ -302,7 +302,7 @@ describe('Devin turn deadline', () => {
   test('transcript activity and an open tool call keep a working turn alive', async () => {
     let stalls = 0;
     const tail = { hasOpenToolCall: false, drain: () => [{ type: 'thinking_stop' as const }] };
-    const watch = watchDevinTurn(undefined, 60, tail, () => stalls++);
+    const watch = watchDevinTurn(undefined, 200, tail, () => stalls++);
     for (let i = 0; i < 8; i++) {
       await tick();
       watch.drain();

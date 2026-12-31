@@ -373,8 +373,14 @@ function fileObjectIdentity(fileStat: Stats): string | null {
   // Note: ctimeMs tracks metadata writes, not object identity, on NTFS;
   // a digest that already matched upstream plus size plus birthtime is
   // the strongest same-object key available where ino reports 0.
-  if (Number.isFinite(changed) && changed > 0 && Number.isSafeInteger(size)) {
-    return `${dev}:ctime-${changed}:${size}`;
+  const mtime = Number(fileStat.mtimeMs);
+  if (
+    Number.isFinite(changed) &&
+    changed > 0 &&
+    Number.isSafeInteger(size) &&
+    Number.isFinite(mtime)
+  ) {
+    return `${dev}:ctime-${changed}:${mtime}:${size}`;
   }
   return null;
 }

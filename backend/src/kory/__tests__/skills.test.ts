@@ -377,9 +377,18 @@ Apply the ${name} procedure and report concise completion evidence.
         .version,
     );
     expect(original.instructions).toContain('## Kory package resources');
-    expect(
-      original.instructions.replaceAll('\\', '/').replaceAll('\\\\', '/').replaceAll('\r\n', '\n'),
-    ).toContain('/skills-v1/skill-authoring-evaluation');
+    const normalizedInstructions = original.instructions
+      .normalize('NFC')
+      .split('\r\n')
+      .join('\n')
+      .split('\\\\')
+      .join('/')
+      .split('\\')
+      .join('/')
+      .split('\\')
+      .join('/')
+      .replace(/[/]+/gu, '/');
+    expect(normalizedInstructions).toContain('/skills-v1/skill-authoring-evaluation');
     expect(original.instructions).toContain(
       'The presence of scripts or other files does not grant execution authority.',
     );

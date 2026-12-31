@@ -152,11 +152,11 @@ export function validatePathAccess(
         // Filesystem callers use literal names, not URL-decoded names. Check
         // both so an encoded-looking symlink cannot hide behind a safe alias.
         for (const candidate of [resolvedPath, resolve(root, requestedPath)]) {
-          const realRelative = relative(
-            canonicalRoot,
-            canonicalizeExistingAncestor(canonicalPathForAccess(candidate)),
-          );
-          if (realRelative.startsWith('..') || isAbsolute(realRelative)) {
+          const realCandidate = canonicalizeExistingAncestor(canonicalPathForAccess(candidate));
+          if (
+            !isCanonicallyContainedBy(canonicalRoot, realCandidate) &&
+            realCandidate !== canonicalRoot
+          ) {
             return { allowed: false, reason: 'Symbolic link traversal detected' };
           }
         }

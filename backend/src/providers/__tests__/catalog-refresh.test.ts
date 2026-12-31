@@ -107,6 +107,17 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+/** Poll until both shared registries have been fetched `count` times.
+ * A fixed 20ms sleep ends before the fire-and-forget fetches are even
+ * called under CI load, which made the cadence assertions flaky. */
+async function settleRegistries(seen: string[], count: number): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    const m = seen.filter((u) => u.includes('models.dev')).length;
+    const o = seen.filter((u) => u.includes('openrouter.ai')).length;
+    if (m >= count && o >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
 beforeEach(() => {
   __resetCatalogRefreshForTesting();
   __setCatalogActivityForTesting(Date.now());
@@ -612,7 +623,7 @@ describe('shared enrichment registries', () => {
       await tick(scheduler, now);
       // The shared-registry fetch is deliberately fire-and-forget so a slow
       // public catalog can never delay a provider refresh.
-      await settle();
+      await settleRegistries(seen, 1);
       expect(seen.some((u) => u.includes('models.dev'))).toBe(true);
       expect(seen.some((u) => u.includes('openrouter.ai'))).toBe(true);
 
@@ -620,7 +631,7 @@ describe('shared enrichment registries', () => {
       seen.length = 0;
       now = T0 + 11 * 60_000;
       await tick(scheduler, now);
-      await settle();
+      await settleRegistries(seen, 1);
       expect(provider.refreshCount).toBe(2);
       expect(seen.filter((u) => u.includes('models.dev'))).toHaveLength(1);
       expect(seen.filter((u) => u.includes('openrouter.ai'))).toHaveLength(1);

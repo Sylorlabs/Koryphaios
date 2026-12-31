@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,9 +24,28 @@ describe('SnapshotManager containment and recovery truth', () => {
     outside = mkdtempSync(join(tmpdir(), 'kory-snapshot-outside-'));
   });
 
+  // rmSync(recursive) on a tree containing a Windows junction/link fails
+  // with EFAULT, so unlink link entries first and only then remove dirs.
+  function purge(path: string): void {
+    let stat;
+    try {
+      stat = lstatSync(path);
+    } catch {
+      return;
+    }
+    if (stat.isSymbolicLink()) {
+      unlinkSync(path);
+      return;
+    }
+    if (stat.isDirectory()) {
+      for (const entry of readdirSync(path)) purge(join(path, entry));
+    }
+    rmSync(path, { recursive: true, force: true });
+  }
+
   afterEach(() => {
-    rmSync(project, { recursive: true, force: true });
-    rmSync(outside, { recursive: true, force: true });
+    purge(project);
+    purge(outside);
   });
 
   test('rejects session traversal and never prunes outside storage', async () => {
@@ -61,7 +83,7 @@ describe('SnapshotManager containment and recovery truth', () => {
       'snapshot storage is not an owned directory',
     );
 
-    rmSync(join(project, '.koryphaios'), { recursive: true, force: true });
+    purge(join(project, '.koryphaios'));
     const manager = new SnapshotManager(project);
     const external = join(outside, 'external.txt');
     writeFileSync(external, 'external');

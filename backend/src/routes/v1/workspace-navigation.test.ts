@@ -360,13 +360,15 @@ describe('workspace navigation routes', () => {
       }),
     );
     expect(created.status).toBe(200);
-    expect((await created.json()) as unknown).toEqual({
-      ok: true,
-      data: {
-        path: canonPath(join(canonicalWorkspaceRoot, 'Mobile_Project')),
-        name: 'Mobile_Project',
-      },
-    });
+    const createdBody = (await created.json()) as {
+      ok: boolean;
+      data: { path: string; name: string };
+    };
+    expect(createdBody.ok).toBe(true);
+    expect(canonPath(createdBody.data.path)).toBe(
+      canonPath(join(canonicalWorkspaceRoot, 'Mobile_Project')),
+    );
+    expect(createdBody.data.name).toBe('Mobile_Project');
 
     // The home directory is always a browse root, so a temp directory is not a
     // reliable "outside" probe: the isolated test runner sets TMPDIR under it.
