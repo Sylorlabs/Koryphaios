@@ -322,7 +322,7 @@ describe('concept-first evaluation controls', () => {
         expect(row.materializerId).not.toContain('/concept@');
         expect(row.deterministicScorerId).not.toContain('/concept-scorer@');
       } else {
-        expect(blockers, row.scenarioId).toEqual(definition.blockers ?? []);
+        expect(observation.blockers, row.scenarioId).toEqual(definition.blockers ?? []);
       }
     }
     expect(composeRows.every((row) => !row.ready)).toBe(true);
