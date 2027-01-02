@@ -1,0 +1,360 @@
+name: V0.5 Skill Health Windows Phase V4 Diagnostic
+
+# Existing whole ordinary five-case fixture; bounded fixed-category timing only.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-health-phase-v4-windows-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  health-phase-v4:
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact phase source and frozen dependencies
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/checkpoint/koryphaios-v05-health-phase-v4-windows-diagnostic-20270102') { throw 'Unexpected diagnostic event or branch' }
+          if ($env:RUNNER_OS -cne 'Windows' -or $env:KORY_RUN_LIVE_PROVIDER_TESTS -cne '0') { throw 'Unexpected diagnostic environment' }
+          $version = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:BUN_VERSION) { throw 'Unexpected Bun version' }
+          $autocrlf = (git config --get core.autocrlf).Trim()
+          if ($LASTEXITCODE -ne 0 -or $autocrlf -cne 'false') { throw 'Unexpected checkout line-ending policy' }
+          $eol = (git config --get core.eol).Trim()
+          if ($LASTEXITCODE -ne 0 -or $eol -cne 'lf') { throw 'Unexpected checkout EOL' }
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected diagnostic head' }
+          $base = '7ee2a8767ac782470e9298893dcfbb4038b9c87b'
+          $core = 'd810c037af76f8261c65a7781487c069a0a4d22e'
+          $workflow = '.github/workflows/skill-health-phase-v4-windows-diagnostic.yml'
+          $baseTree = (git rev-parse "$base^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $baseTree -cne 'c8099e5dc4dc80428a3082297def6dc5126923cb') { throw 'Unexpected baseline tree' }
+          $coreTree = (git rev-parse "$core^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $coreTree -cne 'ba9b3328f583be576995cfbac4f5601a20afb844') { throw 'Unexpected phase core tree' }
+          $parents = (git rev-list --parents -n 1 $core).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$core $base") { throw 'Unexpected phase core parent' }
+          $parents = (git rev-list --parents -n 1 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$head $core") { throw 'Unexpected diagnostic parent' }
+
+          $expected = @(
+            "M`tbackend/src/eval/skills/skill-eval-bun-runtime-fixtures.ts"
+            "M`tbackend/src/eval/skills/skill-eval-current-contract.ts"
+            "M`tbackend/src/eval/skills/skill-eval-mongodb-runtime.ts"
+            "M`tbackend/src/eval/skills/skill-eval-mysql-runtime.ts"
+            "M`tbackend/src/eval/skills/skill-eval-postgres-runtime.ts"
+            "M`tbackend/src/eval/skills/skill-eval-search-index-runtime.ts"
+            "M`tbackend/src/eval/skills/skill-eval-v1-kotlin-host-fixtures.ts"
+            "M`tbackend/src/eval/skills/skill-eval-v1-language-host-fixtures.ts"
+            "M`tbackend/src/eval/skills/skill-eval-v1-property-fuzz-host-fixtures.ts"
+            "M`tbackend/src/eval/skills/skill-eval-vector-search-runtime.ts"
+            "M`tbackend/src/eval/skills/skill-health-phase-diagnostic.ts"
+          )
+          $delta = @(git diff --no-renames --name-status $base $core)
+          if ($LASTEXITCODE -ne 0 -or ($delta -join "`n") -cne ($expected -join "`n")) { throw 'Unexpected phase source delta' }
+          $delta = @(git diff --no-renames --name-status $core HEAD)
+          if ($LASTEXITCODE -ne 0 -or $delta.Count -ne 1 -or $delta[0] -cne "A`t$workflow") { throw 'Unexpected diagnostic workflow delta' }
+
+          $changes = @(
+            'e4a8d1226b3c4f8053b00165fe13be5fd2f75879 c2055bcdc84091345d791c4446779e52ab46eba8 backend/src/eval/skills/skill-eval-bun-runtime-fixtures.ts'
+            '958a0002bb72ec15054696b24b533d7f9b1acf21 7226c16e15e90d317709768070099085c8f8d64b backend/src/eval/skills/skill-eval-current-contract.ts'
+            'a6b853ea41aa4a5d3079c873ce7320bdee5b4e20 0d1eafd82d3afc3df3d97c01807eda95dc70aad8 backend/src/eval/skills/skill-eval-mongodb-runtime.ts'
+            '35ef8da12923741f19e454c26068893a6f71ead6 e964886adf2fb004a419832729aa49679c01270d backend/src/eval/skills/skill-eval-mysql-runtime.ts'
+            '04440a193783b3a3abc2117ee1b0ea1c47ffc9ef 67f469d0ce2cc5649f6b58f90a3e4cd4fa49046a backend/src/eval/skills/skill-eval-postgres-runtime.ts'
+            '9766df326c8045938d7888744a156d72ff9e02a3 d32200b7b0d81ce526d8e90c2d3580a350b33e8b backend/src/eval/skills/skill-eval-search-index-runtime.ts'
+            '44f08de5568ce97e13aa423a05a19214db50d566 30d22e8d0db2bc57d6e663449f85f828d367dcc5 backend/src/eval/skills/skill-eval-v1-kotlin-host-fixtures.ts'
+            '073cbe5a9b4c80b87e789665cea9a98bdf25dddf 50618720f50cd76de48118044c1de9bec34ed736 backend/src/eval/skills/skill-eval-v1-language-host-fixtures.ts'
+            'bf7c83333fd2c6ab5e16c3b30c47de6ae491736f 9523a619b95b690232806f31edca57e7e44ce2de backend/src/eval/skills/skill-eval-v1-property-fuzz-host-fixtures.ts'
+            'f7c63256b74b202885d40c1d62c69dd99147630c 6589fb3bc3d537c83cd4a9e3b8eaa539c752f63d backend/src/eval/skills/skill-eval-vector-search-runtime.ts'
+            '2b1920bc0bada500a03cafcd91aa080ba209be59 aae6c41f04643b94868b56999ce80036c88c74fa backend/src/eval/skills/skill-health-phase-diagnostic.ts'
+          )
+          $controls = @(
+            '368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes'
+            '1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml'
+            'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml'
+            'c21a8d60bbfecde6c7af9e3bc2613d7e88fa51f7 .github/workflows/skill-health-cleanup-windows-diagnostic.yml'
+            '83db41e7fd7bcca319d168487f118c55e75f26ff .github/workflows/skill-health-phase-windows-diagnostic.yml'
+            'c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore'
+            'f063878d514623d954596be379d8c51445c130cc .prettierrc'
+            'fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml'
+            'c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json'
+            '005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts'
+            '31a24cb7b02d99ff01e0242e804f2c3716706eb5 backend/src/eval/skills/skill-eval-audio-production-runtime.ts'
+            'dc79859f900e3eb3378519cc3dbbc530cf2ffd73 backend/src/eval/skills/skill-eval-contract-hash.ts'
+            'a25c623370b59cbca90e42cd654d2b39ffbdf6e2 backend/src/eval/skills/skill-eval-embedded-contract-validation.ts'
+            'b6f945aae2a2d82e30601efdb7eed7c460b1d513 backend/src/eval/skills/skill-eval-embedded-contracts.ts'
+            'a192cff93fbb898d376af14ba2379e6c7c9793bd backend/src/eval/skills/skill-eval-fixture-helpers.ts'
+            '75bcf9d100d8424df5642e4b6346102e67a4deb8 backend/src/eval/skills/skill-eval-fixtures.ts'
+            'ff116e35abb1d46a7f4e252ba18c32ecae70c587 backend/src/eval/skills/skill-eval-speech-audio-harness.ts'
+            'ccc897b02c9e0ac6c197e60f51a88abe0974d5ca backend/src/eval/skills/skill-eval-speech-engine.ts'
+            'f80b6226f99deb7bcecc8155d5fe5932549c3235 backend/src/eval/skills/skill-eval-video-production-runtime.ts'
+            '4397c47404b87d39c4030f3cc7acb7bce0c492ba backend/src/kory/__tests__/skill-health-ledger.test.ts'
+            '80155f655b574c59730136035a7d74d04f676e6e backend/src/kory/professional-skill-definitions.ts'
+            '25d7f2646d54f15a1863ea427f9230461fbd91a5 backend/src/kory/skill-evaluations.ts'
+            'd47669db7d546c841b8a594392679ac32b649e1e backend/src/kory/skill-health.ts'
+            'd07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts'
+            '690b64809f853a276ab72fedc3014aea74501ec6 backend/src/kory/skill-preview.ts'
+            'f456851d1488a0f79e00b86955caa76f59298287 backend/src/kory/skill-qualifications.ts'
+            '26e3ce7ef33a0d1dc1f19975b1b8bee3a284d53d backend/src/kory/skill-stewards.ts'
+            '1cb4a69662a28987bb7ec90e0389671096d7388c backend/src/kory/skill-usage.ts'
+            '5dd681a01c84c37581a7312025c5bb64af37f6c0 backend/src/kory/skills.ts'
+            'dc1574d8b562b187f100ebe3b733c6e53d859d88 backend/src/routes/v1/agent-settings.ts'
+            '4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts'
+            'f3d9aeaa048d0ffabcad5707e8021c89d6bc2794 backend/src/security/os-sandbox.ts'
+            'c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json'
+            '259298f906d0c1d7a417f5ce44056739147429b8 bun.lock'
+            'cff793e93672cf03d99b26378434c24624f729e0 package.json'
+            '447daf97f15ea707b8e084b145ffd1ae7aceca18 scripts/check-changed-format.ts'
+            'a4b3ba58c8cad8e04d9da869d1552643a3920b65 scripts/test-backend-isolated-reconciliation.test.ts'
+            '8d88bce3f648ae257eb289cc0087bece7f4b21d1 scripts/test-backend-isolated.ts'
+            '6472e46030fb34ae46de2488468f4a61d6ab92e5 scripts/test-backend-outer-report.ts'
+            '07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts'
+            'd68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts'
+            'c5af61971484dee930fcd7e1c22103768c2f52a8 skills-v1/release.json'
+            '9640993145b975959bb9ab6f47610a057f323937 tsconfig.json'
+          )
+
+          function Assert-TrackedRaw([string]$revision, [string]$blob, [string]$path) {
+            $entry = @(git ls-tree $revision -- $path)
+            if ($LASTEXITCODE -ne 0 -or $entry.Count -ne 1 -or $entry[0] -cne "100644 blob $blob`t$path") { throw 'Unexpected source identity or mode' }
+            if ($revision -ceq 'HEAD') {
+              $raw = (git hash-object --no-filters -- $path).Trim()
+              if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw 'Raw checkout bytes differ' }
+            }
+          }
+
+          foreach ($row in $changes) {
+            $prior, $post, $path = $row -split ' ', 3
+            Assert-TrackedRaw $base $prior $path
+            Assert-TrackedRaw $core $post $path
+          }
+          foreach ($row in $controls) {
+            $blob, $path = $row -split ' ', 2
+            Assert-TrackedRaw $base $blob $path
+            Assert-TrackedRaw $core $blob $path
+          }
+          $entry = @(git ls-tree $core -- $workflow)
+          if ($LASTEXITCODE -ne 0 -or $entry.Count -ne 0) { throw 'Diagnostic workflow already existed' }
+          $workflowBlob = (git rev-parse --verify "HEAD:$workflow").Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Missing diagnostic workflow' }
+
+          function Assert-Inventory([string[]]$testPaths) {
+            if ($testPaths.Count -ne 826) { throw 'Unexpected tracked test count' }
+            [Array]::Sort($testPaths, [StringComparer]::Ordinal)
+            $inventoryBytes = [System.Text.Encoding]::UTF8.GetBytes(($testPaths -join "`n") + "`n")
+            $sha256 = [System.Security.Cryptography.SHA256]::Create()
+            try {
+              $inventoryHash = [BitConverter]::ToString($sha256.ComputeHash($inventoryBytes)).Replace('-', '').ToLowerInvariant()
+            } finally {
+              $sha256.Dispose()
+            }
+            if ($inventoryHash -cne '391b970f361424720b28befb0ae85dee92cb7cba8e6357713bbf7b25f9303815') { throw 'Unexpected complete backend test inventory' }
+          }
+
+          foreach ($revision in @($base, $core, 'HEAD')) {
+            $trackedTree = @(git ls-tree -r --name-only $revision)
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot observe exact tree inventory' }
+            [string[]]$tests = @($trackedTree | Where-Object { $_ -cmatch '^backend/(__tests__|src|test)/.+[.]test[.]ts$' })
+            Assert-Inventory $tests
+          }
+
+          function Assert-WorkingSource {
+            $actualHead = (git rev-parse HEAD).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actualHead -cne $head) { throw 'Diagnostic head drift' }
+            $actualVersion = (bun --version).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actualVersion -cne $env:BUN_VERSION) { throw 'Bun version drift' }
+            if ($env:KORY_RUN_LIVE_PROVIDER_TESTS -cne '0') { throw 'Unexpected live transport setting' }
+            git diff --quiet HEAD --
+            if ($LASTEXITCODE -ne 0) { throw 'Tracked source differs' }
+            foreach ($row in $changes) {
+              $prior, $post, $path = $row -split ' ', 3
+              Assert-TrackedRaw HEAD $post $path
+            }
+            foreach ($row in $controls) {
+              $blob, $path = $row -split ' ', 2
+              Assert-TrackedRaw HEAD $blob $path
+            }
+            Assert-TrackedRaw HEAD $workflowBlob $workflow
+            foreach ($config in @('bunfig.toml', '.bunfig.toml')) {
+              if (Test-Path -LiteralPath $config) { throw 'Unexpected root Bun config' }
+            }
+            $globs = @(':(glob)backend/__tests__/**/*.test.ts', ':(glob)backend/src/**/*.test.ts', ':(glob)backend/test/**/*.test.ts')
+            $others = @(git ls-files --others -- @globs)
+            if ($LASTEXITCODE -ne 0 -or $others.Count -ne 0) { throw 'Unexpected untracked backend test' }
+            $extraPackages = @(git ls-files --others -- skills-v1/)
+            if ($LASTEXITCODE -ne 0 -or $extraPackages.Count -ne 0) { throw 'Unexpected untracked skill package source' }
+            [string[]]$tests = @(git ls-files --cached -- @globs)
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot observe tracked test inventory' }
+            Assert-Inventory $tests
+          }
+
+          Assert-WorkingSource
+          bun install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen dependency install failed' }
+          Assert-WorkingSource
+          Write-Host 'Exact complete backend inventory: 826; ordinary fixture unchanged.'
+
+      - name: Check exact diagnostic formatting
+        id: format
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $formatter = './node_modules/prettier/bin/prettier.cjs'
+          if (-not (Test-Path -LiteralPath $formatter -PathType Leaf)) { throw 'Pinned formatter unavailable' }
+          $version = (bun $formatter --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne '3.9.6') { throw 'Unexpected formatter version' }
+          $paths = @(
+            '.github/workflows/skill-health-phase-v4-windows-diagnostic.yml'
+            'backend/src/eval/skills/skill-eval-bun-runtime-fixtures.ts'
+            'backend/src/eval/skills/skill-eval-current-contract.ts'
+            'backend/src/eval/skills/skill-eval-mongodb-runtime.ts'
+            'backend/src/eval/skills/skill-eval-mysql-runtime.ts'
+            'backend/src/eval/skills/skill-eval-postgres-runtime.ts'
+            'backend/src/eval/skills/skill-eval-search-index-runtime.ts'
+            'backend/src/eval/skills/skill-eval-v1-kotlin-host-fixtures.ts'
+            'backend/src/eval/skills/skill-eval-v1-language-host-fixtures.ts'
+            'backend/src/eval/skills/skill-eval-v1-property-fuzz-host-fixtures.ts'
+            'backend/src/eval/skills/skill-eval-vector-search-runtime.ts'
+            'backend/src/eval/skills/skill-health-phase-diagnostic.ts'
+            'backend/src/kory/__tests__/skill-health-ledger.test.ts'
+          )
+          bun $formatter --check @paths
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic formatting failed' }
+          git diff --check '7ee2a8767ac782470e9298893dcfbb4038b9c87b' HEAD -- *> $null
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic source whitespace check failed' }
+
+      - name: Real backend typecheck
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      - name: Run complete original five-case ordinary health fixture
+        id: fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:KORY_RUN_LIVE_PROVIDER_TESTS -cne '0') { throw 'Unexpected live transport setting' }
+          git diff --quiet HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source differs' }
+          bun run test:backend:isolated --file backend/src/kory/__tests__/skill-health-ledger.test.ts
+          exit $LASTEXITCODE
+
+      - name: Verify diagnostic preserved exact source
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected final diagnostic head' }
+          git diff --quiet HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source differs after diagnostics' }
+          $pins = @(
+            '368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes'
+            '1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml'
+            'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml'
+            'c21a8d60bbfecde6c7af9e3bc2613d7e88fa51f7 .github/workflows/skill-health-cleanup-windows-diagnostic.yml'
+            '83db41e7fd7bcca319d168487f118c55e75f26ff .github/workflows/skill-health-phase-windows-diagnostic.yml'
+            'c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore'
+            'f063878d514623d954596be379d8c51445c130cc .prettierrc'
+            'fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml'
+            'c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json'
+            '005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts'
+            '31a24cb7b02d99ff01e0242e804f2c3716706eb5 backend/src/eval/skills/skill-eval-audio-production-runtime.ts'
+            'c2055bcdc84091345d791c4446779e52ab46eba8 backend/src/eval/skills/skill-eval-bun-runtime-fixtures.ts'
+            'dc79859f900e3eb3378519cc3dbbc530cf2ffd73 backend/src/eval/skills/skill-eval-contract-hash.ts'
+            '7226c16e15e90d317709768070099085c8f8d64b backend/src/eval/skills/skill-eval-current-contract.ts'
+            'a25c623370b59cbca90e42cd654d2b39ffbdf6e2 backend/src/eval/skills/skill-eval-embedded-contract-validation.ts'
+            'b6f945aae2a2d82e30601efdb7eed7c460b1d513 backend/src/eval/skills/skill-eval-embedded-contracts.ts'
+            'a192cff93fbb898d376af14ba2379e6c7c9793bd backend/src/eval/skills/skill-eval-fixture-helpers.ts'
+            '75bcf9d100d8424df5642e4b6346102e67a4deb8 backend/src/eval/skills/skill-eval-fixtures.ts'
+            '0d1eafd82d3afc3df3d97c01807eda95dc70aad8 backend/src/eval/skills/skill-eval-mongodb-runtime.ts'
+            'e964886adf2fb004a419832729aa49679c01270d backend/src/eval/skills/skill-eval-mysql-runtime.ts'
+            '67f469d0ce2cc5649f6b58f90a3e4cd4fa49046a backend/src/eval/skills/skill-eval-postgres-runtime.ts'
+            'd32200b7b0d81ce526d8e90c2d3580a350b33e8b backend/src/eval/skills/skill-eval-search-index-runtime.ts'
+            'ff116e35abb1d46a7f4e252ba18c32ecae70c587 backend/src/eval/skills/skill-eval-speech-audio-harness.ts'
+            'ccc897b02c9e0ac6c197e60f51a88abe0974d5ca backend/src/eval/skills/skill-eval-speech-engine.ts'
+            '30d22e8d0db2bc57d6e663449f85f828d367dcc5 backend/src/eval/skills/skill-eval-v1-kotlin-host-fixtures.ts'
+            '50618720f50cd76de48118044c1de9bec34ed736 backend/src/eval/skills/skill-eval-v1-language-host-fixtures.ts'
+            '9523a619b95b690232806f31edca57e7e44ce2de backend/src/eval/skills/skill-eval-v1-property-fuzz-host-fixtures.ts'
+            '6589fb3bc3d537c83cd4a9e3b8eaa539c752f63d backend/src/eval/skills/skill-eval-vector-search-runtime.ts'
+            'f80b6226f99deb7bcecc8155d5fe5932549c3235 backend/src/eval/skills/skill-eval-video-production-runtime.ts'
+            'aae6c41f04643b94868b56999ce80036c88c74fa backend/src/eval/skills/skill-health-phase-diagnostic.ts'
+            '4397c47404b87d39c4030f3cc7acb7bce0c492ba backend/src/kory/__tests__/skill-health-ledger.test.ts'
+            '80155f655b574c59730136035a7d74d04f676e6e backend/src/kory/professional-skill-definitions.ts'
+            '25d7f2646d54f15a1863ea427f9230461fbd91a5 backend/src/kory/skill-evaluations.ts'
+            'd47669db7d546c841b8a594392679ac32b649e1e backend/src/kory/skill-health.ts'
+            'd07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts'
+            '690b64809f853a276ab72fedc3014aea74501ec6 backend/src/kory/skill-preview.ts'
+            'f456851d1488a0f79e00b86955caa76f59298287 backend/src/kory/skill-qualifications.ts'
+            '26e3ce7ef33a0d1dc1f19975b1b8bee3a284d53d backend/src/kory/skill-stewards.ts'
+            '1cb4a69662a28987bb7ec90e0389671096d7388c backend/src/kory/skill-usage.ts'
+            '5dd681a01c84c37581a7312025c5bb64af37f6c0 backend/src/kory/skills.ts'
+            'dc1574d8b562b187f100ebe3b733c6e53d859d88 backend/src/routes/v1/agent-settings.ts'
+            '4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts'
+            'f3d9aeaa048d0ffabcad5707e8021c89d6bc2794 backend/src/security/os-sandbox.ts'
+            'c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json'
+            '259298f906d0c1d7a417f5ce44056739147429b8 bun.lock'
+            'cff793e93672cf03d99b26378434c24624f729e0 package.json'
+            '447daf97f15ea707b8e084b145ffd1ae7aceca18 scripts/check-changed-format.ts'
+            'a4b3ba58c8cad8e04d9da869d1552643a3920b65 scripts/test-backend-isolated-reconciliation.test.ts'
+            '8d88bce3f648ae257eb289cc0087bece7f4b21d1 scripts/test-backend-isolated.ts'
+            '6472e46030fb34ae46de2488468f4a61d6ab92e5 scripts/test-backend-outer-report.ts'
+            '07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts'
+            'd68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts'
+            'c5af61971484dee930fcd7e1c22103768c2f52a8 skills-v1/release.json'
+            '9640993145b975959bb9ab6f47610a057f323937 tsconfig.json'
+          )
+          $workflow = '.github/workflows/skill-health-phase-v4-windows-diagnostic.yml'
+          $workflowBlob = (git rev-parse --verify "HEAD:$workflow").Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Missing diagnostic workflow' }
+          $pins += "$workflowBlob $workflow"
+          foreach ($row in $pins) {
+            $blob, $path = $row -split ' ', 2
+            $entry = @(git ls-tree HEAD -- $path)
+            if ($LASTEXITCODE -ne 0 -or $entry.Count -ne 1 -or $entry[0] -cne "100644 blob $blob`t$path") { throw 'Unexpected source identity or mode' }
+            $raw = (git hash-object --no-filters -- $path).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw 'Raw checkout bytes differ' }
+          }
+          foreach ($config in @('bunfig.toml', '.bunfig.toml')) {
+            if (Test-Path -LiteralPath $config) { throw 'Unexpected root Bun config' }
+          }
+          $globs = @(':(glob)backend/__tests__/**/*.test.ts', ':(glob)backend/src/**/*.test.ts', ':(glob)backend/test/**/*.test.ts')
+          $others = @(git ls-files --others -- @globs)
+          if ($LASTEXITCODE -ne 0 -or $others.Count -ne 0) { throw 'Unexpected untracked backend test' }
+          $extraPackages = @(git ls-files --others -- skills-v1/)
+          if ($LASTEXITCODE -ne 0 -or $extraPackages.Count -ne 0) { throw 'Unexpected untracked skill package source' }
+          [string[]]$testPaths = @(git ls-files --cached -- @globs)
+          if ($LASTEXITCODE -ne 0 -or $testPaths.Count -ne 826) { throw 'Unexpected tracked test count' }
+          [Array]::Sort($testPaths, [StringComparer]::Ordinal)
+          $inventoryBytes = [System.Text.Encoding]::UTF8.GetBytes(($testPaths -join "`n") + "`n")
+          $sha256 = [System.Security.Cryptography.SHA256]::Create()
+          try {
+            $inventoryHash = [BitConverter]::ToString($sha256.ComputeHash($inventoryBytes)).Replace('-', '').ToLowerInvariant()
+          } finally {
+            $sha256.Dispose()
+          }
+          if ($inventoryHash -cne '391b970f361424720b28befb0ae85dee92cb7cba8e6357713bbf7b25f9303815') { throw 'Unexpected complete backend test inventory' }
