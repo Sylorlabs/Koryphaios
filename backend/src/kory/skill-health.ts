@@ -3,7 +3,12 @@ import {
   loadSkillEvaluationSnapshot,
   useSkillEvaluationSnapshot,
 } from './skill-evaluations';
-import { listSkills, type SkillRevision } from './skills';
+import {
+  listSkills,
+  observeSkillInventoryForHealth,
+  type SkillHealthRevisionIdentity,
+  type SkillRevision,
+} from './skills';
 import { listSkillStewards, type SkillStewardRecord } from './skill-stewards';
 import { listSkillUsage } from './skill-usage';
 import { statSync } from 'node:fs';
@@ -57,7 +62,7 @@ const SLICE_MS = 100;
 
 const inFlight = new Map<string, Promise<SkillHealthSnapshot>>();
 const recent = new Map<string, { key: string; at: number; value: SkillHealthSnapshot }>();
-function healthKey(root: string, revisions: SkillRevision[]) {
+function healthKey(root: string, identities: readonly SkillHealthRevisionIdentity[]) {
   const stamps = ['evaluations.index.json', 'evaluations.json', 'stewards.json', 'usage.json'].map(
     (file) => {
       try {
@@ -68,7 +73,7 @@ function healthKey(root: string, revisions: SkillRevision[]) {
       }
     },
   );
-  return JSON.stringify([stamps, revisions.map((r) => [r.name, r.source, r.state, r.hash])]);
+  return JSON.stringify([stamps, identities]);
 }
 
 /**
@@ -77,13 +82,13 @@ function healthKey(root: string, revisions: SkillRevision[]) {
  * it instead of parsing a second copy of the ledger.
  */
 export function buildSkillHealthSnapshot(projectRoot: string): Promise<SkillHealthSnapshot> {
-  const revisions = listSkills(projectRoot);
-  const key = healthKey(projectRoot, revisions);
+  const inventory = observeSkillInventoryForHealth(projectRoot);
+  const key = healthKey(projectRoot, inventory.identities);
   const cached = recent.get(projectRoot);
   if (cached?.key === key && Date.now() - cached.at < 15_000) return Promise.resolve(cached.value);
   let pending = inFlight.get(projectRoot + '|' + key);
   if (!pending) {
-    pending = healthSnapshot(projectRoot, revisions)
+    pending = healthSnapshot(projectRoot, inventory.cloneRevisions())
       .then((value) => {
         if (recent.size >= 16) recent.delete(recent.keys().next().value!);
         recent.set(projectRoot, { key, at: Date.now(), value });

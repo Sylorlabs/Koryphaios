@@ -18,6 +18,7 @@ import {
   withSkillEvaluationSnapshot,
 } from '../skill-evaluations';
 import { buildSkillHealthSnapshot } from '../skill-health';
+import { BUNDLED_SKILL_DEFINITIONS } from '../skills';
 
 let root: string;
 const run = (id: string, skill: string) => ({
@@ -107,7 +108,12 @@ describe('skill evaluation snapshot', () => {
     const first = buildSkillHealthSnapshot(root);
     const second = buildSkillHealthSnapshot(root);
     expect(second).toBe(first);
-    await first;
+    const [firstValue, secondValue] = await Promise.all([first, second]);
+    expect(secondValue).toBe(firstValue);
+    const names = new Set(
+      firstValue.records.filter((row) => row.state === 'active').map((row) => row.name),
+    );
+    expect(BUNDLED_SKILL_DEFINITIONS.every((definition) => names.has(definition.name))).toBe(true);
     const third = buildSkillHealthSnapshot(root);
     expect(third).not.toBe(first);
     await third;
