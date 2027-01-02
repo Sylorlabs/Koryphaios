@@ -1,0 +1,82 @@
+name: V0.5 Windows Bun child deadline compatibility diagnostic
+
+# Runtime comparison only. This is not the native release workflow or a qualification gate.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-bun-runtime-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+
+jobs:
+  bun-runtime-diagnostic:
+    strategy:
+      fail-fast: false
+      matrix:
+        bun: ['1.3.14', '1.4.3']
+    runs-on: windows-2025
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ matrix.bun }}
+
+      - name: Verify runtime and source
+        shell: pwsh
+        run: |
+          $actual = (bun --version).Trim()
+          Write-Host "Bun $actual"
+          if ($actual -ne '${{ matrix.bun }}') { throw "Unexpected Bun version: $actual" }
+          $head = (git rev-parse HEAD).Trim()
+          Write-Host "Source $head"
+          if ($head -ne '${{ github.sha }}') { throw "Unexpected diagnostic source: $head" }
+          $base = '95d6671f35e2e658d2314ecc9db3cdaa66b5cb27'
+          $changed = @(git diff --name-only $base HEAD | Sort-Object)
+          $expected = @('.github/workflows/windows-bun-child-deadline-diagnostic.yml','backend/src/runtime/bun-child-deadline-diagnostic.test.ts') | Sort-Object
+          if (($changed -join "`n") -ne ($expected -join "`n")) { throw "Diagnostic source differs from its frozen app and two diagnostic files" }
+
+      - name: Install frozen dependencies
+        id: dependencies
+        shell: pwsh
+        run: |
+          bun install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Freeze every tracked input, not just the lockfile. The runner below
+          # names individual tracked test files; reject extra backend tests even
+          # if an install happened to create an ignored source file.
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testGlobs = @(':(glob)backend/src/**/*.test.ts', ':(glob)backend/__tests__/**/*.test.ts', ':(glob)backend/test/**/*.test.ts')
+          $untrackedTests = @(git ls-files --others -- $testGlobs)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($untrackedTests.Count -ne 0) { throw "Unexpected untracked backend test source" }
+
+      - name: Verify benign child deadline contracts
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/runtime/bun-child-deadline-diagnostic.test.ts
+
+      # A failed control remains a failed step; still collect genuine unchanged
+      # evidence and routing results. Do not use continue-on-error.
+      - name: Run unchanged evidence and routing regressions
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/skill-eval-evidence-contract-regressions.test.ts
+          --file backend/src/kory/__tests__/skill-eval-current-contract.test.ts
+          --file backend/src/kory/__tests__/routing-text.test.ts
+          --file backend/src/kory/__tests__/skill-routing-cache.test.ts
+          --file backend/src/kory/__tests__/skill-eval-harness.test.ts
+          --file backend/src/kory/__tests__/skills-routing-context.test.ts
