@@ -138,7 +138,7 @@ describe('KoryManager live agent-thread retention', () => {
 describe('KoryManager real compaction', () => {
   it('uses the selected model in a fresh provider context and commits only the validated checkpoint', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'koryphaios-compaction-'));
-    const sessionId = `compact-manager-${Date.now()}-${Math.random()}`;
+    const sessionId = `compact-manager-${crypto.randomUUID()}`;
     await db.insert(sessionRows).values({
       id: sessionId,
       title: 'Compact',

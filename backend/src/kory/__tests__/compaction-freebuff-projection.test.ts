@@ -177,7 +177,7 @@ describe('Freebuff projection compaction decoupling (Phase 2)', () => {
     });
 
     const projected = await service.projectMessagesForTargetWindow({
-      sessionId: `proj-det-${Date.now()}-${Math.random()}`,
+      sessionId: `proj-det-${crypto.randomUUID()}`,
       modelId: 'freebuff/cli-default',
       provider: freebuffProvider,
       messages: makeOversizedHistory(),
@@ -233,7 +233,7 @@ describe('Freebuff projection compaction decoupling (Phase 2)', () => {
     });
 
     const projected = await service.projectMessagesForTargetWindow({
-      sessionId: `proj-api-${Date.now()}-${Math.random()}`,
+      sessionId: `proj-api-${crypto.randomUUID()}`,
       modelId: 'freebuff/cli-default',
       provider: freebuffProvider,
       messages: makeOversizedHistory(),
@@ -282,7 +282,7 @@ describe('Freebuff projection compaction decoupling (Phase 2)', () => {
     });
 
     await expect(service.projectMessagesForTargetWindow({
-      sessionId: `proj-fb-${Date.now()}-${Math.random()}`,
+      sessionId: `proj-fb-${crypto.randomUUID()}`,
       modelId: 'gpt-4o-mini',
       provider: failingApiProvider,
       messages: makeOversizedHistory(),

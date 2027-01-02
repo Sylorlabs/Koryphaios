@@ -204,7 +204,12 @@ describe('evidence contract regressions', () => {
       expect(
         task.requiredEvidence.some((entry) => entry.toLowerCase() === assertion.toLowerCase()),
       ).toBe(false);
-      expect(assertion).toMatch(/observed result|observable pass\/fail/u);
+      expect(assertion).toContain('pass/fail criterion');
+      expect(assertion).toContain('checkable');
+      expect(assertion).toContain('planned or unverified');
+      expect(assertion).toMatch(
+        /already observed .+ evidence from proposed verification|observed result required before/u,
+      );
     }
     expect(checks[0]!.assertion).toContain('session TTL');
     expect(checks[1]!.assertion).toContain('shadow-mode reconciliation');
@@ -1288,7 +1293,7 @@ test('candidate may clean generated analysis output', () => {
     expect(scorer.id).toBe('data-visualization/capacity-trend-uncertainty-chart-scorer@13');
     expect(scenario.prompt).not.toMatch(/contains missingness, duplicates, unit ambiguity/u);
     expect(scenario.prompt).toContain('when to consider adding capacity');
-    expect(scenario.prompt).toContain('no reader persona');
+    expect(scenario.prompt).toContain('No specific reader persona was provided.');
 
     writeFileSync(
       join(root, '.kory-eval/visualization-capacity.json'),
@@ -1621,7 +1626,7 @@ test('checkpoint replay, late backfill, poison quarantine, eventId/sourceLsn rec
       workingDirectory: root,
       observation,
     });
-    expect(validScore.passed).toBe(true);
+    expect(validScore.passed, validScore.evidence.join('\n')).toBe(true);
 
     writeFileSync(
       join(root, 'src/cdc-pipeline.ts'),
