@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Elysia } from 'elysia';
@@ -12,8 +12,9 @@ import { checklistRoutes } from '../../routes/v1/checklists';
 import { errorHandler } from '../../middleware/error-handling';
 import { localAuth } from '../../auth/local-auth';
 import { buildLocalBearerToken } from '../../auth/local-route-auth';
+import { canonicalizePath } from '../../runtime/platform';
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'checklist-scope-')));
+const root = canonicalizePath(mkdtempSync(join(tmpdir(), 'checklist-scope-')));
 let workspace = join(root, 'workspace');
 let otherWorkspace = join(root, 'other');
 let projectA = join(workspace, 'project-a');
@@ -42,14 +43,13 @@ beforeAll(async () => {
     join(otherWorkspace, '.koryphaios'),
   ])
     mkdirSync(dir, { recursive: true });
-  // On Windows, a realpath of the temp parent alone can retain an 8.3
-  // spelling while existing child directories resolve to their long paths.
-  // Canonicalize each real fixture root before establishing durable identity.
-  workspace = realpathSync(workspace);
-  otherWorkspace = realpathSync(otherWorkspace);
-  projectA = realpathSync(projectA);
-  projectB = realpathSync(projectB);
-  projectC = realpathSync(projectC);
+  // Match SessionStore's OS-native path identity. Ordinary realpathSync on
+  // Windows can retain an 8.3 spelling even for these existing directories.
+  workspace = canonicalizePath(workspace);
+  otherWorkspace = canonicalizePath(otherWorkspace);
+  projectA = canonicalizePath(projectA);
+  projectB = canonicalizePath(projectB);
+  projectC = canonicalizePath(projectC);
   for (const dir of [workspace, otherWorkspace])
     writeFileSync(join(dir, '.koryphaios', 'workspace.json'), '{"workspace":true}');
   a = (await sessions.create('local-user', 'A', undefined, projectA)).id;
@@ -68,6 +68,12 @@ beforeAll(async () => {
     symlinkMarker = (await sessions.create('local-user', 'Symlink marker', undefined, aliasProject))
       .id;
   }
+  // Check durable read-back before manually seeding or testing shared rows.
+  expect((await sessions.get(a))?.workingDirectory).toBe(projectA);
+  expect((await sessions.get(a2))?.workingDirectory).toBe(projectA);
+  expect((await sessions.get(b))?.workingDirectory).toBe(projectB);
+  expect((await sessions.get(c))?.workingDirectory).toBe(projectC);
+  expect((await sessions.get(otherUserSamePath))?.workingDirectory).toBe(projectA);
   token = buildLocalBearerToken(localAuth.createSession(['*']));
   setContext({
     checklists: store,

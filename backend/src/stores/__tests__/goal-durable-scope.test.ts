@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Elysia } from 'elysia';
@@ -13,8 +13,9 @@ import { errorHandler } from '../../middleware/error-handling';
 import { localAuth } from '../../auth/local-auth';
 import { buildLocalBearerToken } from '../../auth/local-route-auth';
 import { GoalDriveService } from '../../kory/goal-drive-service';
+import { canonicalizePath } from '../../runtime/platform';
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'goal-scope-')));
+const root = canonicalizePath(mkdtempSync(join(tmpdir(), 'goal-scope-')));
 let workspace = join(root, 'work');
 let otherWorkspace = join(root, 'other');
 let projectA = join(workspace, 'a');
@@ -46,13 +47,13 @@ beforeAll(async () => {
     join(otherWorkspace, '.koryphaios'),
   ])
     mkdirSync(dir, { recursive: true });
-  // Canonicalize each existing child before creating durable sessions. A
-  // realpath of the temp parent can retain a Windows 8.3 short spelling.
-  workspace = realpathSync(workspace);
-  otherWorkspace = realpathSync(otherWorkspace);
-  projectA = realpathSync(projectA);
-  projectB = realpathSync(projectB);
-  projectC = realpathSync(projectC);
+  // Match SessionStore's OS-native path identity. Ordinary realpathSync on
+  // Windows can retain an 8.3 spelling even for these existing directories.
+  workspace = canonicalizePath(workspace);
+  otherWorkspace = canonicalizePath(otherWorkspace);
+  projectA = canonicalizePath(projectA);
+  projectB = canonicalizePath(projectB);
+  projectC = canonicalizePath(projectC);
   for (const dir of [workspace, otherWorkspace])
     writeFileSync(join(dir, '.koryphaios', 'workspace.json'), '{"workspace":true}');
   a = (await sessions.create('local-user', 'A', undefined, projectA)).id;
@@ -62,6 +63,12 @@ beforeAll(async () => {
   foreignUser = (await sessions.create('different-user', 'Foreign principal', undefined, projectA))
     .id;
   global = (await sessions.create('local-user', 'Global')).id;
+  // Check durable read-back before manually seeding or testing shared rows.
+  expect((await sessions.get(a))?.workingDirectory).toBe(projectA);
+  expect((await sessions.get(a2))?.workingDirectory).toBe(projectA);
+  expect((await sessions.get(b))?.workingDirectory).toBe(projectB);
+  expect((await sessions.get(c))?.workingDirectory).toBe(projectC);
+  expect((await sessions.get(foreignUser))?.workingDirectory).toBe(projectA);
   token = buildLocalBearerToken(localAuth.createSession(['*']));
   setContext({
     goals,
