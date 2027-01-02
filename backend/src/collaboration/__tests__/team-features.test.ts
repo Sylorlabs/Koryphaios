@@ -588,7 +588,12 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       await step('revoked account inference rejection', async () => {
         // Observe the real relay rejection without Bun's nested async matcher.
         const outcome = await guest
-          .requestInference({ provider: 'openai', model: 'test-model', messages: [] })
+          .requestInference({
+            provider: 'openai',
+            model: 'test-model',
+            messages: [],
+            systemPrompt: '',
+          })
           .next()
           .then(
             () => ({ kind: 'unexpected-resolution' }) as const,

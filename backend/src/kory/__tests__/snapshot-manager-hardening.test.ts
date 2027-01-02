@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { settleDiscardedTrees } from '../../runtime/discard-tree';
 import { SnapshotManager } from '../snapshot-manager';
 
 describe('SnapshotManager containment and recovery truth', () => {
@@ -30,8 +31,9 @@ describe('SnapshotManager containment and recovery truth', () => {
     let stat;
     try {
       stat = lstatSync(path);
-    } catch {
-      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
     }
     if (stat.isSymbolicLink()) {
       unlinkSync(path);
@@ -43,9 +45,17 @@ describe('SnapshotManager containment and recovery truth', () => {
     rmSync(path, { recursive: true, force: true });
   }
 
-  afterEach(() => {
-    purge(project);
-    purge(outside);
+  afterEach(async () => {
+    // Rejected snapshots return after scheduling nonblocking temporary-tree
+    // removal. Complete that owned work before recursively removing fixtures.
+    await settleDiscardedTrees();
+    try {
+      purge(project);
+    } finally {
+      purge(outside);
+    }
+    expect(existsSync(project)).toBe(false);
+    expect(existsSync(outside)).toBe(false);
   });
 
   test('rejects session traversal and never prunes outside storage', async () => {
