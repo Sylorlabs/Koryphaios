@@ -4815,37 +4815,45 @@ function requiredCoreSkillNames(contract: TaskContract): string[] {
   ];
 }
 
+interface SkillResolverOptions {
+  pins?: string[];
+  remove?: string[];
+  collisionChoices?: Record<string, SkillSource>;
+  targetMedium?: string;
+  contextBudget?: number;
+  /** Authored per-skill budgets are useful diagnostics when a user has
+   * explicitly enabled skill-context limiting. They are otherwise metadata,
+   * and should not produce a warning on every turn. */
+  warnOnAuthoredBudgetOverflow?: boolean;
+  skillRevisions?: readonly SkillRevision[];
+  activePaths?: string[];
+  /** Skills the agent explicitly blocked for this session via
+   * manage_skill_feeding. A blocked skill is never selected for its own
+   * trigger, pin, or required-core status — the agent's refusal wins and a
+   * warning records the override. When a blocked skill is a hierarchy
+   * dependency of a selected skill it still appears, but only as a minimal
+   * stub, so the selected manifest remains hierarchy closed. */
+  agentBlocked?: readonly string[];
+  /** Production preview admission: do not inject blocked guidance, including dependencies. */
+  previewAdmission?: (skill: SkillRevision) => string | undefined;
+  /** Skills whose full instructions the agent already holds in its live
+   * context (a load_skill_detail result that compaction, pruning, or a
+   * context shrink has not removed). They are fed as `reminder` pointers
+   * only, so the feeder does not re-stuff text the agent already ate. */
+  detailAlreadyInContext?: readonly string[];
+}
+
+interface SkillBundleResearchReceipt {
+  directDecisions?: Map<string, SkillTriggerDecision>;
+  directRejections?: Map<string, string>;
+  finalRejections?: Map<string, string>;
+}
+
 export function resolveSkills(
   projectRoot: string,
   prompt: string,
   contract: TaskContract,
-  options: {
-    pins?: string[];
-    remove?: string[];
-    collisionChoices?: Record<string, SkillSource>;
-    targetMedium?: string;
-    contextBudget?: number;
-    /** Authored per-skill budgets are useful diagnostics when a user has
-     * explicitly enabled skill-context limiting. They are otherwise metadata,
-     * and should not produce a warning on every turn. */
-    warnOnAuthoredBudgetOverflow?: boolean;
-    skillRevisions?: readonly SkillRevision[];
-    activePaths?: string[];
-    /** Skills the agent explicitly blocked for this session via
-     * manage_skill_feeding. A blocked skill is never selected for its own
-     * trigger, pin, or required-core status — the agent's refusal wins and a
-     * warning records the override. When a blocked skill is a hierarchy
-     * dependency of a selected skill it still appears, but only as a minimal
-     * stub, so the selected manifest remains hierarchy closed. */
-    agentBlocked?: readonly string[];
-    /** Production preview admission: do not inject blocked guidance, including dependencies. */
-    previewAdmission?: (skill: SkillRevision) => string | undefined;
-    /** Skills whose full instructions the agent already holds in its live
-     * context (a load_skill_detail result that compaction, pruning, or a
-     * context shrink has not removed). They are fed as `reminder` pointers
-     * only, so the feeder does not re-stuff text the agent already ate. */
-    detailAlreadyInContext?: readonly string[];
-  } = {},
+  options: SkillResolverOptions = {},
 ): SkillResolverResult {
   const evidence = collectSkillEvidence(
     projectRoot,
@@ -4855,6 +4863,19 @@ export function resolveSkills(
     options.activePaths,
   );
   const listed = options.skillRevisions ? [...options.skillRevisions] : listSkills(projectRoot);
+  return resolveSkillBundle(prompt, contract, options, evidence, listed);
+}
+
+// The normal resolver and the detached research comparison use one exact
+// assembly implementation. Only the research caller supplies an observer.
+function resolveSkillBundle(
+  prompt: string,
+  contract: TaskContract,
+  options: SkillResolverOptions,
+  evidence: SkillEvidence,
+  listed: readonly SkillRevision[],
+  research?: SkillBundleResearchReceipt,
+): SkillResolverResult {
   const active = listed.filter((skill) => skill.state === 'active' && skill.validation.valid);
   const candidateRejections = new Map<string, string>();
   for (const skill of listed.filter(
@@ -4935,6 +4956,11 @@ export function resolveSkills(
     );
     if (decision.matched) directDecisions.set(skill.name, decision);
     else candidateRejections.set(skill.name, decision.reason ?? 'Rejected: no trigger matched');
+  }
+
+  if (research) {
+    research.directDecisions = new Map(directDecisions);
+    research.directRejections = new Map(candidateRejections);
   }
 
   const requiredCore = requiredCoreSkillNames(contract);
@@ -5400,6 +5426,11 @@ export function resolveSkills(
     if (reason.includes('removed explicitly')) return 2;
     return 1;
   };
+  if (research) {
+    research.finalRejections = new Map(
+      [...candidateRejections].filter(([name]) => !selectedSkillNames.has(name)),
+    );
+  }
   const allRejectedCandidates = [...candidateRejections]
     .filter(([name]) => !selectedSkillNames.has(name))
     .map(([name, reason]) => ({ name, reason: reason.slice(0, 240) }))
@@ -5466,6 +5497,303 @@ export function resolveSkills(
     evidence,
     warnings,
     omittedLazyAncestors,
+  };
+}
+
+type BoundBundleShadowReason =
+  | 'certificate-not-bound'
+  | 'compile-target-already-derived'
+  | 'ordinary-source-snapshot-required'
+  | 'contract-goal-mismatch'
+  | 'legacy-veto-or-duplicate'
+  | 'source-snapshot-changed'
+  | 'primary-not-new'
+  | 'other-direct-decisions-changed'
+  | 'other-final-rejections-changed'
+  | 'prior-selection-changed'
+  | 'new-selection-not-exact-primary'
+  | 'hierarchy-changed-or-blocked'
+  | 'budget-changed-or-overflow'
+  | 'primary-preview-not-admitted';
+
+interface BoundBundleShadowSummary {
+  count: number;
+  totalContextCost: number;
+  contextBudget: number;
+  manifestHash: string;
+  primarySelected: boolean;
+  primaryDirect: boolean;
+  blocked: boolean;
+}
+
+interface BoundBundleShadowFacts {
+  baselinePrimaryNoBoundedTrigger: boolean;
+  candidatePrimaryExactMedium: boolean;
+  otherDirectPreserved: boolean;
+  otherFinalRejectionsPreserved: boolean;
+  priorSelectedPreserved: boolean;
+  priorOrderPreserved: boolean;
+  priorIdentityAndDirectnessPreserved: boolean;
+  priorReasonsPreserved: boolean;
+  priorRepresentationPreserved: boolean;
+  priorPromptBlocksPreserved: boolean;
+  priorCostsPreserved: boolean;
+  onlyNewPrimary: boolean;
+  hierarchyPreserved: boolean;
+  budgetPreserved: boolean;
+  fitsExistingBudget: boolean;
+  budgetDecisionsPreserved: boolean;
+  primaryPreviewAdmitted: boolean;
+}
+
+interface BoundBundleShadowDiagnostic {
+  status: 'hold' | 'counterfactual-compatible';
+  reasons: BoundBundleShadowReason[];
+  medium?: string;
+  before?: BoundBundleShadowSummary;
+  after?: BoundBundleShadowSummary;
+  facts?: BoundBundleShadowFacts;
+}
+
+/**
+ * Inert research comparison, not a resolver entrypoint or delivery permission.
+ * Use a source-owned ordinary revision scan and source-owned bound observation
+ * only. No caller-provided evidence or alternate revision set is accepted.
+ * Outputs contain aggregate counts, identities and fixed compatibility flags,
+ * not selected instructions or a usable prospective bundle.
+ */
+export function inspectBoundMediumBundleShadow(
+  projectRoot: string,
+  prompt: string,
+  contract: TaskContract,
+  options: SkillResolverOptions = {},
+): BoundBundleShadowDiagnostic {
+  const certificate = inspectBoundMediumRestorationShadow(prompt, options.targetMedium);
+  if (certificate.status !== 'bound-positive-only') {
+    return { status: 'hold', reasons: ['certificate-not-bound'] };
+  }
+  const medium = certificate.medium;
+  const hold = (reason: BoundBundleShadowReason): BoundBundleShadowDiagnostic => ({
+    status: 'hold',
+    reasons: [reason],
+    medium,
+  });
+  // The actual compile path already supplies an unambiguous derived target.
+  if (options.targetMedium === undefined && deriveAuthoritativeTargetMedium(prompt) !== undefined) {
+    return hold('compile-target-already-derived');
+  }
+  if (contract.goal !== prompt.trim()) return hold('contract-goal-mismatch');
+  const previewAdmission = options.previewAdmission;
+  if (!previewAdmission || options.skillRevisions !== undefined) {
+    return hold('ordinary-source-snapshot-required');
+  }
+
+  const evidence = collectSkillEvidence(
+    projectRoot,
+    prompt,
+    contract,
+    options.targetMedium,
+    options.activePaths,
+  );
+  if (evidence.declaredMedia.includes(medium) || evidence.negatedMedia.includes(medium)) {
+    return hold('legacy-veto-or-duplicate');
+  }
+  const counterfactualEvidence: SkillEvidence = {
+    ...evidence,
+    declaredMedia: [...evidence.declaredMedia, medium],
+  };
+  const primary = PRIMARY_MEDIUM_SKILLS[medium];
+  if (!primary) return hold('certificate-not-bound');
+  const listed = listSkills(projectRoot);
+  const sourceSnapshot = sha256(JSON.stringify(listed));
+  const contractSnapshot = structuredClone(contract);
+  const contractDigest = sha256(JSON.stringify(contractSnapshot));
+  // Ordinary synthetic callbacks run at most once for the identical source
+  // revision object in both hypothetical passes. An unobserved primary must
+  // actually be checked by the same existing callback; no admission is invented.
+  const observedPreview = new Map<SkillRevision, string | undefined>();
+  const comparisonOptions: SkillResolverOptions = {
+    ...options,
+    ...(options.pins ? { pins: [...options.pins] } : {}),
+    ...(options.remove ? { remove: [...options.remove] } : {}),
+    ...(options.activePaths ? { activePaths: [...options.activePaths] } : {}),
+    ...(options.collisionChoices ? { collisionChoices: { ...options.collisionChoices } } : {}),
+    ...(options.agentBlocked ? { agentBlocked: [...options.agentBlocked] } : {}),
+    ...(options.detailAlreadyInContext
+      ? { detailAlreadyInContext: [...options.detailAlreadyInContext] }
+      : {}),
+    previewAdmission: (skill) => {
+      if (!observedPreview.has(skill)) observedPreview.set(skill, previewAdmission(skill));
+      return observedPreview.get(skill);
+    },
+  };
+  const beforeReceipt: SkillBundleResearchReceipt = {};
+  const afterReceipt: SkillBundleResearchReceipt = {};
+  const before = resolveSkillBundle(
+    prompt,
+    contractSnapshot,
+    comparisonOptions,
+    evidence,
+    listed,
+    beforeReceipt,
+  );
+  if (
+    sha256(JSON.stringify(listed)) !== sourceSnapshot ||
+    sha256(JSON.stringify(contractSnapshot)) !== contractDigest
+  ) {
+    return hold('source-snapshot-changed');
+  }
+  const after = resolveSkillBundle(
+    prompt,
+    contractSnapshot,
+    comparisonOptions,
+    counterfactualEvidence,
+    listed,
+    afterReceipt,
+  );
+  if (
+    sha256(JSON.stringify(listed)) !== sourceSnapshot ||
+    sha256(JSON.stringify(contractSnapshot)) !== contractDigest
+  ) {
+    return hold('source-snapshot-changed');
+  }
+
+  const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+  const otherEntries = <T>(entries: ReadonlyMap<string, T>) =>
+    [...entries]
+      .filter(([name]) => name !== primary)
+      .sort(([left], [right]) => left.localeCompare(right));
+  const beforeDirect = beforeReceipt.directDecisions!;
+  const afterDirect = afterReceipt.directDecisions!;
+  const baselinePrimaryNoBoundedTrigger =
+    !beforeDirect.has(primary) &&
+    beforeReceipt.directRejections!.get(primary) ===
+      'Rejected: no bounded trigger evidence matched';
+  const candidatePrimaryExactMedium = same(afterDirect.get(primary)?.evidenceUsed, [
+    `declared-medium:${medium}`,
+  ]);
+  const otherDirectPreserved =
+    same(otherEntries(beforeDirect), otherEntries(afterDirect)) &&
+    same(
+      otherEntries(beforeReceipt.directRejections!),
+      otherEntries(afterReceipt.directRejections!),
+    );
+  const otherFinalRejectionsPreserved = same(
+    otherEntries(beforeReceipt.finalRejections!),
+    otherEntries(afterReceipt.finalRejections!),
+  );
+
+  const oldNames = new Set(before.selected.map((entry) => entry.skill.name));
+  const retained = after.selected.filter((entry) => oldNames.has(entry.skill.name));
+  const additions = after.selected.filter((entry) => !oldNames.has(entry.skill.name));
+  const afterByName = new Map(after.selected.map((entry) => [entry.skill.name, entry]));
+  const priorEntriesMatch = (check: (left: ResolvedSkill, right: ResolvedSkill) => boolean) =>
+    before.selected.every((entry) => {
+      const next = afterByName.get(entry.skill.name);
+      return next !== undefined && check(entry, next);
+    });
+  const priorOrderPreserved = same(
+    before.selected.map((entry) => entry.skill.name),
+    retained.map((entry) => entry.skill.name),
+  );
+  const priorIdentityAndDirectnessPreserved = priorEntriesMatch(
+    (left, right) => left.skill === right.skill && left.directSelection === right.directSelection,
+  );
+  const priorReasonsPreserved = priorEntriesMatch((left, right) => left.reason === right.reason);
+  const priorRepresentationPreserved = priorEntriesMatch(
+    (left, right) => left.representation === right.representation,
+  );
+  const priorPromptBlocksPreserved = priorEntriesMatch(
+    (left, right) => left.promptText === right.promptText,
+  );
+  const priorCostsPreserved = priorEntriesMatch(
+    (left, right) =>
+      left.contextCost === right.contextCost &&
+      left.fullContextCost === right.fullContextCost &&
+      left.omittedDetailChars === right.omittedDetailChars,
+  );
+  const priorSelectedPreserved =
+    priorOrderPreserved &&
+    priorIdentityAndDirectnessPreserved &&
+    priorReasonsPreserved &&
+    priorRepresentationPreserved &&
+    priorPromptBlocksPreserved &&
+    priorCostsPreserved;
+  const newlySelected = additions.length === 1 ? additions[0] : undefined;
+  const onlyNewPrimary =
+    Boolean(newlySelected) &&
+    newlySelected!.skill.name === primary &&
+    newlySelected!.directSelection === true &&
+    newlySelected!.representation === 'full';
+  const hierarchyPreserved =
+    !before.blocked &&
+    !after.blocked &&
+    same(before.collisions, after.collisions) &&
+    same(before.selectionConflicts, after.selectionConflicts) &&
+    same(before.hierarchyErrors, after.hierarchyErrors) &&
+    same(before.omittedLazyAncestors, after.omittedLazyAncestors);
+  const fitsExistingBudget =
+    before.contextBudget === after.contextBudget &&
+    before.totalContextCost <= before.contextBudget &&
+    after.totalContextCost <= after.contextBudget &&
+    after.totalContextCost > before.totalContextCost;
+  const budgetDecisionsPreserved =
+    same(before.omittedByBudget, after.omittedByBudget) &&
+    same(before.compressedByBudget, after.compressedByBudget) &&
+    same(before.warnings, after.warnings);
+  const budgetPreserved = fitsExistingBudget && budgetDecisionsPreserved;
+  const primaryEntry = after.selected.find((entry) => entry.skill.name === primary);
+  const primaryPreviewAdmitted =
+    primaryEntry !== undefined &&
+    observedPreview.has(primaryEntry.skill) &&
+    observedPreview.get(primaryEntry.skill) === undefined;
+  const facts: BoundBundleShadowFacts = {
+    baselinePrimaryNoBoundedTrigger,
+    candidatePrimaryExactMedium,
+    otherDirectPreserved,
+    otherFinalRejectionsPreserved,
+    priorSelectedPreserved,
+    priorOrderPreserved,
+    priorIdentityAndDirectnessPreserved,
+    priorReasonsPreserved,
+    priorRepresentationPreserved,
+    priorPromptBlocksPreserved,
+    priorCostsPreserved,
+    onlyNewPrimary,
+    hierarchyPreserved,
+    budgetPreserved,
+    fitsExistingBudget,
+    budgetDecisionsPreserved,
+    primaryPreviewAdmitted,
+  };
+  const reasons: BoundBundleShadowReason[] = [];
+  if (!baselinePrimaryNoBoundedTrigger || !candidatePrimaryExactMedium)
+    reasons.push('primary-not-new');
+  if (!otherDirectPreserved) reasons.push('other-direct-decisions-changed');
+  if (!otherFinalRejectionsPreserved) reasons.push('other-final-rejections-changed');
+  if (!priorSelectedPreserved) reasons.push('prior-selection-changed');
+  if (!onlyNewPrimary) reasons.push('new-selection-not-exact-primary');
+  if (!hierarchyPreserved) reasons.push('hierarchy-changed-or-blocked');
+  if (!budgetPreserved) reasons.push('budget-changed-or-overflow');
+  if (!primaryPreviewAdmitted) reasons.push('primary-preview-not-admitted');
+  const summary = (result: SkillResolverResult): BoundBundleShadowSummary => ({
+    count: result.selected.length,
+    totalContextCost: result.totalContextCost,
+    contextBudget: result.contextBudget,
+    manifestHash: result.manifestHash,
+    primarySelected: result.selected.some((entry) => entry.skill.name === primary),
+    primaryDirect: result.selected.some(
+      (entry) => entry.skill.name === primary && entry.directSelection === true,
+    ),
+    blocked: result.blocked,
+  });
+  return {
+    status: reasons.length ? 'hold' : 'counterfactual-compatible',
+    reasons,
+    medium,
+    before: summary(before),
+    after: summary(after),
+    facts,
   };
 }
 
