@@ -16,6 +16,7 @@ Source curation for `php-engineering`. Routing fixtures and eval IDs remain in `
   - Opened 2026-11-07; refresh within 60 days. The manual explicitly states that `exit()` does not execute `finally` blocks.
   - Adopt this termination boundary; adapt cleanup checks to return, exception, and exit paths actually used. Reject the claim that `finally` always runs or that every process termination preserves cleanup.
 - **PHP manual index**: https://www.php.net/manual/en/
+  - Scope: official manual index reviewed 2027-01-02; language, runtime, and extension claims remain version qualified.
   - Preserved use: current language, runtime, extension, and standard library reference discovery.
   - Limit: the index alone is not evidence for version specific extension or worker behavior.
 

@@ -27,7 +27,8 @@ Kafka documentation establishes topic, partition, key, ordering, and consumer gr
 ## Maintained sources
 
 - **Apache Kafka documentation**: https://kafka.apache.org/documentation/
-  - Scope: current Kafka documentation checked 2026-09-06.
+  - Scope: general documentation navigation previously checked 2026-09-06 and reviewed 2027-01-02, resolving to Kafka 4.4.x: https://kafka.apache.org/44/.
+  - Current corroboration: https://kafka.apache.org/44/getting-started/introduction/, https://kafka.apache.org/44/design/design/, and https://kafka.apache.org/44/streams/core-concepts/. These versioned references do not establish target broker, processor, or sink behavior.
   - Use: topic, partition, key, ordering, replication, and consumer concepts.
 - **Apache Kafka 4.0 design documentation**: https://kafka.apache.org/40/design/design/
   - Scope: Kafka 4.0 design reference checked 2026-09-06.

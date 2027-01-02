@@ -107,10 +107,10 @@
     {
       "url": "https://www.php.net/manual/en/",
       "sourceType": "official-docs",
-      "versionScope": "PHP manual as available 2026-09-04",
+      "versionScope": "PHP manual index observed on 2027-01-02; language, runtime, and extension claims remain version qualified.",
       "staleAfterDays": 60,
       "notes": "PHP language/runtime, type, request, and library reference.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2027-01-02"
     },
     {
       "url": "https://www.php.net/manual/en/language.types.declarations.php",

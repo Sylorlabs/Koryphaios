@@ -47,7 +47,8 @@ The table is a verification plan, not a claim that documentation proves runtime 
   - Conditional envelope reference for event identity, type, source, subject, and time; correlation remains a repository or extension mapping.
   - Verified 2026-09-06.
 - Apache Kafka documentation: https://kafka.apache.org/documentation/
-  - Existing source retained from 2026-09-04 and refreshed 2026-11-07 for partition ordering and consumer concepts.
+  - Existing navigation source retained from 2026-09-04, refreshed 2026-11-07, and reviewed 2027-01-02. The current reference displayed Kafka 4.4.x: https://kafka.apache.org/44/.
+  - Current corroboration for partition ordering, replay, and delivery concepts: https://kafka.apache.org/44/getting-started/introduction/ and https://kafka.apache.org/44/design/design/. These references are specific to Kafka, not proof of the target broker version or application effects.
 - Kafka design: https://kafka.apache.org/40/design/design/
   - Conditional source for offsets, redelivery, transactions, and Kafka-specific delivery semantics.
   - Verified 2026-11-07.

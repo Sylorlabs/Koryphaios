@@ -13,6 +13,7 @@ Source curation for `python-engineering`. Routing fixtures and eval IDs remain i
   - Conditional: context managers should clarify real resource ownership, not wrap trivial values for style.
   - Limit: context-manager use does not establish that third-party cleanup itself is correct.
 - **Python 3 documentation index**: https://docs.python.org/3/
+  - Scope: index displayed Python 3.15.3 when reviewed 2027-01-02. This is the documentation version, not the project's interpreter version.
   - Preserved use: language, standard-library, and interpreter-version reference discovery.
   - Limit: the current documentation index must be reconciled with the project's supported Python range.
 
