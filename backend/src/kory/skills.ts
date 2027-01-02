@@ -3178,20 +3178,23 @@ function cloneSkillRevisions(revisions: readonly SkillRevision[]): SkillRevision
   return revisions.map((revision) => structuredClone(revision));
 }
 
-function scanCached(root: string, source: SkillSource): SkillRevision[] {
+function scanCachedEntry(root: string, source: SkillSource): SkillScanCacheEntry {
   const fingerprint = skillRootFingerprint(root);
   const cached = skillScanCache.get(root);
-  if (cached && cached.fingerprint === fingerprint) return cloneSkillRevisions(cached.revisions);
+  if (cached && cached.fingerprint === fingerprint) return cached;
   const revisions = scan(root, source);
   if (skillScanCache.size >= SKILL_SCAN_CACHE_LIMIT && !skillScanCache.has(root)) {
     const oldest = skillScanCache.keys().next().value;
     if (oldest !== undefined) skillScanCache.delete(oldest);
   }
-  skillScanCache.set(root, { fingerprint, revisions });
-  return cloneSkillRevisions(revisions);
+  const entry = { fingerprint, revisions };
+  skillScanCache.set(root, entry);
+  return entry;
 }
 
-export function listSkills(projectRoot: string): SkillRevision[] {
+function currentSkillScanEntries(
+  projectRoot: string,
+): readonly [SkillScanCacheEntry, SkillScanCacheEntry] {
   const personal = personalRoot();
   const project = join(resolve(projectRoot), '.koryphaios', 'skills');
   // A cache hit means this process has already run the seeder for both roots.
@@ -3203,13 +3206,49 @@ export function listSkills(projectRoot: string): SkillRevision[] {
     personalEntry.fingerprint === skillRootFingerprint(personal) &&
     projectEntry.fingerprint === skillRootFingerprint(project)
   ) {
-    return [
-      ...cloneSkillRevisions(personalEntry.revisions),
-      ...cloneSkillRevisions(projectEntry.revisions),
-    ];
+    return [personalEntry, projectEntry];
   }
   seedDefaultSkills();
-  return [...scanCached(personal, 'personal'), ...scanCached(project, 'project')];
+  return [scanCachedEntry(personal, 'personal'), scanCachedEntry(project, 'project')];
+}
+
+export function listSkills(projectRoot: string): SkillRevision[] {
+  return currentSkillScanEntries(projectRoot).flatMap((entry) =>
+    cloneSkillRevisions(entry.revisions),
+  );
+}
+
+export type SkillHealthRevisionIdentity = readonly [
+  name: string,
+  source: SkillSource,
+  state: SkillState,
+  hash: string,
+];
+
+export interface SkillHealthInventoryObservation {
+  readonly identities: readonly SkillHealthRevisionIdentity[];
+  cloneRevisions(): SkillRevision[];
+}
+
+/** Read-only health presentation snapshot. Validate the same personal/project
+ * fingerprints and seeder path as listSkills before capturing exact ordered
+ * identities. No raw mutable cache entry escapes. The full cloned revisions
+ * are needed only by a newly started health build, not a same-key waiter. */
+export function observeSkillInventoryForHealth(
+  projectRoot: string,
+): SkillHealthInventoryObservation {
+  const entries = currentSkillScanEntries(projectRoot);
+  const identities = Object.freeze(
+    entries.flatMap((entry) =>
+      entry.revisions.map((revision) =>
+        Object.freeze([revision.name, revision.source, revision.state, revision.hash] as const),
+      ),
+    ),
+  );
+  return {
+    identities,
+    cloneRevisions: () => entries.flatMap((entry) => cloneSkillRevisions(entry.revisions)),
+  };
 }
 
 function isUnmodifiedBundledRevision(skill: SkillRevision): boolean {
