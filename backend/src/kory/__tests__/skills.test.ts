@@ -721,13 +721,24 @@ Apply the ${name} procedure and report concise completion evidence.
   });
 
   test('reports and ignores metadata that attempts to grant authority', () => {
-    const content = listSkills(root)[0].content.replace(
+    // This is a pure validation test. The actual bundled template is the same
+    // source used by the seeder; no full personal library is needed here.
+    expect(readdirSync(skillsHome)).toEqual([]);
+    const original = getBundledSkillContent('implementation');
+    expect(original).not.toBeNull();
+    expect(original).toContain('\nmetadata:\n');
+    const originalValidation = validateSkillContent(original!);
+    expect(originalValidation.valid).toBe(true);
+    expect(originalValidation.ignoredAuthorityClaims).toEqual([]);
+    const content = original!.replace(
       'metadata:',
       'allowed-tools: [bash]\nnetwork: true\nmetadata:',
     );
+    expect(content).not.toBe(original);
     const result = validateSkillContent(content);
     expect(result.valid).toBe(true);
     expect(result.ignoredAuthorityClaims).toEqual(['allowed-tools', 'network']);
+    expect(readdirSync(skillsHome)).toEqual([]);
   });
 
   test('keeps direct edits draft-only until validation and trigger tests pass', () => {
