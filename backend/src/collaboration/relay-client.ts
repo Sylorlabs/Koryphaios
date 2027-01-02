@@ -401,13 +401,15 @@ export class RelayClient {
 
       const ws = new WebSocket(url);
       this.ws = ws;
+      let opened = false;
 
       const timeout = setTimeout(() => {
-        ws.close();
         reject(new Error('Relay WS connection timed out'));
+        ws.close();
       }, 10_000);
 
       ws.addEventListener('open', () => {
+        opened = true;
         clearTimeout(timeout);
         log.info({ sessionId: this.sessionId }, 'Connected to relay as host');
         resolve();
@@ -436,6 +438,7 @@ export class RelayClient {
 
       ws.addEventListener('close', (e) => {
         clearTimeout(timeout);
+        if (!opened) reject(new Error('Relay WS closed before opening'));
         this.ws = null;
         if (!this.intentionalClose && this.sessionToken) {
           log.warn({ code: e.code }, 'Relay WS closed, reconnecting in 5s');

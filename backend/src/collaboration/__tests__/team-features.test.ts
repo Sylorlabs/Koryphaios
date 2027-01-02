@@ -1,24 +1,130 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { serverLog } from '../../logger';
 import { DEFAULT_COLLABORATION_POLICY } from '@koryphaios/shared';
 import { BashTool } from '../../tools/bash';
 import { clearCollaborationToolPolicy, setCollaborationToolPolicy } from '../tool-policy';
 import { canBindLoopback } from '../../__tests__/runtime-capabilities';
-import type { StreamRequest } from '../../providers/types';
+import type { ProviderEvent, StreamRequest } from '../../providers/types';
 
-const port = 18_181;
-const relayUrl = `http://127.0.0.1:${port}`;
+let nextPort = 18_181;
+let port = nextPort;
+let relayUrl = `http://127.0.0.1:${port}`;
 const hostSecret = 'team-feature-host-secret';
-let relay: ReturnType<typeof Bun.spawn>;
+let relay: ReturnType<typeof Bun.spawn> | undefined;
+type RelayStdout = {
+  child: ReturnType<typeof Bun.spawn>;
+  done: Promise<void>;
+  cancel: () => Promise<void>;
+};
+let relayStdout: RelayStdout | undefined;
 const LOOPBACK_AVAILABLE = canBindLoopback();
 
-async function waitForRelay() {
-  for (let attempt = 0; attempt < 120; attempt++) {
+async function boundedStep<T>(name: string, work: Promise<T>, timeoutMs = 10_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timed out during ${name}`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function readRelayStartup(
+  child: ReturnType<typeof Bun.spawn>,
+  selectedPort: number,
+): Promise<void> {
+  const output = child.stdout;
+  if (!(output instanceof ReadableStream)) {
+    return Promise.reject(new Error('Test relay stdout is not a readable pipe'));
+  }
+  const reader = output.getReader();
+  const expectedLine = `Koryphaios relay running on :${selectedPort}`;
+  return new Promise<void>((acknowledge, reject) => {
+    let acknowledged = false;
+    let reading = true;
+    let pending = '';
+    let startupBytes = 0;
+    const decoder = new TextDecoder();
+    const drain = async () => {
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) {
+            if (!acknowledged) {
+              throw new Error('Test relay stdout ended before startup acknowledgement');
+            }
+            return;
+          }
+          if (!acknowledged) {
+            startupBytes += value.byteLength;
+            if (startupBytes > 16_384) {
+              throw new Error('Test relay startup output exceeded its acknowledgement budget');
+            }
+          }
+          process.stdout.write(value);
+          if (acknowledged) continue;
+          pending += decoder.decode(value, { stream: true });
+          let newline = pending.indexOf('\n');
+          while (newline !== -1) {
+            const line = pending.slice(0, newline).replace(/\r$/, '');
+            pending = pending.slice(newline + 1);
+            if (line === expectedLine) {
+              acknowledged = true;
+              pending = '';
+              acknowledge();
+              break;
+            }
+            newline = pending.indexOf('\n');
+          }
+        }
+      } finally {
+        reading = false;
+        reader.releaseLock();
+      }
+    };
+    const done = drain().catch((error: unknown) => {
+      if (!acknowledged) reject(error);
+      else throw error;
+    });
+    // Report any late forwarding failure immediately; teardown also awaits it.
+    void done.catch((error: unknown) =>
+      serverLog.debug({ err: String(error) }, 'Relay fixture stdout forwarding failed'),
+    );
+    relayStdout = {
+      child,
+      done,
+      cancel: () => (reading ? reader.cancel() : Promise.resolve()),
+    };
+  });
+}
+
+async function waitForRelay(child: ReturnType<typeof Bun.spawn>) {
+  const deadline = Date.now() + 5_000;
+  // The child's own stdout line is emitted only after Bun.serve succeeds.
+  // A health response at an occupied fixture port cannot substitute for it.
+  await boundedStep(
+    'test relay startup acknowledgement',
+    Promise.race([
+      readRelayStartup(child, port),
+      child.exited.then((code) => {
+        throw new Error(`Test relay exited before startup acknowledgement: ${code}`);
+      }),
+    ]),
+    Math.max(1, deadline - Date.now()),
+  );
+  while (Date.now() < deadline) {
+    if (typeof child.exitCode === 'number') {
+      throw new Error(`Test relay exited before readiness: ${child.exitCode}`);
+    }
     try {
-      if ((await fetch(`${relayUrl}/health`)).ok) return;
+      const response = await fetch(`${relayUrl}/health`, { signal: AbortSignal.timeout(250) });
+      if (response.ok && child.exitCode === null) return;
     } catch (err: unknown) {
-      // Relay hasn't started yet; retry on next polling tick.
       serverLog.debug(
         { err: err instanceof Error ? err.message : String(err) },
         'Relay not yet up; retrying',
@@ -29,40 +135,109 @@ async function waitForRelay() {
   throw new Error('Test relay did not start');
 }
 
+async function requireHealthyFixtureRelay(): Promise<void> {
+  const child = relay;
+  if (!child || child.exitCode !== null) throw new Error('Test relay is not running');
+  const response = await fetch(`${relayUrl}/health`, { signal: AbortSignal.timeout(2_000) });
+  expect(response.status).toBe(200);
+  expect(child.exitCode).toBeNull();
+}
+
+async function stopFixtureRelay(): Promise<void> {
+  const child = relay;
+  relay = undefined;
+  if (!child) return;
+  const output = relayStdout?.child === child ? relayStdout : undefined;
+  if (output) relayStdout = undefined;
+  try {
+    if (child.exitCode === null) child.kill('SIGKILL');
+    await boundedStep('isolated fixture relay exit', child.exited, 5_000);
+  } finally {
+    if (output) {
+      try {
+        await boundedStep('isolated fixture relay stdout drain', output.done, 1_000);
+      } catch (error) {
+        await boundedStep('isolated fixture relay stdout cancellation', output.cancel(), 1_000);
+        throw error;
+      }
+    }
+  }
+}
+
 function nextMessage(
   ws: WebSocket,
   type: string,
   timeoutMs = 5_000,
 ): Promise<Record<string, unknown>> {
   return new Promise((resolveMessage, reject) => {
-    const timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${type}`)), timeoutMs);
-    const listener = (event: MessageEvent) => {
-      const message = JSON.parse(String(event.data)) as Record<string, unknown>;
-      if (message.type !== type) return;
+    const cleanup = () => {
       clearTimeout(timeout);
       ws.removeEventListener('message', listener);
-      resolveMessage(message);
+      ws.removeEventListener('error', disconnected);
+      ws.removeEventListener('close', disconnected);
     };
+    const disconnected = () => {
+      cleanup();
+      reject(new Error(`Socket ended before ${type}`));
+    };
+    const listener = (event: MessageEvent) => {
+      try {
+        const message = JSON.parse(String(event.data)) as Record<string, unknown>;
+        if (message.type !== type) return;
+        cleanup();
+        resolveMessage(message);
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    };
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error(`Timed out waiting for ${type}`));
+    }, timeoutMs);
     ws.addEventListener('message', listener);
+    ws.addEventListener('error', disconnected);
+    ws.addEventListener('close', disconnected);
   });
 }
 
-beforeAll(async () => {
+beforeEach(async () => {
   if (!LOOPBACK_AVAILABLE) return;
-  relay = Bun.spawn(['bun', 'run', resolve(import.meta.dir, '../../../../relay/server.ts')], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      HOST_SECRET: hostSecret,
-      JWT_SECRET: 'team-feature-jwt-secret',
+  // Give each test a distinct listener so its old clients cannot target the next one.
+  port = nextPort++;
+  relayUrl = `http://127.0.0.1:${port}`;
+  relay = Bun.spawn(
+    [
+      process.execPath,
+      '--no-env-file',
+      'run',
+      resolve(import.meta.dir, '../../../../relay/server.ts'),
+    ],
+    {
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        HOST_SECRET: hostSecret,
+        JWT_SECRET: 'team-feature-jwt-secret',
+      },
+      stdout: 'pipe',
+      stderr: 'inherit',
     },
-    stdout: 'ignore',
-    stderr: 'ignore',
-  });
-  await waitForRelay();
+  );
+  try {
+    await waitForRelay(relay);
+  } catch (error) {
+    try {
+      await stopFixtureRelay();
+    } catch (cleanupError) {
+      serverLog.debug({ err: String(cleanupError) }, 'Relay fixture startup cleanup failed');
+    }
+    throw error;
+  }
 });
 
-afterAll(() => relay?.kill());
+afterEach(stopFixtureRelay);
 
 describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
   test('joins expose host-selected folder names without host filesystem paths', async () => {
@@ -237,21 +412,31 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
         },
       },
     } as never);
-    expect(() => setSharedProviders(['openai'], { openai: ['test-model'] })).toThrow(
-      'connected account',
-    );
-    setSharedProviders(['openai'], { openai: ['test-model'] }, { openai: activeAccount });
     const guest = new RelayGuestClient();
+    const deadline = Date.now() + 45_000;
+    const step = <T>(name: string, work: () => Promise<T>): Promise<T> => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0)
+        return Promise.reject(new Error(`Model sharing budget reached at ${name}`));
+      return boundedStep(`model sharing: ${name}`, work(), Math.min(10_000, remaining));
+    };
+    let failed = false;
     try {
-      const sharing = await startModelSharing('Micah');
+      expect(() => setSharedProviders(['openai'], { openai: ['test-model'] })).toThrow(
+        'connected account',
+      );
+      setSharedProviders(['openai'], { openai: ['test-model'] }, { openai: activeAccount });
+      const sharing = await step('start sharing', () => startModelSharing('Micah'));
       expect(sharing.joinCode).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
       expect(modelSharingStatus().joinCode).toBe(sharing.joinCode);
-      const connection = await connectToProviderHost(sharing.joinCode.toLowerCase(), 'Recipient');
+      const connection = await step('connect recipient', () =>
+        connectToProviderHost(sharing.joinCode.toLowerCase(), 'Recipient'),
+      );
       expect(connection.hostName).toBe('Micah');
       expect(registered[0]?.config.label).toBe('Micah · openai');
       expect(registered[0]?.listModels()[0]?.id).toBe('test-model');
       expect(JSON.stringify(registered[0]?.config)).not.toContain(credential);
-      const renamed = await startModelSharing('Study group');
+      const renamed = await step('rename host', () => startModelSharing('Study group'));
       expect(renamed.joinCode).toBe(sharing.joinCode);
       for (
         let attempt = 0;
@@ -263,19 +448,21 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       disconnectFromProviderHost();
       expect(modelSharingStatus().active).toBe(true);
       const catalogReady = new Promise<any>((resolveCatalog) => guest.onCatalog(resolveCatalog));
-      await guest.connect(sharing.joinCode, 'Guest');
-      const catalog = await catalogReady;
+      await step('connect guest', () => guest.connect(sharing.joinCode, 'Guest'));
+      const catalog = await step('receive guest catalog', () => catalogReady);
       expect(catalog.hostName).toBe('Study group');
       expect(JSON.stringify(catalog)).not.toContain(credential);
       expect(JSON.stringify(catalog)).not.toContain('host-login-secret');
-      const events = [];
-      for await (const event of guest.requestInference({
-        provider: 'openai',
-        model: 'test-model',
-        messages: [],
-        systemPrompt: '',
-      }))
-        events.push(event);
+      const events: ProviderEvent[] = [];
+      await step('receive initial inference', async () => {
+        for await (const event of guest.requestInference({
+          provider: 'openai',
+          model: 'test-model',
+          messages: [],
+          systemPrompt: '',
+        }))
+          events.push(event);
+      });
       expect(events.map((event) => event.content || '').join('')).toBe('Answer [redacted]');
       expect(JSON.stringify(events)).not.toContain(credential);
       expect(JSON.stringify(events)).not.toContain('private-host-account');
@@ -283,43 +470,49 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       expect(providerRequests[0]?.accountId).toBe('fixture-account-a');
       expect(providerRequests[0]?.requiredProvider).toBe('openai');
 
-      for await (const event of guest.requestInference({
-        provider: 'openai',
-        model: 'test-model',
-        messages: [],
-        systemPrompt: 'wait-for-cancel',
-      })) {
-        expect(event.type).toBe('content_delta');
-        break;
-      }
+      await step('receive and cancel first stream', async () => {
+        for await (const event of guest.requestInference({
+          provider: 'openai',
+          model: 'test-model',
+          messages: [],
+          systemPrompt: 'wait-for-cancel',
+        })) {
+          expect(event.type).toBe('content_delta');
+          break;
+        }
+      });
       for (let attempt = 0; attempt < 100 && !cancelledOnHost; attempt++) await Bun.sleep(10);
       expect(cancelledOnHost).toBe(true);
       const requestCount = providerRequests.length;
       const aborted = new AbortController();
       aborted.abort();
-      await expect(
-        guest
-          .requestInference(
-            { provider: 'openai', model: 'test-model', messages: [] },
-            aborted.signal,
-          )
-          .next(),
-      ).rejects.toThrow('Cancelled');
+      await step('pre-aborted request rejection', async () => {
+        await expect(
+          guest
+            .requestInference(
+              { provider: 'openai', model: 'test-model', messages: [] },
+              aborted.signal,
+            )
+            .next(),
+        ).rejects.toThrow('Cancelled');
+      });
       await Bun.sleep(10);
       expect(providerRequests).toHaveLength(requestCount);
       // The active account is host-derived. A guest cannot grant itself a
       // project or change the billing identity in a pure-inference request.
-      await expect(
-        guest
-          .requestInference({
-            provider: 'openai',
-            model: 'test-model',
-            messages: [],
-            projectSync: { mode: 'full', files: [], deletes: [] },
-            accountId: 'foreign-account',
-          })
-          .next(),
-      ).rejects.toThrow();
+      await step('forbidden inference request rejection', async () => {
+        await expect(
+          guest
+            .requestInference({
+              provider: 'openai',
+              model: 'test-model',
+              messages: [],
+              projectSync: { mode: 'full', files: [], deletes: [] },
+              accountId: 'foreign-account',
+            })
+            .next(),
+        ).rejects.toThrow();
+      });
       expect(providerRequests).toHaveLength(requestCount);
 
       const running = guest.requestInference({
@@ -328,7 +521,8 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
         messages: [],
         systemPrompt: 'wait-for-revoke',
       });
-      expect((await running.next()).value?.type).toBe('content_delta');
+      const firstChunk = await step('receive revoke stream first chunk', () => running.next());
+      expect(firstChunk.value?.type).toBe('content_delta');
       activeAccount = 'fixture-account-b';
       refreshSharedCatalogs();
       expect(buildSharedCatalog('Host', true).providers).toEqual([]);
@@ -365,9 +559,11 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       expect(late).not.toContain('late unauthorized response');
       expect(revokedOnHost).toBe(true);
       const countAfterRevocation = providerRequests.length;
-      await expect(
-        guest.requestInference({ provider: 'openai', model: 'test-model', messages: [] }).next(),
-      ).rejects.toThrow();
+      await step('revoked account inference rejection', async () => {
+        await expect(
+          guest.requestInference({ provider: 'openai', model: 'test-model', messages: [] }).next(),
+        ).rejects.toThrow();
+      });
       expect(providerRequests).toHaveLength(countAfterRevocation);
       activeAccount = 'fixture-account-a';
       refreshSharedCatalogs();
@@ -383,9 +579,11 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       verified = true;
       expect(buildSharedCatalog('Host', true).providers).toEqual([]);
       setSharedProviders(['openai'], { openai: ['test-model'] }, { openai: activeAccount });
-      await connectToProviderHost(sharing.joinCode, 'Recipient again');
+      await step('reconnect recipient after re-share', () =>
+        connectToProviderHost(sharing.joinCode, 'Recipient again'),
+      );
       expect(registered).toHaveLength(1);
-      await stopModelSharing();
+      await step('stop sharing', () => stopModelSharing());
       for (let i = 0; i < 100 && registered.length; i++) await Bun.sleep(10);
       expect(registered).toHaveLength(0);
       expect(
@@ -400,38 +598,97 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       ).toBe(false);
       expect(modelSharingStatus().active).toBe(false);
       expect(modelSharingStatus().joinCode).toBeNull();
-      expect((await fetch(`${relayUrl}/code/${sharing.joinCode}`)).status).toBe(404);
-      const token = new URL(sharing.inviteUrl).searchParams.get('token');
-      const stale = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token!)}`);
-      const denied = await new Promise<number>((resolveClose) =>
-        stale.addEventListener('close', (event) => resolveClose(event.code)),
+      const revokedCode = await step('revoked code lookup', () =>
+        fetch(`${relayUrl}/code/${sharing.joinCode}`),
       );
-      expect(denied).not.toBe(1000);
+      expect(revokedCode.status).toBe(404);
+      const token = new URL(sharing.inviteUrl).searchParams.get('token');
+      expect(token).toBeTruthy();
+      // The relay rejects revoked sessions before upgrading. Prove that exact
+      // refusal independently; a transport error alone is not authorization evidence.
+      const staleHttp = `${relayUrl}/ws?token=${encodeURIComponent(token!)}`;
+      await step('relay health before revoked invite', requireHealthyFixtureRelay);
+      const staleResponse = await step('revoked invite HTTP refusal', () => fetch(staleHttp));
+      expect(staleResponse.status).toBe(404);
+      expect(await step('revoked invite HTTP refusal body', () => staleResponse.text())).toBe(
+        'Session not found',
+      );
+      const stale = new WebSocket(staleHttp.replace(/^http:/, 'ws:'));
+      let opened = false;
+      try {
+        const denied = await step(
+          'revoked invite WebSocket refusal',
+          () =>
+            new Promise<{ kind: 'error' } | { kind: 'close'; code: number }>((resolve, reject) => {
+              stale.addEventListener(
+                'open',
+                () => {
+                  opened = true;
+                  reject(new Error('Revoked invitation unexpectedly opened'));
+                },
+                { once: true },
+              );
+              stale.addEventListener('error', () => resolve({ kind: 'error' }), { once: true });
+              stale.addEventListener(
+                'close',
+                (event) => resolve({ kind: 'close', code: event.code }),
+                { once: true },
+              );
+            }),
+        );
+        expect(opened).toBe(false);
+        expect(stale.readyState).not.toBe(WebSocket.OPEN);
+        if (denied.kind === 'close') expect(denied.code).not.toBe(1000);
+        await step('relay health after revoked invite', requireHealthyFixtureRelay);
+        expect(opened).toBe(false);
+        expect(stale.readyState).not.toBe(WebSocket.OPEN);
+      } finally {
+        if (stale.readyState === WebSocket.OPEN || stale.readyState === WebSocket.CONNECTING) {
+          stale.close();
+        }
+      }
 
       // Concurrent settings requests retain their order: stop revokes the
       // first code and a later start creates a new, correctly named session.
-      const [first, , latest] = await Promise.all([
-        startModelSharing('First host'),
-        stopModelSharing(),
-        startModelSharing('Latest host'),
-      ]);
-      expect((await fetch(`${relayUrl}/code/${first.joinCode}`)).status).toBe(404);
-      expect((await fetch(`${relayUrl}/code/${latest.joinCode}`)).status).toBe(200);
+      const [first, , latest] = await step('ordered start-stop-start', () =>
+        Promise.all([
+          startModelSharing('First host'),
+          stopModelSharing(),
+          startModelSharing('Latest host'),
+        ]),
+      );
+      const firstCode = await step('first code lookup', () =>
+        fetch(`${relayUrl}/code/${first.joinCode}`),
+      );
+      const latestCode = await step('latest code lookup', () =>
+        fetch(`${relayUrl}/code/${latest.joinCode}`),
+      );
+      expect(firstCode.status).toBe(404);
+      expect(latestCode.status).toBe(200);
       expect(latest.joinCode).not.toBe(first.joinCode);
       expect(modelSharingStatus()).toMatchObject({
         active: true,
         hostName: 'Latest host',
         joinCode: latest.joinCode,
       });
+    } catch (error) {
+      failed = true;
+      throw error;
     } finally {
       guest.disconnect();
       disconnectFromProviderHost();
-      await stopModelSharing();
-      setSharedProviders([]);
-      if (previousUrl === undefined) delete process.env.RELAY_URL;
-      else process.env.RELAY_URL = previousUrl;
-      if (previousSecret === undefined) delete process.env.RELAY_HOST_SECRET;
-      else process.env.RELAY_HOST_SECRET = previousSecret;
+      try {
+        await boundedStep('model sharing fixture cleanup', stopModelSharing(), 5_000);
+      } catch (cleanupError) {
+        if (!failed) throw cleanupError;
+        serverLog.debug({ err: String(cleanupError) }, 'Model sharing fixture cleanup failed');
+      } finally {
+        setSharedProviders([]);
+        if (previousUrl === undefined) delete process.env.RELAY_URL;
+        else process.env.RELAY_URL = previousUrl;
+        if (previousSecret === undefined) delete process.env.RELAY_HOST_SECRET;
+        else process.env.RELAY_HOST_SECRET = previousSecret;
+      }
     }
   });
 
