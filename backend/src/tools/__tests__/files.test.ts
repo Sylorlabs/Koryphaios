@@ -1,6 +1,14 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { writeFileSync, unlinkSync, mkdirSync, readFileSync, existsSync, rmSync } from 'fs';
-import { join, resolve } from 'path';
+import {
+  writeFileSync,
+  unlinkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  existsSync,
+  rmSync,
+} from 'fs';
+import { join } from 'path';
 import { tmpdir } from 'os';
 import {
   ReadFileTool,
@@ -13,14 +21,17 @@ import {
   DiffTool,
   PatchTool,
 } from '../files';
+import { canonicalizePath } from '../../runtime/platform';
 
-const TEST_DIR = join(tmpdir(), 'koryphaios-file-test');
+let TEST_DIR = '';
 
 function createMockContext(overrides: any = {}) {
   return {
     workingDirectory: TEST_DIR,
     isSandboxed: false,
-    allowedPaths: [resolve('/')],
+    // The current drive root is not the fixture root on Windows. Grant only
+    // the real disposable project, not the checkout drive or entire host.
+    allowedPaths: [TEST_DIR],
     emitFileEdit: undefined,
     emitFileComplete: undefined,
     recordChange: undefined,
@@ -30,13 +41,15 @@ function createMockContext(overrides: any = {}) {
 
 describe('File Tools', () => {
   beforeEach(() => {
-    mkdirSync(TEST_DIR, { recursive: true });
+    TEST_DIR = mkdtempSync(join(tmpdir(), 'koryphaios-file-test-'));
+    TEST_DIR = canonicalizePath(TEST_DIR);
   });
 
   afterEach(() => {
-    if (existsSync(TEST_DIR)) {
+    if (TEST_DIR && existsSync(TEST_DIR)) {
       rmSync(TEST_DIR, { recursive: true });
     }
+    TEST_DIR = '';
   });
 
   describe('WriteFileTool', () => {
@@ -48,9 +61,25 @@ describe('File Tools', () => {
         input: { path: 'test.txt', content: 'Hello World' },
       });
 
-      expect(result.isError).toBe(false);
+      expect(result.isError, result.output).toBe(false);
       expect(result.output).toContain('Wrote');
       expect(existsSync(join(TEST_DIR, 'test.txt'))).toBe(true);
+    });
+
+    test('refuses a write outside the disposable project root', async () => {
+      const sibling = mkdtempSync(join(tmpdir(), 'koryphaios-file-outside-'));
+      try {
+        const target = join(canonicalizePath(sibling), 'denied.txt');
+        const result = await tool.run(createMockContext(), {
+          id: 'test-outside-fixture',
+          input: { path: target, content: 'must not land' },
+        });
+        expect(result.isError, result.output).toBe(true);
+        expect(result.output).toContain('Access denied');
+        expect(existsSync(target)).toBe(false);
+      } finally {
+        rmSync(sibling, { recursive: true, force: true });
+      }
     });
 
     test('does not write after the turn is stopped', async () => {

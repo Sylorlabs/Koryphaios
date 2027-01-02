@@ -13,13 +13,22 @@ import { noteTools } from '../notes';
 import { recordWorkNoteTool } from '../work-note';
 
 describe('record_work_note registration', () => {
-  test('is a runtime Notes tool with the evidence schema', () => {
-    expect(noteTools.find((tool) => tool.name === 'record_work_note')).toBe(recordWorkNoteTool);
-    expect(recordWorkNoteTool.role).toBe('worker');
-    expect(recordWorkNoteTool.inputSchema.required).toEqual(['title', 'summary', 'status']);
+  test('registers exactly one wrapped runtime Notes tool with the evidence schema', () => {
+    const registered = noteTools.filter((tool) => tool.name === 'record_work_note');
+    expect(registered).toHaveLength(1);
+    const tool = registered[0]!;
+    // Notes registration deliberately wraps execution in the active plan context.
+    expect(tool).not.toBe(recordWorkNoteTool);
+    expect(tool.name).toBe(recordWorkNoteTool.name);
+    expect(tool.description).toBe(recordWorkNoteTool.description);
+    expect(tool.role).toBe('worker');
+    expect(tool.role).toBe(recordWorkNoteTool.role);
+    expect(tool.inputSchema).toEqual(recordWorkNoteTool.inputSchema);
+    expect(typeof tool.run).toBe('function');
+    expect(tool.run).not.toBe(recordWorkNoteTool.run);
+    expect(tool.inputSchema.required).toEqual(['title', 'summary', 'status']);
     expect(
-      (recordWorkNoteTool.inputSchema.properties as Record<string, { enum?: string[] }>).status
-        .enum,
+      (tool.inputSchema.properties as Record<string, { enum?: string[] }>).status.enum,
     ).toEqual(['completed', 'partial', 'blocked', 'decision']);
   });
 

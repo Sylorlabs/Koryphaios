@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import {
   createFreebuffTurnRuntime,
   captureNativeFreebuffArtifact,
@@ -37,23 +37,29 @@ import {
   compareFreebuffVersions,
 } from '../freebuff-runtime-version';
 import seccompProfile from '../../../../docker/freebuff-runtime/seccomp.json';
+import { canonicalizePath } from '../../runtime/platform';
 
 const roots: string[] = [];
 function fixture(shared = false) {
-  const parent = shared ? join(homedir(), '.koryphaios/freebuff-runs') : realpathSync(tmpdir());
+  const parent = shared ? join(homedir(), '.koryphaios/freebuff-runs') : canonicalizePath(tmpdir());
   mkdirSync(parent, { recursive: true, mode: 0o700 });
-  const runRoot = mkdtempSync(join(realpathSync(parent), 'runtime-test-'));
-  roots.push(runRoot);
-  const options = {
+  // Canonicalize only the directories this fixture creates, using the same
+  // OS-native path resolution required by the unchanged runtime validator.
+  const allocatedRoot = mkdtempSync(join(canonicalizePath(parent), 'runtime-test-'));
+  roots.push(allocatedRoot);
+  const runRoot = canonicalizePath(allocatedRoot);
+  const makeDirectory = (name: string) => {
+    const path = join(runRoot, name);
+    mkdirSync(path, { mode: 0o700 });
+    return canonicalizePath(path);
+  };
+  return {
     runRoot,
-    runHome: join(runRoot, 'home'),
-    workspace: join(runRoot, 'workspace'),
-    privateTmp: join(runRoot, 'tmp'),
+    runHome: makeDirectory('home'),
+    workspace: makeDirectory('workspace'),
+    privateTmp: makeDirectory('tmp'),
     allowNetwork: false,
   };
-  for (const path of [options.runHome, options.workspace, options.privateTmp])
-    mkdirSync(path, { mode: 0o700 });
-  return options;
 }
 afterEach(async () => {
   await resetFreebuffRuntimeStateForTests();
@@ -648,6 +654,12 @@ describe('Freebuff runtime security contract', () => {
   test('accepts only existing private canonical subdirectories', () => {
     const options = fixture();
     expect(() => validateFreebuffRuntimePaths(options)).not.toThrow();
+    expect(() =>
+      validateFreebuffRuntimePaths({
+        ...options,
+        workspace: options.workspace + sep + '..' + sep + 'workspace',
+      }),
+    ).toThrow();
     expect(() => validateFreebuffRuntimePaths({ ...options, runRoot: homedir() })).toThrow();
     expect(() =>
       validateFreebuffRuntimePaths({ ...options, workspace: dirnameOutside(options.runRoot) }),
@@ -749,10 +761,16 @@ test.skipIf(process.env.KORY_FREEBUFF_RUNTIME_SMOKE !== '1')(
       compareFreebuffVersions(status.version!, FREEBUFF_MIN_RUNTIME_VERSION),
     ).toBeGreaterThanOrEqual(0);
     const options = fixture(process.platform === 'darwin');
-    const nativeSource = status.kind==='native' ? findNativeFreebuffProbeBinary() : undefined;
+    const nativeSource = status.kind === 'native' ? findNativeFreebuffProbeBinary() : undefined;
     const runtime = await createFreebuffTurnRuntime({
       ...options,
-      ...(nativeSource ? {sourceBinary:nativeSource,expectedNativeArtifact:captureNativeFreebuffArtifact(nativeSource),expectedNativeVersion:status.version} : {}),
+      ...(nativeSource
+        ? {
+            sourceBinary: nativeSource,
+            expectedNativeArtifact: captureNativeFreebuffArtifact(nativeSource),
+            expectedNativeVersion: status.version,
+          }
+        : {}),
       env: { OPENAI_API_KEY: 'must-not-pass', KORY_RUNTIME_HOST_SENTINEL: 'must-not-pass' },
     });
     try {
@@ -943,29 +961,62 @@ describe('Freebuff artifact reaper', () => {
 });
 
 // Inert files only, mocked probe. No Freebuff executable/tool/account runs.
-test('same version different native profile bytes require exact selected-only requalification', async()=>{
- const root=mkdtempSync(join(tmpdir(),'freebuff-native-pin-fixture-'));roots.push(root);
- const a=join(root,'a'),b=join(root,'b');mkdirSync(a);mkdirSync(b);
- const binaryA=join(a,'freebuff'),binaryB=join(b,'freebuff');
- writeFileSync(binaryA,'fixture-A');writeFileSync(binaryB,'fixture-B');
- const artifactA=captureNativeFreebuffArtifact(binaryA),artifactB=captureNativeFreebuffArtifact(binaryB);
- expect(sameNativeFreebuffArtifact(artifactA,artifactB)).toBe(false);
- const version=FREEBUFF_MIN_RUNTIME_VERSION;
- const ready:FreebuffRuntimeStatus={available:true,kind:'native',version,nativeArtifact:artifactA};
- const options={...fixture(),sourceBinary:binaryB,expectedNativeArtifact:artifactB,expectedNativeVersion:version};
- const probe=mock(async(binary:string):Promise<FreebuffRuntimeStatus>=>{
-   expect(binary).toBe(binaryB);return {available:true,kind:'native',version,nativeArtifact:artifactB};
- });
- expect((await qualifySelectedNativeFreebuff(ready,options,probe)).nativeArtifact).toEqual(artifactB);
- expect(probe).toHaveBeenCalledTimes(1);
- const sameReady={...ready,nativeArtifact:artifactB};
- await qualifySelectedNativeFreebuff(sameReady,options,probe);
- expect(probe).toHaveBeenCalledTimes(1);
- await expect(qualifySelectedNativeFreebuff(ready,options,async()=>ready)).rejects.toThrow('exact qualification');
- await expect(qualifySelectedNativeFreebuff(ready,options,async()=>({...ready,version:'9.9.9',nativeArtifact:artifactB}))).rejects.toThrow('exact qualification');
- writeFileSync(join(b,'tree-sitter.wasm'),'fixture companion replacement');
- await expect(qualifySelectedNativeFreebuff(sameReady,options,probe)).rejects.toThrow('no longer verified');
- rmSync(join(b,'tree-sitter.wasm'));writeFileSync(binaryB,'fixture-C');
- await expect(qualifySelectedNativeFreebuff(sameReady,options,probe)).rejects.toThrow('no longer verified');
- expect(probe).toHaveBeenCalledTimes(1);
+test('same version different native profile bytes require exact selected-only requalification', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'freebuff-native-pin-fixture-'));
+  roots.push(root);
+  const a = join(root, 'a'),
+    b = join(root, 'b');
+  mkdirSync(a);
+  mkdirSync(b);
+  const binaryA = join(a, 'freebuff'),
+    binaryB = join(b, 'freebuff');
+  writeFileSync(binaryA, 'fixture-A');
+  writeFileSync(binaryB, 'fixture-B');
+  const artifactA = captureNativeFreebuffArtifact(binaryA),
+    artifactB = captureNativeFreebuffArtifact(binaryB);
+  expect(sameNativeFreebuffArtifact(artifactA, artifactB)).toBe(false);
+  const version = FREEBUFF_MIN_RUNTIME_VERSION;
+  const ready: FreebuffRuntimeStatus = {
+    available: true,
+    kind: 'native',
+    version,
+    nativeArtifact: artifactA,
+  };
+  const options = {
+    ...fixture(),
+    sourceBinary: binaryB,
+    expectedNativeArtifact: artifactB,
+    expectedNativeVersion: version,
+  };
+  const probe = mock(async (binary: string): Promise<FreebuffRuntimeStatus> => {
+    expect(binary).toBe(binaryB);
+    return { available: true, kind: 'native', version, nativeArtifact: artifactB };
+  });
+  expect((await qualifySelectedNativeFreebuff(ready, options, probe)).nativeArtifact).toEqual(
+    artifactB,
+  );
+  expect(probe).toHaveBeenCalledTimes(1);
+  const sameReady = { ...ready, nativeArtifact: artifactB };
+  await qualifySelectedNativeFreebuff(sameReady, options, probe);
+  expect(probe).toHaveBeenCalledTimes(1);
+  await expect(qualifySelectedNativeFreebuff(ready, options, async () => ready)).rejects.toThrow(
+    'exact qualification',
+  );
+  await expect(
+    qualifySelectedNativeFreebuff(ready, options, async () => ({
+      ...ready,
+      version: '9.9.9',
+      nativeArtifact: artifactB,
+    })),
+  ).rejects.toThrow('exact qualification');
+  writeFileSync(join(b, 'tree-sitter.wasm'), 'fixture companion replacement');
+  await expect(qualifySelectedNativeFreebuff(sameReady, options, probe)).rejects.toThrow(
+    'no longer verified',
+  );
+  rmSync(join(b, 'tree-sitter.wasm'));
+  writeFileSync(binaryB, 'fixture-C');
+  await expect(qualifySelectedNativeFreebuff(sameReady, options, probe)).rejects.toThrow(
+    'no longer verified',
+  );
+  expect(probe).toHaveBeenCalledTimes(1);
 });

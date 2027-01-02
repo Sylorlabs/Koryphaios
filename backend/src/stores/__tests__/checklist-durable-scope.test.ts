@@ -14,11 +14,11 @@ import { localAuth } from '../../auth/local-auth';
 import { buildLocalBearerToken } from '../../auth/local-route-auth';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'checklist-scope-')));
-const workspace = join(root, 'workspace');
-const otherWorkspace = join(root, 'other');
-const projectA = join(workspace, 'project-a');
-const projectB = join(workspace, 'project-b');
-const projectC = join(otherWorkspace, 'project-c');
+let workspace = join(root, 'workspace');
+let otherWorkspace = join(root, 'other');
+let projectA = join(workspace, 'project-a');
+let projectB = join(workspace, 'project-b');
+let projectC = join(otherWorkspace, 'project-c');
 const store = new ChecklistStore();
 const sessions = new SessionStore();
 const app = new Elysia().onError(errorHandler).use(checklistRoutes);
@@ -42,6 +42,14 @@ beforeAll(async () => {
     join(otherWorkspace, '.koryphaios'),
   ])
     mkdirSync(dir, { recursive: true });
+  // On Windows, a realpath of the temp parent alone can retain an 8.3
+  // spelling while existing child directories resolve to their long paths.
+  // Canonicalize each real fixture root before establishing durable identity.
+  workspace = realpathSync(workspace);
+  otherWorkspace = realpathSync(otherWorkspace);
+  projectA = realpathSync(projectA);
+  projectB = realpathSync(projectB);
+  projectC = realpathSync(projectC);
   for (const dir of [workspace, otherWorkspace])
     writeFileSync(join(dir, '.koryphaios', 'workspace.json'), '{"workspace":true}');
   a = (await sessions.create('local-user', 'A', undefined, projectA)).id;
@@ -220,6 +228,11 @@ test('same canonical project/workspace does not confer another principal’s rec
     scope: 'workspace',
     workspacePath: workspace,
   });
+  // Prove these exact manually seeded rows are visible to their rightful
+  // owner before testing denial to a different principal at the same path.
+  expect((await tool(a, 'read_checklist', { id: project.id })).isError).toBe(false);
+  expect((await tool(a, 'read_checklist', { id: shared.id })).isError).toBe(false);
+  expect((await tool(b, 'read_checklist', { id: shared.id })).isError).toBe(false);
   expect(
     (await tool(otherUserSamePath, 'read_checklist', { id: project.id }, 'different-user')).isError,
   ).toBe(true);

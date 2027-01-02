@@ -15,11 +15,11 @@ import { buildLocalBearerToken } from '../../auth/local-route-auth';
 import { GoalDriveService } from '../../kory/goal-drive-service';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'goal-scope-')));
-const workspace = join(root, 'work');
-const otherWorkspace = join(root, 'other');
-const projectA = join(workspace, 'a');
-const projectB = join(workspace, 'b');
-const projectC = join(otherWorkspace, 'c');
+let workspace = join(root, 'work');
+let otherWorkspace = join(root, 'other');
+let projectA = join(workspace, 'a');
+let projectB = join(workspace, 'b');
+let projectC = join(otherWorkspace, 'c');
 const goals = new GoalStore();
 const sessions = new SessionStore();
 const app = new Elysia().onError(errorHandler).use(goalRoutes);
@@ -46,6 +46,13 @@ beforeAll(async () => {
     join(otherWorkspace, '.koryphaios'),
   ])
     mkdirSync(dir, { recursive: true });
+  // Canonicalize each existing child before creating durable sessions. A
+  // realpath of the temp parent can retain a Windows 8.3 short spelling.
+  workspace = realpathSync(workspace);
+  otherWorkspace = realpathSync(otherWorkspace);
+  projectA = realpathSync(projectA);
+  projectB = realpathSync(projectB);
+  projectC = realpathSync(projectC);
   for (const dir of [workspace, otherWorkspace])
     writeFileSync(join(dir, '.koryphaios', 'workspace.json'), '{"workspace":true}');
   a = (await sessions.create('local-user', 'A', undefined, projectA)).id;

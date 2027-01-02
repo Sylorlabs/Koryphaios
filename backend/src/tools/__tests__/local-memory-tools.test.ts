@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -13,12 +13,7 @@ import {
   parseMemoryFrontmatter,
   saveMemorySettings,
 } from '../../memory/unified-memory';
-import {
-  ForgetTool,
-  ManageMemoryTool,
-  RecallTool,
-  RememberTool,
-} from '../external-memory';
+import { ForgetTool, ManageMemoryTool, RecallTool, RememberTool } from '../external-memory';
 import { READ_ONLY_TOOLS } from '../permission-policy';
 import type { ToolContext } from '../registry';
 
@@ -46,6 +41,9 @@ describe('local-first universal and project memory/rules/preferences system', ()
     fakeHome = join(tempRoot, 'home');
     projectA = join(tempRoot, 'project-a');
     projectB = join(tempRoot, 'project-b');
+    // Real project roots are required before project-scoped memory operations.
+    mkdirSync(projectA);
+    mkdirSync(projectB);
     process.env.KORY_HOME_DIR = fakeHome;
   });
 
@@ -60,6 +58,15 @@ describe('local-first universal and project memory/rules/preferences system', ()
     }
   });
 
+  it('refuses settings for an unavailable project without creating it', () => {
+    const unavailable = join(tempRoot, 'unavailable-project');
+    expect(existsSync(unavailable)).toBe(false);
+    expect(() => saveMemorySettings(unavailable, { universalMemoryEnabled: false })).toThrow(
+      'Project directory is unavailable',
+    );
+    expect(existsSync(unavailable)).toBe(false);
+  });
+
   it('enforces source and write controls across the memory tools', async () => {
     const ctx = makeContext(projectA);
     saveMemorySettings(projectA, { universalMemoryEnabled: false });
@@ -71,11 +78,15 @@ describe('local-first universal and project memory/rules/preferences system', ()
     saveMemorySettings(projectA, { agentMemoryEnabled: false });
     expect((await save('project')).isError).toBe(true);
     const forget = await new ForgetTool().run(ctx, {
-      id: 'f', name: 'forget', input: { text: 'Keep this line' },
+      id: 'f',
+      name: 'forget',
+      input: { text: 'Keep this line' },
     });
     expect(forget.isError).toBe(true);
     const clear = await new ManageMemoryTool().run(ctx, {
-      id: 'd', name: 'manage_memory', input: { action: 'delete', scope: 'project' },
+      id: 'd',
+      name: 'manage_memory',
+      input: { action: 'delete', scope: 'project' },
     });
     expect(clear.isError).toBe(true);
     expect(assembleMemoryContext(projectA, null).project?.content).toContain('Keep this line');
@@ -180,7 +191,9 @@ describe('local-first universal and project memory/rules/preferences system', ()
     expect(recallRes.isError).toBe(false);
     const recalled = JSON.parse(recallRes.output);
     expect(recalled.noMatch).toBe(false);
-    expect(recalled.memories.some((m: { text: string }) => m.text.includes('hates long responses'))).toBe(true);
+    expect(
+      recalled.memories.some((m: { text: string }) => m.text.includes('hates long responses')),
+    ).toBe(true);
   });
 
   it('loads extra topic documents and honors frontmatter triggers selectively', async () => {
@@ -224,7 +237,9 @@ describe('local-first universal and project memory/rules/preferences system', ()
     ]);
 
     // Unrelated query includes always-on database-rules.md, omits trigger-scoped stripe-notes.md
-    const unrelated = formatMemoryForContextDetailed(assembled, { query: 'fix CSS button padding' });
+    const unrelated = formatMemoryForContextDetailed(assembled, {
+      query: 'fix CSS button padding',
+    });
     expect(unrelated.text).toContain('database-rules.md');
     expect(unrelated.text).toContain('Never mutate SQLite rows');
     expect(unrelated.text).not.toContain('stripe-notes.md');
@@ -311,7 +326,11 @@ describe('local-first universal and project memory/rules/preferences system', ()
     });
     expect(listRes.isError).toBe(false);
     const docs = JSON.parse(listRes.output).documents;
-    expect(docs.some((d: { document: string; exists: boolean }) => d.document === 'user-profile.md' && d.exists)).toBe(true);
+    expect(
+      docs.some(
+        (d: { document: string; exists: boolean }) => d.document === 'user-profile.md' && d.exists,
+      ),
+    ).toBe(true);
 
     // Delete custom doc via manage_memory delete
     const delRes = await manage.run(ctxA, {
