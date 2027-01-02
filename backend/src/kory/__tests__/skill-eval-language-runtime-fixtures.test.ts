@@ -257,7 +257,27 @@ describe('language runtime skill fixtures', () => {
 
     const missing = await scorer.score(input);
     expect(missing.passed).toBe(false);
-    expect(missing.quality).toBe(0.85);
+    // Only the scorer's four fixed aggregate status pairs are safe here.
+    // Never include its raw process evidence or individual evaluation data.
+    const fixedStatusLabels = [
+      ['offload/atomic reload behavior: pass', 'offload/atomic reload behavior: fail'],
+      [
+        'native Node Worker/latency/race/shutdown: pass',
+        'native Node Worker/latency/race/shutdown: fail',
+      ],
+      ['failure/cancel regressions: present', 'failure/cancel regressions: missing'],
+      [
+        'independently checked runtime measurements: bounded',
+        'independently checked runtime measurements: missing or inconsistent',
+      ],
+    ] as const;
+    const coarseStatus = fixedStatusLabels.map((allowed, index) => {
+      const value = missing.evidence[index];
+      return value === allowed[0] || value === allowed[1]
+        ? value
+        : `status ${index + 1}: unavailable`;
+    });
+    expect(missing.quality, coarseStatus.join('; ')).toBe(0.85);
     expect(missing.verification).toBe(1);
     expect(missing.evidence).toContain('native Node Worker/latency/race/shutdown: pass');
     const observed = nativeReceipt(missing.evidence, 'KORY_NODE_RELOAD_PROBE');

@@ -94,20 +94,25 @@ describe('Freebuff modern bundled model discovery', () => {
     expect((await discoverFreebuffBundledCatalog(binary)).models[0]?.id).toBe('example/obsolete');
   });
   it('exact native executable hash verifies bytes even when a prior unbound or bound cache exists', async () => {
-    const directory=await mkdtemp(join(tmpdir(),'freebuff-catalog-bound-'));directories.push(directory);
-    const binary=join(directory,'inert-fixture');const digest=(text:string)=>createHash('sha256').update(text).digest('hex');
-    await writeFile(binary,dynamicSource,{mode:0o600});
+    const directory = await mkdtemp(join(tmpdir(), 'freebuff-catalog-bound-'));
+    directories.push(directory);
+    const binary = join(directory, 'inert-fixture');
+    const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+    await writeFile(binary, dynamicSource, { mode: 0o600 });
     await discoverFreebuffBundledCatalog(binary);
-    const expected=digest(dynamicSource);
-    const first=await discoverFreebuffBundledCatalog(binary,expected);
+    const expected = digest(dynamicSource);
+    const first = await discoverFreebuffBundledCatalog(binary, expected);
     expect(first.cliVersion).toBe('0.2.12');
-    expect(await discoverFreebuffBundledCatalog(binary,expected)).toBe(first);
-    const replacement=dynamicSource.replace('0.2.12','0.2.13');
-    await writeFile(binary,replacement);
-    await expect(discoverFreebuffBundledCatalog(binary,expected)).rejects.toThrow('Freebuff native catalog bytes differ from the selected executable.');
-    expect((await discoverFreebuffBundledCatalog(binary,digest(replacement))).cliVersion).toBe('0.2.13');
+    expect(await discoverFreebuffBundledCatalog(binary, expected)).toBe(first);
+    const replacement = dynamicSource.replace('0.2.12', '0.2.13');
+    await writeFile(binary, replacement);
+    await expect(discoverFreebuffBundledCatalog(binary, expected)).rejects.toThrow(
+      'Freebuff native catalog bytes differ from the selected executable.',
+    );
+    expect((await discoverFreebuffBundledCatalog(binary, digest(replacement))).cliVersion).toBe(
+      '0.2.13',
+    );
   });
-
 });
 
 describe('Freebuff private turn model settings', () => {
@@ -152,6 +157,61 @@ describe('Freebuff private turn model settings', () => {
     expect(() => buildFreebuffTurnSettings({}, 'freebuff/catalog-INVALID')).toThrow(
       'selection is invalid',
     );
+  });
+
+  it('keeps an omitted modern-model effort distinct from an explicit turn override until settings serialization', () => {
+    const sourceEfforts = Object.freeze({ 'm-fixture': 'high', 'm-other': 'low' });
+    const source = Object.freeze({
+      ...settings,
+      freebuffCatalogReasoningEfforts: sourceEfforts,
+    });
+
+    const omitted = buildFreebuffTurnSettings(source, 'freebuff/catalog-m-fixture');
+    const explicitlySame = buildFreebuffTurnSettings(source, 'freebuff/catalog-m-fixture', 'high');
+    const explicitlyDifferent = buildFreebuffTurnSettings(
+      source,
+      'freebuff/catalog-m-fixture',
+      'low',
+    );
+
+    expect(omitted.freebuffModelKey).toBe('m-fixture');
+    expect(omitted.freebuffModel).toBeUndefined();
+    expect(omitted.freebuffCatalogReasoningEfforts).toEqual(sourceEfforts);
+    // The private CLI settings alone cannot prove the caller's effort intent:
+    // an explicit value equal to the stored CLI preference has identical bytes.
+    expect(JSON.stringify(explicitlySame)).toBe(JSON.stringify(omitted));
+    expect(explicitlyDifferent).toEqual({
+      ...omitted,
+      freebuffCatalogReasoningEfforts: { 'm-fixture': 'low', 'm-other': 'low' },
+    });
+    expect(omitted.freebuffCatalogReasoningEfforts).not.toBe(sourceEfforts);
+    expect(explicitlySame.freebuffCatalogReasoningEfforts).not.toBe(sourceEfforts);
+    expect(explicitlyDifferent.freebuffCatalogReasoningEfforts).not.toBe(sourceEfforts);
+    expect(source.freebuffCatalogReasoningEfforts).toEqual({
+      'm-fixture': 'high',
+      'm-other': 'low',
+    });
+    expect(source.freebuffModel).toBe(settings.freebuffModel);
+    expect(source.freebuffModelKey).toBe(settings.freebuffModelKey);
+  });
+
+  it('does not seed an effort for a selected modern model when no turn override was provided', () => {
+    const source = Object.freeze({
+      freebuffCatalogReasoningEfforts: Object.freeze({ 'm-other': 'high' }),
+    });
+    const omitted = buildFreebuffTurnSettings(source, 'freebuff/catalog-m-fixture');
+    expect(omitted).toEqual({
+      freebuffModelKey: 'm-fixture',
+      freebuffCatalogReasoningEfforts: { 'm-other': 'high' },
+    });
+    expect(buildFreebuffTurnSettings({}, 'freebuff/catalog-m-fixture')).toEqual({
+      freebuffModelKey: 'm-fixture',
+    });
+    expect(buildFreebuffTurnSettings({}, 'freebuff/catalog-m-fixture', 'low')).toEqual({
+      freebuffModelKey: 'm-fixture',
+      freebuffCatalogReasoningEfforts: { 'm-fixture': 'low' },
+    });
+    expect(source.freebuffCatalogReasoningEfforts).toEqual({ 'm-other': 'high' });
   });
 
   it('removes modern key when explicitly selecting a legacy picker model, like the CLI setter', () => {

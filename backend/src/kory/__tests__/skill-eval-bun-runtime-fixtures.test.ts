@@ -53,18 +53,37 @@ async function fixture(valid = false): Promise<string> {
 
 describe('real Node-to-Bun migration evaluator', () => {
   test('the runtime fixture replaces the simulator without duplicate dispatch', () => {
-    expect(BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((m) => m.matches(scenario))).toHaveLength(1);
+    const matching = BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((m) => m.matches(scenario));
+    expect(matching).toHaveLength(1);
     expect(
       BUILTIN_SKILL_EVAL_SCORERS.filter((s) => s.scenarioIds.includes(scenario.id)),
     ).toHaveLength(1);
+    const actual = matching[0]!;
+    // Observe the actual readiness getter during this audit instead of
+    // comparing two independent live subprocess/version observations.
+    const observation: { reads: number; reasons?: readonly string[] } = { reads: 0 };
+    const observed = Object.create(actual, {
+      readinessBlockers: {
+        get() {
+          observation.reads++;
+          const blockers = actual.readinessBlockers ?? [];
+          observation.reasons = [...blockers];
+          return blockers;
+        },
+      },
+    }) as typeof actual;
     const row = auditSkillEvalExecutionReadiness(
       [skillPackage],
-      BUILTIN_SKILL_EVAL_MATERIALIZERS,
+      BUILTIN_SKILL_EVAL_MATERIALIZERS.map((materializer) =>
+        materializer === actual ? observed : materializer,
+      ),
       BUILTIN_SKILL_EVAL_SCORERS,
     ).find((r) => r.scenarioId === scenario.id)!;
     expect(row.materializerId).toBe('bun-deno-runtime/actual-bun-migration@3');
-    expect(row.ready).toBe(prerequisites.length === 0);
-    expect(row.reasons).toEqual(prerequisites);
+    expect(observation.reads).toBe(1);
+    expect(observation.reasons).toBeDefined();
+    expect(row.ready).toBe(observation.reasons?.length === 0);
+    expect(row.reasons).toEqual(observation.reasons);
   });
 
   test.skipIf(prerequisites.length > 0)(
