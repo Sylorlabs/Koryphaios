@@ -412,12 +412,19 @@
     }
     selectedAccountsByProvider = loadStoredAccounts();
     const saved = loadComposerSessionState(scope);
-    // The restricted public preview always uses its seeded model and reasoning
-    // level, never a previous visitor's saved controls.
-    if (saved.model && !isPublicPreview) {
+    // The public build stores sample controls in this renderer's transient
+    // preference map, already keyed by chat. Restore that exact sample chat
+    // (or its seeded defaults), never the outgoing chat or desktop storage.
+    if (isPublicPreview) {
+      const model = saved.model ?? initialModel;
+      selectedModel = model;
+      restoredComposerPreferenceFor = model;
+      suppressPreferenceRestoreFor = '';
+      reasoningLevel = saved.reasoningLevel ?? (initialReasoningLevel || 'medium');
+    } else if (saved.model) {
       suppressPreferenceRestoreFor = saved.model;
       if (saved.model !== selectedModel) selectedModel = saved.model;
-    } else if (!isPublicPreview) {
+    } else {
       suppressPreferenceRestoreFor = '';
       // This chat never picked a model: fall back to the last model used
       // anywhere so the picker isn't empty, matching brand-new chats.
@@ -752,7 +759,9 @@
       suppressPreferenceRestoreFor = '';
       return;
     }
-    const saved = loadComposerPreference(model);
+    // A sample model choice must not import another sample chat's global
+    // model defaults. Exact chat controls are restored above.
+    const saved = isPublicPreview ? {} : loadComposerPreference(model);
     if (saved.reasoningLevel && !isPublicPreview) reasoningLevel = saved.reasoningLevel;
     const def = findModelDef(currentProvider, currentModel);
     speed.tier = def?.speedTiers

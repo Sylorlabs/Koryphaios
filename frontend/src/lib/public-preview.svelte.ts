@@ -16,6 +16,8 @@ import { providersStore } from '$lib/stores/providers.svelte';
 import { wsStore } from '$lib/stores/websocket.svelte';
 import { checklistStore } from '$lib/stores/checklists.svelte';
 import { fallbackChainStore } from '$lib/stores/fallback-chain.svelte';
+import { loadComposerSessionState } from '$lib/stores/composer-session-state';
+import { isPreviewPreferenceMode } from '$lib/utils/preview-preference-storage';
 import type { FeedEntry, FeedEntryType } from '$lib/types';
 import type { ModelSpeedTier, Session } from '@koryphaios/shared';
 import {
@@ -23,8 +25,8 @@ import {
   PUBLIC_PREVIEW_PROJECT_PATH,
 } from '$lib/public-preview-workspace';
 import {
-  PREVIEW_MODEL_LABELS,
   PREVIEW_PRIMARY_MODEL,
+  PREVIEW_PRIMARY_REASONING,
   addPreviewChecklists,
   applyPreviewChartArtifacts,
   applyPreviewExportArtifacts,
@@ -129,6 +131,13 @@ let bridgeStarted = false;
 let bridgeReady = false;
 let seeded = false;
 
+type PreviewModelReview = Readonly<{
+  primaryLabel: string | null;
+  fallbackLabel: string | null;
+  error: string | null;
+}>;
+let activeModelReview: PreviewModelReview | null = null;
+
 function cloneLogs(): Record<PreviewScenarioId, StoredEntry[]> {
   return {
     chart: initialLogs.chart.map((entry) => ({ ...entry })),
@@ -188,7 +197,10 @@ function tool(name: string, output: string, agentName = 'Kory'): StoredEntry {
 function buildInitialLogs(): void {
   initialLogs.chart = [
     user('The dashboard shows 12 signups for Monday. My teammate sees 11. Why?'),
-    kory('content', 'The dashboard groups signups by UTC. A signup just after midnight can fall on Sunday for your teammate. I’ll use the visitor’s local time, as specified in the project notes.'),
+    kory(
+      'content',
+      'The dashboard groups signups by UTC. A signup just after midnight can fall on Sunday for your teammate. I’ll use the visitor’s local time, as specified in the project notes.',
+    ),
   ];
   initialLogs.plan = [
     kory(
@@ -390,11 +402,85 @@ const PREVIEW_PROVIDERS = [
         'max',
       ]),
     ],
-    accounts: [
-      { id: 'deepseek-personal', label: 'Personal', active: true, hasApiKey: true },
-    ],
+    accounts: [{ id: 'deepseek-personal', label: 'Personal', active: true, hasApiKey: true }],
   }),
 ];
+
+// Labels and effort claims come exclusively from the fictional sample catalog.
+function sampleModelLabel(key: string, effort?: string): string | null {
+  for (const provider of PREVIEW_PROVIDERS) {
+    const model = provider.allAvailableModels.find((item) => `${provider.name}:${item.id}` === key);
+    if (!model) continue;
+    const reasoning =
+      effort && model.reasoningLevels.includes(effort) ? ` (${effort} reasoning)` : '';
+    return `${model.name} via ${provider.label}${reasoning}`;
+  }
+  return null;
+}
+
+function selectSampleModelReview(): PreviewModelReview {
+  // A stray call outside the immutable public build must not read desktop preferences.
+  const saved = isPreviewPreferenceMode() ? loadComposerSessionState(META.models.sessionId) : {};
+  const primary = saved.model ?? PREVIEW_PRIMARY_MODEL;
+  const primaryLabel = sampleModelLabel(primary, saved.reasoningLevel ?? PREVIEW_PRIMARY_REASONING);
+  if (!primaryLabel) {
+    return {
+      primaryLabel: null,
+      fallbackLabel: null,
+      error: 'Choose a supported sample model and replay.',
+    };
+  }
+  const chain = getPreviewFallbackChain(META.models.sessionId);
+  if (chain.triggers?.rateLimit !== true) {
+    return {
+      primaryLabel,
+      fallbackLabel: null,
+      error:
+        'Rate-limit fallback is off for this sample. Enable it and replay to demonstrate a fallback.',
+    };
+  }
+  for (const step of chain.steps) {
+    const key = `${step.provider}:${step.model}`;
+    if (key === primary) continue;
+    const fallbackLabel = sampleModelLabel(key, step.reasoningLevel);
+    if (fallbackLabel) return { primaryLabel, fallbackLabel, error: null };
+  }
+  return {
+    primaryLabel,
+    fallbackLabel: null,
+    error: 'No different sample model is in this fallback order. Add one and replay.',
+  };
+}
+
+function modelReviewPrelude(review: PreviewModelReview | null): StoredEntry[] {
+  const entries: StoredEntry[] = [];
+  if (review?.primaryLabel) {
+    entries.push(
+      kory(
+        'thought',
+        `Simulated rate limit for ${review.primaryLabel}. Checking this chat's fallback order.`,
+      ),
+    );
+  }
+  if (review?.fallbackLabel) {
+    entries.push(
+      kory('system', 'The next eligible sample model will continue this scripted review.'),
+    );
+  } else {
+    entries.push(
+      kory('error', review?.error ?? 'No scripted model review was selected. Replay the sample.'),
+    );
+  }
+  return entries;
+}
+
+function modelReviewContinuation(label: string): StoredEntry {
+  return kory('thought', `Continuing the sample review with ${label}.`);
+}
+
+function modelReviewCompletion(label: string): StoredEntry {
+  return kory('system', `Sample review completed with ${label}.`);
+}
 
 function mkSession(
   id: string,
@@ -428,8 +514,12 @@ function currentRun(scenario: PreviewScenarioId): PreviewRun {
   return { id: runId, scenario };
 }
 
-function beginRun(scenario: PreviewScenarioId): PreviewRun {
+function beginRun(
+  scenario: PreviewScenarioId,
+  review: PreviewModelReview | null = null,
+): PreviewRun {
   clearTimers();
+  activeModelReview = review;
   return { id: ++runId, scenario };
 }
 
@@ -679,7 +769,8 @@ export async function selectPreviewSession(sessionId: string): Promise<void> {
   if (
     !scenario ||
     (publicPreview.scenario === scenario && sessionStore.activeSessionId === sessionId)
-  ) return;
+  )
+    return;
   await selectPreviewScenario(scenario);
 }
 
@@ -743,7 +834,7 @@ export function previewSend(): void {
   }
   const scenario = publicPreview.scenario;
   if (!ownsRun(currentRun(scenario))) return;
-  const run = beginRun(scenario);
+  const run = beginRun(scenario, scenario === 'models' ? selectSampleModelReview() : null);
   initialFeedForScenario(scenario);
   publicPreview.started = true;
   publicPreview.guide = null;
@@ -755,7 +846,7 @@ export async function replayPreview(): Promise<void> {
   if (publicPreview.status === 'running' || publicPreview.status === 'waiting') return;
   const scenario = publicPreview.scenario;
   if (!ownsRun(currentRun(scenario))) return;
-  const run = beginRun(scenario);
+  const run = beginRun(scenario, scenario === 'models' ? selectSampleModelReview() : null);
   // Restore only this example's scripted feed/checklists/artifacts. The
   // visitor's fallback choices and other chats remain intact.
   resetScenarioArtifacts(scenario);
@@ -772,7 +863,8 @@ export function skipPreview(): void {
   if (!publicPreview.canSkip || publicPreview.scenario === 'plan') return;
   if (publicPreview.status !== 'running' && publicPreview.status !== 'waiting') return;
   if (!ownsRun(currentRun(publicPreview.scenario))) return;
-  const run = beginRun(publicPreview.scenario);
+  // Skip retains the exact route frozen at Send/Replay, not edited controls.
+  const run = beginRun(publicPreview.scenario, activeModelReview);
   finishImmediately(run);
 }
 
@@ -816,30 +908,28 @@ function finishImmediately(run: PreviewRun): void {
     }
     void completeChart(run);
   } else if (scenario === 'models') {
-    const chain = getPreviewFallbackChain(META.models.sessionId);
-    if (!chain.steps.length) {
-      appendEntry(
-        'models',
-        kory(
-          'error',
-          'The selected model is unavailable. Choose another model or turn on a fallback.',
-        ),
+    const review = activeModelReview;
+    // As with the chart, replace any partial streamed sample on Skip. Preserve
+    // the frozen route and render exactly one complete response, or the refusal.
+    const entries = [
+      ...initialLogs.models.map((entry) => ({ ...entry })),
+      user(META.models.prompt),
+      ...modelReviewPrelude(review),
+    ];
+    if (review?.fallbackLabel) {
+      entries.push(
+        modelReviewContinuation(review.fallbackLabel),
+        kory('content', MODELS_RESPONSE),
+        modelReviewCompletion(review.fallbackLabel),
       );
-      setStatus('error');
-      return;
     }
-    if (!logs.models.some((entry) => entry.text === MODELS_RESPONSE)) {
-      const placeholder = kory('content', MODELS_RESPONSE);
-      logs.models.push(placeholder);
-      if (sessionStore.activeSessionId === META.models.sessionId) {
-        feedStore.addFeedEntryForSession(META.models.sessionId, { ...placeholder });
-      }
+    logs.models = entries;
+    if (sessionStore.activeSessionId === META.models.sessionId) {
+      feedStore.clearFeed(META.models.sessionId);
+      for (const entry of entries)
+        feedStore.addFeedEntryForSession(META.models.sessionId, { ...entry });
     }
-    const step = chain.steps[0];
-    const label =
-      PREVIEW_MODEL_LABELS[`${step.provider}:${step.model}`] ?? `${step.provider} / ${step.model}`;
-    appendEntry('models', kory('system', `Completed with ${label}.`));
-    setStatus('complete');
+    setStatus(review?.fallbackLabel ? 'complete' : 'error');
   }
 }
 
@@ -855,13 +945,17 @@ async function markChecklistItems(
 }
 
 async function completeChart(run: PreviewRun): Promise<void> {
-  if (!(await markChecklistItems(run, [
-    ['pv-chart-build', 'pv-chart-build-item-1'],
-    ['pv-chart-build', 'pv-chart-build-item-2'],
-    ['pv-chart-build', 'pv-chart-build-item-3'],
-    ['pv-chart-check', 'pv-chart-check-item-1'],
-    ['pv-chart-check', 'pv-chart-check-item-2'],
-  ])) || !ownsRun(run)) return;
+  if (
+    !(await markChecklistItems(run, [
+      ['pv-chart-build', 'pv-chart-build-item-1'],
+      ['pv-chart-build', 'pv-chart-build-item-2'],
+      ['pv-chart-build', 'pv-chart-build-item-3'],
+      ['pv-chart-check', 'pv-chart-check-item-1'],
+      ['pv-chart-check', 'pv-chart-check-item-2'],
+    ])) ||
+    !ownsRun(run)
+  )
+    return;
   wsStore.setDemoSessionChanges(META.chart.sessionId, applyPreviewChartArtifacts());
   setStatus('complete');
 }
@@ -939,50 +1033,32 @@ function startScenarioRun(run: PreviewRun): void {
   }
 
   appendEntry('models', user(META.models.prompt));
-  const chain = getPreviewFallbackChain(META.models.sessionId);
+  const review = activeModelReview;
   at(run, 800, () => {
-    if (!chain.steps.length) {
-      appendEntry(
-        'models',
-        kory(
-          'error',
-          'The selected model is unavailable. Choose another model or turn on a fallback.',
-        ),
-      );
-      setStatus('error');
-      return;
-    }
-    const primaryLabel = PREVIEW_MODEL_LABELS[PREVIEW_PRIMARY_MODEL] ?? PREVIEW_PRIMARY_MODEL;
-    appendEntry(
-      'models',
-      kory('thought', `${primaryLabel} returned a rate limit. Checking the fallback order.`),
-    );
-    appendEntry(
-      'models',
-      kory(
-        'system',
-        'The first model is unavailable. The next model in your list will continue the review.',
-      ),
-    );
+    for (const entry of modelReviewPrelude(review)) appendEntry('models', entry);
+    if (!review?.fallbackLabel) setStatus('error');
   });
   at(run, 1600, () => {
-    if (!chain.steps.length) return;
-    const step = chain.steps[0];
-    const label =
-      PREVIEW_MODEL_LABELS[`${step.provider}:${step.model}`] ?? `${step.provider} / ${step.model}`;
-    appendEntry('models', kory('thought', `Continuing the review with ${label}.`));
+    const label = review?.fallbackLabel;
+    if (!label) return;
+    appendEntry('models', modelReviewContinuation(label));
     streamContent(run, MODELS_RESPONSE, () => {
-      appendEntry('models', kory('system', `Completed with ${label}.`));
+      appendEntry('models', modelReviewCompletion(label));
       setStatus('complete');
     });
   });
 }
 
+// A Plan decision belongs to its exact fictional run, not the currently selected chat.
+let planChoice: { runId: number; value: 'Visible rows' | 'All rows' } | null = null;
+
 export async function choosePreviewOption(value: string): Promise<void> {
   if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'choice') return;
+  if (value !== 'Visible rows' && value !== 'All rows') return;
   if (!publicPreview.guide.options.includes(value)) return;
   const run = currentRun('plan');
   if (!ownsRun(run)) return;
+  planChoice = { runId: run.id, value };
   publicPreview.guide = null;
   setStatus('running');
   appendEntry('plan', user(value));
@@ -1004,39 +1080,51 @@ export async function choosePreviewOption(value: string): Promise<void> {
 export async function approvePreviewPlan(): Promise<void> {
   if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'approval') return;
   const run = currentRun('plan');
-  if (!ownsRun(run)) return;
+  if (!ownsRun(run) || planChoice?.runId !== run.id) return;
+  const visibleOnly = planChoice.value === 'Visible rows';
+  planChoice = null;
   publicPreview.guide = null;
   setStatus('running');
-  if (!(await markChecklistItems(run, [
-    ['pv-plan-prepare', 'pv-plan-prepare-item-1'],
-    ['pv-plan-prepare', 'pv-plan-prepare-item-2'],
-    ['pv-plan-prepare', 'pv-plan-prepare-item-3'],
-    ['pv-plan-verify', 'pv-plan-verify-item-1'],
-    ['pv-plan-verify', 'pv-plan-verify-item-2'],
-  ])) || !ownsRun(run)) return;
-  wsStore.setDemoSessionChanges(META.plan.sessionId, applyPreviewExportArtifacts());
+  if (
+    !(await markChecklistItems(run, [
+      ['pv-plan-prepare', 'pv-plan-prepare-item-1'],
+      ['pv-plan-prepare', 'pv-plan-prepare-item-2'],
+      ['pv-plan-prepare', 'pv-plan-prepare-item-3'],
+      ['pv-plan-verify', 'pv-plan-verify-item-1'],
+      ['pv-plan-verify', 'pv-plan-verify-item-2'],
+    ])) ||
+    !ownsRun(run)
+  )
+    return;
+  wsStore.setDemoSessionChanges(META.plan.sessionId, applyPreviewExportArtifacts(visibleOnly));
   appendEntry(
     'plan',
     tool(
       'edit_file',
-      'Added src/lib/exportRows.ts (+24 -0)\n+export function escapeCsvField(value: string): string {\n+  return /[",\\n]/.test(value) ? `"${value.replace(/"/g, \'""\')}"` : value;\n+}',
+      'Added src/lib/exportRows.ts\n+export function escapeCsvField(value: string): string {\n+  return /[",\\n]/.test(value) ? `"${value.replace(/"/g, \'""\')}"` : value;\n+}',
     ),
   );
   appendEntry(
     'plan',
     kory(
       'content',
-      'Export helper added. Sample CSV:\n\n```csv\nName,Signups\n"North, Inc.",24\n```\n\nVisible rows are exported in the current column order.\n\n',
+      'Export helper added. Sample CSV:\n\n```csv\nName,Signups\n"North, Inc.",24\n' +
+        (visibleOnly ? '' : 'West,8\n') +
+        '```\n\n' +
+        (visibleOnly ? 'Scope: visible rows.' : 'Scope: all rows.') +
+        ' The current column order is preserved.\n\n',
     ),
   );
-  streamContent(run, 'I added the CSV export and checked both sample cases.', () => {
+  streamContent(run, 'I added the fictional CSV export helper for the selected scope.', () => {
     setStatus('complete');
   });
 }
 
 export function declinePreviewPlan(): void {
   if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'approval') return;
-  if (!ownsRun(currentRun('plan'))) return;
+  const run = currentRun('plan');
+  if (!ownsRun(run) || planChoice?.runId !== run.id) return;
+  planChoice = null;
   publicPreview.guide = { kind: 'declined' };
   appendEntry('plan', kory('content', 'The plan is saved. No files changed.'));
   setStatus('complete');

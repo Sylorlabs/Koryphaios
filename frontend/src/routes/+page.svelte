@@ -1294,7 +1294,7 @@
   {showSidebar}
   {zenMode}
   modalOpen={showSettings || showOnboarding}
-  panelOpen={workspaceVisible && (hasWorkspace ? tabs.openPane : tabs.selected?.kind === 'plan')}
+  panelOpen={workspaceVisible && (hasWorkspace ? tabs.openPane : !!tabs.selected)}
   panelExpanded={tabs.expanded}
   panelAgent={agentInPanel}
   panelWide={workspaceVisible && tabs.selected?.kind === 'chat'}
@@ -1405,13 +1405,13 @@
         {/if}
       </ScopedErrorBoundary>
     {/if}
-    {#if sampleWorkspace && tabs.selected?.kind === 'plan'}
-      {#await import('$lib/components/shell/WorkspacePlan.svelte')}
-        <p class="m-auto text-xs" role="status">Opening example plan…</p>
+    {#if sampleWorkspace}
+      {#await import('$lib/components/shell/PublicPreviewWorkspaceViews.svelte')}
+        {#if tabs.selected}<p class="m-auto text-xs" role="status">Opening example view…</p>{/if}
       {:then module}
-        <module.default sessionId={sessionStore.activeSessionId} text={planEntry?.text ?? ''} busy={runStateStore.isBusy(sessionStore.activeSessionId)} ready={false} approve={async () => {}} />
+        <module.default {tabs} projectPath={projectStore.currentPath} sessionId={sessionStore.activeSessionId} plan={planEntry?.text ?? ''} busy={runStateStore.isBusy(sessionStore.activeSessionId)} />
       {:catch error}
-        <p class="m-auto text-xs" role="alert">{error instanceof Error ? error.message : 'Could not load example plan'}</p>
+        <p class="m-auto text-xs" role="alert">{error instanceof Error ? error.message : 'Could not load example view'}</p>
       {/await}
     {:else if hasWorkspace && tabs.tabs.length}
       {#await import('$lib/components/shell/WorkspaceViews.svelte')}

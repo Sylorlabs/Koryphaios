@@ -98,7 +98,7 @@
   const items = $derived(
     (Object.keys(viewNames) as ViewKind[]).filter(
       (kind) =>
-        (notesEnabled || kind !== 'notes') && (desktop || !['ios', 'android'].includes(kind)),
+        (isPublicPreview || notesEnabled || kind !== 'notes') && (desktop || !['ios', 'android'].includes(kind)),
     ),
   );
 
@@ -213,7 +213,7 @@
   }}
 />
 <span class="sr-only" id={hintId}
-  >{isPublicPreview ? 'View the example plan. Other tabs require the desktop app.' : 'Drop files on the tab bar or paste a file with a tab focused.'}</span
+  >{isPublicPreview ? 'Open scripted Northstar workspace views. No files, processes or connected devices are accessed.' : 'Drop files on the tab bar or paste a file with a tab focused.'}</span
 >
 <button
   type="button"
@@ -254,7 +254,9 @@
         role="menuitem"
         tabindex="-1"
         disabled={(isPublicPreview && !isSampleWorkspaceView(kind)) || (kind === 'chat' && workspace.creating)}
-        title={isPublicPreview && !isSampleWorkspaceView(kind) ? 'Available in the desktop app' : undefined}
+        title={isPublicPreview
+          ? isSampleWorkspaceView(kind) ? 'Open sample view' : 'Available in the desktop app'
+          : undefined}
         onclick={() => {
           if (isPublicPreview && !isSampleWorkspaceView(kind)) return;
           close(true);

@@ -3,6 +3,7 @@ import { untrack } from 'svelte';
 import type { FeedEntry } from '$lib/types';
 import { isPublicPreview } from '$lib/demo-flags';
 import { isSampleWorkspaceView } from '$lib/public-preview-ui';
+import { isPublicPreviewSessionId } from '$lib/public-preview-workspace';
 
 export const viewNames = {
   chat: 'Side chat',
@@ -124,12 +125,24 @@ export function useWorkspaceTabs(
   let serial = 0;
   let generation = 0;
 
-  const owned = $derived(owner === session() && !!owner);
+  function currentOwner(): string {
+    const id = session();
+    return isPublicPreview && !isPublicPreviewSessionId(id) ? '' : id;
+  }
+  const owned = $derived(owner === currentOwner() && !!owner);
   function eligibleTab(parentId: string, tab: WorkspaceTab): boolean {
+    if (isPublicPreview) {
+      return (
+        isPublicPreviewSessionId(parentId) &&
+        isSampleWorkspaceView(tab.kind) &&
+        !tab.chatId &&
+        !tab.file &&
+        !tab.sharing
+      );
+    }
     return (
-      (!isPublicPreview || isSampleWorkspaceView(tab.kind)) &&
-      (tab.kind !== 'chat' ||
-        (!!tab.chatId && (!persistence || persistence.ownsChild(parentId, tab.chatId))))
+      tab.kind !== 'chat' ||
+      (!!tab.chatId && (!persistence || persistence.ownsChild(parentId, tab.chatId)))
     );
   }
 
@@ -164,7 +177,7 @@ export function useWorkspaceTabs(
   }
 
   function readLayout(id: string): WorkspaceTab[] {
-    if (!id || !persistence) return [];
+    if (isPublicPreview || !id || !persistence) return [];
     try {
       const parsed: unknown = JSON.parse(persistence.storage()?.getItem(layoutKey(id)) ?? 'null');
       if (!Array.isArray(parsed)) return [];
@@ -219,7 +232,7 @@ export function useWorkspaceTabs(
   // browser, native simulator, window share or stale local File handle.
   // No restored child may be shown until actual session ownership is known.
   function persistLayout(id: string) {
-    if (!id || !persistence) return;
+    if (isPublicPreview || !id || !persistence) return;
     try {
       const safe = tabs.filter(
         (tab) =>
@@ -269,7 +282,7 @@ export function useWorkspaceTabs(
     }
   }
   $effect(() => {
-    const id = session();
+    const id = currentOwner();
     if (owner !== id) switchSession(id);
   });
 
@@ -322,7 +335,7 @@ export function useWorkspaceTabs(
   function select(id: string) {
     const tab = visible.find((t) => t.id === id);
     if (!tab) return;
-    beforeOpen(tab.kind);
+    if (!isPublicPreview) beforeOpen(tab.kind);
     rail.clearSelection();
     current = id;
   }
@@ -348,8 +361,18 @@ export function useWorkspaceTabs(
   }
 
   async function open(kind: Exclude<ViewKind, 'file'>) {
-    if ((isPublicPreview && !isSampleWorkspaceView(kind)) || !session()) return;
-    if (!owned) switchSession(session());
+    const id = currentOwner();
+    if (!id) return;
+    if (isPublicPreview) {
+      if (!isSampleWorkspaceView(kind)) return;
+      if (!owned) switchSession(id);
+      // One local example tab per kind and owner. Never call createChat,
+      // openChanges, or any other desktop action from the public menu.
+      const existing = tabs.find((tab) => tab.kind === kind);
+      select(existing?.id ?? add(kind));
+      return;
+    }
+    if (!owned) switchSession(id);
     if (kind === 'chat') {
       if (creating) return;
       const request = generation;
@@ -384,6 +407,7 @@ export function useWorkspaceTabs(
   }
 
   function setChangesSection(id: string, section: 'files' | 'pull-request') {
+    if (isPublicPreview) return;
     const tab = visible.find((entry) => entry.id === id && entry.kind === 'changes');
     if (tab) tab.changesSection = section;
   }
@@ -424,6 +448,7 @@ export function useWorkspaceTabs(
   }
 
   function setSharing(id: string, sharing: boolean) {
+    if (isPublicPreview) return;
     const tab = visible.find((tab) => tab.id === id && tab.kind === 'window');
     if (tab) tab.sharing = sharing;
   }
@@ -448,7 +473,7 @@ export function useWorkspaceTabs(
       return creating;
     },
     toggleFull() {
-      if (!owned) return;
+      if (!owned || (isPublicPreview && !selected)) return;
       const agentId = rail.selectedAgentId;
       if (agentId) {
         const next = new Map(expandedAgents);

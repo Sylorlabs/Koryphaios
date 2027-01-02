@@ -38,6 +38,7 @@ import {
   applyNotesPermissionPreset,
   detectNotesPermissionPreset,
   normalizeNotesAgentPermissions,
+  validateNoteCanvas,
   type FolderAppearance,
   type NotesAppearanceState,
   type TagAppearance,
@@ -47,6 +48,7 @@ import { toastStore } from './toast.svelte';
 import { apiFetch } from '$lib/api.svelte';
 import { projectStore } from './project.svelte';
 import { isPreviewPreferenceMode } from '$lib/utils/preview-preference-storage';
+import { PUBLIC_PREVIEW_PROJECT_PATH } from '$lib/public-preview-workspace';
 
 // ============================================================================
 // Constants
@@ -1107,8 +1109,70 @@ async function createNote(input: {
   }
 }
 
+/** Only scan the built-in, in-memory fictional notes in the public preview.
+ * The desktop appearance endpoint remains authoritative in the real app.
+ */
+function previewNoteAppearances(id: string): NoteAppearances | null {
+  if (projectStore.currentPath !== PUBLIC_PREVIEW_PROJECT_PATH) return null;
+  const paths = new Map(DEMO_NOTES.map((note) => [note.id, note.sourcePath]));
+  const sample = _notes.filter(
+    (note) => paths.has(note.id) && paths.get(note.id) === note.sourcePath,
+  );
+  const target = sample.find((note) => note.id === id);
+  if (
+    !target ||
+    new Set(sample.map((note) => note.id)).size !== sample.length ||
+    sample.some((note) => note.content.length > 100_000)
+  ) {
+    return null;
+  }
+  const title = target.title.toLowerCase();
+  if (sample.filter((note) => note.title.toLowerCase() === title).length !== 1) return null;
+  const backlinks: NoteAppearances['backlinks'] = [];
+  const canvases: NoteAppearances['canvases'] = [];
+  // Match the fictional graph's existing title-based wikilink semantics.
+  const link = /!?\[\[([^\]|#]+?)(?:[|#][^\]]+?)?\]\]/g;
+  for (const note of sample) {
+    if (note.id === id) continue;
+    if (note.id === 'n4') {
+      if (!note.tags?.includes('canvas')) return null;
+      try {
+        const canvas = validateNoteCanvas(JSON.parse(note.content));
+        for (const card of canvas.cards) {
+          if (card.noteId !== id) continue;
+          canvases.push({
+            noteId: note.id,
+            title: note.title,
+            cardId: card.id,
+            cardText: card.text.replace(/\s+/g, ' ').trim().slice(0, 200),
+          });
+        }
+      } catch {
+        // Invalid sample content is not evidence that nothing links here.
+        return null;
+      }
+    } else if (
+      [...note.content.matchAll(link)].some((match) => match[1].trim().toLowerCase() === title)
+    ) {
+      backlinks.push({ noteId: note.id, title: note.title, folderPath: note.folderPath });
+    }
+  }
+  return {
+    noteId: target.id,
+    title: target.title,
+    revision: target.revision,
+    backlinks,
+    relationships: [],
+    canvases,
+    bases: [],
+    counts: { backlinks: backlinks.length, relationships: 0, canvases: canvases.length, bases: 0 },
+    truncated: false,
+  };
+}
+
 /** Where a note appears: backlinks, relationship pairs, canvases and saved Bases. */
 async function loadNoteAppearances(id: string): Promise<NoteAppearances | null> {
+  if (isPreviewPreferenceMode()) return isDemoMode ? previewNoteAppearances(id) : null;
   if (isDemoMode) return null;
   const requestProject = projectStore.currentPath;
   const requestGeneration = _projectGeneration;

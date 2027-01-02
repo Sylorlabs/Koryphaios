@@ -15,6 +15,7 @@ import { PUBLIC_PREVIEW_MODEL, PUBLIC_PREVIEW_REASONING, isPublicPreview } from 
 import {
   createPublicPreviewWorkspaceSnapshot,
   isPublicPreviewSessionId,
+  PUBLIC_PREVIEW_PROJECT_PATH,
 } from '$lib/public-preview-workspace';
 
 const now = Date.now();
@@ -699,7 +700,8 @@ export function resetPreviewScenario(
   if (
     !isPublicPreviewSessionId(sessionId) ||
     initialLists.some((list) => list.sessionId !== sessionId)
-  ) return false;
+  )
+    return false;
   const scriptIds = new Set(
     previewChecklistSeed.filter((list) => list.sessionId === sessionId).map((list) => list.id),
   );
@@ -715,6 +717,22 @@ export function resetPreviewScenario(
 function reviewPreviewChanges(sessionId: string): ChangeSummary[] {
   const paths = new Set(previewArtifactPaths[sessionId] ?? []);
   return reviewChanges().filter((change) => paths.has(change.path));
+}
+
+/** Read only the selected sample's actual in-memory artifacts. No paths from
+ * the visitor or ambient project, and no mutation or repository access. */
+export function getPublicPreviewWorkspaceDiffs(projectPath: string, sessionId: string) {
+  if (
+    !isPublicPreview ||
+    projectPath !== PUBLIC_PREVIEW_PROJECT_PATH ||
+    !isPublicPreviewSessionId(sessionId)
+  )
+    return [];
+  return reviewPreviewChanges(sessionId).map((change) => ({
+    ...change,
+    diff: demoDiff(change.path),
+    content: virtualFiles.get(change.path)?.content ?? null,
+  }));
 }
 
 function addVirtualFile(path: string, content: string): void {
@@ -779,23 +797,23 @@ export function applyPreviewChartArtifacts(): ChangeSummary[] {
   return reviewPreviewChanges('pv-chart');
 }
 
-export function applyPreviewExportArtifacts(): ChangeSummary[] {
+export function applyPreviewExportArtifacts(visibleOnly: boolean): ChangeSummary[] {
   addVirtualFile(
     'src/lib/exportRows.ts',
     [
-      'export type ExportRow = { name: string; signups: number };',
+      'export type ExportRow = { name: string; signups: number; visible: boolean };',
       '',
       'export function escapeCsvField(value: string): string {',
       '  return /[",\\n]/.test(value) ? `"${value.replace(/"/g, \'""\')}"` : value;',
       '}',
       '',
-      'export function toCsv(rows: ExportRow[], visibleOnly: boolean): string {',
+      `export function toCsv(rows: ExportRow[], visibleOnly = ${visibleOnly}): string {`,
       "  const header = ['Name', 'Signups'].join(',');",
-      '  const body = rows.map((row) =>',
+      '  const scoped = visibleOnly ? rows.filter((row) => row.visible) : rows;',
+      '  const body = scoped.map((row) =>',
       "    [escapeCsvField(row.name), String(row.signups)].join(','),",
       '  );',
-      '  const scoped = visibleOnly ? body : body;',
-      "  return [header, ...scoped].join('\n') + '\n';",
+      "  return [header, ...body].join('\\n') + '\\n';",
       '}',
       '',
     ].join('\n'),
@@ -1466,7 +1484,7 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
     }
     const sessionId = isPublicPreview
       ? owner
-      : new URL(url, 'http://demo.local').searchParams.get('sessionId') ?? null;
+      : (new URL(url, 'http://demo.local').searchParams.get('sessionId') ?? null);
     return ok(previewChecklistViews(sessionId));
   }
   const checklistItemMatch = path.match(/^\/api\/checklists\/([^/]+)\/items\/([^/]+)$/);

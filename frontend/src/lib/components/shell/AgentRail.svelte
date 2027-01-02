@@ -295,7 +295,7 @@
     {/if}
     <div class="bar-end">
       {#if hasAgents}<AgentActivity {rail} expanded={visible} />{/if}
-      {#if workspace?.openPane && (!isPublicPreview || workspace.selected?.kind === 'plan')}
+      {#if workspace?.openPane && (!isPublicPreview || workspace.selected)}
         <button
           type="button"
           class="action expand"

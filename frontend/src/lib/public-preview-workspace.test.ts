@@ -12,6 +12,7 @@ import {
   applyPreviewExportArtifacts,
   demoFetch,
   getPreviewFallbackChain,
+  getPublicPreviewWorkspaceDiffs,
   registerDemoSessions,
   resetPreviewScenario,
   seedPreviewChecklists,
@@ -75,36 +76,73 @@ test('the public sample accepts only its existing in-memory sessions, not new ch
 });
 
 test('a sample reset keeps sibling artifacts, scoped checklists and visitor fallback choices intact', async () => {
-  const chart = { id: 'chart-script', sessionId: 'pv-chart', title: 'Chart script', items: ['chart'] };
+  const chart = {
+    id: 'chart-script',
+    sessionId: 'pv-chart',
+    title: 'Chart script',
+    items: ['chart'],
+  };
   const plan = { id: 'plan-script', sessionId: 'pv-plan', title: 'Plan script', items: ['export'] };
   seedPreviewChecklists([chart, plan]);
   setPreviewActiveSessionId('pv-plan');
   const headers = (sessionId: string) => ({ 'X-Koryphaios-Session': sessionId });
   const lists = async (sessionId: string) =>
-    (await demoFetch('/api/checklists?includeArchived=true', { headers: headers(sessionId) }).json()).data;
-  expect((await lists('pv-chart')).map((list: { id: string }) => list.id)).toEqual(['chart-script']);
+    (
+      await demoFetch('/api/checklists?includeArchived=true', {
+        headers: headers(sessionId),
+      }).json()
+    ).data;
+  expect((await lists('pv-chart')).map((list: { id: string }) => list.id)).toEqual([
+    'chart-script',
+  ]);
   expect((await lists('pv-plan')).map((list: { id: string }) => list.id)).toEqual(['plan-script']);
-  expect(demoFetch('/api/checklists?sessionId=pv-plan', { headers: headers('pv-chart') }).status).toBe(404);
+  expect(
+    demoFetch('/api/checklists?sessionId=pv-plan', { headers: headers('pv-chart') }).status,
+  ).toBe(404);
   expect(demoFetch('/api/checklists', { headers: headers('other') }).status).toBe(404);
-  expect(demoFetch('/api/checklists/plan-script', {
-    method: 'DELETE', headers: headers('pv-chart'),
-  }).status).toBe(404);
-  expect(demoFetch('/api/checklists', {
-    method: 'POST', headers: headers('pv-chart'),
-    body: JSON.stringify({ sessionId: 'pv-plan', title: 'Wrong owner', items: ['item'] }),
-  }).status).toBe(404);
+  expect(
+    demoFetch('/api/checklists/plan-script', {
+      method: 'DELETE',
+      headers: headers('pv-chart'),
+    }).status,
+  ).toBe(404);
+  expect(
+    demoFetch('/api/checklists', {
+      method: 'POST',
+      headers: headers('pv-chart'),
+      body: JSON.stringify({ sessionId: 'pv-plan', title: 'Wrong owner', items: ['item'] }),
+    }).status,
+  ).toBe(404);
   const created = await demoFetch('/api/checklists', {
-    method: 'POST', headers: headers('pv-chart'),
+    method: 'POST',
+    headers: headers('pv-chart'),
     body: JSON.stringify({ sessionId: 'pv-chart', title: 'Visitor list', items: ['keep'] }),
   }).json();
   expect(created.ok).toBe(true);
   expect(setPreviewChecklistItemStatus('plan-script', 'plan-script-item-1', 'done')).toBe(true);
   expect(applyPreviewChartArtifacts().map(({ path }) => path)).toEqual([
-    'src/routes/dashboard/WeeklySignups.svelte', 'tests/weekly-signups.test.ts',
+    'src/routes/dashboard/WeeklySignups.svelte',
+    'tests/weekly-signups.test.ts',
   ]);
-  expect(applyPreviewExportArtifacts().map(({ path }) => path)).toEqual(['src/lib/exportRows.ts']);
+  expect(applyPreviewExportArtifacts(true).map(({ path }) => path)).toEqual([
+    'src/lib/exportRows.ts',
+  ]);
+  const ownChart = getPublicPreviewWorkspaceDiffs('/demo/Northstar', 'pv-chart');
+  expect(ownChart.map((row) => row.path)).toEqual([
+    'src/routes/dashboard/WeeklySignups.svelte',
+    'tests/weekly-signups.test.ts',
+  ]);
+  expect(ownChart[0]?.diff).toContain('diff --git a/src/routes/dashboard/WeeklySignups.svelte');
+  expect(ownChart[0]?.content).toBeTruthy();
+  expect(
+    getPublicPreviewWorkspaceDiffs('/demo/Northstar', 'pv-plan').map((row) => row.path),
+  ).toEqual(['src/lib/exportRows.ts']);
+  expect(getPublicPreviewWorkspaceDiffs('/demo/Northstar', 'pv-models')).toEqual([]);
+  expect(getPublicPreviewWorkspaceDiffs('/demo/Northstar', 'other')).toEqual([]);
+  expect(getPublicPreviewWorkspaceDiffs('/foreign', 'pv-chart')).toEqual([]);
   expect(applyPreviewChartArtifacts().map(({ path }) => path)).toEqual([
-    'src/routes/dashboard/WeeklySignups.svelte', 'tests/weekly-signups.test.ts',
+    'src/routes/dashboard/WeeklySignups.svelte',
+    'tests/weekly-signups.test.ts',
   ]);
   const initialRole = getPreviewFallbackChain();
   const changedRole = {
@@ -113,28 +151,46 @@ test('a sample reset keeps sibling artifacts, scoped checklists and visitor fall
     triggers: { ...initialRole.triggers, usageLimit: false },
   };
   const roleSaved = await demoFetch('/api/agent/fallback-chain', {
-    method: 'PUT', body: JSON.stringify({ role: 'default', chain: changedRole }),
+    method: 'PUT',
+    body: JSON.stringify({ role: 'default', chain: changedRole }),
   }).json();
   expect(roleSaved.ok).toBe(true);
   expect(getPreviewFallbackChain()).toEqual(changedRole);
   expect(getPreviewFallbackChain()).not.toEqual(initialRole);
-  const chain = { ...getPreviewFallbackChain(), steps: [{ provider: 'codex', model: 'gpt-6.3-astra' }] };
-  expect(demoFetch('/api/sessions/pv-models/fallback-chain', {
-    method: 'PUT', body: JSON.stringify({ chain }),
-  }).status).toBe(200);
-  expect(demoFetch('/api/sessions/unknown/fallback-chain', {
-    method: 'PUT', body: JSON.stringify({ chain }),
-  }).status).toBe(404);
+  const chain = {
+    ...getPreviewFallbackChain(),
+    steps: [{ provider: 'codex', model: 'gpt-6.3-astra' }],
+  };
+  expect(
+    demoFetch('/api/sessions/pv-models/fallback-chain', {
+      method: 'PUT',
+      body: JSON.stringify({ chain }),
+    }).status,
+  ).toBe(200);
+  expect(
+    demoFetch('/api/sessions/unknown/fallback-chain', {
+      method: 'PUT',
+      body: JSON.stringify({ chain }),
+    }).status,
+  ).toBe(404);
   const roleBefore = getPreviewFallbackChain();
   const sessionBefore = getPreviewFallbackChain('pv-models');
 
   expect(resetPreviewScenario('unknown')).toBe(false);
   expect(resetPreviewScenario('pv-chart', [chart])).toBe(true);
-  expect(demoFetch('/api/workspace/raw?path=src/routes/dashboard/WeeklySignups.svelte').status).toBe(404);
+  expect(getPublicPreviewWorkspaceDiffs('/demo/Northstar', 'pv-chart')).toEqual([]);
+  expect(
+    getPublicPreviewWorkspaceDiffs('/demo/Northstar', 'pv-plan').map((row) => row.path),
+  ).toEqual(['src/lib/exportRows.ts']);
+  expect(
+    demoFetch('/api/workspace/raw?path=src/routes/dashboard/WeeklySignups.svelte').status,
+  ).toBe(404);
   expect(demoFetch('/api/workspace/raw?path=src/lib/exportRows.ts').status).toBe(200);
   const chartRows = await lists('pv-chart');
   expect(chartRows.map((list: { id: string }) => list.id)).toContain(created.data.id);
-  expect(chartRows.find((list: { id: string }) => list.id === 'chart-script').items[0].status).toBe('pending');
+  expect(chartRows.find((list: { id: string }) => list.id === 'chart-script').items[0].status).toBe(
+    'pending',
+  );
   expect((await lists('pv-plan'))[0].items[0].status).toBe('done');
   expect(getPreviewFallbackChain()).toEqual(roleBefore);
   expect(getPreviewFallbackChain('pv-models')).toEqual(sessionBefore);

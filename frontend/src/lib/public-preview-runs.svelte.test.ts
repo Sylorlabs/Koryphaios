@@ -13,16 +13,25 @@ vi.mock('$lib/demo-flags', () => ({
   isPublicPreview: true,
 }));
 vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { setUser: vi.fn() } }));
-vi.mock('$lib/stores/providers.svelte', () => ({ providersStore: { setProviderStatusList: vi.fn() } }));
+vi.mock('$lib/stores/providers.svelte', () => ({
+  providersStore: { setProviderStatusList: vi.fn() },
+}));
 vi.mock('$lib/stores/project.svelte', () => ({ projectStore: { reconcile: vi.fn() } }));
 vi.mock('$lib/stores/sessions.svelte', () => ({
   sessionStore: {
     sessions: ['pv-chart', 'pv-plan', 'pv-models'].map((id) => ({
-      id, workingDirectory: '/demo/Northstar',
+      id,
+      workingDirectory: '/demo/Northstar',
     })),
-    get activeSessionId() { return state.active; },
-    set activeSessionId(id: string) { state.active = id; },
-    seedDemoSessions: (_sessions: unknown[], id: string) => { state.active = id; },
+    get activeSessionId() {
+      return state.active;
+    },
+    set activeSessionId(id: string) {
+      state.active = id;
+    },
+    seedDemoSessions: (_sessions: unknown[], id: string) => {
+      state.active = id;
+    },
   },
 }));
 vi.mock('$lib/stores/feed.svelte', () => ({
@@ -34,7 +43,9 @@ vi.mock('$lib/stores/feed.svelte', () => ({
 }));
 vi.mock('$lib/stores/websocket.svelte', () => ({
   wsStore: {
-    setDemoSessionChanges: (id: string, changes: unknown[]) => { state.changes.set(id, changes); },
+    setDemoSessionChanges: (id: string, changes: unknown[]) => {
+      state.changes.set(id, changes);
+    },
   },
 }));
 vi.mock('$lib/stores/fallback-chain.svelte', () => ({
@@ -50,7 +61,9 @@ vi.mock('$lib/api.svelte', () => ({
     const owner = new Headers(init?.headers).get('X-Koryphaios-Session');
     if (state.deferFor !== owner) return Promise.resolve(response);
     state.deferFor = '';
-    return new Promise<Response>((resolve) => { state.release = () => resolve(response); });
+    return new Promise<Response>((resolve) => {
+      state.release = () => resolve(response);
+    });
   },
 }));
 
@@ -66,10 +79,15 @@ import {
   skipPreview,
   type PreviewScenarioId,
 } from './public-preview.svelte';
-import { demoFetch } from './demo-api';
+import { demoFetch, getPreviewFallbackChain } from './demo-api';
 import { checklistStore } from '$lib/stores/checklists.svelte';
+import { feedStore } from '$lib/stores/feed.svelte';
+import { saveComposerSessionState } from '$lib/stores/composer-session-state';
+import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 
 it('cancels deferred sample continuations and leaves completed sibling examples intact', async () => {
+  vi.stubEnv('VITE_KORY_PUBLIC_PREVIEW', '1');
+  previewPreferenceStorage()?.clear();
   vi.useFakeTimers();
   const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   const select = async (scenario: PreviewScenarioId) => {
@@ -181,9 +199,79 @@ it('cancels deferred sample continuations and leaves completed sibling examples 
     expect(hasArtifact('src/lib/exportRows.ts')).toBe(true);
     await select('plan');
     expect(publicPreview.status).toBe('complete');
+
+    // The model example uses this chat's exact sample selection, not Astra
+    // hardcoded or another chat's selection. The route is frozen at Send.
+    saveComposerSessionState('pv-chart', {
+      model: 'codex:gpt-6.3-astra',
+      reasoningLevel: 'medium',
+    });
+    saveComposerSessionState('pv-models', { model: 'codex:gpt-6.2-sol', reasoningLevel: 'high' });
+    await select('models');
+    const initial = getPreviewFallbackChain('pv-models');
+    const saveChain = (steps: typeof initial.steps, rateLimit: boolean) =>
+      demoFetch('/api/sessions/pv-models/fallback-chain', {
+        method: 'PUT',
+        body: JSON.stringify({
+          chain: { ...initial, steps, triggers: { ...initial.triggers, rateLimit } },
+        }),
+      });
+    expect(
+      saveChain(
+        [
+          { provider: 'codex', model: 'gpt-6.2-sol' },
+          { provider: 'unknown', model: 'not-in-sample-catalog' },
+          { provider: 'openai', model: 'gpt-6.1-terra', reasoningLevel: 'high' },
+        ],
+        true,
+      ).status,
+    ).toBe(200);
+    const appended = vi.mocked(feedStore.addFeedEntryForSession);
+    const modelTexts = () =>
+      appended.mock.calls.filter(([owner]) => owner === 'pv-models').map(([, entry]) => entry.text);
+    appended.mockClear();
+    previewSend();
+    await advance(900);
+    expect(modelTexts()).toContain(
+      "Simulated rate limit for GPT-6.2 Sol via Codex CLI (high reasoning). Checking this chat's fallback order.",
+    );
+    expect(modelTexts().join(' ')).not.toContain('GPT-6.3 Astra');
+    // Edits after sending must not change the current simulated route.
+    saveComposerSessionState('pv-models', { model: 'openai:gpt-6.2-astra', reasoningLevel: 'low' });
+    expect(saveChain([{ provider: 'claude', model: 'claude-fable-5-2' }], true).status).toBe(200);
+    await advance(900);
+    expect(modelTexts()).toContain(
+      'Continuing the sample review with GPT-6.1 Terra via OpenAI (high reasoning).',
+    );
+    expect(modelTexts().join(' ')).not.toContain('not-in-sample-catalog');
+    // Skip during streaming rebuilds the exact frozen result, not one more
+    // answer appended to the partial transcript or the edited fallback choice.
+    appended.mockClear();
+    skipPreview();
+    expect(publicPreview.status).toBe('complete');
+    expect(modelTexts().filter((text) => text?.startsWith('The bars show the trend'))).toHaveLength(
+      1,
+    );
+    expect(modelTexts()).toContain(
+      'Sample review completed with GPT-6.1 Terra via OpenAI (high reasoning).',
+    );
+    expect(modelTexts().join(' ')).not.toContain('Claude Fable 5.2');
+
+    await resetPreview();
+    expect(saveChain([{ provider: 'claude', model: 'claude-fable-5-2' }], false).status).toBe(200);
+    appended.mockClear();
+    previewSend();
+    await advance(1800);
+    expect(publicPreview.status).toBe('error');
+    expect(modelTexts()).toContain(
+      'Rate-limit fallback is off for this sample. Enable it and replay to demonstrate a fallback.',
+    );
+    expect(modelTexts().join(' ')).not.toContain('Sample review completed');
   } finally {
     state.release?.();
     disposePublicPreview();
     vi.useRealTimers();
+    previewPreferenceStorage()?.clear();
+    vi.unstubAllEnvs();
   }
 });

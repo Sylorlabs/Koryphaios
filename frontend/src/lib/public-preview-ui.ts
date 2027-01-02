@@ -2,15 +2,27 @@ import type { IdentityTarget } from '$lib/stores/sidebar-identity.svelte';
 
 // Fixed fictional sample IDs. This never discovers or connects to machines.
 const sampleSessions = new Set(['pv-chart', 'pv-plan', 'pv-models']);
-export function isSampleWorkspace(projectPath: string | null | undefined, sessionId: string): boolean {
+export function isSampleWorkspace(
+  projectPath: string | null | undefined,
+  sessionId: string,
+): boolean {
   return projectPath === '/demo/Northstar' && sampleSessions.has(sessionId);
 }
 
-// Only the existing in-memory plan/checklist surface is exposed as a workspace
-// tab in the public preview. Desktop file, process, browser and agent actions
-// remain unavailable.
+// These kinds use local sample-only panels. File pickers, simulators and real
+// desktop/browser/device/agent actions remain unavailable.
+const sampleViews = new Set([
+  'chat',
+  'terminal',
+  'notes',
+  'changes',
+  'schedules',
+  'browser',
+  'window',
+  'plan',
+]);
 export function isSampleWorkspaceView(kind: string): boolean {
-  return kind === 'plan';
+  return sampleViews.has(kind);
 }
 
 export function sampleMachine(kind: 'local' | 'linked'): IdentityTarget {

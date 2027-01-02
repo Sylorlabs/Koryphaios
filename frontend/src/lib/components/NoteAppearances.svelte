@@ -5,6 +5,7 @@
   import LayoutGrid from 'lucide-svelte/icons/layout-grid';
   import Table2 from 'lucide-svelte/icons/table-2';
   import { notesStore } from '$lib/stores/notes.svelte';
+  import { isPreviewPreferenceMode } from '$lib/utils/preview-preference-storage';
 
   let {
     noteId,
@@ -21,6 +22,8 @@
   let appearances = $state<NoteAppearances | null>(null);
   let loading = $state(false);
   let error = $state('');
+  const samplePreview = isPreviewPreferenceMode();
+  let sampleUnavailable = $state(false);
   let requestId = 0;
 
   // Relationship counterparties already carry typed pair context, so the
@@ -50,10 +53,14 @@
     const current = ++requestId;
     loading = true;
     error = '';
+    sampleUnavailable = false;
+    if (samplePreview) appearances = null;
     const result = await notesStore.loadNoteAppearances(id);
     if (current !== requestId) return;
     if (result) {
       appearances = result;
+    } else if (samplePreview) {
+      sampleUnavailable = true;
     } else if (!appearances || appearances.noteId !== id) {
       // Keep a good scan on a transient failure; only report when there is
       // nothing usable for this note.
@@ -94,10 +101,21 @@
     <div class="px-3 py-2 text-xs" style="color: var(--color-text-muted);">Scanning…</div>
   {:else if error}
     <div class="px-3 py-2 text-xs" style="color: var(--color-error);" role="alert">{error}</div>
+  {:else if sampleUnavailable}
+    <div class="px-3 py-2 text-xs" style="color: var(--color-text-muted);">
+      This fictional sample does not include appearance data for this note.
+    </div>
   {:else if appearances}
+    {#if samplePreview}
+      <div class="px-3 pb-2 text-[11px]" style="color: var(--color-text-muted);">
+        Fictional sample: document links and canvas cards from the built-in notes.
+      </div>
+    {/if}
     {#if totalAppearances === 0}
       <div class="px-3 py-2 text-xs" style="color: var(--color-text-muted);">
-        This note does not appear anywhere else yet.
+        {samplePreview
+          ? 'No appearances in the built-in sample notes.'
+          : 'This note does not appear anywhere else yet.'}
       </div>
     {/if}
 
