@@ -50,20 +50,20 @@ Use this skill when shell parsing, CLI argument behavior, pipelines, process sta
 - Explicit resolved-target evidence for destructive automation
 - Candidate regression coverage for the material success and recovery paths
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on versions and for source conflicts.
 
 ## Worked examples
 
 Worked case: a script moves files named by a user-supplied list. Good: parse the documented input grammar into structured source and destination fields, preflight every source, duplicate, collision, and symlink policy before the first mutation, verify no resolved target is empty or broadened, stage to private names on the same filesystem, and add candidate regression tests for success, collision, and rollback before polishing. Bad: loop over unquoted expansions, build command strings for `eval`, and discover collisions mid-move.
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-| --- | --- |
-| It works interactively, so automation will too. | Compare shell, startup files, PATH, working directory, TTY, locale, and environment before adding interactive dependencies. |
-| Escaping harder will fix the broken filenames. | Inspect word splitting, globbing, newline assumptions, and delimiter choice first. Escaping layers hide the splitting bug. |
-| The pipeline failed but the script continued happily. | Pipeline status depends on `pipefail` and subshell boundaries. Define which member status the caller observes. |
-| Not found and not executable are the same failure. | Preserve the distinction. Collapsing them sends diagnosis to the wrong fix. |
+| Excuse                                                | Reality                                                                                                                     |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| It works interactively, so automation will too.       | Compare shell, startup files, PATH, working directory, TTY, locale, and environment before adding interactive dependencies. |
+| Escaping harder will fix the broken filenames.        | Inspect word splitting, globbing, newline assumptions, and delimiter choice first. Escaping layers hide the splitting bug.  |
+| The pipeline failed but the script continued happily. | Pipeline status depends on `pipefail` and subshell boundaries. Define which member status the caller observes.              |
+| Not found and not executable are the same failure.    | Preserve the distinction. Collapsing them sends diagnosis to the wrong fix.                                                 |
 
 ## Verification checklist
 

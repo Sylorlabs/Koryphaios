@@ -23,25 +23,25 @@ In the deliverable, clearly distinguish first use from repeat use or failure rec
 2. Walk the journey end to end: install, authentication, configuration, first success, repeat use, failure diagnosis, upgrade or rollback, and removal.
 3. For each stage, find the point where state is hidden, feedback is slow, or the escape hatch is missing.
 4. Choose a measurement row for first use and one for repeat use or failure recovery.
-5. Prioritize the highest evidenced friction stage and plan how to re-measure with the same signals. Implement and re-measure only when requested and feasible; label unexecuted validation and specify the evidence needed next.
+5. Prioritize the highest evidenced friction stage and plan how to measure again with the same signals. Implement and measure again only when requested and feasible; label unexecuted validation and specify the evidence needed next.
 
 ## Worked example
 
-| Row | Developer feedback | Task outcome | System signal | Decision it can change |
-|---|---|---|---|---|
-| First use | "I could not tell whether auth succeeded" | Time to first successful call | Auth error rate in the first session | Surface auth state in the setup output |
-| Repeat use or failure recovery | "The error told me the code, not the fix" | Recovery without support contact | Repeat-with-same-error rate | Rewrite the top diagnostic message and add the recovery step |
+| Row                            | Developer feedback                        | Task outcome                     | System signal                        | Decision it can change                                       |
+| ------------------------------ | ----------------------------------------- | -------------------------------- | ------------------------------------ | ------------------------------------------------------------ |
+| First use                      | "I could not tell whether auth succeeded" | Time to first successful call    | Auth error rate in the first session | Surface auth state in the setup output                       |
+| Repeat use or failure recovery | "The error told me the code, not the fix" | Recovery without support contact | Repeat-with-same-error rate          | Rewrite the top diagnostic message and add the recovery step |
 
 Each row names a concrete measure and the decision the combined evidence can change. Generic statements that feedback matters are not a measurement plan.
 
-## Anti-patterns
+## Common mistakes
 
-| Shortcut | Why it fails | Correct move |
-|---|---|---|
-| Judge by lines of code or demo speed | The first success path hides repeat-use friction | Measure first use and failure recovery separately |
-| Hide state to look simple | Developers cannot diagnose what they cannot see | Make lifecycle, limits, and uncertain outcomes inspectable |
-| Optimize brevity over predictability | Magic breaks differently on every surface | Prefer conventions and reversible defaults |
-| Survey without a task | Opinions do not locate the friction stage | Pair reported friction with observed task and system signals |
+| Shortcut                             | Why it fails                                     | Correct move                                                 |
+| ------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------ |
+| Judge by lines of code or demo speed | The first success path hides repeat-use friction | Measure first use and failure recovery separately            |
+| Hide state to look simple            | Developers cannot diagnose what they cannot see  | Make lifecycle, limits, and uncertain outcomes inspectable   |
+| Optimize brevity over predictability | Magic breaks differently on every surface        | Prefer conventions and reversible defaults                   |
+| Survey without a task                | Opinions do not locate the friction stage        | Pair reported friction with observed task and system signals |
 
 ## Verification checklist
 

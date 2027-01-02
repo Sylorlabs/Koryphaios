@@ -34,7 +34,7 @@ Exercise failed initialization after partial allocation, nested or concurrent ca
 
 Use a lifecycle record for each long lived owner: `created`, `starting`, `ready`, `closing`, `closed`, and `failed` as applicable. Define which calls are admitted in each state, who owns each transition, and whether close drains accepted work or rejects it. If initialization allocates several resources, unwind them in reverse ownership order after a partial failure. Teardown must stop new work, cancel or complete accepted work according to contract, join workers and callbacks, dispose timers and listeners, and only then mark the owner closed. A closed owner must reject late callbacks and late writes, including callbacks that were already queued before listener removal.
 
-Use [the lifecycle contract](references/lifecycle-contract.md) to write a compact ownership table, state machine, schedule matrix, and evidence receipt. It is an authoring aid, not proof that a runtime exercised those transitions. To establish SQLite durability, reopen an actual on-disk database from a fresh owner/process and inspect committed job/effect identities independently. A fresh owner sharing the same in-memory object or a simulated restart is a different evidence class. Abrupt process-exit claims additionally require a real process termination/restart at the named commitment boundary, with no test teardown masquerading as crash recovery.
+Use [the lifecycle contract](references/lifecycle-contract.md) to write a compact ownership table, state machine, schedule matrix, and evidence receipt. It is an authoring aid, not proof that a runtime exercised those transitions. To establish SQLite durability, reopen an actual database stored on disk from a fresh owner/process and inspect committed job/effect identities independently. A fresh owner sharing the same object held in memory or a simulated restart is a different evidence class. Claims about abrupt process exit additionally require a real process termination/restart at the named commitment boundary, with no test teardown masquerading as crash recovery.
 
 ## State and task contracts
 
@@ -74,23 +74,23 @@ Direct calls are not a security sandbox. Escalate to `backend-engineering` when 
 Situation: an in-process cache coalesces concurrent refreshes per key across many callers in a desktop app core.
 
 - Contract first: record caller, host runtime, state authority, lifetime owner (the cache object, not callers), and the states a key moves through (empty, loading, fresh, stale, failed), with which calls each state admits.
-- The load-bearing defect class: cancelling one waiter must not abort work another waiter needs, and aborting an `AbortController` alone does not settle a loader that ignores the signal. Bound the operation independently (race against a deadline rejection), detach promptly, and guard against a late write from the abandoned loader.
-- Evidence: a deliberately non-cooperative loader whose promise never resolves; cancel its last waiter and confirm a fresh call starts new work; one cancelled waiter leaves others undisturbed; timeout never serves stale data while ordinary failure serves stale only inside its explicit window. Two sequential calls are not concurrency evidence; demonstrate actual overlap using a barrier or recorded entry/exit trace, then assert exactly one winner where exclusivity is the invariant.
+- The decisive defect class: cancelling one waiter must not abort work another waiter needs, and aborting an `AbortController` alone does not settle a loader that ignores the signal. Bound the operation independently (race against a deadline rejection), detach promptly, and guard against a late write from the abandoned loader.
+- Evidence: a deliberately uncooperative loader whose promise never resolves; cancel its last waiter and confirm a fresh call starts new work; one cancelled waiter leaves others undisturbed; timeout never serves stale data while ordinary failure serves stale only inside its explicit window. Two sequential calls are not concurrency evidence; demonstrate actual overlap using a barrier or recorded entry/exit trace, then assert exactly one winner where exclusivity is the invariant.
 
 ## Common rationalizations
 
-| Excuse | Reality and correction |
-|---|---|
-| "The test cancels cleanly, so cancellation is handled" | Abort-aware loaders are the easy case. Prove bounded lifetime with a loader that ignores the signal, and bound the operation independently. |
-| "Two calls in a row passed, so concurrency is safe" | Sequential calls never interleave, and simultaneous creation alone is not proof. Hold or trace competing calls at the relevant boundary, draw the schedules, and assert the linearization point. |
-| "The fixture uses an in-memory store, so durability is proven" | Simulated evidence cannot be promoted to SQLite durability, OS scheduling, or crash recovery. Label it `simulated` and keep claims bounded. |
-| "Close returns, so teardown is done" | Teardown must stop new work, settle accepted work per contract, join workers and callbacks, dispose timers and listeners, and only then mark closed. Late callbacks must be rejected. |
-| "A timeout is just a failure, serve stale" | Cancellation and timeout are not refresh failures that authorize stale data. Keep loader failure, caller cancellation, owner timeout, and capacity refusal distinguishable. |
+| Excuse                                                         | Reality and correction                                                                                                                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "The test cancels cleanly, so cancellation is handled"         | Abort-aware loaders are the easy case. Prove bounded lifetime with a loader that ignores the signal, and bound the operation independently.                                                      |
+| "Two calls in a row passed, so concurrency is safe"            | Sequential calls never interleave, and simultaneous creation alone is not proof. Hold or trace competing calls at the relevant boundary, draw the schedules, and assert the linearization point. |
+| "The fixture uses an in-memory store, so durability is proven" | Simulated evidence cannot be promoted to SQLite durability, OS scheduling, or crash recovery. Label it `simulated` and keep claims bounded.                                                      |
+| "Close returns, so teardown is done"                           | Teardown must stop new work, settle accepted work per contract, join workers and callbacks, dispose timers and listeners, and only then mark closed. Late callbacks must be rejected.            |
+| "A timeout is just a failure, serve stale"                     | Cancellation and timeout are not refresh failures that authorize stale data. Keep loader failure, caller cancellation, owner timeout, and capacity refusal distinguishable.                      |
 
 ## Verification checklist
 
 - [ ] The operating contract (caller, host runtime, state authority, owners, commit point, evidence kind) is recorded before code changes.
-- [ ] Ownership and lifecycle states are defined with admitted calls per state, transition owners, and reverse-order unwind after partial initialization.
+- [ ] Ownership and lifecycle states are defined with admitted calls per state, transition owners, and unwind in reverse order after partial initialization.
 - [ ] Failed initialization, teardown during active work, and late callbacks or writes after close were exercised.
 - [ ] Concurrency evidence uses genuinely interleaved competing calls, with exclusivity asserted by exactly one winner where it is the invariant.
 - [ ] Failure was injected before and after each commitment boundary, recovery used a fresh owner, and a new operation ran on the same entity afterward.

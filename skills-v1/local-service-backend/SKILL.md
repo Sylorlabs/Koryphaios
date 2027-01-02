@@ -93,14 +93,14 @@ Bad: an in-process class plus a topology note, with loopback treated as authenti
 - [ ] Upgrade, reconnect, and cleanup (manifests, sockets, locks, temp files) verified on the real host
 - [ ] Existing project test suite run, not only newly authored tests; every command exit code reported, timeouts and unrun checks marked unverified
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "Loopback only, so any local caller is trusted." | Locality proves where the socket is, not who called. Authenticate the peer and bound token lifetime per client. |
-| "The in-process tests pass, so the service works." | Process boundaries are the risk. Evidence needs a real listener plus an independent client process. |
-| "A stale socket reconnected fine." | It may have attached to an unrelated new instance. Fail closed on generation or instance mismatch. |
-| "Client retries will sort out shutdown." | Retries hide leaked processes and sockets. Shutdown drains admitted work, then proves cleanup. |
-| "HTTP is familiar, so use it locally." | Use OS local primitives first; HTTP adds exposure and lifecycle the task did not ask for. |
+| Excuse                                             | Reality                                                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| "Loopback only, so any local caller is trusted."   | Locality proves where the socket is, not who called. Authenticate the peer and bound token lifetime per client. |
+| "The in-process tests pass, so the service works." | Process boundaries are the risk. Evidence needs a real listener plus an independent client process.             |
+| "A stale socket reconnected fine."                 | It may have attached to an unrelated new instance. Fail closed on generation or instance mismatch.              |
+| "Client retries will sort out shutdown."           | Retries hide leaked processes and sockets. Shutdown drains admitted work, then proves cleanup.                  |
+| "HTTP is familiar, so use it locally."             | Use OS local primitives first; HTTP adds exposure and lifecycle the task did not ask for.                       |
 
 Use [the maintained source map](references/sources.md) for version sensitive facts and source conflicts.

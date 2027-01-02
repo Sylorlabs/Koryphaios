@@ -7,7 +7,7 @@ description: Connect components or external systems through explicit contracts a
 
 ## Responsibility
 
-Confirm both sides, isolate translation, identity, lifecycle, retries, timeouts, cancellation, versioning, idempotency, and partial failure. Preserve provider-reported truth, keep unknown values unknown, and test drift and degraded dependencies.
+Confirm both sides, isolate translation, identity, lifecycle, retries, timeouts, cancellation, versioning, idempotency, and partial failure. Preserve the truth reported by the provider, keep unknown values unknown, and test drift and degraded dependencies.
 
 ## Hierarchy and routing
 
@@ -51,7 +51,7 @@ Exercise success, malformed or changed payloads, denied access, timeout after a 
 
 - Versioned boundary mapping, identity/authority contract, and preserved provider errors
 - Observed retry, partial-commit reconciliation, compatibility, and cancellation behavior
-- Tested environment and remaining external-service evidence gaps
+- Tested environment and remaining gaps in evidence about external services
 
 ## Worked example
 
@@ -76,7 +76,7 @@ Retries: bound total deadline and count, name the retry-owning layer, inspect SD
 - [ ] When present, provider Retry-After, documented version rejection, and resume contracts are exercised; distinct error classes are verified against deterministic vectors
 - [ ] Success, malformed payload, denied access, duplicate, timeout, cancellation, and recovery exercised; mocked boundaries labeled
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
 | Excuse                                              | Reality                                                                                                                                                                 |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,4 +86,4 @@ Retries: bound total deadline and count, name the retry-owning layer, inspect SD
 | "Just replay the missed increments from cache."     | Replaying from a local cache reproduces the gap. Recover from the canonical collection and advance the checkpoint after commit.                                         |
 | "Cancellation stops the operation."                 | Cancellation stops local waiting when that is all the provider supports. State whether remote work was canceled, is still running, or needs reconciliation.             |
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on versions and for source conflicts.

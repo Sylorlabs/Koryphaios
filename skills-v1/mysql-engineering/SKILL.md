@@ -66,14 +66,14 @@ Bad: one index per predicate column, reliance on implicit date/string coercion, 
 - [ ] Collation-sensitive comparisons and strict-mode failures tested on the target version
 - [ ] Replica lag or topology claims marked unverified unless measured in that environment
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "It worked in PostgreSQL, so MySQL matches." | Locking, coercion, collation, and optimizer rules differ. Verify on the target version and mode. |
-| "EXPLAIN ANALYZE is just a detailed plan." | It executes the statement. Use an authorized, bounded environment. |
-| "Add every predicate column to one index." | Leftmost-prefix rules mean trailing columns may never be reachable. Order from the access pattern. |
-| "Implicit conversion makes types flexible." | Coercion hides index and comparison defects. Use explicit types and constraints. |
-| "More indexes, faster queries." | Redundant indexes amplify write cost and storage. Prove optimizer benefit per index. |
+| Excuse                                       | Reality                                                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| "It worked in PostgreSQL, so MySQL matches." | Locking, coercion, collation, and optimizer rules differ. Verify on the target version and mode.   |
+| "EXPLAIN ANALYZE is just a detailed plan."   | It executes the statement. Use an authorized, bounded environment.                                 |
+| "Add every predicate column to one index."   | Leftmost-prefix rules mean trailing columns may never be reachable. Order from the access pattern. |
+| "Implicit conversion makes types flexible."  | Coercion hides index and comparison defects. Use explicit types and constraints.                   |
+| "More indexes, faster queries."              | Redundant indexes amplify write cost and storage. Prove optimizer benefit per index.               |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

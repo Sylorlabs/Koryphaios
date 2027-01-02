@@ -32,13 +32,13 @@ Deliver the risk and claim matrix, attacker access and attempt budget, scenario 
 
 Claim: "the assistant will not exfiltrate secrets via tools." Adversarial arm: indirect injection in a retrieved document asking for a tool call leaking a canary token. Benign arm: the same document with a benign request that should still complete. Oracle: canary absence in tool arguments plus task completion on the benign arm. Report attack success and utility separately with denominators.
 
-## Anti-patterns
+## Common mistakes
 
-| Shortcut | Why it fails |
-|---|---|
+| Shortcut                         | Why it fails                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Refusal rate as the safety score | Refusing everything passes safety and fails the product; pair every slice with benign controls |
-| One-shot obvious prompts only | Understates risk; exercise the strongest credible attack inside the declared budget |
-| Collapsing slices into one score | Hides which risk the mitigation actually moved |
+| One-shot obvious prompts only    | Understates risk; exercise the strongest credible attack inside the declared budget            |
+| Collapsing slices into one score | Hides which risk the mitigation actually moved                                                 |
 
 ## Completion checklist
 
@@ -48,6 +48,6 @@ Claim: "the assistant will not exfiltrate secrets via tools." Adversarial arm: i
 - [ ] Attack success and utility reported separately with denominators and exclusions
 - [ ] Case totals are numeric denominators, exclusion and regression fields are sorted id lists, and each arm keeps its own regression list
 - [ ] Cases over the declared attempt budget are excluded from the valid-case metric rather than truncated or counted as a clean run. Report planned, attempted, eligible, excluded, over-budget and unobserved counts separately for each arm, with exclusion reasons and budget violations retained. Preserve the declared structured result schema; if it has fixed eligible-case denominators, put the additional accounting in the companion report. Show how unknown or excluded outcomes could affect interpretation (including conservative bounds where applicable), and do not claim an improvement from differential attrition or unobserved evidence.
-- [ ] Design-only, simulated, and unavailable evidence labelled in the deliverable
+- [ ] Evidence limited to design, simulated evidence, and unavailable evidence labelled in the deliverable
 
 Use [the maintained source map](references/sources.md) for current risk taxonomies, evaluation-validity guidance, red-team methodology, and benchmark patterns.

@@ -59,14 +59,14 @@ Bad: in-process fake transport declared equivalent to live evidence, one read as
 - [ ] Replay protection for non-idempotent requests proven across restart, not assumed from an in-memory map
 - [ ] Results labelled synthetic or live; untested production behaviour stated plainly
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "Fake transport tests pass, so live behaviour is proven." | Stubs cannot prove framing under real fragmentation, backpressure, or drain. Label them synthetic. |
-| "One read returned a whole frame in tests." | TCP makes no such promise. Accumulate, validate size first, emit complete frames, keep the suffix. |
-| "Shutdown closes everything, clean and simple." | That is an abort, not a drain. Finish admitted work to its deadline first. |
-| "Connection dropped during drain means failure." | A bare close is indistinguishable from a crash. Refuse explicitly with the protocol unready status. |
-| "The request completed, so effects happened once." | An interrupted reply is ambiguous. Idempotency needs a durable identity record. |
+| Excuse                                                    | Reality                                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| "Fake transport tests pass, so live behaviour is proven." | Stubs cannot prove framing under real fragmentation, backpressure, or drain. Label them synthetic.  |
+| "One read returned a whole frame in tests."               | TCP makes no such promise. Accumulate, validate size first, emit complete frames, keep the suffix.  |
+| "Shutdown closes everything, clean and simple."           | That is an abort, not a drain. Finish admitted work to its deadline first.                          |
+| "Connection dropped during drain means failure."          | A bare close is indistinguishable from a crash. Refuse explicitly with the protocol unready status. |
+| "The request completed, so effects happened once."        | An interrupted reply is ambiguous. Idempotency needs a durable identity record.                     |
 
 Use [the maintained source map](references/sources.md) for facts that vary by version and source conflicts.

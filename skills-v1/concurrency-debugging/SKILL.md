@@ -7,7 +7,7 @@ description: Diagnose incorrect results, hangs, or use-after-teardown caused by 
 
 Identify the **observable contract** before treating timing as the cause: which updates must survive, which state transition may happen once, which work must drain, or which callbacks must cease after teardown? Name each actor, shared object, lock/queue, and the boundary that is supposed to enforce that contract. Distinguish a memory data race from an async **logical race**: an event loop on one thread can lose an update across an `await` with no ThreadSanitizer finding.
 
-Record the source revision, runtime/toolchain, threading or event-loop model, and synchronization guarantees in use. A deterministic schedule remains a concurrency diagnosis when correctness depends on overlapping actors. For diagnosis-only work, report the supported cause and proposed repair; implement and verify a correction when the task includes a fix.
+Record the source revision, runtime/toolchain, threading or event-loop model, and synchronization guarantees in use. A deterministic schedule remains a concurrency diagnosis when correctness depends on overlapping actors. For work limited to diagnosis, report the supported cause and proposed repair; implement and verify a correction when the task includes a fix.
 
 ## Establish and replay the failure
 

@@ -78,4 +78,8 @@ jobs:
           --file backend/src/kory/__tests__/skill-packages.test.ts
           --file backend/src/kory/__tests__/skill-prose-quality.test.ts
           --file backend/src/kory/__tests__/skills.test.ts
+          --file backend/src/kory/__tests__/skills-routing-context.test.ts
+          --file backend/src/kory/__tests__/skills-evaluation-updates.test.ts
           --file backend/src/kory/__tests__/skill-preview.test.ts
+          --file backend/src/kory/__tests__/skill-health-ledger.test.ts
+          --file backend/src/kory/__tests__/skill-stewards.test.ts

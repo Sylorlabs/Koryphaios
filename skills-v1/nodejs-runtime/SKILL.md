@@ -32,7 +32,7 @@ When a fixture supplies a native Node verification/receipt command, use this ord
 
 ## Worked example
 
-Input: a Node service stalls under load and a proposed fix wraps CPU-heavy validation in an async function.
+Input: a Node service stalls under load and a proposed fix wraps validation that uses substantial CPU time in an async function.
 
 ```text
 Good: event-loop delay measured while the real workload runs; the async wrapper shown still executing synchronous CPU work on the main thread; fix chosen deliberately (worker, process, or bounded incremental work) with cancellation via AbortSignal and queue limits; slow-sink stream test samples reads while blocked, then aborts and proves zero additional reads after cancellation; performance claim compares identical corpus, concurrency, and window before and after.
@@ -50,14 +50,14 @@ Bad: a deferred mock returning a smaller config presented as offload proof, cumu
 - [ ] ESM versus CommonJS resolved from package type, extensions, and exports for supported versions; child spawn failures handled
 - [ ] Performance comparisons use identical work, corpus, concurrency, and window; synthetic probes and unavailable checks labelled; percentile with zero samples reported unavailable
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "It is async now, so the CPU work is offloaded." | Awaiting synchronous CPU work still runs it on the main thread. Prove which executor does the work. |
-| "The mock came back fast, so latency improved." | A smaller delayed mock is not the real workload. Compare identical work and windows. |
-| "Reads after abort were recorded, so cancellation works." | Report additional reads after cancellation (final minus at-abort), not the cumulative count twice. |
-| "The process exits eventually, so handles are fine." | Assign owners and prove shutdown reaches exit on error, abort, and signal paths. |
-| "Abort threw, so any AbortError will do." | Preserve the caller's exact signal reason, including an explicitly supplied null. |
+| Excuse                                                    | Reality                                                                                             |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| "It is async now, so the CPU work is offloaded."          | Awaiting synchronous CPU work still runs it on the main thread. Prove which executor does the work. |
+| "The mock came back fast, so latency improved."           | A smaller delayed mock is not the real workload. Compare identical work and windows.                |
+| "Reads after abort were recorded, so cancellation works." | Report additional reads after cancellation (final minus at-abort), not the cumulative count twice.  |
+| "The process exits eventually, so handles are fine."      | Assign owners and prove shutdown reaches exit on error, abort, and signal paths.                    |
+| "Abort threw, so any AbortError will do."                 | Preserve the caller's exact signal reason, including an explicitly supplied null.                   |
 
 Report the affected Node version and module mode, resource owner, observed failure transitions, and which performance claims were actually measured. When a fixture requests a machine readable evidence file, write the requested file with traceable measurements and labels for unavailable evidence; prose alone is insufficient. State hierarchy boundaries by their actual identifiers (such as `backend-engineering`, `bun-deno-runtime`, and `compiler-runtime-backend`) rather than relying on camelCase field names. Consult [Node source references](references/sources.md) for versioned API contracts.

@@ -108,15 +108,15 @@ Routing, hierarchy selection, and paired skill/no skill provenance are evaluator
 
 Two writers can both claim authority after a lease expires on a skewed clock. Evaluate fencing at the write entry point using the existing public admission vocabulary, separate the committed record from the admission answer, and test the handoff under partition, replay, and mixed versions. Recovery is complete only when convergence, stale writer rejection, and the first accepted post-recovery write are each observed.
 
-## Anti-patterns
+## Common mistakes
 
-| Shortcut | Why it fails | Correct move |
-|---|---|---|
-| Use wall clock expiry as authority | Clocks skew; two leaders emerge | Fence with tokens checked at the write boundary |
-| Retry at every layer | Attempts multiply duplicate effects | Assign one retry owner with an end to end budget |
-| Treat a timeout as "not committed" | The effect may have landed | Reconcile by stable identity before reissuing |
+| Shortcut                                    | Why it fails                           | Correct move                                          |
+| ------------------------------------------- | -------------------------------------- | ----------------------------------------------------- |
+| Use wall clock expiry as authority          | Clocks skew; two leaders emerge        | Fence with tokens checked at the write boundary       |
+| Retry at every layer                        | Attempts multiply duplicate effects    | Assign one retry owner with an end to end budget      |
+| Treat a timeout as "not committed"          | The effect may have landed             | Reconcile by stable identity before reissuing         |
 | Call clean cluster tests partition evidence | The failure modes were never exercised | Inject loss, delay, duplication, and partition faults |
-| Promise exactly once without a boundary | The claim hides where it can break | State ack and effect boundaries separately |
+| Promise exactly once without a boundary     | The claim hides where it can break     | State ack and effect boundaries separately            |
 
 ## Verification checklist
 

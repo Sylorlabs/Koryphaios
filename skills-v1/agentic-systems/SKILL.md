@@ -141,14 +141,14 @@ Preserve any supplied executable evaluator contract exactly before adding broade
 - `llm-evaluation` / `ml-evaluation` own benchmark and judge methodology; this skill owns agent behavior at the scenario level and uses those evals as release evidence.
 - `ai-safety-evaluation` owns dedicated safety and red team assessment; this skill owns operational control surfaces such as approvals, tool scope and termination.
 
-## Anti-patterns
+## Common mistakes
 
-| Shortcut | Why it fails |
-|---|---|
-| Agent final sentence treated as completion | Self-certification is not an oracle; an independent read must confirm the terminal predicates |
+| Shortcut                                            | Why it fails                                                                                        |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Agent final sentence treated as completion          | Self-certification is not an oracle; an independent read must confirm the terminal predicates       |
 | Verify event used to establish the current revision | Only a fresh observation advances the revision; a healthy verify at an older revision stays blocked |
-| Retry after a timeout without readback | The first attempt may have committed; reconcile the unknown effect before any redispatch |
-| Each delegate given the full parent budget | Parallel children multiply spend; charge all delegated work against one shared parent budget |
+| Retry after a timeout without readback              | The first attempt may have committed; reconcile the unknown effect before any redispatch            |
+| Each delegate given the full parent budget          | Parallel children multiply spend; charge all delegated work against one shared parent budget        |
 
 ## Worked example
 

@@ -152,22 +152,55 @@ test('explicit persisted opt-in and vectors survive database reopen; reads only 
 });
 
 test('persistent bounded pages reach older notes beyond 256 and report partial coverage', async () => {
-  for (let i = 0; i < 270; i++)
-    note(`id-${String(i).padStart(3, '0')}`, i === 269 ? 'automobile' : 'banana');
+  // Match the live database open path, including the per-connection settings
+  // after a reopen. This functional cursor fixture must not accidentally use
+  // the default FULL rollback-journal sync on every Windows write.
+  const useProductionConnectionPragmas = () => {
+    database.exec('PRAGMA journal_mode = WAL;');
+    database.exec('PRAGMA synchronous = NORMAL;');
+    database.exec('PRAGMA foreign_keys = ON;');
+    database.exec('PRAGMA busy_timeout = 15000;');
+    const pragma = (name: string) =>
+      Object.values(database.query(`PRAGMA ${name}`).get() as Record<string, unknown>)[0];
+    expect(String(pragma('journal_mode')).toLowerCase()).toBe('wal');
+    expect(Number(pragma('synchronous'))).toBe(1);
+    expect(Number(pragma('foreign_keys'))).toBe(1);
+    expect(Number(pragma('busy_timeout'))).toBe(15000);
+  };
+  useProductionConnectionPragmas();
+  database.transaction(() => {
+    for (let i = 0; i < 270; i++)
+      note(`id-${String(i).padStart(3, '0')}`, i === 269 ? 'automobile' : 'banana');
+  })();
   const first = await rebuildNoteSemanticIndex(root, { optIn: true, limit: 128 }, opts());
   expect(first).toMatchObject({
     processed: 128,
+    indexed: 128,
+    skipped: 0,
+    canceled: false,
     hasMore: true,
     status: { mode: 'partial', indexedNotes: 128, eligibleNotes: 270, cursor: 'id-127' },
   });
   database.close();
   database = new Database(path);
-  await rebuildNoteSemanticIndex(root, { optIn: true, limit: 128 }, opts());
+  useProductionConnectionPragmas();
+  const second = await rebuildNoteSemanticIndex(root, { optIn: true, limit: 128 }, opts());
+  expect(second).toMatchObject({
+    processed: 128,
+    indexed: 128,
+    skipped: 0,
+    canceled: false,
+    hasMore: true,
+    status: { mode: 'partial', indexedNotes: 256, eligibleNotes: 270, cursor: 'id-255' },
+  });
   const last = await rebuildNoteSemanticIndex(root, { optIn: true, limit: 128 }, opts());
   expect(last).toMatchObject({
     processed: 14,
+    indexed: 14,
+    skipped: 0,
+    canceled: false,
     hasMore: false,
-    status: { mode: 'ready', coverage: 1, cursor: '' },
+    status: { mode: 'ready', indexedNotes: 270, eligibleNotes: 270, coverage: 1, cursor: '' },
   });
   expect(
     (await searchNoteSemanticIndex(root, 'vehicle', opts())).hits.map((hit) => hit.id),

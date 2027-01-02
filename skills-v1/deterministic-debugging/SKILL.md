@@ -29,14 +29,14 @@ Use the parent `debugging` discipline for the full reproduce/hypothesize/fix/reg
 
 Raw token `A=1` is skipped after normalization because the lookup key lost its separator. The evidence trace reads: raw line, normalized line, separator state, lookup decision, committed result. The first divergence is the normalization step, not the final assignment, so the fix belongs there and the regression asserts both the failing token and an absent-key control.
 
-## Anti-patterns
+## Common mistakes
 
-| Shortcut | Why it fails | Correct move |
-|---|---|---|
-| Patch the final symptom | The causal transition stays broken for other inputs | Correct the first divergent transition |
-| Claim an observation that never ran | Evidence boundaries collapse | Label unexecuted derivations as unexecuted |
-| Use an unrelated success as recovery proof | Recovery at another boundary proves nothing here | Exercise recovery at the same boundary |
-| Keep the full-size reproducer | The defect hides among irrelevant state | Minimize until only the causal input remains |
+| Shortcut                                   | Why it fails                                        | Correct move                                 |
+| ------------------------------------------ | --------------------------------------------------- | -------------------------------------------- |
+| Patch the final symptom                    | The causal transition stays broken for other inputs | Correct the first divergent transition       |
+| Claim an observation that never ran        | Evidence boundaries collapse                        | Label unexecuted derivations as unexecuted   |
+| Use an unrelated success as recovery proof | Recovery at another boundary proves nothing here    | Exercise recovery at the same boundary       |
+| Keep the full-size reproducer              | The defect hides among irrelevant state             | Minimize until only the causal input remains |
 
 ## Verification checklist
 

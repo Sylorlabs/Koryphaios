@@ -3753,25 +3753,41 @@ export function evaluateSkillTrigger(
 function prepareSkillTriggerPrompt(prompt: string, contract?: TaskContract) {
   const relevantPrompt = routingRelevantText(prompt);
   const promptTokens = normalizeSkillTokens(relevantPrompt);
-  const clauses = routingClauses(relevantPrompt).map(normalizeSkillTokens);
-  const phraseDecisions = new Map<string, boolean>();
-  const positivePhrase = (term: string) => {
-    const cached = phraseDecisions.get(term);
-    if (cached !== undefined) return cached;
-    // A final explicit scope restriction governs an earlier background mention.
-    // A later affirmative request can still supersede an earlier prohibition.
-    const matching = clauses.filter((tokens) => containsTokenPhrase(tokens, term));
-    const latest = matching.at(-1);
-    const positive = Boolean(latest && !isPhraseNegated(latest, term));
-    phraseDecisions.set(term, positive);
-    return positive;
+  const rawClauses = routingClauses(relevantPrompt);
+  const clauses = rawClauses.map(normalizeSkillTokens);
+  // A secondary clause explicitly assigns a closed scope to its own subject.
+  // Do not let that subject's suffix veto unrelated, earlier fuzzy words.
+  // Keep the existing activation and exclusion phrase semantics unchanged.
+  const fuzzyExampleClauses = rawClauses
+    .flatMap((clause) =>
+      clause.split(
+        /\b(?:while|whereas)\s+(?=(?:[\p{L}\p{N}+#]+\s+){1,5}(?:is|are|was|were|remains?|stays?)\s+(?:out of scope|not requested|excluded|unchanged|frozen|settled|forbidden)\b)/giu,
+      ),
+    )
+    .map(normalizeSkillTokens);
+  const scopedPositivePhrase = (scope: string[][]) => {
+    const phraseDecisions = new Map<string, boolean>();
+    return (term: string) => {
+      const cached = phraseDecisions.get(term);
+      if (cached !== undefined) return cached;
+      // A final explicit scope restriction governs an earlier background mention.
+      // A later affirmative request can still supersede an earlier prohibition.
+      const matching = scope.filter((tokens) => containsTokenPhrase(tokens, term));
+      const latest = matching.at(-1);
+      const positive = Boolean(latest && !isPhraseNegated(latest, term));
+      phraseDecisions.set(term, positive);
+      return positive;
+    };
   };
+  const positivePhrase = scopedPositivePhrase(clauses);
+  const positiveExampleWord = scopedPositivePhrase(fuzzyExampleClauses);
   return {
     promptTokens,
     promptWords: new Set(
       promptTokens.filter((word) => word.length > 2 && !TRIGGER_STOP_WORDS.has(word)),
     ),
     positivePhrase,
+    positiveExampleWord,
     closedAccessibilityVerification: isClosedAccessibilityVerificationTask(prompt),
     conceptualExplanationOnly: isConceptualExplanationOnlyTask(prompt, contract),
     suppliedArtifactOnly: isSuppliedArtifactOnlyTask(prompt),
@@ -3785,7 +3801,7 @@ function evaluatePreparedSkillTrigger(
   targetMedium?: string,
   evidence?: SkillEvidence,
 ): SkillTriggerDecision {
-  const { promptTokens, promptWords, positivePhrase } = prepared;
+  const { promptTokens, promptWords, positivePhrase, positiveExampleWord } = prepared;
   if (skill.name === 'task-routing') {
     return { matched: true, reason: 'Universal task-routing contract', evidenceUsed: [] };
   }
@@ -3929,10 +3945,22 @@ function evaluatePreparedSkillTrigger(
   for (const example of skill.metadata.shouldTrigger) {
     // A complete authored positive example is a task contract. An embedded
     // example must be live in its own scope, not told as a negated instruction.
+    const exactExample = containsTokenPhrase(promptTokens, example);
     const exactTaskExample =
-      promptTokens.length === phraseTokensFor(example).length &&
-      containsTokenPhrase(promptTokens, example);
-    if (exactTaskExample || positivePhrase(example)) {
+      exactExample && promptTokens.length === phraseTokensFor(example).length;
+    // An exact embedded compound contract may contain several clauses.
+    // Require every affirmative authored clause to remain live; exact
+    // explicitly negative authored clauses are constraints, not new work.
+    const exampleClauses = exactExample ? routingClauses(example) : [];
+    const affirmativeClauses = exampleClauses.filter(
+      (clause) =>
+        !/^(?:do\s+not|don['’]t|no|without|avoid|never|exclude|excluding)\b/iu.test(clause),
+    );
+    const activeCompoundExample =
+      exampleClauses.length > 1 &&
+      affirmativeClauses.length > 0 &&
+      affirmativeClauses.every(positivePhrase);
+    if (exactTaskExample || positivePhrase(example) || activeCompoundExample) {
       return {
         matched: true,
         reason: `Matched trigger example "${example}"`,
@@ -3949,7 +3977,7 @@ function evaluatePreparedSkillTrigger(
     );
     const specificExampleWords = exampleWords.filter((word) => !GENERIC_TRIGGER_WORDS.has(word));
     const specificOverlap = specificExampleWords.filter(
-      (word) => promptWords.has(word) && positivePhrase(word),
+      (word) => promptWords.has(word) && positiveExampleWord(word),
     );
     const threshold = Math.max(1, Math.ceil(specificExampleWords.length * 0.6));
     if (specificExampleWords.length > 0 && specificOverlap.length >= threshold) {

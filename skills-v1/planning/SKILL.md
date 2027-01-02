@@ -44,15 +44,15 @@ A request to "plan the billing migration" resolves into a bounded plan: current-
 - [ ] Compatibility, affected consumers, and rollback or forward recovery are identified before any irreversible step
 - [ ] Proposed verification is separated from checks actually performed during discovery
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Temptation | Reality |
-|---|---|
-| "List the activities with dates; that is the plan" | An activity list or date alone is not a falsifiable milestone; each phase needs a gate and a check |
-| "Name the stack now so the plan feels concrete" | Do not promote a tentative stack or architecture into a requirement before evidence supports it |
-| "Plan distant work in the same detail as next week" | Discovery can change distant work; plan it coarsely until the relevant uncertainty resolves |
-| "A written plan authorizes executing it" | A request for a plan does not authorize execution; keep proposed acceptance tests distinct from performed verification |
-| "Estimates are commitments once written down" | Mark estimates that depend on unresolved discovery instead of disguising them as commitments |
-| "Mention Plan mode because the user said planning" | Explicit host Plan mode has its own contract and must not be inferred from the word planning |
+| Temptation                                          | Reality                                                                                                                |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| "List the activities with dates; that is the plan"  | An activity list or date alone is not a falsifiable milestone; each phase needs a gate and a check                     |
+| "Name the stack now so the plan feels concrete"     | Do not promote a tentative stack or architecture into a requirement before evidence supports it                        |
+| "Plan distant work in the same detail as next week" | Discovery can change distant work; plan it coarsely until the relevant uncertainty resolves                            |
+| "A written plan authorizes executing it"            | A request for a plan does not authorize execution; keep proposed acceptance tests distinct from performed verification |
+| "Estimates are commitments once written down"       | Mark estimates that depend on unresolved discovery instead of disguising them as commitments                           |
+| "Mention Plan mode because the user said planning"  | Explicit host Plan mode has its own contract and must not be inferred from the word planning                           |
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on versions and for source conflicts.

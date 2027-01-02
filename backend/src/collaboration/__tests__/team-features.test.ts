@@ -586,9 +586,19 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       expect(revokedOnHost).toBe(true);
       const countAfterRevocation = providerRequests.length;
       await step('revoked account inference rejection', async () => {
-        await expect(
-          guest.requestInference({ provider: 'openai', model: 'test-model', messages: [] }).next(),
-        ).rejects.toThrow();
+        // Observe the real relay rejection without Bun's nested async matcher.
+        const outcome = await guest
+          .requestInference({ provider: 'openai', model: 'test-model', messages: [] })
+          .next()
+          .then(
+            () => ({ kind: 'unexpected-resolution' }) as const,
+            (error: unknown) => ({ kind: 'rejected', error }) as const,
+          );
+        if (outcome.kind !== 'rejected') throw new Error('Revoked account inference resolved');
+        expect(outcome.error).toBeInstanceOf(Error);
+        expect((outcome.error as Error).message).toBe(
+          'This model is not currently available from the host.',
+        );
       });
       expect(providerRequests).toHaveLength(countAfterRevocation);
       activeAccount = 'fixture-account-a';

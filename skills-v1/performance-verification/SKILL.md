@@ -23,7 +23,7 @@ Do not invent a missing budget merely to produce a binary result. If the accepta
 
 Use the repository-supported harness when one already exists. Keep warmup/setup evidence visible, but exclude it from measured steady-state statistics unless the contract says otherwise. Use representative data and concurrency; a single-user toy dataset cannot prove a multi-user production gate.
 
-Repeat measured runs enough to expose noise and report the per-run values plus a declared aggregate and variance measure. Do not cherry-pick the best run. If the harness supports interleaving or randomized ordering of candidate and baseline repetitions, prefer it when drift in machine state could bias a comparison.
+Repeat measured runs enough to expose noise and report the values from each run plus a declared aggregate and variance measure. Do not cherry-pick the best run. If the harness supports interleaving or randomized ordering of candidate and baseline repetitions, prefer it when drift in machine state could bias a comparison.
 
 For a baseline comparison, require material equivalence of workload, data, concurrency, environment, and measurement procedure. A baseline from a different instance class, build mode, runtime, dataset, cache state, or load profile cannot establish a relative speedup. It may still be useful context, but label the comparative claim inconclusive unless an equivalent baseline is available.
 
@@ -70,15 +70,15 @@ When a request combines these concerns, keep the evidence boundaries explicit: e
 - [ ] Resource evidence rules out a saturated test rig capping the claimed metric
 - [ ] The verdict maps every declared claim to PASS, FAIL, or INCONCLUSIVE with the exact reason and numbers beside it
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Temptation | Reality |
-|---|---|
-| "No budget exists, so pick a reasonable one and pass it" | Do not invent a missing budget; return INCONCLUSIVE and name the missing evidence |
-| "Best of five runs cleared the gate" | Cherry-picking hides variance; report per-run values and the declared aggregate |
-| "p95 passed, average the rest" | Do not average away an independently declared percentile, error, or resource budget |
-| "Timing passed, correctness can be spot-checked later" | Faster wrong, stale, or dropped output fails verification even when every threshold passes |
-| "Unlike environments, still a fair speedup" | A baseline from a different build, host, or dataset cannot establish a relative claim |
-| "Add a likely root cause to the verdict" | The gate record carries the verdict and numbers; diagnosis belongs to a separate findings document |
+| Temptation                                               | Reality                                                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| "No budget exists, so pick a reasonable one and pass it" | Do not invent a missing budget; return INCONCLUSIVE and name the missing evidence                  |
+| "Best of five runs cleared the gate"                     | Cherry-picking hides variance; report per-run values and the declared aggregate                    |
+| "p95 passed, average the rest"                           | Do not average away an independently declared percentile, error, or resource budget                |
+| "Timing passed, correctness can be spot-checked later"   | Faster wrong, stale, or dropped output fails verification even when every threshold passes         |
+| "Unlike environments, still a fair speedup"              | A baseline from a different build, host, or dataset cannot establish a relative claim              |
+| "Add a likely root cause to the verdict"                 | The gate record carries the verdict and numbers; diagnosis belongs to a separate findings document |
 
 Read [references/sources.md](references/sources.md) when selecting measurement semantics, percentile/gate behavior, repeat-run handling, or resource-validity checks.

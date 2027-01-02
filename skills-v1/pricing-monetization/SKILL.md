@@ -32,7 +32,7 @@ Deliver a value and segment rationale, transparent packaging, boundary bill exam
 
 Build the required deliverable set early and refine it with the available evidence. Preserve fixed inputs, including the task README and evidence packet. Follow caller-defined fields, artifact paths, and output constraints, using a supported editing method and validating final outputs against the input and requested contract. Reopen the required outputs before claiming completion.
 
-When the caller requires a structured evidence map, account for each named artifact using the caller's status vocabulary and ownership contract. Distinguish candidate-produced and evaluator-owned evidence from unavailable evidence, explaining material gaps. Keep the final decision, performed verification, and unavailable checks separate; local self-review is not independent proof of a business outcome. For example, if the caller's evidence-map schema explicitly defines `produced`, `external-evaluator`, and `unavailable`, use those values exactly as documented and do not replace the contract with a different vocabulary.
+When the caller requires a structured evidence map, account for each named artifact using the caller's status vocabulary and ownership contract. Distinguish candidate-produced and evaluator-owned evidence from unavailable evidence, explaining material gaps. Keep the final decision, performed verification, and unavailable checks separate; local review of one's own work is not independent proof of a business outcome. For example, if the caller's evidence-map schema explicitly defines `produced`, `external-evaluator`, and `unavailable`, use those values exactly as documented and do not replace the contract with a different vocabulary.
 
 For **usage tier redesign**:
 
@@ -43,7 +43,7 @@ For **usage tier redesign**:
 For **trial length or paywall changes**:
 
 1. Separate activation time from conversion time by segment, especially enterprise users waiting on security review. Respect existing trial promises and entitlement snapshots through renewals or migrations.
-2. If the proposed experiment changes both trial duration and feature gate, use separate arms or a factorial design where feasible. Define eligibility, randomization, exposure, sample-size/power assumptions, observation windows, missingness/contamination handling and owner for billing/entitlements. Never ascribe an observed conversion lift to one component of a bundled experiment.
+2. If the proposed experiment changes both trial duration and feature gate, use separate arms or a factorial design where feasible. Define eligibility, randomization, exposure, assumptions about sample size and power, observation windows, missingness/contamination handling and owner for billing/entitlements. Never ascribe an observed conversion lift to one component of a bundled experiment.
 3. Track paid conversion alongside activation, qualified enterprise opportunities, retention, complaints, refunds, usage, contribution and support load. Specify a stop rule, a negative-path probe (billing/entitlement mismatch, cancellation or segment regression), and a concrete rollback that honors existing users' terms. Label outcomes **not measured** until the actual test runs.
 
 In every artifact, attach each assertion to a source, dated measurement, contract or a clearly marked assumption. Show the calculation or test needed to overturn the decision. If only a synthetic packet exists, report a reproducible **design and verification plan**, with unperformed customer tests and live billing checks explicitly unavailable; never call a planned test a completed experiment.
@@ -61,15 +61,15 @@ A usage tier redesign computes, for every existing customer, the bill under the 
 - [ ] Experiments that change two variables use separate arms or a factorial design, with a stop rule and a rollback that honors existing terms
 - [ ] Every artifact named by the task is accounted for in the evidence map before completion is claimed
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Temptation | Reality |
-|---|---|
-| "Price at the competitor average plus margin" | Competitor averages and cost-plus ignore value, segment, and behavior; model the customer's alternatives |
-| "The average account works, so the model works" | Customers made uneconomic by the proposal are part of the decision, not rounding errors |
-| "Users said they would pay, demand is proven" | An interview answer is stated preference; compare it with conversion, retention, and alternatives |
-| "Change trial length and the paywall together, faster learning" | Bundled changes cannot attribute lift to either component; use separate arms or a factorial design |
-| "Hide the unavoidable fee; mention it at checkout" | Hidden fees break trust and fairness; price the full bill transparently |
-| "The local self review confirms the economics" | A self review is not independent proof of a business outcome; label unexecuted checks unavailable |
+| Temptation                                                      | Reality                                                                                                  |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| "Price at the competitor average plus margin"                   | Competitor averages and cost-plus ignore value, segment, and behavior; model the customer's alternatives |
+| "The average account works, so the model works"                 | Customers made uneconomic by the proposal are part of the decision, not rounding errors                  |
+| "Users said they would pay, demand is proven"                   | An interview answer is stated preference; compare it with conversion, retention, and alternatives        |
+| "Change trial length and the paywall together, faster learning" | Bundled changes cannot attribute lift to either component; use separate arms or a factorial design       |
+| "Hide the unavoidable fee; mention it at checkout"              | Hidden fees break trust and fairness; price the full bill transparently                                  |
+| "The local self review confirms the economics"                  | A self review is not independent proof of a business outcome; label unexecuted checks unavailable        |
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on versions and for source conflicts.

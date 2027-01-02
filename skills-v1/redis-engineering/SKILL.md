@@ -45,7 +45,7 @@ For Streams, distinguish pending ownership, last delivery time, application effe
 - Retain named Streams regressions for crash before effect, crash after durable effect but before `XACK`, early claim rejection, claim after the idle threshold, competing claim/duplicate replay, recovery after consumer removal, and bounded poison handling that reaches the DLQ. Assert both the side effect count and the final pending/ack state; a successful process return alone is insufficient.
 - When repairing a supplied Streams model, inspect its existing public API and baseline behavior before editing. Preserve unrelated exported types and coordination classes if Streams and locks share a source file. If the starter already passes crash/replay and poison handling, keep that behavior and add the missing executable regression coverage and evidence instead of rewriting working code. Preserve method arguments visible to callers and the exposed pending/effect/DLQ state unless the task explicitly requires changing them.
 - In a clocked pending recovery model, make the regression order observable: crash after applying one effect but before ack leaves one pending message; a claim below the idle threshold fails without changing its pending timestamp; an eligible claim resets that timestamp; replay acks the message with the original effect count still equal to one. Exercise poison delivery repeatedly until its finite retry limit sends the message to the DLQ and acknowledges it; further delivery must not duplicate the DLQ entry. Include a separate crash before effect path and a stale or removed consumer path. Store a parseable verification artifact and execute the new tests before declaring those behaviors verified.
-- Keep an executable verification matrix for the affected Redis role and the task's material requirements, tying requested expiry, eviction, reconnect, failover, replay, atomicity, serialization compatibility, or key-distribution checks to named tests and observed assertions. Exercise every required path within the supported fixture and target; explicitly label unrelated or unsupported paths rather than inventing evidence. A synthetic clock, state change or fault injection can verify the modeled transition, but cannot establish live Redis persistence, failover, clustering, eviction pressure or throughput. Preserve the task's required negative and recovery checks and report which used actual Redis, an in-memory model, or remain unavailable. Describing a risk or including it in metadata is not verification.
+- Keep an executable verification matrix for the affected Redis role and the task's material requirements, tying requested expiry, eviction, reconnect, failover, replay, atomicity, serialization compatibility, or key-distribution checks to named tests and observed assertions. Exercise every required path within the supported fixture and target; explicitly label unrelated or unsupported paths rather than inventing evidence. A synthetic clock, state change or fault injection can verify the modeled transition, but cannot establish live Redis persistence, failover, clustering, eviction pressure or throughput. Preserve the task's required negative and recovery checks and report which used actual Redis, a model held in memory, or remain unavailable. Describing a risk or including it in metadata is not verification.
 - Force TTL expiry and configured eviction pressure and verify the application response to missing state.
 - Exercise transaction or script failure cases, including errors that occur after `EXEC`, and verify the resulting state rather than assuming rollback.
 - Reconnect clients and, where in scope, exercise failover with the configured persistence and replication mode.
@@ -69,16 +69,16 @@ A worker publishes a derived record after acquiring a refresh lease. Two failure
 
 Streams variant: a consumer crashes after applying the effect but before `XACK`. The entry stays pending, becomes reclaimable after the idle threshold via `XAUTOCLAIM`, and the replayed delivery converges through the idempotency key stored at the effect store, without a second effect.
 
-## Anti-patterns
+## Common mistakes
 
-| Excuse | Reality |
-|---|---|
-| "`GET` then `DEL` releases the lock safely" | Separate operations race with expiry and reassignment. Compare and delete in one Redis operation. |
-| "Expiry alone stops the old holder from publishing" | A paused holder can resume and write. Protect the effect with fencing at the real side-effect boundary. |
-| "Redis transactions give rollback on errors" | Transactions serialize queued commands. They do not roll back after runtime command errors. |
-| "`XACK` confirms the business effect happened" | `XACK` removes the pending entry only. Persist the idempotency key at the effect store before acknowledging. |
-| "Use `KEYS` to find stale keys in production" | `KEYS` blocks the server. Use cursor iteration and design key shape and slotting deliberately. |
-| "The lock command timed out, so acquisition failed" | Timeout means unknown outcome. Reconcile before acting, never assume either result. |
+| Excuse                                              | Reality                                                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| "`GET` then `DEL` releases the lock safely"         | Separate operations race with expiry and reassignment. Compare and delete in one Redis operation.            |
+| "Expiry alone stops the old holder from publishing" | A paused holder can resume and write. Protect the effect with fencing at the real side-effect boundary.      |
+| "Redis transactions give rollback on errors"        | Transactions serialize queued commands. They do not roll back after runtime command errors.                  |
+| "`XACK` confirms the business effect happened"      | `XACK` removes the pending entry only. Persist the idempotency key at the effect store before acknowledging. |
+| "Use `KEYS` to find stale keys in production"       | `KEYS` blocks the server. Use cursor iteration and design key shape and slotting deliberately.               |
+| "The lock command timed out, so acquisition failed" | Timeout means unknown outcome. Reconcile before acting, never assume either result.                          |
 
 ## Verification checklist
 

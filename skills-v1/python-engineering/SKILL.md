@@ -59,15 +59,15 @@ Async worker shutdown hangs after a deploy:
 
 Contrast: on modern Python, explicitly catching `asyncio.CancelledError` or catching `BaseException` and then logging and continuing without an intentional cancellation contract is the bug pattern. Catch expected operational errors specifically, and allow cancellation to propagate after cleanup in `finally` or an async context manager at the owner boundary. Check the project's actual supported interpreter before relying on inheritance or structured-concurrency behavior.
 
-## Anti-patterns
+## Common mistakes
 
-| Excuse | Reality |
-|---|---|
-| "Swallow the cancellation error, the task finished anyway" | Swallowing `CancelledError` breaks structured concurrency, timeouts, and shutdown. Clean up, then propagate. |
-| "It imports in my shell, so packaging is fine" | One environment proves nothing about declared dependencies. Verify install and import from a clean environment when metadata changes. |
-| "Annotate it fully typed and skip runtime checks" | Annotations describe a contract. Untrusted data crossing the boundary still needs runtime validation. |
-| "Module-level state is convenient" | Import-time mutation and globals leak between tests and hide startup semantics. Own state at an explicit boundary. |
-| "Tests pass on my interpreter" | Version-dependent syntax, typing, and asyncio APIs differ. Run affected paths on supported interpreters when behavior can differ. |
+| Excuse                                                     | Reality                                                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| "Swallow the cancellation error, the task finished anyway" | Swallowing `CancelledError` breaks structured concurrency, timeouts, and shutdown. Clean up, then propagate.                          |
+| "It imports in my shell, so packaging is fine"             | One environment proves nothing about declared dependencies. Verify install and import from a clean environment when metadata changes. |
+| "Annotate it fully typed and skip runtime checks"          | Annotations describe a contract. Untrusted data crossing the boundary still needs runtime validation.                                 |
+| "Module-level state is convenient"                         | Import-time mutation and globals leak between tests and hide startup semantics. Own state at an explicit boundary.                    |
+| "Tests pass on my interpreter"                             | Version-dependent syntax, typing, and asyncio APIs differ. Run affected paths on supported interpreters when behavior can differ.     |
 
 ## Verification checklist
 

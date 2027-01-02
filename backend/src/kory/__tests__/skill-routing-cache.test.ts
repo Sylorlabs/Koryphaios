@@ -109,6 +109,53 @@ describe('routing analysis reuse', () => {
     expect(selected(skill, 'Inspect amber journal history. Report findings only.')).toBe(true);
   });
 
+  test('keeps independent closed-scope subjects separate from live fuzzy example words', () => {
+    const skill = probeSkill();
+    skill.metadata.activation = [];
+    skill.metadata.shouldTrigger = ['Inspect amber journal history.'];
+
+    expect(selected(skill, 'Review amber journal history while printing is out of scope.')).toBe(
+      true,
+    );
+    expect(selected(skill, 'Review amber journal history whereas printing is not requested.')).toBe(
+      true,
+    );
+    expect(selected(skill, 'Review the heading while amber journal history is out of scope.')).toBe(
+      false,
+    );
+    expect(
+      selected(skill, 'Do not review amber journal history while printing is out of scope.'),
+    ).toBe(false);
+    expect(selected(skill, 'Review amber journal history while offline.')).toBe(true);
+  });
+
+  test('recognizes embedded exact compound examples without promoting their constraints', () => {
+    const skill = probeSkill();
+    skill.metadata.activation = [];
+    skill.metadata.shouldTrigger = [
+      'Inspect amber journal history. Do not rewrite the reference checksum or edit the supplied blue index.',
+    ];
+
+    expect(
+      selected(
+        skill,
+        'Please inspect amber journal history. Do not rewrite the reference checksum or edit the supplied blue index.',
+      ),
+    ).toBe(true);
+    expect(
+      selected(
+        skill,
+        'Do not inspect amber journal history. Do not rewrite the reference checksum or edit the supplied blue index.',
+      ),
+    ).toBe(false);
+    expect(
+      selected(
+        skill,
+        'Please inspect amber journal history. Do not rewrite the reference checksum or edit the supplied blue index. Do not inspect amber journal history.',
+      ),
+    ).toBe(false);
+  });
+
   test('observes edited activation and exclusions even when the revision object and hash are reused', () => {
     const skill = probeSkill();
     const prompt = 'Inspect the cobalt ledger.';

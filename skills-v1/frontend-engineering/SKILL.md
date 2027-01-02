@@ -18,7 +18,7 @@ Route confirmed medium and framework depth to the relevant child skill. Do not i
 1. **Establish the medium and consumer.** Name the target medium, primary job, input and output modes, runtime, toolkit, and verification environment from evidence, not from the word "frontend".
 2. **Translate goals into flows and state ownership.** Define explicit flows, information hierarchy, state ownership, actions, feedback, failure, and recovery. Keep domain state distinct from presentation state.
 3. **Reuse proven conventions.** Follow existing product and platform conventions unless evidence justifies divergence.
-4. **Make interruption a first-class transition.** Define what happens when a task is cancelled, superseded, backgrounded, or resumed, including whether stale work remains actionable, which presentation state is shown, and the deterministic `focusTarget` or selection destination when the previously focused control disappears. Do not mark interruption recovery complete merely because the task can be rediscovered; the return path must restore a usable context in the real medium.
+4. **Treat interruption as a primary transition.** Define what happens when a task is cancelled, superseded, backgrounded, or resumed, including whether stale work remains actionable, which presentation state is shown, and the deterministic `focusTarget` or selection destination when the previously focused control disappears. Do not mark interruption recovery complete merely because the task can be rediscovered; the return path must restore a usable context in the real medium.
 5. **Design and verify observable behavior in the real target.** Specify checks for primary tasks, keyboard or equivalent non-pointer operation, focus or selection, loading, empty, partial, error, disabled, success and destructive states, interruption, overflow, resize or display changes, localization pressure, and reduced-motion or equivalent accessibility behavior where applicable. For an implemented change, exercise these in the real target before claiming verified behavior. For a plan-only request, provide the test steps, expected observations, target runtime, and unexecuted status; do not substitute screenshots or unit tests for interaction evidence.
 
 ## State contract
@@ -33,15 +33,15 @@ Input: add a resumable import wizard to an existing product whose medium and fra
 
 Output: establish the consumer, primary job, medium, input modes, runtime, and verification environment before selecting any framework specialist. Separate domain state (import progress owned by the server) from presentation state (wizard step, focus destination). Define cancellation, backgrounding, and resume as first-class transitions with a deterministic `focusTarget` when the previously focused control disappears, and verify the resumed context in the real target, not from a screenshot or unit test. Record each consequential state with its owners, permitted actions, stale-data rule, recovery path, and evidence oracle before routing depth to a child skill.
 
-## Anti-patterns
+## Common mistakes
 
-| Temptation | Reality |
-| --- | --- |
-| Treat "frontend" as a synonym for browser, DOM, or React code | The medium must be established from evidence; desktop, device, and embedded surfaces follow different rules |
-| Import framework or platform assumptions before confirming the medium | Unconfirmed assumptions silently choose the wrong specialist and runtime |
-| Mix domain state into presentation state | Ownership confusion makes recovery and stale-data rules unstateable |
-| Treat interruption as an afterthought, or rediscovery as recovery | Cancellation, backgrounding, and resume need explicit transitions and a restored usable context |
-| Substitute screenshots or unit tests for interaction evidence | Verify observable behavior in the real target, including keyboard operation and every meaningful state |
+| Temptation                                                            | Reality                                                                                                     |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Treat "frontend" as a synonym for browser, DOM, or React code         | The medium must be established from evidence; desktop, device, and embedded surfaces follow different rules |
+| Import framework or platform assumptions before confirming the medium | Unconfirmed assumptions silently choose the wrong specialist and runtime                                    |
+| Mix domain state into presentation state                              | Ownership confusion makes recovery and stale-data rules unstateable                                         |
+| Treat interruption as an afterthought, or rediscovery as recovery     | Cancellation, backgrounding, and resume need explicit transitions and a restored usable context             |
+| Substitute screenshots or unit tests for interaction evidence         | Verify observable behavior in the real target, including keyboard operation and every meaningful state      |
 
 ## Completion checklist
 
@@ -52,4 +52,4 @@ Output: establish the consumer, primary job, medium, input modes, runtime, and v
 - [ ] Observable behavior was verified in the real target across meaningful states for an implementation claim; a plan-only deliverable specifies these checks and labels unexecuted or blocked evidence, including non-pointer operation and accessibility behavior where applicable.
 - [ ] Child-skill routing is recorded, and no browser, DOM, framework, REST, or database assumption was imported without evidence.
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on versions and for source conflicts.
