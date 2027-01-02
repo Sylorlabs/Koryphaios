@@ -394,12 +394,23 @@ export function isCanonicallyContainedBy(root: string, target: string): boolean 
   try {
     const canonicalRoot = canonicalizeExistingAncestor(root);
     const canonicalTarget = canonicalizeExistingAncestor(resolve(root, target));
-    if (!isWindows()) return isContainedBy(canonicalRoot, canonicalTarget);
-    const prefix = canonicalRoot.endsWith(sep) ? canonicalRoot : canonicalRoot + sep;
-    return canonicalTarget === canonicalRoot || canonicalTarget.startsWith(prefix);
+    return isResolvedPathContainedBy(canonicalRoot, canonicalTarget);
   } catch {
     return false;
   }
+}
+
+/**
+ * Compare absolute paths that have already been resolved by the native path
+ * resolver. This is the same strict comparison as isCanonicallyContainedBy,
+ * for callers that have already resolved and validated their paths. Do not
+ * call it with raw or unverified path input.
+ */
+export function isResolvedPathContainedBy(canonicalRoot: string, canonicalTarget: string): boolean {
+  if (!isAbsolute(canonicalRoot) || !isAbsolute(canonicalTarget)) return false;
+  if (!isWindows()) return isContainedBy(canonicalRoot, canonicalTarget);
+  const prefix = canonicalRoot.endsWith(sep) ? canonicalRoot : canonicalRoot + sep;
+  return canonicalTarget === canonicalRoot || canonicalTarget.startsWith(prefix);
 }
 
 /**

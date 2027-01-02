@@ -6,10 +6,10 @@ import {
   writeFileSync,
   rmSync,
   statSync,
-  realpathSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { canonicalizePath } from '../runtime/platform';
 import { DeviceService } from './service';
 import { setDeviceWorkbenchHandler } from './workbench';
 import { makeDeviceIdentity } from '@koryphaios/shared/src/device-client';
@@ -291,7 +291,7 @@ test('linked-device tools deny workers and treat plan-mode writes exactly like a
 });
 
 test('user folder browsing reaches nested local folders with peer-bound handles and remembers only the chosen project', async () => {
-  const outside = join(realpathSync(root), 'outside');
+  const outside = join(canonicalizePath(root), 'outside');
   const nested = join(outside, 'nested');
   mkdirSync(nested, { recursive: true });
   let createdRoot = '';

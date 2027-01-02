@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import {
   executableSuffixes,
   findExecutableOnPath,
@@ -13,6 +13,7 @@ import {
   hasUnexpectedOwner,
   isContainedBy,
   isCanonicallyContainedBy,
+  isResolvedPathContainedBy,
   canonicalizeExistingAncestor,
   canonicalizePath,
   directoryLinkType,
@@ -208,6 +209,20 @@ describe('canonical path containment (native filesystem)', () => {
   mkdirSync(peer);
   symlinkSync(physical, alias, directoryLinkType());
   afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+  it('compares already resolved native paths using the same strict boundary', () => {
+    const canonical = canonicalizePath(physical);
+    expect(isResolvedPathContainedBy(canonical, canonicalizePath(alias))).toBe(true);
+    expect(isResolvedPathContainedBy(canonical, canonicalizePath(peer))).toBe(false);
+    expect(isResolvedPathContainedBy(canonical, 'relative')).toBe(false);
+    if (isWindows()) {
+      // A different spelling alone cannot establish resolved object identity.
+      const name = basename(canonical);
+      const other = name === name.toUpperCase() ? name.toLowerCase() : name.toUpperCase();
+      expect(other).not.toBe(name);
+      expect(isResolvedPathContainedBy(canonical, join(dirname(canonical), other))).toBe(false);
+    }
+  });
 
   it('compares missing tails through existing aliases on the actual host', () => {
     const expected = join(canonicalizePath(physical), 'pending', 'child');

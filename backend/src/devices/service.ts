@@ -4,7 +4,6 @@ import {
   readFileSync,
   writeFileSync,
   renameSync,
-  realpathSync,
   readdirSync,
   lstatSync,
   chmodSync,
@@ -12,7 +11,13 @@ import {
 } from 'node:fs';
 import { opendir, stat } from 'node:fs/promises';
 import { join, basename, dirname, isAbsolute, parse } from 'node:path';
-import { canonicalizePath, isContainedBy, isWindows, probeHostIdentity } from '../runtime/platform';
+import {
+  canonicalizePath,
+  isContainedBy,
+  isResolvedPathContainedBy,
+  isWindows,
+  probeHostIdentity,
+} from '../runtime/platform';
 import { ValidationError } from '../errors/types';
 import { randomUUID, createHash } from 'node:crypto';
 import { PROJECT_ROOT } from '../runtime/paths';
@@ -67,6 +72,20 @@ async function canonicalDirectory(path: string): Promise<string | null> {
     return (await stat(canonical)).isDirectory() ? canonical : null;
   } catch {
     return null;
+  }
+}
+
+// Roots are the already resolved results of workspaceRoots(). Resolve the
+// existing target before using the strict native-component comparison.
+function isExistingSharedDirectory(roots: readonly string[], target: string): boolean {
+  try {
+    const canonical = canonicalizePath(target);
+    return (
+      statSync(canonical).isDirectory() &&
+      roots.some((root) => isResolvedPathContainedBy(root, canonical))
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -522,8 +541,8 @@ export class DeviceService {
       });
     }
     const rootsByDepth = [...workspaces.keys()].sort((a, b) => b.length - a.length);
-    const workspacePathFor = (path: string) =>
-      rootsByDepth.find((root) => isContainedBy(root, path));
+    const workspacePathFor = (directory: string) =>
+      rootsByDepth.find((root) => isResolvedPathContainedBy(root, directory));
     const recentPaths = [
       selectedProject,
       ...navigation.openedProjects.slice(-MAX_MACHINE_TREE_PROJECTS),
@@ -541,8 +560,11 @@ export class DeviceService {
     for (const path of recentPaths) {
       const directory = await directoryFor(path);
       if (!directory || !path || hidden.has(path)) continue;
-      const originalRoot = workspacePathFor(path);
-      if (!originalRoot || isContainedBy(originalRoot, directory)) registerKnown(directory);
+      // This initial check intentionally retains the original path spelling;
+      // the resolved directory must still stay in that original workspace.
+      const originalRoot = rootsByDepth.find((root) => isContainedBy(root, path));
+      if (!originalRoot || isResolvedPathContainedBy(originalRoot, directory))
+        registerKnown(directory);
     }
     if (workspaceRoot) {
       try {
@@ -649,8 +671,8 @@ export class DeviceService {
       if (this.workspaceId(root) === id) return root;
       for (const entry of readdirSync(root, { withFileTypes: true }).slice(0, 2000)) {
         if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-        const path = realpathSync(join(root, entry.name));
-        if (isContainedBy(root, path) && this.workspaceId(path) === id) return path;
+        const path = canonicalizePath(join(root, entry.name));
+        if (isResolvedPathContainedBy(root, path) && this.workspaceId(path) === id) return path;
       }
     }
     throw new Error('Workspace is unavailable or is not shared by the target device');
@@ -674,7 +696,7 @@ export class DeviceService {
     const handle = typeof id === 'string' ? this.folderHandles.get(id) : undefined;
     if (!handle || handle.owner !== owner || handle.expiresAt <= Date.now())
       throw new Error('Folder selection expired or is unavailable. Choose the folder again.');
-    const path = realpathSync(handle.path);
+    const path = canonicalizePath(handle.path);
     if (path !== handle.path || !statSync(path).isDirectory())
       throw new Error('Folder changed. Choose the folder again.');
     return path;
@@ -684,10 +706,7 @@ export class DeviceService {
     const chat = await getContext().sessions.getActive(id);
     if (!chat) throw new Error('Chat unavailable');
     const root = chat.workingDirectory;
-    if (
-      !root ||
-      !this.workspaceRoots().some((allowed) => isContainedBy(allowed, realpathSync(root)))
-    )
+    if (!root || !isExistingSharedDirectory(this.workspaceRoots(), root))
       throw new Error('Chat is outside this device’s shared workspaces');
     return chat;
   }
@@ -809,7 +828,7 @@ export class DeviceService {
       const owner = peer?.id ?? 'local';
       const root =
         input.workspaceId === undefined
-          ? realpathSync(homedir())
+          ? canonicalizePath(homedir())
           : typeof input.workspaceId === 'string' && input.workspaceId.startsWith('browse:')
             ? this.resolveFolder(input.workspaceId, owner)
             : this.resolveWorkspace(input.workspaceId);
@@ -819,7 +838,7 @@ export class DeviceService {
         .slice(0, 1000)
         .flatMap((entry) => {
           try {
-            return [this.folderHandle(realpathSync(join(root, entry.name)), owner)];
+            return [this.folderHandle(canonicalizePath(join(root, entry.name)), owner)];
           } catch {
             return [];
           }
@@ -827,7 +846,7 @@ export class DeviceService {
       return {
         current: this.folderHandle(root, owner),
         parent:
-          dirname(root) === root ? null : this.folderHandle(realpathSync(dirname(root)), owner),
+          dirname(root) === root ? null : this.folderHandle(canonicalizePath(dirname(root)), owner),
         folders,
       } as T;
     }
@@ -842,8 +861,8 @@ export class DeviceService {
         )
         .slice(0, 200)
         .flatMap((e) => {
-          const path = realpathSync(join(root, e.name));
-          return isContainedBy(root, path)
+          const path = canonicalizePath(join(root, e.name));
+          return isResolvedPathContainedBy(root, path)
             ? [{ id: this.workspaceId(path), name: e.name, displayPath: path }]
             : [];
         }) as T;
@@ -1231,7 +1250,7 @@ export class DeviceService {
         },
         (projectRoot) => {
           authorize();
-          if (!this.workspaceRoots().some((allowed) => isContainedBy(allowed, projectRoot)))
+          if (!isExistingSharedDirectory(this.workspaceRoots(), projectRoot))
             throw new Error('Chat is outside this device’s shared workspaces');
         },
       );
