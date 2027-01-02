@@ -4,7 +4,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { loadComposerSessionState } from '$lib/stores/composer-session-state';
 import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 
-vi.hoisted(() => vi.stubEnv('VITE_KORY_PUBLIC_PREVIEW', '1'));
+const mocks = vi.hoisted(() => {
+  vi.stubEnv('VITE_KORY_PUBLIC_PREVIEW', '1');
+  return {
+    apiFetch: vi.fn(async (..._args: unknown[]) => new Response('{}')),
+    beginManagerContextPreview: vi.fn(),
+    applyManagerContextPreview: vi.fn(),
+  };
+});
 vi.mock('$lib/demo.svelte', () => ({
   isDemoMode: true,
   isPublicPreview: true,
@@ -12,7 +19,7 @@ vi.mock('$lib/demo.svelte', () => ({
   isFullDemo: false,
   demoVariant: 'preview',
 }));
-vi.mock('$lib/api.svelte', () => ({ apiFetch: vi.fn(async () => new Response('{}')) }));
+vi.mock('$lib/api.svelte', () => ({ apiFetch: mocks.apiFetch }));
 vi.mock('$lib/utils/api-url', () => ({ apiUrl: (path: string) => path }));
 vi.mock('./icons/ProviderIcon.svelte', async () => ({
   default: (await import('lucide-svelte/icons/circle')).default,
@@ -37,6 +44,8 @@ vi.mock('$lib/stores/websocket.svelte', () => ({
     ],
     feed: [],
     setYoloMode: vi.fn(),
+    beginManagerContextPreview: mocks.beginManagerContextPreview,
+    applyManagerContextPreview: mocks.applyManagerContextPreview,
     contextUsage: { isReliable: false, cachedInputTokens: 0 },
   },
 }));
@@ -96,6 +105,14 @@ it('restores actual model and reasoning controls from the selected sample chat o
   const model = () => screen.getByTestId('composer-model-control').textContent;
   await waitFor(() => expect(model()).toContain('GPT-6.3 Astra'));
   expect(screen.getByRole('button', { name: 'Reasoning: Medium' })).toBeTruthy();
+  await waitFor(() =>
+    expect(mocks.beginManagerContextPreview).toHaveBeenLastCalledWith(
+      'pv-models',
+      'codex',
+      'gpt-6.3-astra',
+      undefined,
+    ),
+  );
 
   await fireEvent.click(within(screen.getByTestId('composer-model-control')).getByRole('button'));
   await fireEvent.click(
@@ -104,6 +121,14 @@ it('restores actual model and reasoning controls from the selected sample chat o
     }),
   );
   await waitFor(() => expect(model()).toContain('GPT-6.2 Sol'));
+  await waitFor(() =>
+    expect(mocks.beginManagerContextPreview).toHaveBeenLastCalledWith(
+      'pv-models',
+      'codex',
+      'gpt-6.2-sol',
+      undefined,
+    ),
+  );
   await fireEvent.click(screen.getByRole('button', { name: 'Reasoning: Medium' }));
   await fireEvent.click(
     within(screen.getByRole('listitem', { name: 'High' })).getByRole('button', { name: /^High\b/ }),
@@ -123,6 +148,14 @@ it('restores actual model and reasoning controls from the selected sample chat o
     model: astra,
     reasoningLevel: 'medium',
   });
+  await waitFor(() =>
+    expect(mocks.beginManagerContextPreview).toHaveBeenLastCalledWith(
+      'pv-chart',
+      'codex',
+      'gpt-6.3-astra',
+      undefined,
+    ),
+  );
 
   await rerender({ sessionId: 'pv-models', draftKey: 'pv-models' });
   await waitFor(() => expect(model()).toContain('GPT-6.2 Sol'));
@@ -131,6 +164,20 @@ it('restores actual model and reasoning controls from the selected sample chat o
     model: astra,
     reasoningLevel: 'medium',
   });
+  await waitFor(() =>
+    expect(mocks.beginManagerContextPreview).toHaveBeenLastCalledWith(
+      'pv-models',
+      'codex',
+      'gpt-6.2-sol',
+      undefined,
+    ),
+  );
+  expect(mocks.applyManagerContextPreview).not.toHaveBeenCalled();
+  expect(
+    mocks.apiFetch.mock.calls.some(([url]) =>
+      typeof url === 'string' ? url.includes('/context/model-preview') : false,
+    ),
+  ).toBe(false);
   expect(localStorage.getItem(desktopKey)).toBe(desktop);
   unmount();
 });

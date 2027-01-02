@@ -2,12 +2,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({
-  apiFetch: vi.fn(async () => {
-    throw new Error('The fictional sample must never call the Notes API');
-  }),
-  projectStore: { currentPath: '/demo/Northstar' },
-}));
+const mocks = vi.hoisted(() => {
+  vi.stubEnv('VITE_KORY_PUBLIC_PREVIEW', '1');
+  return {
+    apiFetch: vi.fn(async () => {
+      throw new Error('The fictional sample must never call the Notes API');
+    }),
+    projectStore: { currentPath: '/demo/Northstar' },
+  };
+});
 vi.mock('$lib/api.svelte', () => ({ apiFetch: mocks.apiFetch }));
 vi.mock('$lib/utils/api-url', () => ({ apiUrl: (path: string) => path }));
 vi.mock('$lib/demo.svelte', () => ({ isDemoMode: true }));
@@ -15,6 +18,11 @@ vi.mock('$lib/stores/project.svelte', () => ({ projectStore: mocks.projectStore 
 vi.mock('$lib/stores/toast.svelte', () => ({
   toastStore: { info: vi.fn(), error: vi.fn(), success: vi.fn() },
 }));
+
+// Share the same Svelte runtime as the statically imported testing library.
+// Resetting the module graph between a renderer and its component can orphan effects.
+import { notesStore } from '$lib/stores/notes.svelte';
+import NoteAppearances from './NoteAppearances.svelte';
 
 afterEach(() => {
   cleanup();
@@ -25,8 +33,6 @@ afterEach(() => {
 
 it('derives exact fictional links and canvas references, updates current sample data, and refuses other projects', async () => {
   vi.stubEnv('VITE_KORY_PUBLIC_PREVIEW', '1');
-  vi.resetModules();
-  const { notesStore } = await import('$lib/stores/notes.svelte');
   expect(await notesStore.fetchNotes()).toBe(true);
   const first = await notesStore.loadNoteAppearances('n1');
   expect(first).toMatchObject({
@@ -48,23 +54,34 @@ it('derives exact fictional links and canvas references, updates current sample 
     backlinks: [],
     canvases: [{ noteId: 'n4', cardId: 'c-a11y' }],
   });
-  expect(await notesStore.updateNote('n2', { content: '# No linking text' })).not.toBeNull();
+  const original = notesStore.notes.find((note) => note.id === 'n2')?.content;
+  if (typeof original !== 'string') throw new Error('Missing sample Design decisions body');
+  try {
+    expect(await notesStore.updateNote('n2', { content: '# No linking text' })).not.toBeNull();
+    expect(await notesStore.loadNoteAppearances('n1')).toMatchObject({
+      backlinks: [],
+      canvases: [{ noteId: 'n4', cardId: 'c-spec' }],
+    });
+    expect(await notesStore.loadNoteAppearances('unknown-note')).toBeNull();
+    mocks.projectStore.currentPath = '/another-project';
+    expect(await notesStore.loadNoteAppearances('n1')).toBeNull();
+    expect(mocks.apiFetch).not.toHaveBeenCalled();
+  } finally {
+    // Restore the original fixture body through the real store, not module
+    // reset or a fake Notes store. The following component test sees the same links.
+    mocks.projectStore.currentPath = '/demo/Northstar';
+    expect(await notesStore.updateNote('n2', { content: original })).not.toBeNull();
+  }
   expect(await notesStore.loadNoteAppearances('n1')).toMatchObject({
-    backlinks: [],
+    backlinks: [{ noteId: 'n2', title: 'Design decisions', folderPath: '/' }],
     canvases: [{ noteId: 'n4', cardId: 'c-spec' }],
   });
-  expect(await notesStore.loadNoteAppearances('unknown-note')).toBeNull();
-  mocks.projectStore.currentPath = '/another-project';
-  expect(await notesStore.loadNoteAppearances('n1')).toBeNull();
   expect(mocks.apiFetch).not.toHaveBeenCalled();
 });
 
 it('shows actual sample appearance rows and the honest unavailable state without a backend', async () => {
   vi.stubEnv('VITE_KORY_PUBLIC_PREVIEW', '1');
-  vi.resetModules();
-  const { notesStore } = await import('$lib/stores/notes.svelte');
-  const { default: NoteAppearances } = await import('./NoteAppearances.svelte');
-  await notesStore.fetchNotes();
+  expect(await notesStore.fetchNotes()).toBe(true);
   const onOpenNote = vi.fn();
   const onOpenCanvas = vi.fn();
   const onShowBases = vi.fn();
