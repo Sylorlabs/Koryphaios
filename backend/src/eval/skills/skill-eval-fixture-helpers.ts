@@ -52,10 +52,23 @@ export function readFixtureText(root: string, path: string): string {
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
   );
   try {
-    if (!fstatSync(descriptor).isFile()) throw new Error('Fixture evidence is not a regular file');
-    const bytes = Buffer.alloc(MAX_FIXTURE_TEXT_BYTES + 1);
+    const openedStat = fstatSync(descriptor);
+    if (!openedStat.isFile()) throw new Error('Fixture evidence is not a regular file');
+    const maximumRead = MAX_FIXTURE_TEXT_BYTES + 1;
+    // The descriptor size only sizes the first allocation. Continue reading
+    // actual bytes to EOF or the same one-byte-over-limit sentinel.
+    const initialRead =
+      Number.isSafeInteger(openedStat.size) && openedStat.size >= 0
+        ? Math.min(openedStat.size, MAX_FIXTURE_TEXT_BYTES) + 1
+        : maximumRead;
+    let bytes = Buffer.alloc(initialRead);
     let offset = 0;
-    while (offset < bytes.length) {
+    while (offset < maximumRead) {
+      if (offset === bytes.length) {
+        const grown = Buffer.alloc(maximumRead);
+        bytes.copy(grown, 0, 0, offset);
+        bytes = grown;
+      }
       const count = readSync(descriptor, bytes, offset, bytes.length - offset, null);
       if (!count) break;
       offset += count;
