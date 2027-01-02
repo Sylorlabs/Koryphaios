@@ -2,10 +2,10 @@
 /**
  * Cross-platform isolated backend test runner.
  *
- * Each test file runs in its own Bun process with a fresh SQLite database so
- * state from a previous file cannot leak into the next one (notes aliases and
- * FTS rows made this especially visible). Keeping the databases in one
- * temporary directory also lets SQLite create its WAL/SHM sidecars safely.
+ * Each test file runs in its own Bun process with a fresh SQLite database and
+ * disposable home in closed-transport mode, so both database and filesystem
+ * state stay isolated. Keeping them under one temporary directory lets SQLite
+ * create its WAL/SHM sidecars safely and enables complete cleanup.
  * Watch and aggregate-coverage commands use --single-process, but still run
  * against one disposable database instead of the application database. Full
  * runs execute files in parallel with a bounded worker count (`--concurrency
@@ -99,6 +99,30 @@ const SAFE_HOST_ENV = new Set([
   'NO_COLOR',
 ]);
 
+function setDisposableTestHome(
+  env: Record<string, string | undefined>,
+  isolatedHome: string,
+): void {
+  env.HOME = isolatedHome;
+  env.USER = 'kory-test';
+  env.USERNAME = 'kory-test';
+  env.LOGNAME = 'kory-test';
+  env.USERPROFILE = isolatedHome;
+  env.TMPDIR = join(isolatedHome, 'tmp');
+  env.TEMP = join(isolatedHome, 'tmp');
+  env.TMP = join(isolatedHome, 'tmp');
+  env.XDG_CONFIG_HOME = join(isolatedHome, '.config');
+  env.XDG_DATA_HOME = join(isolatedHome, '.local', 'share');
+  env.XDG_CACHE_HOME = join(isolatedHome, '.cache');
+  env.APPDATA = join(isolatedHome, 'AppData', 'Roaming');
+  env.LOCALAPPDATA = join(isolatedHome, 'AppData', 'Local');
+  env.KORYPHAIOS_DATA_DIR = join(isolatedHome, '.koryphaios');
+  env.KORYPHAIOS_SKILLS_HOME = join(isolatedHome, '.koryphaios', 'skills');
+  env.KORYPHAIOS_WORKFLOWS_HOME = join(isolatedHome, '.koryphaios', 'workflows');
+  env.PROJECT_ROOT = join(isolatedHome, 'project');
+  env.LOG_DIR = join(isolatedHome, '.koryphaios', 'logs');
+}
+
 /** Build the environment used by the default core gate. Closed-transport is
  * the default: ambient provider secrets, endpoints, CLI accounts, and live
  * opt-ins never cross into a test process. A live provider run requires the
@@ -184,30 +208,33 @@ export function createIsolatedTestEnvironment(
     env.KORY_LIVE_CLAUDE = '0';
     env.KORY_DISABLE_CLI_AUTODETECT = '1';
     env.AWS_EC2_METADATA_DISABLED = 'true';
-    env.HOME = isolatedHome;
-    env.USER = 'kory-test';
-    env.USERNAME = 'kory-test';
-    env.LOGNAME = 'kory-test';
-    env.USERPROFILE = isolatedHome;
-    env.TMPDIR = join(isolatedHome, 'tmp');
-    env.TEMP = join(isolatedHome, 'tmp');
-    env.TMP = join(isolatedHome, 'tmp');
-    env.XDG_CONFIG_HOME = join(isolatedHome, '.config');
-    env.XDG_DATA_HOME = join(isolatedHome, '.local', 'share');
-    env.XDG_CACHE_HOME = join(isolatedHome, '.cache');
-    env.APPDATA = join(isolatedHome, 'AppData', 'Roaming');
-    env.LOCALAPPDATA = join(isolatedHome, 'AppData', 'Local');
-    env.KORYPHAIOS_DATA_DIR = join(isolatedHome, '.koryphaios');
-    env.KORYPHAIOS_SKILLS_HOME = join(isolatedHome, '.koryphaios', 'skills');
-    env.KORYPHAIOS_WORKFLOWS_HOME = join(isolatedHome, '.koryphaios', 'workflows');
-    env.PROJECT_ROOT = join(isolatedHome, 'project');
-    env.LOG_DIR = join(isolatedHome, '.koryphaios', 'logs');
+    setDisposableTestHome(env, isolatedHome);
   }
 
   env.NODE_ENV = 'test';
   env.SESSION_TOKEN_SECRET = 'test_only_not_for_production_aaaaaaaaaa';
   env.KORYPHAIOS_KMS_PASSPHRASE = 'test_only_kms_passphrase_not_for_production';
   return env;
+}
+
+/** Reuse the preflight-validated transport/asset environment, but give each
+ * closed-transport file its own filesystem state as well as its own database. */
+export function createIsolatedBackendFileContext(
+  suiteRoot: string,
+  testIndex: number,
+  baseEnv: Record<string, string | undefined>,
+): { env: Record<string, string | undefined>; databaseUrl: string } {
+  if (!Number.isSafeInteger(testIndex) || testIndex < 1) {
+    throw new Error('Backend test file index must be a positive integer');
+  }
+  const env = { ...baseEnv };
+  if (env[LIVE_PROVIDER_TEST_FLAG] !== '1') {
+    const home = join(suiteRoot, 'home', String(testIndex));
+    mkdirSync(join(home, 'tmp'), { recursive: true });
+    mkdirSync(join(home, 'project'), { recursive: true });
+    setDisposableTestHome(env, home);
+  }
+  return { env, databaseUrl: `sqlite:${join(suiteRoot, 'db', `${testIndex}.db`)}` };
 }
 
 function gatherTestFiles(dir: string, acc: string[] = []): string[] {
@@ -495,8 +522,13 @@ async function main() {
     const runOneFile = async (testFile: string, testIndex: number) => {
       const display = relative(PROJECT_ROOT, testFile).split(sep).join('/');
       const startedAt = Date.now();
-      const dbUrl = `sqlite:${join(testDbDir, 'db', `${testIndex}.db`)}`;
-      const result = await runBackendTests(env, dbUrl, testArguments, [testFile]);
+      const fileContext = createIsolatedBackendFileContext(testDbDir, testIndex, env);
+      const result = await runBackendTests(
+        fileContext.env,
+        fileContext.databaseUrl,
+        testArguments,
+        [testFile],
+      );
       const elapsedMs = Date.now() - startedAt;
       durations.push({ display, ms: elapsedMs });
       let block = `Testing ${display}\n${result.output}`;
