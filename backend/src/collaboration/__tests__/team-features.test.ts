@@ -333,11 +333,35 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       refreshSharedCatalogs();
       expect(buildSharedCatalog('Host', true).providers).toEqual([]);
       let late = '';
-      await expect(
-        (async () => {
+      let terminalTimer: ReturnType<typeof setTimeout> | undefined;
+      const drain = (async () => {
+        try {
           for await (const event of running) late += event.content ?? '';
-        })(),
-      ).rejects.toThrow();
+          return { kind: 'completed' } as const;
+        } catch (error) {
+          return { kind: 'rejected', error } as const;
+        }
+      })();
+      try {
+        const terminal = await Promise.race([
+          drain,
+          new Promise<{ kind: 'timed-out' }>((resolveTimeout) => {
+            terminalTimer = setTimeout(() => resolveTimeout({ kind: 'timed-out' }), 5_000);
+          }),
+        ]);
+        if (terminal.kind === 'timed-out') {
+          throw new Error('Timed out waiting for the revoked inference terminal event');
+        }
+        if (terminal.kind === 'completed') {
+          throw new Error('Revoked inference unexpectedly completed');
+        }
+        expect(terminal.error).toBeInstanceOf(Error);
+        expect((terminal.error as Error).message).toBe(
+          'The remote model request was cancelled or reached its time limit.',
+        );
+      } finally {
+        if (terminalTimer !== undefined) clearTimeout(terminalTimer);
+      }
       expect(late).not.toContain('late unauthorized response');
       expect(revokedOnHost).toBe(true);
       const countAfterRevocation = providerRequests.length;
