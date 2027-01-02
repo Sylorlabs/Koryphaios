@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
+import type { ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,23 @@ import { FAKE_ACP_AGENT_SOURCE } from './acp-fake-agent';
 let dir: string;
 let scriptPath: string;
 let statePath: string;
+const fixtureChildClosures = new Set<Promise<void>>();
+
+function observeFixtureChild(child: ChildProcess): void {
+  fixtureChildClosures.add(
+    new Promise<void>((resolve) => {
+      child.once('close', () => resolve());
+    }),
+  );
+}
+
+async function awaitFixtureChildrenClosed(): Promise<void> {
+  while (fixtureChildClosures.size > 0) {
+    const pending = [...fixtureChildClosures];
+    await Promise.all(pending);
+    for (const closed of pending) fixtureChildClosures.delete(closed);
+  }
+}
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'kory-devin-acp-test-'));
@@ -25,7 +43,12 @@ beforeAll(() => {
   writeFileSync(scriptPath, FAKE_ACP_AGENT_SOURCE);
 });
 
-afterAll(() => {
+// The ACP turn may finish before its fire-and-forget child termination closes
+// the process and stdio handles. Await the actual owned children outside the
+// functional turn timing assertions before the next test reuses state or cleanup.
+afterEach(awaitFixtureChildrenClosed);
+afterAll(async () => {
+  await awaitFixtureChildrenClosed();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -53,6 +76,7 @@ function turn(
   extraTurn: Partial<Parameters<typeof runDevinAcpTurn>[0]> = {},
 ) {
   resetState();
+  let observedChildren = 0;
   return collectOutcome(
     runDevinAcpTurn({
       command: process.execPath,
@@ -75,8 +99,16 @@ function turn(
       ],
       korySessionId: 'sess-devin-acp-test',
       ...extraTurn,
+      onChildSpawn: (child) => {
+        observeFixtureChild(child);
+        observedChildren++;
+        extraTurn.onChildSpawn?.(child);
+      },
     }),
-  );
+  ).then((result) => {
+    expect(observedChildren).toBe(1);
+    return result;
+  });
 }
 
 describe('runDevinAcpTurn', () => {
