@@ -70,7 +70,7 @@ fi
 chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
 
 SERVICE_HOME="/var/lib/$SERVICE_USER"
-BUN_VERSION=1.3.14
+BUN_VERSION=1.4.3
 if [[ ! -x "$SERVICE_HOME/.bun/bin/bun" ]] || \
   [[ "$("$SERVICE_HOME/.bun/bin/bun" --version)" != "$BUN_VERSION" ]]; then
   runuser -u "$SERVICE_USER" -- env HOME="$SERVICE_HOME" bash -c \

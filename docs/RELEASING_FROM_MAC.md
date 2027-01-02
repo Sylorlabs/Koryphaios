@@ -23,7 +23,7 @@ The repository is `Sylorlabs/Koryphaios`. The default branch is `master`. The up
 ## What you need
 
 - A clean checkout of the repository.
-- Bun 1.3.14 or the version in `.github/workflows/ci.yml`.
+- Bun 1.4.3 or the version in `.github/workflows/ci.yml`.
 - Git and the GitHub CLI (`gh`).
 - `gh auth status` must show an account with write access to `Sylorlabs/Koryphaios`.
 - The GitHub token must have `repo` and `workflow` scopes.
