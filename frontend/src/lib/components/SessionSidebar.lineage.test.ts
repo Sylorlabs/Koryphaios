@@ -110,7 +110,11 @@ vi.mock('$lib/stores/goal-display.svelte', () => ({
 vi.mock('$lib/utils/now-signal.svelte', () => ({
   useNow: () => ({ now: Date.now(), unsubscribe: vi.fn() }),
 }));
-vi.mock('$lib/demo-flags', () => ({ isFullDemo: false, isGuidedDemo: false }));
+vi.mock('$lib/demo-flags', () => ({
+  isFullDemo: false,
+  isGuidedDemo: false,
+  isPublicPreview: false,
+}));
 
 import SessionSidebar from './SessionSidebar.svelte';
 

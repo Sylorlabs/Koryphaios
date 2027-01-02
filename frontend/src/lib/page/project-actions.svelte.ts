@@ -21,6 +21,8 @@ import {
 import type { SettingsTab } from '$lib/utils/settings-catalog';
 
 interface ProjectActionsDeps {
+  /** Public sample project creation is unsupported. */
+  publicPreview?: boolean;
   /** Workspace controller: authoritative project/workspace selection. */
   selectAuthoritativeProject: (path: string) => Promise<boolean>;
   reconcileWorkspaceSnapshot: (snapshot: WorkspaceNavigationSnapshot) => void;
@@ -369,6 +371,10 @@ export function createProjectActions(deps: ProjectActionsDeps) {
   /** Menu action `new_project`: inside a workspace new projects default to
    *  the workspace folder; otherwise a native folder dialog picks the parent. */
   async function requestNewProject() {
+    if (deps.publicPreview) {
+      toastStore.info('Project creation is unavailable in the public preview.');
+      return;
+    }
     const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
     if (!inTauri) {

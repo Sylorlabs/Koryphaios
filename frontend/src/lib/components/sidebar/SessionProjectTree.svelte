@@ -4,7 +4,7 @@
   import { sameProjectPath } from '$lib/utils/project-path';
   import { sessionStore } from '$lib/stores/sessions.svelte';
   import { chatSidebarPrefs } from '$lib/stores/project-sidebar-prefs.svelte';
-  import { isGuidedDemo } from '$lib/demo-flags';
+  import { isGuidedDemo, isPublicPreview } from '$lib/demo-flags';
   import { buildLineageRows, type LineageRow } from '$lib/utils/session-lineage';
   import { statusPieWedges } from '$lib/utils/status-pie';
   import type { Session } from '@koryphaios/shared';
@@ -149,21 +149,23 @@
             {workspaceProjectCount}
           </span>
         </button>
-        <button
-          type="button"
-          class="workspace-new-chat flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--color-surface-2)]"
-          style="color: var(--color-text-muted);"
-          disabled={isGuidedDemo || isNewChatBlockedForFolder(projectStore.workspaceRoot ?? '')}
-          onclick={onRequestWorkspaceNewChat}
-          aria-label={`New chat in workspace ${projectDisplayName(projectStore.workspaceRoot)}`}
-          title={isGuidedDemo
-            ? 'Sample sessions are read-only in the guided demo'
-            : isNewChatBlockedForFolder(projectStore.workspaceRoot ?? '')
-              ? 'Finish naming this chat before starting another in this folder'
-              : `New chat in workspace ${projectDisplayName(projectStore.workspaceRoot)}`}
-        >
-          <SquarePen size={12} />
-        </button>
+        {#if !isPublicPreview}
+          <button
+            type="button"
+            class="workspace-new-chat flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--color-surface-2)]"
+            style="color: var(--color-text-muted);"
+            disabled={isGuidedDemo || isNewChatBlockedForFolder(projectStore.workspaceRoot ?? '')}
+            onclick={onRequestWorkspaceNewChat}
+            aria-label={`New chat in workspace ${projectDisplayName(projectStore.workspaceRoot)}`}
+            title={isGuidedDemo
+              ? 'Sample sessions are read-only in the guided demo'
+              : isNewChatBlockedForFolder(projectStore.workspaceRoot ?? '')
+                ? 'Finish naming this chat before starting another in this folder'
+                : `New chat in workspace ${projectDisplayName(projectStore.workspaceRoot)}`}
+          >
+            <SquarePen size={12} />
+          </button>
+        {/if}
       </div>
     {/if}
 

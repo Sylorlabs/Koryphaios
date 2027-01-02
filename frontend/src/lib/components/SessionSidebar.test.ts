@@ -13,6 +13,7 @@ const session = {
 };
 
 const mocks = vi.hoisted(() => ({
+  publicPreview: false,
   billingApiFetch: vi.fn(),
   deviceStore: { openCreator: vi.fn(), closeChat: vi.fn(), chats: [], activeChat: null },
   sessionStore: {
@@ -100,7 +101,13 @@ vi.mock('$lib/stores/goal-display.svelte', () => ({
 vi.mock('$lib/utils/now-signal.svelte', () => ({
   useNow: () => ({ now: Date.now(), unsubscribe: vi.fn() }),
 }));
-vi.mock('$lib/demo-flags', () => ({ isFullDemo: false, isGuidedDemo: false }));
+vi.mock('$lib/demo-flags', () => ({
+  isFullDemo: false,
+  isGuidedDemo: false,
+  get isPublicPreview() {
+    return mocks.publicPreview;
+  },
+}));
 
 import { chatOrderPrefs, projectOrderPrefs } from '$lib/stores/project-sidebar-prefs.svelte';
 import SessionSidebar from './SessionSidebar.svelte';
@@ -108,6 +115,7 @@ import SessionSidebar from './SessionSidebar.svelte';
 describe('SessionSidebar session controls', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.publicPreview = false;
     // The archive/delete warnings remember "Don't show again" in localStorage.
     localStorage.clear();
     mocks.sessionStore.activeSessionId = 'session-1';
@@ -145,6 +153,36 @@ describe('SessionSidebar session controls', () => {
     expect(screen.queryByRole('button', { name: /Collapse project\./i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open session Accessibility review' })).toBeNull();
     expect(screen.getByRole('button', { name: /Expand workspace workspace/i })).toBeVisible();
+  });
+
+  it('public sample workspace retains collapse navigation, not creation actions', async () => {
+    mocks.publicPreview = true;
+    mocks.projectStore.workspaceRoot = '/tmp/workspace';
+    mocks.projectStore.workspaceProjects = [
+      { path: '/tmp/project', name: 'project', modifiedAt: Date.now() },
+    ];
+    const onAction = vi.fn();
+    const requested = vi.fn();
+    window.addEventListener('kory:workspace-new-chat', requested);
+    try {
+      render(SessionSidebar, { props: { onAction } });
+      const workspace = screen.getByRole('button', { name: /Collapse workspace workspace/i });
+      expect(screen.queryByRole('button', { name: 'New chat in workspace workspace' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Open session Accessibility review' })).toBeVisible();
+
+      await fireEvent.keyDown(workspace, { key: 'F10', shiftKey: true });
+      expect(screen.getByRole('menu', { name: 'Actions for workspace workspace' })).toBeVisible();
+      expect(screen.queryByRole('menuitem', { name: /New project here/i })).toBeNull();
+      await fireEvent.click(screen.getByRole('menuitem', { name: /Collapse workspace/i }));
+      expect(screen.queryByRole('button', { name: 'Open session Accessibility review' })).toBeNull();
+      await fireEvent.click(screen.getByRole('button', { name: /Expand workspace workspace/i }));
+      expect(screen.getByRole('button', { name: 'Open session Accessibility review' })).toBeVisible();
+      expect(requested).not.toHaveBeenCalled();
+      expect(onAction).not.toHaveBeenCalled();
+      expect(mocks.sessionStore.createSession).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('kory:workspace-new-chat', requested);
+    }
   });
 
   it('lists only workspace folders that have chats or are the selected project', () => {

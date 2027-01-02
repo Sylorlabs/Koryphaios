@@ -12,6 +12,7 @@ import type { ChangeSummary } from '@koryphaios/shared';
 import type { Checklist, ChecklistItem, ChecklistItemStatus } from '@koryphaios/shared';
 import type { FallbackChain, FallbackChainRole } from '@koryphaios/shared';
 import { PUBLIC_PREVIEW_MODEL, PUBLIC_PREVIEW_REASONING, isPublicPreview } from '$lib/demo-flags';
+import { createPublicPreviewWorkspaceSnapshot } from '$lib/public-preview-workspace';
 
 const now = Date.now();
 
@@ -1101,6 +1102,7 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
         });
   }
   if (path === '/api/workspace/state') {
+    if (isPublicPreview) return ok(createPublicPreviewWorkspaceSnapshot());
     return ok({
       workspaceRoot: '/demo',
       selectedProject: '/demo/Northstar',
@@ -1111,6 +1113,7 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
     });
   }
   if (path === '/api/workspace/open' || path === '/api/workspace/select') {
+    if (isPublicPreview) return ok(createPublicPreviewWorkspaceSnapshot());
     return ok({
       workspaceRoot: '/demo',
       selectedProject: '/demo/Northstar',

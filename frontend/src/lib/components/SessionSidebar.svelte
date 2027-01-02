@@ -25,7 +25,7 @@
   import JoinedTeamTree from './JoinedTeamTree.svelte';
   import { deviceStore } from '$lib/stores/devices.svelte';
   import Monitor from 'lucide-svelte/icons/monitor';
-  import { isGuidedDemo } from '$lib/demo-flags';
+  import { isGuidedDemo, isPublicPreview } from '$lib/demo-flags';
   import { apiFetch } from '$lib/api.svelte';
   import { apiUrl } from '$lib/utils/api-url';
   import MessageSquare from 'lucide-svelte/icons/message-square';
@@ -1273,6 +1273,7 @@
       requestWorkspaceNewChat();
       return;
     }
+    if (isPublicPreview && action === 'new_project') return;
     if (onAction) void onAction(action);
   }
 
@@ -1301,7 +1302,7 @@
   }
 
   function requestWorkspaceNewChat() {
-    if (isGuidedDemo) return;
+    if (isGuidedDemo || isPublicPreview) return;
     window.dispatchEvent(new CustomEvent('kory:workspace-new-chat'));
   }
 
@@ -1750,6 +1751,7 @@
     x={workspaceIconContextMenu.x}
     y={workspaceIconContextMenu.y}
     expanded={workspaceIconContextMenu.expanded}
+    allowProjectCreation={!isPublicPreview}
     returnFocus={workspaceIconContextMenu.returnFocus}
     onaction={handleWorkspaceIconContextAction}
     onclose={closeWorkspaceIconContextMenu}

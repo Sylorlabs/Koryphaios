@@ -12,6 +12,7 @@
     x: number;
     y: number;
     expanded: boolean;
+    allowProjectCreation?: boolean;
     returnFocus?: HTMLElement | null;
     onaction: (action: string) => void;
     onclose: () => void;
@@ -24,6 +25,7 @@
     x,
     y,
     expanded,
+    allowProjectCreation = true,
     returnFocus = null,
     onaction,
     onclose,
@@ -34,6 +36,7 @@
   let top = $state(0);
 
   function choose(action: string) {
+    if (action === 'new_project' && !allowProjectCreation) return;
     onaction(action);
     onclose();
   }
@@ -116,13 +119,15 @@
     </button>
   </div>
 
-  <button type="button" role="menuitem" onclick={() => choose('new_project')}>
-    <FolderPlus size={14} />
-    <span>
-      <strong>New project here</strong>
-      <small>Create a project folder inside this workspace</small>
-    </span>
-  </button>
+  {#if allowProjectCreation}
+    <button type="button" role="menuitem" onclick={() => choose('new_project')}>
+      <FolderPlus size={14} />
+      <span>
+        <strong>New project here</strong>
+        <small>Create a project folder inside this workspace</small>
+      </span>
+    </button>
+  {/if}
   <button type="button" role="menuitem" onclick={() => choose('workspace_toggle')}>
     <PanelLeftClose size={14} />
     <span>

@@ -551,7 +551,7 @@
   const acknowledgeUnavailableProject = workspace.acknowledgeUnavailableProject;
 
   function openWorkspaceNewChat() {
-    if (isGuidedDemo || !projectStore.workspaceRoot) return;
+    if (isGuidedDemo || isPublicPreview || !projectStore.workspaceRoot) return;
     deviceStore.closeCreator();
     deviceStore.closeChat();
     collaborationStore.closeJoinedSession();
@@ -829,6 +829,7 @@
   // Project/workspace lifecycle (folder opens, recent list, name dialogs,
   // workspace quick actions) lives in the project-actions composable.
   const projects = createProjectActions({
+    publicPreview: isPublicPreview,
     selectAuthoritativeProject,
     reconcileWorkspaceSnapshot,
     setLastReconciledSessionId: (sessionId) => workspace.setLastReconciledSessionId(sessionId),

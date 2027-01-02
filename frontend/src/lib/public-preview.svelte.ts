@@ -30,6 +30,10 @@ import {
   setPreviewActiveSessionId,
   setPreviewChecklistItemStatus,
 } from '$lib/demo-api';
+import {
+  createPublicPreviewWorkspaceSnapshot,
+  PUBLIC_PREVIEW_PROJECT_PATH,
+} from '$lib/public-preview-workspace';
 
 export type PreviewScenarioId = 'chart' | 'plan' | 'models';
 export type PreviewStatus = 'ready' | 'running' | 'waiting' | 'stopped' | 'complete' | 'error';
@@ -51,7 +55,7 @@ export const publicPreview = $state({
   ready: false,
 });
 
-const PROJECT = '/demo/Northstar';
+const PROJECT = PUBLIC_PREVIEW_PROJECT_PATH;
 
 const META: Record<
   PreviewScenarioId,
@@ -540,7 +544,7 @@ export function seedPublicPreview(): void {
 
   authStore.setUser({ id: 'preview', email: 'demo@koryphaios.com', name: 'Demo' } as never);
   providersStore.setProviderStatusList(PREVIEW_PROVIDERS as never);
-  projectStore.setProject(PROJECT);
+  projectStore.reconcile(createPublicPreviewWorkspaceSnapshot());
 
   const sessions = [
     mkSession('pv-chart', 'Build a chart', 2),
