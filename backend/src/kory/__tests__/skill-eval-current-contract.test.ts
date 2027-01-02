@@ -19,10 +19,11 @@ import {
   evaluateSkillPromotion,
   listOpenSkillRegressionSources,
   recordSkillEvaluationRun,
+  recordSkillEvaluationRuns,
   skillEvaluationLedgerDigest,
   type SkillEvaluationRun,
 } from '../skill-evaluations';
-import { loadV1SkillPackages } from '../skill-packages';
+import { loadV1SkillPackages, type V1CompiledSkillPackage } from '../skill-packages';
 import { listSkills } from '../skills';
 import { buildSkillStewardDisplayLabel, ensureSkillSteward } from '../skill-stewards';
 
@@ -40,10 +41,22 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+// These fixtures use the immutable authored checkout, not a saved evaluator
+// result. Every caller gets its own copy; the production gate still re-reads
+// current source and live materializer readiness on each actual operation.
+let authoredFixtureCatalog: ReturnType<typeof loadV1SkillPackages> | undefined;
+
+function authoredFixturePackage(skillName: string): V1CompiledSkillPackage {
+  const catalog = (authoredFixtureCatalog ??= loadV1SkillPackages());
+  const pkg = catalog.packages.find((item) => item.sidecar.name === skillName);
+  if (!pkg) throw new Error(`Missing authored skill fixture: ${skillName}`);
+  return structuredClone(pkg);
+}
+
 function setup(skillName = 'debugging') {
   const skill = listSkills(root).find((item) => item.name === skillName)!;
   ensureSkillSteward(root, skill.name);
-  const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
+  const pkg = authoredFixturePackage(skill.name);
   const task = pkg.evaluation.tasks[0]!;
   const scenario = buildSkillEvalSuiteV3(pkg).scenarios.find((item) => item.id === task.id)!;
   const materializerIds = BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((item) =>
@@ -66,8 +79,9 @@ function setup(skillName = 'debugging') {
     deterministicScorerId: scorerIds[0]!,
   };
   function pair(label: string, override: Partial<SkillEvaluationRun> = {}, candidatePassed = true) {
+    const observations: SkillEvaluationRun[] = [];
     for (const variant of ['with-skill', 'without-skill'] as const) {
-      recordSkillEvaluationRun(root, {
+      observations.push({
         id: `${label}-${variant}`,
         skill: skill.name,
         revisionHash: skill.hash,
@@ -95,6 +109,7 @@ function setup(skillName = 'debugging') {
         ...override,
       });
     }
+    recordSkillEvaluationRuns(root, observations);
   }
   function blind(label: string, override: Partial<SkillEvaluationRun> = {}) {
     recordSkillEvaluationRun(root, {
@@ -142,7 +157,7 @@ describe('current source V1 promotion contracts', () => {
   test('finite nonnegative CPU scorer generation does not credit historical @1 observations', () => {
     const { skill, task, pair, blind } = setup('performance-debugging');
     expect(task.id).toBe('performance-debugging-full-task-1');
-    const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
+    const pkg = authoredFixturePackage(skill.name);
     const contracts = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION);
     const current = contracts.get(task.id)!;
     const priorScorer = 'performance-debugging/http-p95-regression-scorer@1';
@@ -422,8 +437,9 @@ describe('current source V1 promotion contracts', () => {
       recordedAt: string,
       baselineScorerId?: string,
     ) => {
+      const observations: SkillEvaluationRun[] = [];
       for (const variant of ['with-skill', 'without-skill'] as const) {
-        recordSkillEvaluationRun(root, {
+        observations.push({
           id: `${label}-${variant}`,
           skill: skill.name,
           revisionHash: skill.hash,
@@ -454,6 +470,7 @@ describe('current source V1 promotion contracts', () => {
             : {}),
         });
       }
+      recordSkillEvaluationRuns(root, observations);
     };
 
     retest('worse-baseline-retest', 0.7, 0.9, '2026-10-23T13:00:00Z');
@@ -513,9 +530,7 @@ describe('current source V1 promotion contracts', () => {
     // scenarios declare no environment boundary. The declaration is a statement
     // about the evaluator rather than something every fixture carries.
     const accessibility = currentV1SkillEvaluationContracts(
-      loadV1SkillPackages().packages.find(
-        (item) => item.sidecar.name === 'accessibility-verification',
-      )!,
+      authoredFixturePackage('accessibility-verification'),
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     expect(
@@ -523,7 +538,7 @@ describe('current source V1 promotion contracts', () => {
     ).toBe(true);
     // A scenario the evaluator can execute declares nothing.
     const executable = currentV1SkillEvaluationContracts(
-      loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'debugging')!,
+      authoredFixturePackage('debugging'),
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     expect([...executable.values()].every((contract) => !contract.readinessBlockers?.length)).toBe(
@@ -532,7 +547,7 @@ describe('current source V1 promotion contracts', () => {
     // A real-runtime harness still declares exactly what its own availability
     // probe reports on this host, verbatim.
     const speech = currentV1SkillEvaluationContracts(
-      loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'speech-audio-ai')!,
+      authoredFixturePackage('speech-audio-ai'),
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     const declared = speechAudioHarnessReadiness();
@@ -548,7 +563,7 @@ describe('current source V1 promotion contracts', () => {
     // scenario the gate placeholder names. The placeholder is the absence of an
     // evaluator, so its blocker must stand down once a real one covers the scenario.
     const speech = currentV1SkillEvaluationContracts(
-      loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'speech-audio-ai')!,
+      authoredFixturePackage('speech-audio-ai'),
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
     );
     expect(
@@ -566,7 +581,7 @@ describe('current source V1 promotion contracts', () => {
 
   test('recorded desktop observations cannot qualify the live computer-use contracts', () => {
     const { skill, task, pair, blind } = setup('computer-use');
-    const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
+    const pkg = authoredFixturePackage(skill.name);
     const contracts = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION);
     expect(contracts.size).toBe(2);
     for (const scenario of pkg.evaluation.tasks) {
@@ -614,7 +629,7 @@ describe('current source V1 promotion contracts', () => {
 
   test('emulation-only evidence cannot qualify physical-device full tasks', () => {
     const { skill, task, pair, blind } = setup('simulation-device-testing');
-    const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
+    const pkg = authoredFixturePackage(skill.name);
     const contracts = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION);
     expect(contracts.size).toBe(2);
     const priorMaterializerId = 'simulation-device-testing/renode-emulation-v1@1';
@@ -665,9 +680,7 @@ describe('current source V1 promotion contracts', () => {
   test('uses the same first-dispatch readiness as the evaluator without changing identity hashes', () => {
     // FinOps has complete current fixtures before older conceptual controls
     // which explicitly cannot furnish the declared full-task evidence.
-    const pkg = loadV1SkillPackages().packages.find(
-      (item) => item.sidecar.name === 'finops-cloud-cost',
-    )!;
+    const pkg = authoredFixturePackage('finops-cloud-cost');
     const contracts = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION);
     for (const task of pkg.evaluation.tasks) {
       const scenario = buildSkillEvalSuiteV3(pkg).scenarios.find((item) => item.id === task.id)!;
@@ -696,7 +709,7 @@ describe('current source V1 promotion contracts', () => {
 
   test('two first-dispatch scenarios sharing one blocker both count as unavailable', () => {
     const { skill, pair } = setup('vue-engineering');
-    const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
+    const pkg = authoredFixturePackage(skill.name);
     const route = buildSkillEvalSuiteV3(pkg).scenarios.find(
       (item) => item.category === 'positive',
     )!;
@@ -802,8 +815,9 @@ describe('current source V1 promotion contracts', () => {
     });
     // The arms must share an execution identity to form a pair, so the newer pair is a
     // different pair of the same case whose skill arm verifies less than its baseline.
+    const observations: SkillEvaluationRun[] = [];
     for (const variant of ['with-skill', 'without-skill'] as const) {
-      recordSkillEvaluationRun(root, {
+      observations.push({
         id: `regresses-later-${variant}`,
         skill: skill.name,
         revisionHash: skill.hash,
@@ -830,6 +844,7 @@ describe('current source V1 promotion contracts', () => {
         ...identity,
       });
     }
+    recordSkillEvaluationRuns(root, observations);
     const gate = evaluateSkillPromotion(root, skill.name, skill.hash);
     expect(gate.skillBaselineVerificationDelta).toBeLessThan(0);
     expect(gate.status).not.toBe('ready');
