@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DevinLiveTail } from '../devin-live-tail';
-import { discardTree } from '../../runtime/discard-tree';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
@@ -26,6 +25,25 @@ CREATE TABLE IF NOT EXISTS tool_call_state (
 );`;
 
 let home: string | null = null;
+const tails = new Set<DevinLiveTail>();
+const writers = new Set<Database>();
+
+function makeTail(directory: string): DevinLiveTail {
+  const tail = new DevinLiveTail(directory);
+  tails.add(tail);
+  return tail;
+}
+
+function finishTail(tail: DevinLiveTail): ReturnType<DevinLiveTail['drainFinal']> {
+  const events = tail.drainFinal();
+  tails.delete(tail);
+  return events;
+}
+
+function closeWriter(db: Database): void {
+  db.close();
+  writers.delete(db);
+}
 
 function makeHome(): string {
   home = mkdtempSync(join(tmpdir(), 'devin-tail-test-'));
@@ -37,6 +55,7 @@ function openDb(mode: 'create' | 'append' = 'create'): Database {
   const dir = join(home!, '.local', 'share', 'devin', 'cli');
   mkdirSync(dir, { recursive: true });
   const db = new Database(join(dir, 'sessions.db'));
+  writers.add(db);
   db.exec('PRAGMA journal_mode=WAL');
   if (mode === 'create') db.exec(SCHEMA);
   return db;
@@ -68,21 +87,33 @@ function updateTool(db: Database, toolCallId: string, update: object): void {
 }
 
 afterEach(() => {
-  // Windows keeps the tail's SQLite handle open briefly; a plain rmSync races
-  // it with EBUSY. discardTree renames aside first, so cleanup cannot throw.
-  if (home) discardTree(home);
-  home = null;
+  // The fixture owns the writers and tail readers. Complete their real SQLite
+  // lifecycles before removing the temporary directory, including on failure.
+  try {
+    for (const writer of writers) closeWriter(writer);
+  } finally {
+    try {
+      for (const tail of tails) finishTail(tail);
+    } finally {
+      const directory = home;
+      home = null;
+      if (directory) {
+        rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        expect(existsSync(directory)).toBe(false);
+      }
+    }
+  }
 });
 
 describe('DevinLiveTail', () => {
   test('survives a missing sessions.db and picks it up once created', () => {
-    const tail = new DevinLiveTail(makeHome());
+    const tail = makeTail(makeHome());
     tail.snapshot();
     expect(tail.drain()).toEqual([]);
 
     const db = openDb();
     insertNode(db, { role: 'assistant', content: 'hello live' });
-    db.close();
+    closeWriter(db);
     const events = tail.drain();
     expect(events).toEqual([{ type: 'content_delta', content: 'hello live' }]);
     expect(tail.emittedAnyContent).toBe(true);
@@ -91,7 +122,7 @@ describe('DevinLiveTail', () => {
   test('emits thinking, content and completed tool calls for new rows only', () => {
     const db = openDb();
     insertNode(db, { role: 'system', content: 'old prefix' });
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
 
     insertNode(db, {
@@ -114,7 +145,7 @@ describe('DevinLiveTail', () => {
         content: [{ type: 'content', content: { type: 'text', text: 'wrote a.txt' } }],
       },
     );
-    db.close();
+    closeWriter(db);
 
     const events = tail.drain();
     expect(events).toEqual([
@@ -138,7 +169,7 @@ describe('DevinLiveTail', () => {
 
   test('holds a tool call until its update row lands, marks rejections as errors', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertTool(db, {
       toolCallId: 'call_denied',
@@ -146,7 +177,7 @@ describe('DevinLiveTail', () => {
       rawInput: { query: 'foo' },
       _meta: { 'cognition.ai/inferenceToolName': 'grep' },
     });
-    db.close();
+    closeWriter(db);
 
     // The call started; its result update has not landed yet.
     expect(tail.drain()).toEqual([{ type: 'thinking_stop' }]);
@@ -158,7 +189,7 @@ describe('DevinLiveTail', () => {
       content: [{ type: 'content', content: { type: 'text', text: 'denied by a deny rule' } }],
       _meta: { 'cognition.ai/rejected': true },
     });
-    db2.close();
+    closeWriter(db2);
 
     const events = tail.drain();
     expect(events).toEqual([
@@ -175,7 +206,7 @@ describe('DevinLiveTail', () => {
 
   test('drainFinal flushes pending calls and dedupeExportEvents removes live duplicates', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertNode(db, { role: 'assistant', content: 'done already', thinking: { thinking: 't' } });
     insertTool(db, {
@@ -194,9 +225,9 @@ describe('DevinLiveTail', () => {
       },
       { toolCallId: 'call_done', status: 'completed', content: [] },
     );
-    db.close();
+    closeWriter(db);
 
-    const finalEvents = tail.drainFinal();
+    const finalEvents = finishTail(tail);
     expect(finalEvents.map((e) => e.type)).toEqual([
       'thinking_delta',
       'thinking_stop',
@@ -231,7 +262,7 @@ describe('DevinLiveTail', () => {
 
   test('reads a result from the tool message node the CLI writes for it', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertTool(db, {
       toolCallId: 'call_read',
@@ -239,7 +270,7 @@ describe('DevinLiveTail', () => {
       rawInput: { path: '/w/a.txt' },
       _meta: { 'cognition.ai/inferenceToolName': 'mcp_call_tool' },
     });
-    db.close();
+    closeWriter(db);
     // The call is open; the state row has no progress update at all.
     expect(tail.drain()).toEqual([{ type: 'thinking_stop' }]);
 
@@ -250,7 +281,7 @@ describe('DevinLiveTail', () => {
       content: 'file body',
       metadata: { extensions: { 'chisel/tool_result_meta': { success: true } } },
     });
-    db2.close();
+    closeWriter(db2);
 
     expect(tail.drain()).toEqual([
       {
@@ -266,7 +297,7 @@ describe('DevinLiveTail', () => {
 
   test('marks a tool node failure from its result metadata', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertTool(db, {
       toolCallId: 'call_fail',
@@ -274,7 +305,7 @@ describe('DevinLiveTail', () => {
       rawInput: { command: 'false' },
       _meta: { 'cognition.ai/inferenceToolName': 'mcp_call_tool' },
     });
-    db.close();
+    closeWriter(db);
     tail.drain();
 
     const db2 = openDb('append');
@@ -284,7 +315,7 @@ describe('DevinLiveTail', () => {
       content: 'exit code 1',
       metadata: { extensions: { 'chisel/tool_result_meta': { success: false } } },
     });
-    db2.close();
+    closeWriter(db2);
 
     expect(tail.drain()).toEqual([
       {
@@ -300,7 +331,7 @@ describe('DevinLiveTail', () => {
 
   test('holds a completed call with no text in its state row for the tool node', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertTool(
       db,
@@ -312,7 +343,7 @@ describe('DevinLiveTail', () => {
       },
       { toolCallId: 'call_late', status: 'completed', content: [] },
     );
-    db.close();
+    closeWriter(db);
 
     // Reporting "nothing" here is what showed a finished call as no output.
     expect(tail.drain()).toEqual([{ type: 'thinking_stop' }]);
@@ -325,7 +356,7 @@ describe('DevinLiveTail', () => {
       content: 'wrote a.txt',
       metadata: { extensions: { 'chisel/tool_result_meta': { success: true } } },
     });
-    db2.close();
+    closeWriter(db2);
 
     expect(tail.drain()).toEqual([
       {
@@ -341,7 +372,7 @@ describe('DevinLiveTail', () => {
 
   test('falls back to rawOutput when an update carries no rendered content', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertTool(
       db,
@@ -353,7 +384,7 @@ describe('DevinLiveTail', () => {
       },
       { toolCallId: 'call_raw', status: 'completed', rawOutput: { exit: 0 } },
     );
-    db.close();
+    closeWriter(db);
 
     const events = tail.drain();
     expect(events.at(-1)).toEqual({
@@ -368,7 +399,7 @@ describe('DevinLiveTail', () => {
 
   test('reports a call once when both its state row and tool node carry output', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertTool(
       db,
@@ -384,7 +415,7 @@ describe('DevinLiveTail', () => {
         content: [{ type: 'content', content: { type: 'text', text: 'a.ts' } }],
       },
     );
-    db.close();
+    closeWriter(db);
     expect(tail.drain().filter((e) => e.type === 'tool_executed')).toHaveLength(1);
 
     const db2 = openDb('append');
@@ -394,13 +425,13 @@ describe('DevinLiveTail', () => {
       content: 'a.ts',
       metadata: { extensions: { 'chisel/tool_result_meta': { success: true } } },
     });
-    db2.close();
+    closeWriter(db2);
     expect(tail.drain()).toEqual([]);
   });
 
   test('publishes the full available text and following tool result on the first poll', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
     insertNode(db, { role: 'assistant', content: long, thinking: { thinking: long } });
@@ -409,7 +440,7 @@ describe('DevinLiveTail', () => {
       { toolCallId: 'after_text', title: 'read_file', rawInput: { path: 'a.ts' } },
       { toolCallId: 'after_text', status: 'completed', content: 'file contents' },
     );
-    db.close();
+    closeWriter(db);
 
     expect(tail.drain()).toEqual([
       { type: 'thinking_delta', thinking: long, timeUnknown: true },
@@ -430,18 +461,18 @@ describe('DevinLiveTail', () => {
 
   test('drainFinal publishes the last writes without repeating already delivered blocks', () => {
     const db = openDb();
-    const tail = new DevinLiveTail(home!);
+    const tail = makeTail(home!);
     tail.snapshot();
     insertNode(db, { role: 'assistant', content: 'Checking.' });
     expect(tail.drain()).toEqual([{ type: 'content_delta', content: 'Checking.' }]);
     insertNode(db, { role: 'assistant', content: 'Done.' });
-    db.close();
+    closeWriter(db);
 
-    expect(tail.drainFinal()).toEqual([{ type: 'content_delta', content: 'Done.' }]);
+    expect(finishTail(tail)).toEqual([{ type: 'content_delta', content: 'Done.' }]);
   });
 
   test('keeps export tool events when the tail emitted none', () => {
-    const tail = new DevinLiveTail(makeHome());
+    const tail = makeTail(makeHome());
     const exportEvents = [
       {
         type: 'tool_executed' as const,
