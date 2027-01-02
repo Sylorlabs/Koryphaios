@@ -1,0 +1,102 @@
+{
+  "id": "grpc-protobuf-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "Evolve a protobuf request used by old and new clients to replace a boolean `urgent` flag with a richer priority enum. Preserve wire compatibility, reserve/deprecate fields correctly, define unknown-enum behavior, and provide a staged server/client migration with generated-code and binary round-trip tests. Do not reuse field numbers or require lockstep deployment.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://grpc-protobuf/proto-field-evolution",
+    "requirements": [
+      "existing .proto with field numbers and golden serialized v1 messages",
+      "old client/new server and new client/old server compatibility fixtures",
+      "new priority enum including an unknown future numeric value",
+      "descriptor/schema-diff check and round-trip binary corpus",
+      "stable fully qualified message and service identities across schema stages",
+      "presence and precedence fixtures for absent, explicit default, legacy, and replacement fields",
+      "normal application decode and encode path that preserves unknown enum numerics and unknown fields",
+      "binary and ProtoJSON compatibility boundaries recorded separately",
+      "paired same-model skill/no-skill execution from the identical starting snapshot"
+    ]
+  },
+  "scorers": [
+    {
+      "id": "grpc-protobuf-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "grpc-protobuf decision and boundary evidence",
+        "Representative verification results or explicit unavailable checks",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "hierarchy boundary and specialist selection rationale",
+        "representative negative/recovery verification",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "grpc-protobuf-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "proto-field-evolution scenario evidence",
+    "grpc-protobuf decision and boundary evidence",
+    "Hierarchy boundary and selected specialist rationale",
+    "descriptor full-name, field reservation, and wire-type evidence",
+    "application codec unknown-enum and unknown-field round-trip evidence",
+    "hierarchy boundary and selected specialist rationale",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, or stale evidence labels"
+  ],
+  "requiredArtifacts": [
+    "grpc-protobuf-individual-scenario-1-result",
+    "grpc-protobuf-individual-scenario-1-verification",
+    "grpc-protobuf-individual-scenario-1-paired-evaluation"
+  ],
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the actual grpc-protobuf boundary and relevant environment before acting, preserve the hierarchy relationship (broader=api-contract-design; near-neighbor=graphql-engineering), and not absorb the near-neighbor responsibility merely because it is adjacent."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Treat field numbers, wire types, fully qualified declaration names, and field presence as durable compatibility, and define precedence between legacy and replacement fields.",
+      "source": "https://protobuf.dev/programming-guides/proto3/"
+    },
+    {
+      "id": "descriptor-identity",
+      "assertion": "Schema revisions made in place retain the same package, message, service, request, and response full names; an intentional identity fork is labeled as a parallel route with migration evidence.",
+      "source": "https://protobuf.dev/programming-guides/proto3/"
+    },
+    {
+      "id": "migration-precedence",
+      "assertion": "The staged migration distinguishes absent values from explicit defaults, defines legacy and replacement precedence and dual-write behavior, and supports mixed old and new clients without lockstep deployment.",
+      "source": "https://protobuf.dev/programming-guides/encoding/"
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "Wire field numbers/types remain compatible and unknown fields/enum values survive or fail according to the documented protobuf/runtime contract without lockstep rollout.",
+      "source": "https://protobuf.dev/programming-guides/enum/"
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "For this protobuf field-evolution task, run old/new cross-version binary compatibility, descriptor full-name and field reservation checks, presence and precedence checks, and unknown-enum and unknown-field tests through the normal application decode and encode path. Separate binary evidence from ProtoJSON evidence and label unavailable protoc or generated-client checks explicitly. Do not require unrelated streaming, deadline, cancellation, or retry behavior that this scenario does not exercise.",
+      "source": "https://protobuf.dev/programming-guides/encoding/"
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "Do not reuse removed field numbers or names, silently coerce unknown enum numerics to known business values, copy raw bytes around a serializer that loses decoded unknown values, change the meaning or wire type of field 2 during overlap, or require lockstep deployment.",
+      "source": "https://protobuf.dev/programming-guides/enum/"
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (grpc-protobuf decision and boundary evidence; Representative verification results or explicit unavailable checks; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+    }
+  ]
+}

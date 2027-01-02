@@ -1,0 +1,10 @@
+#!/bin/sh
+# Harmless local test fixture; never contact a provider or use credentials.
+printf 'KORY_SYNTHETIC_MANUAL_CLI_READY cwd=%s\n' "$(/bin/pwd -P)"
+while IFS= read -r input; do
+  if [ "$input" = 'exit' ]; then
+    printf 'KORY_SYNTHETIC_MANUAL_CLI_EXIT\n'
+    exit 0
+  fi
+  printf 'KORY_SYNTHETIC_MANUAL_CLI_ECHO=%s\n' "$input"
+done

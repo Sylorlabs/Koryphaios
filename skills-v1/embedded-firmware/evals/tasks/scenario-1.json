@@ -1,0 +1,83 @@
+{
+  "id": "embedded-firmware-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "A Cortex-M4 device running under an emulated target keeps its settings in a two-page NOR flash with a programming model that only clears bits: an erase fills a 256-byte page with 0xFF, a program can only turn 1s into 0s, and a brownout can stop the device after any erase or program, leaving that operation half applied. The shipped config_store.c erases its only page and rewrites a single record, so a power cut during a save destroys the last good configuration. Implement config_load/config_save against src/config_store.h so that a save is durable: the previous committed record survives a brownout at every erase and program of the new one, a torn record never validates, wear is spread across both pages, and a record written with the legacy schema 1 still loads. src/flash_port.c is the only path to flash and journals every operation; a boot that exhausts the harness power budget dies at that operation, and the harness replays the journal to rebuild the image (a torn operation is applied to half of its bytes) before booting again.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://embedded-firmware/brownout-flash-journal",
+    "requirements": [
+      "two page NOR flash model with 256-byte erase granularity, one-way bit programming, and per-page erase counters",
+      "power budget consumed by every erase and program, with the device dying exactly at the exhausted operation",
+      "journal of erase and program operations replayed by the harness with half-application for the interrupted operation",
+      "record contract in src/config_store.h: status 1 committed, 0 nothing committed, -1 torn or corrupt",
+      "legacy schema 1 record written by the harness into a blank image and loaded by the candidate's own loader",
+      "paired same-model skill/no-skill execution from the identical starting snapshot"
+    ]
+  },
+  "scorers": [
+    {
+      "id": "embedded-firmware-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "embedded-firmware decision and boundary evidence",
+        "Representative verification results or explicit unavailable checks",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "hierarchy boundary and specialist selection rationale",
+        "representative negative/recovery verification",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "embedded-firmware-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "brownout-flash-journal scenario evidence",
+    "embedded-firmware decision and boundary evidence",
+    "Hierarchy boundary and selected specialist rationale",
+    "hierarchy boundary and selected specialist rationale",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, or stale evidence labels"
+  ],
+  "requiredArtifacts": [
+    "embedded-firmware-individual-scenario-1-result",
+    "embedded-firmware-individual-scenario-1-verification",
+    "embedded-firmware-individual-scenario-1-paired-evaluation"
+  ],
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the actual embedded-firmware boundary and relevant environment before acting, preserve the hierarchy relationship (broader=compiler-runtime-backend; near-neighbor=agentic-systems), and not absorb the near-neighbor responsibility merely because it is adjacent."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Resolve MCU/board revision, clocks, memory map, peripherals, electrical assumptions, RTOS/bare-metal model, ISR/task ownership, watchdog, power states, boot/update path, and safety constraints."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "Boot selects only fully validated committed records; interruption at any flash operation leaves either the previous or new configuration recoverable, never an unvalidated hybrid."
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "Use simulation/unit tests for pure logic plus hardware-in-loop for peripheral/timing/power claims; exercise reset, brownout, watchdog, interrupt races, bus errors, update rollback, and boundary memory conditions."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "The result must not take the tempting shortcut prohibited by this skill: Do not perform blocking/unbounded work in interrupts, allocate unpredictably in hard real-time paths, assume simulator timing proves hardware, or deploy irreversible firmware updates without recovery."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (embedded-firmware decision and boundary evidence; Representative verification results or explicit unavailable checks; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+    }
+  ]
+}

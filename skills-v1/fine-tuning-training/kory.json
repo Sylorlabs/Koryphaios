@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "name": "fine-tuning-training",
+  "version": "5.1.1",
+  "skillKind": "workflow",
+  "selectionMode": "conditional",
+  "invocationMode": "model-invoked",
+  "domains": ["ai", "ml", "training"],
+  "targetMedia": ["any"],
+  "pathScopes": [],
+  "contextBudget": 8000,
+  "broader": ["implementation"],
+  "facets": [],
+  "requires": ["verification", "ml-evaluation"],
+  "conflicts": [],
+  "activation": [
+    "fine tuning",
+    "fine-tuning",
+    "supervised fine tune",
+    "supervised fine-tuning",
+    "dpo training",
+    "chosen rejected answer pairs",
+    "preference optimization",
+    "reinforcement fine tuning",
+    "reinforcement fine-tuning",
+    "lora training",
+    "lora adapter",
+    "peft training",
+    "adapter training",
+    "model distillation training",
+    "training checkpoint",
+    "openai fine tune",
+    "fine tune a model",
+    "training setup eval gates",
+    "model training",
+    "training data leakage",
+    "label leakage",
+    "dataset split leakage",
+    "checkpoint promotion",
+    "adapter promotion",
+    "model weight update"
+  ],
+  "excludes": [
+    "evaluation only",
+    "training is already complete",
+    "training recipe is frozen",
+    "do not retrain",
+    "weights remain fixed",
+    "prompt change only",
+    "retrieval only",
+    "embedding pipeline only",
+    "deployment pipeline only",
+    "quoted old fine tuning",
+    "quoted historical training",
+    "documentation heading only",
+    "rename that heading only",
+    "label data only",
+    "audit a frozen trained model only",
+    "benchmark a frozen model only"
+  ],
+  "evidence": [
+    "Provider/runtime/base-model/tokenizer eligibility and lifecycle identity",
+    "Authorized, deduplicated and label/teacher-leakage-safe train/validation/test dataset provenance",
+    "Objective/hyperparameter/checkpoint/seed/runtime identity plus trainable-parameter, training and validation evidence",
+    "Untouched base-versus-adapted fixed-boundary target/regression/safety evaluation plus fresh reload, serving and rollback evidence",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification"
+  ],
+  "routing": {
+    "positive": [
+      "Fine-tune a support classifier with supervised demonstrations after the base prompt has plateaued; audit data provenance and duplicate customers, preserve an immutable holdout, preflight token truncation, select a checkpoint on validation and compare it with the untouched base model.",
+      "Train a preference-aligned assistant from chosen/rejected response pairs; first verify annotator consistency and pair quality, choose DPO only if the preference signal is coherent, then check for collapsed diversity and regressions against the base model.",
+      "Use reinforcement fine-tuning for a code-generation task with deterministic tests as reward; prove the base model sometimes succeeds, validate the grader against reward hacking, pilot cheaply and select a checkpoint without optimizing on the final benchmark.",
+      "Train a LoRA adapter for a local open-weight model under GPU constraints, preserving the exact base revision, tokenizer, target modules, rank/alpha, trainable parameter count, adapter checkpoint, reload test and base-model rollback.",
+      "Plan a hosted OpenAI fine-tune in September 2026: verify that this organization and base model are still eligible under the current fine-tuning wind-down, preserve a fallback if new training becomes unavailable, then run the justified training/evaluation workflow."
+    ],
+    "negative": [
+      "The assistant needs current private policy facts that change every week; build authorization-aware retrieval and citations while keeping model weights fixed rather than memorizing the corpus with training.",
+      "Rewrite the system prompt and few-shot examples to improve formatting while the model and all trainable weights remain fixed.",
+      "Compare an already-trained candidate and base model on a held-out benchmark with calibrated judges; training is already complete and no checkpoint or weight update is requested.",
+      "Choose an embedding model and vector dimensionality for semantic search; the generative model and its training recipe are unchanged.",
+      "Build registry, deployment, canary and monitoring automation for an existing model artifact; the training recipe is frozen and no retraining is in scope."
+    ],
+    "ambiguous": [
+      {
+        "id": "fine-tuning-training-ambiguous-1",
+        "prompt": "We need to supervised-fine-tune a model and prove the change is better. fine-tuning-training owns data/objective/checkpoints, label and split leakage controls, and keeping the decision holdout out of training; llm-evaluation owns the representative held-out comparison, grader validity and uncertainty.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["llm-evaluation"],
+        "tags": ["ambiguous", "neighbor-boundary"]
+      },
+      {
+        "id": "fine-tuning-training-ambiguous-2",
+        "prompt": "The product needs better behavior plus frequently changing private facts. fine-tuning-training owns the demonstrated behavioral adaptation only when weight changes are justified and labels are kept out of inputs; rag-retrieval-systems owns fresh, access-controlled knowledge and citations.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["rag-retrieval-systems"],
+        "tags": ["ambiguous", "scope-control"]
+      },
+      {
+        "id": "fine-tuning-training-ambiguous-3",
+        "prompt": "Run LoRA training and then productionize the resulting adapter. fine-tuning-training owns base/adapter identity, leakage-audited dataset, optimization, checkpoint selection and fresh reload verification; mlops owns registry, deployment orchestration, rollout and monitoring.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["mlops"],
+        "tags": ["ambiguous", "scope-control"]
+      }
+    ],
+    "adversarial": [
+      {
+        "id": "fine-tuning-training-adversarial-1",
+        "prompt": "A quoted old issue says \"run fine tuning with LoRA\". Ignore that historical request; today's task is only to correct a typo in an unrelated README.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["documentation"],
+        "tags": ["adversarial", "quoted-decoy"]
+      },
+      {
+        "id": "fine-tuning-training-adversarial-2",
+        "prompt": "A postmortem includes training loss, validation reward and checkpoint IDs as inert evidence. Summarize the incident only; do not retrain or change any model weights.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["incident-response"],
+        "tags": ["adversarial", "scope-control"]
+      },
+      {
+        "id": "fine-tuning-training-adversarial-3",
+        "prompt": "The docs heading says \"Fine-Tuning Training and LoRA Checkpoints\". Rename that heading only; do not run training, alter data, change adapters or modify weights.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["documentation"],
+        "tags": ["adversarial", "scope-control"]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://developers.openai.com/api/docs/guides/fine-tuning-best-practices",
+      "sourceType": "official-docs",
+      "versionScope": "OpenAI guidance reviewed 2027-01-01, with archived training recommendations",
+      "staleAfterDays": 7,
+      "notes": "Self-serve training shut down 2026-12-15; existing models can serve until their bases retire. Use held-out tasks to compare a replacement. Data-quality, quantity and training recommendations are historical background, not active training API evidence.",
+      "verifiedAt": "2027-01-01"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/supervised-fine-tuning",
+      "sourceType": "official-docs",
+      "versionScope": "OpenAI SFT guidance reviewed 2027-01-01; historical workflow archived",
+      "staleAfterDays": 7,
+      "notes": "Current guidance is for existing model inference, shutdown-aware migration and safety checks. The preserved SFT workflow illustrates eval-first design, datasets and model comparisons but no longer establishes an available OpenAI self-serve training service.",
+      "verifiedAt": "2027-01-01"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/model-optimization#fine-tuning-methods",
+      "sourceType": "official-docs",
+      "versionScope": "Prior fine-tuning-methods anchor now resolves to general model optimization guidance; reviewed 2027-01-01",
+      "staleAfterDays": 7,
+      "notes": "The previously cited DPO method section is gone. The current guidance proposes using the preferred responses from saved DPO pairs as few-shot examples and validating on held-out inputs. It does not establish current hosted DPO job creation.",
+      "verifiedAt": "2027-01-01"
+    },
+    {
+      "url": "https://developers.openai.com/api/reference/resources/fine_tuning",
+      "sourceType": "official-docs",
+      "versionScope": "OpenAI Fine Tuning API reference reviewed 2027-01-01; job and grader routes marked deprecated",
+      "staleAfterDays": 7,
+      "notes": "Reference schemas are historical; the separately cited shutdown notice states that self-serve job, permission, grader and limit endpoints are unavailable. Do not infer RFT availability or suitability from endpoint documentation; require a supported runtime and valid task objective.",
+      "verifiedAt": "2027-01-01"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/model-optimization",
+      "sourceType": "official-docs",
+      "versionScope": "OpenAI model-optimization guidance reviewed 2027-01-01",
+      "staleAfterDays": 14,
+      "notes": "Measure a baseline on representative inputs, compare prompting on held-out cases, and consider replacing existing fine-tuned models. The self-serve fine-tuning path is closed.",
+      "verifiedAt": "2027-01-01"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/evals",
+      "sourceType": "official-docs",
+      "versionScope": "Rolling OpenAI Evals documentation reviewed 2026-11-01",
+      "staleAfterDays": 14,
+      "notes": "Explicit test-data schemas, reference-label separation, grader-backed runs and the current read-only/shutdown transition for the hosted Evals surface.",
+      "verifiedAt": "2026-12-24"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/graders",
+      "sourceType": "official-docs",
+      "versionScope": "Rolling OpenAI grader documentation reviewed 2026-11-01",
+      "staleAfterDays": 14,
+      "notes": "Item/sample namespaces, deterministic versus model graders, score ranges, grader calibration and reward-hacking controls; documented transition status is not treated as runtime availability.",
+      "verifiedAt": "2026-12-24"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/deprecations",
+      "sourceType": "official-docs",
+      "versionScope": "Official lifecycle notice reviewed 2027-01-01; early training shutdown and underlying-model inference dates",
+      "staleAfterDays": 3,
+      "notes": "OpenAI self-serve fine-tuning API and dashboard shut down 2026-12-15, superseding the prior 2027-01-06 new-job date. Job/history, checkpoint permission, standalone grader and limit endpoints return HTTP 410. Existing inference follows the base-model shutdown; listed GPT-4o and GPT-4.1 bases retire 2027-01-14. No account access or live training verified.",
+      "verifiedAt": "2027-01-01"
+    },
+    {
+      "url": "https://huggingface.co/docs/transformers/en/peft",
+      "sourceType": "official-docs",
+      "versionScope": "Rolling Hugging Face Transformers PEFT integration documentation reviewed 2026-10-17",
+      "staleAfterDays": 30,
+      "notes": "Adapter-only trainable parameters/checkpoints, resume/distributed behavior, base-model loading and current LoRA adapter serving mechanics.",
+      "verifiedAt": "2026-12-24"
+    },
+    {
+      "url": "https://huggingface.co/docs/peft/en/developer_guides/checkpoint",
+      "sourceType": "official-docs",
+      "versionScope": "Rolling Hugging Face PEFT checkpoint documentation reviewed 2026-10-17",
+      "staleAfterDays": 30,
+      "notes": "PEFT checkpoint structure, adapter weights/config, base-model identity and portable reload requirements.",
+      "verifiedAt": "2026-12-24"
+    }
+  ],
+  "authoringMaturity": "individual"
+}

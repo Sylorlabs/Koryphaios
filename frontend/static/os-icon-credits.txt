@@ -1,0 +1,32 @@
+Operating system icons
+
+Brand marks identify the respective products. Trademarks belong to their owners.
+No affiliation or endorsement is implied.
+
+Apple, Tux and Linux distribution paths are bundled from Simple Icons,
+https://github.com/simple-icons/simple-icons (collection under CC0 1.0).
+Individual marks retain their own terms. The paths are monochrome versions
+rendered at UI sizes in a brand color or the current text color.
+Windows panes are drawn locally.
+
+Tux, the Linux penguin, by Larry Ewing (lewing@isc.tamu.edu) using The GIMP.
+https://isc.tamu.edu/~lewing/linux/
+
+Debian Open Use Logo © 1999 Software in the Public Interest, Inc.
+https://www.debian.org/logos/
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+
+Fedora Project logo and guidelines
+https://docs.fedoraproject.org/en-US/project/brand/
+
+Gentoo “g” logo, Gentoo Foundation
+https://wiki.gentoo.org/wiki/Project:Artwork/Artwork
+CC BY-SA 2.5 https://creativecommons.org/licenses/by-sa/2.5/
+
+NixOS logomark, NixOS Foundation
+https://brand.nixos.org/logos/nixos-logomark-black-flat-minimal.svg
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+Rocky Linux logo, Rocky Enterprise Software Foundation
+https://github.com/rocky-linux/branding
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/

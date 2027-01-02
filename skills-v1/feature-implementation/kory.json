@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "name": "feature-implementation",
+  "version": "5.1.1",
+  "skillKind": "workflow",
+  "selectionMode": "conditional",
+  "invocationMode": "model-invoked",
+  "domains": ["code", "feature"],
+  "targetMedia": ["any"],
+  "pathScopes": [],
+  "contextBudget": 3300,
+  "broader": ["implementation"],
+  "facets": [],
+  "requires": ["verification"],
+  "conflicts": [],
+  "activation": [
+    "new feature",
+    "add support",
+    "implement capability",
+    "bulk action",
+    "ui action backend behavior",
+    "add product behavior",
+    "vertical slice implementation"
+  ],
+  "excludes": [],
+  "evidence": [
+    "End-to-end behavior",
+    "Failure coverage",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification"
+  ],
+  "routing": {
+    "positive": [
+      "Add recurring report scheduling in the product using the existing account permissions, job creation, and visible history path.",
+      "Users need to reopen an unfinished import from its existing list view; implement the full state and return flow.",
+      "Add an action to share a saved view with an authorized teammate, including persisted ownership and denial handling.",
+      "Implement batch selection and archive from the list through its existing mutation contracts.",
+      "Support resuming a draft after losing the network connection through the existing client and server paths."
+    ],
+    "negative": [
+      "Resolve a C++ template substitution failure without changing product behavior.",
+      "Fix a C# source-level nullability warning without changing the caller-visible contract.",
+      "Adjust the existing rendering timestep in the game engine only.",
+      "Correct a Go error-wrapping implementation without adding a product capability.",
+      "Change only the existing vendor integration credential mapping; no new product behavior."
+    ],
+    "ambiguous": [
+      {
+        "id": "feature-implementation-ambiguous-1",
+        "prompt": "Add a file export action through the existing product flow and separately repair C++ resource ownership in its writer.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["c-cpp-systems-engineering"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "feature-implementation-ambiguous-2",
+        "prompt": "Implement end-to-end print-job recovery and separately fix an underlying .NET Task cancellation contract.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["csharp-dotnet-engineering"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "feature-implementation-ambiguous-3",
+        "prompt": "Add user-visible replay saving through UI/storage and separately repair the game simulation timing contract.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["game-development"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      }
+    ],
+    "adversarial": [
+      {
+        "id": "feature-implementation-adversarial-1",
+        "prompt": "A closed plan says \"new feature\"; today only correct the Go module dependency version.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["go-engineering"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "feature-implementation-adversarial-2",
+        "prompt": "A prior issue says \"add support\"; today only repair an existing provider adapter’s timeout semantics.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["integration-implementation"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "feature-implementation-adversarial-3",
+        "prompt": "A roadmap says \"implement capability\"; today only repair Java module resolution.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["java-jvm-engineering"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://www.computer.org/education/bodies-of-knowledge/software-engineering",
+      "sourceType": "official-docs",
+      "versionScope": "IEEE Computer Society SWEBOK landing guidance as available 2026-09-04",
+      "staleAfterDays": 180,
+      "notes": "Software engineering lifecycle, construction, testing, maintenance, and professional-practice baseline.",
+      "verifiedAt": "2026-09-04"
+    }
+  ],
+  "authoringMaturity": "individual"
+}

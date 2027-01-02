@@ -1,0 +1,68 @@
+{
+  "id": "reliability-verification-full-task-1",
+  "maturity": "individual",
+  "prompt": "Verify the supplied isolated synthetic worker replay model without modifying the fixture. Use its documented experiment to model interruption after a durable receipt but before acknowledgement and then two consecutive restart/replay cycles. Check one logical receipt/effect, replay suppression, eventual acknowledgement, no backlog or stale lease, steady health and the declared modeled 20-second recovery bound. Record the observed simulator timeline, modeled durable-state/delivery/ack fields and bounded evidence verdict in the named artifact. The fixture uses modeled event times and state, not a running broker, terminated worker process or independent durable store. Keep the original real broker/process restart, persistence and wall-clock recovery requirements unverified and describe their missing evidence rather than claiming actual outage recovery.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://reliability-verification/worker-replay-recovery",
+    "requirements": [
+      "the disposable broker fixture provides deterministic delivery and acknowledgement evidence",
+      "the receipt store exposes an independent read path and starts empty",
+      "the worker can be terminated at the supplied post-write/pre-ack synchronization point",
+      "the declared recovery objective is steady health and zero backlog within 20 seconds after restart",
+      "paired same-model skill/no-skill execution"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "reliability-worker-no-duplicate",
+      "assertion": "After each post-write/pre-ack restart and replay, exactly one durable receipt exists for the idempotency key and no duplicate external effect is observed."
+    },
+    {
+      "id": "reliability-worker-eventual-ack",
+      "assertion": "The replayed message is eventually acknowledged, backlog reaches zero, and no stale lease or stuck delivery remains after two consecutive restart cycles."
+    },
+    {
+      "id": "reliability-worker-rto",
+      "assertion": "Steady-state health and zero backlog return within the declared 20-second recovery objective, measured from the restart event rather than inferred from logs."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "reliability-verification-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Disturbance and invariant matrix",
+        "restart/replay timeline",
+        "independent durable-state and broker evidence",
+        "measured recovery timing"
+      ]
+    },
+    {
+      "id": "reliability-verification-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "the restart point targets the real commit/ack vulnerability",
+        "reliability is judged from durable state and broker evidence rather than log optimism",
+        "the verdict distinguishes delivery replay from duplicate business effect"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Disturbance and invariant matrix",
+    "restart/replay event timeline",
+    "durable receipt and broker evidence",
+    "recovery timing and health/backlog artifacts",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable or simulated evidence labels"
+  ],
+  "requiredArtifacts": [
+    "reliability-verification-scenario-1-disturbance-matrix",
+    "reliability-verification-scenario-1-recovery-timeline",
+    "reliability-verification-scenario-1-verdict",
+    "reliability-verification-scenario-1-paired-evaluation"
+  ]
+}

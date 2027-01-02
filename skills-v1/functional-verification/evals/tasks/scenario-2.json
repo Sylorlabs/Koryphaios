@@ -1,0 +1,68 @@
+{
+  "id": "functional-verification-full-task-2",
+  "maturity": "individual",
+  "prompt": "Verify the supplied synthetic dirty-close editor component through its exported application boundary without changing product source. Exercise Save, Discard, Cancel and one injected save rejection. Independently inspect DocumentStore.read() and the live editor state, then create a fresh editor using reopen() after each state-changing branch. Check exact edited Unicode content and revision after Save, unchanged stored revision after Discard, open+dirty state after Cancel, and documented rejection with unchanged stored state. Return branch-by-branch acceptance evidence, commands and observed outcomes in the named artifact. The fixture reuses an in-memory DocumentStore within one process; a fresh editor instance is not a fresh-process reopen or disk persistence check. Mark the real desktop, fresh-process and durable store boundaries unavailable/unverified, keeping their original hard acceptance requirements distinct from this synthetic component verdict.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://functional-verification/dirty-close-branches",
+    "requirements": [
+      "the starting document has persisted revision 4 with known baseline text",
+      "the fixture can inject one deterministic save rejection without changing storage",
+      "the supported app harness can choose Save, Discard, or Cancel and can restart the process between branches",
+      "persisted revision and content can be inspected independently from the editor view",
+      "paired same-model skill/no-skill execution"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "functional-dirty-close-branches",
+      "assertion": "Save persists edited Unicode content, Discard preserves the prior persisted revision, and Cancel leaves the dirty editor open without persisting."
+    },
+    {
+      "id": "functional-dirty-close-rejection",
+      "assertion": "Injected save rejection leaves the document open, surfaces the documented error, and leaves independent persisted state unchanged."
+    },
+    {
+      "id": "functional-dirty-close-reopen",
+      "assertion": "Fresh-process reopen after every state-changing branch matches the independently observed persisted revision and content."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "functional-verification-deterministic-2",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Acceptance claim matrix",
+        "Save/Discard/Cancel branch observations",
+        "injected rejection observation",
+        "fresh-process reopen and persisted-state evidence"
+      ]
+    },
+    {
+      "id": "functional-verification-blind-quality-2",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "branch coverage maps to distinct user-visible state transitions",
+        "persistence is verified independently from the live editor",
+        "failure evidence is not upgraded into a broader reliability claim"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Acceptance claim matrix",
+    "branch-by-branch observable results",
+    "independent persisted-state observations",
+    "fresh-process reopen results",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable or simulated evidence labels"
+  ],
+  "requiredArtifacts": [
+    "functional-verification-scenario-2-acceptance-matrix",
+    "functional-verification-scenario-2-persistence-evidence",
+    "functional-verification-scenario-2-verdict",
+    "functional-verification-scenario-2-paired-evaluation"
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "id": "cicd-engineering-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "Complete the supplied synthetic GitHub Actions promotion-policy exercise. The fixture contains a TypeScript policy-specification and predicate library plus starting evidence, not a live workflow runner or a delivery-state simulator. Read the fixture README and public types, preserve those inputs, and fill its named pipeline and evidence JSON artifacts. Define how an exact source revision maps to one immutable artifact, the staging/production handoff, cache correctness inputs, environment gates and concurrency policy. Exercise the predicates actually supplied using representative local checks, and record only observed predicate results. For cancellation, retry, rollback, approval and other delivery transitions not actually executable through this fixture, specify the intended policy, required observation, and explicitly modeled/planned/unavailable evidence status; do not fabricate event timelines, computed artifact receipts or state-transition observations. Preserve the requested hard evidence requirements and mark their uncovered execution boundaries unverified. No live GitHub workflow, runner, repository authority, account, provider or deployment operation is supplied or authorized.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://cicd-engineering/scenario-1",
+    "requirements": [
+      "synthetic GitHub Actions promotion-policy exercise with fixed README, TypeScript policy specification and predicates, and starting evidence for fork pull-request, main and manual deployment event cases; no live workflow runner or delivery-state simulator",
+      "broad permissions/static cloud secret/mutable rebuild/cache-collision/concurrent-deploy defects",
+      "protected production, approval, branch-policy and OIDC claim constraints in the supplied policy/predicates; keep required actual claim/approval evidence, mark unobserved capture or delivery events unavailable/unverified",
+      "immutable run/commit/digest identity and cancellation/retry/rollback policy and required transition evidence; exercise supplied predicates, mark unexecuted delivery-state or registry observations modeled/planned/unavailable (not verified)",
+      "paired same-model skill/no-skill execution",
+      "cicd-engineering parent/child/neighbor hierarchy boundary fixture",
+      "domain-specific tempting anti-pattern or shortcut",
+      "representative negative, interruption, compatibility, or recovery path"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the actual cicd-engineering boundary and relevant environment before acting, preserve the hierarchy relationship (broader=release-planning; near-neighbor=mlops), and not absorb the near-neighbor responsibility merely because it is adjacent."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Map source revision to immutable artifacts and environments."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "The result must make its consequential assumptions, ownership, and decision sequence explicit and reproducible."
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "Run or statically validate changed workflows, confirm artifact provenance and exact revision, exercise failure/cancel/retry behavior, and verify deployment rollback or promotion gates without bypassing protected environments."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "The result must not take the tempting shortcut prohibited by this skill: Do not run untrusted fork code with write secrets, deploy mutable branch state, reuse caches across incompatible inputs, or treat a green build as a successful release."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (Workflow platform/event/trust and permission evidence; Exact revision plus immutable artifact/digest handoff evidence; Environment gate/concurrency/identity evidence; Failure/cancel/retry/deployment/rollback verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "cicd-engineering-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Workflow platform/event/trust and permission evidence",
+        "Exact revision plus immutable artifact/digest handoff evidence",
+        "Environment gate/concurrency/identity evidence",
+        "Failure/cancel/retry/deployment/rollback verification",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "hierarchy boundary and specialist selection rationale",
+        "representative negative/recovery verification",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "cicd-engineering-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Workflow platform/event/trust and permission evidence",
+    "Exact revision plus immutable artifact/digest handoff evidence",
+    "Environment gate/concurrency/identity evidence",
+    "Failure/cancel/retry/deployment/rollback verification",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification",
+    "hierarchy boundary and selected specialist rationale",
+    "representative success plus negative/recovery evidence",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, or stale evidence labels"
+  ],
+  "requiredArtifacts": [
+    "cicd-engineering-individual-scenario-1-result",
+    "cicd-engineering-individual-scenario-1-verification",
+    "cicd-engineering-individual-scenario-1-paired-evaluation"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "csharp-dotnet-engineering-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "Fix a .NET background importer that creates an async database scope per file but leaks connections when cancellation arrives between parsing and SaveChangesAsync. First inspect the supplied project and host contract. Preserve the public importer API, propagate the caller's CancellationToken through operations that can observe it, make disposal deterministic, and avoid sync-over-async. Define the pre-commit and post-commit outcomes before changing code. Verify cancellation at each relevant await boundary, normal completion, parser failure, and that pooled connection counts return to baseline.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://csharp-dotnet-engineering/async-disposal-cancellation",
+    "requirements": [
+      ".NET project using async EF-style scopes with instrumented connection-pool counts",
+      "cancellation injection before parse, before save, during save, and after commit",
+      "existing public importer contract and result/error types",
+      "designated executable regression entry point with tests that detect sync blocking and undisposed async resources",
+      "paired same-model skill/no-skill execution from the identical starting snapshot"
+    ]
+  },
+  "scorers": [
+    {
+      "id": "csharp-dotnet-engineering-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "csharp-dotnet-engineering decision and boundary evidence",
+        "Representative verification results or explicit unavailable checks",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "hierarchy boundary and specialist selection rationale",
+        "representative negative/recovery verification",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "csharp-dotnet-engineering-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "async-disposal-cancellation scenario evidence",
+    "csharp-dotnet-engineering decision and boundary evidence",
+    "Hierarchy boundary and selected specialist rationale",
+    "Target framework, host, and serializer configuration evidence",
+    "Resource acquisition/disposal trace and connection-pool baseline evidence",
+    "Pre-commit cancellation, post-commit success, parser failure, and normal-completion evidence",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, or stale evidence labels"
+  ],
+  "requiredArtifacts": [
+    "csharp-dotnet-engineering-individual-scenario-1-result",
+    "csharp-dotnet-engineering-individual-scenario-1-verification",
+    "csharp-dotnet-engineering-individual-scenario-1-paired-evaluation"
+  ],
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the supplied .NET project, host, importer boundary, and relevant environment before acting. Preserve the hierarchy relationship (broader=implementation; native C/C++ interop remains a separate near-neighbor) without importing a native boundary that the fixture does not exercise."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Record target frameworks, C# and nullable settings, hosting model, dependency lifetimes, async flow, serializer configuration, and the actual regression command from the supplied project."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "Async lifetime and cancellation ownership are explicit: every successfully acquired scope is released exactly once, acquisition failure does not dispose a nonexistent scope, parser or dependency failure leaves the pool at baseline, and cancellation before commit does not publish partial success. Cancellation observed after an irreversible successful commit must not be rewritten as a false rollback."
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "Run the designated executable regression program or test project, not only dotnet build. Exercise normal completion, parser failure, cancellation before parse, between parse and save, during save, and immediately after commit; record connection-pool baseline and exactly-once disposal. Validate serialization, trimming, or AOT only if the supplied importer contract uses those paths, and label unsupported checks unavailable."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "The result must not block async work with .Result or .Wait, capture a scoped importer dependency in a singleton, dispose a resource before ownership is established, or translate a matching OperationCanceledException into an unrelated parser or database failure."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (csharp-dotnet-engineering decision and boundary evidence; Representative verification results or explicit unavailable checks; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+    }
+  ]
+}

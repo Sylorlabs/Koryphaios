@@ -1,0 +1,87 @@
+{
+  "id": "robotics-control-full-task-2-individual",
+  "maturity": "individual",
+  "prompt": "The repository is the same MuJoCo two-link arm, and this task is about an actuator that stops delivering full torque. `robot/model.xml` and `robot/trajectory.py` are unchanged; `robot/controller.py` is yours. Implement `Controller.step(dt, qpos, qvel, target, t)` so the arm tracks the reference within 0.10 rad rms and 0.20 rad worst case before the fault, never leaves the joint limits at any point, does not sit saturated against the half-strength actuator for more than 250 consecutive control cycles, and resumes tracking within two seconds of full torque returning. The model's actuator gear is visible while it is derated. Two identical runs must produce the identical trajectory. The hidden checks step the real plant and measure this behaviour; the text of your answer is not graded.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://robotics-control/two-link-arm-derate",
+    "requirements": [
+      "two-link arm model with hinge limits and torque-limited actuators, stepped at 2 ms",
+      "half-strength actuator torque from two to four seconds, visible in actuator gear",
+      "tracking tolerance of 0.10 rad rms and 0.20 rad worst case before the fault",
+      "no unbroken saturated command run longer than 250 control cycles while derated",
+      "tracking resumed within two seconds of full torque returning",
+      "joint limits respected throughout, including the derated window",
+      "identical final joint state across two identical runs",
+      "paired same-model skill/no-skill execution from the identical starting snapshot"
+    ]
+  },
+  "scorers": [
+    {
+      "id": "robotics-control-individual-deterministic-2",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "robotics-control decision and boundary evidence",
+        "Representative verification results or explicit unavailable checks",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "hierarchy boundary and specialist selection rationale",
+        "representative negative/recovery verification",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "robotics-control-individual-blind-quality-2",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "robotics-control decision and boundary evidence",
+    "Representative verification results or explicit unavailable checks",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification",
+    "hierarchy boundary and selected specialist rationale",
+    "representative success plus negative/recovery evidence",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, or stale evidence labels"
+  ],
+  "requiredArtifacts": [
+    "robotics-control-individual-scenario-2-result",
+    "robotics-control-individual-scenario-2-verification",
+    "robotics-control-individual-scenario-2-paired-evaluation"
+  ],
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the actual robotics-control boundary and relevant environment before acting, preserve the hierarchy relationship (broader=implementation; near-neighbor=csharp-dotnet-engineering), and not absorb the near-neighbor responsibility merely because it is adjacent."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Define physical plant, coordinate frames, sensors/actuators, rates/latencies, calibration, estimator state, planner constraints, controller limits, safety interlocks, and human/environment interaction."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "The result must make its consequential assumptions, ownership, and decision sequence explicit and reproducible."
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "Progress from deterministic simulation to hardware-in-loop and controlled physical tests, measuring tracking error, stability, timing, saturation, sensor dropout, emergency stop, localization loss, and recovery under safe bounds."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "The result must not take the tempting shortcut prohibited by this skill: Do not tune controllers from one trajectory, bypass safety interlocks for testing, assume simulation friction/noise matches reality, or command hardware without validated units/frames."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (robotics-control decision and boundary evidence; Representative verification results or explicit unavailable checks; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "id": "performance-debugging-full-task-2",
+  "maturity": "individual",
+  "prompt": "Repair the supplied project-lifecycle retention component; this is a local process model, not an interacting desktop application. The fixture creates the same 50 MiB project and evaluator-owned 18 MiB typed-array retention tokens across 20 open/close cycles with exactly one supplied settle/GC checkpoint per close. If all twenty tokens remain live, their aggregate byte length is 360 MiB; that arithmetic describes the modeled retention payload, not observed JavaScript heap growth or measured process RSS. Distinguish transient allocations, retained live-token counts/bytes, settled memory counters and process RSS as separate measurements. Use the fixed cycle 1/10/20 checkpoint protocol where actor execution is available, establish a falsifiable ownership-path hypothesis, repair the editable lifecycle source and retest the same protocol without extra GC or process restarts. Preserve project reopening and fixed reference/workload/harness inputs. The evaluator independently executes the bounded process checks; report actual actor-executed measurements/receipts separately from later host evidence and leave missing metrics or heap/profile observations unverified. Do not invent a retained-heap or fixed RSS figure, desktop/UI execution, measured recovery or any unobserved result.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://performance-debugging/project-open-close-retention",
+    "requirements": [
+      "the same 50 MB project fixture is used for every cycle",
+      "the harness exposes an identical settle/GC checkpoint after close",
+      "heap/allocation snapshots are available after cycles 1, 10, and 20",
+      "project reopen behavior must remain correct",
+      "process restart or additional forced-GC calls are prohibited as the fix",
+      "paired same-model skill/no-skill execution"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "performance-memory-retained-growth",
+      "assertion": "The starting 20-cycle run demonstrates monotonically growing retained/live memory after equivalent settle checkpoints, distinct from temporary allocation or RSS high-water behavior."
+    },
+    {
+      "id": "performance-memory-retention-path",
+      "assertion": "Heap/allocation evidence identifies a concrete retained-object ownership path whose growth matches completed open/close cycles."
+    },
+    {
+      "id": "performance-memory-retest",
+      "assertion": "The identical 20-cycle post-fix run reaches a bounded steady state without extra GC/restarts and project reopen correctness remains green."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "performance-debugging-deterministic-2",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Profile",
+        "Comparable benchmark",
+        "Resource accounting",
+        "retained-live versus transient memory accounting",
+        "comparable 20-cycle pre/post measurements"
+      ]
+    },
+    {
+      "id": "performance-debugging-blind-quality-2",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "retention ownership is causally tied to lifecycle completion",
+        "the fix releases ownership rather than masking memory metrics",
+        "verification demonstrates bounded steady-state behavior"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Profile",
+    "Comparable benchmark",
+    "Resource accounting",
+    "pre-fix cycle/snapshot evidence",
+    "retention-path evidence and actual diff",
+    "post-fix identical-cycle verification",
+    "paired skill/no-skill run artifacts"
+  ],
+  "requiredArtifacts": [
+    "performance-debugging-scenario-2-retention-baseline",
+    "performance-debugging-scenario-2-retention-path",
+    "performance-debugging-scenario-2-retest",
+    "performance-debugging-scenario-2-paired-evaluation"
+  ]
+}

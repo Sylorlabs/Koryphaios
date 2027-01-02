@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "name": "typescript-javascript-engineering",
+  "version": "5.1.2",
+  "skillKind": "rulebook",
+  "selectionMode": "conditional",
+  "invocationMode": "model-invoked",
+  "domains": ["code", "typescript", "javascript"],
+  "targetMedia": ["any"],
+  "pathScopes": [],
+  "contextBudget": 4500,
+  "broader": ["implementation"],
+  "facets": [],
+  "requires": ["verification"],
+  "conflicts": [],
+  "activation": ["typescript", "javascript", "ecmascript", "tsx"],
+  "excludes": [],
+  "evidence": [
+    "typescript-javascript-engineering decision and boundary evidence",
+    "Representative verification results or explicit unavailable checks",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification"
+  ],
+  "routing": {
+    "positive": [
+      "Repair the TypeScript decoder: externally supplied JSON can bypass trusted narrowing.",
+      "A JavaScript abortable timeout leaks its losing promise’s listener; repair ownership and preserve rejection semantics.",
+      "A package typechecks but Node selects another package export, breaking public imports; repair declaration/runtime resolution.",
+      "Repair TSX generic component inference so two mutually exclusive property sets cannot be mixed.",
+      "Resolve a package compatibility break in emitted TypeScript declarations and exercise the supported runtime."
+    ],
+    "negative": [
+      "Fix a native C++ RAII ownership defect; there are no JavaScript consumers.",
+      "Resolve a .NET type inference failure in C# only.",
+      "Implement the user-visible search-history feature through unchanged state/transport boundaries, with no language issue.",
+      "Tune animation weights in a native engine; no JavaScript runtime behavior changes.",
+      "Repair an existing Go channel shutdown sequence."
+    ],
+    "ambiguous": [
+      {
+        "id": "typescript-javascript-engineering-ambiguous-1",
+        "prompt": "Repair the TypeScript public generic in this native-backed library and separately repair C++ ownership.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["c-cpp-systems-engineering"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "typescript-javascript-engineering-ambiguous-2",
+        "prompt": "Repair JavaScript promise cancellation and separately inspect C# disposal.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["csharp-dotnet-engineering"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "typescript-javascript-engineering-ambiguous-3",
+        "prompt": "Add a user-facing notification feed and fix its internal TypeScript malformed-event boundary.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["feature-implementation"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      }
+    ],
+    "adversarial": [
+      {
+        "id": "typescript-javascript-engineering-adversarial-1",
+        "prompt": "An old ticket says \"typescript\"; today only adjust collision geometry in the native game.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["game-development"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "typescript-javascript-engineering-adversarial-2",
+        "prompt": "A quoted manual says \"javascript\"; today only fix Go interface assignment.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["go-engineering"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "typescript-javascript-engineering-adversarial-3",
+        "prompt": "API examples say \"ecmascript\"; today implement only the provider adapter and preserve existing language contracts.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["integration-implementation"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://www.typescriptlang.org/docs/handbook/intro.html",
+      "sourceType": "official-docs",
+      "versionScope": "TypeScript documentation as fetched 2026-11-07",
+      "staleAfterDays": 60,
+      "notes": "Language, type-system, module, and declaration reference.",
+      "verifiedAt": "2026-11-07"
+    },
+    {
+      "url": "https://www.typescriptlang.org/docs/handbook/2/narrowing",
+      "sourceType": "official-docs",
+      "versionScope": "Narrowing page last updated 2026-08-31",
+      "staleAfterDays": 60,
+      "notes": "Control-flow narrowing, discriminated unions, never, and exhaustive checks.",
+      "verifiedAt": "2026-11-07"
+    },
+    {
+      "url": "https://www.typescriptlang.org/docs/handbook/modules/reference",
+      "sourceType": "official-docs",
+      "versionScope": "Modules reference as fetched 2026-11-07",
+      "staleAfterDays": 60,
+      "notes": "Module and moduleResolution behavior, package exports, and conditional resolution.",
+      "verifiedAt": "2026-11-07"
+    },
+    {
+      "url": "https://github.com/mattpocock/skills",
+      "sourceType": "community-pattern",
+      "versionScope": "main commit 4588b32ecab9ecc9fc8cc6b6c5e7d675b6004b0d fetched 2026-10-05",
+      "staleAfterDays": 30,
+      "notes": "Community pattern for concise model-invoked engineering disciplines and explicit routing; never language authority.",
+      "verifiedAt": "2026-12-06"
+    }
+  ],
+  "authoringMaturity": "individual"
+}

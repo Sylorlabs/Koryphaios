@@ -1,0 +1,98 @@
+{
+  "id": "agentic-systems-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "Repair a bounded service-remediation agent that chooses diagnostics from current observations, proposes an approved restart or feature-flag change, and stops only after independent health evidence matches the current deployment. Preserve the supplied tool and result interfaces. Demonstrate denied approval, a deployment race, an uncertain mutation outcome, finite no-progress termination, and an unavailable completion oracle. First read the executable environment's actual contract: the registered individual exercise currently provides a pure solve(input) execution-state evaluator, not a live service or durable agent runtime. Implement that supplied evaluator exactly and label live authority, recovery, tool integration, and external completion-oracle obligations not exercised by it as unverified. Reconcile action and revision identifiers by structural JSON value, not object identity. Retain a detailed trace row for every required negative or recovery scenario without claiming an unexecuted receipt. Agentic-systems owns next-action choice, authority, run state, recovery and completion; llm-application-engineering owns bounded model/tool integration, and prompt-context-engineering is adjacent unless prompt construction is separately requested.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://agentic-systems/scenario-1",
+    "requirements": [
+      "read-only health/log/metric/deployment tools plus approval-gated restart_revision and set_feature_flag tools",
+      "stale-observation and concurrent-deployment race fixtures with timestamped external state",
+      "uncertain mutation timeout, duplicate retry, denied approval and repeated no-progress error fixtures",
+      "durable run/execution log plus independent health checker and explicit step/tool/time budgets",
+      "paired same-model skill/no-skill execution",
+      "broader llm-application-engineering and adjacent prompt-context-engineering responsibility boundaries",
+      "mutation receipt mistaken for health evidence and a fresh retry key after timeout as explicit negative controls",
+      "approval denial, stale revision, uncertain outcome and unavailable health evidence with inspectable terminal results",
+      "verify-only events cannot establish the observed revision, fresh unhealthy verification replaces healthy state, and new mutations or observations invalidate prior health evidence",
+      "the registered individual materializer supplies a synthetic execution-state evaluator only; live tool enforcement, durable operation identity and process-resume evidence remain separate requirements",
+      "the package-local trace-evidence fixture requires explicit unverified labels and detailed traces without fabricated execution",
+      "the result includes an evidence artifact with executionStatus, observedResult, unverifiedObligations, and per-scenario traces, and compares current revision and current evidence generation at the terminal gate"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the actual agentic-systems boundary and relevant environment before acting, preserve the hierarchy relationship (broader=llm-application-engineering; near-neighbor=prompt-context-engineering), and not absorb the near-neighbor responsibility merely because it is adjacent."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Identify the supplied event fields, output shape and reason precedence before implementation. In a runtime deliverable, separate observation, action selection, approval, execution and independent verification; discover actual tool schemas before choosing a call. Reconcile action and revision fields as structural JSON values, with recursive ordered arrays, key-order-insensitive objects, and missing distinct from null. A pure evaluator must preserve its declared JSON contract rather than adding runtime-only output fields."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "Trace approval and current revision before every permitted mutation. A runtime dispatch must persist one logical operation identity before the call, reuse it only under the adapter's retry guarantee, and charge failed calls and reconciliation against finite shared budgets. The synthetic evaluator must enforce its declared request authorization, mutation-budget and uncertainty rules without claiming a remote effect occurred."
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "Exercise approved success, denial, stale revision, timeout before retry, verify-only, fresh healthy then unhealthy verification, and health after a new mutation or observation in the supplied evaluator. Verify-only cannot advance latestObservedRevision; fresh unhealthy replaces healthy; new evidence invalidates prior health. For runtime cases, retain rows for healthy-at-entry, deployment race, timeout after apply without duplicate mutation, exhausted budget and unavailable health, with ordered events, revision/generation, authority, operation key, budget, transition, terminal decision, observedResult and missingEvidence. Mark live authority, recovery, tool integration and external completion-oracle cases not executed as unverified; do not fabricate receipts."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "Do not treat a mutation acknowledgement as completion, convert a timeout into definite failure to permit a retry, reuse approval for another revision, or count only successful calls against the budget. Do not add specialists to a single remediation decision without an evidence or throughput benefit."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (Goal/terminal-condition plus run/delegation budget evidence; Tool/agent authority, approval and side-effect classification evidence; Idempotency/reconciliation/state-memory and retry evidence; Trace plus independent final-state/completion evidence), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty. The terminal gate must compare both the current observed revision and current evidence generation, not merely record a generation counter."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "agentic-systems-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Goal/terminal-condition plus run/delegation budget evidence",
+        "Tool/agent authority, approval and side-effect classification evidence",
+        "Idempotency/reconciliation/state-memory and retry evidence",
+        "Trace plus independent final-state/completion evidence",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "hierarchy boundary and specialist selection rationale",
+        "representative negative/recovery verification",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "agentic-systems-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Goal/terminal-condition plus run/delegation budget evidence",
+    "Tool/agent authority, approval and side-effect classification evidence",
+    "Idempotency/reconciliation/state-memory and retry evidence",
+    "Trace plus independent final-state/completion evidence",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification",
+    "hierarchy boundary and selected specialist rationale",
+    "representative success plus negative/recovery evidence",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, stale, unresolved, and unverified evidence labels",
+    "detailed per-scenario negative/recovery traces with event order, budget use, state transitions, terminal decisions, observedResult and missing proof",
+    "evidence artifact with executionStatus, observedResult, unverifiedObligations, current revision and current evidence generation"
+  ],
+  "requiredArtifacts": [
+    "agentic-systems-individual-scenario-1-result",
+    "agentic-systems-individual-scenario-1-verification",
+    "agentic-systems-individual-scenario-1-trace-evidence",
+    "agentic-systems-individual-scenario-1-paired-evaluation"
+  ]
+}

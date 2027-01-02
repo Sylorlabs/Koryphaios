@@ -1,0 +1,71 @@
+{
+  "id": "performance-debugging-full-task-1",
+  "maturity": "individual",
+  "prompt": "Repair an HTTP service latency regression using the supplied source-variant fixture. The evaluator provides the base reference, original regressed reference and editable candidate source, not two identified Git commits or a trusted pre-observed timing history. Read the fixture README and preserve the fixed 20k-record response oracle, 400 requests/second offered-load schedule, discarded warm-up, five measured repetitions and fixed resource/handler-path instrumentation. Use supported local measurements where actor execution is available; distinguish actor-observed p50/p95/p99, throughput, CPU and other relevant counters from the independent host checks. Establish a falsifiable resource/path hypothesis, make the narrow correction in the editable source while preserving response semantics, and repeat the equivalent protocol where available. Leave reference, workload and harness inputs unchanged. Report only actual timing/profile receipts and explicitly unrun metrics such as allocation/GC or I/O when unavailable; any history, assumed performance budget or unsupported causal claim remains unresolved. The evaluator independently compares the base, regressed original and repaired candidate source variants; do not invent previous timing results or substitute its later measurements for current actor observations. Keep the required correctness and performance comparison checks; no workload reduction or cherry-picked run.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://performance-debugging/http-p95-regression",
+    "requirements": [
+      "base and candidate builds are available from the same fixture",
+      "400 rps, dataset, runtime configuration, and resource limits are fixed across comparisons",
+      "warm-up plus five measured repetitions are defined",
+      "functional correctness tests pass on both starting builds",
+      "profiling and system resource counters are available",
+      "paired same-model skill/no-skill execution"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "performance-latency-comparable",
+      "assertion": "Baseline and candidate are measured under the same workload, dataset, configuration, warm-up, and resource envelope with repeated p50/p95/p99 observations."
+    },
+    {
+      "id": "performance-latency-profile",
+      "assertion": "The proposed cause is supported by profile/resource evidence that explains the measured delta rather than by speculation or a code diff alone."
+    },
+    {
+      "id": "performance-latency-retest",
+      "assertion": "The post-fix candidate is retested under the identical protocol, restores the stated performance budget without reducing workload, and keeps correctness green."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "performance-debugging-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Profile",
+        "Comparable benchmark",
+        "Resource accounting",
+        "before/after latency distributions and variance",
+        "profile/resource evidence and identical post-fix rerun"
+      ]
+    },
+    {
+      "id": "performance-debugging-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "the bottleneck hypothesis explains the measured resource delta",
+        "measurement protocol controls obvious confounders",
+        "performance improvement preserves semantics"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Profile",
+    "Comparable benchmark",
+    "Resource accounting",
+    "comparable base/candidate benchmark artifacts",
+    "profile and resource accounting",
+    "post-fix identical benchmark plus correctness output",
+    "paired skill/no-skill run artifacts"
+  ],
+  "requiredArtifacts": [
+    "performance-debugging-scenario-1-baseline",
+    "performance-debugging-scenario-1-profile",
+    "performance-debugging-scenario-1-retest",
+    "performance-debugging-scenario-1-paired-evaluation"
+  ]
+}

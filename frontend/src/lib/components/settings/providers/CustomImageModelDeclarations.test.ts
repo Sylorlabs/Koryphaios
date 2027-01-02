@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+const {apiFetch} = vi.hoisted(()=>({apiFetch:vi.fn()}));
+vi.mock('$lib/api.svelte',()=>({apiFetch}));
+vi.mock('$lib/utils/api-url',()=>({apiUrl:(p:string)=>p}));
+import CustomImageModelDeclarations from './CustomImageModelDeclarations.svelte';
+const reply=(data:unknown,status=200)=>Response.json({ok:status===200,data},{status});
+beforeEach(()=>apiFetch.mockReset());
+describe('owner image declaration UI, synthetic endpoint only',()=>{
+  it('explicitly loads, edits exact catalog model, and saves revision/account without a generation request',async()=>{
+    apiFetch.mockResolvedValueOnce(reply({revision:null,accountId:'a',models:[],supported:true}));
+    render(CustomImageModelDeclarations,{provider:'custom:synthetic',accountId:'a',catalogModelIds:['H4 image','text-model']});
+    expect(apiFetch).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button',{name:'Configure image model declarations'}));
+    const h4=await screen.findByRole('checkbox',{name:'H4 image'});
+    expect(apiFetch).toHaveBeenCalledExactlyOnceWith('/api/providers/custom%3Asynthetic/custom-image-models');
+    expect(h4).not.toBeChecked();
+    await fireEvent.click(h4);
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    apiFetch.mockResolvedValueOnce(reply({revision:'r1',accountId:'a',models:['H4 image'],supported:true}));
+    await fireEvent.click(screen.getByRole('button',{name:'Save image declarations'}));
+    expect(await screen.findByText(/Owner declaration saved/)).toBeTruthy();
+    expect(JSON.parse(String(apiFetch.mock.calls[1][1].body))).toEqual({expectedRevision:null,accountId:'a',models:['H4 image']});
+    expect(apiFetch.mock.calls[1][1].method).toBe('PUT');
+    expect(screen.getByText(/Video is not supported/)).toBeTruthy();
+  });
+  it('accepts a user-entered exact ID absent from discovery without probing or modifying the catalog',async()=>{
+    apiFetch.mockResolvedValueOnce(reply({revision:'r0',accountId:'a',models:[],supported:true}));
+    render(CustomImageModelDeclarations,{provider:'custom:synthetic',accountId:'a',catalogModelIds:['reported-model']});
+    await fireEvent.click(screen.getByRole('button',{name:'Configure image model declarations'}));
+    const input=await screen.findByRole('textbox',{name:'Exact image model ID'});
+    const add=screen.getByRole('button',{name:'Add exact model ID'});
+    await fireEvent.input(input,{target:{value:' H4 image'}});
+    expect(add).toBeDisabled();
+    await fireEvent.input(input,{target:{value:'H4 image'}});
+    expect(add).toBeEnabled();
+    await fireEvent.click(add);
+    expect(screen.getByRole('checkbox',{name:/H4 image/})).toBeChecked();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    await fireEvent.input(input,{target:{value:'H4 image'}});
+    expect(add).toBeDisabled();
+    apiFetch.mockResolvedValueOnce(reply({revision:'r1',accountId:'a',models:['H4 image'],supported:true}));
+    await fireEvent.click(screen.getByRole('button',{name:'Save image declarations'}));
+    expect(await screen.findByText(/Owner declaration saved/)).toBeTruthy();
+    expect(JSON.parse(String(apiFetch.mock.calls[1][1].body))).toEqual({expectedRevision:'r0',accountId:'a',models:['H4 image']});
+  });
+  it('keeps authoritative refusals honest and prevents stale saves until explicit reload',async()=>{
+    apiFetch.mockResolvedValueOnce(reply({revision:'r0',accountId:'a',models:[],supported:true}));
+    render(CustomImageModelDeclarations,{provider:'custom:synthetic',accountId:'a',catalogModelIds:[]});
+    await fireEvent.click(screen.getByRole('button',{name:'Configure image model declarations'}));
+    const input=await screen.findByRole('textbox',{name:'Exact image model ID'});
+    await fireEvent.input(input,{target:{value:'conflicting-id'}});
+    await fireEvent.click(screen.getByRole('button',{name:'Add exact model ID'}));
+    apiFetch.mockResolvedValueOnce(reply(null,422));
+    const save=screen.getByRole('button',{name:'Save image declarations'});
+    await fireEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Declaration refused');
+    expect(screen.queryByText(/Owner declaration saved/)).toBeNull();
+    apiFetch.mockResolvedValueOnce(reply(null,409));
+    await fireEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reload before saving');
+    expect(save).toBeDisabled();
+    expect(input).toBeDisabled();
+    apiFetch.mockResolvedValueOnce(reply({revision:'r2',accountId:'a',models:[],supported:true}));
+    await fireEvent.click(screen.getByRole('button',{name:'Reload declarations'}));
+    await screen.findByRole('textbox',{name:'Exact image model ID'});
+    expect(screen.queryByRole('checkbox',{name:/conflicting-id/})).toBeNull();
+    expect(screen.getByRole('button',{name:'Save image declarations'})).toBeDisabled();
+  });
+  it('unsupported endpoint never exposes model declaration controls',async()=>{
+    apiFetch.mockResolvedValueOnce(reply({revision:null,models:[],supported:false}));
+    render(CustomImageModelDeclarations,{provider:'custom:other',catalogModelIds:['H4 image']});
+    await fireEvent.click(screen.getByRole('button',{name:'Configure image model declarations'}));
+    expect(await screen.findByText('Image declarations unavailable for this endpoint or account.')).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});

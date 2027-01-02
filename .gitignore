@@ -1,0 +1,184 @@
+# Dependencies
+node_modules/
+desktop/src-tauri/embedded-backend/
+desktop/src-tauri/embedded-skills-v1/
+.bun/
+
+# Build output
+build/
+.svelte-kit/
+backend/dist/
+**/src-tauri/target/
+# Tauri regenerates these capability/permission schemas on every build; they are
+# codegen output, not source, and are not Prettier-clean by construction. The
+# glob covers the desktop app and any vendored/qualification src-tauri fixture.
+**/src-tauri/gen/schemas/
+
+# Data & secrets
+.koryphaios/
+data/*.db
+data/*.db-*
+*.db
+*.db-wal
+*.db-shm
+
+# Local / scratch
+.devin/
+.gemini/
+.embedded-contract-tests-*/
+typecheck_output*.txt
+*.AppImage
+test-results/
+compat-hash.json
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.env.pre-rotation.bak
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.keystore
+*.jks
+*.kdbx
+*.keychain
+*.keychain-db
+credentials.json
+auth.json
+token.json
+secrets.json
+.npmrc
+.netrc
+**/.aws/
+**/.ssh/
+**/.kube/
+**/.gnupg/
+
+# Test coverage output
+frontend/coverage/
+
+# Logs
+*.log
+*.log.*
+backend/server*.log
+frontend/frontend*.log
+# Error-debugging MCP falls back to a cwd config only when no user config dir
+# is available; keep that generated local default out of the repository.
+/error-debugging-config.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Transpiler build cache (regenerable, tens of MB per file)
+*.bun-build
+
+# Local agent-tool state
+.workbuddy-ai/
+.tools/
+.freebuff/
+
+# Personal agent-tool configuration. This is a user-level file that can carry
+# live provider API keys and absolute paths to machine-local plugins; it is not
+# part of the Koryphaios source tree.
+config.json
+
+# Personal vault notes kept at the repo root (Memory/, Plans/, Work Notes/) —
+# local working notes, never source. Nothing under the root notes/ is tracked.
+# Anchored: backend/src/notes/ is source and must not match.
+/notes/
+
+# IDE
+.vscode/
+.idea/
+.cursor/
+*.swp
+*.swo
+
+# Reference (excluded from repo)
+opencode-reference/
+
+# Generated audit ledger output
+audit/current/
+
+# Playwright MCP local artifacts
+backend/.playwright-mcp/
+.playwright-mcp/
+
+# Ephemeral e2e test markers
+PW_AGENTIC_DELETE*
+
+# Koryphaios AI worktrees
+.trees/
+.claude/worktrees/
+.keys
+desktop/src-tauri/sidecar/
+koryphaios.json
+
+# Crash dumps and scratch build output (not source)
+/outputs/skill-library-finish-plan/at-runtime/core
+
+# Generated root daemon bundles (bun build output, not source)
+/daemon-*.js
+
+# NX/runtime debug probes and other hidden scratch at repo root
+/.nx-*
+
+# Hidden one-off scripts are scratch, not source
+scripts/.*-tmp.*
+
+# Malformed shell-output captures (e.g. files named `{[r[v1Status]`)
+/[{]*
+
+# Screenshots dropped at repo root are scratch; evidence screenshots belong
+# under outputs/ (local) or docs/ (deliberately published).
+/*.png
+
+# Generated evaluation evidence, run markers and screenshots (not source).
+# Everything under outputs/ is campaign output that lives on disk only. The one
+# tracked file is re-included below because backend/src/kory/services/ToolCallIdentity.ts
+# cites it as design provenance.
+/outputs/*
+!/outputs/t3code-teardown.md
+/outputs/skill-v1-pairs/
+/outputs/skill-v1-blind-review/
+/outputs/skill-library-finish-plan/overnight/
+/outputs/*.pid
+/outputs/source-refresh-*.json
+
+# Scratch probes, pid files and kory logs (never source)
+*.pid
+.probe*.ts
+.gate-probe.ts
+.kory-*.log
+
+/freebuff-picker-e2e.png
+/freebuff-card-hours.png
+/flash-fast-badge.png
+
+# Per-machine agent tool state. These hold local paths and can hold API keys;
+# never commit them.
+.perch/
+__agent__/
+
+# Build and probe leftovers
+/.koryphaios-build-limit-test
+.tmp-*/
+/artifacts/
+scripts/tmp-*/
+
+# One-off probe artifacts left at repo root (not source)
+/ollama-v1.json
+/playwright.close-repro.config.ts
+/e2e/close-project-repro.spec.ts
+
+# Lint/report scratch at repo root (regenerable output, not source)
+/.eslint-report.*
+/.svelte-check*

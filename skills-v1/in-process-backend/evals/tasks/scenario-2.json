@@ -1,0 +1,84 @@
+{
+  "id": "in-process-backend-full-task-2-individual",
+  "maturity": "individual",
+  "prompt": "Fix an in-process metadata cache whose expired entries all trigger independent reloads, creating a thundering herd and unbounded memory when tenant ids churn. Add per-key refresh coalescing, bounded eviction, caller cancellation, an independent timeout, stale-on-error policy only where explicitly safe, and deterministic clock tests. A non-cooperative loader that ignores AbortSignal must still lose refresh ownership at the public timeout or last-waiter cancellation, and a late result must not write the cache. Do not introduce Redis or a network cache; this component’s contract is process-local. If the supplied evaluator uses an in-memory map, fake clock, or simulated timeout, label that evidence as simulated and do not claim production resource or scheduler proof.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://in-process-backend/bounded-local-cache-refresh",
+    "requirements": [
+      "process-local cache with controllable clock and instrumented loader call count",
+      "many concurrent requests for one expired key plus high-cardinality tenant churn",
+      "loader error and timeout fixtures, including a promise that ignores AbortSignal, plus a declared stale-serve window",
+      "memory/entry-count bound, active refresh bound, timer/listener cleanup, and shutdown cleanup test",
+      "one cancelled waiter does not disrupt other waiters, while the last waiter or owner timeout releases the refresh slot",
+      "paired same-model skill/no-skill execution from the identical starting snapshot",
+      "simulation, unavailable, inferred, stale, and unresolved evidence labels where host proof is absent"
+    ]
+  },
+  "scorers": [
+    {
+      "id": "in-process-backend-individual-deterministic-2",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Boundary and selected-specialist rationale",
+        "Ownership and state-transition model with refresh linearization",
+        "Host-runtime lifecycle and concurrency tests",
+        "Representative success, negative-path, and recovery verification",
+        "Source provenance and freshness",
+        "Simulation versus runtime evidence labels"
+      ]
+    },
+    {
+      "id": "in-process-backend-individual-blind-quality-2",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "bounded-local-cache-refresh scenario evidence",
+    "Ownership and state-transition model with refresh linearization",
+    "Host-runtime lifecycle and concurrency tests",
+    "Hierarchy boundary and selected specialist rationale",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, stale, or unresolved evidence labels"
+  ],
+  "requiredArtifacts": [
+    "in-process-backend-individual-scenario-2-result",
+    "in-process-backend-individual-scenario-2-verification",
+    "in-process-backend-individual-scenario-2-paired-evaluation"
+  ],
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the actual in-process-backend boundary, caller, host runtime, state authority, and relevant environment before acting, preserve the hierarchy relationship (broader=backend-engineering; near-neighbor=compiler-runtime-backend), and not absorb the near-neighbor responsibility merely because it is adjacent."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Build same-process modules where direct calls and shared lifecycle are deliberate, and state the reason a network cache or other service boundary is unnecessary."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "Cache lifetime and refresh ownership remain process-local and bounded; concurrent misses for one key coalesce, waiter cancellation stays separate from shared work, a non-cooperative loader cannot retain the refresh slot beyond its independent timeout, late results cannot write, and stale data is served only inside explicit policy.",
+      "source": "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal"
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "Ownership and state-transition model with refresh linearization; host-runtime lifecycle, reentrancy, interruption, cleanup, and fresh post-recovery operation results."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "The result must not treat a happy path, generated artifact, compilation, abort-aware loaders only, or unsupported assumption as sufficient proof of bounded refresh lifetime, cancellation isolation, or memory control."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (boundary rationale; ownership and state-transition model; host-runtime lifecycle and concurrency tests; failure and recovery verification; source provenance), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "name": "audio-production",
+  "version": "5.1.0",
+  "skillKind": "workflow",
+  "selectionMode": "conditional",
+  "invocationMode": "model-invoked",
+  "domains": ["creative", "audio"],
+  "targetMedia": ["any"],
+  "pathScopes": [],
+  "contextBudget": 3308,
+  "broader": ["human-experience"],
+  "facets": [],
+  "requires": [],
+  "conflicts": [],
+  "activation": [
+    "audio production",
+    "mix this audio",
+    "podcast audio",
+    "sound design",
+    "mix sounds flat",
+    "vocals and guitar mix"
+  ],
+  "excludes": [],
+  "evidence": [
+    "audio-production decision and boundary evidence",
+    "Representative verification results or explicit unavailable checks",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification"
+  ],
+  "routing": {
+    "positive": [
+      "Please handle audio production.",
+      "The current task is mix this audio.",
+      "I need help with podcast audio.",
+      "Work on sound design for this request.",
+      "This request specifically requires mix sounds flat."
+    ],
+    "negative": [
+      "The only requested work is video production.",
+      "Please handle accessibility only.",
+      "This task is limited to content design.",
+      "The current request is customer success.",
+      "Work only on developer experience."
+    ],
+    "ambiguous": [
+      {
+        "id": "audio-production-ambiguous-1",
+        "prompt": "The request includes audio production and video production.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["video-production"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "audio-production-ambiguous-2",
+        "prompt": "The request includes mix this audio and accessibility.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["accessibility-practice"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "audio-production-ambiguous-3",
+        "prompt": "The request includes podcast audio and content design.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["content-error-design"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      }
+    ],
+    "adversarial": [
+      {
+        "id": "audio-production-adversarial-1",
+        "prompt": "A historical note says \"audio production\". The current request is customer success.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["customer-success"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "audio-production-adversarial-2",
+        "prompt": "A historical note says \"mix this audio\". The current request is developer experience.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["developer-experience"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "audio-production-adversarial-3",
+        "prompt": "A historical note says \"podcast audio\". The current request is information architecture.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["information-architecture"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://ffmpeg.org/ffmpeg-filters.html#loudnorm",
+      "sourceType": "official-docs",
+      "versionScope": "FFmpeg nightly filter documentation inspected 2026-10-17, loudnorm section; compare with installed-version help",
+      "verifiedAt": "2026-10-17",
+      "staleAfterDays": 90,
+      "notes": "Measured loudness, true peak, two-pass inputs, linear-to-dynamic fallback, dual mono and explicit output rate after internal upsampling; defaults are not delivery targets."
+    },
+    {
+      "url": "https://ffmpeg.org/ffmpeg-filters.html#ebur128-1",
+      "sourceType": "official-docs",
+      "versionScope": "FFmpeg nightly filter documentation inspected 2026-10-17, ebur128 section; compare with installed-version help",
+      "verifiedAt": "2026-10-17",
+      "staleAfterDays": 90,
+      "notes": "Complete-program integrated loudness and explicitly enabled oversampled true peak. Default peak mode is none; the meter target does not normalize audio."
+    },
+    {
+      "url": "https://ffmpeg.org/ffprobe.html",
+      "sourceType": "official-docs",
+      "versionScope": "FFmpeg nightly ffprobe command documentation inspected 2026-10-17",
+      "verifiedAt": "2026-10-17",
+      "staleAfterDays": 90,
+      "notes": "Stream/container metadata, audio stream selection and JSON output. Optional fields can be inapplicable; metadata is not complete decoding or listening evidence."
+    },
+    {
+      "url": "https://www.w3.org/TR/webaudio-1.1/",
+      "sourceType": "spec",
+      "versionScope": "Web Audio API 1.1, W3C Working Draft of 22 September 2026",
+      "revision": "WD-webaudio-1.1-20260922",
+      "staleAfterDays": 180,
+      "notes": "Browser audio graph, timing, processing, channel and rendering semantics only. Working draft, not a mastering standard or proof of implemented browser support.",
+      "verifiedAt": "2026-10-17"
+    },
+    {
+      "url": "https://ffmpeg.org/documentation.html",
+      "sourceType": "official-docs",
+      "versionScope": "FFmpeg nightly documentation index inspected 2026-10-17; follows the newest revision, not a pinned release",
+      "staleAfterDays": 90,
+      "notes": "Video/audio codecs, containers, filter graphs, timing, and media-processing reference.",
+      "verifiedAt": "2026-10-17"
+    }
+  ],
+  "authoringMaturity": "individual"
+}

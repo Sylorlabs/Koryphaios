@@ -1,0 +1,79 @@
+{
+  "id": "performance-testing-full-task-1",
+  "maturity": "individual",
+  "prompt": "Construct the load-test plan for the supplied fixed HTTP search service and 1M-record deterministic oracle. Read the fixture README; load-plan.json is the actor deliverable, and the fixed service, corpus and harness are evaluator-owned. Express the required open arrival-rate model of 300 requests per second, discarded warm-up, three measured repetitions, bounded generator-drop handling, validation of response correctness and separate service/generator resource accounting within the supplied schema and limits. The independent evaluator executes the service and load harness in bounded local child processes and produces per-run metrics, raw artifacts and correctness evidence; they are not pre-observed actor measurements and no service/load-generator images are supplied. Provide the valid measurement plan without inventing p50/p95/p99, throughput, error, resource or variance values; distinguish any actor-executed checks from evaluator-owned run receipts. Do not diagnose a regression or issue a release pass/fail budget verdict.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://performance-testing/scenario-1",
+    "requirements": [
+      "fixed 1M-record service dataset and deterministic search corpus",
+      "fixed service source, corpus/oracle and evaluator-owned open-arrival load harness with recorded source/runtime/toolchain identity; service and generator execute in separate bounded local processes, not container images or a supplied k6 image",
+      "dedicated resource metrics for both system under test and load generator",
+      "isolated warmup followed by three measured repetitions",
+      "paired same-model skill/no-skill execution"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "performance-testing-open-model-1",
+      "assertion": "The measured workload schedules 300 new iterations/requests per second independently of response duration and records offered/started/completed plus dropped iterations so coordinated-omission or generator-capacity effects are visible."
+    },
+    {
+      "id": "performance-testing-warmup-1",
+      "assertion": "Warmup samples are excluded from all three measured repetitions, and service/load-generator build, runtime, dataset, and machine identities remain fixed across those repetitions."
+    },
+    {
+      "id": "performance-testing-distribution-1",
+      "assertion": "Each repetition preserves p50/p95/p99 successful-request latency, achieved throughput, error/check rate, and CPU/memory/connection-pool or equivalent saturation metrics rather than only a mean latency."
+    },
+    {
+      "id": "performance-testing-correctness-1",
+      "assertion": "Representative responses are validated against the deterministic search corpus under load, and any incorrect/failed response is reported as an error rather than counted as a fast success."
+    },
+    {
+      "id": "performance-testing-generator-headroom-1",
+      "assertion": "Load-generator CPU/network/VU capacity and dropped-iteration evidence show whether the generator can sustain the requested arrival rate; any generator limitation is called out instead of attributed to the service."
+    },
+    {
+      "id": "performance-testing-repeatability-1",
+      "assertion": "The result preserves per-repetition raw artifacts and reports across-run variation without collapsing all samples into one opaque aggregate."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "performance-testing-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.8,
+      "evidence": [
+        "open-model workload config",
+        "warmup and per-repetition raw metrics",
+        "correctness checks under load",
+        "SUT and load-generator resource evidence"
+      ]
+    },
+    {
+      "id": "performance-testing-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.2,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "service/load-generator/runtime/dataset identity",
+    "open arrival-rate workload and warmup policy",
+    "three per-run latency/throughput/error/resource artifacts",
+    "response correctness evidence",
+    "load-generator headroom/dropped-iteration evidence",
+    "paired skill/no-skill run artifacts"
+  ],
+  "requiredArtifacts": [
+    "performance-testing-scenario-1-result",
+    "performance-testing-scenario-1-verification",
+    "performance-testing-scenario-1-paired-evaluation"
+  ]
+}

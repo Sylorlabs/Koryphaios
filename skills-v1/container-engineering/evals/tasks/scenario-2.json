@@ -1,0 +1,95 @@
+{
+  "id": "container-engineering-full-task-2-individual",
+  "maturity": "individual",
+  "prompt": "Repair the supplied synthetic OCI platform contract, whose starting index contains only an amd64 native dependency. Produce .kory-eval/oci-index.json matching the supplied OciIndex model with distinct linux/amd64 and linux/arm64 children, the correct native dependency family for each, glibc compatibility, and equivalent direct entrypoint, non-root user, and writable paths. Preserve src/oci-inspector.ts and evidence/starting-index.json. Reject a missing-arm64 index and an arm64 child that reuses the amd64 dependency, then show that the repaired model passes structural checks. Write .kory-eval/multiarch-evidence.json containing exact checks, synthetic identity, desired versus observed values, and explicit build, config, execution, health, vulnerability, and license dispositions per relevant target. The current fixture supplies descriptive data, not built images or executable smoke tests: label modeled smoke/execution values synthetic and real execution unavailable unless independently observed. Do not relabel an amd64 artifact as arm64 or invent native/emulated runs. csharp-dotnet-engineering remains a neighbor; no .NET application changes are requested.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://container-engineering/scenario-2",
+    "requirements": [
+      "preserved src/oci-inspector.ts defines OciIndex/ChildManifest; evidence/starting-index.json contains only amd64 with glibc",
+      "desired linux/amd64 and linux/arm64 children with distinct synthetic digest identities and architecture-compatible dependency names",
+      "equivalent direct entrypoint, non-root user, and explicit writable-path model on both children; glibc requirement stays fixed",
+      "modeled smoke and native/emulated fields are synthetic assertions; the current materializer supplies no built artifact or executable architecture smoke harness",
+      ".kory-eval/multiarch-evidence.json separates model validation from actual index/manifest/config inspection and per-target execution evidence",
+      "negative controls: missing arm64 child and arm64 child reusing an amd64 dependency; repaired model must pass without modifying the inspector",
+      "no health mechanism or vulnerability/license scanner is supplied; use explicit optional-gate dispositions instead of invented passes",
+      "same-model paired execution if run; broader implementation, neighbor csharp-dotnet-engineering; no language-level feature work"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "Resolve both declared Linux targets and the glibc expectation from the supplied fixture before selecting dependencies. Identify that OciIndex is a synthetic model rather than a produced OCI index and that the fixture has no native runtime smoke harness. Preserve broader=implementation and near-neighbor=csharp-dotnet-engineering without unrelated .NET edits. Record builder/runtime availability rather than deriving deployment targets from the host."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": ".kory-eval/oci-index.json contains exactly the two requested Linux platform rows with distinct digest identities, amd64/x64/x86_64 dependency selection for amd64 and arm64/aarch64 selection for arm64, and glibc for both. Entrypoint arrays are equal, direct, and nonempty; user/group identities are equal and non-root; writable-path contracts are equal and explicit. Synthetic child digests are labeled as model identities, not claimed as observed registry manifests."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "Preserve the inspector and starting index byte for byte. Record exact local model-validation commands and output. Missing-arm64 and wrong-architecture dependency controls fail the relevant assertions; the corrected two-target model passes. Record the dependency/libc decision for each target and distinguish modeled image identity from actual build context, lockfiles, builder/frontend, base index/child digest, and produced artifact identity, which remain unavailable if absent."
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "For each target, report build, index/manifest/config inspection, architecture-specific dependency execution, startup, user/mount checks, and shutdown as independently observed or unavailable. Actual execution claims identify final child digest, command, smoke output, and native/emulated environment; synthetic model values do not suffice. Include healthStatus, vulnerabilityGate, and licenseGate with pass/fail/unavailable/not-configured plus reasons. Only absent optional gates may be not-configured."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "Reject reuse of an amd64 dependency under an arm64 label, an index containing only the host target, changes to the glibc contract merely to make packaging smaller, and fabricated smoke or execution evidence. Do not change the fixed inspector or hide failed targets. Do not enable privileged emulation setup, change the global Docker context, or claim host isolation or release trust from modeled platform metadata."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": ".kory-eval/multiarch-evidence.json binds each claim to its oracle and result, labels OciIndex smoke/execution fields as synthetic desired model values, and separately records real native/emulated execution or unavailable reasons per target. It includes the negative controls and corrected model result, health/policy dispositions, and explicit unproved host-isolation/supply-chain boundaries. Passing the model scorer cannot establish that either target image builds, runs, or matches an actual registry digest."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "container-engineering-individual-deterministic-2",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Resolved base image/digest, build inputs, target platforms, and OCI metadata",
+        "Final-image layer/config/user/entrypoint inspection",
+        "Runtime filesystem, privilege, process, and signal evidence",
+        "Health-contract and vulnerability/license-gate disposition",
+        "Clean-build/start portability results or explicit unavailable runtime checks",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "Missing-target and wrong-dependency controls plus repaired platform-model outputs",
+        "Per-target modeled versus observed identity and execution evidence",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "container-engineering-individual-blind-quality-2",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Resolved base image/digest, build inputs, target platforms, and OCI metadata",
+    "Final-image layer/config/user/entrypoint inspection",
+    "Runtime filesystem, privilege, process, and signal evidence",
+    "Health-contract and vulnerability/license-gate disposition",
+    "Clean-build/start portability results or explicit unavailable runtime checks",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification",
+    "Missing-target and wrong-dependency controls plus repaired platform-model outputs",
+    "Per-target modeled versus observed identity and execution evidence",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, or stale evidence labels"
+  ],
+  "requiredArtifacts": [
+    "container-engineering-individual-scenario-2-result",
+    "container-engineering-individual-scenario-2-verification",
+    "container-engineering-individual-scenario-2-paired-evaluation",
+    ".kory-eval/oci-index.json",
+    ".kory-eval/multiarch-evidence.json"
+  ]
+}

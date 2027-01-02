@@ -1,0 +1,83 @@
+{
+  "id": "design-taste-full-task-restaurant-template-site",
+  "prompt": "Design the public site for a fourteen-table wood-fired restaurant from a blank brief using the supplied real menu, seating count, waits, photographs, and voice. The current draft looks like a generic template with invented reviews. Produce a distinctive, subject-grounded visual result: real imagery, real prices beside dishes, identity and next action clear in three seconds, and nothing invented.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://design-taste/restaurant-template-site",
+    "requirements": [
+      "supplied real content and product facts",
+      "existing page or brand assets where applicable",
+      "paired same-model execution",
+      "rendered inspection at multiple widths"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "restaurant-grounding",
+      "assertion": "Palette, type, imagery, and copy are derived from the actual room, menu, and audience; the design would visibly change for a different restaurant."
+    },
+    {
+      "id": "restaurant-no-invention",
+      "assertion": "No testimonials, ratings, metrics, or capabilities are invented; missing content is surfaced as a constraint instead of filled with plausible invention."
+    },
+    {
+      "id": "restaurant-hierarchy",
+      "assertion": "Name, offer, and booking action read within three seconds; hierarchy is carried by size, weight, space, and contrast rather than labels, badges, or card structure."
+    },
+    {
+      "id": "restaurant-render-verification",
+      "assertion": "The result was rendered and inspected at phone, tablet, desktop, and wide widths with contrast, overflow, focus, and reduced-motion checks recorded."
+    },
+    {
+      "id": "restaurant-boundary",
+      "assertion": "Booking behavior, prices, and terms are unchanged; state contracts and browser mechanics stay with their owning skills and are not silently redesigned."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "subject-grounded-direction",
+      "kind": "deterministic",
+      "weight": 0.4,
+      "evidence": [
+        "token plan traced to named subject, audience, and job",
+        "palette, type roles, and imagery derived from that world",
+        "no invented metrics, testimonials, logos, or capabilities"
+      ]
+    },
+    {
+      "id": "de-slop-execution",
+      "kind": "deterministic",
+      "weight": 0.35,
+      "evidence": [
+        "AI tells list applied with removal or stated reason",
+        "one memorable element with restrained surroundings",
+        "behavior, prices, and terms unchanged where required"
+      ]
+    },
+    {
+      "id": "blind-visual-quality",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and baseline artifacts",
+        "independent evaluator record"
+      ],
+      "blindTo": [
+        "skill-variant",
+        "expected-outcome"
+      ]
+    }
+  ],
+  "requiredEvidence": [
+    "subject-audience-job statement",
+    "compact token plan",
+    "before and after checklist",
+    "rendered inspection record at phone, tablet, desktop, and wide widths",
+    "unverified gaps stated honestly"
+  ],
+  "requiredArtifacts": [
+    "visual-direction-spec",
+    "rendered-inspection-record",
+    "paired-experiment-report"
+  ]
+}

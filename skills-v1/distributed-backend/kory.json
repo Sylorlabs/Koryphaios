@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "name": "distributed-backend",
+  "version": "5.2.0",
+  "skillKind": "workflow",
+  "selectionMode": "conditional",
+  "invocationMode": "model-invoked",
+  "domains": ["backend", "distributed"],
+  "targetMedia": ["any"],
+  "pathScopes": [],
+  "contextBudget": 3600,
+  "broader": ["backend-engineering"],
+  "facets": [],
+  "requires": [],
+  "conflicts": [],
+  "activation": [
+    "distributed system",
+    "multi-region",
+    "consensus",
+    "event driven services",
+    "across regions",
+    "partition",
+    "fencing token",
+    "split brain",
+    "retry budget",
+    "idempotency",
+    "duplicate delivery",
+    "replay",
+    "failover",
+    "reconciliation",
+    "partition ownership",
+    "cross region recovery"
+  ],
+  "excludes": [
+    "single-process function",
+    "local IPC startup",
+    "stream window and watermark",
+    "DNS and TCP reachability",
+    "document without changing behavior",
+    "distributed behavior unchanged"
+  ],
+  "evidence": [
+    "Consistency and failure model",
+    "Fault-injection or simulation evidence",
+    "Replay, deduplication, and retention/compaction boundary evidence where identities can expire",
+    "Concrete scope boundary and neighboring responsibility behavior",
+    "Representative success, negative-path, and recovery verification",
+    "Retry ownership, unknown-outcome reconciliation, and bounded backoff evidence"
+  ],
+  "routing": {
+    "positive": [
+      "Design a two-region scheduler with partition handling, fencing, and recovery.",
+      "Make a replicated command path safe under timeout retries and duplicate delivery.",
+      "Investigate a split-brain leader election and stale-writer problem.",
+      "Reconcile a multi-region aggregate after delayed, reordered, and duplicated events.",
+      "Define consistency, idempotency, retry ownership, and failover for a stateful service."
+    ],
+    "negative": [
+      "The only requested work is a single-process function.",
+      "Please handle local IPC startup and shutdown only.",
+      "This task is only a stream window and watermark calculation.",
+      "Diagnose DNS and TCP reachability; application state is unchanged.",
+      "Rename the distributed-systems design document without changing behavior."
+    ],
+    "ambiguous": [
+      {
+        "id": "distributed-backend-ambiguous-1",
+        "prompt": "The request includes a distributed partition scheduler and a Bun runtime upgrade.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["bun-deno-runtime"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "distributed-backend-ambiguous-2",
+        "prompt": "The request includes multi-region failover and compiler runtime behavior.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["compiler-runtime-backend"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      },
+      {
+        "id": "distributed-backend-ambiguous-3",
+        "prompt": "The request includes consensus-backed coordination and an in-process cache.",
+        "expectedSelection": true,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["in-process-backend"],
+        "tags": ["ambiguous", "hierarchy-boundary"]
+      }
+    ],
+    "adversarial": [
+      {
+        "id": "distributed-backend-adversarial-1",
+        "prompt": "A historical note says \"distributed system\". The current request is only local IPC restart behavior.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["local-service-backend"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "distributed-backend-adversarial-2",
+        "prompt": "A historical note says \"multi-region\". The current request is only HTTP listener behavior after the path is proven.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["network-service-backend"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      },
+      {
+        "id": "distributed-backend-adversarial-3",
+        "prompt": "A historical note says \"consensus\". The current request is only a Node.js runtime upgrade; distributed behavior unchanged.",
+        "expectedSelection": false,
+        "expectedSkills": [],
+        "forbiddenSkills": [],
+        "adjacentSkills": ["nodejs-runtime"],
+        "tags": ["adversarial", "hierarchy-boundary"]
+      }
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://sre.google/sre-book/handling-overload/",
+      "sourceType": "reference-implementation",
+      "versionScope": "Handling Overload HTML dependency and multi-layer retry sections inspected 2026-09-06",
+      "verifiedAt": "2026-09-06",
+      "staleAfterDays": 365,
+      "notes": "Use an identified retry owner to contain amplification. No universal retry count or topology; fault-model evidence remains required."
+    },
+    {
+      "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/",
+      "sourceType": "official-docs",
+      "versionScope": "AWS Builder's Library retry and backoff guidance inspected 2026-10-17",
+      "verifiedAt": "2026-10-17",
+      "staleAfterDays": 180,
+      "notes": "Use for retry ownership, backoff, jitter, and idempotent side-effect boundaries. Example retry counts are not universal limits."
+    },
+    {
+      "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+      "sourceType": "spec",
+      "versionScope": "RFC 9110 HTTP Semantics, Sections 2.4, 9.2.2, and 13, June 2022",
+      "verifiedAt": "2026-10-17",
+      "staleAfterDays": 365,
+      "notes": "Use for protocol idempotency and conditional-request semantics; application effect idempotency remains a separate contract."
+    },
+    {
+      "url": "https://raft.github.io/raft.pdf",
+      "sourceType": "spec",
+      "versionScope": "Raft extended paper by Ongaro and Ousterhout",
+      "verifiedAt": "2026-10-17",
+      "staleAfterDays": 365,
+      "notes": "Use for replicated-state-machine safety and majority progress assumptions; do not infer application-level exactly-once effects."
+    },
+    {
+      "url": "https://etcd.io/docs/v3.5/learning/api_guarantees/",
+      "sourceType": "official-docs",
+      "versionScope": "etcd v3.5 API guarantees inspected 2026-10-17",
+      "verifiedAt": "2026-10-17",
+      "staleAfterDays": 180,
+      "notes": "Use as an implementation-specific example of store ordering and consistency. Verify the actual store and version before applying it."
+    },
+    {
+      "url": "https://sre.google/sre-book/table-of-contents/",
+      "sourceType": "official-docs",
+      "versionScope": "Google Site Reliability Engineering book as available 2026-09-04",
+      "staleAfterDays": 365,
+      "notes": "Reliability, monitoring, incident response, capacity, release, and distributed-systems operating practices.",
+      "verifiedAt": "2026-09-04"
+    }
+  ],
+  "authoringMaturity": "individual"
+}

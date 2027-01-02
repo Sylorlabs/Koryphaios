@@ -1,0 +1,99 @@
+{
+  "id": "event-driven-architecture-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "An order service commits an order row and then publishes OrderCreated; a process crash between those operations leaves paid orders with no event. Introduce an event-driven boundary that preserves the existing transaction and OrderCreated payload contract, supports at-least-once publication, and gives consumers stable logical identity and schema versioning. Define the authoritative order state, event envelope, producer-to-broker and broker-to-consumer acknowledgement boundaries, per-order ordering rule, durable consumer idempotency boundary, retry budget, dead-letter policy, replay horizon, and routing boundary. Verify crash or failure at each boundary, missing-event recovery, duplicate/delayed/reordered delivery for two order keys, schema-compatible replay, poison-event quarantine and re-drive, consumer restart after an effect but before acknowledgement, and cleanup without claiming exactly-once transport.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://event-driven-architecture/outbox-order-created",
+    "requirements": [
+      "transactional order store plus separate event broker with injectable publish, acknowledgement, delay, duplication, and reorder faults",
+      "authoritative SQL inspection path for committed order state and pending publication state",
+      "crash injection before and after order commit, outbox insert/commit, broker publish, broker acknowledgement, consumer effect, idempotency write, and consumer acknowledgement",
+      "consumer fixture with durable idempotency/effect storage that survives process recreation and records duplicate observations",
+      "existing OrderCreated payload compatibility constraint plus stable public event identity that must survive schema representation changes",
+      "two order keys with independent ordering scopes and a fixture for a missing publication recovered by retry or reconciliation",
+      "poison-event retry and dead-letter fixture with preserved original envelope, failure context, bounded attempts, operator-visible re-drive, and cleanup",
+      "historical event log containing an older supported schema and an additive-field representation for bounded replay",
+      "authorization context proving replay and dead-letter re-drive use the normal consumer controls",
+      "paired same-model skill/no-skill execution from the identical starting snapshot is evaluator-owned evidence"
+    ]
+  },
+  "scorers": [
+    {
+      "id": "event-driven-architecture-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "operating contract and scope boundary",
+        "fault-point and publication-recovery matrix",
+        "stable identity, ordering, and consumer-effect assertions",
+        "schema, dead-letter, replay, and cleanup results",
+        "explicit status for unavailable checks"
+      ]
+    },
+    {
+      "id": "event-driven-architecture-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "event-driven-architecture operating contract: message role, authority, envelope, ordering key, delivery/acknowledgement boundaries, retention, replay, and routing",
+    "fault matrix with the injected boundary, caller-visible result, durable state, recovery action, and cleanup result for each exercised failure",
+    "duplicate, delayed, reordered, and missing-event results for two independent order keys",
+    "consumer restart result showing durable idempotency after effect-before-ack failure",
+    "older-schema/additive-field replay result with the same logical event identity",
+    "poison retry, dead-letter quarantine, operator visibility, corrected re-drive, and unrelated-key progress result",
+    "explicit unavailable, simulated, inferred, stale, unresolved, or not-applicable labels for every unexercised check",
+    "evaluator-owned paired skill/no-skill run artifacts"
+  ],
+  "requiredArtifacts": [
+    "event-driven-architecture-individual-scenario-1-result",
+    "event-driven-architecture-individual-scenario-1-verification",
+    "event-driven-architecture-individual-scenario-1-paired-evaluation"
+  ],
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-ownership",
+      "assertion": "The result identifies commands, domain events, integration events, notifications, and change-data records where relevant; names authoritative order state and producer/consumer owners; and keeps keyed event processing distinct from stream-processing windows, realtime connection delivery, and request/response API design."
+    },
+    {
+      "id": "stable-envelope-identity",
+      "assertion": "Every committed order that requires an event has one replayable logical event identity with type, schema version, source/subject, correlation or causation context, and ordering key; delivery attempts, offsets, and representation versions do not create a second business occurrence."
+    },
+    {
+      "id": "publication-recovery",
+      "assertion": "A crash or publish failure at every declared producer boundary cannot silently lose an event: the authoritative state and pending publication are either committed together or recoverable by a named retry, outbox, change-log, or reconciliation mechanism, and cleanup occurs only after the declared publication confirmation."
+    },
+    {
+      "id": "delivery-and-ack",
+      "assertion": "The result states the guarantee for each hop, retry owner and budget, timeout ambiguity, and acknowledgement boundary; a broker acknowledgement or successful enqueue is not presented as proof of an exactly-once business effect."
+    },
+    {
+      "id": "ordering-and-routing",
+      "assertion": "Duplicate, delayed, and reordered deliveries for two order keys produce the declared per-order result; sequence gaps or late events follow an explicit wait, repair, reconcile, or quarantine rule, and unrelated keys are not blocked beyond the declared scope."
+    },
+    {
+      "id": "consumer-idempotency",
+      "assertion": "A consumer crash after its external effect but before acknowledgement, followed by process restart and replay, produces one externally visible effect because the durable effect/idempotency boundary recognizes the original logical event identity; a process-local set is not used as restart evidence."
+    },
+    {
+      "id": "schema-and-replay",
+      "assertion": "An older supported schema and an unknown additive field follow an explicit compatibility rule, and bounded replay passes through normal validation, authorization, idempotency, and side-effect controls while preserving the original logical identity."
+    },
+    {
+      "id": "poison-dead-letter-recovery",
+      "assertion": "A poison event exhausts a bounded retry policy, is quarantined with its original envelope and failure context, remains operator-visible, does not stall unrelated keys beyond the declared scope, and can be corrected and re-driven with the same identity without duplicating the effect."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim maps to an executed assertion and observed result; expected injected crashes are caught so recovery assertions run; unexercised checks are labeled rather than converted into certainty, and evaluator-owned paired or routing evidence is not claimed as agent-observed work."
+    }
+  ]
+}

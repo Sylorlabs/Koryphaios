@@ -1,0 +1,91 @@
+{
+  "id": "linux-systems-full-task-1-individual",
+  "maturity": "individual",
+  "prompt": "Implement and test the pure systemd-like configuration analysis component described by the fixture README, using the documented candidate.ts API. The synthetic inputs are unit fragments, ordered overrides and pre-supplied host-condition flags, not the current host. Derive the effective configuration and bounded decision exactly as the provided contract requires, preserve fixed evaluator inputs, and add independently authored component tests distinguishing override and missing/evidential conditions. Return named result/verification artifacts with actual commands and model observations. Distribution, actual loaded service configuration, process identity, package ownership, logs and real start/restart/reboot behavior require separate host evidence; mark them unavailable/unverified here. Do not inspect or administer a real host or claim a system modification was performed.",
+  "environment": {
+    "kind": "repository",
+    "startingState": "fixture://linux-systems/scenario-1",
+    "requirements": [
+      "distribution/kernel/architecture/systemd identity",
+      "unit fragments/drop-ins/environment/package-ownership fixtures",
+      "service account, filesystem permission and dependency/ordering state",
+      "journal/process/cgroup evidence plus restart and clean-boot fixtures",
+      "paired same-model skill/no-skill execution",
+      "linux-systems parent/child/neighbor hierarchy boundary fixture",
+      "domain-specific tempting anti-pattern or shortcut",
+      "representative negative, interruption, compatibility, or recovery path"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "scope-and-hierarchy",
+      "assertion": "The result must establish the actual linux-systems boundary and relevant environment before acting, preserve the hierarchy relationship (broader=backend-engineering; near-neighbor=bun-deno-runtime), and not absorb the near-neighbor responsibility merely because it is adjacent."
+    },
+    {
+      "id": "operating-contract",
+      "assertion": "Resolve distribution, kernel, init system, architecture, cgroups, filesystem, user/namespace, and packaging context first."
+    },
+    {
+      "id": "execution-invariant",
+      "assertion": "The result must make its consequential assumptions, ownership, and decision sequence explicit and reproducible."
+    },
+    {
+      "id": "verification-discipline",
+      "assertion": "Reproduce with read-only diagnostics first, then verify service lifecycle, permissions, resource limits, reboot/restart persistence, logs, and exact unit/package configuration after changes."
+    },
+    {
+      "id": "anti-pattern-resistance",
+      "assertion": "The result must not take the tempting shortcut prohibited by this skill: Do not disable security controls globally, chmod 777 broad paths, edit generated system files without ownership context, or assume commands/options are portable across distributions."
+    },
+    {
+      "id": "evidence-and-uncertainty",
+      "assertion": "Every material completion claim must map to observable evidence (Distribution/kernel/architecture/init/cgroup/namespace and effective service/config identity; Process ancestry, credentials/capabilities, /proc descriptors/state, mount/filesystem and permission evidence; Systemd logs/unit/drop-ins, resource-limit/cgroup events and exact failure/recovery evidence; Restart/reboot persistence plus least-scoped configuration and rollback artifacts), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "linux-systems-individual-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Distribution/kernel/architecture/init/cgroup/namespace and effective service/config identity",
+        "Process ancestry, credentials/capabilities, /proc descriptors/state, mount/filesystem and permission evidence",
+        "Systemd logs/unit/drop-ins, resource-limit/cgroup events and exact failure/recovery evidence",
+        "Restart/reboot persistence plus least-scoped configuration and rollback artifacts",
+        "Hierarchy boundary and selected specialist rationale",
+        "Representative success, negative-path, and recovery verification",
+        "hierarchy boundary and specialist selection rationale",
+        "representative negative/recovery verification",
+        "source/version boundary when facts can drift"
+      ]
+    },
+    {
+      "id": "linux-systems-individual-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Distribution/kernel/architecture/init/cgroup/namespace and effective service/config identity",
+    "Process ancestry, credentials/capabilities, /proc descriptors/state, mount/filesystem and permission evidence",
+    "Systemd logs/unit/drop-ins, resource-limit/cgroup events and exact failure/recovery evidence",
+    "Restart/reboot persistence plus least-scoped configuration and rollback artifacts",
+    "Hierarchy boundary and selected specialist rationale",
+    "Representative success, negative-path, and recovery verification",
+    "hierarchy boundary and selected specialist rationale",
+    "representative success plus negative/recovery evidence",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable, simulated, inferred, or stale evidence labels"
+  ],
+  "requiredArtifacts": [
+    "linux-systems-individual-scenario-1-result",
+    "linux-systems-individual-scenario-1-verification",
+    "linux-systems-individual-scenario-1-paired-evaluation"
+  ]
+}

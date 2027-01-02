@@ -1,0 +1,76 @@
+{
+  "id": "performance-testing-full-task-2",
+  "maturity": "individual",
+  "prompt": "Construct the component benchmark plan for the supplied fixed parser, 64KB event corpus and parsed-event correctness oracle. Follow the fixture README and benchmark-plan.json schema; parser source, corpus and harness are evaluator-owned. Specify separate cold first-use measurement, discarded warmup, minimum measured duration, five independent measured repetitions, raw machine-readable output, allocations or memory where measured, and correctness validation according to the permitted protocol. There is no paired baseline build in this fixture; preserve explicit order-drift handling without inventing a comparison. The evaluator performs actual optimized build, cold-process execution and timed repetitions; distinguish any actor-executed checks from results the evaluator must supply. Do not invent latency, throughput, resource or variance measurements before execution. This is measurement-protocol construction, not regression diagnosis or a release-budget verdict.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://performance-testing/scenario-2",
+    "requirements": [
+      "fixed 64KB representative event corpus and parsed-event correctness oracle",
+      "exact optimized release build and runtime/toolchain identity",
+      "dedicated machine identity with stable power/performance settings",
+      "benchmark harness supporting discarded warmup, repetitions, and machine-readable output",
+      "paired same-model skill/no-skill execution"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "performance-testing-cold-warm-2",
+      "assertion": "Cold first-use latency is measured separately from warm steady-state results; warmup execution is explicitly discarded and not mixed into reported steady-state timing."
+    },
+    {
+      "id": "performance-testing-repetitions-2",
+      "assertion": "The warm benchmark uses five independent repetitions with a stated minimum measured duration and preserves per-repetition machine-readable raw output plus cross-run variation."
+    },
+    {
+      "id": "performance-testing-env-identity-2",
+      "assertion": "Build optimization, commit/image, compiler/runtime, machine/CPU, OS, power/performance mode, benchmark-tool version, and corpus identity are recorded and held fixed for comparable runs."
+    },
+    {
+      "id": "performance-testing-correctness-2",
+      "assertion": "Every benchmarked parser path is validated against the fixed parsed-event oracle so an incorrect fast implementation cannot be reported as an improvement."
+    },
+    {
+      "id": "performance-testing-baseline-drift-2",
+      "assertion": "When baseline and candidate are both measured, their repetitions are randomized/interleaved where supported or the report explicitly documents the sequential-order drift risk."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "performance-testing-deterministic-2",
+      "kind": "deterministic",
+      "weight": 0.8,
+      "evidence": [
+        "cold versus warm protocol",
+        "five per-repetition raw benchmark outputs",
+        "environment identity",
+        "correctness and baseline-order evidence"
+      ]
+    },
+    {
+      "id": "performance-testing-blind-quality-2",
+      "kind": "blind-semantic",
+      "weight": 0.2,
+      "evidence": [
+        "randomized candidate and no-skill artifacts",
+        "independent evaluator record",
+        "quality comparison without variant labels"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "benchmark build/runtime/machine/corpus identity",
+    "cold first-use result",
+    "warmup/min-duration/five-repetition protocol",
+    "per-repetition raw output and variation",
+    "correctness oracle results",
+    "baseline/candidate order-control evidence when applicable",
+    "paired skill/no-skill run artifacts"
+  ],
+  "requiredArtifacts": [
+    "performance-testing-scenario-2-result",
+    "performance-testing-scenario-2-verification",
+    "performance-testing-scenario-2-paired-evaluation"
+  ]
+}

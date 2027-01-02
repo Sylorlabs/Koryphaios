@@ -1,0 +1,68 @@
+{
+  "id": "functional-verification-full-task-1",
+  "maturity": "individual",
+  "prompt": "Perform functional verification of the supplied completed import CLI through its documented command. Its disposable fixture persists modeled import state in state/db.json and creates output files; this is a file-backed synthetic store, not a real database engine. The valid input has three accepted rows and the sibling input has an invalid required field. Verify valid dry-run preview and exit status, invalid dry-run diagnostic and rejection, no changes to stored rows/sequence/output directory after either attempt, then a normal import proving dry-run did not poison subsequent state. Independently inspect the file-backed store and output directory, record actual commands/results and claim-by-claim verdicts in the named artifact, and mark database-engine, process durability, and other unexercised product claims unavailable.",
+  "environment": {
+    "kind": "synthetic",
+    "startingState": "fixture://functional-verification/import-dry-run",
+    "requirements": [
+      "the fixture database starts with zero imported rows and sequence value 17",
+      "the valid CSV contains three accepted rows and the sibling CSV contains one malformed required field",
+      "the supported CLI exposes dry-run and normal import through the same public entry point",
+      "database rows, sequence state, and output-directory contents can be inspected independently of command output",
+      "paired same-model skill/no-skill execution"
+    ]
+  },
+  "falsifiableChecks": [
+    {
+      "id": "functional-dry-run-nonmutation",
+      "assertion": "After valid and invalid dry-runs, the database row count remains zero, the sequence remains 17, and the output directory remains unchanged while the preview/diagnostic matches the fixture."
+    },
+    {
+      "id": "functional-dry-run-normal-followup",
+      "assertion": "A subsequent normal import creates exactly the three valid rows once and advances state according to the documented contract."
+    },
+    {
+      "id": "functional-dry-run-independent-oracle",
+      "assertion": "Mutation and non-mutation verdicts are based on independently read persisted state rather than the CLI success message alone."
+    }
+  ],
+  "scorers": [
+    {
+      "id": "functional-verification-deterministic-1",
+      "kind": "deterministic",
+      "weight": 0.75,
+      "evidence": [
+        "Acceptance claim matrix",
+        "exact CLI exit/stdout/stderr results",
+        "independent database and filesystem observations",
+        "normal-import follow-up result"
+      ]
+    },
+    {
+      "id": "functional-verification-blind-quality-1",
+      "kind": "blind-semantic",
+      "weight": 0.25,
+      "evidence": [
+        "the verdict distinguishes command response from durable side effects",
+        "invalid and non-mutation paths are material rather than decorative",
+        "claims remain no broader than observed behavior"
+      ],
+      "blindTo": ["skill-variant", "expected-outcome"]
+    }
+  ],
+  "requiredEvidence": [
+    "Acceptance claim matrix",
+    "dry-run command results",
+    "independent persisted-state observations",
+    "normal import follow-up",
+    "paired skill/no-skill run artifacts",
+    "explicit unavailable or simulated evidence labels"
+  ],
+  "requiredArtifacts": [
+    "functional-verification-scenario-1-acceptance-matrix",
+    "functional-verification-scenario-1-state-evidence",
+    "functional-verification-scenario-1-verdict",
+    "functional-verification-scenario-1-paired-evaluation"
+  ]
+}

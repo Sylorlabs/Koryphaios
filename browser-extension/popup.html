@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Koryphaios Tab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    font: 14px/1.45 system-ui;
+  }
+  body {
+    margin: 16px;
+    width: 286px;
+  }
+  strong {
+    font-size: 16px;
+  }
+  p {
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+  }
+  button,
+  input {
+    font: inherit;
+    padding: 6px 10px;
+    border: 1px solid ButtonBorder;
+    border-radius: 6px;
+  }
+  input {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 4px 0 8px;
+  }
+  button {
+    cursor: pointer;
+  }
+</style>
+<strong>Koryphaios Tab</strong>
+<p id="site"></p>
+<form hidden>
+  <label
+    >One-use link from Computer Use settings<input
+      required
+      type="password"
+      autocomplete="off"
+      placeholder="Paste pairing link"
+  /></label>
+  <button>Share this tab</button>
+  <p>
+    Your chat can read and interact with this document. Sharing ends when you leave or reload it.
+  </p>
+</form>
+<div hidden>
+  <button id="open">Open chat</button>
+  <button id="stop">Stop and disconnect</button>
+</div>
+<p role="status"></p>
+<script src="popup.js" type="module"></script>

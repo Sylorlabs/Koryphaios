@@ -1,0 +1,1367 @@
+/* Tool activity glyph animations.
+ *
+ * Plain (global) CSS on purpose: the glyph markup is injected as HTML strings
+ * from activity-glyphs.ts, so Svelte's scoped-style hashes would never reach
+ * it. Every rule is namespaced under .activity-icon and every class starts
+ * with `agi-`.
+ *
+ * Design contract: an icon is only animated while its tool call is running.
+ * The outline/body of an icon never rotates, pulses or glows as a whole -
+ * the motion always belongs to the object depicted. When animation is off
+ * (completed entry, reduced motion) the base styles below are a finished,
+ * legible icon rather than a blank frame.
+ */
+
+.activity-icon .agi {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.activity-icon .agi-dim {
+  opacity: 0.42;
+}
+
+/* Shared draw-in primitive. pathLength="100" normalises every path to 100
+   units, so dashoffset 100 -> 0 always draws from the first point. */
+.activity-icon .agi-read-line,
+.activity-icon .agi-create-page,
+.activity-icon .agi-cmd-line,
+.activity-icon .agi-found,
+.activity-icon .agi-fetch-stream,
+.activity-icon .agi-fetch-fill,
+.activity-icon .agi-check,
+.activity-icon .agi-note-line,
+.activity-icon .agi-critic-check,
+.activity-icon .agi-bot-wave,
+.activity-icon .agi-draft-line,
+.activity-icon .agi-git-flow,
+.activity-icon .agi-ask-q,
+.activity-icon .agi-relay-trail,
+.activity-icon .agi-mem-line,
+.activity-icon .agi-flow {
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 0;
+}
+
+/* Elements that only exist while the icon is running. Idle icons are complete
+   without them, so they start invisible. */
+.activity-icon .agi-scrap,
+.activity-icon .agi-context-sheet,
+.activity-icon .agi-bot-wave,
+.activity-icon .agi-git-flow,
+.activity-icon .agi-click,
+.activity-icon .agi-monitor-ping {
+  opacity: 0;
+}
+
+.activity-icon .agi-relay-trail {
+  opacity: 0.5;
+}
+.activity-icon .agi-flow {
+  opacity: 0.55;
+}
+.activity-icon .agi-mem-line {
+  opacity: 0.8;
+}
+
+.activity-icon .agi-note-page {
+  opacity: 0.35;
+}
+.activity-icon .agi-fetch-fill {
+  opacity: 0.45;
+}
+.activity-icon .agi-found {
+  opacity: 0.6;
+}
+.activity-icon .agi-cell-cursor {
+  opacity: 0.25;
+}
+.activity-icon .agi-attach-photo {
+  opacity: 0.72;
+}
+
+/* Origins for the glyphs that scale or rotate. Explicit view-box boxes
+   keep the pivot in SVG user units on every renderer. */
+.activity-icon .agi-mag,
+.activity-icon .agi-clip,
+.activity-icon .agi-clock-hand,
+.activity-icon .agi-scrap,
+.activity-icon .agi-cog-group,
+.activity-icon .agi-create-plus,
+.activity-icon .agi-create-fold {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+.activity-icon .agi-lid {
+  transform-box: view-box;
+  transform-origin: 4px 6.5px;
+}
+.activity-icon .agi-folder-front {
+  transform-box: view-box;
+  transform-origin: 12px 20px;
+}
+.activity-icon .agi-note-page {
+  transform-box: view-box;
+  transform-origin: 8.8px 12px;
+}
+.activity-icon .agi-create-fold {
+  transform-origin: 13.5px 3px;
+}
+.activity-icon .agi-clip {
+  transform-origin: 11px 11px;
+}
+.activity-icon .agi-tassel {
+  transform-box: view-box;
+  transform-origin: 19.6px 10.4px;
+}
+
+/* ── Read: pupil glides smoothly across a line, line scans in ───────── */
+.activity-icon.running .agi-pupil {
+  animation: agi-pupil-read 1.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-pupil-read {
+  0%,
+  100% {
+    transform: translateX(-1.8px);
+  }
+  50% {
+    transform: translateX(1.8px);
+  }
+}
+.activity-icon.running .agi-read-line {
+  animation: agi-read-scan 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-read-scan {
+  0%,
+  6% {
+    stroke-dashoffset: 100;
+    opacity: 0.25;
+  }
+  58%,
+  78% {
+    stroke-dashoffset: 0;
+    opacity: 0.75;
+  }
+  92%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ── Create: page draws, corner folds, plus stamps in ─────────────── */
+.activity-icon.running .agi-create-page {
+  animation: agi-create-draw 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-create-draw {
+  0%,
+  5% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  40%,
+  84% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  96%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.activity-icon.running .agi-create-fold {
+  animation: agi-create-fold 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-create-fold {
+  0%,
+  26% {
+    opacity: 0;
+    transform: rotate(-32deg);
+  }
+  42%,
+  86% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+}
+.activity-icon.running .agi-create-plus {
+  animation: agi-create-plus 1.7s cubic-bezier(0.2, 1.35, 0.4, 1) infinite;
+}
+@keyframes agi-create-plus {
+  0%,
+  34% {
+    opacity: 0;
+    transform: scale(0.25) rotate(-35deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12) rotate(0deg);
+  }
+  60%,
+  86% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: scale(0.75) rotate(0deg);
+  }
+}
+
+/* ── Terminal: the block cursor blinks hard on and off ───────────────
+   Linear, with the switch packed into 0.1% of the cycle (about a millisecond),
+   so it snaps like a real terminal cursor. Any eased fade here reads as a slow
+   phase-out instead of a blink. */
+.activity-icon.running .agi-cmd-caret {
+  animation: agi-caret-blink 1.06s linear infinite;
+}
+@keyframes agi-caret-blink {
+  0%,
+  49.9% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ── Search: lens sweeps smoothly, then ticks the match ────────────── */
+.activity-icon.running .agi-mag {
+  animation: agi-mag-sweep 1.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-mag-sweep {
+  0%,
+  100% {
+    transform: translateX(-2px) rotate(-4deg);
+  }
+  50% {
+    transform: translateX(2px) rotate(4deg);
+  }
+}
+.activity-icon.running .agi-found {
+  animation: agi-found 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-found {
+  0%,
+  34% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  52%,
+  74% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  90%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ── Folder: opens from the top along its bottom hinge as one unit ─── */
+.activity-icon.running .agi-folder-front {
+  animation: agi-folder-open 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-folder-open {
+  0%,
+  16%,
+  84%,
+  100% {
+    transform: translateY(0) scaleY(1) skewX(0deg);
+  }
+  45%,
+  58% {
+    transform: translateY(1.2px) scaleY(0.84) skewX(-5deg);
+  }
+}
+
+/* ── Web: a still globe under a smoothly orbiting magnifier ───────────
+   Nothing spins. The sphere keeps one equator and one meridian, and the
+   lens glides around the entire globe on an 8-point elliptical orbit over
+   3.2s with linear timing so velocity stays constant with no sharp stops
+   or reversals. */
+.activity-icon .agi-web-lens {
+  transform-box: view-box;
+  transform-origin: 14.8px 10.6px;
+}
+.activity-icon.running .agi-web-lens {
+  animation: agi-web-sweep 3.2s linear infinite;
+}
+@keyframes agi-web-sweep {
+  0%,
+  100% {
+    transform: translate(-1.23px, 0.48px);
+  }
+  12.5% {
+    transform: translate(-4.2px, -0.4px);
+  }
+  25% {
+    transform: translate(-7.17px, 0.48px);
+  }
+  37.5% {
+    transform: translate(-8.4px, 2.6px);
+  }
+  50% {
+    transform: translate(-7.17px, 4.72px);
+  }
+  62.5% {
+    transform: translate(-4.2px, 5.6px);
+  }
+  75% {
+    transform: translate(-1.23px, 4.72px);
+  }
+  87.5% {
+    transform: translate(0, 2.6px);
+  }
+}
+
+/* ── Fetch: one arrow drops into the tray and settles ──────────────── */
+.activity-icon.running .agi-incoming {
+  animation: agi-fetch-drop 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-fetch-drop {
+  0% {
+    transform: translateY(-9.6px);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  46%,
+  74% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  88%,
+  100% {
+    transform: translateY(1.4px);
+    opacity: 0;
+  }
+}
+
+/* ── Checklist: checks appear in order, all clear together ─────────── */
+.activity-icon.running .agi-check {
+  animation: agi-check-hold 1.64s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  animation-delay: var(--agi-d, 0s);
+}
+@keyframes agi-check-hold {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  12%,
+  76% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  86%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ── Notes: lines write, the page turns fully left on its spine ────── */
+.activity-icon .agi-note-page {
+  transform-origin: 8px 12px;
+}
+.activity-icon.running .agi-note-line {
+  animation: agi-note-write 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+  animation-delay: var(--agi-d, 0s);
+}
+@keyframes agi-note-write {
+  0%,
+  30% {
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+  }
+  40% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  44% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  48% {
+    opacity: 0.85;
+  }
+  88%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+  }
+}
+.activity-icon.running .agi-note-page {
+  animation: agi-note-turn 2.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+@keyframes agi-note-turn {
+  0%,
+  26% {
+    transform: perspective(40px) rotateY(0deg);
+    opacity: 1;
+  }
+  46% {
+    transform: perspective(40px) rotateY(-64deg);
+    opacity: 0.9;
+  }
+  58% {
+    transform: perspective(40px) rotateY(-88deg);
+    opacity: 0.45;
+  }
+  60%,
+  100% {
+    transform: perspective(40px) rotateY(-88deg);
+    opacity: 0;
+  }
+}
+
+/* ── Bases: the highlight lands in each real cell, reshaping exactly ── */
+.activity-icon.running .agi-cell-cursor {
+  animation: agi-cell-step 1.8s cubic-bezier(0.2, 0.9, 0.3, 1) infinite;
+}
+@keyframes agi-cell-step {
+  0%,
+  8%,
+  100% {
+    transform: translate(0, 0) scale(1, 1);
+    opacity: 0.3;
+  }
+  16%,
+  28% {
+    transform: translate(0, 0) scale(1, 1);
+    opacity: 0.28;
+  }
+  34%,
+  46% {
+    transform: translate(7px, 0) scale(1, 1);
+    opacity: 0.28;
+  }
+  52%,
+  64% {
+    transform: translate(7px, 5.2px) scale(1, 1);
+    opacity: 0.28;
+  }
+  70%,
+  82% {
+    transform: translate(0, 5.2px) scale(1, 1);
+    opacity: 0.28;
+  }
+  88% {
+    transform: translate(0, 10.4px) scale(1, 1);
+    opacity: 0.28;
+  }
+}
+
+/* ── Network: a packet visits each node smoothly ───────────────────── */
+.activity-icon.running .agi-net-packet {
+  animation: agi-net-route 1.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-net-route {
+  0%,
+  8% {
+    transform: translate(0, -5.4px);
+  }
+  26%,
+  34% {
+    transform: translate(-6.8px, 7.6px);
+  }
+  50% {
+    transform: translate(0, -5.4px);
+  }
+  74%,
+  82% {
+    transform: translate(6.8px, 7.6px);
+  }
+  100% {
+    transform: translate(0, -5.4px);
+  }
+}
+
+/* ── Canvas: dragging a split-pane divider ─────────────────────────── */
+.activity-icon.running .agi-split {
+  animation: agi-split-drag 1.7s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-split-drag {
+  0%,
+  100% {
+    transform: translateX(-1.5px);
+  }
+  50% {
+    transform: translateX(2.6px);
+  }
+}
+
+/* ── Properties: three independent sliders being adjusted ──────────── */
+.activity-icon.running .agi-k1 {
+  animation: agi-knob-1 1.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.activity-icon.running .agi-k2 {
+  animation: agi-knob-2 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.activity-icon.running .agi-k3 {
+  animation: agi-knob-3 1.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-knob-1 {
+  0%,
+  100% {
+    transform: translateX(-2.8px);
+  }
+  50% {
+    transform: translateX(3.8px);
+  }
+}
+@keyframes agi-knob-2 {
+  0%,
+  100% {
+    transform: translateX(2.8px);
+  }
+  50% {
+    transform: translateX(-3.8px);
+  }
+}
+@keyframes agi-knob-3 {
+  0%,
+  100% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(3.4px);
+  }
+}
+
+/* ── History: clock hand sweeps smoothly backwards ─────────────────── */
+.activity-icon.running .agi-clock-hand {
+  animation: agi-rewind 1.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-rewind {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+/* ── Draft: composing a line with a caret ──────────────────────────── */
+.activity-icon.running .agi-draft-line {
+  animation: agi-draft-type 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-draft-type {
+  0%,
+  6% {
+    stroke-dashoffset: 100;
+    opacity: 1;
+  }
+  46%,
+  78% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  92%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.activity-icon.running .agi-draft-caret {
+  animation:
+    agi-draft-caret 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite,
+    agi-draft-blink 0.9s ease-in-out infinite;
+}
+@keyframes agi-draft-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+@keyframes agi-draft-caret {
+  0%,
+  6% {
+    transform: translateX(0);
+  }
+  46%,
+  100% {
+    transform: translateX(6px);
+  }
+}
+
+/* ── Attachment: photo card slides into the paperclip ──────────────── */
+.activity-icon.running .agi-attach-photo {
+  animation: agi-attach-in 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-attach-in {
+  0%,
+  10% {
+    opacity: 0.4;
+    transform: translate(2.2px, 1.5px);
+  }
+  38%,
+  76% {
+    opacity: 0.95;
+    transform: translate(0, 0);
+  }
+  92%,
+  100% {
+    opacity: 0.4;
+    transform: translate(2.2px, 1.5px);
+  }
+}
+.activity-icon.running .agi-clip {
+  animation: agi-clip-catch 1.7s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-clip-catch {
+  0%,
+  24%,
+  90%,
+  100% {
+    transform: rotate(0deg);
+  }
+  44%,
+  72% {
+    transform: rotate(-6deg);
+  }
+}
+
+/* ── Critic: verdict checked off while a reflection crosses the shield ─ */
+.activity-icon .agi-shield-shine {
+  opacity: 0;
+}
+.activity-icon.running .agi-critic-check {
+  animation: agi-verdict 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-verdict {
+  0%,
+  6% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  36%,
+  76% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  90%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.activity-icon.running .agi-shield-shine {
+  animation: agi-shield-shine 2.4s ease-in-out infinite;
+}
+@keyframes agi-shield-shine {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  28% {
+    opacity: 0.9;
+  }
+  56% {
+    opacity: 0.9;
+    transform: translate(3.6px, 4.4px);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translate(3.6px, 4.4px);
+  }
+}
+
+/* ── Agent: eyes glide smoothly across work, antenna transmits ─────── */
+.activity-icon.running .agi-bot-eyes {
+  animation: agi-bot-scan 1.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-bot-scan {
+  0%,
+  100% {
+    transform: translate(-1.3px, 0);
+  }
+  25% {
+    transform: translate(0, -0.35px);
+  }
+  50% {
+    transform: translate(1.3px, 0);
+  }
+  75% {
+    transform: translate(0, 0.25px);
+  }
+}
+.activity-icon.running .agi-bot-wave {
+  animation: agi-bot-transmit 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  animation-delay: var(--agi-d, 0s);
+}
+@keyframes agi-bot-transmit {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  48%,
+  70% {
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+  }
+  88%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ── Session: balanced typing dots wave smoothly in sequence ───────── */
+.activity-icon.running .agi-type-dot {
+  animation: agi-typing 1.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite both;
+  animation-delay: var(--agi-d, 0s);
+}
+@keyframes agi-typing {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  35% {
+    transform: translateY(-1.8px);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+}
+
+/* ── Git: smooth curve flow and commit gliding along the branch ────── */
+.activity-icon.running .agi-git-flow {
+  animation: agi-git-flow 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-git-flow {
+  0%,
+  8% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.95;
+  }
+  58%,
+  80% {
+    stroke-dashoffset: 0;
+    opacity: 0.95;
+  }
+  92%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.activity-icon.running .agi-commit {
+  animation: agi-commit-travel 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-commit-travel {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  10%,
+  18% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  34% {
+    transform: translate(0, 4px);
+    opacity: 1;
+  }
+  48% {
+    transform: translate(-1.5px, 6.8px);
+    opacity: 1;
+  }
+  62% {
+    transform: translate(-4.5px, 8.2px);
+    opacity: 1;
+  }
+  76% {
+    transform: translate(-11px, 8.2px);
+    opacity: 1;
+  }
+  88% {
+    transform: translate(-11px, 12px);
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translate(-11px, 12px);
+    opacity: 0;
+  }
+}
+
+/* ── Context: a sheet glides smoothly out of the stack ─────────────── */
+.activity-icon.running .agi-context-sheet {
+  animation: agi-context-pull 1.7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-context-pull {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateX(-3.5px);
+  }
+  28% {
+    opacity: 0.7;
+    transform: translateX(-1.5px);
+  }
+  58%,
+  74% {
+    opacity: 0.7;
+    transform: translateX(2px);
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: translateX(4.5px);
+  }
+}
+
+/* ── Skill: the cap's tassel swings and settles ─────────────────────── */
+.activity-icon.running .agi-tassel {
+  animation: agi-tassel-swing 1.7s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-tassel-swing {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+/* ── Tool: a cog turns steadily while an unknown tool runs ─────────── */
+.activity-icon.running .agi-cog-group {
+  animation: agi-cog-turn 2s linear infinite;
+}
+@keyframes agi-cog-turn {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(45deg);
+  }
+}
+
+/* Origins for the newer glyphs. */
+.activity-icon .agi-monitor-hand,
+.activity-icon .agi-needle,
+.activity-icon .agi-leg-front,
+.activity-icon .agi-leg-back,
+.activity-icon .agi-arm-front,
+.activity-icon .agi-arm-back {
+  transform-box: view-box;
+}
+.activity-icon .agi-monitor-hand {
+  transform-origin: 12px 12.4px;
+}
+.activity-icon .agi-needle {
+  transform-origin: 12px 17.5px;
+}
+.activity-icon .agi-leg-front,
+.activity-icon .agi-leg-back {
+  transform-origin: 11px 12.1px;
+}
+.activity-icon .agi-arm-front {
+  transform-origin: 11.7px 9.7px;
+}
+.activity-icon .agi-arm-back {
+  transform-origin: 11.6px 9.8px;
+}
+.activity-icon .agi-click,
+.activity-icon .agi-monitor-ping,
+.activity-icon .agi-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ── Computer use: live dot, pointer glides, click ring snaps ──────── */
+.activity-icon.running .agi-live-dot {
+  animation: agi-live-blink 0.9s ease-in-out infinite;
+}
+@keyframes agi-live-blink {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.activity-icon.running .agi-cursor {
+  animation: agi-cursor-glide 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-cursor-glide {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  22%,
+  32% {
+    transform: translate(2.6px, 1.3px);
+  }
+  58%,
+  70% {
+    transform: translate(4.8px, 2.6px);
+  }
+}
+.activity-icon.running .agi-click {
+  animation: agi-click-pulse 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-click-pulse {
+  0%,
+  24% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  34% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  52%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+/* ── Ask: the question mark snaps in, then clears ──────────────────── */
+.activity-icon.running .agi-ask-q {
+  animation: agi-ask-draw 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-ask-draw {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  38%,
+  82% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.activity-icon.running .agi-ask-dot {
+  animation: agi-ask-dot 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-ask-dot {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  44%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ── Relay: plane darts along its route, trail streams behind ──────── */
+.activity-icon.running .agi-relay-plane {
+  animation: agi-relay-flight 1.05s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-relay-flight {
+  0% {
+    transform: translate(-1.3px, 0.5px);
+  }
+  34% {
+    transform: translate(1.1px, -0.4px);
+  }
+  60%,
+  86% {
+    transform: translate(1.1px, -0.4px);
+  }
+  100% {
+    transform: translate(-1.3px, 0.5px);
+  }
+}
+.activity-icon.running .agi-relay-trail {
+  animation: agi-relay-trail 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-relay-trail {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.7;
+  }
+  56%,
+  86% {
+    stroke-dashoffset: 0;
+    opacity: 0.7;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ── Memory: top line writes first, then the bottom line follows ───── */
+.activity-icon.running .agi-mem-line {
+  animation: agi-memory-line 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  animation-delay: var(--agi-d, 0s);
+}
+@keyframes agi-memory-line {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  6% {
+    opacity: 0.85;
+  }
+  20%,
+  84% {
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+  }
+  94%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ── MCP: the plug seats with a quick snap ─────────────────────────── */
+.activity-icon.running .agi-mcp-plug {
+  animation: agi-mcp-seat 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-mcp-seat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  30%,
+  68% {
+    transform: translateY(1.4px);
+  }
+}
+
+/* ── Goal: bow draws back, arrow releases into the bullseye ────────── */
+.activity-icon .agi-goal-arrow,
+.activity-icon .agi-bow {
+  transform-box: view-box;
+  transform-origin: 7.6px 11px;
+}
+.activity-icon.running .agi-bow {
+  animation: agi-bow-pull 1.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-bow-pull {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  34%,
+  48% {
+    transform: scaleX(0.72);
+  }
+}
+.activity-icon.running .agi-goal-arrow {
+  animation: agi-arrow-release 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-arrow-release {
+  0%,
+  16% {
+    transform: translateX(-1.6px);
+    opacity: 0.35;
+  }
+  34%,
+  48% {
+    transform: translateX(-2.8px);
+    opacity: 1;
+  }
+  56% {
+    transform: translateX(4.2px);
+    opacity: 1;
+  }
+  62%,
+  74% {
+    transform: translateX(4.6px);
+    opacity: 1;
+  }
+  86%,
+  100% {
+    transform: translateX(-1.6px);
+    opacity: 0.35;
+  }
+}
+.activity-icon.running .agi-goal-core {
+  animation: agi-goal-core 1.4s ease-out infinite;
+}
+@keyframes agi-goal-core {
+  0%,
+  56% {
+    opacity: 0.35;
+  }
+  64%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+/* ── Workflow: connectors snap from the entry steps to the outcome ──── */
+.activity-icon.running .agi-flow {
+  animation: agi-flow-draw 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  animation-delay: var(--agi-d, 0s);
+}
+@keyframes agi-flow-draw {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.7;
+  }
+  40%,
+  84% {
+    stroke-dashoffset: 0;
+    opacity: 0.7;
+  }
+  96%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* ── Monitor: hands tick forward, ping ring pulses from the rim ─────── */
+.activity-icon.running .agi-monitor-hand {
+  animation: agi-monitor-tick 1.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-monitor-tick {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+.activity-icon.running .agi-monitor-ping {
+  animation: agi-monitor-ping 1.8s ease-out infinite;
+}
+@keyframes agi-monitor-ping {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+/* ── Linked device: two computers pull apart, then snap together ────── */
+.activity-icon.running .agi-dev-left {
+  animation: agi-dev-left 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.activity-icon.running .agi-dev-right {
+  animation: agi-dev-right 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-dev-left {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-1.1px);
+  }
+  46%,
+  76% {
+    transform: translateX(0);
+  }
+}
+@keyframes agi-dev-right {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(1.1px);
+  }
+  46%,
+  76% {
+    transform: translateX(0);
+  }
+}
+
+/* ── Budget: the gauge needle sweeps across and snaps back ──────────── */
+.activity-icon.running .agi-needle {
+  animation: agi-budget-sweep 1.5s cubic-bezier(0.3, 1.25, 0.5, 1) infinite;
+}
+@keyframes agi-budget-sweep {
+  0%,
+  100% {
+    transform: rotate(-42deg);
+  }
+  45%,
+  62% {
+    transform: rotate(42deg);
+  }
+}
+
+/* ── Archive: arrow drops into the box, stops inside, disappears ────── */
+.activity-icon.running .agi-archive-card {
+  animation: agi-archive-drop 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes agi-archive-drop {
+  0% {
+    transform: translateY(-1.6px);
+    opacity: 0;
+  }
+  22% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  44%,
+  58% {
+    transform: translateY(1.6px);
+    opacity: 1;
+  }
+  76%,
+  100% {
+    transform: translateY(1.6px);
+    opacity: 0;
+  }
+}
+
+/* ── Create image: a sparkle pops over the finished frame ───────────── */
+.activity-icon.running .agi-spark {
+  animation: agi-spark-pop 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes agi-spark-pop {
+  0%,
+  100% {
+    transform: scale(0.55) rotate(-25deg);
+    opacity: 0.4;
+  }
+  35% {
+    transform: scale(1.25) rotate(0deg);
+    opacity: 1;
+  }
+  55%,
+  78% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+/* ── Create video: a little runner sprints in the cutscene frame ────── */
+.activity-icon.running .agi-runner {
+  animation: agi-runner-bob 0.52s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-runner-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-0.8px);
+  }
+}
+.activity-icon.running .agi-leg-front {
+  animation: agi-leg-front 0.52s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.activity-icon.running .agi-leg-back {
+  animation: agi-leg-back 0.52s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-leg-front {
+  0%,
+  100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(20deg);
+  }
+}
+@keyframes agi-leg-back {
+  0%,
+  100% {
+    transform: rotate(20deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+.activity-icon.running .agi-arm-front {
+  animation: agi-arm-front 0.52s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.activity-icon.running .agi-arm-back {
+  animation: agi-arm-back 0.52s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+@keyframes agi-arm-front {
+  0%,
+  100% {
+    transform: rotate(16deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+@keyframes agi-arm-back {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+/* Reduced motion: drop every animation; the base state above is already a
+   finished icon. Transient props (scraps, signal arcs, impact marks) stay
+   hidden, which is exactly the completed-state appearance. */
+@media (prefers-reduced-motion: reduce) {
+  .activity-icon.running *,
+  .activity-icon.running *::before,
+  .activity-icon.running *::after {
+    animation: none !important;
+  }
+}
+
+/* Usage measures quantities, distinct from the budget gauge. */
+.activity-icon .agi-usage-bar { transform-box: fill-box; transform-origin: center bottom; }
+.activity-icon.running .agi-usage-bar {
+  animation: agi-usage-bars 1.8s cubic-bezier(.35,.1,.25,1) infinite;
+  animation-delay: var(--agi-d);
+}
+@keyframes agi-usage-bars { 0%,100% { transform: scaleY(1); } 38% { transform: scaleY(.4); } 70% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .activity-icon.running .agi-usage-bar { animation: none; } }

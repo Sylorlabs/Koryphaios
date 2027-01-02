@@ -1,0 +1,5 @@
+# Fixture-local build output and Tauri codegen (regenerable, not source)
+.build/
+**/src-tauri/gen/
+node_modules/
+vendor/

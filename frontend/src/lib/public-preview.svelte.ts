@@ -1,0 +1,1007 @@
+// Public preview controller for koryphaios.com.
+//
+// Runs ONLY in the restricted public build (VITE_KORY_PUBLIC_PREVIEW=1). It
+// feeds the real Svelte stores and components with typed, scripted sample data
+// for three tasks in the fictional "Northstar" project. Nothing here contacts a
+// provider, a backend, the disk, or the network. Parent messages are validated
+// (source window, origin, message schema, action allowlist) and treated as
+// presentation choices only.
+
+import { tick } from 'svelte';
+import { authStore } from '$lib/stores/auth.svelte';
+import { sessionStore } from '$lib/stores/sessions.svelte';
+import { projectStore } from '$lib/stores/project.svelte';
+import { feedStore } from '$lib/stores/feed.svelte';
+import { providersStore } from '$lib/stores/providers.svelte';
+import { wsStore } from '$lib/stores/websocket.svelte';
+import { checklistStore } from '$lib/stores/checklists.svelte';
+import { fallbackChainStore } from '$lib/stores/fallback-chain.svelte';
+import type { FeedEntry, FeedEntryType } from '$lib/types';
+import type { Session } from '@koryphaios/shared';
+import {
+  PREVIEW_MODEL_LABELS,
+  PREVIEW_PRIMARY_MODEL,
+  addPreviewChecklists,
+  applyPreviewChartArtifacts,
+  applyPreviewExportArtifacts,
+  getPreviewFallbackChain,
+  registerDemoSessions,
+  resetPreviewDemoState,
+  seedPreviewChecklists,
+  setPreviewActiveSessionId,
+  setPreviewChecklistItemStatus,
+} from '$lib/demo-api';
+
+export type PreviewScenarioId = 'chart' | 'plan' | 'models';
+export type PreviewStatus = 'ready' | 'running' | 'waiting' | 'stopped' | 'complete' | 'error';
+
+export type PreviewGuide =
+  | { kind: 'choice'; prompt: string; options: string[] }
+  | { kind: 'approval'; prompt: string }
+  | { kind: 'declined' };
+
+export const publicPreview = $state({
+  scenario: 'chart' as PreviewScenarioId,
+  status: 'ready' as PreviewStatus,
+  started: false,
+  prompt: '',
+  promptRevision: 0,
+  guide: null as PreviewGuide | null,
+  canSkip: false,
+  canReplay: false,
+  ready: false,
+});
+
+const PROJECT = '/demo/Northstar';
+
+const META: Record<
+  PreviewScenarioId,
+  { title: string; sessionId: string; prompt: string; model: string }
+> = {
+  chart: {
+    title: 'Weekly signups',
+    sessionId: 'pv-chart',
+    prompt:
+      'Add a chart showing signups over the last seven days. Include an empty state and a test.',
+    model: PREVIEW_PRIMARY_MODEL,
+  },
+  plan: {
+    title: 'Plan a change',
+    sessionId: 'pv-plan',
+    prompt: 'Plan a CSV export for this dashboard. Wait for my approval before changing files.',
+    model: PREVIEW_PRIMARY_MODEL,
+  },
+  models: {
+    title: 'Switch models',
+    sessionId: 'pv-models',
+    prompt: 'Review the chart for accessibility and suggest a fix.',
+    model: PREVIEW_PRIMARY_MODEL,
+  },
+};
+
+const SCENARIO_LIST: { id: PreviewScenarioId; label: string }[] = [
+  { id: 'chart', label: 'Weekly signups' },
+  { id: 'plan', label: 'Plan a change' },
+  { id: 'models', label: 'Switch models' },
+];
+
+const CHART_RESPONSE = `I added a seven-day signup chart. It groups signups by local date and shows “No signups this week” when there’s no data. Both tests passed.
+
+\`\`\`chart
+{"type":"bar","title":"Signups over the last seven days","labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],"datasets":[{"label":"Signups","data":[12,19,15,24,21,28,26]}]}
+\`\`\``;
+
+const MODELS_RESPONSE = `The bars show the trend, but the exact numbers are hard to read. Add a table below the chart so anyone can check the daily totals.
+
+| Day | Signups |
+| --- | --- |
+| Monday | 12 |
+| Tuesday | 19 |
+| Wednesday | 15 |
+| Thursday | 24 |
+| Friday | 21 |
+| Saturday | 28 |
+| Sunday | 26 |`;
+
+type StoredEntry = Omit<FeedEntry, 'id'>;
+
+const initialLogs: Record<PreviewScenarioId, StoredEntry[]> = {
+  chart: [],
+  plan: [],
+  models: [],
+};
+let logs: Record<PreviewScenarioId, StoredEntry[]> = cloneLogs();
+const completed: Record<PreviewScenarioId, boolean> = {
+  chart: false,
+  plan: false,
+  models: false,
+};
+
+let runId = 0;
+let timers: number[] = [];
+let toolCounter = 0;
+let bridgeStarted = false;
+let seeded = false;
+
+function cloneLogs(): Record<PreviewScenarioId, StoredEntry[]> {
+  return {
+    chart: initialLogs.chart.map((entry) => ({ ...entry })),
+    plan: initialLogs.plan.map((entry) => ({ ...entry })),
+    models: initialLogs.models.map((entry) => ({ ...entry })),
+  };
+}
+
+function metaFor(sessionId: string): PreviewScenarioId {
+  const found = SCENARIO_LIST.find((item) => META[item.id].sessionId === sessionId);
+  return found?.id ?? 'chart';
+}
+
+function kory(type: FeedEntryType, text: string, metadata?: Record<string, unknown>): StoredEntry {
+  return {
+    timestamp: Date.now(),
+    type,
+    agentId: 'kory-manager',
+    agentName: 'Kory',
+    glowClass: 'glow-kory',
+    text,
+    ...(metadata ? { metadata } : {}),
+  };
+}
+
+function user(text: string): StoredEntry {
+  return {
+    timestamp: Date.now(),
+    type: 'user_message',
+    agentId: 'user',
+    agentName: 'You',
+    glowClass: '',
+    text,
+  };
+}
+
+function tool(name: string, output: string, agentName = 'Kory'): StoredEntry {
+  return {
+    timestamp: Date.now(),
+    type: 'tool_result',
+    agentId: 'kory-manager',
+    agentName,
+    glowClass: 'glow-kory',
+    text: '',
+    metadata: {
+      toolResult: {
+        callId: `preview-tool-${++toolCounter}`,
+        name,
+        output,
+        isError: false,
+        durationMs: 240,
+      },
+    },
+  };
+}
+
+function buildInitialLogs(): void {
+  initialLogs.chart = [
+    user('The dashboard shows 12 signups for Monday. My teammate sees 11. Why?'),
+    kory('content', 'The dashboard groups signups by UTC. A signup just after midnight can fall on Sunday for your teammate. I’ll use the visitor’s local time, as specified in the project notes.'),
+  ];
+  initialLogs.plan = [
+    kory(
+      'content',
+      'Plan mode is on. Describe the change you want planned. Files change only after you approve the plan.',
+    ),
+  ];
+  initialLogs.models = [
+    kory(
+      'content',
+      'The Dashboard chart is ready for review. Check the fallback order, then press Send.',
+    ),
+  ];
+}
+
+const CHART_CHECKLISTS = [
+  {
+    id: 'pv-chart-build',
+    sessionId: 'pv-chart',
+    title: 'Build the chart',
+    items: ['Read the project note', 'Group signups by local date', 'Draw the chart'],
+  },
+  {
+    id: 'pv-chart-check',
+    sessionId: 'pv-chart',
+    title: 'Check the result',
+    items: ['Test an empty week', 'Test a signup near midnight'],
+  },
+];
+
+const PLAN_CHECKLISTS = [
+  {
+    id: 'pv-plan-prepare',
+    sessionId: 'pv-plan',
+    title: 'Prepare the export',
+    items: ['Use the selected rows', 'Keep the column order', 'Escape commas and quotes'],
+  },
+  {
+    id: 'pv-plan-verify',
+    sessionId: 'pv-plan',
+    title: 'Verify the file',
+    items: ['Check an empty table', 'Check a name containing a comma'],
+  },
+];
+
+function previewModel(provider: string, id: string, name: string, reasoningLevels: string[]) {
+  return {
+    id,
+    name,
+    provider,
+    contextWindow: 128_000,
+    maxOutputTokens: 32_768,
+    contextVerified: true,
+    canReason: true,
+    reasoningLevels,
+  };
+}
+
+function previewProvider(input: {
+  name: string;
+  label: string;
+  authMode: 'api_key' | 'auth_only';
+  models: ReturnType<typeof previewModel>[];
+  accounts: Array<{ id: string; label: string; active: boolean; hasApiKey: boolean }>;
+}) {
+  const ids = input.models.map((model) => model.id);
+  return {
+    name: input.name,
+    label: input.label,
+    enabled: true,
+    authenticated: true,
+    authSource: 'Demo account',
+    models: ids,
+    selectedModels: ids,
+    allAvailableModels: input.models,
+    hideModelSelector: false,
+    authMode: input.authMode,
+    supportsApiKey: input.authMode === 'api_key',
+    supportsAuthToken: input.authMode === 'auth_only',
+    requiresBaseUrl: false,
+    accounts: input.accounts.map((account) => ({
+      id: account.id,
+      provider: input.name,
+      label: account.label,
+      source: 'saved',
+      active: account.active,
+      hasApiKey: account.hasApiKey,
+    })),
+    activeAccountId: input.accounts.find((account) => account.active)?.id ?? input.accounts[0]?.id,
+  };
+}
+
+// Latest models from the app catalog evidence. The primary model is GPT-6.2
+// Sol on Codex CLI; the fallback chain uses Claude, OpenAI and DeepSeek.
+const PREVIEW_PROVIDERS = [
+  previewProvider({
+    name: 'codex',
+    label: 'Codex CLI',
+    authMode: 'auth_only',
+    models: [
+      previewModel('codex', 'gpt-6.2-sol', 'GPT-6.2 Sol', ['low', 'medium', 'high']),
+      previewModel('codex', 'gpt-6.2-astra', 'GPT-6.2 Astra', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+    ],
+    accounts: [
+      { id: 'codex-personal', label: 'Personal', active: true, hasApiKey: false },
+      { id: 'codex-work', label: 'Work', active: false, hasApiKey: false },
+    ],
+  }),
+  previewProvider({
+    name: 'claude',
+    label: 'Claude Code',
+    authMode: 'auth_only',
+    models: [
+      previewModel('claude', 'claude-fable-5-2', 'Claude Fable 5.2', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('claude', 'claude-opus-5-5', 'Claude Opus 5.5', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('claude', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('claude', 'claude-haiku-5-5', 'Claude Haiku 5.5', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+    ],
+    accounts: [{ id: 'claude-personal', label: 'Personal', active: true, hasApiKey: false }],
+  }),
+  previewProvider({
+    name: 'openai',
+    label: 'OpenAI',
+    authMode: 'api_key',
+    models: [
+      previewModel('openai', 'gpt-6.2-sol', 'GPT-6.2 Sol', ['low', 'medium', 'high']),
+      previewModel('openai', 'gpt-6.2-astra', 'GPT-6.2 Astra', [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      ]),
+      previewModel('openai', 'gpt-6.1-terra', 'GPT-6.1 Terra', ['low', 'medium', 'high']),
+    ],
+    accounts: [{ id: 'openai-personal', label: 'Personal', active: true, hasApiKey: true }],
+  }),
+  previewProvider({
+    name: 'deepseek',
+    label: 'DeepSeek',
+    authMode: 'api_key',
+    models: [
+      previewModel('deepseek', 'deepseek-v4.1-flash', 'DeepSeek V4.1 Flash', [
+        'low',
+        'high',
+        'max',
+      ]),
+    ],
+    accounts: [
+      { id: 'deepseek-personal', label: 'Personal', active: true, hasApiKey: true },
+    ],
+  }),
+];
+
+function mkSession(
+  id: string,
+  title: string,
+  messageCount: number,
+  interactionMode: 'act' | 'plan' = 'act',
+): Session & { interactionMode: 'act' | 'plan' } {
+  const timestamp = Date.now();
+  return {
+    id,
+    title,
+    workingDirectory: PROJECT,
+    messageCount,
+    totalTokensIn: 0,
+    totalTokensOut: 0,
+    totalCost: 0,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    interactionMode,
+  };
+}
+
+function clearTimers(): void {
+  for (const timer of timers) window.clearTimeout(timer);
+  timers = [];
+}
+
+function at(ms: number, fn: () => void): void {
+  const myRun = runId;
+  const timer = window.setTimeout(() => {
+    if (myRun !== runId) return;
+    fn();
+  }, ms);
+  timers.push(timer);
+}
+
+function newRun(): number {
+  clearTimers();
+  return ++runId;
+}
+
+function plainGuide(): PreviewGuide | null {
+  const guide = publicPreview.guide;
+  if (!guide) return null;
+  if (guide.kind === 'choice') {
+    return { kind: 'choice', prompt: guide.prompt, options: [...guide.options] };
+  }
+  if (guide.kind === 'approval') return { kind: 'approval', prompt: guide.prompt };
+  return { kind: 'declined' };
+}
+
+function emitState(): void {
+  if (typeof window === 'undefined' || window.parent === window) return;
+  const payload = {
+    source: 'koryphaios-preview',
+    type: 'state',
+    scenario: publicPreview.scenario,
+    status: publicPreview.status,
+    started: publicPreview.started,
+    guide: plainGuide(),
+    canSkip: publicPreview.canSkip,
+    canReplay: publicPreview.canReplay,
+  };
+  try {
+    window.parent.postMessage(payload, window.location.origin);
+  } catch {
+    // A state snapshot must never break the preview. The next transition
+    // posts a fresh, clone-safe snapshot.
+  }
+}
+
+function setStatus(status: PreviewStatus, extra: Partial<typeof publicPreview> = {}): void {
+  publicPreview.status = status;
+  publicPreview.canSkip = status === 'running' || status === 'waiting';
+  publicPreview.canReplay = status === 'complete' || status === 'stopped' || status === 'error';
+  Object.assign(publicPreview, extra);
+  emitState();
+}
+
+function currentSessionId(): string {
+  return META[publicPreview.scenario].sessionId;
+}
+
+function appendEntry(scenario: PreviewScenarioId, entry: StoredEntry): void {
+  logs[scenario].push(entry);
+  const sessionId = META[scenario].sessionId;
+  if (sessionId === sessionStore.activeSessionId) {
+    feedStore.addFeedEntryForSession(sessionId, { ...entry, timestamp: Date.now() });
+  }
+}
+
+function pushLiveContent(scenario: PreviewScenarioId, chunk: string): void {
+  const sessionId = META[scenario].sessionId;
+  if (sessionId === sessionStore.activeSessionId) {
+    feedStore.accumulateFeedEntry(sessionId, kory('content', chunk));
+  }
+}
+
+function tokenize(text: string): string[] {
+  return text.match(/\S+\s*/g) ?? [text];
+}
+
+/** Stream a response word by word. Logs one final content entry so switching
+ *  back to the thread restores the exact full answer. */
+function streamContent(
+  scenario: PreviewScenarioId,
+  fullText: string,
+  onDone: () => void,
+  options: { delayMs?: number } = {},
+): void {
+  const placeholder = kory('content', '');
+  logs[scenario].push(placeholder);
+  const sessionId = META[scenario].sessionId;
+  const tokens = tokenize(fullText);
+  const delayMs = options.delayMs ?? 90;
+  let index = 0;
+  const step = () => {
+    if (index >= tokens.length) {
+      placeholder.text = fullText;
+      onDone();
+      return;
+    }
+    const chunk = tokens[index++];
+    placeholder.text += chunk;
+    if (sessionId === sessionStore.activeSessionId) {
+      feedStore.accumulateFeedEntry(sessionId, kory('content', chunk));
+    }
+    at(delayMs, step);
+  };
+  step();
+}
+
+async function markChecklistItem(
+  listId: string,
+  itemId: string,
+  status: 'done' | 'pending' = 'done',
+): Promise<void> {
+  if (!setPreviewChecklistItemStatus(listId, itemId, status)) return;
+  await checklistStore.refresh();
+}
+
+function seedChartChecklists(): void {
+  seedPreviewChecklists(CHART_CHECKLISTS);
+}
+
+function seedPlanChecklistsOnce(): void {
+  addPreviewChecklists(PLAN_CHECKLISTS);
+}
+
+async function restoreScenarioFeed(scenario: PreviewScenarioId): Promise<void> {
+  const sessionId = META[scenario].sessionId;
+  await tick();
+  // The session sync effect loads an empty history asynchronously. Wait for
+  // that handoff, then restore this scenario's own feed rows.
+  await new Promise((resolve) => window.setTimeout(resolve, 140));
+  if (sessionStore.activeSessionId !== sessionId) return;
+  feedStore.clearFeed(sessionId);
+  for (const entry of logs[scenario]) {
+    feedStore.addFeedEntryForSession(sessionId, { ...entry });
+  }
+  await checklistStore.refresh();
+}
+
+function setPrompt(prompt: string): void {
+  publicPreview.prompt = prompt;
+  publicPreview.promptRevision = publicPreview.promptRevision + 1;
+}
+
+/** Seed the whole preview. Called from the root layout once. */
+export function seedPublicPreview(): void {
+  if (seeded) return;
+  seeded = true;
+  buildInitialLogs();
+  logs = cloneLogs();
+
+  authStore.setUser({ id: 'preview', email: 'demo@koryphaios.com', name: 'Demo' } as never);
+  providersStore.setProviderStatusList(PREVIEW_PROVIDERS as never);
+  projectStore.setProject(PROJECT);
+
+  const sessions = [
+    mkSession('pv-chart', 'Weekly signups', 2),
+
+  ];
+  seedChartChecklists();
+  resetPreviewDemoState();
+  seedChartChecklists();
+  registerDemoSessions(sessions as never);
+  sessionStore.seedDemoSessions(sessions as never, 'pv-chart');
+
+  setPreviewActiveSessionId('pv-chart');
+  publicPreview.scenario = 'chart';
+  publicPreview.status = 'ready';
+  publicPreview.started = false;
+  publicPreview.guide = null;
+  publicPreview.canSkip = false;
+  publicPreview.canReplay = false;
+  setPrompt(META.chart.prompt);
+  publicPreview.ready = true;
+
+  void restoreScenarioFeed('chart').then(() => {
+    emitState();
+    if (window.parent !== window) {
+      window.parent.postMessage(
+        { source: 'koryphaios-preview', type: 'ready' },
+        window.location.origin,
+      );
+    }
+    void fallbackChainStore.loadRoleChains();
+  });
+  startPreviewBridge();
+}
+
+export async function selectPreviewScenario(scenario: PreviewScenarioId): Promise<void> {
+  if (scenario !== 'chart') return;
+  newRun();
+  publicPreview.scenario = scenario;
+  publicPreview.started = completed[scenario];
+  publicPreview.guide = null;
+  publicPreview.status = completed[scenario] ? 'complete' : 'ready';
+  publicPreview.canSkip = false;
+  publicPreview.canReplay = completed[scenario];
+  setPrompt(completed[scenario] ? '' : META[scenario].prompt);
+  const sessionId = META[scenario].sessionId;
+  if (sessionStore.activeSessionId !== sessionId) {
+    sessionStore.activeSessionId = sessionId;
+  }
+  setPreviewActiveSessionId(sessionId);
+  emitState();
+  await restoreScenarioFeed(scenario);
+  emitState();
+}
+
+function initialFeedForScenario(scenario: PreviewScenarioId): void {
+  logs[scenario] = initialLogs[scenario].map((entry) => ({ ...entry }));
+  completed[scenario] = false;
+  const sessionId = META[scenario].sessionId;
+  if (sessionStore.activeSessionId === sessionId) {
+    feedStore.clearFeed(sessionId);
+    for (const entry of logs[scenario]) {
+      feedStore.addFeedEntryForSession(sessionId, { ...entry });
+    }
+    wsStore.setDemoSessionChanges(sessionId, []);
+  }
+}
+
+export async function resetPreview(): Promise<void> {
+  newRun();
+  const scenario = publicPreview.scenario;
+  const sessionId = META[scenario].sessionId;
+  resetPreviewDemoState();
+  seedChartChecklists();
+  initialFeedForScenario(scenario);
+  publicPreview.status = 'ready';
+  publicPreview.started = false;
+  publicPreview.guide = null;
+  publicPreview.canSkip = false;
+  publicPreview.canReplay = false;
+  setPrompt(META[scenario].prompt);
+  await checklistStore.refresh();
+  await fallbackChainStore.loadRoleChains();
+  emitState();
+}
+
+export async function previewStop(): Promise<void> {
+  if (publicPreview.status !== 'running' && publicPreview.status !== 'waiting') return;
+  newRun();
+  publicPreview.guide = null;
+  appendEntry(
+    publicPreview.scenario,
+    kory('system', 'Stopped. Use Replay to run this sample again.'),
+  );
+  setStatus('stopped');
+}
+
+export function previewSend(): void {
+  if (publicPreview.status === 'running' || publicPreview.status === 'waiting') return;
+  const scenario = publicPreview.scenario;
+  initialFeedForScenario(scenario);
+  publicPreview.started = true;
+  publicPreview.guide = null;
+  setPrompt('');
+  startScenarioRun(scenario);
+}
+
+export async function replayPreview(): Promise<void> {
+  if (publicPreview.status === 'running' || publicPreview.status === 'waiting') return;
+  const scenario = publicPreview.scenario;
+  const replayId = newRun();
+  publicPreview.started = true;
+  setStatus('running');
+  // Replay keeps the visitor's fallback chain order but restores this
+  // scenario's own feed, checklists and review changes.
+  if (scenario !== 'models') {
+    resetPreviewDemoState();
+    seedChartChecklists();
+    if (scenario === 'plan') seedPlanChecklistsOnce();
+    await checklistStore.refresh();
+  } else {
+    wsStore.setDemoSessionChanges(META.models.sessionId, []);
+  }
+  if (runId !== replayId) return;
+  initialFeedForScenario(scenario);
+  publicPreview.guide = null;
+  setPrompt('');
+  startScenarioRun(scenario);
+}
+
+export function skipPreview(): void {
+  if (publicPreview.status !== 'running' && publicPreview.status !== 'waiting') return;
+  const scenario = publicPreview.scenario;
+  newRun();
+  finishImmediately(scenario);
+}
+
+function finishImmediately(scenario: PreviewScenarioId): void {
+  if (scenario === 'chart') {
+    if (!logs.chart.some((entry) => entry.text === CHART_RESPONSE)) {
+      // Rebuild the finished feed so skipping at any point, including mid-stream,
+      // gives the same result as a full run: project note, file edits, chart,
+      // the response and the test output.
+      const entries: StoredEntry[] = [
+        ...initialLogs.chart.map((entry) => ({ ...entry })),
+        user(META.chart.prompt),
+        tool(
+          'read_note',
+          'Read the Northstar project note: Show weekly signups in the visitor’s local time.',
+        ),
+        tool(
+          'edit_file',
+          'Updated src/routes/dashboard/WeeklySignups.svelte (+42 -0)\n- groups signups by local date\n- shows “No signups this week” when the week is empty',
+        ),
+        tool(
+          'write_file',
+          'Added tests/weekly-signups.test.ts (+24)\n- an empty week shows the empty state\n- a signup near midnight stays on its local day',
+        ),
+        kory('content', CHART_RESPONSE),
+        tool(
+          'bun test tests/weekly-signups.test.ts',
+          'PASS tests/weekly-signups.test.ts\n  an empty week shows the empty state\n  a signup near midnight stays on its local day\n\n2 pass, 0 fail (scripted preview)',
+          'Tests',
+        ),
+      ];
+      logs.chart = entries;
+      if (sessionStore.activeSessionId === META.chart.sessionId) {
+        feedStore.clearFeed(META.chart.sessionId);
+        for (const entry of entries) {
+          feedStore.addFeedEntryForSession(META.chart.sessionId, { ...entry });
+        }
+      }
+    }
+    void completeChart();
+  } else if (scenario === 'plan') {
+    if (publicPreview.guide?.kind === 'choice') {
+      void choosePreviewOption('Visible rows', true);
+    } else if (publicPreview.guide?.kind === 'approval') {
+      void approvePreviewPlan(true);
+    }
+  } else if (scenario === 'models') {
+    const chain = getPreviewFallbackChain();
+    if (!chain.steps.length) {
+      appendEntry(
+        'models',
+        kory(
+          'error',
+          'The selected model is unavailable. Choose another model or turn on a fallback.',
+        ),
+      );
+      setStatus('error');
+      return;
+    }
+    if (!logs.models.some((entry) => entry.text === MODELS_RESPONSE)) {
+      const placeholder = kory('content', MODELS_RESPONSE);
+      logs.models.push(placeholder);
+      if (sessionStore.activeSessionId === META.models.sessionId) {
+        feedStore.addFeedEntryForSession(META.models.sessionId, { ...placeholder });
+      }
+    }
+    const step = chain.steps[0];
+    const label =
+      PREVIEW_MODEL_LABELS[`${step.provider}:${step.model}`] ?? `${step.provider} / ${step.model}`;
+    appendEntry('models', kory('system', `Completed with ${label}.`));
+    setStatus('complete');
+  }
+}
+
+async function markChecklistItems(pairs: Array<[listId: string, itemId: string]>): Promise<void> {
+  // Sequential so the shared in-memory checklist state never races between
+  // refresh responses.
+  for (const [listId, itemId] of pairs) {
+    await markChecklistItem(listId, itemId);
+  }
+}
+
+async function completeChart(): Promise<void> {
+  await markChecklistItems([
+    ['pv-chart-build', 'pv-chart-build-item-1'],
+    ['pv-chart-build', 'pv-chart-build-item-2'],
+    ['pv-chart-build', 'pv-chart-build-item-3'],
+    ['pv-chart-check', 'pv-chart-check-item-1'],
+    ['pv-chart-check', 'pv-chart-check-item-2'],
+  ]);
+  wsStore.setDemoSessionChanges(META.chart.sessionId, applyPreviewChartArtifacts());
+  completed.chart = true;
+  setStatus('complete');
+}
+
+function startScenarioRun(scenario: PreviewScenarioId): void {
+  newRun();
+  setStatus('running');
+  if (scenario === 'chart') {
+    appendEntry('chart', user(META.chart.prompt));
+    at(800, () => {
+      appendEntry(
+        'chart',
+        tool(
+          'read_note',
+          'Read the Northstar project note: Show weekly signups in the visitor’s local time.',
+        ),
+      );
+      void markChecklistItem('pv-chart-build', 'pv-chart-build-item-1');
+    });
+    at(1700, () => {
+      appendEntry(
+        'chart',
+        tool(
+          'edit_file',
+          'Updated src/routes/dashboard/WeeklySignups.svelte (+42 -0)\n- groups signups by local date\n- shows “No signups this week” when the week is empty',
+        ),
+      );
+      void markChecklistItem('pv-chart-build', 'pv-chart-build-item-2');
+    });
+    at(2600, () => {
+      appendEntry(
+        'chart',
+        tool(
+          'write_file',
+          'Added tests/weekly-signups.test.ts (+24)\n- an empty week shows the empty state\n- a signup near midnight stays on its local day',
+        ),
+      );
+      void markChecklistItem('pv-chart-build', 'pv-chart-build-item-3');
+    });
+    at(3500, () => {
+      streamContent('chart', CHART_RESPONSE, () => {
+        appendEntry(
+          'chart',
+          tool(
+            'bun test tests/weekly-signups.test.ts',
+            'PASS tests/weekly-signups.test.ts\n  an empty week shows the empty state\n  a signup near midnight stays on its local day\n\n2 pass, 0 fail (scripted preview)',
+            'Tests',
+          ),
+        );
+        at(500, () => void completeChart());
+      });
+    });
+    return;
+  }
+
+  if (scenario === 'plan') {
+    appendEntry('plan', user(META.plan.prompt));
+    at(900, () => {
+      appendEntry(
+        'plan',
+        kory('content', 'I’ll plan the CSV export for the Dashboard view. One question first.'),
+      );
+    });
+    at(1600, () => {
+      publicPreview.guide = {
+        kind: 'choice',
+        prompt: 'Which rows should the export include?',
+        options: ['Visible rows', 'All rows'],
+      };
+      setStatus('waiting');
+    });
+    return;
+  }
+
+  appendEntry('models', user(META.models.prompt));
+  const chain = getPreviewFallbackChain();
+  at(800, () => {
+    if (!chain.steps.length) {
+      appendEntry(
+        'models',
+        kory(
+          'error',
+          'The selected model is unavailable. Choose another model or turn on a fallback.',
+        ),
+      );
+      setStatus('error');
+      return;
+    }
+    const primaryLabel = PREVIEW_MODEL_LABELS[PREVIEW_PRIMARY_MODEL] ?? PREVIEW_PRIMARY_MODEL;
+    appendEntry(
+      'models',
+      kory('thought', `${primaryLabel} returned a rate limit. Checking the fallback order.`),
+    );
+    appendEntry(
+      'models',
+      kory(
+        'system',
+        'The first model is unavailable. The next model in your list will continue the review.',
+      ),
+    );
+  });
+  at(1600, () => {
+    if (!chain.steps.length) return;
+    const step = chain.steps[0];
+    const label =
+      PREVIEW_MODEL_LABELS[`${step.provider}:${step.model}`] ?? `${step.provider} / ${step.model}`;
+    appendEntry('models', kory('thought', `Continuing the review with ${label}.`));
+    streamContent('models', MODELS_RESPONSE, () => {
+      appendEntry('models', kory('system', `Completed with ${label}.`));
+      completed.models = true;
+      setStatus('complete');
+    });
+  });
+}
+
+export async function choosePreviewOption(value: string, instant = false): Promise<void> {
+  if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'choice') return;
+  if (!publicPreview.guide.options.includes(value)) return;
+  if (instant) newRun();
+  publicPreview.guide = null;
+  appendEntry('plan', user(value));
+  appendEntry('plan', kory('thought', `Export scope: ${value}.`));
+  seedPlanChecklistsOnce();
+  await checklistStore.refresh();
+  appendEntry(
+    'plan',
+    kory(
+      'content',
+      'I’ll keep the current column order and quote fields that contain commas. No files have changed.',
+    ),
+  );
+  publicPreview.guide = { kind: 'approval', prompt: 'Approve the plan to add the CSV export.' };
+  setStatus('waiting');
+}
+
+export async function approvePreviewPlan(instant = false): Promise<void> {
+  if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'approval') return;
+  if (instant) newRun();
+  publicPreview.guide = null;
+  setStatus('running');
+  appendEntry(
+    'plan',
+    tool(
+      'edit_file',
+      'Added src/lib/exportRows.ts (+24 -0)\n+export function escapeCsvField(value: string): string {\n+  return /[",\\n]/.test(value) ? `"${value.replace(/"/g, \'""\')}"` : value;\n+}',
+    ),
+  );
+  appendEntry(
+    'plan',
+    kory(
+      'content',
+      'Export helper added. Sample CSV:\n\n```csv\nName,Signups\n"North, Inc.",24\n```\n\nVisible rows are exported in the current column order.\n\n',
+    ),
+  );
+  await markChecklistItems([
+    ['pv-plan-prepare', 'pv-plan-prepare-item-1'],
+    ['pv-plan-prepare', 'pv-plan-prepare-item-2'],
+    ['pv-plan-prepare', 'pv-plan-prepare-item-3'],
+    ['pv-plan-verify', 'pv-plan-verify-item-1'],
+    ['pv-plan-verify', 'pv-plan-verify-item-2'],
+  ]);
+  wsStore.setDemoSessionChanges(META.plan.sessionId, applyPreviewExportArtifacts());
+  streamContent('plan', 'I added the CSV export and checked both sample cases.', () => {
+    completed.plan = true;
+    setStatus('complete');
+  });
+}
+
+export function declinePreviewPlan(): void {
+  if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'approval') return;
+  publicPreview.guide = { kind: 'declined' };
+  appendEntry('plan', kory('content', 'The plan is saved. No files changed.'));
+  completed.plan = true;
+  setStatus('complete');
+}
+
+// ─── Parent bridge ──────────────────────────────────────────────────────────
+
+function isScenarioId(value: unknown): value is PreviewScenarioId {
+  return value === 'chart';
+}
+
+function onParentMessage(event: MessageEvent): void {
+  if (window.parent === window || event.source !== window.parent) return;
+  if (event.origin !== window.location.origin) return;
+  const data = event.data as Record<string, unknown> | null;
+  if (!data || data.source !== 'koryphaios-site' || data.type !== 'command') return;
+  const action = data.action;
+  if (action === 'select' && isScenarioId(data.scenario)) {
+    void selectPreviewScenario(data.scenario);
+  } else if (action === 'send') {
+    previewSend();
+  } else if (action === 'stop') {
+    void previewStop();
+  } else if (action === 'replay') {
+    void replayPreview();
+  } else if (action === 'reset') {
+    void resetPreview();
+  } else if (action === 'skip') {
+    skipPreview();
+  } else if (action === 'choose' && typeof data.value === 'string') {
+    void choosePreviewOption(data.value);
+  } else if (action === 'approve') {
+    void approvePreviewPlan();
+  } else if (action === 'decline') {
+    declinePreviewPlan();
+  }
+  // Unknown actions are ignored (unavailable by default).
+}
+
+function escapePreview(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented || window.parent === window) return;
+  // Close any open menu or dialog first; only a later Escape exits expansion.
+  if (
+    document.querySelector(
+      '[role=dialog], [role=menu], [role=listbox], [aria-haspopup][aria-expanded=true], .model-picker-trigger[aria-expanded=true], .reasoning-picker-trigger[aria-expanded=true]',
+    )
+  )
+    return;
+  window.parent.postMessage({ source: 'koryphaios-preview', type: 'exit' }, window.location.origin);
+}
+
+export function startPreviewBridge(): void {
+  if (bridgeStarted || typeof window === 'undefined') return;
+  bridgeStarted = true;
+  window.addEventListener('message', onParentMessage);
+  window.addEventListener('keydown', escapePreview);
+}
+
+export function disposePublicPreview(): void {
+  newRun();
+  if (bridgeStarted && typeof window !== 'undefined') {
+    window.removeEventListener('message', onParentMessage);
+    window.removeEventListener('keydown', escapePreview);
+    bridgeStarted = false;
+  }
+}
