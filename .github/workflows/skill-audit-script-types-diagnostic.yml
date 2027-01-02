@@ -1,0 +1,364 @@
+name: V0.5 Audit CLI Static Type Diagnostics
+
+# Compile source types only. Never execute either audit CLI or its ledger operations.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-audit-script-types-static-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  KORY_FREEBUFF_RUNTIME_SMOKE: '0'
+  NODE_DISABLE_COMPILE_CACHE: '1'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  audit-cli-types:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and frozen dependencies
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/checkpoint/koryphaios-v05-audit-script-types-static-diagnostic-20270102
+          test "$RUNNER_OS" = Linux
+          test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+          test "$KORY_FREEBUFF_RUNTIME_SMOKE" = 0
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          base='e56cea6aed6cdd3667fad7d1b3537e0ba7157b5f'
+          workflow='.github/workflows/skill-audit-script-types-diagnostic.yml'
+          test "$(git rev-parse "$base^{tree}")" = 'c40d4d5e8d916db37ec4c542575b19d44d1d202a'
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $base"
+          test "$(git diff --no-renames --name-status "$base" HEAD)" = "$(printf 'A\t%s' "$workflow")"
+          test -z "$(git ls-tree "$base" -- "$workflow")"
+          workflow_blob="$(git rev-parse --verify "HEAD:$workflow")"
+
+          assert_working_source() {
+            test "$(git rev-parse HEAD)" = "$head"
+            test "$(bun --version)" = "$BUN_VERSION"
+            test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+            test "$KORY_FREEBUFF_RUNTIME_SMOKE" = 0
+            git diff --quiet HEAD --
+            test ! -e bunfig.toml
+            test ! -L bunfig.toml
+            test ! -e .bunfig.toml
+            test ! -L .bunfig.toml
+
+            while IFS=' ' read -r blob p; do
+              test "$(git ls-tree "$base" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+              test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+              test "$(git hash-object --no-filters -- "$p")" = "$blob"
+            done <<'EXACT_CONTROLS'
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          d07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts
+          25d7f2646d54f15a1863ea427f9230461fbd91a5 backend/src/kory/skill-evaluations.ts
+          bbaa46474b5748dcc60d838c750bcf061c61cbc8 backend/src/kory/skill-v1-audit.ts
+          43c62e9f707b7467c9e494e07fdb5ebe62367b3b backend/src/kory/skill-v1-quality.ts
+          690b64809f853a276ab72fedc3014aea74501ec6 backend/src/kory/skill-preview.ts
+          f456851d1488a0f79e00b86955caa76f59298287 backend/src/kory/skill-qualifications.ts
+          ec784037cc303d9f63ca8dd834e9feed65528888 backend/src/kory/skill-update-conflicts.ts
+          affa0095a38a24753351b9f3301ade8207c7a954 backend/src/kory/bundled-v1-pack.ts
+          bbd52957a76489a00b79468fab1779307b6620c7 backend/src/kory/bundled-v1-pack-pin.ts
+          80155f655b574c59730136035a7d74d04f676e6e backend/src/kory/professional-skill-definitions.ts
+          798b652d89aa3b02b28c6516b829c43471889e13 backend/src/kory/specialist-skill-definitions.ts
+          ba815599215c0793e29d7df365f315432820f049 backend/src/kory/skill-playbooks.ts
+          d92a54ab4ce535ee87dcae1f734cf3fa0b358528 backend/src/kory/plan-mode-skill.ts
+          ef650e1f9623f0315f30e8dba5b8ac04e3c1d2b1 backend/src/kory/response-style-skill.ts
+          9dbe72ad81666fdd1645c149f16d887a8579dfa7 backend/src/kory/__tests__/skill-revision-identity.test.ts
+          579231fc8f92b77a1bda39a2464c7f1c8dd641aa backend/src/kory/__tests__/skill-audit-revision.test.ts
+          fa5e734be5308be693950d05a767ff5d784fa0f8 backend/src/kory/__tests__/skill-explicit-scope-receipt.test.ts
+          201f77be15904c05d0cea19aa89aaa7536d5eb06 backend/src/kory/skill-health.ts
+          7c17c39ce7b04ce12e22dc07b38007f091e129e2 backend/src/kory/__tests__/skill-health-ledger.test.ts
+          bdc400f2aa4e1e9edcaedc38e99e5e7a098c8256 backend/src/kory/__tests__/skill-health-inventory-observation.test.ts
+          a1788a0cd1b647561dde095446cdce4b1c1e2032 backend/src/eval/skills/skill-eval-current-contract.ts
+          82ff9a3e350d81fddd8d24d6f5d31c0c3ebcc9c9 backend/src/eval/skills/skill-eval-execution.ts
+          75bcf9d100d8424df5642e4b6346102e67a4deb8 backend/src/eval/skills/skill-eval-fixtures.ts
+          68b039dad1dbae81b2c524631bbd2bede4063016 backend/src/eval/skills/skill-eval-eligibility.ts
+          9364d17670b6426f9a38919468535339c3f40e27 scripts/test-backend-isolated.ts
+          82fae3bd0d477c924236c733174c3c856df6eac4 scripts/test-backend-outer-report.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          d68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts
+          447daf97f15ea707b8e084b145ffd1ae7aceca18 scripts/check-changed-format.ts
+          c5af61971484dee930fcd7e1c22103768c2f52a8 skills-v1/release.json
+          35c779dd0b30ef5764de7a1c9f15dcac47630103 skills-v1/verification/kory.json
+          7d410af9356a1273af885d5f7a37d1afc4305860 skills-v1/verification/SKILL.md
+          a4b874dad7c9e1234fe7ca940152e47d029a4e28 skills-v1/verification/evals/routing.jsonl
+          e7d40daad9bd19212ef24875391f14860a529fa4 skills-v1/verification/evals/tasks/scenario-1.json
+          7ea83cfb1797a2de4644d2253fb8f5a0b6c9fed5 skills-v1/verification/evals/tasks/scenario-2.json
+          3d335236738fab48a8ea7bc8e4b151bc16cf9033 skills-v1/verification/references/sources.md
+          da626cbab704ab4e5fe33b86c5080941121ef0e7 backend/src/kory/__tests__/skill-authored-audit-receipt.test.ts
+          af30c16c51ce8cdeb0b664e3b8edb73cf7da6912 backend/src/kory/skills.ts
+          922b3ec2ffa2784b1126f802ec02f5c126cf4056 scripts/audit-skill-v1-qualification.ts
+          203056ed96335fc60b46441dcf2411e124f147e4 scripts/sync-skill-v1-audit.ts
+          3fbf7ac16cdaa4608cc5a0db55599b3f80f2dbae .github/workflows/skill-authored-audit-receipt-diagnostic.yml
+          EXACT_CONTROLS
+
+            test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $workflow_blob"$'\t'"$workflow"
+            test "$(git hash-object --no-filters -- "$workflow")" = "$workflow_blob"
+            others="$(git ls-files --others -- backend/src/ backend/__tests__/ backend/test/ shared/src/ scripts/ skills-v1/)"
+            test -z "$others"
+            tracked="$(git ls-files -- \
+              ':(glob)backend/__tests__/**/*.test.ts' \
+              ':(glob)backend/src/**/*.test.ts' \
+              ':(glob)backend/test/**/*.test.ts' | LC_ALL=C sort)"
+            test "$(printf '%s\n' "$tracked" | wc -l | tr -d '[:space:]')" = 829
+            test "$(printf '%s\n' "$tracked" | sha256sum | cut -d ' ' -f 1)" = 703c24da52d62fd782776d2c7748f4ca62ade06df51594028ef58816db85a5a2
+          }
+
+          assert_working_source
+          bun install --frozen-lockfile
+          assert_working_source
+
+      - name: Check exact pinned formatting
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            .github/workflows/skill-audit-script-types-diagnostic.yml \
+            scripts/audit-skill-v1-qualification.ts \
+            scripts/sync-skill-v1-audit.ts \
+            backend/src/kory/__tests__/skill-authored-audit-receipt.test.ts \
+            backend/src/kory/skills.ts
+
+      # The ordinary backend config explicitly omits scripts/. Add just the two
+      # CLI source roots to its actual parsed root set. Never import target modules.
+      - name: Typecheck backend and both CLI source files without execution
+        id: static_types
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const { createRequire } = require('node:module');
+          const { resolve } = require('node:path');
+
+          function check() {
+            const root = process.cwd();
+            const backendRequire = createRequire(resolve(root, 'backend/package.json'));
+            const ts = backendRequire('typescript');
+            if (ts.version !== '5.9.3') throw new Error('compiler version');
+            console.log('Pinned backend TypeScript 5.9.3');
+
+            const targets = [
+              resolve(root, 'scripts/audit-skill-v1-qualification.ts'),
+              resolve(root, 'scripts/sync-skill-v1-audit.ts'),
+            ];
+            const targetLabels = ['qualification-script', 'sync-script'];
+            const auditLedger = resolve(root, 'skills-v1/audit-ledger.json');
+            function refuseRuntimeData(file) {
+              const path = resolve(file);
+              if (path === auditLedger || path.includes('/.koryphaios/skills/')) {
+                throw new Error('runtime ledger read refused');
+              }
+            }
+
+            // Do not print compiler diagnostic messages, file paths or source text.
+            function summarize(diagnostics) {
+              const counts = new Map();
+              let errors = 0;
+              for (const diagnostic of diagnostics) {
+                const target = diagnostic.file
+                  ? targets.indexOf(resolve(diagnostic.file.fileName))
+                  : -1;
+                const location = target === -1
+                  ? 'other-or-config'
+                  : targetLabels[target];
+                if (!Number.isSafeInteger(diagnostic.code) ||
+                    !Number.isSafeInteger(diagnostic.category)) {
+                  throw new Error('invalid diagnostic');
+                }
+                const key = location + ' category=' + diagnostic.category + ' TS' + diagnostic.code;
+                counts.set(key, (counts.get(key) || 0) + 1);
+                if (diagnostic.category === ts.DiagnosticCategory.Error) errors++;
+              }
+              for (const key of [...counts.keys()].sort()) {
+                console.log('Static type diagnostic: ' + key + ' count=' + counts.get(key));
+              }
+              console.log('Static type diagnostics: total=' + diagnostics.length + ' errors=' + errors);
+              return errors === 0;
+            }
+
+            const fatal = [];
+            const config = ts.getParsedCommandLineOfConfigFile(
+              resolve(root, 'backend/tsconfig.json'),
+              {},
+              {
+                ...ts.sys,
+                readFile: (file) => {
+                  refuseRuntimeData(file);
+                  return ts.sys.readFile(file);
+                },
+                onUnRecoverableConfigFileDiagnostic: (diagnostic) => fatal.push(diagnostic),
+              },
+            );
+            const configDiagnostics = [...fatal, ...(config?.errors || [])];
+            if (!config || configDiagnostics.length !== 0) {
+              summarize(configDiagnostics);
+              throw new Error('config diagnostics');
+            }
+            if (config.options.noEmit !== true ||
+                config.options.incremental === true ||
+                config.options.composite === true ||
+                config.options.traceResolution === true ||
+                config.options.plugins?.length) {
+              throw new Error('unexpected compiler options');
+            }
+
+            const baseRoots = config.fileNames.map((file) => resolve(file));
+            const baseSet = new Set(baseRoots);
+            if (baseRoots.length === 0 || baseRoots.length !== baseSet.size ||
+                targets.some((file) => baseSet.has(file))) {
+              throw new Error('unexpected original compiler roots');
+            }
+            const rootNames = [...baseRoots, ...targets];
+            const options = { ...config.options, noEmit: true, incremental: false };
+            const host = ts.createCompilerHost(options, true);
+            const originalRead = host.readFile.bind(host);
+            const originalSource = host.getSourceFile.bind(host);
+            host.readFile = (file) => {
+              refuseRuntimeData(file);
+              return originalRead(file);
+            };
+            host.getSourceFile = (file, ...args) => {
+              refuseRuntimeData(file);
+              return originalSource(file, ...args);
+            };
+            host.writeFile = () => { throw new Error('static write refused'); };
+            const program = ts.createProgram({
+              rootNames,
+              options,
+              host,
+              projectReferences: config.projectReferences,
+            });
+            const actualRoots = new Set(program.getRootFileNames().map((file) => resolve(file)));
+            if (actualRoots.size !== rootNames.length ||
+                rootNames.some((file) => !actualRoots.has(file)) ||
+                targets.some((file) => {
+                  const source = program.getSourceFile(file);
+                  return !source || source.isDeclarationFile;
+                })) {
+              throw new Error('missing exact compiler root');
+            }
+            console.log('Static type roots: backend=' + baseRoots.length + ' audit-added=2');
+            return summarize(ts.getPreEmitDiagnostics(program));
+          }
+
+          try {
+            if (!check()) process.exitCode = 1;
+          } catch {
+            console.error('Static TypeScript proof unavailable or failed.');
+            process.exitCode = 1;
+          }
+          NODE
+
+      - name: Verify static proof preserved source
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD --
+          others="$(git ls-files --others -- backend/src/ backend/__tests__/ backend/test/ shared/src/ scripts/ skills-v1/)"
+          test -z "$others"
+          while IFS=' ' read -r blob p; do
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'EXACT_CONTROLS'
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          d07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts
+          25d7f2646d54f15a1863ea427f9230461fbd91a5 backend/src/kory/skill-evaluations.ts
+          bbaa46474b5748dcc60d838c750bcf061c61cbc8 backend/src/kory/skill-v1-audit.ts
+          43c62e9f707b7467c9e494e07fdb5ebe62367b3b backend/src/kory/skill-v1-quality.ts
+          690b64809f853a276ab72fedc3014aea74501ec6 backend/src/kory/skill-preview.ts
+          f456851d1488a0f79e00b86955caa76f59298287 backend/src/kory/skill-qualifications.ts
+          ec784037cc303d9f63ca8dd834e9feed65528888 backend/src/kory/skill-update-conflicts.ts
+          affa0095a38a24753351b9f3301ade8207c7a954 backend/src/kory/bundled-v1-pack.ts
+          bbd52957a76489a00b79468fab1779307b6620c7 backend/src/kory/bundled-v1-pack-pin.ts
+          80155f655b574c59730136035a7d74d04f676e6e backend/src/kory/professional-skill-definitions.ts
+          798b652d89aa3b02b28c6516b829c43471889e13 backend/src/kory/specialist-skill-definitions.ts
+          ba815599215c0793e29d7df365f315432820f049 backend/src/kory/skill-playbooks.ts
+          d92a54ab4ce535ee87dcae1f734cf3fa0b358528 backend/src/kory/plan-mode-skill.ts
+          ef650e1f9623f0315f30e8dba5b8ac04e3c1d2b1 backend/src/kory/response-style-skill.ts
+          9dbe72ad81666fdd1645c149f16d887a8579dfa7 backend/src/kory/__tests__/skill-revision-identity.test.ts
+          579231fc8f92b77a1bda39a2464c7f1c8dd641aa backend/src/kory/__tests__/skill-audit-revision.test.ts
+          fa5e734be5308be693950d05a767ff5d784fa0f8 backend/src/kory/__tests__/skill-explicit-scope-receipt.test.ts
+          201f77be15904c05d0cea19aa89aaa7536d5eb06 backend/src/kory/skill-health.ts
+          7c17c39ce7b04ce12e22dc07b38007f091e129e2 backend/src/kory/__tests__/skill-health-ledger.test.ts
+          bdc400f2aa4e1e9edcaedc38e99e5e7a098c8256 backend/src/kory/__tests__/skill-health-inventory-observation.test.ts
+          a1788a0cd1b647561dde095446cdce4b1c1e2032 backend/src/eval/skills/skill-eval-current-contract.ts
+          82ff9a3e350d81fddd8d24d6f5d31c0c3ebcc9c9 backend/src/eval/skills/skill-eval-execution.ts
+          75bcf9d100d8424df5642e4b6346102e67a4deb8 backend/src/eval/skills/skill-eval-fixtures.ts
+          68b039dad1dbae81b2c524631bbd2bede4063016 backend/src/eval/skills/skill-eval-eligibility.ts
+          9364d17670b6426f9a38919468535339c3f40e27 scripts/test-backend-isolated.ts
+          82fae3bd0d477c924236c733174c3c856df6eac4 scripts/test-backend-outer-report.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          d68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts
+          447daf97f15ea707b8e084b145ffd1ae7aceca18 scripts/check-changed-format.ts
+          c5af61971484dee930fcd7e1c22103768c2f52a8 skills-v1/release.json
+          35c779dd0b30ef5764de7a1c9f15dcac47630103 skills-v1/verification/kory.json
+          7d410af9356a1273af885d5f7a37d1afc4305860 skills-v1/verification/SKILL.md
+          a4b874dad7c9e1234fe7ca940152e47d029a4e28 skills-v1/verification/evals/routing.jsonl
+          e7d40daad9bd19212ef24875391f14860a529fa4 skills-v1/verification/evals/tasks/scenario-1.json
+          7ea83cfb1797a2de4644d2253fb8f5a0b6c9fed5 skills-v1/verification/evals/tasks/scenario-2.json
+          3d335236738fab48a8ea7bc8e4b151bc16cf9033 skills-v1/verification/references/sources.md
+          da626cbab704ab4e5fe33b86c5080941121ef0e7 backend/src/kory/__tests__/skill-authored-audit-receipt.test.ts
+          af30c16c51ce8cdeb0b664e3b8edb73cf7da6912 backend/src/kory/skills.ts
+          922b3ec2ffa2784b1126f802ec02f5c126cf4056 scripts/audit-skill-v1-qualification.ts
+          203056ed96335fc60b46441dcf2411e124f147e4 scripts/sync-skill-v1-audit.ts
+          3fbf7ac16cdaa4608cc5a0db55599b3f80f2dbae .github/workflows/skill-authored-audit-receipt-diagnostic.yml
+          EXACT_CONTROLS
+          workflow='.github/workflows/skill-audit-script-types-diagnostic.yml'
+          blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$blob"
