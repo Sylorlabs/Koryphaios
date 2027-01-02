@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const MYSQL_RUNTIME_IMAGE = 'mysql:8.4.6';
 export const MYSQL_RUNTIME_BLOCKER = `Full-task qualification requires an available local Docker runtime with the pinned ${MYSQL_RUNTIME_IMAGE} image so online DDL, metadata-lock, write-concurrency, InnoDB deadlock, retry, and idempotency checks execute on the real MySQL engine.`;
@@ -24,7 +25,9 @@ function command(args: string[], options?: { input?: string; timeout?: number })
 
 export function mysqlRuntimeReadiness(): readonly string[] {
   if (mysqlReadinessCache) return mysqlReadinessCache;
-  const image = command(['image', 'inspect', MYSQL_RUNTIME_IMAGE], { timeout: 15_000 });
+  const image = observeHealthPhase('container-image-inspect', () =>
+    command(['image', 'inspect', MYSQL_RUNTIME_IMAGE], { timeout: 15_000 }),
+  );
   mysqlReadinessCache = image.status === 0 ? [] : [MYSQL_RUNTIME_BLOCKER];
   return mysqlReadinessCache;
 }

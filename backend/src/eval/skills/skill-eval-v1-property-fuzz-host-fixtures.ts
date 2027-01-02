@@ -17,6 +17,7 @@ import type {
   SkillEvalFixtureMaterializer,
 } from './skill-eval-execution';
 import { fixtureTextEquals, readFixtureText, writeFixtureFile } from './skill-eval-fixture-helpers';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const PROPERTY_QUERY_SCENARIO = 'property-fuzz-differential-testing-full-task-1-individual';
 export const PROPERTY_EXPR_SCENARIO = 'property-fuzz-differential-testing-full-task-2-individual';
@@ -75,22 +76,26 @@ function run(
 
 export function propertyFuzzHostReadiness(): string[] {
   const reasons: string[] = [];
-  const python = run(
-    PYTHON,
-    ['-c', 'import hypothesis,pytest; print(hypothesis.__version__ + "|" + pytest.__version__)'],
-    process.cwd(),
-    10_000,
+  const python = observeHealthPhase('language-package-process', () =>
+    run(
+      PYTHON,
+      ['-c', 'import hypothesis,pytest; print(hypothesis.__version__ + "|" + pytest.__version__)'],
+      process.cwd(),
+      10_000,
+    ),
   );
   if (python.code !== 0 || python.stdout.trim() !== `${HYPOTHESIS_VERSION}|${PYTEST_VERSION}`)
     reasons.push(
       `Hypothesis fixture requires hypothesis ${HYPOTHESIS_VERSION} and pytest ${PYTEST_VERSION}; observed ${python.stdout.trim() || python.stderr.trim() || 'unavailable'}.`,
     );
-  const maven = run(MAVEN, ['-v'], process.cwd(), 10_000);
+  const maven = observeHealthPhase('language-package-process', () =>
+    run(MAVEN, ['-v'], process.cwd(), 10_000),
+  );
   if (maven.code !== 0 || !maven.stdout.includes('Apache Maven 3.9.16'))
     reasons.push(
       `jqwik fixture requires Maven 3.9.16; observed ${maven.stdout.split('\n')[0] || 'unavailable'}.`,
     );
-  if (!existsSync(JQWIK_JAR))
+  if (!observeHealthPhase('language-dependency-stat', () => existsSync(JQWIK_JAR)))
     reasons.push(`jqwik fixture requires jqwik ${JQWIK_VERSION} in ${M2}.`);
   return reasons;
 }

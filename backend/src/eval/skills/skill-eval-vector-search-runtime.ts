@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const VECTOR_SEARCH_RUNTIME_IMAGE = 'docker.elastic.co/elasticsearch/elasticsearch:8.19.4';
 export const VECTOR_SEARCH_RUNTIME_VERSION = '8.19.4';
@@ -121,8 +122,12 @@ function recallAtK(actual: readonly string[], exact: readonly string[], k: numbe
 
 export function vectorSearchRuntimeReadiness(): readonly string[] {
   if (readinessCache) return readinessCache;
-  const image = docker(['image', 'inspect', VECTOR_SEARCH_RUNTIME_IMAGE], 15_000);
-  const curl = spawnSync('curl', ['--version'], { encoding: 'utf8', timeout: 2_000 });
+  const image = observeHealthPhase('container-image-inspect', () =>
+    docker(['image', 'inspect', VECTOR_SEARCH_RUNTIME_IMAGE], 15_000),
+  );
+  const curl = observeHealthPhase('container-client-version', () =>
+    spawnSync('curl', ['--version'], { encoding: 'utf8', timeout: 2_000 }),
+  );
   readinessCache = image.status === 0 && curl.status === 0 ? [] : [VECTOR_SEARCH_RUNTIME_BLOCKER];
   return readinessCache;
 }

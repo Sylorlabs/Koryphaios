@@ -106,8 +106,13 @@ export function currentV1SkillEvaluationContracts(
     // A dynamic readiness getter can probe a host runtime. Read it once so
     // the same contract uses one observation instead of re-running the probe.
     const declared = observeHealthPhase('registry-readiness', () => {
-      const readiness = selected?.readinessBlockers;
-      return typeof readiness === 'function' ? readiness.call(selected) : readiness;
+      const readiness = observeHealthPhase(
+        'registry-readiness-get',
+        () => selected?.readinessBlockers,
+      );
+      return typeof readiness === 'function'
+        ? observeHealthPhase('registry-readiness-call', () => readiness.call(selected))
+        : readiness;
     });
     const readinessBlockers = [
       ...new Set(

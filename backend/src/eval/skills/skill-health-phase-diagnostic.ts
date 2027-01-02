@@ -4,6 +4,7 @@ import { writeSync } from 'node:fs';
 // Diagnostic branch only. No environment switch or production registration.
 // At most 32 begin/end pairs, partitioned so common phases cannot exhaust
 // the budget for a later child-process category.
+// Prior media phases retain aggregate counts but no repeated marker pairs.
 const PAIRS = {
   'catalog-list': 1,
   'health-key': 1,
@@ -15,18 +16,25 @@ const PAIRS = {
   'registry-exports': 1,
   'registry-match': 1,
   'registry-readiness': 1,
-  'audio-media-version': 2,
-  'audio-filters': 2,
-  'audio-encoders': 2,
-  'video-media-version': 2,
-  'video-filters': 2,
-  'video-encoders': 2,
-  'video-aux-version': 1,
-  'speech-version': 2,
-  'speech-media-version': 2,
-  'speech-runtime-import': 1,
-  'shared-speech-generate': 2,
-  'shared-speech-decode': 2,
+  'audio-media-version': 0,
+  'audio-filters': 0,
+  'audio-encoders': 0,
+  'video-media-version': 0,
+  'video-filters': 0,
+  'video-encoders': 0,
+  'video-aux-version': 0,
+  'speech-version': 0,
+  'speech-media-version': 0,
+  'speech-runtime-import': 0,
+  'shared-speech-generate': 0,
+  'shared-speech-decode': 0,
+  'registry-readiness-get': 2,
+  'registry-readiness-call': 2,
+  'container-image-inspect': 4,
+  'container-client-version': 2,
+  'language-version-process': 6,
+  'language-package-process': 3,
+  'language-dependency-stat': 1,
 } as const;
 type Phase = keyof typeof PAIRS;
 const PHASES = Object.keys(PAIRS) as Phase[];

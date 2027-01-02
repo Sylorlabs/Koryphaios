@@ -19,6 +19,7 @@ import type {
 } from './skill-eval-execution';
 import { fixtureTextEquals, readFixtureText, writeFixtureFile } from './skill-eval-fixture-helpers';
 import { canonicalizePath } from '../../runtime/platform';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const V1_HOST_RUNTIME_VERSIONS = {
   go: '1.27.1',
@@ -96,15 +97,19 @@ function probe(executable: string, args: string[]): string {
 }
 
 export function goHostReadiness(): string[] {
-  const observed = probe(GO, ['version']);
+  const observed = observeHealthPhase('language-version-process', () => probe(GO, ['version']));
   return observed.includes(`go${V1_HOST_RUNTIME_VERSIONS.go} `)
     ? []
     : [`Go fixture requires Go ${V1_HOST_RUNTIME_VERSIONS.go}; observed ${observed}.`];
 }
 
 export function phpHostReadiness(): string[] {
-  const php = run(PHP, ['-r', 'echo PHP_VERSION;'], process.cwd(), 3_000);
-  const composer = probe(COMPOSER, ['--version', '--no-ansi']);
+  const php = observeHealthPhase('language-version-process', () =>
+    run(PHP, ['-r', 'echo PHP_VERSION;'], process.cwd(), 3_000),
+  );
+  const composer = observeHealthPhase('language-package-process', () =>
+    probe(COMPOSER, ['--version', '--no-ansi']),
+  );
   const reasons: string[] = [];
   if (php.code !== 0 || php.stdout.trim() !== V1_HOST_RUNTIME_VERSIONS.php)
     reasons.push(
@@ -118,7 +123,9 @@ export function phpHostReadiness(): string[] {
 }
 
 export function dotnetHostReadiness(): string[] {
-  const result = run(DOTNET, ['--version'], process.cwd(), 3_000);
+  const result = observeHealthPhase('language-version-process', () =>
+    run(DOTNET, ['--version'], process.cwd(), 3_000),
+  );
   const observed = result.code === 0 ? result.stdout.trim() : 'unavailable';
   return observed === V1_HOST_RUNTIME_VERSIONS.dotnet
     ? []

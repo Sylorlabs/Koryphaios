@@ -8,6 +8,7 @@ import type {
   SkillEvalFixtureMaterializer,
 } from './skill-eval-execution';
 import { fixtureTextEquals, readFixtureText, writeFixtureFile } from './skill-eval-fixture-helpers';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const KOTLIN_COROUTINE_SCENARIO = 'kotlin-engineering-full-task-1-individual';
 export const KOTLIN_SEALED_SCENARIO = 'kotlin-engineering-full-task-2-individual';
@@ -66,20 +67,24 @@ function run(executable: string, args: string[], cwd: string, timeoutMs = 12_000
 
 export function kotlinHostReadiness(): string[] {
   const reasons: string[] = [];
-  const compiler = run(KOTLINC, ['-version'], process.cwd(), HOST_READINESS_TIMEOUT_MS);
+  const compiler = observeHealthPhase('language-version-process', () =>
+    run(KOTLINC, ['-version'], process.cwd(), HOST_READINESS_TIMEOUT_MS),
+  );
   const compilerText = `${compiler.stdout}${compiler.stderr}`;
   if (compiler.code !== 0 || !compilerText.includes(`kotlinc-jvm ${KOTLIN_VERSION}`))
     reasons.push(
       `Kotlin fixture requires kotlinc ${KOTLIN_VERSION}; observed ${compilerText.trim() || 'unavailable'}.`,
     );
-  const java = run(JAVA, ['-version'], process.cwd(), HOST_READINESS_TIMEOUT_MS);
+  const java = observeHealthPhase('language-version-process', () =>
+    run(JAVA, ['-version'], process.cwd(), HOST_READINESS_TIMEOUT_MS),
+  );
   const javaText = `${java.stdout}${java.stderr}`;
   if (java.code !== 0 || !javaText.includes(`openjdk version "${KOTLIN_JAVA_VERSION}"`))
     reasons.push(
       `Kotlin fixture requires OpenJDK ${KOTLIN_JAVA_VERSION}; observed ${javaText.split('\n')[0] || 'unavailable'}.`,
     );
   for (const jar of [COROUTINES_CORE, COROUTINES_TEST]) {
-    if (!existsSync(jar))
+    if (!observeHealthPhase('language-dependency-stat', () => existsSync(jar)))
       reasons.push(`Kotlin coroutine fixture requires pinned runtime jar ${jar}.`);
   }
   return reasons;

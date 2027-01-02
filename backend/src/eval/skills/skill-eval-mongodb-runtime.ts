@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const MONGODB_RUNTIME_IMAGE = 'mongo:8.0.12';
 
@@ -31,7 +32,9 @@ function command(args: string[], options?: { input?: string; timeout?: number })
 
 export function mongodbRuntimeReadiness(): readonly string[] {
   if (mongodbReadinessCache) return mongodbReadinessCache;
-  const image = command(['image', 'inspect', MONGODB_RUNTIME_IMAGE], { timeout: 15_000 });
+  const image = observeHealthPhase('container-image-inspect', () =>
+    command(['image', 'inspect', MONGODB_RUNTIME_IMAGE], { timeout: 15_000 }),
+  );
   mongodbReadinessCache = image.status === 0 ? [] : [MONGODB_RUNTIME_BLOCKER];
   return mongodbReadinessCache;
 }

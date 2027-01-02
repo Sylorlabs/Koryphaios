@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const SEARCH_INDEX_RUNTIME_IMAGE = 'docker.elastic.co/elasticsearch/elasticsearch:8.19.4';
 export const SEARCH_INDEX_RUNTIME_VERSION = '8.19.4';
@@ -188,8 +189,12 @@ function rounded(value: number): number {
 }
 
 export function searchIndexRuntimeReadiness(): readonly string[] {
-  const image = docker(['image', 'inspect', SEARCH_INDEX_RUNTIME_IMAGE], { timeout: 10_000 });
-  const curl = spawnSync('curl', ['--version'], { encoding: 'utf8', timeout: 2_000 });
+  const image = observeHealthPhase('container-image-inspect', () =>
+    docker(['image', 'inspect', SEARCH_INDEX_RUNTIME_IMAGE], { timeout: 10_000 }),
+  );
+  const curl = observeHealthPhase('container-client-version', () =>
+    spawnSync('curl', ['--version'], { encoding: 'utf8', timeout: 2_000 }),
+  );
   return image.status === 0 && curl.status === 0 ? [] : [SEARCH_INDEX_RUNTIME_BLOCKER];
 }
 

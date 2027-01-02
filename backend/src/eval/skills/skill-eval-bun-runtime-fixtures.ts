@@ -11,6 +11,7 @@ import type {
   SkillEvalFixtureMaterializer,
 } from './skill-eval-execution';
 import { writeFixtureFile } from './skill-eval-fixture-helpers';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const BUN_MIGRATION_SCENARIO = 'bun-deno-runtime-full-task-1-individual';
 export const BUN_MIGRATION_VERSIONS = { bun: '1.3.14', node: 'v26.8.1', npm: '11.19.0' } as const;
@@ -21,11 +22,13 @@ const environment = () => ({ PATH: process.env.PATH ?? '', LANG: 'C', NO_COLOR: 
 /** The pins belong to this experiment, not to the reusable skill's preferred versions. */
 export function bunMigrationReadiness(
   probe = (runtime: string): string => {
-    const result = spawnSync(runtime, ['--version'], {
-      encoding: 'utf8',
-      timeout: 2_000,
-      env: environment(),
-    });
+    const result = observeHealthPhase('language-version-process', () =>
+      spawnSync(runtime, ['--version'], {
+        encoding: 'utf8',
+        timeout: 2_000,
+        env: environment(),
+      }),
+    );
     return result.status === 0 ? result.stdout.trim() : 'unavailable';
   },
   platform: string = process.platform,

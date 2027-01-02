@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export const POSTGRES_RUNTIME_BLOCKER =
   'Full-task qualification requires an available local Docker runtime with the pinned postgres:17.5 image so ownership, extension, workload, isolation, lock/transaction duration, constraint, concurrency, timeout, statistics, and representative plan checks execute on PostgreSQL 17.5.';
@@ -24,7 +25,9 @@ function command(args: string[], options?: { input?: string; timeout?: number })
 
 export function postgresRuntimeReadiness(): readonly string[] {
   if (postgresReadinessCache) return postgresReadinessCache;
-  const image = command(['image', 'inspect', 'postgres:17.5'], { timeout: 15_000 });
+  const image = observeHealthPhase('container-image-inspect', () =>
+    command(['image', 'inspect', 'postgres:17.5'], { timeout: 15_000 }),
+  );
   postgresReadinessCache = image.status === 0 ? [] : [POSTGRES_RUNTIME_BLOCKER];
   return postgresReadinessCache;
 }
