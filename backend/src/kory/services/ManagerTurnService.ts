@@ -81,6 +81,7 @@ import {
   type ToolCallOutput,
 } from '../../tools';
 import type { DelegateToWorkerOptions, QuestionOptions } from '../../tools/registry';
+import { filterEmergencyContextTools } from '../../tools/tool-exposure';
 import type { WaitForAgentsInput } from '../async-children';
 import { runAskUser } from '../../tools/interaction';
 import { toolResultDisplayImages, withoutToolImages } from '../../tools/tool-images';
@@ -3589,7 +3590,7 @@ export class ManagerTurnService {
     if (automaticMemory) memorySupplementalContext += `\n\n${automaticMemory}`;
     if (memoryFloorChars !== undefined) {
       memorySupplementalContext +=
-        '\n\n[Memory and Notes context reduced for this small context window. Full memory files and the note network remain available through memory and notes tools.]';
+        '\n\n[Memory and Notes context may be reduced for this small context window. Use only memory and Notes tools offered for this turn.]';
     }
     let promptSessionBranch: string | undefined;
     try {
@@ -4013,34 +4014,7 @@ export class ManagerTurnService {
       );
       ctx.validateToolInput = true;
       if (shrink >= 3) {
-        // Emergency level: keep only the tools a dropped-context turn needs to
-        // read state, record goal evidence, and pull context back.
-        const essential = new Set([
-          'ask_user',
-          'describe_capabilities',
-          'suggest_next_step',
-          'rename_session',
-          'set_chat_mode',
-          'read_file',
-          'grep',
-          'glob',
-          'ls',
-          'fetch_context',
-          'read_session',
-          'request_critic_review',
-          'prune_context',
-          'load_skill_detail',
-          // Goal Mode's evidence gate is driven entirely by update_goal. A
-          // context-emergency turn that cannot advertise it stalls the driver
-          // with evidence_missing, so these stay reachable at every shrink level.
-          'create_goal',
-          'update_goal',
-          'create_workflow_draft',
-          'update_workflow',
-          'start_workflow',
-          'list_workflows',
-        ]);
-        tools = tools.filter((tool) => essential.has(tool.name)) as typeof tools;
+        tools = filterEmergencyContextTools(tools, ctx.allowedToolNames, ctx.permissionPolicy);
       }
     } else {
       ctx.validateToolInput = false;

@@ -1,6 +1,7 @@
 /** Keep the tool catalog stable and typed. Only the smallest emergency
  * context uses stubs, with full validation at the execution boundary. */
 import { fromJsonSchema } from '@modelcontextprotocol/server';
+import { decideToolPermission, type ToolPermissionPolicy } from '@koryphaios/shared';
 
 export interface ExposedToolDefinition {
   name: string;
@@ -105,7 +106,8 @@ const EXPOSURE_HINTS: Readonly<Record<string, string>> = Object.freeze({
   update_workflow: 'Advance a workflow stage with evidence. params: runId, evidence, status',
   create_workflow_draft: 'Draft a new workflow definition. params: name, description, stages',
   record_work_note: 'Log a work session. params: title, summary, status',
-  describe_capabilities: 'Discover admitted Kory capabilities, exact schemas and action approval previews. params: name?, input?',
+  describe_capabilities:
+    'Discover admitted Kory capabilities, exact schemas and action approval previews. params: name?, input?',
   manage_desktop_ui:
     'Inspect or customize Kory UI. Preview is a dry run. Patch merges composer/home, replaces lists, null clears a section. Use listVideos to find background IDs. params: action, revision?, patch?, listVideos?',
   connect_custom_provider:
@@ -202,6 +204,49 @@ export function buildExposedToolset(
       return { name, description, inputSchema: compactSchema(inputSchema) };
     })
     .sort(byName);
+}
+
+/**
+ * Keep the existing emergency catalog. Scoped read-only memory recall is an
+ * extra retained tool only if the original turn admits it and policy has not
+ * denied it. This is an exposure decision, never an execution grant.
+ */
+export function filterEmergencyContextTools(
+  tools: readonly ExposedToolDefinition[],
+  allowedToolNames: ReadonlySet<string>,
+  permissionPolicy: ToolPermissionPolicy | undefined,
+): ExposedToolDefinition[] {
+  const essential = new Set([
+    'ask_user',
+    'describe_capabilities',
+    'suggest_next_step',
+    'rename_session',
+    'set_chat_mode',
+    'read_file',
+    'grep',
+    'glob',
+    'ls',
+    'fetch_context',
+    'read_session',
+    'request_critic_review',
+    'prune_context',
+    'load_skill_detail',
+    // Goal Mode's evidence gate is driven entirely by update_goal. A
+    // context-emergency turn that cannot advertise it stalls the driver
+    // with evidence_missing, so these stay reachable at every shrink level.
+    'create_goal',
+    'update_goal',
+    'create_workflow_draft',
+    'update_workflow',
+    'start_workflow',
+    'list_workflows',
+  ]);
+  const recallAvailable =
+    allowedToolNames.has('recall') &&
+    decideToolPermission(permissionPolicy, 'recall').action !== 'deny';
+  return tools.filter(
+    (tool) => essential.has(tool.name) || (tool.name === 'recall' && recallAvailable),
+  );
 }
 
 export type ToolInputValidation =

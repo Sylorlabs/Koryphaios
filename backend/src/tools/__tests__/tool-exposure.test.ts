@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import {
   STUB_INPUT_SCHEMA,
   buildExposedToolset,
+  filterEmergencyContextTools,
   toolExposureHint,
   toolSchemaGuidance,
   validateToolInputAgainstSchema,
   type ExposedToolDefinition,
 } from '../tool-exposure';
 import { ToolRegistry, type Tool, type ToolContext } from '../registry';
+import { resolveToolPermissionPolicy } from '@koryphaios/shared';
 
 function tool(
   name: string,
@@ -43,6 +45,71 @@ describe('manager tool exposure', () => {
     for (const entry of exposed) {
       expect(entry.inputSchema).toEqual(STUB_INPUT_SCHEMA);
     }
+  });
+
+  test('emergency manager keeps only admitted recall in addition to the existing essential catalog', () => {
+    const existing = [
+      'ask_user',
+      'describe_capabilities',
+      'suggest_next_step',
+      'rename_session',
+      'set_chat_mode',
+      'read_file',
+      'grep',
+      'glob',
+      'ls',
+      'fetch_context',
+      'read_session',
+      'request_critic_review',
+      'prune_context',
+      'load_skill_detail',
+      'create_goal',
+      'update_goal',
+      'create_workflow_draft',
+      'update_workflow',
+      'start_workflow',
+      'list_workflows',
+    ];
+    const additional = ['recall', 'remember', 'forget', 'manage_memory', 'other_tool'];
+    const names = [...existing, ...additional];
+    const stubs = buildExposedToolset(
+      names.map((name) => tool(name)),
+      'emergency',
+    );
+    const allowed = new Set(names);
+    const policy = resolveToolPermissionPolicy({
+      permissionMode: 'guarded',
+      autoRunTools: true,
+      autoApplySafeFixes: false,
+      confirmRuleViolations: true,
+      autonomyLimitsEnabled: false,
+      approvalThresholdFiles: 2,
+      approvalThresholdLines: 20,
+    });
+    const sorted = (entries: string[]) => entries.sort((a, b) => a.localeCompare(b));
+    const retained = filterEmergencyContextTools(stubs, allowed, policy);
+    expect(retained.map((entry) => entry.name)).toEqual(sorted([...existing, 'recall']));
+    expect(retained.find((entry) => entry.name === 'recall')?.inputSchema).toBe(STUB_INPUT_SCHEMA);
+
+    // A stable declaration universe is not permission to add recall to an
+    // anchored replacement turn, and a policy block beats catalog membership.
+    const notAdmitted = new Set(names.filter((name) => name !== 'recall'));
+    const blocked = { ...policy, toolBlocklist: ['recall'] };
+    const ask = { ...policy, toolAsklist: ['recall'] };
+    for (const available of [
+      filterEmergencyContextTools(stubs, notAdmitted, policy),
+      filterEmergencyContextTools(stubs, allowed, blocked),
+      filterEmergencyContextTools(
+        stubs.filter((entry) => entry.name !== 'recall'),
+        allowed,
+        policy,
+      ),
+    ]) {
+      expect(available.map((entry) => entry.name)).toEqual(sorted([...existing]));
+    }
+    expect(filterEmergencyContextTools(stubs, allowed, ask).map((entry) => entry.name)).toEqual(
+      sorted([...existing, 'recall']),
+    );
   });
 
   test('the regular catalog carries typed arguments and retains nested requirements', () => {
