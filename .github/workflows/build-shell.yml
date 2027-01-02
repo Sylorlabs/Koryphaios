@@ -64,28 +64,20 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build frontend (needed for tauri.conf.json resource resolution)
-        working-directory: ./frontend
-        run: bun run build
-        env:
-          BUILD_MODE: static
-          NODE_ENV: production
+      - name: Write build compatibility hash
+        run: bun --no-env-file run scripts/write-compat-hash.ts --release
 
-      # Build the shell without the backend payload — the backend is injected
-      # at release time as a Tauri resource. We create a dummy backend file so
-      # the resource directory exists during bundling.
-      - name: Create placeholder backend resource
-        shell: bash
-        run: |
-          mkdir -p desktop/src-tauri/embedded-backend
-          # Placeholder — the real backend is injected at release time.
-          echo "placeholder" > desktop/src-tauri/embedded-backend/koryphaios-backend-x86_64-pc-windows-msvc.exe
+      # The production prebuilt hook verifies the real backend receipt and
+      # stages its exact authored skills before building the packaged frontend.
+      - name: Compile the verified backend payload
+        run: bun --no-env-file run scripts/compile-backend.ts --target=bun-windows-x64 --outfile=desktop/src-tauri/embedded-backend/koryphaios-backend-x86_64-pc-windows-msvc.exe
 
       - name: Build Tauri shell
         working-directory: ./desktop
         run: bun run tauri build
         env:
           KORY_EMBEDDED_BACKEND: prebuilt
+          TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
@@ -111,8 +103,10 @@ jobs:
         include:
           - arch: x86_64
             target: x86_64-apple-darwin
+            bun-target: bun-darwin-x64
           - arch: aarch64
             target: aarch64-apple-darwin
+            bun-target: bun-darwin-arm64
     steps:
       - uses: actions/checkout@v6
 
@@ -136,24 +130,18 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build frontend
-        working-directory: ./frontend
-        run: bun run build
-        env:
-          BUILD_MODE: static
-          NODE_ENV: production
+      - name: Write build compatibility hash
+        run: bun --no-env-file run scripts/write-compat-hash.ts --release
 
-      - name: Create placeholder backend resource
-        shell: bash
-        run: |
-          mkdir -p desktop/src-tauri/embedded-backend
-          echo "placeholder" > "desktop/src-tauri/embedded-backend/koryphaios-backend-${{ matrix.target }}"
+      - name: Compile the verified backend payload
+        run: bun --no-env-file run scripts/compile-backend.ts --target=${{ matrix.bun-target }} --outfile=desktop/src-tauri/embedded-backend/koryphaios-backend-${{ matrix.target }}
 
       - name: Build Tauri shell
         working-directory: ./desktop
         run: bun run tauri build --target ${{ matrix.target }}
         env:
           KORY_EMBEDDED_BACKEND: prebuilt
+          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
@@ -208,23 +196,24 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build frontend
-        working-directory: ./frontend
-        run: bun run build
-        env:
-          BUILD_MODE: static
-          NODE_ENV: production
+      - name: Write build compatibility hash
+        run: bun --no-env-file run scripts/write-compat-hash.ts --release
 
-      - name: Create placeholder backend resource
+      - name: Compile the verified backend payload
         run: |
-          mkdir -p desktop/src-tauri/embedded-backend
-          echo "placeholder" > desktop/src-tauri/embedded-backend/koryphaios-backend-x86_64-unknown-linux-gnu
+          set -euo pipefail
+          OUTFILE=desktop/src-tauri/embedded-backend/koryphaios-backend-x86_64-unknown-linux-gnu
+          bun --no-env-file run scripts/compile-backend.ts --target=bun-linux-x64 --outfile="$OUTFILE"
+          # The receipt pins the raw bytes, including when restored from gzip.
+          gzip -9 -c "$OUTFILE" > "$OUTFILE.gz"
+          rm "$OUTFILE"
 
       - name: Build Tauri shell
         working-directory: ./desktop
         run: bun run tauri build
         env:
           KORY_EMBEDDED_BACKEND: prebuilt
+          TAURI_ENV_TARGET_TRIPLE: x86_64-unknown-linux-gnu
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
