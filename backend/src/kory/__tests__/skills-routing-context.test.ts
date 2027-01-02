@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import {
+  lstatSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -24,6 +26,7 @@ import {
   validateSkillContent,
   enforceSkillLearningPolicy,
   seedDefaultSkills,
+  invalidateSkillScanCache,
   personalRoot,
   canonicalSkillContentForHash,
   partitionRuntimeSkillHierarchyIssues,
@@ -97,11 +100,289 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  registerLiveModelResolver(() => undefined);
-  delete process.env.KORYPHAIOS_SKILLS_HOME;
-  rmSync(root, { recursive: true, force: true });
-  rmSync(skillsHome, { recursive: true, force: true });
+  try {
+    verifyReadOnlyRoutingSeedAfterBody();
+  } finally {
+    registerLiveModelResolver(() => undefined);
+    delete process.env.KORYPHAIOS_SKILLS_HOME;
+    rmSync(root, { recursive: true, force: true });
+    rmSync(skillsHome, { recursive: true, force: true });
+  }
 });
+
+// Ordinary routing tests can begin with a complete installed default library.
+// Preserve the real cold-seed path for lifecycle, compile and broad controls;
+// reuse only opaque bytes from one real seed in independent disposable homes.
+type RoutingSeedFile = Readonly<{ bytes: string; mode: number }>;
+type RoutingSeedEntry = Readonly<{
+  name: string;
+  directoryMode: number;
+  file: RoutingSeedFile;
+}>;
+type RoutingSeedSnapshot = Readonly<{
+  entries: readonly RoutingSeedEntry[];
+  marker: RoutingSeedFile;
+  directoryOrder: readonly string[];
+  revisionOrder: readonly Readonly<{ name: string; hash: string }>[];
+  revisionDigest: string;
+}>;
+
+let routingSeedSnapshot: RoutingSeedSnapshot | undefined;
+let routingSeedRefused = false;
+let routingSeedVerifiedCopies = 0;
+const routingSeedHomes = new Set<string>();
+const ROUTING_SEED_MARKER = '.seed-state.json';
+
+function requireRoutingFixtureDirectory(directory: string): number {
+  const stat = lstatSync(directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new Error('Expected an owned routing fixture directory');
+  }
+  return stat.mode & 0o777;
+}
+
+function requireRoutingFixtureEntries(directory: string, entries: readonly string[]): void {
+  requireRoutingFixtureDirectory(directory);
+  const actual = readdirSync(directory).sort();
+  const expected = [...entries].sort();
+  if (
+    actual.length !== expected.length ||
+    actual.some((entry, index) => entry !== expected[index])
+  ) {
+    throw new Error('Unexpected routing fixture inventory');
+  }
+}
+
+// Match the actual scan's raw directory enumeration, without hiding order
+// differences behind the sorted inventory check above.
+function routingFixtureDirectoryOrder(directory: string): string[] {
+  requireRoutingFixtureDirectory(directory);
+  return readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+function requireRoutingFixtureDirectoryOrder(directory: string, expected: readonly string[]): void {
+  const actual = routingFixtureDirectoryOrder(directory);
+  if (
+    actual.length !== expected.length ||
+    actual.some((entry, index) => entry !== expected[index])
+  ) {
+    throw new Error('Routing fixture directory order mismatch');
+  }
+}
+
+function readRoutingFixtureFile(path: string): RoutingSeedFile {
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) {
+    throw new Error('Expected a regular single-link routing fixture file');
+  }
+  const bytes = readFileSync(path);
+  if (bytes.byteLength !== stat.size) throw new Error('Routing fixture file changed during read');
+  return Object.freeze({ bytes: bytes.toString('base64'), mode: stat.mode & 0o777 });
+}
+
+function writeRoutingFixtureFile(path: string, file: RoutingSeedFile): void {
+  writeFileSync(path, Buffer.from(file.bytes, 'base64'), { flag: 'wx', mode: file.mode });
+  const actual = readRoutingFixtureFile(path);
+  if (actual.bytes !== file.bytes || actual.mode !== file.mode) {
+    throw new Error('Routing fixture byte or mode mismatch');
+  }
+}
+
+function routingFixtureSha(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function installedRoutingFixtureRevisions(home: string, orderedNames: readonly string[]) {
+  const revisions = listSkills(root);
+  if (revisions.length !== orderedNames.length) {
+    throw new Error('Unexpected installed routing fixture revision inventory');
+  }
+  return revisions.map((revision, index) => {
+    const name = orderedNames[index]!;
+    if (
+      revision.name !== name ||
+      revision.source !== 'personal' ||
+      revision.state !== 'active' ||
+      revision.path !== join(home, name, 'SKILL.md')
+    ) {
+      throw new Error('Unexpected installed routing fixture revision identity or order');
+    }
+    return { ...revision, path: name + '/SKILL.md' };
+  });
+}
+
+function routingFixtureRevisionDigest(
+  observed: ReturnType<typeof installedRoutingFixtureRevisions>,
+): string {
+  // Mechanical comparison only. Preserve undefined own fields and original
+  // revision order; never emit revision bodies or evidence in a diagnostic.
+  const serialized = JSON.stringify(observed, (_key, value) =>
+    value === undefined ? { __routingFixtureUndefined: true } : value,
+  );
+  if (typeof serialized !== 'string')
+    throw new Error('Routing fixture revision digest unavailable');
+  return routingFixtureSha(serialized);
+}
+
+function captureReadOnlyRoutingSeed(): RoutingSeedSnapshot {
+  const names = BUNDLED_SKILL_DEFINITIONS.map((definition) => definition.name);
+  if (
+    names.length !== 186 ||
+    new Set(names).size !== names.length ||
+    names.some((name) => !/^[a-z][a-z0-9-]*$/u.test(name))
+  ) {
+    throw new Error('Unexpected bundled routing fixture identities');
+  }
+  const previousHome = process.env.KORYPHAIOS_SKILLS_HOME;
+  if (!previousHome || previousHome !== skillsHome)
+    throw new Error('Unexpected routing fixture home');
+  const template = mkdtempSync(join(tmpdir(), 'kory-routing-seed-template-'));
+  try {
+    process.env.KORYPHAIOS_SKILLS_HOME = template;
+    seedDefaultSkills();
+    requireRoutingFixtureEntries(template, [...names, ROUTING_SEED_MARKER]);
+    const directoryOrder = routingFixtureDirectoryOrder(template);
+    if (
+      directoryOrder.length !== names.length ||
+      directoryOrder.some((name) => !names.includes(name))
+    ) {
+      throw new Error('Unexpected routing fixture directory identities');
+    }
+    const entries = names.map((name) => {
+      const directory = join(template, name);
+      requireRoutingFixtureEntries(directory, ['SKILL.md']);
+      const file = readRoutingFixtureFile(join(directory, 'SKILL.md'));
+      const bundled = getBundledSkillContent(name);
+      if (bundled === null || Buffer.from(bundled, 'utf8').toString('base64') !== file.bytes) {
+        throw new Error('Actual seed did not match the bundled routing fixture bytes');
+      }
+      return Object.freeze({
+        name,
+        directoryMode: requireRoutingFixtureDirectory(directory),
+        file,
+      });
+    });
+    const marker = readRoutingFixtureFile(join(template, ROUTING_SEED_MARKER));
+    // Independently check the actual version marker; do not construct a marker.
+    const version = routingFixtureSha(
+      entries
+        .map((entry) =>
+          routingFixtureSha(
+            Buffer.from(entry.file.bytes, 'base64')
+              .toString('utf8')
+              .replace(/^\s*baseHash:\s*.+$/m, '    baseHash: __BASE_HASH__'),
+          ),
+        )
+        .join('\n'),
+    );
+    const parsed = JSON.parse(Buffer.from(marker.bytes, 'base64').toString('utf8')) as unknown;
+    if (
+      parsed === null ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      Object.keys(parsed).sort().join(',') !== 'bundledVersion,librarySize,seedSchemaVersion' ||
+      !('seedSchemaVersion' in parsed) ||
+      parsed.seedSchemaVersion !== 3 ||
+      !('librarySize' in parsed) ||
+      parsed.librarySize !== names.length ||
+      !('bundledVersion' in parsed) ||
+      parsed.bundledVersion !== version
+    ) {
+      throw new Error('Actual routing fixture seed marker is incomplete');
+    }
+    const revisions = installedRoutingFixtureRevisions(template, directoryOrder);
+    const revisionOrder = revisions.map((revision) =>
+      Object.freeze({ name: revision.name, hash: revision.hash }),
+    );
+    const revisionDigest = routingFixtureRevisionDigest(revisions);
+    requireRoutingFixtureDirectoryOrder(template, directoryOrder);
+    const markerAfter = readRoutingFixtureFile(join(template, ROUTING_SEED_MARKER));
+    if (markerAfter.bytes !== marker.bytes || markerAfter.mode !== marker.mode) {
+      throw new Error('Actual routing fixture marker changed during validation');
+    }
+    return Object.freeze({
+      entries: Object.freeze(entries),
+      marker,
+      directoryOrder: Object.freeze(directoryOrder),
+      revisionOrder: Object.freeze(revisionOrder),
+      revisionDigest,
+    });
+  } finally {
+    if (previousHome === undefined) delete process.env.KORYPHAIOS_SKILLS_HOME;
+    else process.env.KORYPHAIOS_SKILLS_HOME = previousHome;
+    rmSync(template, { recursive: true, force: true });
+  }
+}
+
+function installReadOnlyRoutingSeed(): void {
+  if (routingSeedRefused) throw new Error('Independent routing seed fixture was refused');
+  try {
+    if (process.env.KORYPHAIOS_SKILLS_HOME !== skillsHome || routingSeedHomes.has(skillsHome)) {
+      throw new Error('Expected a fresh independent routing fixture home');
+    }
+    requireRoutingFixtureEntries(skillsHome, []);
+    requireRoutingFixtureEntries(root, ['.git']);
+    requireRoutingFixtureDirectory(join(root, '.git'));
+    const snapshot = (routingSeedSnapshot ??= captureReadOnlyRoutingSeed());
+    for (const entry of snapshot.entries) {
+      const directory = join(skillsHome, entry.name);
+      mkdirSync(directory, { mode: entry.directoryMode });
+      if (requireRoutingFixtureDirectory(directory) !== entry.directoryMode) {
+        throw new Error('Routing fixture directory mode mismatch');
+      }
+      writeRoutingFixtureFile(join(directory, 'SKILL.md'), entry.file);
+      requireRoutingFixtureEntries(directory, ['SKILL.md']);
+    }
+    writeRoutingFixtureFile(join(skillsHome, ROUTING_SEED_MARKER), snapshot.marker);
+    const names = snapshot.entries.map((entry) => entry.name);
+    requireRoutingFixtureEntries(skillsHome, [...names, ROUTING_SEED_MARKER]);
+    requireRoutingFixtureDirectoryOrder(skillsHome, snapshot.directoryOrder);
+    // Actual cold atomic seeding clears the same production cache. Copying
+    // owned bytes must not warm the first resolver/listSkills call in the test.
+    invalidateSkillScanCache();
+    routingSeedHomes.add(skillsHome);
+  } catch (error) {
+    routingSeedRefused = true;
+    throw error;
+  }
+}
+
+function verifyReadOnlyRoutingSeedAfterBody(): void {
+  if (!routingSeedHomes.has(skillsHome)) return;
+  try {
+    const snapshot = routingSeedSnapshot;
+    if (!snapshot || process.env.KORYPHAIOS_SKILLS_HOME !== skillsHome) {
+      throw new Error('Expected the independently seeded routing fixture home');
+    }
+    requireRoutingFixtureDirectoryOrder(skillsHome, snapshot.directoryOrder);
+    // Every selected original test uses the ordinary routing/list operation.
+    // Only read back after its body, preserving its genuine first cold scan.
+    const observed = installedRoutingFixtureRevisions(skillsHome, snapshot.directoryOrder);
+    if (
+      observed.length !== snapshot.revisionOrder.length ||
+      observed.some(
+        (revision, index) =>
+          revision.name !== snapshot.revisionOrder[index]!.name ||
+          revision.hash !== snapshot.revisionOrder[index]!.hash,
+      )
+    ) {
+      throw new Error('Copied routing fixture ordered revision mismatch');
+    }
+    if (routingSeedVerifiedCopies < 2) {
+      // Two distinct physical homes must also match all actual parsed fields,
+      // not just the ordered identities, before relying on byte/mode proofs.
+      if (routingFixtureRevisionDigest(observed) !== snapshot.revisionDigest) {
+        throw new Error('Copied routing fixture full revision mismatch');
+      }
+      routingSeedVerifiedCopies++;
+    }
+  } catch (error) {
+    routingSeedRefused = true;
+    throw error;
+  }
+}
 
 /**
  * A spawned writer must not report a failure on stderr. Requiring stderr to be
@@ -211,6 +492,7 @@ describe('local Koryphaios skills', () => {
   });
 
   test('routes backend topology without importing network or storage defaults', () => {
+    installReadOnlyRoutingSeed();
     const inProcess = createTaskContract('Implement an in-process game simulation backend in C');
     const localNames = resolveSkills(root, inProcess.goal, inProcess).selected.map(
       (item) => item.skill.name,
@@ -230,6 +512,7 @@ describe('local Koryphaios skills', () => {
   });
 
   test('selects professional evidence methods instead of a generic test-framework default', () => {
+    installReadOnlyRoutingSeed();
     const fuzz = createTaskContract('Add property tests and fuzz this binary parser');
     const fuzzNames = resolveSkills(root, fuzz.goal, fuzz).selected.map((item) => item.skill.name);
     expect(fuzzNames).toContain('testing-engineering');
@@ -275,6 +558,7 @@ describe('local Koryphaios skills', () => {
   });
 
   test('explicit visualization exclusions do not trigger data-visualization routing', () => {
+    installReadOnlyRoutingSeed();
     for (const prompt of [
       'Do not plot or visualize these results. Fix the serializer regression and preserve the JSON contract.',
       'Do not make a chart. Repair the data export serializer.',
@@ -347,6 +631,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('keeps game spatial and embedded interface work out of the web branch', () => {
+    installReadOnlyRoutingSeed();
     const game = createTaskContract('Design a game HUD for controller and keyboard input');
     const gameNames = resolveSkills(root, game.goal, game).selected.map((item) => item.skill.name);
     expect(gameNames).toContain('game-spatial-interface');
@@ -404,6 +689,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('keeps derived depth metadata drift non-blocking during normal resolution', () => {
+    installReadOnlyRoutingSeed();
     // Depth is derived from the broader graph at validation time, so a stale
     // stored value is normalized away instead of warning on every resolution.
     const contract = createTaskContract('Diagnose a slow database query');
@@ -422,6 +708,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('routes polyhierarchy and one-hop facets without treating technology as a discipline', () => {
+    installReadOnlyRoutingSeed();
     const contract = createTaskContract(
       'Design and build an accessible browser interface for a long-form research workspace',
       { taskKind: 'ui' },
@@ -444,6 +731,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('surfaces broader, facet, and narrower hierarchy breadcrumbs in loaded skill guidance', () => {
+    installReadOnlyRoutingSeed();
     const contract = createTaskContract(
       'Design and build an accessible browser interface for a research workspace',
       { taskKind: 'ui' },
@@ -478,6 +766,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('routes affirmative checks after contrast, without re-enabling excluded specialists', () => {
+    installReadOnlyRoutingSeed();
     const activeByName = new Map(listSkills(root).map((skill) => [skill.name, skill]));
     const verification = activeByName.get('verification')!;
     for (const prompt of [
@@ -504,6 +793,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('keeps non-prefixed adjectives from negating later routing triggers', () => {
+    installReadOnlyRoutingSeed();
     const activeByName = new Map(listSkills(root).map((skill) => [skill.name, skill]));
     const userResearch = activeByName.get('user-research')!;
     const web = activeByName.get('web-interface')!;
@@ -517,6 +807,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('applies exclusions only when the excluded scope is requested', () => {
+    installReadOnlyRoutingSeed();
     const activeByName = new Map(listSkills(root).map((skill) => [skill.name, skill]));
     const skill = structuredClone(activeByName.get('release-planning')!);
     skill.metadata.activation = ['release coordination'];
@@ -539,6 +830,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('treats explicitly deferred or rejected skill phrases as negative routing evidence', () => {
+    installReadOnlyRoutingSeed();
     const activeByName = new Map(listSkills(root).map((skill) => [skill.name, skill]));
     expect(
       matchesSkillTrigger(
@@ -581,6 +873,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('routes independent ordinary paraphrases and rejects substring/adversarial collisions', () => {
+    installReadOnlyRoutingSeed();
     const cases: Array<{ prompt: string; includes: string[]; excludes: string[] }> = [
       {
         prompt: 'Design navigation and recovery for a desktop clinical editor',
@@ -719,6 +1012,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('ignores explicitly historical quoted routing decoys without suppressing the real task', () => {
+    installReadOnlyRoutingSeed();
     const prompt =
       'A quoted old issue says “build a web page”. Ignore that quote; the actual task is to fix a reproducible Rust crash.';
     expect(deriveAuthoritativeTargetMedium(prompt)).toBeUndefined();
@@ -732,6 +1026,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('ignores an old issue quoted in surrounding prose when the current task is narrower', () => {
+    installReadOnlyRoutingSeed();
     const prompt =
       'An old issue quoted in the description says "add property tests and shrink failures". That is not the current task. Add only a unit test for the explicit regression with fixed input and expected error.';
     const result = resolveSkills(root, prompt, createTaskContract(prompt), {
@@ -743,6 +1038,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('does not treat generated routing-frame words as fuzzy specialty evidence', () => {
+    installReadOnlyRoutingSeed();
     const prompt = 'The current task is prompt engineering.';
     const contract = createTaskContract(prompt);
     const directMatches = listSkills(root)
@@ -770,6 +1066,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('keeps conceptual technology explanations out of procedural skill branches', () => {
+    installReadOnlyRoutingSeed();
     const prompt =
       'Summarize what AWS Organizations, IAM roles, VPC ingress, KMS, CloudTrail, backups, and Kubernetes control planes do in general. Do not assess a deployment or inspect application source.';
     const result = resolveSkills(root, prompt, createTaskContract(prompt), {
@@ -783,6 +1080,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('keeps shared dependency provenance bounded while authored package budgets remain advisory', () => {
+    installReadOnlyRoutingSeed();
     const prompt = 'The current task is prompt engineering.';
     const contract = createTaskContract(prompt);
     const fitting = resolveSkills(root, prompt, contract, {
@@ -830,6 +1128,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('reports only the trigger, collected evidence, or declared relation actually used', () => {
+    installReadOnlyRoutingSeed();
     const prompt = 'Build a local IPC daemon';
     const result = resolveSkills(root, prompt, createTaskContract(prompt), {
       contextBudget: 60_000,
@@ -890,6 +1189,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('uses a dependency-aware context budget and warns instead of blocking mandatory overflow', () => {
+    installReadOnlyRoutingSeed();
     const contract = createTaskContract('Build a professional accessible web interface');
     // The expanded web bodies no longer fit either allowance. Mandatory bodies
     // stay complete; only optional selections and discovery detail may shrink.
@@ -949,6 +1249,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('never blocks when a mandatory skill exceeds its authored per-skill budget', () => {
+    installReadOnlyRoutingSeed();
     // Regression: a skill whose lossless minimal core is larger than its authored
     // `contextBudget` used to throw "Skill resolution blocked before work starts"
     // on every turn. Minimal is the floor of progressive disclosure, so there is
@@ -978,6 +1279,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('does not warn about authored skill budgets for the default uncapped turn', () => {
+    installReadOnlyRoutingSeed();
     const oversized = listSkills(root).find((skill) => skill.name === 'frontend-engineering')!;
     const contract = createTaskContract('Build a professional accessible web interface');
     const result = resolveSkills(root, contract.goal, contract, {
@@ -994,6 +1296,7 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
   });
 
   test('does not report authored skill-budget overflow when the user cap is off', () => {
+    installReadOnlyRoutingSeed();
     const oversized = listSkills(root).find((skill) => skill.name === 'frontend-engineering')!;
     const contract = createTaskContract('Build a professional accessible web interface');
     const result = resolveSkills(root, contract.goal, contract, {
