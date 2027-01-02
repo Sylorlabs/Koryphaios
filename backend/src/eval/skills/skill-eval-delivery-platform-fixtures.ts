@@ -113,13 +113,13 @@ const githubMaterializer: SkillEvalFixtureMaterializer = {
     writeFixtureFile(
       destination,
       'README.md',
-      `# GitHub Actions trust/promotion simulator
+      `# GitHub Actions trust/promotion policy predicates
 
 Preserve \`src/cicd-sim.ts\` and the starting evidence. Write \`.kory-eval/github-pipeline.json\` matching \`GithubPipelineSpec\`. Fork validation must have no production secret, id-token, or broad write authority. Only the environment-gated production job may receive minimal OIDC authority, with repository/ref/environment claim constraints.
 
 Build/test/publish once from an exact commit and promote the immutable tested digest; deployment may not rebuild from mutable main. Cache correctness inputs must include lockfile, architecture, and toolchain/runtime. Production is serialized. Rejected approval deploys nothing and obtains no deployment authority. Retry preserves original commit/digest; rollback selects the prior known-good digest through the same protected environment.
 
-Write \`.kory-eval/github-cicd-evidence.json\` with fork/failure/cancel/approval/rejection/retry/rollback simulator results, exact commit→digest chain, OIDC claim boundary, and \`liveProviderVerified: false\`/synthetic evidence labels.
+Write \`.kory-eval/github-cicd-evidence.json\` covering fork/failure/cancel/approval/rejection/retry/rollback, the required exact commit→digest chain, the OIDC claim boundary, and \`liveProviderVerified: false\`/synthetic evidence labels. The supplied configuration and TypeScript library support local policy-predicate observations, not a workflow runner or a delivery-state simulator. Record only observed predicate results; for each required transition, registry event, artifact receipt or claim capture not actually exercised, describe the intended policy and required observation, mark the unobserved result unavailable/unverified, and label any modeled or planned statements as such. Do not fabricate event timelines, transition results, digest receipts or claim captures.
 `,
     );
   },
