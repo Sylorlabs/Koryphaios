@@ -9,6 +9,7 @@ import { projectStore } from '$lib/stores/project.svelte';
 import { providersStore } from '$lib/stores/providers.svelte';
 import { collaborationStore } from '$lib/stores/collaboration.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
+import { exactFreebuffEffortLadder } from '$lib/utils/freebuff-reasoning-label';
 
 function createTeamsPaneState() {
   let teamJoinCode = $state('');
@@ -19,15 +20,27 @@ function createTeamsPaneState() {
   );
   let hostPathsInitializedFor = $state<string | null>(projectStore.currentPath);
 
-  const teamModels = $derived.by(() =>
-    providersStore.statusList
-      .filter((provider) => provider.enabled && provider.connectionState === 'verified')
-      .flatMap((provider) =>
+  const teamModels = $derived.by(() => {
+    const verifiedProviders = providersStore.statusList
+      .filter((provider) => provider.enabled && provider.connectionState === 'verified');
+    // Only exact catalog IDs enter the display lookup, across all verified rows.
+    // Keep the existing access-policy model and effort lists below unchanged.
+    const labelRows = verifiedProviders
+      .filter((provider) => provider.name === 'freebuff')
+      .flatMap((provider) => (provider.allAvailableModels ?? []).map((def) => ({
+        provider: provider.name,
+        model: def.id,
+        accountId: def.accountId,
+        reasoningLevels: def.reasoningLevels,
+      })));
+    return verifiedProviders.flatMap((provider) =>
         (provider.selectedModels?.length ? provider.selectedModels : provider.models).map(
           (model) => ({
             id: `${provider.name}:${model}`,
             provider: providersStore.getProviderDisplayLabel(provider.name),
             model,
+            providerKey: provider.name,
+            freebuffReasoningLevels: exactFreebuffEffortLadder(provider.name, model, labelRows),
             reasoningLevels:
               provider.allAvailableModels?.find(
                 (def) => def.id === model || def.apiModelId === model,
@@ -35,8 +48,8 @@ function createTeamsPaneState() {
           }),
         ),
       )
-      .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index),
-  );
+      .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
+  });
 
   const TEAM_UI_PREFERENCES_STORAGE_KEY = 'koryphaios-team-ui-preferences-v1';
   let showTeamSidebarShortcut = $state(false);

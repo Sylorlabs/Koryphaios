@@ -11,9 +11,17 @@
   import KoryColorField from './KoryColorField.svelte';
   import SettingsToggle from './SettingsToggle.svelte';
   import { formatModelDisplayName } from '$lib/utils/model-picker-options';
+  import { freebuffEffortDisplay } from '$lib/utils/freebuff-reasoning-label';
 
   interface Props {
-    models: Array<{ id: string; provider: string; model: string; reasoningLevels: string[] }>;
+    models: Array<{
+      id: string;
+      provider: string;
+      model: string;
+      reasoningLevels: string[];
+      providerKey?: string;
+      freebuffReasoningLevels?: readonly string[];
+    }>;
   }
   let { models }: Props = $props();
   let selectedTierId = $state('viewer');
@@ -550,8 +558,12 @@
                   {#if (selectedTier.allowedModels.includes('*') || selectedTier.allowedModels.includes(item.id)) && item.reasoningLevels.length}
                     <div class="ml-5 mt-2 flex flex-wrap gap-1">
                       {#each item.reasoningLevels as level}
+                        {@const display = item.providerKey === 'freebuff'
+                          ? freebuffEffortDisplay(level, item.freebuffReasoningLevels)
+                          : undefined}
                         <button
                           type="button"
+                          title={display?.description}
                           onclick={() => {
                             const current = selectedTier.reasoningByModel[item.id] ?? [];
                             saveTier({
@@ -564,12 +576,12 @@
                               },
                             });
                           }}
-                          class="rounded-md border px-2 py-1 text-[10px] uppercase {selectedTier.reasoningByModel[
+                          class="rounded-md border px-2 py-1 text-[10px] {item.providerKey === 'freebuff' ? '' : 'uppercase'} {selectedTier.reasoningByModel[
                             item.id
                           ]?.includes(level)
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent)]'
                             : 'border-[var(--color-border)] text-[var(--color-text-muted)]'}"
-                          >{level}</button
+                          >{display?.label ?? level}</button
                         >
                       {/each}
                     </div>

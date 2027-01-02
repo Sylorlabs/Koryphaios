@@ -103,6 +103,41 @@ afterEach(() => {
 });
 
 describe('TeamAccessProfiles', () => {
+
+  it('renders Freebuff labels but retains raw model catalog and tier effort IDs', async () => {
+    const model = 'freebuff-account:account-a:freebuff/catalog-demo';
+    const id = `freebuff:${model}`;
+    const levels = ['minimal', 'low', 'high', 'max'];
+    render(TeamAccessProfiles, { props: { models: [{
+      id, model, provider: 'Freebuff', providerKey: 'freebuff',
+      reasoningLevels: levels, freebuffReasoningLevels: levels,
+    }] } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    const catalogUpdate = mocks.updatePolicy.mock.calls.find(([patch]) => patch.modelCatalog !== undefined)?.[0];
+    expect(catalogUpdate?.modelCatalog).toEqual([
+      expect.objectContaining({ id, reasoningLevels: levels }),
+    ]);
+    expect(catalogUpdate?.modelCatalog[0]).not.toHaveProperty('providerKey');
+    expect(catalogUpdate?.modelCatalog[0]).not.toHaveProperty('freebuffReasoningLevels');
+    mocks.updatePolicy.mockClear();
+    await fireEvent.click(screen.getByRole('button', { name: 'Balanced' }));
+    expect(mocks.updatePolicy).toHaveBeenCalledWith(expect.objectContaining({
+      accessTiers: [expect.objectContaining({ reasoningByModel: { [id]: ['low'] } })],
+    }));
+  });
+
+  it('keeps the raw permission wire value when exact Freebuff display evidence is missing', async () => {
+    const model = 'freebuff/catalog-unverified';
+    render(TeamAccessProfiles, { props: { models: [{
+      id: `freebuff:${model}`, model, provider: 'Freebuff', providerKey: 'freebuff',
+      reasoningLevels: ['low'],
+    }] } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByRole('button', { name: 'low' }).getAttribute('title'))
+      .toBe('Wire effort; exact account/model ladder unavailable');
+    expect(screen.queryByRole('button', { name: 'Balanced' })).toBeNull();
+  });
+
   it('creates and duplicates an access tier from reactive store state', async () => {
     render(TeamAccessProfiles, { props: { models: [] } });
 

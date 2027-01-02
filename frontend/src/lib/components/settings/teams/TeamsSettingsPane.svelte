@@ -12,6 +12,7 @@
   import TeamAccessProfiles from '../../TeamAccessProfiles.svelte';
   import ModelSharingPanel from '../../ModelSharingPanel.svelte';
   import { formatModelDisplayName } from '$lib/utils/model-picker-options';
+  import { pendingFreebuffEffortDisplay } from '$lib/utils/freebuff-reasoning-label';
   import Clock3 from 'lucide-svelte/icons/clock-3';
   import FolderOpen from 'lucide-svelte/icons/folder-open';
   import Plus from 'lucide-svelte/icons/plus';
@@ -153,6 +154,9 @@
                     </h4>
                     <div class="space-y-3">
                       {#each collaborationStore.pendingPrompts as p (p.promptId)}
+                        {@const effortDisplay = p.model && p.reasoningLevel
+                          ? pendingFreebuffEffortDisplay(p.model, p.reasoningLevel, teamsPane.teamModels)
+                          : undefined}
                         <div class="rounded-lg bg-[var(--color-surface-1)] p-4">
                           <div class="flex items-start justify-between gap-4">
                             <div class="flex-1 min-w-0">
@@ -170,9 +174,9 @@
                               {#if p.model}<p
                                   class="mt-2 text-[11px] text-[var(--color-text-muted)]"
                                 >
-                                  Model: {formatModelDisplayName(p.model)}{p.reasoningLevel
-                                    ? ` · Reasoning: ${p.reasoningLevel}`
-                                    : ' · Provider default reasoning'}
+                                  Model: {formatModelDisplayName(p.model)}{#if p.reasoningLevel}
+                                    · Reasoning: <span title={effortDisplay?.description}>{effortDisplay?.label ?? p.reasoningLevel}</span>
+                                  {:else} · Provider default reasoning{/if}
                                 </p>{/if}
                             </div>
                             <div class="flex gap-2 shrink-0">

@@ -43,6 +43,7 @@
   } from '$lib/stores/fallback-chain.svelte';
   import { providerDisplayLabel, type ModelPickerOption } from '$lib/utils/model-picker-options';
   import { formatShortcut } from '$lib/utils/platform';
+  import { exactFreebuffEffortLadder, freebuffEffortDisplay } from '$lib/utils/freebuff-reasoning-label';
 
   interface Props {
     /** The saved chain for this scope; null/undefined means none saved. */
@@ -187,16 +188,22 @@
   }
 
   function reasoningOptions(step: FallbackStep) {
-    const reported = optionByValue.get(`${step.provider}:${step.model}`)?.reasoningLevels;
+    const key = `${step.provider}:${step.model}`;
+    const reported = optionByValue.get(key)?.reasoningLevels;
     const levels = reported?.length
       ? FALLBACK_REASONING_LEVELS.filter((level) => reported.includes(level))
       : [...FALLBACK_REASONING_LEVELS];
     if (step.reasoningLevel && !levels.includes(step.reasoningLevel)) levels.push(step.reasoningLevel);
+    const ladder = step.provider === 'freebuff'
+      ? exactFreebuffEffortLadder(step.provider, step.model, options.filter((option) => option.value === key))
+      : undefined;
     return [
       { value: '', label: 'Default' },
       ...levels.map((level) => ({
         value: level,
-        label: level === 'xhigh' ? 'Extra high' : level.charAt(0).toUpperCase() + level.slice(1),
+        ...(step.provider === 'freebuff'
+          ? freebuffEffortDisplay(level, ladder)
+          : { label: level === 'xhigh' ? 'Extra high' : level.charAt(0).toUpperCase() + level.slice(1) }),
       })),
     ];
   }

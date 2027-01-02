@@ -77,6 +77,52 @@ describe('FallbackChainEditor', () => {
     expect(stepNames()).toEqual(['GPT-5']);
   });
 
+
+  it('labels an exact Freebuff ladder without adding options or changing saved wire values', async () => {
+    const model = 'freebuff-account:account-a:freebuff/catalog-demo';
+    const chain = described([['freebuff', model]]);
+    chain.steps[0].reasoningLevel = 'low';
+    const onSave: SaveMock = vi.fn(async (_chain: FallbackChain): Promise<FallbackSaveResult> => ({
+      ok: true,
+    }));
+    render(FallbackChainEditor, {
+      chain, onSave,
+      options: [{
+        ...option('freebuff', model, 'Example'), accountId: 'a',
+        apiModelId: 'freebuff/catalog-demo',
+        reasoningLevels: ['minimal', 'low', 'high', 'max'],
+      }],
+    });
+    const trigger = screen.getByRole('combobox', { name: 'Reasoning for fallback 1' });
+    expect(trigger.textContent).toContain('Balanced');
+    await Promise.resolve();
+    expect(onSave).not.toHaveBeenCalled();
+    await fireEvent.click(trigger);
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(screen.getByRole('option', { name: /Balanced/ })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('option', { name: /High/ }));
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      steps: [{ provider: 'freebuff', model, reasoningLevel: 'high' }],
+    })));
+  });
+
+  it('keeps Freebuff raw effort labels when the account evidence is absent', () => {
+    const model = 'freebuff/catalog-unverified';
+    const chain = described([['freebuff', model]]);
+    chain.steps[0].reasoningLevel = 'low';
+    const onSave: SaveMock = vi.fn(async (_chain: FallbackChain): Promise<FallbackSaveResult> => ({
+      ok: true,
+    }));
+    render(FallbackChainEditor, {
+      chain, onSave,
+      options: [{ ...option('freebuff', model), reasoningLevels: ['minimal', 'low', 'high', 'max'] }],
+    });
+    const trigger = screen.getByRole('combobox', { name: 'Reasoning for fallback 1' });
+    expect(trigger.textContent).toContain('low');
+    expect(trigger.textContent).not.toContain('Balanced');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('adds a step through the shared model picker, hiding models already in the chain', async () => {
     const onSave = setup(described([['openai', 'gpt-5']]));
     await fireEvent.click(screen.getByTestId('fallback-add'));
