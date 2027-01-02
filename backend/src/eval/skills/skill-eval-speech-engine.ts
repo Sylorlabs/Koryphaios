@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export type HostSpeechEngine = 'say' | 'espeak-ng';
 
@@ -19,41 +20,45 @@ function producesAudibleSpeech(engine: HostSpeechEngine): boolean {
     const phrase = 'This is a spoken audio test of the available speech synthesizer.';
     const args =
       engine === 'say' ? ['-r', '154', '-o', output, phrase] : ['-s', '154', '-w', output, phrase];
-    const generated = spawnSync(engine, args, {
-      env: { ...process.env },
-      timeout: 8_000,
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    const generated = observeHealthPhase('shared-speech-generate', () =>
+      spawnSync(engine, args, {
+        env: { ...process.env },
+        timeout: 8_000,
+        encoding: 'utf8',
+        windowsHide: true,
+      }),
+    );
     if (generated.status !== 0) return false;
 
     // Decode actual samples. Some sandboxed macOS `say` invocations return 0
     // but leave an empty AIFF container; ffprobe/version checks miss this.
-    const decoded = spawnSync(
-      'ffmpeg',
-      [
-        '-nostdin',
-        '-v',
-        'error',
-        '-i',
-        output,
-        '-t',
-        '2',
-        '-ac',
-        '1',
-        '-ar',
-        '8000',
-        '-f',
-        'f32le',
-        '-',
-      ],
-      {
-        env: { ...process.env },
-        timeout: 8_000,
-        encoding: 'buffer',
-        maxBuffer: 100_000,
-        windowsHide: true,
-      },
+    const decoded = observeHealthPhase('shared-speech-decode', () =>
+      spawnSync(
+        'ffmpeg',
+        [
+          '-nostdin',
+          '-v',
+          'error',
+          '-i',
+          output,
+          '-t',
+          '2',
+          '-ac',
+          '1',
+          '-ar',
+          '8000',
+          '-f',
+          'f32le',
+          '-',
+        ],
+        {
+          env: { ...process.env },
+          timeout: 8_000,
+          encoding: 'buffer',
+          maxBuffer: 100_000,
+          windowsHide: true,
+        },
+      ),
     );
     if (decoded.status !== 0 || !Buffer.isBuffer(decoded.stdout)) return false;
     const samples = decoded.stdout;

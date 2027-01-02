@@ -18,6 +18,7 @@ import {
   withSkillEvaluationSnapshot,
 } from '../skill-evaluations';
 import { buildSkillHealthSnapshot } from '../skill-health';
+import { withHealthPhaseDiagnostics } from '../../eval/skills/skill-health-phase-diagnostic';
 
 let root: string;
 const run = (id: string, skill: string) => ({
@@ -103,13 +104,15 @@ describe('skill evaluation snapshot', () => {
     expect(listSkillEvaluationRuns(root).map((entry) => entry.id)).toEqual(['2']);
   });
 
-  test('shares one health build between callers that overlap', async () => {
-    const first = buildSkillHealthSnapshot(root);
-    const second = buildSkillHealthSnapshot(root);
-    expect(second).toBe(first);
-    await first;
-    const third = buildSkillHealthSnapshot(root);
-    expect(third).not.toBe(first);
-    await third;
-  });
+  test('shares one health build between callers that overlap', () =>
+    withHealthPhaseDiagnostics(async () => {
+      const first = buildSkillHealthSnapshot(root);
+      const second = buildSkillHealthSnapshot(root);
+      expect(second).toBe(first);
+      await first;
+      const third = buildSkillHealthSnapshot(root);
+      expect(third).not.toBe(first);
+      await third;
+    }),
+  );
 });

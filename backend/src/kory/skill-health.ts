@@ -8,6 +8,7 @@ import { listSkillStewards, type SkillStewardRecord } from './skill-stewards';
 import { listSkillUsage } from './skill-usage';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { observeHealthPhase } from '../eval/skills/skill-health-phase-diagnostic';
 import {
   previewAssessmentFor,
   SKILL_PREVIEW_RELEASE,
@@ -77,8 +78,8 @@ function healthKey(root: string, revisions: SkillRevision[]) {
  * it instead of parsing a second copy of the ledger.
  */
 export function buildSkillHealthSnapshot(projectRoot: string): Promise<SkillHealthSnapshot> {
-  const revisions = listSkills(projectRoot);
-  const key = healthKey(projectRoot, revisions);
+  const revisions = observeHealthPhase('catalog-list', () => listSkills(projectRoot));
+  const key = observeHealthPhase('health-key', () => healthKey(projectRoot, revisions));
   const cached = recent.get(projectRoot);
   if (cached?.key === key && Date.now() - cached.at < 15_000) return Promise.resolve(cached.value);
   let pending = inFlight.get(projectRoot + '|' + key);
@@ -116,7 +117,7 @@ function createHealthRecordScorer(
 ): (skill: SkillRevision) => SkillHealthRecord {
   const stewards = new Map(listSkillStewards(projectRoot).map((item) => [item.skill, item]));
   const usage = new Map(listSkillUsage(projectRoot).map((item) => [item.skill, item]));
-  const ledger = loadSkillEvaluationSnapshot(projectRoot);
+  const ledger = observeHealthPhase('ledger-load', () => loadSkillEvaluationSnapshot(projectRoot));
   const runs = ledger.all;
   const runsByRevision = new Map<string, typeof runs>();
   const runsByName = new Map<string, number>();
@@ -188,7 +189,7 @@ async function healthSnapshot(
   projectRoot: string,
   revisions: SkillRevision[],
 ): Promise<SkillHealthSnapshot> {
-  const score = createHealthRecordScorer(projectRoot);
+  const score = observeHealthPhase('scorer-setup', () => createHealthRecordScorer(projectRoot));
   const records: SkillHealthRecord[] = [];
   let sliceStartedAt = performance.now();
   for (const skill of revisions) {
@@ -197,7 +198,7 @@ async function healthSnapshot(
       await new Promise((resolve) => setTimeout(resolve, 0));
       sliceStartedAt = performance.now();
     }
-    records.push(score(skill));
+    records.push(observeHealthPhase('score', () => score(skill)));
   }
   const firstParty = new Map<string, SkillHealthRecord>();
   for (const row of records) {
