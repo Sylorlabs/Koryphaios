@@ -1,0 +1,222 @@
+name: V0.5 Scoped Memory Recall Linux Diagnostics
+
+# Ordinary scoped tool exposure and text-tool transport fixtures, not live memory.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-scoped-memory-recall-linux-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  scoped-memory-recall:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(bun --version)"
+          test "$version" = "$BUN_VERSION"
+          echo "Bun $version"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          echo "Source $head"
+          base='54b00b181b760dec39bb2c81279c625850d620ae'
+          staged='5fe0cfef63de850a2de433529b4f130782b3ee4e'
+          test "$(git rev-parse "$base^{tree}")" = '8a31a648d7cfa06d756353350a745ee999ee587d'
+          test "$(git rev-parse "$staged^{tree}")" = 'a9268752605c19cd0485a244a9c3a599a917c0fa'
+          test "$(git rev-list --parents -n 1 "$staged")" = "$staged $base"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $staged"
+          test "$(git diff --no-renames --name-status "$staged" HEAD)" = "$(printf 'A\t%s' '.github/workflows/scoped-memory-recall-linux-diagnostic.yml')"
+          expected="$(
+            printf 'A\t%s\n' '.github/workflows/scoped-memory-recall-linux-diagnostic.yml'
+            printf 'M\t%s\n' \
+              'backend/src/kory/services/ManagerTurnService.ts' \
+              'backend/src/providers/__tests__/managed-text-turn.test.ts' \
+              'backend/src/tools/__tests__/tool-exposure.test.ts' \
+              'backend/src/tools/tool-exposure.ts'
+          )"
+          test "$(git diff --no-renames --name-status "$base" HEAD)" = "$expected"
+
+          while IFS=' ' read -r previous current p; do
+            test "$(git rev-parse --verify "$base:$p")" = "$previous"
+            test "$(git rev-parse --verify "HEAD:$p")" = "$current"
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $previous"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $current"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$current"
+          done <<'CHANGED_BLOBS'
+          014e6b7ad535ed12795c0391ad610d9a76513a3f f18d747d4815343d349b1e95135a7b42389e3442 backend/src/kory/services/ManagerTurnService.ts
+          41de38bc10b3808008cf03704d4242809cb2e884 23962c31975dcbfb580cbaa2e4fc010b3647030e backend/src/providers/__tests__/managed-text-turn.test.ts
+          85498d44d9b50ba3bb36632cfd9a7b4cc98fd03a fa9751b70a36131cbc778410c2c4ca5d5f6368fb backend/src/tools/__tests__/tool-exposure.test.ts
+          3f1a3e2d380303bd2f9ba85d3edfdb26990c1a7e 3d1efba2fb76d379b7521ad76eaeac926bcbebe3 backend/src/tools/tool-exposure.ts
+          CHANGED_BLOBS
+
+          while IFS=' ' read -r blob p; do
+            test "$(git rev-parse --verify "$base:$p")" = "$blob"
+            test "$(git rev-parse --verify "HEAD:$p")" = "$blob"
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'UNCHANGED_CONTROLS'
+          72d9cc2026f469af04f8e8c69e6d6e0bfe19a43e backend/src/providers/managed-text-turn.ts
+          ffade2f9229cf3a47ff4ed3833e2783d45c0186a backend/src/providers/text-tool-protocol.ts
+          e05f7f8f94300ec362ef314f4f2cbe717cdaa54b backend/src/providers/provider-harness.ts
+          cbcd7aebc74313ea9d1fd09b4b09d9d93827d361 backend/src/providers/bridge-grant.ts
+          9ffbda80d59873dc7271aea3a087c4623b6cd584 backend/src/providers/types.ts
+          fc25c26460a791cf4518c32ff3c629c62b2b95ca backend/src/providers/hermes-cli.ts
+          87d1f6055c6f7cf54252f6ad3137ce3697add1cd backend/src/providers/qoder-cli.ts
+          48bb33855727527c1a50a390c88269569df1bc16 backend/src/providers/deepai-code.ts
+          402532dcd8cfe87be142dc1f150e61ff7937fa15 backend/src/tools/external-memory.ts
+          ebff320766d708ea39434726e193f6118808a81e backend/src/memory/unified-memory.ts
+          648d102d2f2b5b120b397dcd13aefe1a44737426 backend/src/memory/external-memory.ts
+          c027c0b395170ab54d19e8cd994e88ad204de1fa backend/src/kory/settings-contract.ts
+          6f9dd921025b30d62eeb9e60bbf10e27df759c11 backend/src/kory/manager.ts
+          ff7e3b2cbe4f7ee96bcd24e6fe3f8016da56627e backend/src/kory/services/CriticService.ts
+          1b20e8d5b830b618e7ecd01e4bed7aa7a009f045 backend/src/tools/registry.ts
+          17c12ace2f771649f72d32f557b1805bea1fa008 backend/src/tools/permission-policy.ts
+          67953a002e4580e0a3e29188d10f70dee176c151 shared/src/tool-permission-policy.ts
+          da16036ab1beb4e9deee90987a513ba161424245 backend/src/tools/__tests__/local-memory-tools.test.ts
+          48ae4d0980d0617660730221a34467e9d83c4e11 backend/src/memory/memory-recall-wiring.test.ts
+          4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml
+          578b688533f15149387ad66bcdbc90e568da17a0 scripts/test-backend-isolated.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          e465d22874c10c96cd8df46a8eb8155ea90ed4d5 shared/package.json
+          10bbef7b4bf7bd9a6a8a324966e4e37c9f424cfd shared/src/index.ts
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          UNCHANGED_CONTROLS
+
+          workflow='.github/workflows/scoped-memory-recall-linux-diagnostic.yml'
+          blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$blob"
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      # Match the ordinary Linux CI sandbox engine, not a new test capability.
+      - name: Install OS sandbox engine (Linux)
+        id: sandbox
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
+      - name: Verify frozen installation preserved exact source and inventory
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD --
+          others="$(git ls-files --others -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')"
+          test -z "$others"
+          git ls-files -z -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts' | node -e 'const data = require("node:fs").readFileSync(0); const count = data.reduce((n, byte) => n + (byte === 0 ? 1 : 0), 0); console.log("Tracked backend test files: " + count); if (count !== 825) process.exit(1);'
+          while IFS= read -r p; do
+            blob="$(git rev-parse --verify "HEAD:$p")"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'VERIFIED_PATHS'
+          backend/src/kory/services/ManagerTurnService.ts
+          backend/src/providers/__tests__/managed-text-turn.test.ts
+          backend/src/tools/__tests__/tool-exposure.test.ts
+          backend/src/tools/tool-exposure.ts
+          backend/src/providers/managed-text-turn.ts
+          backend/src/providers/text-tool-protocol.ts
+          backend/src/providers/provider-harness.ts
+          backend/src/providers/bridge-grant.ts
+          backend/src/providers/types.ts
+          backend/src/providers/hermes-cli.ts
+          backend/src/providers/qoder-cli.ts
+          backend/src/providers/deepai-code.ts
+          backend/src/tools/external-memory.ts
+          backend/src/memory/unified-memory.ts
+          backend/src/memory/external-memory.ts
+          backend/src/kory/settings-contract.ts
+          backend/src/kory/manager.ts
+          backend/src/kory/services/CriticService.ts
+          backend/src/tools/registry.ts
+          backend/src/tools/permission-policy.ts
+          shared/src/tool-permission-policy.ts
+          backend/src/tools/__tests__/local-memory-tools.test.ts
+          backend/src/memory/memory-recall-wiring.test.ts
+          backend/src/runtime/platform.ts
+          backend/src/__tests__/setup-db.ts
+          backend/bunfig.toml
+          scripts/test-backend-isolated.ts
+          scripts/test-backend-shards.ts
+          package.json
+          backend/package.json
+          backend/tsconfig.json
+          shared/package.json
+          shared/src/index.ts
+          tsconfig.json
+          bun.lock
+          .prettierrc
+          .prettierignore
+          .gitattributes
+          .github/workflows/ci.yml
+          .github/workflows/release-desktop.yml
+          .github/workflows/scoped-memory-recall-linux-diagnostic.yml
+          VERIFIED_PATHS
+
+      - name: Verify installed formatter and exact changed source
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            backend/src/kory/services/ManagerTurnService.ts \
+            backend/src/providers/__tests__/managed-text-turn.test.ts \
+            backend/src/tools/__tests__/tool-exposure.test.ts \
+            backend/src/tools/tool-exposure.ts \
+            .github/workflows/scoped-memory-recall-linux-diagnostic.yml
+
+      - name: Typecheck backend
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      # A typecheck failure stays red; both ordinary whole files still report.
+      - name: Run complete scoped recall and text-tool fixture files
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.sandbox.outcome == 'success' && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        run: >-
+          bun run test:backend:isolated
+          --concurrency=2
+          --file backend/src/tools/__tests__/tool-exposure.test.ts
+          --file backend/src/providers/__tests__/managed-text-turn.test.ts
