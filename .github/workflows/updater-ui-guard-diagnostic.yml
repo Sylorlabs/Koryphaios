@@ -1,0 +1,443 @@
+name: V0.5 Updater UI Guard Diagnostic
+
+# Ordinary frontend tests with mocked updater transport, not a signed update.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-updater-ui-guard-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  updater-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact reviewed updater source and test inventory
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          PYTHONOPTIMIZE='' python3 - <<'PY'
+          import hashlib, os, pathlib, stat, subprocess
+
+          BASE = '54b00b181b760dec39bb2c81279c625850d620ae'
+          CORE = '0aed39f7df731b9e6628373f49594f56087b8f96'
+          WORKFLOW = '.github/workflows/updater-ui-guard-diagnostic.yml'
+          HEAD = os.environ['GITHUB_SHA']
+          assert os.environ['GITHUB_REF'] == 'refs/heads/checkpoint/koryphaios-v05-updater-ui-guard-diagnostic-20270102'
+          assert os.environ['KORY_RUN_LIVE_PROVIDER_TESTS'] == '0'
+
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+
+          def exact(*args):
+              return git(*args).decode('ascii').strip()
+
+          assert exact('rev-parse', 'HEAD') == HEAD
+          assert exact('rev-list', '--parents', '-n', '1', 'HEAD') == f'{HEAD} {CORE}'
+          assert exact('rev-list', '--parents', '-n', '1', CORE) == f'{CORE} {BASE}'
+          assert exact('rev-parse', BASE + '^{tree}') == '8a31a648d7cfa06d756353350a745ee999ee587d'
+          assert exact('rev-parse', CORE + '^{tree}') == '701dc971e1a49f3c6da189a82ec7f4fe7ca03bae'
+
+          changes = {
+              'frontend/src/lib/components/CheckForUpdatesButton.svelte': ('54abdad4837ef2c9b46b438a2e9b4f2faed9560a', '2769570a63d7251ef682a8b47c79acd59217f719'),
+              'frontend/src/lib/components/UpdateDialog.install-guard.test.ts': (None, '9db26ba18d9614f408b2c82284df23994dc60d46'),
+              'frontend/src/lib/components/UpdateDialog.svelte': ('021e646a39fba3aa06b806d10ae26dd9b68de440', 'f760f77389c9fd36af9a9bb647a188a3e84ff4fe'),
+              'frontend/src/lib/stores/updater.simulation.test.ts': ('177229fc7091805bd16725c23954eadaffa932a3', '888d1aaf6ced46090896809092d80ea710505de3'),
+              'frontend/src/lib/stores/updater.svelte.ts': ('8fd992b9f387ec80b16b5f61e5921acac14f7914', 'b5830826d48339473fbd93b8a678c61a713bbca1'),
+          }
+          controls = {
+              '.gitattributes': '368f21ab49c35fcc682acb98e080df63ef80bd4c',
+              '.github/workflows/build-shell.yml': '157f6b66adcc2e1b691984bfc9e7b71e6cb995c3',
+              '.github/workflows/ci.yml': '1444706aa090c3a8c4d1afc410fe4ac7abbce236',
+              '.github/workflows/release-desktop.yml': 'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058',
+              '.prettierignore': 'c50b4a9175f4b9f9409b980ccc8b29c92117d7e5',
+              '.prettierrc': 'f063878d514623d954596be379d8c51445c130cc',
+              'bun.lock': '259298f906d0c1d7a417f5ce44056739147429b8',
+              'desktop/src-tauri/src/updater.rs': '0578d72c5c578f770147bf94401e6c5c604719ce',
+              'desktop/src-tauri/tauri.conf.json': '150fd732021492b65549916d9bec0eb419701a33',
+              'frontend/package.json': '7b39e599decbd492191dea2ccf0ab824d582da4f',
+              'frontend/src/lib/stores/theme.svelte.ts': 'e7f17e442520d30dd916fbc1f99eeabe1cb87d16',
+              'frontend/src/lib/stores/toast.svelte.ts': '4a7648cc2a1e7a8f8e5a18d1ce91c54f50b5cec5',
+              'frontend/src/lib/utils/api-url.ts': 'cb242c9231e6cded5a7e848de818435c9c9a7f9d',
+              'frontend/src/test-app-environment.ts': '1392dbe034787172c5bfadc13aa628ae50f63cf9',
+              'frontend/src/test-app-paths.ts': '8113160a5fa5adffa7110beeec94d8c551066299',
+              'frontend/src/test-setup.ts': '70467ecb4750a0573d4d1ebe3a868e588c7df522',
+              'frontend/svelte.config.js': '65416a8f84150849c7f7ac959c33421f4530a47c',
+              'frontend/tsconfig.json': '6a64ebaa642d3bec5e3d27249fec3f51f6fa157b',
+              'frontend/vite.config.ts': '4e1426363e7101c4498c7370c120368b7b5b88ee',
+              'frontend/vitest.config.ts': 'f0a02ad8b7af166b90127c96a61856f503be8b9d',
+              'package.json': 'cff793e93672cf03d99b26378434c24624f729e0',
+              'scripts/check-changed-format.ts': '447daf97f15ea707b8e084b145ffd1ae7aceca18',
+              'scripts/verify-updater-manifest.test.ts': '647ac3616ab372f718cedb33d2ece310b75cf72e',
+              'scripts/verify-updater-manifest.ts': '6716f3035257f37ace6a19ce1eb822a672f22eaf',
+              'shared/package.json': 'e465d22874c10c96cd8df46a8eb8155ea90ed4d5',
+              'shared/src/index.ts': '10bbef7b4bf7bd9a6a8a324966e4e37c9f424cfd',
+          }
+
+          def delta(left, right):
+              rows = git('diff', '--no-renames', '--name-status', '-z', left, right).split(b'\0')
+              assert rows[-1] == b'' and len(rows) % 2 == 1
+              pairs = list(zip(rows[:-1:2], rows[1:-1:2]))
+              assert len({path for _, path in pairs}) == len(pairs)
+              return {path.decode('ascii'): status.decode('ascii') for status, path in pairs}
+
+          expected = {p: 'A' if old is None else 'M' for p, (old, _) in changes.items()}
+          assert delta(BASE, CORE) == expected, 'Unexpected updater source changes'
+          assert delta(CORE, HEAD) == {WORKFLOW: 'A'}, 'Unexpected diagnostic change'
+          assert delta(BASE, HEAD) == {**expected, WORKFLOW: 'A'}, 'Unexpected cumulative changes'
+
+          def pin(revision, path, blob):
+              entry = git('ls-tree', revision, '--', path)
+              expected = b'' if blob is None else f'100644 blob {blob}\t{path}\n'.encode('ascii')
+              assert entry == expected, f'Unexpected tracked source: {path} ({revision})'
+
+          def raw(path, blob):
+              assert stat.S_ISREG(pathlib.Path(path).lstat().st_mode), f'Not a regular checkout file: {path}'
+              assert exact('hash-object', '--no-filters', '--', path) == blob, f'Raw checkout drift: {path}'
+
+          for path, (old, new) in changes.items():
+              pin(BASE, path, old)
+              pin(CORE, path, new)
+              pin(HEAD, path, new)
+              raw(path, new)
+          for path, blob in controls.items():
+              for revision in (BASE, CORE, HEAD):
+                  pin(revision, path, blob)
+              raw(path, blob)
+          pin(BASE, WORKFLOW, None)
+          pin(CORE, WORKFLOW, None)
+          workflow_blob = exact('rev-parse', f'HEAD:{WORKFLOW}')
+          pin(HEAD, WORKFLOW, workflow_blob)
+          raw(WORKFLOW, workflow_blob)
+
+          def inventory(globs, count, digest):
+              rows = git('ls-files', '--cached', '-z', '--', *globs).split(b'\0')
+              assert rows[-1] == b''
+              rows = sorted(rows[:-1])
+              names = [row.decode('ascii') for row in rows]
+              assert len(rows) == count and len({name.casefold() for name in names}) == count
+              data = b'\n'.join(rows) + b'\n'
+              assert hashlib.sha256(data).hexdigest() == digest, 'Complete test inventory changed'
+              assert not git('ls-files', '--others', '-z', '--', *globs), 'Untracked test source found'
+
+          inventory((':(glob)backend/__tests__/**/*.test.ts',
+                     ':(glob)backend/src/**/*.test.ts',
+                     ':(glob)backend/test/**/*.test.ts'),
+                    825, 'e24fdbd9787b242dccf429822e56c3d92496f21e0bcc1913a16731e5cf64b47c')
+          inventory((':(glob)frontend/src/**/*.test.ts',),
+                    357, '06d309cb89c3884ffe7b4efbf0303d7628844313161af2876533500e62839d7c')
+          subprocess.check_call(['git', 'diff', '--exit-code', 'HEAD', '--'])
+          print('Exact updater core, controls, raw checkout and complete test inventories verified: backend 825; frontend 357.')
+          PY
+
+      - name: Install frozen workspace dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen installation preserved reviewed source
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          PYTHONOPTIMIZE='' python3 - <<'PY'
+          import hashlib, os, pathlib, stat, subprocess
+
+          BASE = '54b00b181b760dec39bb2c81279c625850d620ae'
+          CORE = '0aed39f7df731b9e6628373f49594f56087b8f96'
+          WORKFLOW = '.github/workflows/updater-ui-guard-diagnostic.yml'
+          HEAD = os.environ['GITHUB_SHA']
+          assert os.environ['GITHUB_REF'] == 'refs/heads/checkpoint/koryphaios-v05-updater-ui-guard-diagnostic-20270102'
+          assert os.environ['KORY_RUN_LIVE_PROVIDER_TESTS'] == '0'
+
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+
+          def exact(*args):
+              return git(*args).decode('ascii').strip()
+
+          assert exact('rev-parse', 'HEAD') == HEAD
+          assert exact('rev-list', '--parents', '-n', '1', 'HEAD') == f'{HEAD} {CORE}'
+          assert exact('rev-list', '--parents', '-n', '1', CORE) == f'{CORE} {BASE}'
+          assert exact('rev-parse', BASE + '^{tree}') == '8a31a648d7cfa06d756353350a745ee999ee587d'
+          assert exact('rev-parse', CORE + '^{tree}') == '701dc971e1a49f3c6da189a82ec7f4fe7ca03bae'
+
+          changes = {
+              'frontend/src/lib/components/CheckForUpdatesButton.svelte': ('54abdad4837ef2c9b46b438a2e9b4f2faed9560a', '2769570a63d7251ef682a8b47c79acd59217f719'),
+              'frontend/src/lib/components/UpdateDialog.install-guard.test.ts': (None, '9db26ba18d9614f408b2c82284df23994dc60d46'),
+              'frontend/src/lib/components/UpdateDialog.svelte': ('021e646a39fba3aa06b806d10ae26dd9b68de440', 'f760f77389c9fd36af9a9bb647a188a3e84ff4fe'),
+              'frontend/src/lib/stores/updater.simulation.test.ts': ('177229fc7091805bd16725c23954eadaffa932a3', '888d1aaf6ced46090896809092d80ea710505de3'),
+              'frontend/src/lib/stores/updater.svelte.ts': ('8fd992b9f387ec80b16b5f61e5921acac14f7914', 'b5830826d48339473fbd93b8a678c61a713bbca1'),
+          }
+          controls = {
+              '.gitattributes': '368f21ab49c35fcc682acb98e080df63ef80bd4c',
+              '.github/workflows/build-shell.yml': '157f6b66adcc2e1b691984bfc9e7b71e6cb995c3',
+              '.github/workflows/ci.yml': '1444706aa090c3a8c4d1afc410fe4ac7abbce236',
+              '.github/workflows/release-desktop.yml': 'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058',
+              '.prettierignore': 'c50b4a9175f4b9f9409b980ccc8b29c92117d7e5',
+              '.prettierrc': 'f063878d514623d954596be379d8c51445c130cc',
+              'bun.lock': '259298f906d0c1d7a417f5ce44056739147429b8',
+              'desktop/src-tauri/src/updater.rs': '0578d72c5c578f770147bf94401e6c5c604719ce',
+              'desktop/src-tauri/tauri.conf.json': '150fd732021492b65549916d9bec0eb419701a33',
+              'frontend/package.json': '7b39e599decbd492191dea2ccf0ab824d582da4f',
+              'frontend/src/lib/stores/theme.svelte.ts': 'e7f17e442520d30dd916fbc1f99eeabe1cb87d16',
+              'frontend/src/lib/stores/toast.svelte.ts': '4a7648cc2a1e7a8f8e5a18d1ce91c54f50b5cec5',
+              'frontend/src/lib/utils/api-url.ts': 'cb242c9231e6cded5a7e848de818435c9c9a7f9d',
+              'frontend/src/test-app-environment.ts': '1392dbe034787172c5bfadc13aa628ae50f63cf9',
+              'frontend/src/test-app-paths.ts': '8113160a5fa5adffa7110beeec94d8c551066299',
+              'frontend/src/test-setup.ts': '70467ecb4750a0573d4d1ebe3a868e588c7df522',
+              'frontend/svelte.config.js': '65416a8f84150849c7f7ac959c33421f4530a47c',
+              'frontend/tsconfig.json': '6a64ebaa642d3bec5e3d27249fec3f51f6fa157b',
+              'frontend/vite.config.ts': '4e1426363e7101c4498c7370c120368b7b5b88ee',
+              'frontend/vitest.config.ts': 'f0a02ad8b7af166b90127c96a61856f503be8b9d',
+              'package.json': 'cff793e93672cf03d99b26378434c24624f729e0',
+              'scripts/check-changed-format.ts': '447daf97f15ea707b8e084b145ffd1ae7aceca18',
+              'scripts/verify-updater-manifest.test.ts': '647ac3616ab372f718cedb33d2ece310b75cf72e',
+              'scripts/verify-updater-manifest.ts': '6716f3035257f37ace6a19ce1eb822a672f22eaf',
+              'shared/package.json': 'e465d22874c10c96cd8df46a8eb8155ea90ed4d5',
+              'shared/src/index.ts': '10bbef7b4bf7bd9a6a8a324966e4e37c9f424cfd',
+          }
+
+          def delta(left, right):
+              rows = git('diff', '--no-renames', '--name-status', '-z', left, right).split(b'\0')
+              assert rows[-1] == b'' and len(rows) % 2 == 1
+              pairs = list(zip(rows[:-1:2], rows[1:-1:2]))
+              assert len({path for _, path in pairs}) == len(pairs)
+              return {path.decode('ascii'): status.decode('ascii') for status, path in pairs}
+
+          expected = {p: 'A' if old is None else 'M' for p, (old, _) in changes.items()}
+          assert delta(BASE, CORE) == expected, 'Unexpected updater source changes'
+          assert delta(CORE, HEAD) == {WORKFLOW: 'A'}, 'Unexpected diagnostic change'
+          assert delta(BASE, HEAD) == {**expected, WORKFLOW: 'A'}, 'Unexpected cumulative changes'
+
+          def pin(revision, path, blob):
+              entry = git('ls-tree', revision, '--', path)
+              expected = b'' if blob is None else f'100644 blob {blob}\t{path}\n'.encode('ascii')
+              assert entry == expected, f'Unexpected tracked source: {path} ({revision})'
+
+          def raw(path, blob):
+              assert stat.S_ISREG(pathlib.Path(path).lstat().st_mode), f'Not a regular checkout file: {path}'
+              assert exact('hash-object', '--no-filters', '--', path) == blob, f'Raw checkout drift: {path}'
+
+          for path, (old, new) in changes.items():
+              pin(BASE, path, old)
+              pin(CORE, path, new)
+              pin(HEAD, path, new)
+              raw(path, new)
+          for path, blob in controls.items():
+              for revision in (BASE, CORE, HEAD):
+                  pin(revision, path, blob)
+              raw(path, blob)
+          pin(BASE, WORKFLOW, None)
+          pin(CORE, WORKFLOW, None)
+          workflow_blob = exact('rev-parse', f'HEAD:{WORKFLOW}')
+          pin(HEAD, WORKFLOW, workflow_blob)
+          raw(WORKFLOW, workflow_blob)
+
+          def inventory(globs, count, digest):
+              rows = git('ls-files', '--cached', '-z', '--', *globs).split(b'\0')
+              assert rows[-1] == b''
+              rows = sorted(rows[:-1])
+              names = [row.decode('ascii') for row in rows]
+              assert len(rows) == count and len({name.casefold() for name in names}) == count
+              data = b'\n'.join(rows) + b'\n'
+              assert hashlib.sha256(data).hexdigest() == digest, 'Complete test inventory changed'
+              assert not git('ls-files', '--others', '-z', '--', *globs), 'Untracked test source found'
+
+          inventory((':(glob)backend/__tests__/**/*.test.ts',
+                     ':(glob)backend/src/**/*.test.ts',
+                     ':(glob)backend/test/**/*.test.ts'),
+                    825, 'e24fdbd9787b242dccf429822e56c3d92496f21e0bcc1913a16731e5cf64b47c')
+          inventory((':(glob)frontend/src/**/*.test.ts',),
+                    357, '06d309cb89c3884ffe7b4efbf0303d7628844313161af2876533500e62839d7c')
+          subprocess.check_call(['git', 'diff', '--exit-code', 'HEAD', '--'])
+          print('Exact updater core, controls, raw checkout and complete test inventories verified: backend 825; frontend 357.')
+          PY
+
+      - name: Check exact changed source formatting without writes
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x ./node_modules/.bin/prettier
+          test "$(./node_modules/.bin/prettier --version)" = 3.9.6
+          git diff --check 54b00b181b760dec39bb2c81279c625850d620ae HEAD --
+          ./node_modules/.bin/prettier --check --ignore-unknown \
+          '.github/workflows/updater-ui-guard-diagnostic.yml' \
+          'frontend/src/lib/components/CheckForUpdatesButton.svelte' \
+          'frontend/src/lib/components/UpdateDialog.install-guard.test.ts' \
+          'frontend/src/lib/components/UpdateDialog.svelte' \
+          'frontend/src/lib/stores/updater.simulation.test.ts' \
+          'frontend/src/lib/stores/updater.svelte.ts'
+
+      - name: Run real frontend type and Svelte checks
+        id: typecheck
+        run: bun run --filter frontend check
+
+      - name: Run complete updater store simulation and UpdateDialog guard files
+        if: >-
+          ${{ !cancelled() && steps.integrity.outcome == 'success' &&
+          steps.format.outcome == 'success' &&
+          (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        working-directory: frontend
+        run: >-
+          bun run test
+          src/lib/stores/updater.simulation.test.ts
+          src/lib/components/UpdateDialog.install-guard.test.ts
+
+      - name: Confirm no tracked or test source changed
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          PYTHONOPTIMIZE='' python3 - <<'PY'
+          import hashlib, os, pathlib, stat, subprocess
+
+          BASE = '54b00b181b760dec39bb2c81279c625850d620ae'
+          CORE = '0aed39f7df731b9e6628373f49594f56087b8f96'
+          WORKFLOW = '.github/workflows/updater-ui-guard-diagnostic.yml'
+          HEAD = os.environ['GITHUB_SHA']
+          assert os.environ['GITHUB_REF'] == 'refs/heads/checkpoint/koryphaios-v05-updater-ui-guard-diagnostic-20270102'
+          assert os.environ['KORY_RUN_LIVE_PROVIDER_TESTS'] == '0'
+
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+
+          def exact(*args):
+              return git(*args).decode('ascii').strip()
+
+          assert exact('rev-parse', 'HEAD') == HEAD
+          assert exact('rev-list', '--parents', '-n', '1', 'HEAD') == f'{HEAD} {CORE}'
+          assert exact('rev-list', '--parents', '-n', '1', CORE) == f'{CORE} {BASE}'
+          assert exact('rev-parse', BASE + '^{tree}') == '8a31a648d7cfa06d756353350a745ee999ee587d'
+          assert exact('rev-parse', CORE + '^{tree}') == '701dc971e1a49f3c6da189a82ec7f4fe7ca03bae'
+
+          changes = {
+              'frontend/src/lib/components/CheckForUpdatesButton.svelte': ('54abdad4837ef2c9b46b438a2e9b4f2faed9560a', '2769570a63d7251ef682a8b47c79acd59217f719'),
+              'frontend/src/lib/components/UpdateDialog.install-guard.test.ts': (None, '9db26ba18d9614f408b2c82284df23994dc60d46'),
+              'frontend/src/lib/components/UpdateDialog.svelte': ('021e646a39fba3aa06b806d10ae26dd9b68de440', 'f760f77389c9fd36af9a9bb647a188a3e84ff4fe'),
+              'frontend/src/lib/stores/updater.simulation.test.ts': ('177229fc7091805bd16725c23954eadaffa932a3', '888d1aaf6ced46090896809092d80ea710505de3'),
+              'frontend/src/lib/stores/updater.svelte.ts': ('8fd992b9f387ec80b16b5f61e5921acac14f7914', 'b5830826d48339473fbd93b8a678c61a713bbca1'),
+          }
+          controls = {
+              '.gitattributes': '368f21ab49c35fcc682acb98e080df63ef80bd4c',
+              '.github/workflows/build-shell.yml': '157f6b66adcc2e1b691984bfc9e7b71e6cb995c3',
+              '.github/workflows/ci.yml': '1444706aa090c3a8c4d1afc410fe4ac7abbce236',
+              '.github/workflows/release-desktop.yml': 'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058',
+              '.prettierignore': 'c50b4a9175f4b9f9409b980ccc8b29c92117d7e5',
+              '.prettierrc': 'f063878d514623d954596be379d8c51445c130cc',
+              'bun.lock': '259298f906d0c1d7a417f5ce44056739147429b8',
+              'desktop/src-tauri/src/updater.rs': '0578d72c5c578f770147bf94401e6c5c604719ce',
+              'desktop/src-tauri/tauri.conf.json': '150fd732021492b65549916d9bec0eb419701a33',
+              'frontend/package.json': '7b39e599decbd492191dea2ccf0ab824d582da4f',
+              'frontend/src/lib/stores/theme.svelte.ts': 'e7f17e442520d30dd916fbc1f99eeabe1cb87d16',
+              'frontend/src/lib/stores/toast.svelte.ts': '4a7648cc2a1e7a8f8e5a18d1ce91c54f50b5cec5',
+              'frontend/src/lib/utils/api-url.ts': 'cb242c9231e6cded5a7e848de818435c9c9a7f9d',
+              'frontend/src/test-app-environment.ts': '1392dbe034787172c5bfadc13aa628ae50f63cf9',
+              'frontend/src/test-app-paths.ts': '8113160a5fa5adffa7110beeec94d8c551066299',
+              'frontend/src/test-setup.ts': '70467ecb4750a0573d4d1ebe3a868e588c7df522',
+              'frontend/svelte.config.js': '65416a8f84150849c7f7ac959c33421f4530a47c',
+              'frontend/tsconfig.json': '6a64ebaa642d3bec5e3d27249fec3f51f6fa157b',
+              'frontend/vite.config.ts': '4e1426363e7101c4498c7370c120368b7b5b88ee',
+              'frontend/vitest.config.ts': 'f0a02ad8b7af166b90127c96a61856f503be8b9d',
+              'package.json': 'cff793e93672cf03d99b26378434c24624f729e0',
+              'scripts/check-changed-format.ts': '447daf97f15ea707b8e084b145ffd1ae7aceca18',
+              'scripts/verify-updater-manifest.test.ts': '647ac3616ab372f718cedb33d2ece310b75cf72e',
+              'scripts/verify-updater-manifest.ts': '6716f3035257f37ace6a19ce1eb822a672f22eaf',
+              'shared/package.json': 'e465d22874c10c96cd8df46a8eb8155ea90ed4d5',
+              'shared/src/index.ts': '10bbef7b4bf7bd9a6a8a324966e4e37c9f424cfd',
+          }
+
+          def delta(left, right):
+              rows = git('diff', '--no-renames', '--name-status', '-z', left, right).split(b'\0')
+              assert rows[-1] == b'' and len(rows) % 2 == 1
+              pairs = list(zip(rows[:-1:2], rows[1:-1:2]))
+              assert len({path for _, path in pairs}) == len(pairs)
+              return {path.decode('ascii'): status.decode('ascii') for status, path in pairs}
+
+          expected = {p: 'A' if old is None else 'M' for p, (old, _) in changes.items()}
+          assert delta(BASE, CORE) == expected, 'Unexpected updater source changes'
+          assert delta(CORE, HEAD) == {WORKFLOW: 'A'}, 'Unexpected diagnostic change'
+          assert delta(BASE, HEAD) == {**expected, WORKFLOW: 'A'}, 'Unexpected cumulative changes'
+
+          def pin(revision, path, blob):
+              entry = git('ls-tree', revision, '--', path)
+              expected = b'' if blob is None else f'100644 blob {blob}\t{path}\n'.encode('ascii')
+              assert entry == expected, f'Unexpected tracked source: {path} ({revision})'
+
+          def raw(path, blob):
+              assert stat.S_ISREG(pathlib.Path(path).lstat().st_mode), f'Not a regular checkout file: {path}'
+              assert exact('hash-object', '--no-filters', '--', path) == blob, f'Raw checkout drift: {path}'
+
+          for path, (old, new) in changes.items():
+              pin(BASE, path, old)
+              pin(CORE, path, new)
+              pin(HEAD, path, new)
+              raw(path, new)
+          for path, blob in controls.items():
+              for revision in (BASE, CORE, HEAD):
+                  pin(revision, path, blob)
+              raw(path, blob)
+          pin(BASE, WORKFLOW, None)
+          pin(CORE, WORKFLOW, None)
+          workflow_blob = exact('rev-parse', f'HEAD:{WORKFLOW}')
+          pin(HEAD, WORKFLOW, workflow_blob)
+          raw(WORKFLOW, workflow_blob)
+
+          def inventory(globs, count, digest):
+              rows = git('ls-files', '--cached', '-z', '--', *globs).split(b'\0')
+              assert rows[-1] == b''
+              rows = sorted(rows[:-1])
+              names = [row.decode('ascii') for row in rows]
+              assert len(rows) == count and len({name.casefold() for name in names}) == count
+              data = b'\n'.join(rows) + b'\n'
+              assert hashlib.sha256(data).hexdigest() == digest, 'Complete test inventory changed'
+              assert not git('ls-files', '--others', '-z', '--', *globs), 'Untracked test source found'
+
+          inventory((':(glob)backend/__tests__/**/*.test.ts',
+                     ':(glob)backend/src/**/*.test.ts',
+                     ':(glob)backend/test/**/*.test.ts'),
+                    825, 'e24fdbd9787b242dccf429822e56c3d92496f21e0bcc1913a16731e5cf64b47c')
+          inventory((':(glob)frontend/src/**/*.test.ts',),
+                    357, '06d309cb89c3884ffe7b4efbf0303d7628844313161af2876533500e62839d7c')
+          subprocess.check_call(['git', 'diff', '--exit-code', 'HEAD', '--'])
+          print('Exact updater core, controls, raw checkout and complete test inventories verified: backend 825; frontend 357.')
+          PY
+
+      - name: State actual diagnostic boundary
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        run: |
+          echo 'Frontend simulation and component guard only; updater commands and fetch are mocked by the existing test files.'
+          echo 'Real signed artifact verification, actual download/install/relaunch, update publication and full release CI are separate required evidence.'
