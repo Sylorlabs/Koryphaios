@@ -19,7 +19,18 @@ import {
 } from '@koryphaios/shared/src/compute-nodes';
 import { constants, accessSync, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path';
+import {
+  basename,
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  posix,
+  relative,
+  resolve,
+  sep,
+  win32,
+} from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 /** Detached provider transports own their descendants, including MCP children. */
@@ -189,8 +200,7 @@ export function looksLikePath(command: string): boolean {
  */
 export function isFullyQualifiedHostPath(value: string, platform = hostOS()): boolean {
   if (!value || value.includes('\0')) return false;
-  if (platform === 'win32')
-    return win32.isAbsolute(value) && win32.parse(value).root.length > 1;
+  if (platform === 'win32') return win32.isAbsolute(value) && win32.parse(value).root.length > 1;
   return (platform === 'darwin' || platform === 'linux') && posix.isAbsolute(value);
 }
 

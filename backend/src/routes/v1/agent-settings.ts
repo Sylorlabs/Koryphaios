@@ -537,22 +537,30 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
       // This is owner-local settings content, not a guest/limited MCP route.
       if (!auth) return { ok: false, error: 'Unauthorized' };
       if (!auth.permissions.includes('*')) {
-        set.status = 403; return { ok: false, error: 'Owner authorization required' };
+        set.status = 403;
+        return { ok: false, error: 'Owner authorization required' };
       }
       // Require the explicit pinned editor scope, never launch-root fallback or
       // another active session's worktree/linked device.
-      if (!request.headers.get('x-koryphaios-project')?.trim() ||
-          request.headers.get('x-koryphaios-session') !== '') {
+      if (
+        !request.headers.get('x-koryphaios-project')?.trim() ||
+        request.headers.get('x-koryphaios-session') !== ''
+      ) {
         throw new ValidationError('An explicit local skill editor project is required.');
       }
       const root = getRequestProjectRoot(request);
       const listed = listSkills(root);
-      const skill = listed.find(row => row.name === name && row.source === query.source && row.state === query.state);
+      const skill = listed.find(
+        (row) => row.name === name && row.source === query.source && row.state === query.state,
+      );
       if (!skill) throw new NotFoundError('Skill revision', name);
-      if (skill.hash !== query.hash) throw new ConflictError('Skill revision changed; reopen its saved instructions.');
+      if (skill.hash !== query.hash)
+        throw new ConflictError('Skill revision changed; reopen its saved instructions.');
       const data = skillRepresentationPreview(skill, listed);
-      if ([data.full, data.compact, data.minimal].some(body => body.length > 200_000)) {
-        throw new ValidationError('This exact instruction body is too large for the bounded editor preview. Open Source to inspect the authored document.');
+      if ([data.full, data.compact, data.minimal].some((body) => body.length > 200_000)) {
+        throw new ValidationError(
+          'This exact instruction body is too large for the bounded editor preview. Open Source to inspect the authored document.',
+        );
       }
       return { ok: true, data };
     },

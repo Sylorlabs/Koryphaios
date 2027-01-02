@@ -281,13 +281,15 @@ describe('Freebuff projection compaction decoupling (Phase 2)', () => {
       resolved: { freebuff: freebuffProvider, openai: failingApiProvider },
     });
 
-    await expect(service.projectMessagesForTargetWindow({
-      sessionId: `proj-fb-${crypto.randomUUID()}`,
-      modelId: 'gpt-4o-mini',
-      provider: failingApiProvider,
-      messages: makeOversizedHistory(),
-      abort: new AbortController(),
-    })).rejects.toThrow('HTTP 429 rate limit');
+    await expect(
+      service.projectMessagesForTargetWindow({
+        sessionId: `proj-fb-${crypto.randomUUID()}`,
+        modelId: 'gpt-4o-mini',
+        provider: failingApiProvider,
+        messages: makeOversizedHistory(),
+        abort: new AbortController(),
+      }),
+    ).rejects.toThrow('HTTP 429 rate limit');
     expect(freebuffCalls).toBe(0);
   });
 });
