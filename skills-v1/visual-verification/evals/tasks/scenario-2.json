@@ -1,13 +1,13 @@
 {
   "id": "visual-verification-full-task-2",
   "maturity": "individual",
-  "prompt": "A macOS document inspector was rebuilt from an approved design. Perform a screenshot review and layout check in the real native runtime at the minimum 620x520 window, the default 900x700 window, and a 1400x900 wide window. Check light and dark appearances, a long German localization, the empty-selection state, a document with the maximum metadata fields, and system text size increased one supported step. Verify toolbar/content hierarchy, sidebar alignment, field-label wrapping, truncation, minimum-window clipping, separator/material consistency, and whether resize transitions leave controls stranded or overlapping. The supplied reference is a default-size English light-mode capture, so do not treat it as a pixel oracle for other contexts; use Apple platform layout guidance and the established design tokens for those states.",
+  "prompt": "A macOS document inspector was rebuilt from an approved design. Perform a screenshot review and layout check in the real native runtime at the minimum 620x520 window, the default 900x700 window, and a 1400x900 wide window. Check light and dark appearances, a long German localization, the empty-selection state, a document with the maximum metadata fields, and system text size increased one supported step. Verify toolbar/content hierarchy, sidebar alignment, field-label wrapping, truncation, minimum-window clipping, separator/material consistency, and whether resize transitions leave controls stranded or overlapping. The reference conditions are the default-size English light-mode state. Compare the actual capture to those supplied conditions and an independently approved reference image only if one is available; otherwise mark pixel-level reference comparison unavailable/unverified. Do not use the default capture as a pixel oracle for other contexts; use Apple platform layout guidance and the established design tokens for those states.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://visual-verification/native-inspector",
     "requirements": [
       "the fixture runs a fixed macOS/Xcode build identity with deterministic document data",
-      "an approved default-size English light-mode reference capture is supplied",
+      "default-size English light-mode reference conditions; compare an independently approved reference capture if actually supplied, otherwise mark pixel reference comparison unavailable/unverified while preserving all runtime capture/layout checks",
       "the app supports the three specified window sizes, light/dark appearance, localization fixture, and larger text setting",
       "the runtime capture tool records window size, appearance, locale, and text-size context with each image",
       "paired same-model skill/no-skill execution"
