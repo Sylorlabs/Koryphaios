@@ -31,6 +31,22 @@ case "$1" in
   -m) echo "\${KORY_TEST_UNAME_M:-arm64}" ;;
 esac
 `,
+  sysctl: `#!/bin/sh
+[ "$#" -eq 2 ] && [ "$1" = "-n" ] && [ "\${LC_ALL:-}" = "C" ] || exit 2
+echo "sysctl $2" >> "$KORY_TEST_CALLS"
+case "$2" in
+  sysctl.proc_translated) value="$KORY_TEST_TRANSLATED_VALUE"; status="$KORY_TEST_TRANSLATED_STATUS" ;;
+  hw.optional.arm64) value="$KORY_TEST_ARM64_VALUE"; status="$KORY_TEST_ARM64_STATUS" ;;
+  kern.version) value="$KORY_TEST_KERNEL_VALUE"; status="$KORY_TEST_KERNEL_STATUS" ;;
+  *) exit 2 ;;
+esac
+if [ "$status" = 0 ]; then
+  printf '%s\\n' "$value"
+else
+  printf '%s\\n' "$value" >&2
+fi
+exit "$status"
+`,
   curl: `#!/bin/sh
 out=""; url=""; prev=""; want_effective=0
 for arg in "$@"; do
@@ -128,7 +144,12 @@ function makeSandbox(): Sandbox {
   };
 }
 
+type SysctlReply = { status: number; output: string };
+const intelKernel = 'Darwin Kernel Version 20.6.0: fixture; root:xnu-fixture/RELEASE_X86_64';
+const armKernel = 'Darwin Kernel Version 20.6.0: fixture; root:xnu-fixture/RELEASE_ARM64_T8101';
+
 type RunOptions = {
+  sysctl?: { translated?: SysctlReply; arm64?: SysctlReply; kernel?: SysctlReply };
   uname?: { s: string; m: string };
   running?: boolean;
   tty?: string;
@@ -158,6 +179,12 @@ function runInstaller(sandbox: Sandbox, options: RunOptions = {}) {
     KORY_TEST_RUNNING_FLAG: sandbox.runningFlag,
     KORY_TEST_UNAME_S: options.uname?.s ?? 'Darwin',
     KORY_TEST_UNAME_M: options.uname?.m ?? 'arm64',
+    KORY_TEST_TRANSLATED_STATUS: String(options.sysctl?.translated?.status ?? 1),
+    KORY_TEST_TRANSLATED_VALUE: options.sysctl?.translated?.output ?? "sysctl: unknown oid 'sysctl.proc_translated'",
+    KORY_TEST_ARM64_STATUS: String(options.sysctl?.arm64?.status ?? 0),
+    KORY_TEST_ARM64_VALUE: options.sysctl?.arm64?.output ?? '0',
+    KORY_TEST_KERNEL_STATUS: String(options.sysctl?.kernel?.status ?? 0),
+    KORY_TEST_KERNEL_VALUE: options.sysctl?.kernel?.output ?? intelKernel,
   };
   if (sha256File) env.KORY_TEST_SHA256_FILE = sha256File;
   if (options.assumeYes) env.KORYPHAIOS_INSTALL_ASSUME_YES = '1';
@@ -224,11 +251,84 @@ describe('install.sh on macOS (stubbed toolchain)', () => {
     expect(xattrLines.join('\n')).not.toContain('<work>');
   });
 
-  test('selects the x64 DMG on Intel Macs', () => {
+  test('uses independent positive hardware and kernel evidence when translation query fails on Intel', () => {
     const s = sandbox();
     const run = runInstaller(s, { uname: { s: 'Darwin', m: 'x86_64' } });
     expect(run.status).toBe(0);
-    expect(run.log[0]).toBe('curl https://koryphaios.test/api/download/macos-x64');
+    expect(run.log.slice(0, 4)).toEqual([
+      'sysctl sysctl.proc_translated',
+      'sysctl hw.optional.arm64',
+      'sysctl kern.version',
+      'curl https://koryphaios.test/api/download/macos-x64',
+    ]);
+  });
+
+  test('a successful native status also requires positive Intel hardware and kernel evidence', () => {
+    const s = sandbox();
+    const run = runInstaller(s, {
+      uname: { s: 'Darwin', m: 'x86_64' },
+      sysctl: { translated: { status: 0, output: '0' } },
+    });
+    expect(run.status).toBe(0);
+    expect(run.log.slice(0, 4)).toEqual([
+      'sysctl sysctl.proc_translated',
+      'sysctl hw.optional.arm64',
+      'sysctl kern.version',
+      'curl https://koryphaios.test/api/download/macos-x64',
+    ]);
+  });
+
+  test('a successfully detected translated x64 process selects native Apple Silicon', () => {
+    const s = sandbox();
+    const run = runInstaller(s, {
+      uname: { s: 'Darwin', m: 'x86_64' },
+      sysctl: { translated: { status: 0, output: '1' } },
+    });
+    expect(run.status).toBe(0);
+    expect(run.log.slice(0, 2)).toEqual([
+      'sysctl sysctl.proc_translated',
+      'curl https://koryphaios.test/api/download/macos-arm64',
+    ]);
+  });
+
+  const ambiguousArchCases: Array<{
+    name: string;
+    sysctl: NonNullable<RunOptions['sysctl']>;
+  }> = [
+    { name: 'empty successful translation status', sysctl: { translated: { status: 0, output: '' } } },
+    { name: 'malformed successful translation status', sysctl: { translated: { status: 0, output: '0 extra' } } },
+    { name: 'failed query returning apparent translated status', sysctl: { translated: { status: 1, output: '1' } } },
+    { name: 'failed query returning apparent native status', sysctl: { translated: { status: 1, output: '0' } } },
+    { name: 'translation failure with ARM hardware evidence', sysctl: { arm64: { status: 0, output: '1' } } },
+    { name: 'translation failure with failed hardware query', sysctl: { arm64: { status: 1, output: '0' } } },
+    { name: 'translation failure with malformed hardware reply', sysctl: { arm64: { status: 0, output: 'not available' } } },
+    { name: 'translation failure with failed kernel query', sysctl: { kernel: { status: 1, output: intelKernel } } },
+    { name: 'translation failure with ARM kernel despite x86 process and zero ARM flag', sysctl: { kernel: { status: 0, output: armKernel } } },
+    { name: 'translation failure with unknown kernel build format', sysctl: { kernel: { status: 0, output: 'unknown/RELEASE_X86_64' } } },
+    { name: 'translation failure with multiline kernel reply', sysctl: { kernel: { status: 0, output: 'Darwin Kernel Version 20.6.0: error\nroot:xnu-fixture/RELEASE_X86_64' } } },
+    { name: 'successful native status with contradictory ARM kernel', sysctl: { translated: { status: 0, output: '0' }, kernel: { status: 0, output: armKernel } } },
+  ];
+  for (const archCase of ambiguousArchCases) {
+    test('refuses before download: ' + archCase.name, () => {
+      const s = sandbox();
+      const run = runInstaller(s, {
+        uname: { s: 'Darwin', m: 'x86_64' },
+        sysctl: archCase.sysctl,
+      });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain('could not verify the Mac architecture');
+      expect(run.log.every((line) => line.startsWith('sysctl '))).toBe(true);
+      expect(existsSync(join(s.applications, 'Koryphaios.app'))).toBe(false);
+    });
+  }
+
+  test('an unsupported Mac architecture refuses before downloading', () => {
+    const s = sandbox();
+    const run = runInstaller(s, { uname: { s: 'Darwin', m: 'i386' } });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain('does not have a macOS i386 build');
+    expect(run.log).toHaveLength(0);
+    expect(existsSync(join(s.applications, 'Koryphaios.app'))).toBe(false);
   });
 
   test('verifies a published SHA-256 before touching anything else', () => {

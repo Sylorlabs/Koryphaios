@@ -166,7 +166,41 @@ choose_target() {
 install_macos() {
   case "$machine" in
     arm64|aarch64) platform="macos-arm64" ;;
-    *) platform="macos-x64" ;;
+    x86_64|amd64)
+      # A positive translated process establishes Apple Silicon. A native
+      # result describes the sysctl process itself, not necessarily the shell.
+      # Never infer Intel from that result or from an unavailable key alone.
+      platform=""
+      if translated="$(LC_ALL=C sysctl -n sysctl.proc_translated 2>&1)"; then
+        case "$translated" in
+          0) : ;;
+          1) platform="macos-arm64" ;;
+          *) die "could not verify the Mac architecture (unexpected translation status). $release_help" ;;
+        esac
+      else
+        case "$translated" in
+          0|1) die "could not verify the Mac architecture (failed translation query). $release_help" ;;
+        esac
+      fi
+      if [ -z "$platform" ]; then
+        # The translation key may not exist on Intel. The CLI does not
+        # reliably expose ENOENT separately on all supported macOS versions.
+        # Require two positive native-kernel facts instead of guessing.
+        if ! arm64_support="$(LC_ALL=C sysctl -n hw.optional.arm64 2>&1)" ||
+           [ "$arm64_support" != "0" ]; then
+          die "could not verify the Mac architecture (no native Intel hardware evidence). $release_help"
+        fi
+        if ! kernel_version="$(LC_ALL=C sysctl -n kern.version 2>&1)"; then
+          die "could not verify the Mac architecture (kernel identity unavailable). $release_help"
+        fi
+        case "$kernel_version" in
+          *[![:print:]]*) die "could not verify the Mac architecture (malformed kernel identity). $release_help" ;;
+          "Darwin Kernel Version "*"/RELEASE_X86_64") platform="macos-x64" ;;
+          *) die "could not verify the Mac architecture (native Intel kernel not established). $release_help" ;;
+        esac
+      fi
+      ;;
+    *) die "Koryphaios does not have a macOS $machine build yet. $release_help" ;;
   esac
 
   make_temp_dir
