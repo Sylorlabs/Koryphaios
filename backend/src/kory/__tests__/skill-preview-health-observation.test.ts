@@ -3,10 +3,53 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BUILTIN_SKILL_EVAL_MATERIALIZERS } from '../../eval/skills/skill-eval-fixtures';
+import { AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS } from '../../eval/skills/skill-eval-audio-production-runtime';
+import {
+  SPEECH_AUDIO_HARNESS_MATERIALIZERS,
+  speechAudioHarnessReadiness,
+} from '../../eval/skills/skill-eval-speech-audio-harness';
+import {
+  VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS,
+  vueNativeBrowserReadiness,
+} from '../../eval/skills/skill-eval-vue-browser-runtime';
 import { createHealthReadinessObservationScope } from '../../eval/skills/skill-eval-health-readiness-observation';
 import { buildSkillEvalSuiteV3 } from '../../eval/skills/skill-eval-harness';
 import { listSkills, V1_SKILL_PACKAGE_CATALOG } from '../skills';
 import { previewAssessmentFor, previewBlockReason } from '../skill-preview';
+
+test('host-only readiness registrations share only the exact probe for their runtime', () => {
+  const groups = [
+    { skill: 'audio-production', items: AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS },
+    { skill: 'speech-audio-ai', items: SPEECH_AUDIO_HARNESS_MATERIALIZERS },
+    { skill: 'vue-engineering', items: VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS },
+  ];
+  const probes = groups.map(({ skill, items }) => {
+    const pkg = V1_SKILL_PACKAGE_CATALOG.packages.find((entry) => entry.sidecar.name === skill);
+    expect(pkg).toBeDefined();
+    const suite = buildSkillEvalSuiteV3(pkg!);
+    const selected = new Set<(typeof BUILTIN_SKILL_EVAL_MATERIALIZERS)[number]>();
+    for (const task of pkg!.evaluation.tasks) {
+      const scenario = suite.scenarios.find((entry) => entry.id === task.id);
+      expect(scenario).toBeDefined();
+      const first = BUILTIN_SKILL_EVAL_MATERIALIZERS.find((item) => item.matches(scenario!));
+      expect(first).toBeDefined();
+      selected.add(first!);
+    }
+    expect(items).toHaveLength(2);
+    const probe = items[0]!.healthReadinessProbe;
+    expect(typeof probe).toBe('function');
+    for (const item of items) {
+      expect(selected.has(item)).toBe(true);
+      expect(Object.hasOwn(item, 'healthReadinessProbe')).toBe(true);
+      expect(item.healthReadinessProbe).toBe(probe);
+    }
+    return probe;
+  });
+  expect(probes[1]).toBe(speechAudioHarnessReadiness);
+  expect(probes[2]).toBe(vueNativeBrowserReadiness);
+  expect(new Set(probes).size).toBe(groups.length);
+  // Assert identities only: do not invoke any real host runtime probe.
+});
 
 test('shared UI observations cannot populate default preview admission with old readiness', () => {
   const root = mkdtempSync(join(tmpdir(), 'kory-preview-health-scope-'));
@@ -40,6 +83,10 @@ test('shared UI observations cannot populate default preview admission with old 
       shadows.add(matched[1]!);
     }
     expect([...selected].some((item) => shadows.has(item))).toBe(false);
+    expect(selected.size).toBe(VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS.length);
+    for (const item of VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS) {
+      expect(selected.has(item)).toBe(true);
+    }
 
     const uiBlocker = 'Synthetic UI observation changed';
     const ordinaryBlocker = 'Synthetic current admission prerequisite unavailable';
@@ -56,9 +103,14 @@ test('shared UI observations cannot populate default preview admission with old 
       return sharedBlockers;
     };
     for (const item of new Set([...selected, ...shadows])) {
-      // Vue has no production opt-in. Restore the exact old descriptors even
-      // if an assertion fails. The original dispatch identities stay intact.
-      expect(Object.hasOwn(item, 'healthReadinessProbe')).toBe(false);
+      // Only the real selected Vue runtime opts in. Restore the exact original
+      // descriptors even if an assertion fails; dispatch identities stay intact.
+      if (selected.has(item)) {
+        expect(Object.hasOwn(item, 'healthReadinessProbe')).toBe(true);
+        expect(item.healthReadinessProbe).toBe(vueNativeBrowserReadiness);
+      } else {
+        expect(Object.hasOwn(item, 'healthReadinessProbe')).toBe(false);
+      }
       for (const name of ['readinessBlockers', 'healthReadinessProbe'] as const) {
         const descriptor = Object.getOwnPropertyDescriptor(item, name);
         restore.push(() => {

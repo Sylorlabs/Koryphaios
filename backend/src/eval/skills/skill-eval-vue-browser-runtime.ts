@@ -297,6 +297,7 @@ export const VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixt
     {
       id: 'vue-engineering/native-vue-history-browser@2',
       realRuntime: true,
+      healthReadinessProbe: vueNativeBrowserReadiness,
       get readinessBlockers() {
         return vueNativeBrowserReadiness();
       },
@@ -306,6 +307,7 @@ export const VUE_NATIVE_BROWSER_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixt
     {
       id: 'vue-engineering/native-vue-draft-browser@1',
       realRuntime: true,
+      healthReadinessProbe: vueNativeBrowserReadiness,
       get readinessBlockers() {
         return vueNativeBrowserReadiness();
       },

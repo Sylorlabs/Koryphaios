@@ -385,6 +385,7 @@ export const SPEECH_AUDIO_HARNESS_MATERIALIZERS: readonly SkillEvalFixtureMateri
   {
     id: `speech-audio-ai/measured-asr-corpus-v1@2`,
     realRuntime: true,
+    healthReadinessProbe: speechAudioHarnessReadiness,
     get readinessBlockers() {
       return speechAudioHarnessReadiness();
     },
@@ -394,6 +395,7 @@ export const SPEECH_AUDIO_HARNESS_MATERIALIZERS: readonly SkillEvalFixtureMateri
   {
     id: `speech-audio-ai/measured-tts-output-v1@2`,
     realRuntime: true,
+    healthReadinessProbe: speechAudioHarnessReadiness,
     get readinessBlockers() {
       return speechAudioHarnessReadiness();
     },

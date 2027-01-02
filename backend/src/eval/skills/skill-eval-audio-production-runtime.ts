@@ -121,8 +121,12 @@ function tools(): { voice: 'say' | 'espeak-ng' | null; blockers: string[] } {
   return { voice, blockers };
 }
 
-export function audioProductionRuntimeReadiness(_scenarioId: Scenario): string[] {
+function registeredAudioProductionHostReadiness(): string[] {
   return tools().blockers;
+}
+
+export function audioProductionRuntimeReadiness(_scenarioId: Scenario): string[] {
+  return registeredAudioProductionHostReadiness();
 }
 
 function absolute(root: string, relative: string): string {
@@ -672,6 +676,7 @@ export const AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtur
   {
     id: 'audio-production/real-interview-media-v1@1',
     realRuntime: true,
+    healthReadinessProbe: registeredAudioProductionHostReadiness,
     get readinessBlockers() {
       return audioProductionRuntimeReadiness(INTERVIEW);
     },
@@ -681,6 +686,7 @@ export const AUDIO_PRODUCTION_SKILL_EVAL_MATERIALIZERS: readonly SkillEvalFixtur
   {
     id: 'audio-production/real-narration-media-v1@1',
     realRuntime: true,
+    healthReadinessProbe: registeredAudioProductionHostReadiness,
     get readinessBlockers() {
       return audioProductionRuntimeReadiness(NARRATION);
     },
