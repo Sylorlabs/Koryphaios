@@ -1,0 +1,140 @@
+name: V0.5 Cross-Platform Fixture Regression Diagnostics
+
+# Only the seven observed failing fixture files; ordinary full CI remains the release gate.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-fixture-regression-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.3.14'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  KORY_FREEBUFF_RUNTIME_SMOKE: '0'
+
+jobs:
+  fixture-regressions:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:BUN_VERSION) {
+            throw "Unexpected Bun version: $version"
+          }
+          Write-Host "Bun $version"
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) {
+            throw "Unexpected checkout: $head"
+          }
+          Write-Host "Source $head"
+          $base = '7ff398c3daacbb3cde3c4d8051c68f64d2f26bb4'
+          $staged = '2baba99c6b4407d17c16e16c20065d0cbe7097d8'
+          $parent = (git rev-parse 'HEAD^').Trim()
+          if ($LASTEXITCODE -ne 0 -or $parent -cne $staged) {
+            throw 'Unexpected seven-test source parent'
+          }
+          $workflowOnly = @(git diff --name-only $staged HEAD)
+          if ($LASTEXITCODE -ne 0 -or $workflowOnly.Count -ne 1 -or $workflowOnly[0] -cne '.github/workflows/fixture-regression-diagnostic.yml') {
+            throw 'Diagnostic commit changed more than its single workflow'
+          }
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected source ancestry' }
+          $changed = @(git diff --name-only $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify source delta' }
+          $expected = @(
+            '.github/workflows/fixture-regression-diagnostic.yml',
+            'backend/src/stores/__tests__/checklist-durable-scope.test.ts',
+            'backend/src/tools/__tests__/local-memory-tools.test.ts',
+            'backend/src/tools/__tests__/work-note-registration.test.ts',
+            'backend/src/tools/__tests__/files.test.ts',
+            'backend/src/stores/__tests__/goal-durable-scope.test.ts',
+            'backend/src/providers/__tests__/freebuff-runtime.test.ts',
+            'backend/src/tools/__tests__/skill-feeding.test.ts'
+          )
+          if ($changed.Count -ne $expected.Count -or @(Compare-Object $expected $changed -CaseSensitive).Count -ne 0) {
+            throw 'Diagnostic source delta contains an unexpected path'
+          }
+          $blobs = @{
+            'backend/src/stores/__tests__/checklist-durable-scope.test.ts' = '12907d6137acf4ad3b649c2b2bfe2fea8fa946a1'
+            'backend/src/tools/__tests__/local-memory-tools.test.ts' = 'da16036ab1beb4e9deee90987a513ba161424245'
+            'backend/src/tools/__tests__/work-note-registration.test.ts' = '2f33f6f66b971ac8d105bae458ce9c5041d842b9'
+            'backend/src/tools/__tests__/files.test.ts' = 'fd83e41a4ac5077d9c6d51ba76395d51b620bedb'
+            'backend/src/stores/__tests__/goal-durable-scope.test.ts' = '4dd31506d46073b4998f58fb675d54ccc1a4596b'
+            'backend/src/providers/__tests__/freebuff-runtime.test.ts' = '8056232f2578aae49a5975ec2277075586e396fa'
+            'backend/src/tools/__tests__/skill-feeding.test.ts' = 'cc4816e0705cd08a191f4a41e114a93c3e5fb999'
+            '.github/workflows/ci.yml' = 'c1c793fc4ce7f00b4fe92b938f5e420526a8a43d'
+            'scripts/test-backend-isolated.ts' = '578b688533f15149387ad66bcdbc90e568da17a0'
+            'package.json' = 'cff793e93672cf03d99b26378434c24624f729e0'
+            'bun.lock' = '259298f906d0c1d7a417f5ce44056739147429b8'
+          }
+          foreach ($p in $blobs.Keys) {
+            $actual = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $blobs[$p]) {
+              throw "Unexpected source identity: $p"
+            }
+          }
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen installation preserved tracked source
+        id: integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen install modified tracked source' }
+          $others = @(git ls-files --others -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify test inventory' }
+          if ($others.Count -ne 0) {
+            throw 'Unexpected untracked backend test after frozen install'
+          }
+
+      - name: Run scope, memory, Notes, file and skill feeder fixture regressions
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/stores/__tests__/checklist-durable-scope.test.ts
+          --file backend/src/tools/__tests__/local-memory-tools.test.ts
+          --file backend/src/tools/__tests__/work-note-registration.test.ts
+          --file backend/src/tools/__tests__/files.test.ts
+          --file backend/src/stores/__tests__/goal-durable-scope.test.ts
+          --file backend/src/tools/__tests__/skill-feeding.test.ts
+
+      # Collect independent diagnostics after an earlier failure without masking it.
+      - name: Run Freebuff runtime unit fixture regressions
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/providers/__tests__/freebuff-runtime.test.ts
+
+      - name: Type check (backend + frontend)
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: bun run typecheck:ci
+
+      - name: Type check (mcp-server)
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: bun run --filter @koryphaios/mcp-server typecheck
