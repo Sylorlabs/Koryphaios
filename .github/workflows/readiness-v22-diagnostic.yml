@@ -1,0 +1,190 @@
+name: V0.5 inert invocation readiness V2.2 diagnostics
+
+# Presentation-only helper and complete authored synthetic file, not release evidence.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-readiness-v22-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  readiness-v22:
+    name: Readiness V2.2 (${{ matrix.gate }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [format, frontend]
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact inert source and frozen dependency installation
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = "$BUN_VERSION"
+          verify_sources() {
+            python3 - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+
+          BASE = "04630a89600c3498a5a868a2f4af0d1ded2c591f"
+          BASE_TREE = "3fc082d781370ecb39117f8079726580f6468541"
+          CORE = "8196ec77b2bd2a8ece757b6cdccf30fc9f8daa2e"
+          CORE_TREE = "fe8f9f18af84fef1a269792647ee57b492309769"
+          WORKFLOW = ".github/workflows/readiness-v22-diagnostic.yml"
+          HELPER = "frontend/src/lib/stores/skill-invocation-readiness-view.ts"
+          FIXTURE = "frontend/src/lib/stores/skill-invocation-readiness-view.test.ts"
+          PINS = {
+              ".github/workflows/ci.yml": "1444706aa090c3a8c4d1afc410fe4ac7abbce236",
+              ".prettierrc": "f063878d514623d954596be379d8c51445c130cc",
+              ".prettierignore": "c50b4a9175f4b9f9409b980ccc8b29c92117d7e5",
+              "bun.lock": "259298f906d0c1d7a417f5ce44056739147429b8",
+              "package.json": "cff793e93672cf03d99b26378434c24624f729e0",
+              "frontend/package.json": "7b39e599decbd492191dea2ccf0ab824d582da4f",
+              "frontend/vite.config.ts": "4e1426363e7101c4498c7370c120368b7b5b88ee",
+              "frontend/vitest.config.ts": "f0a02ad8b7af166b90127c96a61856f503be8b9d",
+              "frontend/svelte.config.js": "65416a8f84150849c7f7ac959c33421f4530a47c",
+              "frontend/tsconfig.json": "6a64ebaa642d3bec5e3d27249fec3f51f6fa157b",
+              "frontend/src/test-setup.ts": "70467ecb4750a0573d4d1ebe3a868e588c7df522",
+              "frontend/src/test-app-environment.ts": "1392dbe034787172c5bfadc13aa628ae50f63cf9",
+              "frontend/src/test-app-paths.ts": "8113160a5fa5adffa7110beeec94d8c551066299",
+              "frontend/src/lib/stores/skill-invocations.svelte.ts": "8be93005901ca6e0fd40dee756b13ab0bd86f54a",
+              "frontend/src/lib/stores/skill-invocation-readiness-view.ts": "f588ae0e8f711db20ed96e47428448caf8fad571",
+              "frontend/src/lib/stores/skill-invocation-readiness-view.test.ts": "da127b88e9388177853745fe283225d0108f1157",
+              "scripts/check-changed-format.ts": "447daf97f15ea707b8e084b145ffd1ae7aceca18",
+          }
+          RAW = {
+              HELPER: (24554, "f685025784b2fdf864f724fd935da817cec2bf84935e4c59b4804b7db2bb2e6f"),
+              FIXTURE: (26680, "8dbda2fb76bcb220530db1ffbe0aaa09dc5f0183ff7c6e61009d962d401fd995"),
+          }
+          INVENTORY = "a599a6b5de3c58bc3a15064c0a2761f6fbaf8bc9b49a685e50a5a7bec8a463a7"
+
+          def require(condition, label):
+              if not condition:
+                  raise SystemExit("Readiness V2.2 diagnostic integrity failure: " + label)
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          head = os.environ["GITHUB_SHA"]
+          require(os.environ["RUNNER_OS"] == "Linux", "runner")
+          require(os.environ["GITHUB_EVENT_NAME"] == "push", "event")
+          require(os.environ["GITHUB_REF"] == "refs/heads/checkpoint/koryphaios-v05-readiness-v22-diagnostic-20270102", "ref")
+          require(git("rev-parse", "HEAD").decode().strip() == head, "head")
+          require(git("rev-list", "--parents", "-n", "1", head).decode().split() == [head, CORE], "head parent")
+          require(git("rev-list", "--parents", "-n", "1", CORE).decode().split() == [CORE, BASE], "source parent")
+          require(git("rev-parse", CORE + "^{tree}").decode().strip() == CORE_TREE, "source tree")
+          require(git("rev-parse", BASE + "^{tree}").decode().strip() == BASE_TREE, "base tree")
+          require(
+              git("diff-tree", "--no-commit-id", "--name-status", "-r", BASE, CORE).decode().splitlines() ==
+                  ["A\t" + FIXTURE, "A\t" + HELPER], "two inert source additions",
+          )
+          require(
+              git("diff-tree", "--no-commit-id", "--name-status", "-r", CORE, head).decode().splitlines() ==
+                  ["A\t" + WORKFLOW], "only diagnostic workflow added",
+          )
+          workflow = Path(WORKFLOW)
+          require(workflow.is_file() and not workflow.is_symlink(), "workflow regular")
+          require(git("ls-tree", head, "--", WORKFLOW).decode().startswith("100644 blob "), "workflow mode")
+          require(git("hash-object", "--no-filters", "--", WORKFLOW).decode().strip() ==
+                  git("rev-parse", head + ":" + WORKFLOW).decode().strip(), "workflow raw blob")
+          require(not git("status", "--porcelain=v1", "--untracked-files=all"), "clean checkout")
+          for name, blob in PINS.items():
+              path = Path(name)
+              require(path.is_file() and not path.is_symlink(), "regular file " + name)
+              require(git("ls-files", "--stage", "--", name).decode().rstrip("\n") ==
+                      "100644 " + blob + " 0\t" + name, "index identity " + name)
+              require(git("hash-object", "--no-filters", "--", name).decode().strip() ==
+                      blob, "raw blob " + name)
+          for name, (size, digest) in RAW.items():
+              data = Path(name).read_bytes()
+              require(len(data) == size and hashlib.sha256(data).hexdigest() == digest, "raw SHA " + name)
+
+          tracked = sorted(
+              p.decode("ascii") for p in git("ls-files", "-z", "--", "frontend/src").split(b"\0")
+              if p.endswith(b".test.ts")
+          )
+          actual_paths = list(Path("frontend/src").rglob("*.test.ts"))
+          require(all(p.is_file() and not p.is_symlink() for p in actual_paths), "regular test files")
+          actual = sorted(p.as_posix() for p in actual_paths)
+          require(actual == tracked and len(actual) == 358 and
+                  len({name.casefold() for name in actual}) == 358, "complete test membership")
+          require(hashlib.sha256(("\n".join(tracked) + "\n").encode("ascii")).hexdigest() ==
+                  INVENTORY, "exact canonical test inventory")
+          require(Path(FIXTURE).read_text(encoding="utf-8").count("\n  test(") == 14, "complete fixture declarations")
+
+          # Only the synthetic test may import the inert helper. No other tracked frontend
+          # source may reference this prospective module. Exit 1 means no matches.
+          grep = subprocess.run(
+              ["git", "grep", "-q", "-F", "-e", "skill-invocation-readiness-view", "--",
+               "frontend/src", ":(exclude)" + HELPER, ":(exclude)" + FIXTURE],
+              check=False,
+          )
+          require(grep.returncode == 1, "no active or other frontend import")
+          print("Verified exact V2.2 inert helper, fixture, frozen controls and 358-test inventory.")
+          PY
+          }
+          verify_sources
+          bun install --frozen-lockfile
+          verify_sources
+
+      - name: Pinned read-only changed source format and whitespace check
+        if: matrix.gate == 'format'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check 04630a89600c3498a5a868a2f4af0d1ded2c591f HEAD --
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            .github/workflows/readiness-v22-diagnostic.yml \
+            frontend/src/lib/stores/skill-invocation-readiness-view.ts \
+            frontend/src/lib/stores/skill-invocation-readiness-view.test.ts
+
+      - name: Actual full frontend typecheck
+        if: matrix.gate == 'frontend'
+        id: typecheck
+        run: bun run --filter frontend check
+
+      - name: Complete inert readiness 14-case fixture
+        if: ${{ !cancelled() && matrix.gate == 'frontend' && steps.integrity.outcome == 'success' && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        working-directory: frontend
+        run: bun run test src/lib/stores/skill-invocation-readiness-view.test.ts
+
+      - name: Verify tracked sources remain unchanged
+        if: ${{ !cancelled() && steps.integrity.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD --
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+          sha256sum --check <<'HASHES'
+          f685025784b2fdf864f724fd935da817cec2bf84935e4c59b4804b7db2bb2e6f  frontend/src/lib/stores/skill-invocation-readiness-view.ts
+          8dbda2fb76bcb220530db1ffbe0aaa09dc5f0183ff7c6e61009d962d401fd995  frontend/src/lib/stores/skill-invocation-readiness-view.test.ts
+          HASHES
