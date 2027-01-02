@@ -1,0 +1,274 @@
+name: V0.5 Freebuff effort label and fallback picker diagnostics
+
+# Complete two ordinary fixture files; not a provider execution or release receipt.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-freebuff-label-picker-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  freebuff-label-picker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact reviewed Freebuff A sources
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = Linux
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/checkpoint/koryphaios-v05-freebuff-label-picker-diagnostic-20270102
+          test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          base='54b00b181b760dec39bb2c81279c625850d620ae'
+          core='31653ce02278408af5fc426c0c1b57290de3626a'
+          workflow='.github/workflows/freebuff-label-picker-diagnostic.yml'
+          test "$(git rev-parse "$base^{tree}")" = '8a31a648d7cfa06d756353350a745ee999ee587d'
+          test "$(git rev-parse "$core^{tree}")" = 'ec4b52e6ce628cda19166843c887f8b667c6ea41'
+          test "$(git rev-list --parents -n 1 "$core")" = "$core $base"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $core"
+          expected="$(printf 'M\t%s\n' \
+            'backend/src/__tests__/reasoning-config.test.ts' \
+            'frontend/src/lib/components/CommandInput.svelte' \
+            'frontend/src/lib/components/fallback-chain/FallbackChainEditor.svelte' \
+            'frontend/src/lib/components/fallback-chain/FallbackChainEditor.test.ts' \
+            'shared/src/reasoning/ReasoningConfig.ts')"
+          test "$(git diff --no-renames --name-status "$base" "$core")" = "$expected"
+          test "$(git diff --no-renames --name-status "$core" HEAD)" = "$(printf 'A\t%s' "$workflow")"
+
+          while IFS=' ' read -r before after p; do
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $before"$'\t'"$p"
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $after"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $after"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$after"
+          done <<'REVIEWED_FREEBUFF_A'
+          45749d6fd7591fbf0f9f21922964300f49fb3a08 061289eb020d6fe8424722c3b2dfefef4e7dabe0 backend/src/__tests__/reasoning-config.test.ts
+          88ca3dc92a4e85b0e797c754cd614d42fbe38e8d d09f609269839db80ae3c6146cf2b8920ad84caf frontend/src/lib/components/CommandInput.svelte
+          5e148269eb460933faf8959f49cc2b528371c193 99828784eccc9dd52c08042bb40173ff41b362b9 frontend/src/lib/components/fallback-chain/FallbackChainEditor.svelte
+          829a7976d0aed32a5f3b7d26c59a1ca3a04184b0 567816a1cd93a6a0c9d04a528359863a7da90622 frontend/src/lib/components/fallback-chain/FallbackChainEditor.test.ts
+          167720f2ab3c7642b7bbb38a06ae4c39c724a5ab a8acecd00b4a450bd01c4299f91288adac0e9f5e shared/src/reasoning/ReasoningConfig.ts
+          REVIEWED_FREEBUFF_A
+
+          while IFS=' ' read -r blob p; do
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'UNCHANGED_CONTROLS'
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          7b39e599decbd492191dea2ccf0ab824d582da4f frontend/package.json
+          e465d22874c10c96cd8df46a8eb8155ea90ed4d5 shared/package.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          6a64ebaa642d3bec5e3d27249fec3f51f6fa157b frontend/tsconfig.json
+          65416a8f84150849c7f7ac959c33421f4530a47c frontend/svelte.config.js
+          4e1426363e7101c4498c7370c120368b7b5b88ee frontend/vite.config.ts
+          f0a02ad8b7af166b90127c96a61856f503be8b9d frontend/vitest.config.ts
+          70467ecb4750a0573d4d1ebe3a868e588c7df522 frontend/src/test-setup.ts
+          1392dbe034787172c5bfadc13aa628ae50f63cf9 frontend/src/test-app-environment.ts
+          8113160a5fa5adffa7110beeec94d8c551066299 frontend/src/test-app-paths.ts
+          578b688533f15149387ad66bcdbc90e568da17a0 scripts/test-backend-isolated.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          447daf97f15ea707b8e084b145ffd1ae7aceca18 scripts/check-changed-format.ts
+          687351037c94558b9625b33580d435fceb34f8eb scripts/generate-api-contract.ts
+          4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts
+          f3d9aeaa048d0ffabcad5707e8021c89d6bc2794 backend/src/security/os-sandbox.ts
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          cdd01f514a7dffd799a3cc262ec893438acc4343 backend/src/providers/freebuff-cli.ts
+          b2272664f9e3fbfe875bec1a0cebd3fae3620b51 backend/src/providers/freebuff-model-catalog.ts
+          86a67240a8ac40d0c150fca94ccd5e36c7d44b80 frontend/src/lib/utils/model-picker-options.ts
+          dd42bafcae802ecf1075460e1f64aee0b6fce80e frontend/src/lib/utils/model-config.ts
+          97eb04a221ceb92c678f9bac4d92a7df4dc3622c frontend/src/lib/components/KorySelect.svelte
+          a2d26958c8ed115cec7d8579d77be40f9aca35b9 frontend/src/lib/stores/fallback-chain.svelte.ts
+          6f775749305e58655208966f5b339a4d498393a8 frontend/src/lib/components/settings/teams/TeamsSettingsPane.svelte
+          a93cf3375a3957017e1544fff986b90d62d34267 shared/src/fallback-chain.ts
+          10bbef7b4bf7bd9a6a8a324966e4e37c9f424cfd shared/src/index.ts
+          741a4be9bbce900a49196f467bbc7521ea2ebd38 shared/src/reasoning/ReasoningTypes.ts
+          f70153c2742bb7e70951629260c37c2857333454 shared/src/reasoning/ReasoningFunctions.ts
+          UNCHANGED_CONTROLS
+
+          blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$blob"
+          git diff --exit-code HEAD --
+
+          inventory() {
+            git ls-tree -r --name-only "$1" | grep -E "$2" | LC_ALL=C sort
+          }
+          backend_pattern='^backend/(__tests__|src|test)/.+[.]test[.]ts$'
+          frontend_pattern='^frontend/src/.+[.]test[.]ts$'
+          for revision in "$base" "$core" HEAD; do
+            test "$(inventory "$revision" "$backend_pattern" | wc -l | tr -d '[:space:]')" = 825
+            test "$(inventory "$revision" "$backend_pattern" | sha256sum | cut -d ' ' -f 1)" = e24fdbd9787b242dccf429822e56c3d92496f21e0bcc1913a16731e5cf64b47c
+            test "$(inventory "$revision" "$frontend_pattern" | wc -l | tr -d '[:space:]')" = 356
+            test "$(inventory "$revision" "$frontend_pattern" | sha256sum | cut -d ' ' -f 1)" = ead36884e8af392f62563d478c4fc69e58b04c59ed512c8603b37d2912858f97
+          done
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install OS sandbox engine (Linux)
+        id: sandbox_engine
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
+      - name: Verify frozen install preserved exact source
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v bwrap >/dev/null
+          git diff --exit-code HEAD --
+          others="$(git ls-files --others -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts' \
+            ':(glob)frontend/src/**/*.test.ts')"
+          test -z "$others"
+          tracked_backend="$(git ls-files -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts' | LC_ALL=C sort)"
+          tracked_frontend="$(git ls-files -- ':(glob)frontend/src/**/*.test.ts' | LC_ALL=C sort)"
+          test "$(printf '%s\n' "$tracked_backend" | wc -l | tr -d '[:space:]')" = 825
+          test "$(printf '%s\n' "$tracked_backend" | sha256sum | cut -d ' ' -f 1)" = e24fdbd9787b242dccf429822e56c3d92496f21e0bcc1913a16731e5cf64b47c
+          test "$(printf '%s\n' "$tracked_frontend" | wc -l | tr -d '[:space:]')" = 356
+          test "$(printf '%s\n' "$tracked_frontend" | sha256sum | cut -d ' ' -f 1)" = ead36884e8af392f62563d478c4fc69e58b04c59ed512c8603b37d2912858f97
+          while IFS= read -r p; do
+            blob="$(git rev-parse --verify "HEAD:$p")"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'VERIFIED_PATHS'
+          backend/src/__tests__/reasoning-config.test.ts
+          frontend/src/lib/components/CommandInput.svelte
+          frontend/src/lib/components/fallback-chain/FallbackChainEditor.svelte
+          frontend/src/lib/components/fallback-chain/FallbackChainEditor.test.ts
+          shared/src/reasoning/ReasoningConfig.ts
+          .github/workflows/ci.yml
+          .github/workflows/release-desktop.yml
+          .gitattributes
+          .prettierrc
+          .prettierignore
+          package.json
+          backend/package.json
+          frontend/package.json
+          shared/package.json
+          bun.lock
+          tsconfig.json
+          backend/tsconfig.json
+          frontend/tsconfig.json
+          frontend/svelte.config.js
+          frontend/vite.config.ts
+          frontend/vitest.config.ts
+          frontend/src/test-setup.ts
+          frontend/src/test-app-environment.ts
+          frontend/src/test-app-paths.ts
+          scripts/test-backend-isolated.ts
+          scripts/test-backend-shards.ts
+          scripts/check-changed-format.ts
+          scripts/generate-api-contract.ts
+          backend/src/runtime/platform.ts
+          backend/src/security/os-sandbox.ts
+          backend/src/__tests__/setup-db.ts
+          backend/src/providers/freebuff-cli.ts
+          backend/src/providers/freebuff-model-catalog.ts
+          frontend/src/lib/utils/model-picker-options.ts
+          frontend/src/lib/utils/model-config.ts
+          frontend/src/lib/components/KorySelect.svelte
+          frontend/src/lib/stores/fallback-chain.svelte.ts
+          frontend/src/lib/components/settings/teams/TeamsSettingsPane.svelte
+          shared/src/fallback-chain.ts
+          shared/src/index.ts
+          shared/src/reasoning/ReasoningTypes.ts
+          shared/src/reasoning/ReasoningFunctions.ts
+          .github/workflows/freebuff-label-picker-diagnostic.yml
+          VERIFIED_PATHS
+
+      - name: Check exact changed formatting and API contract
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            .github/workflows/freebuff-label-picker-diagnostic.yml \
+            shared/src/reasoning/ReasoningConfig.ts \
+            backend/src/__tests__/reasoning-config.test.ts \
+            frontend/src/lib/components/fallback-chain/FallbackChainEditor.test.ts
+          bun run format:changed 54b00b181b760dec39bb2c81279c625850d620ae
+          bun run api:check
+          git diff --exit-code HEAD --
+
+      - name: Type check backend
+        id: backend_type
+        run: bun run --filter backend typecheck
+
+      # Both exact ordinary typechecks run; a previous typecheck failure stays red.
+      - name: Type check frontend
+        id: frontend_type
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.sandbox_engine.outcome == 'success' && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.backend_type.outcome == 'success' || steps.backend_type.outcome == 'failure') }}
+        run: bun run --filter frontend check
+
+      - name: Run complete backend reasoning configuration file
+        id: backend_tests
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.sandbox_engine.outcome == 'success' && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.backend_type.outcome == 'success' || steps.backend_type.outcome == 'failure') && (steps.frontend_type.outcome == 'success' || steps.frontend_type.outcome == 'failure') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/__tests__/reasoning-config.test.ts
+
+      - name: Run complete frontend fallback chain editor file
+        id: frontend_tests
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.sandbox_engine.outcome == 'success' && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.backend_type.outcome == 'success' || steps.backend_type.outcome == 'failure') && (steps.frontend_type.outcome == 'success' || steps.frontend_type.outcome == 'failure') && (steps.backend_tests.outcome == 'success' || steps.backend_tests.outcome == 'failure') }}
+        working-directory: frontend
+        run: bun run test src/lib/components/fallback-chain/FallbackChainEditor.test.ts
+
+      - name: Verify diagnostics preserved tracked source
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.integrity.outcome == 'success' && (steps.frontend_tests.outcome == 'success' || steps.frontend_tests.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD --
+          others="$(git ls-files --others -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts' \
+            ':(glob)frontend/src/**/*.test.ts')"
+          test -z "$others"
