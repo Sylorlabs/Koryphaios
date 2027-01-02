@@ -1,0 +1,198 @@
+name: V0.5 Devin Terminal-Owner Diagnostics
+
+# Synthetic Devin reader/child lifecycle checks; full CI remains the release gate.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-devin-terminal-owner-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  devin-terminal-owner:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:BUN_VERSION) { throw 'Unexpected Bun version' }
+          Write-Host "Bun $version"
+          $autocrlf = (git config --get core.autocrlf).Trim()
+          if ($LASTEXITCODE -ne 0 -or $autocrlf -cne 'false') { throw 'Unexpected checkout line-ending policy' }
+          $eol = (git config --get core.eol).Trim()
+          if ($LASTEXITCODE -ne 0 -or $eol -cne 'lf') { throw 'Unexpected checkout EOL' }
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected diagnostic head' }
+          Write-Host "Source $head"
+          $base = '123dbd68314bbb4ce63f164d74ebefb23fde27b6'
+          $staged = '9f0d0b0e6073ca27185e61ea7a601e2fcdd94249'
+          $baseTree = (git rev-parse "$base^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $baseTree -cne '47f89d328be9d23330539b23e3e1ed4c00a17f10') { throw 'Unexpected release baseline tree' }
+          $stagedTree = (git rev-parse "$staged^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $stagedTree -cne '210a427708fefc589dced52a729ae03ad3423a92') { throw 'Unexpected staged core tree' }
+          $parents = (git rev-list --parents -n 1 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$head $staged") { throw 'Expected the exact terminal-owner core parent' }
+          $workflowOnly = @(git diff --no-renames --name-status $staged HEAD)
+          if ($LASTEXITCODE -ne 0 -or $workflowOnly.Count -ne 1 -or $workflowOnly[0] -cne "A`t.github/workflows/devin-terminal-owner-diagnostic.yml") {
+            throw 'Diagnostic commit must add only its workflow'
+          }
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected source ancestry' }
+          $changed = @(git diff --no-renames --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify source delta' }
+          $expected = @(
+            "A`t.github/workflows/devin-terminal-owner-diagnostic.yml",
+            "M`tbackend/src/providers/__tests__/devin-acp.test.ts",
+            "M`tbackend/src/providers/__tests__/devin-live-tail.test.ts",
+            "M`tbackend/src/providers/devin-live-tail.ts",
+            "M`tbackend/src/providers/devin.ts"
+          )
+          if ($changed.Count -ne $expected.Count -or @(Compare-Object $expected $changed -CaseSensitive).Count -ne 0) {
+            throw 'Expected only the four reviewed Devin changes and diagnostic workflow'
+          }
+          $beforeBlobs = @{
+            'backend/src/providers/__tests__/devin-acp.test.ts' = 'b4e22a6b47b1b82996c936939a2cadd5fe41f948'
+            'backend/src/providers/__tests__/devin-live-tail.test.ts' = 'd2efe629b3ac71132334316d650899884c182461'
+            'backend/src/providers/devin-live-tail.ts' = 'f1ee133d7ff0c70b5ba38afdae6e609f48a27191'
+            'backend/src/providers/devin.ts' = 'b8a025c3a8e4ad12d35afbdf214eb654accfa9d0'
+          }
+          foreach ($p in $beforeBlobs.Keys) {
+            $actual = (git rev-parse --verify "${base}:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $beforeBlobs[$p]) { throw "Unexpected baseline identity: $p" }
+            $entry = (git ls-tree $base -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -notmatch '^100644 blob ') { throw "Unexpected baseline mode: $p" }
+          }
+          $blobs = @{
+            'backend/src/providers/__tests__/devin-live-tail.test.ts' = 'fd897df623aa2f867da08eb3db990cca49d29308'
+            'backend/src/providers/__tests__/devin-acp.test.ts' = '8ed991b931425239870e1305a61db4129ee58a41'
+            'backend/src/providers/__tests__/devin.test.ts' = '0cf96d4fd2660bd61c80cae194e8b9bc960911d7'
+            'backend/src/providers/devin-live-tail.ts' = 'c49fc9cb5cd5429d72471f892a0dcc596a2b2d97'
+            'backend/src/providers/devin.ts' = '8bd496d7512310f25c54701920e73ce251c1bec9'
+            'backend/src/providers/devin-acp.ts' = 'a81ddc834980eb4fd4aad9701bdfe2eb2770ac00'
+            'backend/src/providers/acp/client.ts' = 'e06947a832cd0b35f3bc201e8934475d204c0d16'
+            'backend/src/providers/terminate-child.ts' = '10e5fcc04879c86d88da98333efd2e3c6dad73e7'
+            'backend/src/providers/__tests__/acp-fake-agent.ts' = '278299f4d73471447d9f5fd212a64bdf8bfbb734'
+            'backend/src/runtime/discard-tree.ts' = 'b977e22d2e6c87a3014ffc6c7ffa1dfbca2077e5'
+            'backend/src/runtime/request-idle-timeout.ts' = '1d05125874e83aeed3e87869b33dfb2fae99e859'
+            'backend/src/providers/devin-bridge.ts' = 'cd07223f4218b441f980995dbf8f7119c2180fd8'
+            'backend/src/providers/kory-cli-mcp-config.ts' = '8c14349cbabc196fd970f9b2a5b749d9eeb957eb'
+            'backend/src/providers/managed-cli-storage.ts' = '91828788af255bf15b0820cb3c18fd688e770cf7'
+            'backend/src/providers/cli-bridge-contract.ts' = '3c351dcaa2708c43d7ba97ceb9d3d1095c54e428'
+            'backend/src/collaboration/sandbox-runner.ts' = '6471cb147a20f6ac4d54b73376d55e04cbcb62bb'
+            'backend/src/providers/bridge-grant.ts' = 'cbcd7aebc74313ea9d1fd09b4b09d9d93827d361'
+            'backend/src/providers/private-cli-transport.ts' = 'ce371ab56fb6bd5c7f18e91a96e03a00e2f2d797'
+            'backend/src/providers/kory-backend-url.ts' = '9d6d10471380d5dd28ce001a6ae001fd1c95e7a7'
+            'backend/src/__tests__/setup-db.ts' = '005733d82511607ee58f1df3de69db24ce2c3dfd'
+            'scripts/test-backend-isolated.ts' = '578b688533f15149387ad66bcdbc90e568da17a0'
+            'package.json' = 'cff793e93672cf03d99b26378434c24624f729e0'
+            'backend/package.json' = 'c9ed7f6c6c524833c781e2f6dba1d407cd7cc695'
+            'backend/tsconfig.json' = 'c1f17140055553c9c71299f0ccdf0002de2f6e00'
+            'bun.lock' = '259298f906d0c1d7a417f5ce44056739147429b8'
+            '.github/workflows/ci.yml' = 'dc67a91ac7a9618cd9b66e2bfdc0fbdf2d22a249'
+            '.github/workflows/release-desktop.yml' = 'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058'
+            '.gitattributes' = '368f21ab49c35fcc682acb98e080df63ef80bd4c'
+          }
+          foreach ($p in $blobs.Keys) {
+            $actual = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $blobs[$p]) { throw "Unexpected source identity: $p" }
+          }
+          foreach ($p in @($blobs.Keys) + @('.github/workflows/devin-terminal-owner-diagnostic.yml')) {
+            $entry = (git ls-tree HEAD -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -notmatch '^100644 blob ') { throw "Unexpected source mode: $p" }
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw checkout bytes differ: $p" }
+          }
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen installation preserved exact source
+        id: integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen install modified tracked source' }
+          $others = @(git ls-files --others -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify test inventory' }
+          if ($others.Count -ne 0) { throw 'Unexpected untracked backend test after frozen install' }
+          foreach ($p in @(
+            'backend/src/providers/__tests__/devin-live-tail.test.ts',
+            'backend/src/providers/__tests__/devin-acp.test.ts',
+            'backend/src/providers/__tests__/devin.test.ts',
+            'backend/src/providers/devin-live-tail.ts',
+            'backend/src/providers/devin.ts',
+            'backend/src/providers/devin-acp.ts',
+            'backend/src/providers/acp/client.ts',
+            'backend/src/providers/terminate-child.ts',
+            'backend/src/providers/__tests__/acp-fake-agent.ts',
+            'backend/src/runtime/discard-tree.ts',
+            'backend/src/runtime/request-idle-timeout.ts',
+            'backend/src/providers/devin-bridge.ts',
+            'backend/src/providers/kory-cli-mcp-config.ts',
+            'backend/src/providers/managed-cli-storage.ts',
+            'backend/src/providers/cli-bridge-contract.ts',
+            'backend/src/collaboration/sandbox-runner.ts',
+            'backend/src/providers/bridge-grant.ts',
+            'backend/src/providers/private-cli-transport.ts',
+            'backend/src/providers/kory-backend-url.ts',
+            'backend/src/__tests__/setup-db.ts',
+            'scripts/test-backend-isolated.ts',
+            'package.json',
+            'backend/package.json',
+            'backend/tsconfig.json',
+            'bun.lock',
+            '.github/workflows/ci.yml',
+            '.github/workflows/release-desktop.yml',
+            '.gitattributes',
+            '.github/workflows/devin-terminal-owner-diagnostic.yml'
+          )) {
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw source changed during frozen install: $p" }
+          }
+
+      - name: Type check modified production backend
+        run: bun run --filter backend typecheck
+
+      - name: Run complete synthetic Devin files with ordinary exit gate
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/providers/__tests__/devin-live-tail.test.ts
+          --file backend/src/providers/__tests__/devin-acp.test.ts
+          --file backend/src/providers/__tests__/devin.test.ts
