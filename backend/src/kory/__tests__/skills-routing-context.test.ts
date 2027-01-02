@@ -32,6 +32,7 @@ import {
   createFreeformSkillDraft,
   createSkillDraft,
   deriveAuthoritativeTargetMedium,
+  collectSkillEvidence,
   explicitSkillPinsFromPrompt,
   getBundledSkillContent,
   INCOMPATIBLE_EXTERNAL_SKILL_RESOURCES,
@@ -690,6 +691,31 @@ Inspect the legacy behavior, preserve the stable skill ID, and record evidence b
       expect(compiled.manifest.targetMedium).toBe('native');
       expect(compiled.manifest.skills.map((item) => item.name)).not.toContain('web-interface');
     }
+  });
+
+  test('uses the latest explicit medium phrase consistently without erasing distinct live targets', () => {
+    const corrected =
+      'Use a web dashboard. Do not use a web dashboard. Build a native desktop app.';
+    expect(deriveAuthoritativeTargetMedium(corrected)).toBe('native');
+    const evidence = collectSkillEvidence(root, corrected, createTaskContract(corrected));
+    expect(evidence.declaredMedia).toEqual(['native']);
+    expect(evidence.negatedMedia).toContain('web');
+
+    const reversal = 'Do not use a web dashboard. Use a web dashboard.';
+    expect(deriveAuthoritativeTargetMedium(reversal)).toBe('web');
+    expect(
+      collectSkillEvidence(root, reversal, createTaskContract(reversal)).negatedMedia,
+    ).not.toContain('web');
+
+    const mixed = 'Build a web dashboard. Build a native desktop app.';
+    expect(deriveAuthoritativeTargetMedium(mixed)).toBeUndefined();
+    expect(collectSkillEvidence(root, mixed, createTaskContract(mixed)).declaredMedia).toEqual([
+      'web',
+      'native',
+    ]);
+
+    const distinctAlias = 'Build a web dashboard. Do not use browser automation.';
+    expect(deriveAuthoritativeTargetMedium(distinctAlias)).toBe('web');
   });
 
   test('ignores explicitly historical quoted routing decoys without suppressing the real task', () => {

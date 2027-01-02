@@ -864,6 +864,11 @@ const MEDIUM_PHRASES: Readonly<Record<string, string[]>> = {
   embedded: ['embedded ui', 'device interface', 'appliance display', 'industrial panel'],
 };
 
+/** Same exact-phrase latest scope for triggers and collected medium evidence. */
+function latestPhraseScope(scope: string[][], phrase: string): string[] | undefined {
+  return scope.findLast((tokens) => containsTokenPhrase(tokens, phrase));
+}
+
 function promptMediumEvidence(prompt: string): { positive: string[]; negated: string[] } {
   const clauses = routingClauses(routingRelevantText(prompt))
     .map((clause) => normalizeSkillTokens(clause))
@@ -871,16 +876,15 @@ function promptMediumEvidence(prompt: string): { positive: string[]; negated: st
   const positive: string[] = [];
   const negated: string[] = [];
   for (const [medium, phrases] of Object.entries(MEDIUM_PHRASES)) {
-    const matching = clauses.flatMap((tokens) =>
-      phrases
-        .filter((phrase) => containsTokenPhrase(tokens, phrase))
-        .map((phrase) => ({ phrase, tokens })),
-    );
-    if (matching.length === 0) continue;
-    const hasPositive = matching.some(({ phrase, tokens }) => !isPhraseNegated(tokens, phrase));
-    const hasNegated = matching.some(({ phrase, tokens }) => isPhraseNegated(tokens, phrase));
-    if (hasPositive) positive.push(medium);
-    if (hasNegated) negated.push(medium);
+    // Match the existing latest-clause trigger semantics for each exact
+    // medium phrase. Do not treat an earlier superseded mention as a second
+    // live target, and do not globally overwrite unrelated medium aliases.
+    for (const phrase of phrases) {
+      const latest = latestPhraseScope(clauses, phrase);
+      if (!latest) continue;
+      if (isPhraseNegated(latest, phrase)) negated.push(medium);
+      else positive.push(medium);
+    }
   }
   return { positive: unique(positive), negated: unique(negated) };
 }
@@ -3772,8 +3776,7 @@ function prepareSkillTriggerPrompt(prompt: string, contract?: TaskContract) {
       if (cached !== undefined) return cached;
       // A final explicit scope restriction governs an earlier background mention.
       // A later affirmative request can still supersede an earlier prohibition.
-      const matching = scope.filter((tokens) => containsTokenPhrase(tokens, term));
-      const latest = matching.at(-1);
+      const latest = latestPhraseScope(scope, term);
       const positive = Boolean(latest && !isPhraseNegated(latest, term));
       phraseDecisions.set(term, positive);
       return positive;

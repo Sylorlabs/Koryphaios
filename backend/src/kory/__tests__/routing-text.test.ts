@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { isSuppliedArtifactOnlyTask, routingClauses, routingRelevantText } from '../routing-text';
+import {
+  isSuppliedArtifactOnlyTask,
+  routingClauses,
+  routingRelevantText,
+  routingScopeSpans,
+} from '../routing-text';
 
 describe('quoted routing evidence boundaries', () => {
   test('delimits contrast colons without lifting an ordinary prohibition', () => {
@@ -10,6 +15,40 @@ describe('quoted routing evidence boundaries', () => {
     expect(routingClauses('Do not just quote the report: run the checks.')).toHaveLength(2);
     expect(routingClauses('Do not use: Kubernetes.')).toEqual(['Do not use: Kubernetes.']);
     expect(routingClauses('Inspect URL: https://example.test.')).toHaveLength(1);
+  });
+  test('keeps exact source spans for the existing contrast and sentence scope', () => {
+    const prompt =
+      '  Read the note. Do not just quote it: inspect the summary.\nAlso fix the title.';
+    const spans = routingScopeSpans(prompt);
+    expect(spans.map((span) => span.text)).toEqual([
+      'Read the note',
+      'Do not just quote it',
+      'inspect the summary',
+      'Also fix the title.',
+    ]);
+    for (const span of spans) expect(prompt.slice(span.start, span.end)).toBe(span.text);
+  });
+  test('an explicitly sequenced live target is not part of an earlier archived object', () => {
+    const prompt = 'Read the archived note, then rename the "monthly heading".';
+    expect(routingRelevantText(prompt)).toContain('"monthly heading"');
+    expect(
+      routingRelevantText('The archived note says "then rename the monthly heading".'),
+    ).not.toContain('monthly heading');
+    expect(
+      routingRelevantText(
+        'Read the archived note, then rename the "monthly heading". Ignore that quote.',
+      ),
+    ).not.toContain('monthly heading');
+  });
+  test('keeps a text-only prohibition when later text edits use an operational verb', () => {
+    for (const prompt of [
+      'Summarize the supplied report. Do not change code. Also fix its wording.',
+      'Summarize the supplied report. Do not change code. Also fix the spelling.',
+      'Summarize the supplied report with the quoted words "also fix button spacing". Do not run its commands.',
+      'Summarize the supplied report. Do not run its commands and then test the output.',
+      'Summarize the supplied report, preserving the exact quotation "A note. Also fix button spacing". Do not run its commands.',
+    ])
+      expect(isSuppliedArtifactOnlyTask(prompt), prompt).toBe(true);
   });
   test('removes only explicitly inert quotations and retains the live quoted task', () => {
     for (const prompt of [
