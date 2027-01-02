@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ const { Elysia } = await import('elysia');
 const { buildLocalBearerToken } = await import('../../auth/local-route-auth');
 const { localAuth } = await import('../../auth/local-auth');
 const { listSkills, BUNDLED_SKILL_DEFINITIONS } = await import('../../kory/skills');
+const { bundledV1SkillsRoot } = await import('../../kory/skill-packages');
 const { errorHandler } = await import('../../middleware/error-handling');
 const { agentSettingsRoutes } = await import('./agent-settings');
 
@@ -50,7 +51,27 @@ function getRequest(path: string): Request {
 
 describe('agent settings skill routes', () => {
   test('V0.5 preview exposes every first-party name with exact current readiness, no inherited evidence', async () => {
+    // Read the actual bundled source dates rather than assuming this release's
+    // official verification sources remain fresh forever. Compute the expected
+    // source deadline independently of the preview implementation.
+    const sidecar = JSON.parse(
+      readFileSync(join(bundledV1SkillsRoot(), 'verification', 'kory.json'), 'utf8'),
+    ) as { name: string; sources: Array<{ verifiedAt: string; staleAfterDays: number }> };
+    expect(sidecar.name).toBe('verification');
+    expect(sidecar.sources.length).toBeGreaterThan(0);
+    const freshnessDeadline = Math.min(
+      ...sidecar.sources.map((source) => {
+        const verified = Date.parse(`${source.verifiedAt}T00:00:00.000Z`);
+        expect(Number.isFinite(verified)).toBe(true);
+        expect(Number.isInteger(source.staleAfterDays) && source.staleAfterDays > 0).toBe(true);
+        return verified + source.staleAfterDays * 86_400_000;
+      }),
+    );
+    // At the exact UTC deadline the source is still fresh. Only if the
+    // request itself crosses that instant may either phase be observed.
+    const requestedAt = Date.now();
     const res = await app.handle(getRequest('/api/agent/skills/invocations'));
+    const receivedAt = Date.now();
     expect(res.status).toBe(200);
     const payload = (await res.json()) as any;
     expect(payload.release).toMatchObject({
@@ -65,11 +86,20 @@ describe('agent settings skill routes', () => {
     const unavailable = payload.data.find((s: any) => s.name === 'game-spatial-interface');
     expect(unavailable.preview).toMatchObject({ status: 'blocked', automaticAllowed: false });
     expect(unavailable.preview.reasons.join(' ')).toContain('VR/AR');
-    const unmeasured = payload.data.find((s: any) => s.name === 'verification');
-    expect(unmeasured.preview).toMatchObject({
-      status: 'unmeasured',
+    const verification = payload.data.find((s: any) => s.name === 'verification');
+    const expected = [requestedAt, receivedAt].map((now) => ({
+      status: now > freshnessDeadline ? 'blocked' : 'unmeasured',
       qualification: 'unmeasured',
-      automaticAllowed: true,
+      automaticAllowed: now <= freshnessDeadline,
+      staleReason: now > freshnessDeadline,
+    }));
+    expect(expected).toContainEqual({
+      status: verification.preview.status,
+      qualification: verification.preview.qualification,
+      automaticAllowed: verification.preview.automaticAllowed,
+      staleReason: verification.preview.reasons.includes(
+        'Source provenance is stale; refresh before automatic use.',
+      ),
     });
   }, 30_000);
   test('exposes a stewarded health snapshot for the expanded skill library', async () => {
