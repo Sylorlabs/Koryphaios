@@ -64,6 +64,7 @@ jobs:
           --file backend/src/kory/services/TurnRuntime.test.ts
           --file backend/src/collaboration/__tests__/relay-client-settlement.test.ts
           --file backend/src/collaboration/__tests__/team-features.test.ts
+          --file backend/src/kory/__tests__/snapshot-manager-hardening.test.ts
 
       - name: Run skill, evidence and preview regressions
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
