@@ -1,0 +1,449 @@
+name: V0.5 Claude Owned Stdin Lifecycle Diagnostics
+
+# Whole ordinary synthetic replay and byte-drip fixtures, no live provider use.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-claude-owned-stdin-v23-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  KORY_FREEBUFF_RUNTIME_SMOKE: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  claude-owned-stdin:
+    name: ${{ matrix.os }} / ${{ matrix.fixture.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        fixture:
+          - name: replay
+            path: backend/src/providers/replay/__tests__/claude-replay.test.ts
+          - name: byte-drip
+            path: backend/src/providers/__tests__/byte-drip-idle-stall.test.ts
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      DIAGNOSTIC_FILE: ${{ matrix.fixture.path }}
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF -cne 'refs/heads/checkpoint/koryphaios-v05-claude-owned-stdin-v23-diagnostic-20270102') { throw 'Unexpected diagnostic branch' }
+          $version = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:BUN_VERSION) { throw 'Unexpected Bun version' }
+          Write-Host "Bun $version"
+          $autocrlf = (git config --get core.autocrlf).Trim()
+          if ($LASTEXITCODE -ne 0 -or $autocrlf -cne 'false') { throw 'Unexpected checkout line-ending policy' }
+          $eol = (git config --get core.eol).Trim()
+          if ($LASTEXITCODE -ne 0 -or $eol -cne 'lf') { throw 'Unexpected checkout EOL' }
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected diagnostic head' }
+          Write-Host "Source $head"
+          $base = '761e016b866f5b71c9e5948f87b516ccb403ce1b'
+          $staged = 'fd001670a6ee1dda59e35286c3749c92827bcd89'
+          $baseTree = (git rev-parse "$base^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $baseTree -cne '12268912c0ee45288a2407f20e19332f3dad2a8b') { throw 'Unexpected baseline tree' }
+          $stagedTree = (git rev-parse "$staged^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $stagedTree -cne 'd62058e5f19f439980761f4e21e4e80cebb319ba') { throw 'Unexpected staged two-file tree' }
+          $parent = (git rev-list --parents -n 1 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parent -cne "$head $staged") { throw 'Unexpected diagnostic parent' }
+          $stagedParent = (git rev-list --parents -n 1 $staged).Trim()
+          if ($LASTEXITCODE -ne 0 -or $stagedParent -cne "$staged $base") { throw 'Unexpected two-file parent' }
+
+          if ($env:KORY_RUN_LIVE_PROVIDER_TESTS -cne '0' -or $env:KORY_FREEBUFF_RUNTIME_SMOKE -cne '0') { throw 'Unexpected live-provider flags' }
+          if ($env:DIAGNOSTIC_FILE -cne 'backend/src/providers/replay/__tests__/claude-replay.test.ts' -and $env:DIAGNOSTIC_FILE -cne 'backend/src/providers/__tests__/byte-drip-idle-stall.test.ts') { throw 'Unexpected diagnostic fixture' }
+          $workflow = '.github/workflows/claude-owned-stdin-v23-diagnostic.yml'
+          $production = 'backend/src/providers/claude-code.ts'
+          $replay = 'backend/src/providers/replay/__tests__/claude-replay.test.ts'
+          $workflowDelta = @(git diff --no-renames --name-status $staged HEAD)
+          if ($LASTEXITCODE -ne 0 -or $workflowDelta.Count -ne 1 -or $workflowDelta[0] -cne "A`t$workflow") { throw 'Unexpected diagnostic delta' }
+          $fixtureDelta = @(git diff --no-renames --name-status $base $staged)
+          if ($LASTEXITCODE -ne 0 -or ($fixtureDelta -join "`n") -cne "M`t$production`nM`t$replay") { throw 'Unexpected two-file delta' }
+          $combined = @(git diff --no-renames --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0 -or ($combined -join "`n") -cne "A`t$workflow`nM`t$production`nM`t$replay") { throw 'Unexpected combined delta' }
+          $previousWorkflow = @(git ls-tree $base -- $workflow)
+          if ($LASTEXITCODE -ne 0 -or $previousWorkflow.Count -ne 0) { throw 'Expected new workflow path' }
+          $stagedWorkflow = @(git ls-tree $staged -- $workflow)
+          if ($LASTEXITCODE -ne 0 -or $stagedWorkflow.Count -ne 0) { throw 'Expected workflow absent at staged core' }
+          $changed = @(
+            '6d48c29ee5f8f29401754631d1f21eee604bebba 2f956e684c3a4f8daaba8dbc66ae85922bc123cc backend/src/providers/claude-code.ts'
+            '190608e7d0938571f4099c29c2b41aeca1762f15 cd62cefbccf1d76d3212660553bd8a7712feaa54 backend/src/providers/replay/__tests__/claude-replay.test.ts'
+          )
+          foreach ($row in $changed) {
+            $previous, $current, $p = $row -split ' ', 3
+            $entry = (git ls-tree $base -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -cne "100644 blob $previous`t$p") { throw "Unexpected previous source: $p" }
+            foreach ($revision in @($staged, 'HEAD')) {
+              $entry = (git ls-tree $revision -- $p)
+              if ($LASTEXITCODE -ne 0 -or $entry -cne "100644 blob $current`t$p") { throw "Unexpected changed source: $p ($revision)" }
+            }
+            if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).LinkType) { throw "Changed source is not regular: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $current) { throw "Changed source checkout bytes differ: $p" }
+          }
+          if ((Get-Item -LiteralPath $production).Length -ne 78267 -or (Get-FileHash -Algorithm SHA256 -LiteralPath $production).Hash.ToLowerInvariant() -cne '51ca6504b82b23025f74448ddf753810f5d52c6e7701e3436fcfeaa1e7f32619') { throw 'Unexpected exact production bytes' }
+          if ((Get-Item -LiteralPath $replay).Length -ne 35456 -or (Get-FileHash -Algorithm SHA256 -LiteralPath $replay).Hash.ToLowerInvariant() -cne '7fa93999f16d7df941c2623b0e4d5200872913db4451ee58d4558f249d731ab6') { throw 'Unexpected exact replay bytes' }
+
+          $controls = @(
+            '368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes'
+            '1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml'
+            'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml'
+            'c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore'
+            'f063878d514623d954596be379d8c51445c130cc .prettierrc'
+            'fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml'
+            'c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json'
+            '005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts'
+            '6471cb147a20f6ac4d54b73376d55e04cbcb62bb backend/src/collaboration/sandbox-runner.ts'
+            '352addc457801b1b83c605dd0edbca6287f27be2 backend/src/credit-accountant/index.ts'
+            '05fd905b84dcf6b3a0e8b0fed2924492698748cf backend/src/logger.ts'
+            '278299f4d73471447d9f5fd212a64bdf8bfbb734 backend/src/providers/__tests__/acp-fake-agent.ts'
+            'b9db8c3eda13f3a71e97432761b2bb5a82e0396d backend/src/providers/__tests__/byte-drip-idle-stall.test.ts'
+            'e06947a832cd0b35f3bc201e8934475d204c0d16 backend/src/providers/acp/client.ts'
+            'fd0eb3b64d9d5644ad2c09584aa1001d5e70125c backend/src/providers/acp/turn.ts'
+            '31594dc69332bcc7bdf2b86e3d77417995598111 backend/src/providers/auth-utils.ts'
+            '8a0997785f5a0080cbbc03ed9ed6c3b7b9c6f25c backend/src/providers/bounded-provider-stream.ts'
+            'cbcd7aebc74313ea9d1fd09b4b09d9d93827d361 backend/src/providers/bridge-grant.ts'
+            'cb463d82ad8673e1f8d7102b20f965d28e3a82d0 backend/src/providers/cli-accounts.ts'
+            '6a8168899a36dacd2fe28aaaf9590f84437ee15e backend/src/providers/cli-assistant-text.ts'
+            'b10bc7b6313d5700651291aecc21f695172b16e2 backend/src/providers/cli-attachments.ts'
+            '3c351dcaa2708c43d7ba97ceb9d3d1095c54e428 backend/src/providers/cli-bridge-contract.ts'
+            '0fdb908b87e8e4cd47e1f7f0ad6a3b8f283f24bb backend/src/providers/cli-bridges.ts'
+            '448e6d1380f91bd468cb3e7a6e2f19f0a03274b5 backend/src/providers/cli-detection.ts'
+            'fa0679245d32947c56d3f1d46fcd503cdb33ab2a backend/src/providers/cli-environment.ts'
+            '2548110113094790ae54385f1ee4e8af55fedb58 backend/src/providers/codebuddy.ts'
+            'dd7f427e82b93596db96e70b7b1ab4f8bc52786d backend/src/providers/codex-cli.ts'
+            'c8dae828fff6f0c22421058fd2f669f4051317c4 backend/src/providers/cursor.ts'
+            '8bd496d7512310f25c54701920e73ce251c1bec9 backend/src/providers/devin.ts'
+            '91ef455cecb610878c44364fd501a1ed9fccbe5a backend/src/providers/freebuff-bridge-timeouts.ts'
+            'b1f945c39c5c95a7bd9cd6c35f9e6333be8744d3 backend/src/providers/grok-build.ts'
+            'fc25c26460a791cf4518c32ff3c629c62b2b95ca backend/src/providers/hermes-cli.ts'
+            '8c14349cbabc196fd970f9b2a5b749d9eeb957eb backend/src/providers/kory-cli-mcp-config.ts'
+            '91828788af255bf15b0820cb3c18fd688e770cf7 backend/src/providers/managed-cli-storage.ts'
+            'ce371ab56fb6bd5c7f18e91a96e03a00e2f2d797 backend/src/providers/private-cli-transport.ts'
+            '62b0952ebdf010da41366c592446acd730643d6a backend/src/providers/provider-diagnostics.ts'
+            'e05f7f8f94300ec362ef314f4f2cbe717cdaa54b backend/src/providers/provider-harness.ts'
+            '87d1f6055c6f7cf54252f6ad3137ce3697add1cd backend/src/providers/qoder-cli.ts'
+            '67f5ce2cc7c0b395c77456bb00ce37f6b5f67f2a backend/src/providers/replay/__tests__/support.ts'
+            '792a0edad324960b6f47b91188dee8975e1c5050 backend/src/providers/replay/fixtures/claude-synthetic-turn.jsonl'
+            '534d0c8ad9a5d77d0a40d4c77db1e5611e32433c backend/src/providers/replay/replay-process.ts'
+            'b606bcc66e013003ae7d3a29f3153acfb670cc8e backend/src/providers/replay/transcript.ts'
+            '10e5fcc04879c86d88da98333efd2e3c6dad73e7 backend/src/providers/terminate-child.ts'
+            '9ffbda80d59873dc7271aea3a087c4623b6cd584 backend/src/providers/types.ts'
+            'b977e22d2e6c87a3014ffc6c7ffa1dfbca2077e5 backend/src/runtime/discard-tree.ts'
+            '7303602b1b22413bc383ab0eb423766a6aa3653e backend/src/runtime/lanes.ts'
+            '4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts'
+            'daf5ac336fe3152000937eb3201a75e64981f77d backend/src/runtime/user-wait.ts'
+            'c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json'
+            '259298f906d0c1d7a417f5ce44056739147429b8 bun.lock'
+            'cff793e93672cf03d99b26378434c24624f729e0 package.json'
+            '447daf97f15ea707b8e084b145ffd1ae7aceca18 scripts/check-changed-format.ts'
+            '122211e11e41ecbb00e798613ac187b122470d69 scripts/test-backend-isolated-reconciliation.test.ts'
+            '9364d17670b6426f9a38919468535339c3f40e27 scripts/test-backend-isolated.ts'
+            '82fae3bd0d477c924236c733174c3c856df6eac4 scripts/test-backend-outer-report.ts'
+            '07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts'
+            'd68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts'
+            'e465d22874c10c96cd8df46a8eb8155ea90ed4d5 shared/package.json'
+            '10bbef7b4bf7bd9a6a8a324966e4e37c9f424cfd shared/src/index.ts'
+            '9640993145b975959bb9ab6f47610a057f323937 tsconfig.json'
+          )
+          if ($controls.Count -ne 60) { throw 'Unexpected control inventory' }
+          foreach ($row in $controls) {
+            $blob, $p = $row -split ' ', 2
+            foreach ($revision in @($base, $staged, 'HEAD')) {
+              $entry = (git ls-tree $revision -- $p)
+              if ($LASTEXITCODE -ne 0 -or $entry -cne "100644 blob $blob`t$p") { throw "Unexpected control: $p ($revision)" }
+            }
+            if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).LinkType) { throw "Control source is not regular: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Control checkout bytes differ: $p" }
+          }
+          $workflowBlob = (git rev-parse --verify "HEAD:$workflow").Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Missing diagnostic workflow' }
+          $workflowEntry = (git ls-tree HEAD -- $workflow)
+          if ($LASTEXITCODE -ne 0 -or $workflowEntry -cne "100644 blob $workflowBlob`t$workflow") { throw 'Unexpected diagnostic workflow mode' }
+          if (!(Test-Path -LiteralPath $workflow -PathType Leaf) -or (Get-Item -LiteralPath $workflow).LinkType) { throw 'Workflow is not regular' }
+          $raw = (git hash-object --no-filters -- $workflow).Trim()
+          if ($LASTEXITCODE -ne 0 -or $raw -cne $workflowBlob) { throw 'Workflow checkout bytes differ' }
+
+          [string[]]$testPaths = @(git ls-files --cached -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0 -or $testPaths.Count -ne 830) { throw 'Unexpected complete backend test count' }
+          [Array]::Sort($testPaths, [StringComparer]::Ordinal)
+          $sha256 = [System.Security.Cryptography.SHA256]::Create()
+          try {
+            $inventoryBytes = [System.Text.Encoding]::UTF8.GetBytes(($testPaths -join "`n") + "`n")
+            $inventoryHash = [BitConverter]::ToString($sha256.ComputeHash($inventoryBytes)).Replace('-', '').ToLowerInvariant()
+          } finally {
+            $sha256.Dispose()
+          }
+          if ($inventoryHash -cne '4095da40e9fdfad68e747a6e90331204efe79b8fce1aad5799c16439d3e969ef') { throw 'Unexpected complete backend test inventory' }
+          Write-Host "Complete tracked backend inventory: 830 ($inventoryHash)"
+          $status = @(git status --porcelain=v1 --untracked-files=all)
+          if ($LASTEXITCODE -ne 0 -or $status.Count -ne 0) { throw 'Expected clean checkout' }
+          git diff --check 761e016b866f5b71c9e5948f87b516ccb403ce1b HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Changed source whitespace check failed' }
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      # Same ordinary Linux OS sandbox engine as the existing CI.
+      - name: Install OS sandbox engine (Linux)
+        if: runner.os == 'Linux'
+        id: sandbox
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
+      - name: Verify frozen installation preserved exact source and inventory
+        id: integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected checkout after frozen install' }
+          git diff --quiet HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen install modified tracked source' }
+          $others = @(git ls-files --others -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify test inventory' }
+          if ($others.Count -ne 0) { throw 'Unexpected untracked backend test after frozen install' }
+          $rawPaths = @(
+            'backend/src/providers/claude-code.ts'
+            'backend/src/providers/replay/__tests__/claude-replay.test.ts'
+            '.gitattributes'
+            '.github/workflows/ci.yml'
+            '.github/workflows/release-desktop.yml'
+            '.prettierignore'
+            '.prettierrc'
+            'backend/bunfig.toml'
+            'backend/package.json'
+            'backend/src/__tests__/setup-db.ts'
+            'backend/src/collaboration/sandbox-runner.ts'
+            'backend/src/credit-accountant/index.ts'
+            'backend/src/logger.ts'
+            'backend/src/providers/__tests__/acp-fake-agent.ts'
+            'backend/src/providers/__tests__/byte-drip-idle-stall.test.ts'
+            'backend/src/providers/acp/client.ts'
+            'backend/src/providers/acp/turn.ts'
+            'backend/src/providers/auth-utils.ts'
+            'backend/src/providers/bounded-provider-stream.ts'
+            'backend/src/providers/bridge-grant.ts'
+            'backend/src/providers/cli-accounts.ts'
+            'backend/src/providers/cli-assistant-text.ts'
+            'backend/src/providers/cli-attachments.ts'
+            'backend/src/providers/cli-bridge-contract.ts'
+            'backend/src/providers/cli-bridges.ts'
+            'backend/src/providers/cli-detection.ts'
+            'backend/src/providers/cli-environment.ts'
+            'backend/src/providers/codebuddy.ts'
+            'backend/src/providers/codex-cli.ts'
+            'backend/src/providers/cursor.ts'
+            'backend/src/providers/devin.ts'
+            'backend/src/providers/freebuff-bridge-timeouts.ts'
+            'backend/src/providers/grok-build.ts'
+            'backend/src/providers/hermes-cli.ts'
+            'backend/src/providers/kory-cli-mcp-config.ts'
+            'backend/src/providers/managed-cli-storage.ts'
+            'backend/src/providers/private-cli-transport.ts'
+            'backend/src/providers/provider-diagnostics.ts'
+            'backend/src/providers/provider-harness.ts'
+            'backend/src/providers/qoder-cli.ts'
+            'backend/src/providers/replay/__tests__/support.ts'
+            'backend/src/providers/replay/fixtures/claude-synthetic-turn.jsonl'
+            'backend/src/providers/replay/replay-process.ts'
+            'backend/src/providers/replay/transcript.ts'
+            'backend/src/providers/terminate-child.ts'
+            'backend/src/providers/types.ts'
+            'backend/src/runtime/discard-tree.ts'
+            'backend/src/runtime/lanes.ts'
+            'backend/src/runtime/platform.ts'
+            'backend/src/runtime/user-wait.ts'
+            'backend/tsconfig.json'
+            'bun.lock'
+            'package.json'
+            'scripts/check-changed-format.ts'
+            'scripts/test-backend-isolated-reconciliation.test.ts'
+            'scripts/test-backend-isolated.ts'
+            'scripts/test-backend-outer-report.ts'
+            'scripts/test-backend-shards.ts'
+            'scripts/verify-backend-shards.ts'
+            'shared/package.json'
+            'shared/src/index.ts'
+            'tsconfig.json'
+            '.github/workflows/claude-owned-stdin-v23-diagnostic.yml'
+          )
+          if ($rawPaths.Count -ne 63) { throw 'Unexpected raw path count' }
+          foreach ($p in $rawPaths) {
+            if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).LinkType) { throw "Raw source is not regular: $p" }
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $entry = (git ls-tree HEAD -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -cne "100644 blob $blob`t$p") { throw "Unexpected tracked source mode: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw source changed during diagnostic: $p" }
+          }
+          [string[]]$testPaths = @(git ls-files --cached -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0 -or $testPaths.Count -ne 830) { throw 'Unexpected complete backend test count' }
+          [Array]::Sort($testPaths, [StringComparer]::Ordinal)
+          $sha256 = [System.Security.Cryptography.SHA256]::Create()
+          try {
+            $inventoryBytes = [System.Text.Encoding]::UTF8.GetBytes(($testPaths -join "`n") + "`n")
+            $inventoryHash = [BitConverter]::ToString($sha256.ComputeHash($inventoryBytes)).Replace('-', '').ToLowerInvariant()
+          } finally {
+            $sha256.Dispose()
+          }
+          if ($inventoryHash -cne '4095da40e9fdfad68e747a6e90331204efe79b8fce1aad5799c16439d3e969ef') { throw 'Unexpected complete backend test inventory' }
+          Write-Host "Complete tracked backend inventory: 830 ($inventoryHash)"
+          $status = @(git status --porcelain=v1 --untracked-files=all)
+          if ($LASTEXITCODE -ne 0 -or $status.Count -ne 0) { throw 'Expected clean checkout' }
+          git diff --check 761e016b866f5b71c9e5948f87b516ccb403ce1b HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Changed source whitespace check failed' }
+
+      - name: Verify installed formatter and exact changed source
+        id: format
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (node -p 'require("./node_modules/prettier/package.json").version').Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne '3.9.6') { throw 'Unexpected formatter version' }
+          node ./node_modules/prettier/bin/prettier.cjs --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check 'backend/src/providers/claude-code.ts' 'backend/src/providers/replay/__tests__/claude-replay.test.ts' '.github/workflows/claude-owned-stdin-v23-diagnostic.yml'
+          if ($LASTEXITCODE -ne 0) { throw 'Exact source format check failed' }
+
+      - name: Typecheck backend
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      # A typecheck failure remains red. Each complete ordinary fixture still reports.
+      - name: Run complete selected ordinary fixture
+        id: fixture
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && (steps.sandbox.outcome == 'success' || (runner.os == 'Windows' && steps.sandbox.outcome == 'skipped')) && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:DIAGNOSTIC_FILE -cne 'backend/src/providers/replay/__tests__/claude-replay.test.ts' -and $env:DIAGNOSTIC_FILE -cne 'backend/src/providers/__tests__/byte-drip-idle-stall.test.ts') { throw 'Unexpected diagnostic fixture' }
+          if ($env:DIAGNOSTIC_FILE -ceq 'backend/src/providers/__tests__/byte-drip-idle-stall.test.ts' -and $env:RUNNER_OS -ceq 'Windows') { Write-Host 'The unchanged byte-drip fixture has existing Unix-only describe gates; Windows skip is not case execution.' }
+          bun run test:backend:isolated --file $env:DIAGNOSTIC_FILE
+          if ($LASTEXITCODE -ne 0) { throw 'Complete isolated fixture failed' }
+
+      - name: Verify tracked source and fixture bytes remain quiet
+        if: ${{ !cancelled() && steps.integrity.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected final checkout' }
+          git diff --quiet HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed during diagnostic' }
+          $rawPaths = @(
+            'backend/src/providers/claude-code.ts'
+            'backend/src/providers/replay/__tests__/claude-replay.test.ts'
+            '.gitattributes'
+            '.github/workflows/ci.yml'
+            '.github/workflows/release-desktop.yml'
+            '.prettierignore'
+            '.prettierrc'
+            'backend/bunfig.toml'
+            'backend/package.json'
+            'backend/src/__tests__/setup-db.ts'
+            'backend/src/collaboration/sandbox-runner.ts'
+            'backend/src/credit-accountant/index.ts'
+            'backend/src/logger.ts'
+            'backend/src/providers/__tests__/acp-fake-agent.ts'
+            'backend/src/providers/__tests__/byte-drip-idle-stall.test.ts'
+            'backend/src/providers/acp/client.ts'
+            'backend/src/providers/acp/turn.ts'
+            'backend/src/providers/auth-utils.ts'
+            'backend/src/providers/bounded-provider-stream.ts'
+            'backend/src/providers/bridge-grant.ts'
+            'backend/src/providers/cli-accounts.ts'
+            'backend/src/providers/cli-assistant-text.ts'
+            'backend/src/providers/cli-attachments.ts'
+            'backend/src/providers/cli-bridge-contract.ts'
+            'backend/src/providers/cli-bridges.ts'
+            'backend/src/providers/cli-detection.ts'
+            'backend/src/providers/cli-environment.ts'
+            'backend/src/providers/codebuddy.ts'
+            'backend/src/providers/codex-cli.ts'
+            'backend/src/providers/cursor.ts'
+            'backend/src/providers/devin.ts'
+            'backend/src/providers/freebuff-bridge-timeouts.ts'
+            'backend/src/providers/grok-build.ts'
+            'backend/src/providers/hermes-cli.ts'
+            'backend/src/providers/kory-cli-mcp-config.ts'
+            'backend/src/providers/managed-cli-storage.ts'
+            'backend/src/providers/private-cli-transport.ts'
+            'backend/src/providers/provider-diagnostics.ts'
+            'backend/src/providers/provider-harness.ts'
+            'backend/src/providers/qoder-cli.ts'
+            'backend/src/providers/replay/__tests__/support.ts'
+            'backend/src/providers/replay/fixtures/claude-synthetic-turn.jsonl'
+            'backend/src/providers/replay/replay-process.ts'
+            'backend/src/providers/replay/transcript.ts'
+            'backend/src/providers/terminate-child.ts'
+            'backend/src/providers/types.ts'
+            'backend/src/runtime/discard-tree.ts'
+            'backend/src/runtime/lanes.ts'
+            'backend/src/runtime/platform.ts'
+            'backend/src/runtime/user-wait.ts'
+            'backend/tsconfig.json'
+            'bun.lock'
+            'package.json'
+            'scripts/check-changed-format.ts'
+            'scripts/test-backend-isolated-reconciliation.test.ts'
+            'scripts/test-backend-isolated.ts'
+            'scripts/test-backend-outer-report.ts'
+            'scripts/test-backend-shards.ts'
+            'scripts/verify-backend-shards.ts'
+            'shared/package.json'
+            'shared/src/index.ts'
+            'tsconfig.json'
+            '.github/workflows/claude-owned-stdin-v23-diagnostic.yml'
+          )
+          if ($rawPaths.Count -ne 63) { throw 'Unexpected raw path count' }
+          foreach ($p in $rawPaths) {
+            if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).LinkType) { throw "Raw source is not regular: $p" }
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $entry = (git ls-tree HEAD -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -cne "100644 blob $blob`t$p") { throw "Unexpected tracked source mode: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw source changed during diagnostic: $p" }
+          }
+          [string[]]$testPaths = @(git ls-files --cached -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0 -or $testPaths.Count -ne 830) { throw 'Unexpected complete backend test count' }
+          [Array]::Sort($testPaths, [StringComparer]::Ordinal)
+          $sha256 = [System.Security.Cryptography.SHA256]::Create()
+          try {
+            $inventoryBytes = [System.Text.Encoding]::UTF8.GetBytes(($testPaths -join "`n") + "`n")
+            $inventoryHash = [BitConverter]::ToString($sha256.ComputeHash($inventoryBytes)).Replace('-', '').ToLowerInvariant()
+          } finally {
+            $sha256.Dispose()
+          }
+          if ($inventoryHash -cne '4095da40e9fdfad68e747a6e90331204efe79b8fce1aad5799c16439d3e969ef') { throw 'Unexpected complete backend test inventory' }
+          Write-Host "Complete tracked backend inventory: 830 ($inventoryHash)"
+          $status = @(git status --porcelain=v1 --untracked-files=all)
+          if ($LASTEXITCODE -ne 0 -or $status.Count -ne 0) { throw 'Expected clean checkout' }
+          git diff --check 761e016b866f5b71c9e5948f87b516ccb403ce1b HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Changed source whitespace check failed' }
