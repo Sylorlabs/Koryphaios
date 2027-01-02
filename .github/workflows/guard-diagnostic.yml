@@ -1,0 +1,70 @@
+name: V0.5 Linux Guard Diagnostic
+
+# Diagnostic only: this branch is never a release or a substitute for full CI.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-guard-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.3.14'
+
+jobs:
+  linux-guard-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run unchanged repository guard tests
+        run: bun run test:guards
+
+      # Collect the remaining independent results even if the guard is red.
+      # No continue-on-error: any failing step still fails this diagnostic job.
+      - name: Type check (backend + frontend)
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: bun run typecheck:ci
+
+      - name: Type check (mcp-server)
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: bun run --filter @koryphaios/mcp-server typecheck
+
+      - name: Install OS sandbox engine (Linux)
+        id: sandbox
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
+      - name: Run focused image job regressions
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && steps.sandbox.outcome == 'success' }}
+        run: |
+          bun run test:backend:isolated \
+            --file backend/src/routes/v1/images.test.ts \
+            --file backend/src/services/image-jobs-auth.test.ts \
+            --file backend/src/routes/v1/messages-image.test.ts \
+            --file backend/src/tools/__tests__/media-generation.test.ts \
+            --file backend/src/images/image-history.test.ts \
+            --file backend/src/images/image-restart.test.ts
+
+      - name: Run focused relay regressions
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && steps.sandbox.outcome == 'success' }}
+        run: |
+          bun run test:backend:isolated \
+            --file backend/src/collaboration/__tests__/relay-client-settlement.test.ts \
+            --file backend/src/collaboration/__tests__/team-features.test.ts
