@@ -1635,8 +1635,12 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
   .put(
     '/settings/tool-permission',
     ({ request, body, set }) => {
-      if (!requireOwnerSettingsMutation(request, set))
-        return { ok: false, error: 'Owner authorization required' };
+      if (!requireOwnerSettingsMutation(request, set)) {
+        return {
+          ok: false,
+          error: set.status === 401 ? 'Unauthorized' : 'Owner authorization required',
+        };
+      }
       const root = roleGuidanceProjectRoot(body.projectRoot);
       const owner = toolPermissionOwner(root);
       if (owner.id !== body.owner)
@@ -1772,8 +1776,12 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
     };
   })
   .post('/settings/reset', async ({ request, body, set }) => {
-    if (!requireOwnerSettingsMutation(request, set))
-      return { ok: false, error: 'Owner authorization required' };
+    if (!requireOwnerSettingsMutation(request, set)) {
+      return {
+        ok: false,
+        error: set.status === 401 ? 'Unauthorized' : 'Owner authorization required',
+      };
+    }
     const requestedProject = (body as Record<string, unknown> | undefined)?.projectRoot;
     const root =
       typeof requestedProject === 'string'

@@ -97,9 +97,19 @@ test('single-tier user mutation retains legacy Blocks, other saved tiers and set
       tool: 'grep',
       choice: 'ask',
     };
-    expect((await scoped('/settings/tool-permission', 'PUT', request)).status).toBe(403);
+    const deniedScopedPermission = await scoped('/settings/tool-permission', 'PUT', request);
+    expect(deniedScopedPermission.status).toBe(403);
+    expect(await deniedScopedPermission.json()).toEqual({
+      ok: false,
+      error: 'Owner authorization required',
+    });
     expect((await scoped('/settings', 'PUT', { permissionMode: 'yolo' })).status).toBe(403);
-    expect((await scoped('/settings/reset', 'POST', {})).status).toBe(403);
+    const deniedScopedReset = await scoped('/settings/reset', 'POST', {});
+    expect(deniedScopedReset.status).toBe(403);
+    expect(await deniedScopedReset.json()).toEqual({
+      ok: false,
+      error: 'Owner authorization required',
+    });
     expect((await scoped('/settings', 'PUT', { reasoningExpandedByDefault: false })).status).toBe(
       200,
     );
@@ -140,7 +150,9 @@ test('single-tier user mutation retains legacy Blocks, other saved tiers and set
     expect(loadAgentSettings(unicode).permissionMode).toBe('edits');
     expect(loadAgentSettings(a).permissionMode).toBe('guarded');
 
-    expect((await put(request, false)).status).toBe(401);
+    const deniedAnonymousPermission = await put(request, false);
+    expect(deniedAnonymousPermission.status).toBe(401);
+    expect(await deniedAnonymousPermission.json()).toEqual({ ok: false, error: 'Unauthorized' });
     expect((await put({ ...request, projectRoot: b })).status).toBe(409);
     expect((await put(request)).status).toBe(200);
     const updated = loadAgentSettings(a);
