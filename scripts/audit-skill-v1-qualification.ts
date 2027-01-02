@@ -7,7 +7,7 @@ import {
 import { evaluateSkillPromotion } from '../backend/src/kory/skill-evaluations';
 import { loadV1SkillPackages } from '../backend/src/kory/skill-packages';
 import { auditV1SkillLibraryQuality } from '../backend/src/kory/skill-v1-quality';
-import { listSkills } from '../backend/src/kory/skills';
+import { readCurrentAuthoredV1AuditRevisions } from '../backend/src/kory/skills';
 
 const projectRoot = resolve(import.meta.dir, '..');
 const catalog = loadV1SkillPackages(resolve(projectRoot, 'skills-v1'));
@@ -17,11 +17,7 @@ const readiness = auditSkillEvalExecutionReadiness(
   BUILTIN_SKILL_EVAL_MATERIALIZERS,
   BUILTIN_SKILL_EVAL_SCORERS,
 );
-const revisions = new Map(
-  listSkills(projectRoot)
-    .filter((skill) => skill.state === 'active' && skill.validation.valid)
-    .map((skill) => [skill.name, skill]),
-);
+const revisions = readCurrentAuthoredV1AuditRevisions(catalog.packages);
 const qualityBySkill = new Map(quality.rows.map((row) => [row.name, row]));
 
 const rows = catalog.packages.map((skillPackage) => {
