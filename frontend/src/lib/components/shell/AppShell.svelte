@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base as appBase } from '$app/paths';
   import type { Component, Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
@@ -172,7 +173,7 @@
       >
         <div class="flex items-center gap-3 min-w-0 pointer-events-none">
           <img
-            src="/logo-64.png"
+            src={`${appBase}/logo-64.png`}
             alt="Koryphaios"
             class="rounded-lg shrink-0"
             style="width: var(--size-8); height: var(--size-8);"
@@ -287,7 +288,7 @@
     >
       <div class="flex items-center gap-3 min-w-0 pointer-events-none">
         <img
-          src="/logo-64.png"
+          src={`${appBase}/logo-64.png`}
           alt="Koryphaios"
           class="rounded-lg shrink-0"
           style="width: var(--size-8); height: var(--size-8);"

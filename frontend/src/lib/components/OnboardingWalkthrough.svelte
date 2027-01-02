@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base as appBase } from '$app/paths';
   import CriticModeSelect from './CriticModeSelect.svelte';
   import { resolveCriticMode } from '@koryphaios/shared';
   /**
@@ -412,7 +413,7 @@
               {#if step.id === 'welcome'}
                 <div class="flex h-full flex-col items-center justify-center text-center">
                   <div class="welcome-logo mb-6">
-                    <img src="/logo-64.png" alt="" class="h-16 w-16 rounded-2xl" />
+                    <img src={`${appBase}/logo-64.png`} alt="" class="h-16 w-16 rounded-2xl" />
                   </div>
                   <h2
                     id="walkthrough-title"
