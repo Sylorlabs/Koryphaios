@@ -56,7 +56,7 @@ import {
 import type { ProviderEvent, StreamRequest } from '../types';
 import { materializeFreebuffCredentials } from '../freebuff-credentials';
 import { PROJECT_ROOT } from '../../runtime/paths';
-import { hasPosixPermissionBits } from '../../runtime/platform';
+import { canonicalizePath, hasPosixPermissionBits, isWindows } from '../../runtime/platform';
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -1667,16 +1667,37 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
     expect(JSON.stringify(events)).not.toContain(SECRET);
   });
 
-  it('keeps the scoped bridge grant after async runtime startup and a /tmp project alias', async () => {
-    const folder = mkdtempSync('/tmp/freebuff-project-alias-');
+  it('keeps the scoped bridge grant after async runtime startup for real temp path spellings', async () => {
+    // Preserve the actual /tmp spelling on POSIX (including Darwin's
+    // /private/tmp alias), but allocate under the native temp parent on Windows.
+    const folder = mkdtempSync(join(isWindows() ? tmpdir() : '/tmp', 'freebuff-project-alias-'));
     temporary.push(folder);
-    for (const directory of [folder, '/private' + folder]) {
-      if (!existsSync(directory)) continue;
+    const canonical = canonicalizePath(folder);
+    expect(existsSync(canonical)).toBe(true);
+    expect(canonicalizePath(canonical)).toBe(canonical);
+    const directories = new Set([folder, canonical]);
+    if (!isWindows()) {
+      const darwinSpelling = '/private' + folder;
+      if (existsSync(darwinSpelling)) {
+        expect(canonicalizePath(darwinSpelling)).toBe(canonical);
+        directories.add(darwinSpelling);
+      }
+    }
+    // Every directory here is an actual spelling of the same allocated
+    // project. If a host has only the canonical spelling, do not invent a link.
+    for (const directory of directories) {
+      expect(existsSync(directory)).toBe(true);
+      expect(canonicalizePath(directory)).toBe(canonical);
       const fixture = harness({ realBridge: true, runtimeDelayMs: 25, waitingHeartbeatMs: 1 });
       const events = await fixture.collect({ workingDirectory: directory, harnessRole: 'manager' });
       expect(events.some((event) => event.type === 'waiting')).toBe(true);
       expect(events.some((event) => event.type === 'complete')).toBe(true);
       expect(events.some((event) => event.type === 'error')).toBe(false);
+      expect(fixture.calls).toContain('grant');
+      expect(fixture.calls).toContain('grant-cleanup');
+      expect(fixture.calls).toContain('bridge');
+      expect(fixture.calls).toContain('probe');
+      expect(fixture.calls.indexOf('bridge')).toBeLessThan(fixture.calls.indexOf('probe'));
     }
   });
 

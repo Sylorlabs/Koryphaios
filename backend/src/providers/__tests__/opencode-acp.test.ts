@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import type { AcpClientOptions } from '../acp/client';
+import { DEFAULT_CLI_REAP_TIMEOUT_MS, DEFAULT_CLI_TERM_GRACE_MS } from '../terminate-child';
 import {
   OpenCodeAcpClient,
   decideAcpPermission,
@@ -126,6 +128,7 @@ describe('OpenCode ACP client', () => {
   let statePath: string;
   let scriptPath: string;
   let client: OpenCodeAcpClient | null = null;
+  let childClosed: Promise<void> | null = null;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'kory-opencode-acp-fake-'));
@@ -134,21 +137,55 @@ describe('OpenCode ACP client', () => {
     writeFileSync(scriptPath, FAKE_AGENT);
     writeFileSync(statePath, '{}');
     client = null;
+    childClosed = null;
   });
 
   afterEach(async () => {
-    await client?.disconnect().catch(() => undefined);
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      await client?.disconnect();
+    } finally {
+      if (client) {
+        // disconnect() intentionally schedules bounded termination in the
+        // background. The fixture owns this real child's cwd, so wait for
+        // the actual close event (process exit and stdio closed) before rm.
+        if (!childClosed) throw new Error('ACP fixture did not observe its child');
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            childClosed,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error('ACP fixture child did not close after disconnect')),
+                DEFAULT_CLI_TERM_GRACE_MS + DEFAULT_CLI_REAP_TIMEOUT_MS + 1_000,
+              );
+            }),
+          ]);
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      }
+      // A bounded filesystem retry allows Windows to finish releasing handles.
+      // Exhausted retries still throw; never treat a leftover fixture as clean.
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      expect(existsSync(dir)).toBe(false);
+    }
   });
 
   const readState = () => JSON.parse(readFileSync(statePath, 'utf8')) as Record<string, unknown>;
-  const spawnFake = () =>
-    new OpenCodeAcpClient({
+  const spawnFake = () => {
+    // OpenCodeAcpClient forwards the existing shared AcpClientOptions into
+    // the real transport. Observe its actual child without substituting spawn.
+    const options: AcpClientOptions = {
       command: process.execPath,
       args: [scriptPath],
       cwd: dir,
       env: { ...process.env, FAKE_ACP_STATE: statePath },
-    });
+      onChildSpawn(child) {
+        childClosed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+      },
+    };
+    return new OpenCodeAcpClient(options);
+  };
 
   it('handshakes, creates a session with an MCP server, and negotiates config', async () => {
     client = spawnFake();
