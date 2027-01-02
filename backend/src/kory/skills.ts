@@ -869,8 +869,26 @@ function latestPhraseScope(scope: string[][], phrase: string): string[] | undefi
   return scope.findLast((tokens) => containsTokenPhrase(tokens, phrase));
 }
 
-function promptMediumEvidence(prompt: string): { positive: string[]; negated: string[] } {
-  const clauses = routingClauses(routingRelevantText(prompt))
+// The private string brands distinguish raw and once-observed input at the
+// medium matcher boundary without a new runtime object or text transformation.
+// They are compile-time discipline, not authentication of arbitrary text.
+declare const mediumRoutingObservationBrand: unique symbol;
+type RawMediumRoutingPrompt = string & {
+  readonly [mediumRoutingObservationBrand]?: never;
+};
+type MediumRoutingObservation = string & {
+  readonly [mediumRoutingObservationBrand]: true;
+};
+
+function observeMediumRoutingPrompt(prompt: RawMediumRoutingPrompt): MediumRoutingObservation {
+  return routingRelevantText(prompt) as MediumRoutingObservation;
+}
+
+function mediumEvidenceFromObservation(observation: MediumRoutingObservation): {
+  positive: string[];
+  negated: string[];
+} {
+  const clauses = routingClauses(observation)
     .map((clause) => normalizeSkillTokens(clause))
     .filter((tokens) => tokens.length > 0);
   const positive: string[] = [];
@@ -889,6 +907,37 @@ function promptMediumEvidence(prompt: string): { positive: string[]; negated: st
   return { positive: unique(positive), negated: unique(negated) };
 }
 
+function promptMediumEvidence(prompt: RawMediumRoutingPrompt): {
+  positive: string[];
+  negated: string[];
+} {
+  return mediumEvidenceFromObservation(observeMediumRoutingPrompt(prompt));
+}
+
+// Explicit compatibility bridge: the established collector reads a second
+// projection. Do not silently switch its selection semantics in this research.
+function legacyCollectedMediumEvidence(observation: MediumRoutingObservation): {
+  positive: string[];
+  negated: string[];
+} {
+  return promptMediumEvidence(observation as string);
+}
+
+/**
+ * Inert research comparison only. No caller may use this as selection authority.
+ * Return only detached generic medium evidence, not prompt text or decisions.
+ */
+export function compareSkillPromptMediumObservations(prompt: string): {
+  canonical: { positive: string[]; negated: string[] };
+  legacyCollected: { positive: string[]; negated: string[] };
+} {
+  const observation = observeMediumRoutingPrompt(prompt);
+  return {
+    canonical: mediumEvidenceFromObservation(observation),
+    legacyCollected: legacyCollectedMediumEvidence(observation),
+  };
+}
+
 /** Return a medium only when the task itself establishes one unambiguously. */
 export function deriveAuthoritativeTargetMedium(prompt: string): string | undefined {
   const evidence = promptMediumEvidence(prompt);
@@ -905,10 +954,10 @@ export function collectSkillEvidence(
   targetMedium?: string,
   activePaths: readonly string[] = [],
 ): SkillEvidence {
-  const relevantPrompt = routingRelevantText(prompt);
+  const relevantPrompt = observeMediumRoutingPrompt(prompt);
   const text = relevantPrompt.toLowerCase();
   const promptTokens = normalizeSkillTokens(relevantPrompt);
-  const promptMedia = promptMediumEvidence(relevantPrompt);
+  const promptMedia = legacyCollectedMediumEvidence(relevantPrompt);
   const root = resolve(projectRoot);
   const contextPaths = unique(
     activePaths
