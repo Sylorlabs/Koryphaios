@@ -29,6 +29,7 @@
 
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -38,8 +39,15 @@ import {
 } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { availableParallelism, tmpdir } from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { canonicalizePath } from '../backend/src/runtime/platform';
+import {
+  checkBackendTestDiscovery,
+  parseBackendShardArgument,
+  planBackendTestShard,
+  type BackendShardPlatform,
+  type BackendShardReceipt,
+} from './test-backend-shards';
 
 const PROJECT_ROOT = join(import.meta.dir, '..');
 const BACKEND_DIR = join(PROJECT_ROOT, 'backend');
@@ -237,17 +245,125 @@ export function createIsolatedBackendFileContext(
   return { env, databaseUrl: `sqlite:${join(suiteRoot, 'db', `${testIndex}.db`)}` };
 }
 
-function gatherTestFiles(dir: string, acc: string[] = []): string[] {
+function gatherTestFiles(dir: string, acc: string[], strict = false): void {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
-    const st = statSync(full);
+    const st = strict ? lstatSync(full) : statSync(full);
+    if (strict && st.isSymbolicLink())
+      throw new Error('Unexpected alias in backend test inventory');
     if (st.isDirectory()) {
-      gatherTestFiles(full, acc);
+      gatherTestFiles(full, acc, strict);
     } else if (entry.endsWith('.test.ts')) {
+      if (strict && !st.isFile()) throw new Error('Non-file backend test input');
       acc.push(full);
     }
   }
-  return acc;
+}
+
+/** The same three auto-discovery roots used by the original full runner.
+ * Strict CI discovery ignores only genuinely absent top-level optional roots. */
+export function discoverBackendTestFiles(root = PROJECT_ROOT, strict = false): string[] {
+  const searchRoots = ['__tests__', 'src', 'test'].map((name) => join(root, 'backend', name));
+  const files: string[] = [];
+  for (const searchRoot of searchRoots) {
+    if (!strict) {
+      try {
+        gatherTestFiles(searchRoot, files);
+      } catch {
+        // Preserve the existing unsharded local discovery behavior.
+      }
+      continue;
+    }
+    try {
+      const stat = lstatSync(searchRoot);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) {
+        throw new Error('Unexpected backend test root');
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+    gatherTestFiles(searchRoot, files, true);
+  }
+  return files.sort();
+}
+
+const displayTestPath = (root: string, file: string) => relative(root, file).split(sep).join('/');
+
+function readGitText(root: string, args: string[]): string {
+  const result = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    shell: false,
+  });
+  if (result.error || result.status !== 0 || result.signal !== null) {
+    throw new Error('Could not verify the CI backend test inventory against Git');
+  }
+  return result.stdout;
+}
+
+/** Only the normal exact-commit CI job can create or verify shard receipts. */
+export function readCiBackendShardContext(root = PROJECT_ROOT): {
+  headSHA: string;
+  runId: string;
+  runAttempt: string;
+  platform: BackendShardPlatform;
+  inventory: string[];
+  runnerTemp: string;
+} {
+  const headSHA = process.env.GITHUB_SHA;
+  const runId = process.env.GITHUB_RUN_ID;
+  const runAttempt = process.env.GITHUB_RUN_ATTEMPT;
+  const runnerTemp = process.env.RUNNER_TEMP;
+  const platform =
+    process.platform === 'win32'
+      ? 'windows'
+      : process.platform === 'darwin'
+        ? 'macos'
+        : process.platform === 'linux'
+          ? 'linux'
+          : undefined;
+  if (
+    process.env.CI !== 'true' ||
+    !headSHA ||
+    !/^[0-9a-f]{40}$/u.test(headSHA) ||
+    !runId ||
+    !/^[1-9]\d*$/u.test(runId) ||
+    !runAttempt ||
+    !/^[1-9]\d*$/u.test(runAttempt) ||
+    !runnerTemp ||
+    !isAbsolute(runnerTemp) ||
+    !statSync(runnerTemp).isDirectory() ||
+    !platform ||
+    process.env[LIVE_PROVIDER_TEST_FLAG] === '1'
+  ) {
+    throw new Error('Backend shard mode requires exact, closed-transport CI');
+  }
+  if (readGitText(root, ['rev-parse', '--verify', 'HEAD']).trim() !== headSHA) {
+    throw new Error('Backend shard checkout does not match CI head');
+  }
+  const testRoots = ['backend/__tests__', 'backend/src', 'backend/test'];
+  const dirty = readGitText(root, [
+    'diff',
+    '--name-only',
+    'HEAD',
+    '--',
+    ...testRoots,
+    'scripts/test-backend-isolated.ts',
+    'scripts/test-backend-shards.ts',
+    'scripts/verify-backend-shards.ts',
+    '.github/workflows/ci.yml',
+  ]);
+  if (dirty.trim()) throw new Error('Backend shard inputs have tracked changes');
+  const tracked = readGitText(root, ['ls-files', '--cached', '-z', '--', ...testRoots])
+    .split('\0')
+    .filter((path) => path.endsWith('.test.ts'));
+  const discovered = discoverBackendTestFiles(root, true).map((file) =>
+    displayTestPath(root, file),
+  );
+  const inventory = checkBackendTestDiscovery(discovered, tracked);
+  return { headSHA, runId, runAttempt, platform, inventory, runnerTemp };
 }
 
 const MAX_CAPTURED_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -457,11 +573,18 @@ export function parseTestSelection(args: string[], root = PROJECT_ROOT) {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  const shard = parseBackendShardArgument(args);
+  const shardContext = shard ? readCiBackendShardContext() : undefined;
+  const shardPlan =
+    shard && shardContext
+      ? planBackendTestShard(shardContext.inventory, shard.shardIndex, shard.shardCount)
+      : undefined;
   const {
     files: selectedFiles,
     runnerArguments,
     concurrency,
-  } = parseTestSelection(process.argv.slice(2));
+  } = parseTestSelection(shard ? [] : args);
   const singleProcess = runnerArguments.includes('--single-process');
   const testArguments = runnerArguments.filter((argument) => argument !== '--single-process');
   const envConcurrency = process.env.KORY_TEST_CONCURRENCY;
@@ -492,23 +615,12 @@ async function main() {
       return;
     }
 
-    const searchRoots = [
-      join(BACKEND_DIR, '__tests__'),
-      join(BACKEND_DIR, 'src'),
-      join(BACKEND_DIR, 'test'),
-    ];
-
-    const testFiles: string[] = [...selectedFiles];
-    for (const root of selectedFiles.length ? [] : searchRoots) {
-      try {
-        gatherTestFiles(root, testFiles);
-      } catch {
-        // directory may not exist
-      }
-    }
-
-    // Sort for deterministic ordering (matches `sort -z` in the old bash script).
-    testFiles.sort();
+    const testFiles = shardPlan
+      ? shardPlan.files.map((file) => join(PROJECT_ROOT, ...file.split('/')))
+      : selectedFiles.length
+        ? [...selectedFiles].sort()
+        : discoverBackendTestFiles();
+    const shardResults = new Map<string, number>();
 
     if (testFiles.length === 0) throw new Error('No backend tests selected');
     const failedFiles: string[] = [];
@@ -520,7 +632,7 @@ async function main() {
     }
     let nextFileIndex = 0;
     const runOneFile = async (testFile: string, testIndex: number) => {
-      const display = relative(PROJECT_ROOT, testFile).split(sep).join('/');
+      const display = displayTestPath(PROJECT_ROOT, testFile);
       const startedAt = Date.now();
       const fileContext = createIsolatedBackendFileContext(testDbDir, testIndex, env);
       const result = await runBackendTests(
@@ -531,6 +643,10 @@ async function main() {
       );
       const elapsedMs = Date.now() - startedAt;
       durations.push({ display, ms: elapsedMs });
+      if (shardPlan) {
+        if (shardResults.has(display)) throw new Error('Duplicate backend shard execution result');
+        shardResults.set(display, result.status);
+      }
       let block = `Testing ${display}\n${result.output}`;
       if (!block.endsWith('\n')) block += '\n';
       if (elapsedMs > SLOW_FILE_WARN_MS) {
@@ -565,6 +681,32 @@ async function main() {
       }
     };
     await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+    if (shard && shardContext && shardPlan) {
+      if (shardResults.size !== shardPlan.files.length) {
+        throw new Error('Incomplete backend shard execution');
+      }
+      const receipt: BackendShardReceipt = {
+        schema: 1,
+        headSHA: shardContext.headSHA,
+        runId: shardContext.runId,
+        runAttempt: shardContext.runAttempt,
+        platform: shardContext.platform,
+        shardIndex: shard.shardIndex,
+        shardCount: shard.shardCount,
+        inventorySHA256: shardPlan.inventorySHA256,
+        results: shardPlan.files.map((path) => {
+          const status = shardResults.get(path);
+          if (status === undefined) throw new Error('Missing backend shard execution result');
+          return { path, status };
+        }),
+      };
+      writeFileSync(
+        join(shardContext.runnerTemp, `backend-shard-${shard.shardIndex}.json`),
+        JSON.stringify(receipt, null, 2) + '\n',
+        { flag: 'wx' },
+      );
+    }
 
     console.log(
       `Backend files: ${testFiles.length - failedFiles.length} passed, ${failedFiles.length} failed`,
