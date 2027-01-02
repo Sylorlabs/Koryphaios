@@ -1,0 +1,307 @@
+name: V0.5 Health Inventory Clone Diagnostics
+
+# Whole original health gate and new inventory helper on separate fresh runners.
+# This is an ordinary focused diagnostic, not full release or a speed estimate.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-health-inventory-clone-diagnostic-v2-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  health-inventory:
+    name: ${{ matrix.os }} / ${{ matrix.fixture }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-2025]
+        fixture: [inventory-helper, full-health-ledger]
+    env:
+      FIXTURE_KIND: ${{ matrix.fixture }}
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact health source and whole inventory
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in macOS|Windows) ;; *) exit 1 ;; esac
+          case "$FIXTURE_KIND" in inventory-helper|full-health-ledger) ;; *) exit 1 ;; esac
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/checkpoint/koryphaios-v05-health-inventory-clone-diagnostic-v2-20270102
+          test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          base='04630a89600c3498a5a868a2f4af0d1ded2c591f'
+          core='660a926467101dcce9d1d6b45735bb0c7fdb0527'
+          workflow='.github/workflows/health-inventory-clone-diagnostic.yml'
+          helper='backend/src/kory/__tests__/skill-health-inventory-observation.test.ts'
+          test "$(git rev-parse "$base^{tree}")" = '3fc082d781370ecb39117f8079726580f6468541'
+          test "$(git rev-parse "$core^{tree}")" = '62c84cbf9b11bad05c585f5d567f9bf0a083a627'
+          test "$(git rev-list --parents -n 1 "$core")" = "$core $base"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $core"
+          expected="$(printf 'A\t%s\nM\t%s\nM\t%s\nM\t%s' \
+            "$helper" \
+            'backend/src/kory/__tests__/skill-health-ledger.test.ts' \
+            'backend/src/kory/skill-health.ts' \
+            'backend/src/kory/skills.ts')"
+          test "$(git diff --no-renames --name-status "$base" "$core")" = "$expected"
+          test "$(git diff --no-renames --name-status "$core" HEAD)" = "$(printf 'A\t%s' "$workflow")"
+          test -z "$(git ls-tree "$base" -- "$helper")"
+          test ! -e bunfig.toml
+          test ! -L bunfig.toml
+          test ! -e .bunfig.toml
+          test ! -L .bunfig.toml
+
+          while IFS=' ' read -r before after p; do
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $before"$'\t'"$p"
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $after"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $after"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$after"
+          done <<'REVIEWED_EXISTING_FILES'
+          c6514b400efd15b34430cb5e214ffb031ef1fd21 7c17c39ce7b04ce12e22dc07b38007f091e129e2 backend/src/kory/__tests__/skill-health-ledger.test.ts
+          044b064ff4ebbeca99c21e533888a91885299995 201f77be15904c05d0cea19aa89aaa7536d5eb06 backend/src/kory/skill-health.ts
+          5dd681a01c84c37581a7312025c5bb64af37f6c0 d1f20315b4331c09c4445758462fdb518873ff3f backend/src/kory/skills.ts
+          REVIEWED_EXISTING_FILES
+
+          blob='bdc400f2aa4e1e9edcaedc38e99e5e7a098c8256'
+          test "$(git ls-tree "$core" -- "$helper")" = "100644 blob $blob"$'\t'"$helper"
+          test "$(git ls-tree HEAD -- "$helper")" = "100644 blob $blob"$'\t'"$helper"
+          test "$(git hash-object --no-filters -- "$helper")" = "$blob"
+
+          while IFS=' ' read -r blob p; do
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'UNCHANGED_CONTROLS'
+          25d7f2646d54f15a1863ea427f9230461fbd91a5 backend/src/kory/skill-evaluations.ts
+          690b64809f853a276ab72fedc3014aea74501ec6 backend/src/kory/skill-preview.ts
+          26e3ce7ef33a0d1dc1f19975b1b8bee3a284d53d backend/src/kory/skill-stewards.ts
+          1cb4a69662a28987bb7ec90e0389671096d7388c backend/src/kory/skill-usage.ts
+          d07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts
+          dc1574d8b562b187f100ebe3b733c6e53d859d88 backend/src/routes/v1/agent-settings.ts
+          c5af61971484dee930fcd7e1c22103768c2f52a8 skills-v1/release.json
+          a1788a0cd1b647561dde095446cdce4b1c1e2032 backend/src/eval/skills/skill-eval-current-contract.ts
+          727c4234b608b75928154acd1dc30d9ff7ed99b3 backend/src/eval/skills/skill-eval-external-environment-boundaries.ts
+          9364d17670b6426f9a38919468535339c3f40e27 scripts/test-backend-isolated.ts
+          82fae3bd0d477c924236c733174c3c856df6eac4 scripts/test-backend-outer-report.ts
+          122211e11e41ecbb00e798613ac187b122470d69 scripts/test-backend-isolated-reconciliation.test.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          d68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts
+          4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          447daf97f15ea707b8e084b145ffd1ae7aceca18 scripts/check-changed-format.ts
+          UNCHANGED_CONTROLS
+
+          blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$blob"
+          git diff --quiet HEAD --
+
+          inventory() {
+            git ls-tree -r --name-only "$1" |
+              grep -E '^backend/(__tests__|src|test)/.+[.]test[.]ts$' |
+              LC_ALL=C sort
+          }
+          digest() {
+            node -e 'const fs = require("node:fs"); const crypto = require("node:crypto"); console.log(crypto.createHash("sha256").update(fs.readFileSync(0)).digest("hex"));'
+          }
+          test "$(inventory "$base" | wc -l | tr -d '[:space:]')" = 826
+          test "$(inventory "$base" | digest)" = 391b970f361424720b28befb0ae85dee92cb7cba8e6357713bbf7b25f9303815
+          for revision in "$core" HEAD; do
+            test "$(inventory "$revision" | wc -l | tr -d '[:space:]')" = 827
+            test "$(inventory "$revision" | digest)" = 9470aa31c6c87883d709433e959fc611aeb9135e9f079a7e01c1d621a8313432
+          done
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen install preserved exact source
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD --
+          test ! -e bunfig.toml
+          test ! -L bunfig.toml
+          test ! -e .bunfig.toml
+          test ! -L .bunfig.toml
+          others="$(git ls-files --others -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts')"
+          test -z "$others"
+          tracked="$(git ls-files -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts' | LC_ALL=C sort)"
+          test "$(printf '%s\n' "$tracked" | wc -l | tr -d '[:space:]')" = 827
+          digest="$(printf '%s\n' "$tracked" | node -e 'const fs = require("node:fs"); const crypto = require("node:crypto"); console.log(crypto.createHash("sha256").update(fs.readFileSync(0)).digest("hex"));')"
+          test "$digest" = 9470aa31c6c87883d709433e959fc611aeb9135e9f079a7e01c1d621a8313432
+          while IFS= read -r p; do
+            blob="$(git rev-parse --verify "HEAD:$p")"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'VERIFIED_PATHS'
+          backend/src/kory/__tests__/skill-health-inventory-observation.test.ts
+          backend/src/kory/__tests__/skill-health-ledger.test.ts
+          backend/src/kory/skill-health.ts
+          backend/src/kory/skills.ts
+          backend/src/kory/skill-evaluations.ts
+          backend/src/kory/skill-preview.ts
+          backend/src/kory/skill-stewards.ts
+          backend/src/kory/skill-usage.ts
+          backend/src/kory/skill-packages.ts
+          backend/src/routes/v1/agent-settings.ts
+          skills-v1/release.json
+          backend/src/eval/skills/skill-eval-current-contract.ts
+          backend/src/eval/skills/skill-eval-external-environment-boundaries.ts
+          scripts/test-backend-isolated.ts
+          scripts/test-backend-outer-report.ts
+          scripts/test-backend-isolated-reconciliation.test.ts
+          scripts/test-backend-shards.ts
+          scripts/verify-backend-shards.ts
+          backend/src/runtime/platform.ts
+          backend/src/__tests__/setup-db.ts
+          backend/bunfig.toml
+          package.json
+          backend/package.json
+          bun.lock
+          .gitattributes
+          .prettierrc
+          .prettierignore
+          backend/tsconfig.json
+          tsconfig.json
+          .github/workflows/ci.yml
+          .github/workflows/release-desktop.yml
+          scripts/check-changed-format.ts
+          .github/workflows/health-inventory-clone-diagnostic.yml
+          VERIFIED_PATHS
+
+      - name: Check pinned formatter and exact changed source
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            backend/src/kory/skills.ts \
+            backend/src/kory/skill-health.ts \
+            backend/src/kory/__tests__/skill-health-ledger.test.ts \
+            backend/src/kory/__tests__/skill-health-inventory-observation.test.ts \
+            .github/workflows/health-inventory-clone-diagnostic.yml
+          git diff --check 04630a89600c3498a5a868a2f4af0d1ded2c591f --
+
+      - name: Typecheck backend
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      # Matrix jobs do not share process state, home, or a previous fixture.
+      # No test-name filter, timeout/reporter override, or live provider.
+      - name: Run whole assigned ordinary backend file
+        id: fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$FIXTURE_KIND" in
+            inventory-helper)
+              file='backend/src/kory/__tests__/skill-health-inventory-observation.test.ts'
+              ;;
+            full-health-ledger)
+              file='backend/src/kory/__tests__/skill-health-ledger.test.ts'
+              ;;
+            *) exit 1 ;;
+          esac
+          bun run test:backend:isolated --file "$file"
+
+      - name: Verify diagnostic preserved tracked source
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD --
+          others="$(git ls-files --others -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts')"
+          test -z "$others"
+          while IFS= read -r p; do
+            blob="$(git rev-parse --verify "HEAD:$p")"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'VERIFIED_PATHS'
+          backend/src/kory/__tests__/skill-health-inventory-observation.test.ts
+          backend/src/kory/__tests__/skill-health-ledger.test.ts
+          backend/src/kory/skill-health.ts
+          backend/src/kory/skills.ts
+          backend/src/kory/skill-evaluations.ts
+          backend/src/kory/skill-preview.ts
+          backend/src/kory/skill-stewards.ts
+          backend/src/kory/skill-usage.ts
+          backend/src/kory/skill-packages.ts
+          backend/src/routes/v1/agent-settings.ts
+          skills-v1/release.json
+          backend/src/eval/skills/skill-eval-current-contract.ts
+          backend/src/eval/skills/skill-eval-external-environment-boundaries.ts
+          scripts/test-backend-isolated.ts
+          scripts/test-backend-outer-report.ts
+          scripts/test-backend-isolated-reconciliation.test.ts
+          scripts/test-backend-shards.ts
+          scripts/verify-backend-shards.ts
+          backend/src/runtime/platform.ts
+          backend/src/__tests__/setup-db.ts
+          backend/bunfig.toml
+          package.json
+          backend/package.json
+          bun.lock
+          .gitattributes
+          .prettierrc
+          .prettierignore
+          backend/tsconfig.json
+          tsconfig.json
+          .github/workflows/ci.yml
+          .github/workflows/release-desktop.yml
+          scripts/check-changed-format.ts
+          .github/workflows/health-inventory-clone-diagnostic.yml
+          VERIFIED_PATHS
