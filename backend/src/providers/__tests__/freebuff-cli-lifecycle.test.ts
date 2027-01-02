@@ -74,6 +74,10 @@ const finished = (outputType = 'lastMessage') => ({
   data: { outputType },
 });
 
+// The mock receives the same native path as the real transport. Recognize only
+// the staged final prompt and numbered background prompts on either host OS.
+const isFixturePromptPath = (path: string) => /(?:^|[\\/])(?:prompt|context-\d+)\.txt$/.test(path);
+
 type Failure =
   'credentials' | 'grant' | 'runtime' | 'bridge' | 'probe' | 'start' | 'capture' | 'cleanup';
 function harness(
@@ -198,7 +202,7 @@ function harness(
       if (
         args[0] === 'load-buffer' &&
         typeof args.at(-1) === 'string' &&
-        /(?:^|\/)(?:prompt|context-\d+)\.txt$/.test(args.at(-1)!)
+        isFixturePromptPath(args.at(-1)!)
       ) {
         loadedPrompt = readFileSync(args.at(-1)!, 'utf8');
         loadedPromptTexts.push({ path: args.at(-1)!, text: loadedPrompt });
@@ -322,7 +326,9 @@ function harness(
       },
     ],
     findBinary: () => join(profileDir, 'freebuff'),
-    ...(options.nativeRuntime ? { captureNativeArtifact: () => ({binarySHA256:'b'.repeat(64),wasmSHA256:null}) } : {}),
+    ...(options.nativeRuntime
+      ? { captureNativeArtifact: () => ({ binarySHA256: 'b'.repeat(64), wasmSHA256: null }) }
+      : {}),
     discoverCatalog: async () => ({
       cliVersion: options.catalogVersion ?? '0.2.12',
       ...(options.accountCatalog || options.accountCatalogFailure
@@ -484,6 +490,18 @@ function harness(
 }
 
 describe('Freebuff native TUI evidence', () => {
+  it('recognizes staged prompt buffers on both host path styles', () => {
+    for (const directory of ['/fixture/root/', 'C:\\fixture\\root\\']) {
+      expect(isFixturePromptPath(directory + 'prompt.txt')).toBe(true);
+      expect(isFixturePromptPath(directory + 'context-1.txt')).toBe(true);
+      expect(isFixturePromptPath(directory + 'my-prompt.txt')).toBe(false);
+      expect(isFixturePromptPath(directory + 'image-path-1.txt')).toBe(false);
+      expect(isFixturePromptPath(directory + 'prompt.txt.bak')).toBe(false);
+    }
+    expect(isFixturePromptPath('prompt.txt')).toBe(true);
+    expect(isFixturePromptPath('context-12.txt')).toBe(true);
+  });
+
   it('waits for the actual paste receipt before submitting an asynchronous composer', async () => {
     const prompt = 'synthetic text '.repeat(200);
     expect(freebuffPromptReady(READY, prompt)).toBe(false);
@@ -1853,7 +1871,11 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
   };
 
   it('binds native retirement to the admitted account artifact, never the global update path', async () => {
-    const forceUpdate = mock(async () => ({ available: true, kind: 'docker' as const, version: '0.2.99' }));
+    const forceUpdate = mock(async () => ({
+      available: true,
+      kind: 'docker' as const,
+      version: '0.2.99',
+    }));
     const fixture = harness({
       nativeRuntime: true,
       catalogVersion: '0.2.37',
@@ -1863,15 +1885,24 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
     });
     const events = await fixture.collect({ accountId: 'fixture' });
     expect(fixture.runtimeOptions()?.expectedNativeVersion).toBe('0.2.37');
-    expect(fixture.runtimeOptions()?.expectedNativeArtifact).toEqual({binarySHA256:'b'.repeat(64),wasmSHA256:null});
+    expect(fixture.runtimeOptions()?.expectedNativeArtifact).toEqual({
+      binarySHA256: 'b'.repeat(64),
+      wasmSHA256: null,
+    });
     expect(events.some((event) => event.type === 'complete')).toBe(false);
-    expect(events.find((event) => event.type === 'error')?.error).toContain('Codebuff has retired Freebuff 0.2.37');
+    expect(events.find((event) => event.type === 'error')?.error).toContain(
+      'Codebuff has retired Freebuff 0.2.37',
+    );
     expect(forceUpdate).not.toHaveBeenCalled();
     expect(fixture.calls.filter((call) => call === 'runtime')).toHaveLength(1);
   });
 
   it('refuses a below-floor selected native account before creating a runtime or forcing an update', async () => {
-    const forceUpdate = mock(async () => ({ available: true, kind: 'docker' as const, version: '0.2.99' }));
+    const forceUpdate = mock(async () => ({
+      available: true,
+      kind: 'docker' as const,
+      version: '0.2.99',
+    }));
     const fixture = harness({
       nativeRuntime: true,
       catalogVersion: '0.2.35',
@@ -2384,52 +2415,62 @@ describe('Freebuff mocked lifecycle (no login or inference)', () => {
     ['spaced', '{"ready": true,"toolCount":0}'],
     ['CRLF', '{"ready":true,"toolCount":0}\r\n'],
     ['double newline', '{"ready":true,"toolCount":0}\n\n'],
-  ])('refuses zero-exit bridge catalog probe with %s ACK before TUI startup', async (_label, probeOutput) => {
-    const fixture = harness({ probeOutput });
-    const events = await fixture.collect();
-    expect(events.find(event => event.type === 'error')).toMatchObject({
-      error: 'Freebuff could not confirm its Kory tools catalog readiness before starting. No private diagnostic output was retained.',
-      errorTransient: false,
-    });
-    expect(events.some(event=>event.type==='complete')).toBe(false);
-    expect(fixture.calls.filter(call=>call==='probe')).toHaveLength(1);
-    expect(fixture.calls).not.toContain('start');
-    expect(fixture.calls).toContain('runtime-cleanup');
-    expect(fixture.calls).toContain('bridge-cleanup');
-    expect(fixture.calls).toContain('grant-cleanup');
-    expect(existsSync(fixture.runRoot)).toBe(false);
-    expect(JSON.stringify(events)).not.toContain(SECRET);
-  });
+  ])(
+    'refuses zero-exit bridge catalog probe with %s ACK before TUI startup',
+    async (_label, probeOutput) => {
+      const fixture = harness({ probeOutput });
+      const events = await fixture.collect();
+      expect(events.find((event) => event.type === 'error')).toMatchObject({
+        error:
+          'Freebuff could not confirm its Kory tools catalog readiness before starting. No private diagnostic output was retained.',
+        errorTransient: false,
+      });
+      expect(events.some((event) => event.type === 'complete')).toBe(false);
+      expect(fixture.calls.filter((call) => call === 'probe')).toHaveLength(1);
+      expect(fixture.calls).not.toContain('start');
+      expect(fixture.calls).toContain('runtime-cleanup');
+      expect(fixture.calls).toContain('bridge-cleanup');
+      expect(fixture.calls).toContain('grant-cleanup');
+      expect(existsSync(fixture.runRoot)).toBe(false);
+      expect(JSON.stringify(events)).not.toContain(SECRET);
+    },
+  );
 
   it('accepts the exact signed catalog ACK shape with positive tool count and terminal newline', async () => {
     const fixture = harness({ probeOutput: '{"ready":true,"toolCount":3}\n' });
     const events = await fixture.collect();
-    expect(events.some(event=>event.type==='complete')).toBe(true);
+    expect(events.some((event) => event.type === 'complete')).toBe(true);
     expect(fixture.calls.indexOf('probe')).toBeLessThan(fixture.calls.indexOf('start'));
   });
 
-  it('accepts canonical zero-tool catalog ACK with a newline',async()=>{
-    const fixture=harness({ probeOutput:'{"ready":true,"toolCount":0}\n' });
-    expect((await fixture.collect()).some(event=>event.type==='complete')).toBe(true);
-    expect(fixture.calls.filter(call=>call==='probe')).toHaveLength(1);
+  it('accepts canonical zero-tool catalog ACK with a newline', async () => {
+    const fixture = harness({ probeOutput: '{"ready":true,"toolCount":0}\n' });
+    expect((await fixture.collect()).some((event) => event.type === 'complete')).toBe(true);
+    expect(fixture.calls.filter((call) => call === 'probe')).toHaveLength(1);
   });
 
-  it('refuses malformed second catalog ACK after exactly one killed probe retry',async()=>{
-    const fixture=harness({probeFailOnce137:true,probeOutput:SECRET});
-    const events=await fixture.collect();
-    expect(events.some(event=>event.type==='complete')).toBe(false);
-    expect(events.find(event=>event.type==='error')?.error).toContain('catalog readiness');
-    expect(fixture.calls.filter(call=>call==='probe')).toHaveLength(2);
+  it('refuses malformed second catalog ACK after exactly one killed probe retry', async () => {
+    const fixture = harness({ probeFailOnce137: true, probeOutput: SECRET });
+    const events = await fixture.collect();
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
+    expect(events.find((event) => event.type === 'error')?.error).toContain('catalog readiness');
+    expect(fixture.calls.filter((call) => call === 'probe')).toHaveLength(2);
     expect(fixture.calls).not.toContain('start');
     expect(JSON.stringify(events)).not.toContain(SECRET);
   });
 
-  it('cancellation while catalog probe is pending cannot start the TUI',async()=>{
-    const controller=new AbortController();
-    const fixture=harness({signal:controller.signal,onProbe:async()=>{controller.abort();await Bun.sleep(1);}});
-    const events=await fixture.collect();
-    expect(events.some(event=>event.type==='complete')).toBe(false);
-    expect(fixture.calls.filter(call=>call==='probe')).toHaveLength(1);
+  it('cancellation while catalog probe is pending cannot start the TUI', async () => {
+    const controller = new AbortController();
+    const fixture = harness({
+      signal: controller.signal,
+      onProbe: async () => {
+        controller.abort();
+        await Bun.sleep(1);
+      },
+    });
+    const events = await fixture.collect();
+    expect(events.some((event) => event.type === 'complete')).toBe(false);
+    expect(fixture.calls.filter((call) => call === 'probe')).toHaveLength(1);
     expect(fixture.calls).not.toContain('start');
     expect(fixture.calls).toContain('runtime-cleanup');
   });

@@ -242,9 +242,14 @@ describe('OpenCode ACP client', () => {
     client = spawnFake();
     await client.connect();
     const session = await client.newSession({ cwd: dir });
-    await expect(client.setConfigOption(session.sessionId, 'model', 'missing')).rejects.toThrow(
-      'Unknown model',
+    // Observe the real rejection outside the asynchronous expectation matcher.
+    const error = await client.setConfigOption(session.sessionId, 'model', 'missing').then(
+      () => null,
+      (reason: unknown) => reason,
     );
+    expect(error).toBeInstanceOf(Error);
+    if (!(error instanceof Error)) throw new Error('Expected the ACP request to reject');
+    expect(error.message).toBe('Unknown model');
     expect(readState()['config:model']).toBeUndefined();
   });
 });

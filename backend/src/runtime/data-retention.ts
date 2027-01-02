@@ -10,7 +10,7 @@ import { getDb } from '../db';
 import { ID } from '../constants';
 import { processSupervisor } from '../process-supervisor/supervisor';
 import { serverLog } from '../logger';
-import { canonicalizeExistingAncestor, canonicalizePath } from './platform';
+import { canonicalizeExistingAncestor, canonicalizePath, isWindows } from './platform';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RETENTION_DAYS = 30;
@@ -157,7 +157,7 @@ function referenced(directory: string, paths: Set<string>): boolean {
   const prefix = directory + sep;
   // A conservative Windows spelling match may preserve extra data, never
   // authorize a deletion. Native canonical identity is checked separately.
-  const compare = (value: string) => (process.platform === 'win32' ? value.toLowerCase() : value);
+  const compare = (value: string) => (isWindows() ? value.toLowerCase() : value);
   return [...paths].some(
     (path) =>
       compare(path) === compare(directory) ||
@@ -168,8 +168,7 @@ function referenced(directory: string, paths: Set<string>): boolean {
 
 function referencedSession(name: string, ids: Set<string>): boolean {
   return (
-    ids.has(name) ||
-    (process.platform === 'win32' && [...ids].some((id) => id.toLowerCase() === name.toLowerCase()))
+    ids.has(name) || (isWindows() && [...ids].some((id) => id.toLowerCase() === name.toLowerCase()))
   );
 }
 

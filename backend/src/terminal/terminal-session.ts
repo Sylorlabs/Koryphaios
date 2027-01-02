@@ -15,6 +15,7 @@ import {
 } from '@koryphaios/shared';
 import { terminalLog } from '../logger';
 import { laneWrap } from '../runtime/lanes';
+import { isWindows } from '../runtime/platform';
 
 /** Micro-batch window for PTY output (~one frame at 60fps). Interactive echo
  *  stays immediate to the eye while bulk output collapses into one frame per
@@ -213,8 +214,7 @@ export class TerminalSession {
     this.createdAt = this.now();
     // Only explicit native manual terminals take this POSIX lifecycle path.
     // Ordinary shells and Windows ConPTY keep their existing behavior.
-    this.gracefulManualHangup =
-      options.nativeUserEnvironment === true && process.platform !== 'win32';
+    this.gracefulManualHangup = options.nativeUserEnvironment === true && !isWindows();
 
     // Bun.Terminal gives the child a real PTY (ConPTY on Windows). `data`
     // receives raw bytes; they are never decoded here, so UTF-8 sequences
