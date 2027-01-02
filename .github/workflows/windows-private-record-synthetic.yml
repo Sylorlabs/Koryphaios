@@ -1,0 +1,290 @@
+name: V0.5 Windows synthetic private-record DACL diagnostic
+
+# Fixed harmless native witness only; no production credential or release code.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-windows-private-record-synthetic-v6-20270102']
+
+permissions:
+  contents: read
+
+env:
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  BUN_VERSION: '1.4.3'
+  NODE_VERSION: '24.19.0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  synthetic-private-record:
+    runs-on: windows-2025
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact synthetic diagnostic
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify exact source-only diagnostic scope
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = '123dbd68314bbb4ce63f164d74ebefb23fde27b6'
+          $autocrlf = (git config --get core.autocrlf).Trim()
+          if ($LASTEXITCODE -ne 0 -or $autocrlf -cne 'false') { throw 'Unexpected checkout line-ending policy' }
+          $eol = (git config --get core.eol).Trim()
+          if ($LASTEXITCODE -ne 0 -or $eol -cne 'lf') { throw 'Unexpected checkout EOL' }
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected diagnostic head' }
+          $parents = (git rev-list --parents -n 1 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$head $base") { throw 'Expected one exact frozen parent' }
+          $changed = @(git diff --no-renames --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify source delta' }
+          $expected = @(
+            "A`t.github/workflows/windows-private-record-synthetic.yml",
+            "A`tresearch/windows-private-record-synthetic/binding.gyp",
+            "A`tresearch/windows-private-record-synthetic/probe.cc",
+            "A`tresearch/windows-private-record-synthetic/probe.cjs"
+          )
+          if ($changed.Count -ne $expected.Count -or @(Compare-Object $expected $changed -CaseSensitive).Count -ne 0) {
+            throw 'Expected only the four synthetic diagnostic additions'
+          }
+          $blobs = @{
+            'research/windows-private-record-synthetic/probe.cc' = 'd898d00787ddbfb0c87b79bccad571e7441cb708'
+            'research/windows-private-record-synthetic/binding.gyp' = 'a0197b8207e2e4f3661401403bebbc31ef5cd5e5'
+            'research/windows-private-record-synthetic/probe.cjs' = '7d162b6531d55c47b16f38455189b7c73912c0c5'
+          }
+          foreach ($path in $blobs.Keys) {
+            $actual = (git rev-parse --verify "HEAD:$path").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $blobs[$path]) { throw 'Unexpected synthetic witness source' }
+          }
+          foreach ($row in $expected) {
+            $path = $row.Substring(2)
+            $treeEntry = (git ls-tree HEAD -- $path)
+            if ($LASTEXITCODE -ne 0 -or $treeEntry -notmatch '^100644 blob ') { throw 'Unexpected diagnostic file mode' }
+            $blob = (git rev-parse --verify "HEAD:$path").Trim()
+            if ($LASTEXITCODE -ne 0) { throw 'Could not resolve diagnostic blob' }
+            $raw = (git hash-object --no-filters -- $path).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw 'Raw checkout bytes differ from exact diagnostic blob' }
+          }
+          git diff --quiet HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source differs from diagnostic head' }
+
+      - name: Setup pinned Node for bundled native build tooling
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Build and run only the fixed synthetic native witness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $node = (Get-Command node.exe -CommandType Application -All | Select-Object -First 1).Source
+          $bun = (Get-Command bun.exe -CommandType Application -All | Select-Object -First 1).Source
+          $nodeVersion = (& $node --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $nodeVersion -cne "v$env:NODE_VERSION") { throw 'Unexpected Node runtime' }
+          $bunVersion = (& $bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $bunVersion -cne $env:BUN_VERSION) { throw 'Unexpected Bun runtime' }
+          $gyp = Join-Path (Split-Path -Parent $node) 'node_modules/npm/node_modules/node-gyp/bin/node-gyp.js'
+          if (-not (Test-Path -LiteralPath $gyp -PathType Leaf)) { throw 'Pinned Node bundled node-gyp unavailable' }
+          $gypVersion = (& $node $gyp --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $gypVersion -cne 'v12.4.0') { throw 'Unexpected bundled node-gyp version' }
+          $python = (Get-Command python.exe -CommandType Application -All | Select-Object -First 1).Source
+          & $python --version
+          if ($LASTEXITCODE -ne 0) { throw 'Python unavailable' }
+          Write-Host "Node $nodeVersion; Bun $bunVersion; node-gyp $gypVersion"
+          Write-Host "Selected Node: $node; Bun: $bun; Python: $python"
+
+          $work = Join-Path $env:RUNNER_TEMP ('kory-private-record-synthetic-' + [Guid]::NewGuid().ToString('N'))
+          $launch = Join-Path $env:RUNNER_TEMP ('kory-private-record-launch-' + [Guid]::NewGuid().ToString('N'))
+          $runtimeTmp = Join-Path $env:RUNNER_TEMP ('kory-private-record-extract-' + [Guid]::NewGuid().ToString('N'))
+          $fixtureTmp = Join-Path $env:RUNNER_TEMP ('kory-private-record-fixture-' + [Guid]::NewGuid().ToString('N'))
+          $launchOwned = $false
+          $runtimeTmpOwned = $false
+          $fixtureTmpOwned = $false
+          New-Item -ItemType Directory -Path $work | Out-Null
+          $workOwned = $true
+          $hashes = @{
+            'probe.cc' = '95bf0c3e7da4d72938e758d0bb7fcca500b92112bf79b5204de4ae54be56668f'
+            'binding.gyp' = '23d3116ccfb5ed978e7c746d1dfe16bc9ed54f3b0cc19da8d0454de6530b462d'
+            'probe.cjs' = '31a1335bf42e32ce31798281ca58e8ef85ccd15c324145f7feb808b33f07a775'
+          }
+          try {
+            New-Item -ItemType Directory -Path $fixtureTmp | Out-Null
+            $fixtureTmpOwned = $true
+            $fixtureRoot = Get-Item -LiteralPath $fixtureTmp
+            if (!$fixtureRoot.PSIsContainer -or $fixtureRoot.LinkType) { throw 'Fixture temp root is not an owned ordinary directory' }
+            if (@(Get-ChildItem -LiteralPath $fixtureTmp -Force).Count -ne 0) { throw 'Fixture temp root is not empty' }
+            foreach ($name in $hashes.Keys) {
+              $destination = Join-Path $work $name
+              Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE ('research/windows-private-record-synthetic/' + $name)) -Destination $destination
+              $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($hash -cne $hashes[$name]) { throw 'Synthetic source copy mismatch' }
+            }
+            Push-Location $work
+            try {
+              $headers = Join-Path $work 'headers'
+              # Only Node's bundled node-gyp and official versioned headers/import
+              # library; no project dependency install or arbitrary addon package.
+              & $node $gyp rebuild '--target=24.19.0' '--arch=x64' '--msvs_version=2022' "--python=$python" "--devdir=$headers" '--dist-url=https://nodejs.org/download/release'
+              if ($LASTEXITCODE -ne 0) { throw 'Synthetic native fixture build failed' }
+              $addon = Get-Item -LiteralPath (Join-Path $work 'build/Release/kory_private_record_probe.node')
+              if ($addon.PSIsContainer -or $addon.Length -le 0 -or $addon.LinkType) { throw 'Synthetic addon is not a regular artifact' }
+              Write-Host "Synthetic addon SHA256: $((Get-FileHash -LiteralPath $addon.FullName -Algorithm SHA256).Hash)"
+
+              $previousTemp = $env:TEMP
+              $previousTmp = $env:TMP
+              $previousBunTmp = $env:BUN_TMPDIR
+              try {
+                $env:TEMP = $fixtureTmp
+                $env:TMP = $fixtureTmp
+                $env:BUN_TMPDIR = $work
+                $direct = @(& $bun './probe.cjs')
+                if ($LASTEXITCODE -ne 0 -or $direct.Count -ne 1 -or $direct[0] -cne 'SYNTHETIC_PRIVATE_RECORD_PROBE_OK') {
+                  throw 'Direct pinned Bun synthetic witness failed'
+                }
+                Write-Host $direct[0]
+              } finally {
+                if ($null -eq $previousTemp) {
+                  if (Test-Path Env:TEMP) { Remove-Item Env:TEMP }
+                } else {
+                  $env:TEMP = $previousTemp
+                }
+                if ($null -eq $previousTmp) {
+                  if (Test-Path Env:TMP) { Remove-Item Env:TMP }
+                } else {
+                  $env:TMP = $previousTmp
+                }
+                if ($null -eq $previousBunTmp) {
+                  if (Test-Path Env:BUN_TMPDIR) { Remove-Item Env:BUN_TMPDIR }
+                } else {
+                  $env:BUN_TMPDIR = $previousBunTmp
+                }
+              }
+              if (@(Get-ChildItem -LiteralPath $fixtureTmp -Force).Count -ne 0) { throw 'Native direct fixture left unexpected files' }
+
+              # Exercise documented literal .node embedding on the exact target.
+              & $bun build './probe.cjs' --compile --target=bun-windows-x64 --outfile './probe.exe'
+              if ($LASTEXITCODE -ne 0) { throw 'Synthetic standalone compile failed' }
+              $exe = Get-Item -LiteralPath (Join-Path $work 'probe.exe')
+              if ($exe.PSIsContainer -or $exe.Length -le 0 -or $exe.LinkType) { throw 'Synthetic executable is not a regular artifact' }
+              $exeHash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              New-Item -ItemType Directory -Path $launch | Out-Null
+              $launchOwned = $true
+              $isolatedExe = Join-Path $launch 'probe.exe'
+              Copy-Item -LiteralPath $exe.FullName -Destination $isolatedExe
+            } finally {
+              Pop-Location
+            }
+
+            # Remove the original source/build tree, including the original .node,
+            # before launch. Only an exact copied exe remains in its new cwd.
+            Remove-Item -LiteralPath $work -Recurse -Force
+            if (Test-Path -LiteralPath $work) { throw 'Original synthetic build tree still exists' }
+            $workOwned = $false
+            if (Test-Path -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'research/windows-private-record-synthetic/build')) {
+              throw 'Unexpected native sidecar in repository fixture'
+            }
+            $entries = @(Get-ChildItem -LiteralPath $launch -Force)
+            if ($entries.Count -ne 1 -or $entries[0].Name -cne 'probe.exe' -or $entries[0].PSIsContainer -or $entries[0].LinkType) {
+              throw 'Compiled launch directory contains more than its exact executable'
+            }
+            $isolatedHash = (Get-FileHash -LiteralPath $isolatedExe -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($isolatedHash -cne $exeHash) { throw 'Compiled synthetic executable copy mismatch' }
+
+            # Bun may extract an embedded addon at runtime. Give its documented
+            # extraction mechanism a fresh, owned temp root, not a sidecar.
+            New-Item -ItemType Directory -Path $runtimeTmp | Out-Null
+            $runtimeTmpOwned = $true
+            $previousBunTmp = $env:BUN_TMPDIR
+            $previousTemp = $env:TEMP
+            $previousTmp = $env:TMP
+            Push-Location $launch
+            try {
+              $env:BUN_TMPDIR = $runtimeTmp
+              $env:TEMP = $fixtureTmp
+              $env:TMP = $fixtureTmp
+              $compiled = @(& $isolatedExe)
+              if ($LASTEXITCODE -ne 0 -or $compiled.Count -ne 1 -or $compiled[0] -cne 'SYNTHETIC_PRIVATE_RECORD_PROBE_OK') {
+                throw 'Compiled pinned Bun synthetic witness failed'
+              }
+              Write-Host $compiled[0]
+            } finally {
+              if ($null -eq $previousTemp) {
+                if (Test-Path Env:TEMP) { Remove-Item Env:TEMP }
+              } else {
+                $env:TEMP = $previousTemp
+              }
+              if ($null -eq $previousTmp) {
+                if (Test-Path Env:TMP) { Remove-Item Env:TMP }
+              } else {
+                $env:TMP = $previousTmp
+              }
+              if ($null -eq $previousBunTmp) {
+                if (Test-Path Env:BUN_TMPDIR) { Remove-Item Env:BUN_TMPDIR }
+              } else {
+                $env:BUN_TMPDIR = $previousBunTmp
+              }
+              Pop-Location
+            }
+            if (@(Get-ChildItem -LiteralPath $fixtureTmp -Force).Count -ne 0) { throw 'Native standalone fixture left unexpected files' }
+          } finally {
+            $cleanupFailed = $false
+            if ($fixtureTmpOwned) {
+              try {
+                # Native test owns only its exclusively-created names. Do not
+                # recursively walk a leftover private-file fixture or its link.
+                $fixtureRoot = Get-Item -LiteralPath $fixtureTmp
+                if (!$fixtureRoot.PSIsContainer -or $fixtureRoot.LinkType -or @(Get-ChildItem -LiteralPath $fixtureTmp -Force).Count -ne 0) { throw 'Native fixture root not verified empty' }
+                Remove-Item -LiteralPath $fixtureTmp
+                if (Test-Path -LiteralPath $fixtureTmp) { throw 'Native fixture root still exists' }
+              } catch {
+                $cleanupFailed = $true
+                Write-Warning 'Owned native fixture root cleanup failed'
+              }
+            }
+            $ownedDirectories = @(
+              @{ path = $runtimeTmp; owned = $runtimeTmpOwned },
+              @{ path = $launch; owned = $launchOwned },
+              @{ path = $work; owned = $workOwned }
+            )
+            foreach ($entry in $ownedDirectories) {
+              if ($entry.owned) {
+                try {
+                  if (Test-Path -LiteralPath $entry.path) {
+                    Remove-Item -LiteralPath $entry.path -Recurse -Force
+                  }
+                  if (Test-Path -LiteralPath $entry.path) { throw 'Synthetic directory still exists' }
+                } catch {
+                  $cleanupFailed = $true
+                  Write-Warning 'Owned synthetic directory cleanup failed'
+                }
+              }
+            }
+            if ($cleanupFailed) { throw 'One or more owned synthetic directories could not be cleaned' }
+          }
+          foreach ($path in @(
+            '.github/workflows/windows-private-record-synthetic.yml',
+            'research/windows-private-record-synthetic/binding.gyp',
+            'research/windows-private-record-synthetic/probe.cc',
+            'research/windows-private-record-synthetic/probe.cjs'
+          )) {
+            $blob = (git rev-parse --verify "HEAD:$path").Trim()
+            if ($LASTEXITCODE -ne 0) { throw 'Could not resolve diagnostic blob' }
+            $raw = (git hash-object --no-filters -- $path).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw 'Raw repository bytes changed during synthetic diagnostic' }
+          }
+          git diff --quiet HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked repository changed during synthetic diagnostic' }
