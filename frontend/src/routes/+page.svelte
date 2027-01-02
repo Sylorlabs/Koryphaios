@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base as appBase } from '$app/paths';
   import { sendNoteTarget } from '$lib/utils/note-target-handoff';
   import { onMount, tick, untrack } from 'svelte';
   import type { NoteLinkTarget } from '$lib/utils/kory-link-favicon';
@@ -1165,7 +1166,7 @@
         >
           <div class="mb-4">
             <img
-              src="/logo-64.png"
+              src={`${appBase}/logo-64.png`}
               alt="Koryphaios"
               class="mx-auto rounded-lg opacity-90"
               style="width: 48px; height: 48px;"
