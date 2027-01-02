@@ -445,7 +445,7 @@ describe('required session naming', () => {
     expect(f.emit).not.toHaveBeenCalled();
   });
 
-  test('allows manager renaming on later turns in Plan and excludes worker roles', async () => {
+  test('allows manager renaming in Plan unless explicitly blocked and excludes worker roles', async () => {
     const f = await fixture('Checkout investigation');
     const call = {
       id: 'rename-1',
@@ -474,12 +474,25 @@ describe('required session naming', () => {
     );
     expect(worker.isError).toBe(true);
     expect((await f.sessions.get(f.session.id))?.title).toBe('Payment flow redesign');
-    expect(
-      decideToolPermission(
-        { ...ctx.permissionPolicy, toolBlocklist: ['rename_session'] },
-        call.name,
-      ).action,
-    ).toBe('allow');
+    const blockedPolicy = resolveToolPermissionPolicy(
+      { ...DEFAULT_AGENT_SETTINGS, toolBlocklist: ['rename_session'] },
+      'plan',
+    );
+    expect(blockedPolicy.toolBlocklist).toContain(call.name);
+    const blockedDecision = decideToolPermission(blockedPolicy, call.name);
+    expect(blockedDecision.action).toBe('deny');
+    expect(blockedDecision.reason).toContain('tool blocklist');
+    const renameSession = mock(ctx.renameSession);
+    const waitForUserInput = mock(async () => 'Reject');
+    const blocked = await f.tools.execute(
+      { ...ctx, permissionPolicy: blockedPolicy, renameSession, waitForUserInput },
+      { ...call, id: 'rename-blocked', input: { title: 'Blocked manager overwrite' } },
+    );
+    expect(blocked.isError).toBe(true);
+    expect(blocked.output).toBe(blockedDecision.reason);
+    expect(renameSession).not.toHaveBeenCalled();
+    expect(waitForUserInput).not.toHaveBeenCalled();
+    expect((await f.sessions.get(f.session.id))?.title).toBe('Payment flow redesign');
   });
 
   test('rejects blank, generic, overlong titles and archived-session renames', async () => {
