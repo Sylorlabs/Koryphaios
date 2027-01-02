@@ -471,6 +471,38 @@ describe('DevinLiveTail', () => {
     expect(finishTail(tail)).toEqual([{ type: 'content_delta', content: 'Done.' }]);
   });
 
+  test('disposes an abandoned tail without reopening it or losing prior live dedupe', () => {
+    const db = openDb();
+    const tail = makeTail(home!);
+    tail.snapshot();
+    insertNode(db, { role: 'assistant', content: 'first' });
+    insertTool(db, {
+      toolCallId: 'pending',
+      title: 'read_file',
+      rawInput: { path: 'fixture.txt' },
+    });
+    expect(tail.drain()).toEqual([
+      { type: 'content_delta', content: 'first' },
+      { type: 'thinking_stop' },
+    ]);
+    expect(tail.hasOpenToolCall).toBe(true);
+
+    tail.dispose();
+    tail.dispose();
+    expect(tail.hasOpenToolCall).toBe(false);
+    insertNode(db, { role: 'assistant', content: 'later' });
+    closeWriter(db);
+
+    expect(tail.drain()).toEqual([]);
+    expect(finishTail(tail)).toEqual([]);
+    expect(
+      tail.dedupeExportEvents([
+        { type: 'content_delta', content: 'first' },
+        { type: 'content_delta', content: 'later' },
+      ]),
+    ).toEqual([{ type: 'content_delta', content: 'later' }]);
+  });
+
   test('keeps export tool events when the tail emitted none', () => {
     const tail = makeTail(makeHome());
     const exportEvents = [

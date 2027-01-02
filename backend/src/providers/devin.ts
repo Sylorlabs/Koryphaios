@@ -990,189 +990,196 @@ export class DevinProvider implements Provider {
     // The ATIF export stays authoritative; live events are deduplicated below.
     // Snapshot before spawn so rows written by earlier turns are skipped.
     const liveTail = devinHome && !researchOnly ? new DevinLiveTail(devinHome) : null;
-    liveTail?.snapshot();
-    const child = spawnWithPrivateArtifactCleanup(
-      () =>
-        spawn(wrapped.command, wrapped.args, {
-          cwd,
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env,
-          // POSIX process-group leader so terminateChildProcess's
-          // negative-pid signal reaches CLI grandchildren too. No detached
-          // mode on Windows (and no shell: argv quoting must stay exact).
-          detached: isUnix(),
-        }),
-      [promptArtifact, agentConfigArtifact, ...attachmentScope.artifacts],
-      () => bridgeGrantLease?.cleanup(),
-    );
-    bridgeGrantLease?.bindToChild(child);
+    try {
+      liveTail?.snapshot();
+      const child = spawnWithPrivateArtifactCleanup(
+        () =>
+          spawn(wrapped.command, wrapped.args, {
+            cwd,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env,
+            // POSIX process-group leader so terminateChildProcess's
+            // negative-pid signal reaches CLI grandchildren too. No detached
+            // mode on Windows (and no shell: argv quoting must stay exact).
+            detached: isUnix(),
+          }),
+        [promptArtifact, agentConfigArtifact, ...attachmentScope.artifacts],
+        () => bridgeGrantLease?.cleanup(),
+      );
+      bridgeGrantLease?.bindToChild(child);
 
-    // A SIGTERM-resistant child must not hold the turn open: termination runs
-    // in parallel (SIGTERM → grace → SIGKILL via terminateChildProcess) while
-    // the poll loop below exits on the flag — the generator ends promptly even
-    // if the exit event never arrives.
-    let terminationRequested = false;
-    const requestTermination = () => {
-      if (terminationRequested) return;
-      terminationRequested = true;
-      void terminateChildProcess(child, { label: 'devin' });
-    };
-    const onAbort = () => requestTermination();
-    request.signal?.addEventListener('abort', onAbort, { once: true });
-    // The child may legitimately never emit 'close' (SIGKILL-survivor), so
-    // resource cleanup is idempotent and also runs on the early-return path.
-    let resourcesCleaned = false;
-    const cleanupResources = () => {
-      if (resourcesCleaned) return;
-      resourcesCleaned = true;
-      jail?.cleanup();
-      if (researchRoot) discardTree(researchRoot);
-    };
-    child.once('close', cleanupResources);
-    let stalled = false;
-    const timeout = watchDevinTurn(request.sessionId, devinIdleMs(), liveTail, () => {
-      providerLog.warn({ provider: 'devin' }, 'Devin harness timed out — killing CLI');
-      stalled = true;
-      onAbort();
-    });
+      // A SIGTERM-resistant child must not hold the turn open: termination runs
+      // in parallel (SIGTERM → grace → SIGKILL via terminateChildProcess) while
+      // the poll loop below exits on the flag — the generator ends promptly even
+      // if the exit event never arrives.
+      let terminationRequested = false;
+      const requestTermination = () => {
+        if (terminationRequested) return;
+        terminationRequested = true;
+        void terminateChildProcess(child, { label: 'devin' });
+      };
+      const onAbort = () => requestTermination();
+      request.signal?.addEventListener('abort', onAbort, { once: true });
+      // The child may legitimately never emit 'close' (SIGKILL-survivor), so
+      // resource cleanup is idempotent and also runs on the early-return path.
+      let resourcesCleaned = false;
+      const cleanupResources = () => {
+        if (resourcesCleaned) return;
+        resourcesCleaned = true;
+        jail?.cleanup();
+        if (researchRoot) discardTree(researchRoot);
+      };
+      child.once('close', cleanupResources);
+      let stalled = false;
+      const timeout = watchDevinTurn(request.sessionId, devinIdleMs(), liveTail, () => {
+        providerLog.warn({ provider: 'devin' }, 'Devin harness timed out — killing CLI');
+        stalled = true;
+        onAbort();
+      });
 
-    let stderr = '';
-    child.stderr.on('data', (c: Buffer) => (stderr = appendPrivateDiagnostic(stderr, c)));
+      let stderr = '';
+      child.stderr.on('data', (c: Buffer) => (stderr = appendPrivateDiagnostic(stderr, c)));
 
-    // Live text from stdout.
-    const stdoutQueue: string[] = [];
-    child.stdout.on('data', (c: Buffer) => {
-      // No re-arm here: this stdout is free-form banner/fallback text with
-      // no event structure, so a drip of newline-less bytes would defeat
-      // the idle clock forever. The transcript tail (timeout.drain) is the
-      // real progress signal, and an absolute ceiling bounds the fallback.
-      const t = sanitizeDevinOutput(c.toString());
-      if (t) stdoutQueue.push(t);
-    });
+      // Live text from stdout.
+      const stdoutQueue: string[] = [];
+      child.stdout.on('data', (c: Buffer) => {
+        // No re-arm here: this stdout is free-form banner/fallback text with
+        // no event structure, so a drip of newline-less bytes would defeat
+        // the idle clock forever. The transcript tail (timeout.drain) is the
+        // real progress signal, and an absolute ceiling bounds the fallback.
+        const t = sanitizeDevinOutput(c.toString());
+        if (t) stdoutQueue.push(t);
+      });
 
-    const exitPromise = new Promise<number>((resolve) => {
-      child.once('error', () => resolve(-1));
-      child.once('exit', (code) => resolve(code ?? 0));
-    });
+      const exitPromise = new Promise<number>((resolve) => {
+        child.once('error', () => resolve(-1));
+        child.once('exit', (code) => resolve(code ?? 0));
+      });
 
-    while (true) {
-      if (terminationRequested) {
-        // Termination proceeds in the background; end the generator now
-        // instead of parking on an exit event a resistant child never sends.
-        timeout.clear();
-        request.signal?.removeEventListener('abort', onAbort);
-        // Ending without an error recorded a killed turn as finished, with no
-        // answer and no reason. A user's own stop stays silent.
-        if (stalled && !request.signal?.aborted) {
-          if (liveTail) for (const event of liveTail.drainFinal()) yield event;
-          yield {
-            type: 'error',
-            error: `Devin showed no activity for ${DEVIN_STREAM_TIMEOUT_MS / 60_000} minutes, so Koryphaios stopped it.`,
-          };
-        }
-        cleanupResources();
-        exportArtifact.cleanup();
-        return;
-      }
-      const settled = await Promise.race([
-        exitPromise.then((code) => ({ done: true as const, code })),
-        new Promise<{ done: false }>((r) => setTimeout(() => r({ done: false }), EXPORT_POLL_MS)),
-      ]);
-      if (settled.done) {
-        timeout.clear();
-        request.signal?.removeEventListener('abort', onAbort);
-        if (request.signal?.aborted) {
-          exportArtifact.cleanup();
-          return;
-        }
-        if (settled.code === -1) {
-          yield { type: 'error', error: 'Devin: failed to launch the devin CLI process.' };
-          exportArtifact.cleanup();
-          return;
-        }
-        const exportEvents = this.readExportEvents(exportPath);
-        // Reconcile the final DB writes with the export. An exported result
-        // can complete a call that never received output in the live DB.
-        if (liveTail) for (const event of liveTail.drainFinal(exportEvents)) yield event;
-        const remaining = liveTail ? liveTail.dedupeExportEvents(exportEvents) : exportEvents;
-        const hasAgentContent =
-          exportEvents.some((event) => event.type === 'content_delta' && event.content?.trim()) ||
-          liveTail?.emittedAnyContent === true;
-        if (settled.code !== 0 && !hasAgentContent) {
-          for (const event of remaining) if (event.type === 'tool_executed') yield event;
-          // stderr carries the same onboarding banner as stdout but never
-          // passed through sanitizeDevinOutput, so the login chatter (ANSI
-          // codes included) ate the bounded upstream detail and hid the real
-          // reason behind "✓ Logged in as …". Sanitize before diagnosing.
-          const sanitizedStderr = sanitizeDevinOutput(stderr);
-          const emptyTurn = isDevinEmptyTurnEnding(sanitizedStderr);
-          if (!request.signal?.aborted && emptyTurn) {
-            if (!isDevinContinuation(request.messages)) {
-              // The CLI is asking for another message, and an identical retry
-              // is not one. Ask Devin to continue in the same turn; its tool
-              // work is already in the workspace and in the transcript.
-              providerLog.info(
-                { provider: 'devin' },
-                'Devin ended the turn without a response — sending one continuation',
-              );
-              exportArtifact.cleanup();
-              yield* this.streamResponse({
-                ...request,
-                messages: [
-                  ...request.messages,
-                  { role: 'user', content: DEVIN_CONTINUATION_MESSAGE },
-                ],
-              });
-              return;
-            }
-            // Two empty turns in a row: repeating the prompt cannot help, and
-            // this is not an upstream outage. The user's next message is the
-            // continuation the CLI asks for.
-            providerLog.warn(
-              { provider: 'devin', exitCode: settled.code },
-              'Devin ended two turns without a response',
-            );
+      while (true) {
+        if (terminationRequested) {
+          // Termination proceeds in the background; end the generator now
+          // instead of parking on an exit event a resistant child never sends.
+          timeout.clear();
+          request.signal?.removeEventListener('abort', onAbort);
+          // Ending without an error recorded a killed turn as finished, with no
+          // answer and no reason. A user's own stop stays silent.
+          if (stalled && !request.signal?.aborted) {
+            if (liveTail) for (const event of liveTail.drainFinal()) yield event;
             yield {
               type: 'error',
-              error:
-                'Devin ended the turn without a response. Any work it already did is in the transcript — send a message to continue, or retry the turn.',
-              errorTransient: false,
+              error: `Devin showed no activity for ${DEVIN_STREAM_TIMEOUT_MS / 60_000} minutes, so Koryphaios stopped it.`,
+            };
+          }
+          cleanupResources();
+          exportArtifact.cleanup();
+          return;
+        }
+        const settled = await Promise.race([
+          exitPromise.then((code) => ({ done: true as const, code })),
+          new Promise<{ done: false }>((r) => setTimeout(() => r({ done: false }), EXPORT_POLL_MS)),
+        ]);
+        if (settled.done) {
+          timeout.clear();
+          request.signal?.removeEventListener('abort', onAbort);
+          if (request.signal?.aborted) {
+            exportArtifact.cleanup();
+            return;
+          }
+          if (settled.code === -1) {
+            yield { type: 'error', error: 'Devin: failed to launch the devin CLI process.' };
+            exportArtifact.cleanup();
+            return;
+          }
+          const exportEvents = this.readExportEvents(exportPath);
+          // Reconcile the final DB writes with the export. An exported result
+          // can complete a call that never received output in the live DB.
+          if (liveTail) for (const event of liveTail.drainFinal(exportEvents)) yield event;
+          const remaining = liveTail ? liveTail.dedupeExportEvents(exportEvents) : exportEvents;
+          const hasAgentContent =
+            exportEvents.some((event) => event.type === 'content_delta' && event.content?.trim()) ||
+            liveTail?.emittedAnyContent === true;
+          if (settled.code !== 0 && !hasAgentContent) {
+            for (const event of remaining) if (event.type === 'tool_executed') yield event;
+            // stderr carries the same onboarding banner as stdout but never
+            // passed through sanitizeDevinOutput, so the login chatter (ANSI
+            // codes included) ate the bounded upstream detail and hid the real
+            // reason behind "✓ Logged in as …". Sanitize before diagnosing.
+            const sanitizedStderr = sanitizeDevinOutput(stderr);
+            const emptyTurn = isDevinEmptyTurnEnding(sanitizedStderr);
+            if (!request.signal?.aborted && emptyTurn) {
+              if (!isDevinContinuation(request.messages)) {
+                // The CLI is asking for another message, and an identical retry
+                // is not one. Ask Devin to continue in the same turn; its tool
+                // work is already in the workspace and in the transcript.
+                providerLog.info(
+                  { provider: 'devin' },
+                  'Devin ended the turn without a response — sending one continuation',
+                );
+                exportArtifact.cleanup();
+                yield* this.streamResponse({
+                  ...request,
+                  messages: [
+                    ...request.messages,
+                    { role: 'user', content: DEVIN_CONTINUATION_MESSAGE },
+                  ],
+                });
+                return;
+              }
+              // Two empty turns in a row: repeating the prompt cannot help, and
+              // this is not an upstream outage. The user's next message is the
+              // continuation the CLI asks for.
+              providerLog.warn(
+                { provider: 'devin', exitCode: settled.code },
+                'Devin ended two turns without a response',
+              );
+              yield {
+                type: 'error',
+                error:
+                  'Devin ended the turn without a response. Any work it already did is in the transcript — send a message to continue, or retry the turn.',
+                errorTransient: false,
+              };
+              exportArtifact.cleanup();
+              return;
+            }
+            const diagnostic = safeProviderDiagnostic('devin', 'stderr', sanitizedStderr, {
+              exitCode: settled.code,
+            });
+            providerLog.warn(diagnostic, 'Devin CLI exited unsuccessfully');
+            yield {
+              type: 'error',
+              // A retryable failure is suppressed by the registry and reported
+              // once its budget is spent, so hand it the provider's own reason
+              // instead of a full banner the registry would then wrap again.
+              error: diagnostic.transient
+                ? `Devin exited unsuccessfully${diagnostic.upstreamDetail ? ` — provider said: "${diagnostic.upstreamDetail}"` : ''}.`
+                : safeProviderFailureMessage('devin', diagnostic, {
+                    authenticationAction: 'Run "devin auth login", then reconnect.',
+                  }),
+              errorTransient: diagnostic.transient,
             };
             exportArtifact.cleanup();
             return;
           }
-          const diagnostic = safeProviderDiagnostic('devin', 'stderr', sanitizedStderr, {
-            exitCode: settled.code,
-          });
-          providerLog.warn(diagnostic, 'Devin CLI exited unsuccessfully');
-          yield {
-            type: 'error',
-            // A retryable failure is suppressed by the registry and reported
-            // once its budget is spent, so hand it the provider's own reason
-            // instead of a full banner the registry would then wrap again.
-            error: diagnostic.transient
-              ? `Devin exited unsuccessfully${diagnostic.upstreamDetail ? ` — provider said: "${diagnostic.upstreamDetail}"` : ''}.`
-              : safeProviderFailureMessage('devin', diagnostic, {
-                  authenticationAction: 'Run "devin auth login", then reconnect.',
-                }),
-            errorTransient: diagnostic.transient,
-          };
           exportArtifact.cleanup();
+          // Live text already shown suppresses the stdout fallback (it would
+          // duplicate the same final message); the export's non-dup events
+          // (usage, anything the tail missed) still land.
+          if (liveTail?.emittedAnyContent) {
+            yield* remaining;
+          } else {
+            yield* selectDevinResponseEvents(stdoutQueue.join(''), remaining);
+          }
+          yield { type: 'complete', finishReason: 'end_turn' };
           return;
         }
-        exportArtifact.cleanup();
-        // Live text already shown suppresses the stdout fallback (it would
-        // duplicate the same final message); the export's non-dup events
-        // (usage, anything the tail missed) still land.
-        if (liveTail?.emittedAnyContent) {
-          yield* remaining;
-        } else {
-          yield* selectDevinResponseEvents(stdoutQueue.join(''), remaining);
-        }
-        yield { type: 'complete', finishReason: 'end_turn' };
-        return;
+        yield* timeout.drain();
       }
-      yield* timeout.drain();
+    } finally {
+      // The tail owns a readonly SQLite handle even before spawn. User-stop,
+      // launch failure and consumer cancellation must release it without
+      // publishing an unwanted final drain.
+      liveTail?.dispose();
     }
   }
 

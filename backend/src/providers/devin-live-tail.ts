@@ -138,6 +138,7 @@ function updateOutput(update: DevinToolCallUpdateJson): {
 export class DevinLiveTail {
   private db: SqliteDatabase | null = null;
   private dbTried = false;
+  private disposed = false;
   private lastNodeRow = 0;
   private lastToolRow = 0;
   private readonly pendingTools = new Map<
@@ -191,6 +192,7 @@ export class DevinLiveTail {
   }
 
   private open(): SqliteDatabase | null {
+    if (this.disposed) return null;
     if (this.db) return this.db;
     // The CLI creates sessions.db on its first write, which may be after our
     // first drain — only a real open failure permanently disables the tail.
@@ -215,6 +217,16 @@ export class DevinLiveTail {
     }
     this.db = null;
     this.dbTried = false;
+  }
+
+  /** End ownership without publishing pending events (e.g. user cancellation).
+   * Already-emitted identities remain available to export deduplication. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pendingTools.clear();
+    this.toolResults.clear();
+    this.close();
   }
 
   /** Publish all events available on this poll. */
@@ -294,23 +306,29 @@ export class DevinLiveTail {
   /** Final drain after process exit — flush any still-pending tool calls so
    *  they are never dropped, then release the handle. */
   drainFinal(exportEvents: ProviderEvent[] = []): ProviderEvent[] {
-    const events = this.drain();
-    const exportedResultIds = new Set(exportEvents.flatMap((event) =>
-      event.type === 'tool_executed' && event.toolCallId && hasDevinToolResult(event)
-        ? [event.toolCallId]
-        : [],
-    ));
-    for (const [id, tool] of [...this.pendingTools]) {
-      // Whatever never reported text still gets a row: a call the CLI ran must
-      // not vanish from the transcript at turn end.
-      if (!exportedResultIds.has(id)) {
-        this.emitToolResult(id, tool, '', tool.isError === true, events);
+    if (this.disposed) return [];
+    try {
+      const events = this.drain();
+      const exportedResultIds = new Set(
+        exportEvents.flatMap((event) =>
+          event.type === 'tool_executed' && event.toolCallId && hasDevinToolResult(event)
+            ? [event.toolCallId]
+            : [],
+        ),
+      );
+      for (const [id, tool] of [...this.pendingTools]) {
+        // Whatever never reported text still gets a row: a call the CLI ran must
+        // not vanish from the transcript at turn end.
+        if (!exportedResultIds.has(id)) {
+          this.emitToolResult(id, tool, '', tool.isError === true, events);
+        }
       }
+      this.pendingTools.clear();
+      this.toolResults.clear();
+      return events;
+    } finally {
+      this.dispose();
     }
-    this.pendingTools.clear();
-    this.toolResults.clear();
-    this.close();
-    return events;
   }
 
   /** The CLI records each finished call as a `role: 'tool'` message node whose
@@ -422,10 +440,11 @@ export class DevinLiveTail {
       if (event.type !== 'tool_executed') return true;
       if (!hasDevinToolResult(event)) return this.emittedToolResults.length === 0;
       const key = toolEventKey(event.toolName, event.toolInput);
-      const match = unmatched.findIndex((prior) =>
-        prior.event.toolOutput === event.toolOutput &&
-        (prior.event.isError === true) === (event.isError === true) &&
-        ((event.toolCallId && prior.event.toolCallId === event.toolCallId) || prior.key === key),
+      const match = unmatched.findIndex(
+        (prior) =>
+          prior.event.toolOutput === event.toolOutput &&
+          (prior.event.isError === true) === (event.isError === true) &&
+          ((event.toolCallId && prior.event.toolCallId === event.toolCallId) || prior.key === key),
       );
       if (match < 0) return true;
       unmatched.splice(match, 1);
@@ -435,6 +454,8 @@ export class DevinLiveTail {
 }
 
 function hasDevinToolResult(event: ProviderEvent): boolean {
-  return typeof event.toolOutput === 'string' &&
-    event.toolOutput !== '[Tool output unavailable — not captured in trajectory.]';
+  return (
+    typeof event.toolOutput === 'string' &&
+    event.toolOutput !== '[Tool output unavailable — not captured in trajectory.]'
+  );
 }
