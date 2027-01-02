@@ -259,9 +259,39 @@ describe('concept-first evaluation controls', () => {
         .filter((d) => d.id !== 'bun-deno-runtime-full-task-2-individual')
         .map((d) => d.id),
     );
+    // Read each selected materializer's genuine live blockers through the audit itself.
+    // Re-probing afterwards can yield different transient tool diagnostics even when
+    // readiness is unchanged (for example, a partial Gradle version banner).
+    const observations = new Map<string, { materializerId: string; blockers: readonly string[] }>();
+    const observedMaterializers = BUILTIN_SKILL_EVAL_MATERIALIZERS.map((materializer) => {
+      let matchedScenarioId: string | undefined;
+      return Object.create(materializer, {
+        matches: {
+          value(scenario: SkillEvalScenarioV3) {
+            const matches = materializer.matches(scenario);
+            matchedScenarioId = matches ? scenario.id : undefined;
+            return matches;
+          },
+        },
+        readinessBlockers: {
+          get() {
+            if (matchedScenarioId === undefined || observations.has(matchedScenarioId)) {
+              throw new Error('Expected exactly one readiness observation per matched scenario');
+            }
+            const blockers = materializer.readinessBlockers ?? [];
+            observations.set(matchedScenarioId, {
+              materializerId: materializer.id,
+              blockers: [...blockers],
+            });
+            matchedScenarioId = undefined;
+            return blockers;
+          },
+        },
+      }) as typeof materializer;
+    });
     const rows = auditSkillEvalExecutionReadiness(
       packages.filter((pkg) => pkg.evaluation.tasks.some((task) => wanted.has(task.id))),
-      BUILTIN_SKILL_EVAL_MATERIALIZERS,
+      observedMaterializers,
       BUILTIN_SKILL_EVAL_SCORERS,
     ).filter((r) => wanted.has(r.scenarioId));
     expect(rows).toHaveLength(8);
@@ -276,9 +306,11 @@ describe('concept-first evaluation controls', () => {
         (item) => item.id === row.materializerId,
       )!;
       const definition = definitions.find((item) => item.id === row.scenarioId)!;
-      const blockers = materializer.readinessBlockers ?? [];
-      expect(row.ready, row.scenarioId).toBe(blockers.length === 0);
-      expect(row.reasons, row.scenarioId).toEqual(blockers);
+      const observation = observations.get(row.scenarioId);
+      if (!observation) throw new Error(`No readiness observation for ${row.scenarioId}`);
+      expect(observation.materializerId, row.scenarioId).toBe(row.materializerId);
+      expect(row.ready, row.scenarioId).toBe(observation.blockers.length === 0);
+      expect(row.reasons, row.scenarioId).toEqual(observation.blockers);
       if (
         row.skill === 'angular-engineering' ||
         row.skill === 'audio-production' ||
