@@ -365,7 +365,11 @@ test('live model/credential changes and corrupted vectors cannot publish semanti
 });
 
 test('disabled, denied and not opted-in calls never query note bodies or vector data', async () => {
-  for (let i = 0; i < 100; i++) note(`large-${i}`, 'x'.repeat(10000));
+  // Seed the same disposable corpus atomically before observing any queries.
+  // Mirror real note mutation callers, which wrap the note and FTS writes.
+  database.transaction(() => {
+    for (let i = 0; i < 100; i++) note(`large-${i}`, 'x'.repeat(10000));
+  })();
   const bodyReads = observeBodyReads();
   const queries: string[] = [];
   const observed = observeQueries((sql) => {
