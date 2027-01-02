@@ -461,18 +461,100 @@ export function removeWindowsOuterReport(
   }
 }
 
+type ManagedSuiteCleanupStage =
+  | 'active-direct-child'
+  | 'prior-private-cleanup'
+  | 'initial-owner'
+  | 'remove-container'
+  | 'container-absence'
+  | 'final-suite-owner'
+  | 'remove-suite'
+  | 'suite-absence';
+
+type ManagedSuiteCleanupReason =
+  | 'condition-false'
+  | 'EACCES'
+  | 'EPERM'
+  | 'EBUSY'
+  | 'ENOTEMPTY'
+  | 'EEXIST'
+  | 'ENOENT'
+  | 'ENOTDIR'
+  | 'EISDIR'
+  | 'EIO'
+  | 'EMFILE'
+  | 'ENFILE'
+  | 'ELOOP'
+  | 'other-exception';
+
+type ManagedSuiteCleanupOutcome =
+  | { cleaned: true }
+  | { cleaned: false; stage: ManagedSuiteCleanupStage; reason: ManagedSuiteCleanupReason };
+
+function managedSuiteCleanupException(error: unknown): ManagedSuiteCleanupReason {
+  // Closed enum only: never return an exception message, path, stack or body.
+  try {
+    const code =
+      error && typeof error === 'object'
+        ? Object.getOwnPropertyDescriptor(error, 'code')?.value
+        : undefined;
+    switch (code) {
+      case 'EACCES':
+      case 'EPERM':
+      case 'EBUSY':
+      case 'ENOTEMPTY':
+      case 'EEXIST':
+      case 'ENOENT':
+      case 'ENOTDIR':
+      case 'EISDIR':
+      case 'EIO':
+      case 'EMFILE':
+      case 'ENFILE':
+      case 'ELOOP':
+        return code;
+    }
+  } catch {
+    // A missing or unreadable code is itself no additional evidence.
+  }
+  return 'other-exception';
+}
+
+/** Diagnostic-only view of the existing cleanup predicates and operations.
+ * No probes, retries, changes to deletion, or private report content. */
+export function removeWindowsManagedSuiteWithWitness(
+  root: WindowsOuterReportRoot,
+): ManagedSuiteCleanupOutcome {
+  let stage: ManagedSuiteCleanupStage = 'active-direct-child';
+  const refused = (): ManagedSuiteCleanupOutcome => ({
+    cleaned: false,
+    stage,
+    reason: 'condition-false',
+  });
+  try {
+    if (root.active.size !== 0) return refused();
+    stage = 'prior-private-cleanup';
+    if (root.cleanupFailed) return refused();
+    stage = 'initial-owner';
+    if (!ownContainer(root)) return refused();
+    stage = 'remove-container';
+    rmdirSync(root.container);
+    stage = 'container-absence';
+    if (!absent(root.container)) return refused();
+    stage = 'final-suite-owner';
+    if (!ownDirectory(root.suitePath, root.suiteStat)) return refused();
+    stage = 'remove-suite';
+    rmSync(root.suitePath, { recursive: true, force: false });
+    stage = 'suite-absence';
+    return absent(root.suitePath) ? { cleaned: true } : refused();
+  } catch (error) {
+    return { cleaned: false, stage, reason: managedSuiteCleanupException(error) };
+  }
+}
+
 /** All direct children must have closed and all private report files must have
  * been individually removed. Refuse recursive suite cleanup if uncertain. */
 export function removeWindowsManagedSuite(root: WindowsOuterReportRoot): boolean {
-  try {
-    if (root.active.size !== 0 || root.cleanupFailed || !ownContainer(root)) return false;
-    rmdirSync(root.container);
-    if (!absent(root.container) || !ownDirectory(root.suitePath, root.suiteStat)) return false;
-    rmSync(root.suitePath, { recursive: true, force: false });
-    return absent(root.suitePath);
-  } catch {
-    return false;
-  }
+  return removeWindowsManagedSuiteWithWitness(root).cleaned;
 }
 
 /** Never promote a real nonzero/forced exit. A missing/invalid report or

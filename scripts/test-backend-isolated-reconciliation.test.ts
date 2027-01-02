@@ -22,6 +22,7 @@ import {
   reconcileWindowsOuterReport,
   removeEmptyWindowsOwnedDirectory,
   removeWindowsManagedSuite,
+  removeWindowsManagedSuiteWithWitness,
   removeWindowsOuterReport,
   sameCompletedWindowsOuterReport,
   windowsOuterReportCleanupSeal,
@@ -298,4 +299,72 @@ test('private native report and cleanup uncertainty cannot override actual exit 
   expect(reconcileWindowsOuterReport(pass, true, false).status).toBe(1);
   expect(reconcileWindowsOuterReport(failure, false, false).status).toBe(2);
   expect(reconcileWindowsOuterReport(forced, true, true)).toEqual(forced);
+});
+
+test('suite cleanup witnesses expose only the first existing predicate or operation', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'kory-reporter-cleanup-checkpoint-'));
+  const create = () => {
+    const raw = mkdtempSync(join(parent, 'suite-'));
+    return createWindowsOuterReportRoot(raw, lstatSync(raw, { bigint: true }));
+  };
+  try {
+    const active = create();
+    active.active.add(join(active.container, 'synthetic-not-started'));
+    active.cleanupFailed = true;
+    expect(removeWindowsManagedSuiteWithWitness(active)).toEqual({
+      cleaned: false,
+      stage: 'active-direct-child',
+      reason: 'condition-false',
+    });
+    expect(existsSync(active.suitePath)).toBe(true);
+    expect(existsSync(active.container)).toBe(true);
+
+    const prior = create();
+    prior.cleanupFailed = true;
+    expect(removeWindowsManagedSuiteWithWitness(prior)).toEqual({
+      cleaned: false,
+      stage: 'prior-private-cleanup',
+      reason: 'condition-false',
+    });
+    expect(existsSync(prior.suitePath)).toBe(true);
+    expect(existsSync(prior.container)).toBe(true);
+
+    // Both renamed and replacement directories belong only to this synthetic
+    // fixture. The actual cleanup must refuse a replaced owner.
+    const changed = create();
+    const original = join(changed.suitePath, 'synthetic-original');
+    renameSync(changed.container, original);
+    mkdirSync(changed.container);
+    expect(removeWindowsManagedSuiteWithWitness(changed)).toEqual({
+      cleaned: false,
+      stage: 'initial-owner',
+      reason: 'condition-false',
+    });
+    expect(existsSync(original)).toBe(true);
+    expect(existsSync(changed.container)).toBe(true);
+
+    // The existing empty-container rmdir fails before suite recursion on an
+    // ordinary synthetic nonempty directory. Nothing is retried or removed.
+    const nonempty = create();
+    const file = join(nonempty.container, 'synthetic-owned-marker');
+    writeFileSync(file, 'Synthetic ordinary directory marker', { flag: 'wx' });
+    const refused = removeWindowsManagedSuiteWithWitness(nonempty);
+    if (refused.cleaned) throw new Error('Expected nonempty container cleanup refusal');
+    expect(refused.stage).toBe('remove-container');
+    expect(['ENOTEMPTY', 'EEXIST', 'EPERM', 'EACCES', 'EBUSY', 'other-exception']).toContain(
+      refused.reason,
+    );
+    expect(Object.keys(refused).sort()).toEqual(['cleaned', 'reason', 'stage']);
+    expect(existsSync(file)).toBe(true);
+    expect(existsSync(nonempty.suitePath)).toBe(true);
+
+    const success = create();
+    mkdirSync(join(success.suitePath, 'home'));
+    writeFileSync(join(success.suitePath, 'home', 'synthetic-owned-marker'), 'Ordinary fixture');
+    expect(removeWindowsManagedSuiteWithWitness(success)).toEqual({ cleaned: true });
+    expect(existsSync(success.suitePath)).toBe(false);
+  } finally {
+    // No process or report was started, and the fixture created every entry.
+    rmSync(parent, { recursive: true, force: true });
+  }
 });

@@ -60,7 +60,7 @@ import {
   inspectWindowsOuterReport,
   reconcileWindowsOuterReport,
   removeEmptyWindowsOwnedDirectory,
-  removeWindowsManagedSuite,
+  removeWindowsManagedSuiteWithWitness,
   removeWindowsOuterReport,
   sameCompletedWindowsOuterReport,
   windowsOuterReportCleanupSeal,
@@ -750,12 +750,14 @@ async function main() {
   let exitCode = 0;
   let windowsReportRoot: WindowsOuterReportRoot | undefined;
   let managedCleanupAttempted = false;
-  const cleanupManagedWindows = () => {
+  const cleanupManagedWindows = (phase: 'after-workers' | 'finally') => {
     if (!windowsReportRoot || managedCleanupAttempted) return;
     managedCleanupAttempted = true;
-    if (!removeWindowsManagedSuite(windowsReportRoot)) {
+    const outcome = removeWindowsManagedSuiteWithWitness(windowsReportRoot);
+    if (!outcome.cleaned) {
       throw new Error(
-        'Managed Windows backend suite cleanup could not be verified. Not release-green.',
+        'Managed Windows backend suite cleanup could not be verified. Not release-green. ' +
+          `Cleanup checkpoint: ${phase}/${outcome.stage}/${outcome.reason}.`,
       );
     }
   };
@@ -887,7 +889,7 @@ async function main() {
       }
       // The release shard receipt cannot claim successful managed file results
       // before all private native reports and the suite root are removed.
-      cleanupManagedWindows();
+      cleanupManagedWindows('after-workers');
     } else {
       await Promise.all(workers);
     }
@@ -933,7 +935,7 @@ async function main() {
     }
   } finally {
     if (windowsReportRoot) {
-      cleanupManagedWindows();
+      cleanupManagedWindows('finally');
     } else if (managedWindows) {
       // Native report root setup failed before any child started. Only remove
       // the empty fresh directory; never recurse into an unverified owner.
