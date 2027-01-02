@@ -1,4 +1,5 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { describe, expect, mock, spyOn, test } from 'bun:test';
+import * as providerUtils from '../../providers/utils';
 import type { ProviderEvent, StreamRequest } from '../../providers/types';
 import { SessionStore } from '../../stores/session-store';
 import { SessionRunCoordinator } from '../../runs/session-run-coordinator';
@@ -68,6 +69,42 @@ async function fixture(events: ProviderEvent[] | (() => AsyncIterable<ProviderEv
 }
 
 describe('TurnRuntime provider stream', () => {
+  test('releases the allocated idle clock on predispatch abort or synchronous stream construction failure', async () => {
+    const idle = {
+      signal: new AbortController().signal,
+      reset: mock(() => {}),
+      clear: mock(() => {}),
+    };
+    const allocate = spyOn(providerUtils, 'createIdleAbortSignal').mockReturnValue(idle);
+    try {
+      const early = await fixture([]);
+      const controller = new AbortController();
+      const timeout = new DOMException('Synthetic elapsed preparation', 'TimeoutError');
+      early.input.request.signal = controller.signal;
+      // Mirrors the actual manager admission callback: mark the signal, do
+      // not throw inside the ownership assertion.
+      early.dependencies.assertActive = () => controller.abort(timeout);
+      await expect(early.runtime.stream(early.input)).rejects.toBe(timeout);
+      expect(allocate).toHaveBeenCalledTimes(1);
+      expect(early.executeWithRetry).not.toHaveBeenCalled();
+      expect(idle.clear).toHaveBeenCalledTimes(1);
+
+      allocate.mockClear();
+      idle.clear.mockClear();
+      const failed = await fixture([]);
+      const constructionError = new Error('Synthetic synchronous stream construction failure');
+      failed.executeWithRetry.mockImplementation(() => {
+        throw constructionError;
+      });
+      await expect(failed.runtime.stream(failed.input)).rejects.toBe(constructionError);
+      expect(allocate).toHaveBeenCalledTimes(1);
+      expect(failed.executeWithRetry).toHaveBeenCalledTimes(1);
+      expect(idle.clear).toHaveBeenCalledTimes(1);
+    } finally {
+      allocate.mockRestore();
+    }
+  });
+
   test('assembles interleaved tool arguments and forwards provider options with the exact lease', async () => {
     const f = await fixture([
       { type: 'thinking_delta', thinkingTokens: 4 },

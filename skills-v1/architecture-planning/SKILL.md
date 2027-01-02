@@ -46,7 +46,7 @@ Do not activate for a small already designed code edit, implementation only work
 
 ## Worked example
 
-Decision: add a queue between webhook ingestion and aggregation. Quality scenario: burst of 5,000 deliveries in one minute, duplicates expected, worker outage of ten minutes tolerated with no loss. If the incumbent acknowledges before downstream work survives an outage, it fails the no-loss scenario. A durable-ingest/queue option could satisfy it if acknowledgement follows durable persistence and capacity covers the declared burst and outage; verify those assumptions before claiming success. Record separate revisit triggers for changed sustained/burst volume and for the outage/no-loss requirement.
+Decision: add a queue between webhook ingestion and aggregation. Quality scenario: burst of 5,000 deliveries in one minute, duplicates expected, worker outage of ten minutes tolerated with no loss. If the incumbent acknowledges before downstream work survives an outage, it fails this requirement to avoid loss. A durable ingestion and queue option could satisfy it if acknowledgement follows durable persistence and capacity covers the declared burst and outage; verify those assumptions before claiming success. Record separate revisit triggers for changed sustained/burst volume and for the requirements for outage tolerance and avoiding loss.
 
 ## Antipatterns
 

@@ -665,33 +665,41 @@ describe('current source V1 promotion contracts', () => {
   test('uses the same first-dispatch readiness as the evaluator without changing identity hashes', () => {
     // FinOps has complete current fixtures before older conceptual controls
     // which explicitly cannot furnish the declared full-task evidence.
-    const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === 'finops-cloud-cost')!;
+    const pkg = loadV1SkillPackages().packages.find(
+      (item) => item.sidecar.name === 'finops-cloud-cost',
+    )!;
     const contracts = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION);
     for (const task of pkg.evaluation.tasks) {
       const scenario = buildSkillEvalSuiteV3(pkg).scenarios.find((item) => item.id === task.id)!;
       const matched = BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((item) => item.matches(scenario));
-      const matchedScorers = BUILTIN_SKILL_EVAL_SCORERS.filter((item) => item.scenarioIds.includes(task.id));
+      const matchedScorers = BUILTIN_SKILL_EVAL_SCORERS.filter((item) =>
+        item.scenarioIds.includes(task.id),
+      );
       expect(matched).toHaveLength(2);
       expect(matched[0]!.id).toContain('full-task');
       expect(matched[0]!.readinessBlockers ?? []).toEqual([]);
       expect(matched[1]!.readinessBlockers?.length).toBeGreaterThan(0);
       const current = contracts.get(task.id)!;
       expect(current.readinessBlockers ?? []).toEqual([]);
-      expect(current.evaluationContractHash).toBe(skillEvaluationV1ContractHash({
-        contractVersion: CURRENT_SKILL_EVAL_CONTRACT_VERSION,
-        skill: pkg.sidecar.name,
-        packageVersion: pkg.sidecar.version,
-        scenario: task,
-        materializerIds: matched.map(item => item.id),
-        scorerIds: matchedScorers.map(item => item.id),
-      }));
+      expect(current.evaluationContractHash).toBe(
+        skillEvaluationV1ContractHash({
+          contractVersion: CURRENT_SKILL_EVAL_CONTRACT_VERSION,
+          skill: pkg.sidecar.name,
+          packageVersion: pkg.sidecar.version,
+          scenario: task,
+          materializerIds: matched.map((item) => item.id),
+          scorerIds: matchedScorers.map((item) => item.id),
+        }),
+      );
     }
   });
 
   test('two first-dispatch scenarios sharing one blocker both count as unavailable', () => {
     const { skill, pair } = setup('vue-engineering');
     const pkg = loadV1SkillPackages().packages.find((item) => item.sidecar.name === skill.name)!;
-    const route = buildSkillEvalSuiteV3(pkg).scenarios.find((item) => item.category === 'positive')!;
+    const route = buildSkillEvalSuiteV3(pkg).scenarios.find(
+      (item) => item.category === 'positive',
+    )!;
     // A synthetic routing observation enables the existing qualification
     // checklist without claiming either runtime scenario ran.
     pair('routing-only', {
@@ -705,29 +713,43 @@ describe('current source V1 promotion contracts', () => {
     const blocker = 'Synthetic shared selected-runtime prerequisite';
     const shadow = 'Synthetic shadow-runtime prerequisite';
     const restore: (() => void)[] = [];
+    let selectedReads = 0;
+    let shadowReads = 0;
     try {
       for (const task of pkg.evaluation.tasks) {
         const scenario = buildSkillEvalSuiteV3(pkg).scenarios.find((item) => item.id === task.id)!;
         const matched = BUILTIN_SKILL_EVAL_MATERIALIZERS.filter((item) => item.matches(scenario));
         expect(matched).toHaveLength(2);
-        for (const [index,item] of matched.entries()) {
-          const descriptor = Object.getOwnPropertyDescriptor(item,'readinessBlockers');
-          restore.push(() => descriptor
-            ? Object.defineProperty(item,'readinessBlockers',descriptor)
-            : Reflect.deleteProperty(item,'readinessBlockers'));
-          Object.defineProperty(item,'readinessBlockers',{
-            configurable:true,
-            value:[index===0?blocker:shadow],
+        for (const [index, item] of matched.entries()) {
+          const descriptor = Object.getOwnPropertyDescriptor(item, 'readinessBlockers');
+          restore.push(() =>
+            descriptor
+              ? Object.defineProperty(item, 'readinessBlockers', descriptor)
+              : Reflect.deleteProperty(item, 'readinessBlockers'),
+          );
+          Object.defineProperty(item, 'readinessBlockers', {
+            configurable: true,
+            get() {
+              if (index === 0) {
+                selectedReads++;
+                return [blocker];
+              }
+              shadowReads++;
+              return [shadow];
+            },
           });
         }
       }
-      const contracts = currentV1SkillEvaluationContracts(pkg,CURRENT_SKILL_EVAL_CONTRACT_VERSION);
+      const contracts = currentV1SkillEvaluationContracts(pkg, CURRENT_SKILL_EVAL_CONTRACT_VERSION);
+      expect(contracts.size).toBe(pkg.evaluation.tasks.length);
       for (const contract of contracts.values()) {
         expect(contract.readinessBlockers).toEqual([blocker]);
       }
-      const gate = evaluateSkillPromotion(root,skill.name,skill.hash);
+      expect(selectedReads).toBe(pkg.evaluation.tasks.length);
+      expect(shadowReads).toBe(0);
+      const gate = evaluateSkillPromotion(root, skill.name, skill.hash);
       expect(gate.categoryCoverage['full-task']).toBe(0);
-      const boundary = gate.reasons.find(reason => reason.startsWith('Every full-task scenario'));
+      const boundary = gate.reasons.find((reason) => reason.startsWith('Every full-task scenario'));
       expect(boundary).toBeDefined();
       expect(boundary).toContain(blocker);
       expect(boundary).not.toContain(shadow);

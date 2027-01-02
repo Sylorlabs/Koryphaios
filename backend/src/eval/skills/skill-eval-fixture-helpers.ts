@@ -293,6 +293,27 @@ export function runCandidateBunTests(
   }
 }
 
+/** Process outcome only: never include exception messages, paths, arguments or environment. */
+function bunChildOutcome(
+  result: {
+    status: number | null;
+    signal: string | null;
+    error?: Error;
+    stdout: string | null;
+    stderr: string | null;
+  },
+  elapsedMs: number,
+): string {
+  const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
+  const errorCode =
+    result.error && typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)
+      ? code
+      : result.error
+        ? 'unclassified'
+        : 'none';
+  return `status=${String(result.status)} signal=${result.signal ?? 'none'} errorCode=${errorCode} elapsedMs=${Math.round(elapsedMs)} stdoutChars=${result.stdout?.length ?? 0} stderrChars=${result.stderr?.length ?? 0}`;
+}
+
 export function runHiddenBunTest(
   root: string,
   source: string,
@@ -341,13 +362,16 @@ export function runHiddenBunTest(
     const runnerArgs = ['test', '--no-env-file', '--config', join(privateHome, 'bunfig.toml')];
     // Candidate tests cannot preload mocks or terminate the hidden test process.
     // Run both suites, in separate processes, while keeping the original public-test gate.
+    const hiddenStartedAt = performance.now();
     const result = spawnSync(
       process.execPath,
       [...runnerArgs, join(resolve(root), hiddenRelativePath)],
       executionOptions,
     );
+    const hiddenElapsedMs = performance.now() - hiddenStartedAt;
     const combined = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim();
     const publicTests = testFiles(root).filter((path) => path !== hiddenRelativePath);
+    const publicStartedAt = performance.now();
     const publicResult = publicTests.length
       ? spawnSync(
           process.execPath,
@@ -355,6 +379,7 @@ export function runHiddenBunTest(
           executionOptions,
         )
       : null;
+    const publicElapsedMs = performance.now() - publicStartedAt;
     const publicOutput = publicResult
       ? `${publicResult.stdout ?? ''}\n${publicResult.stderr ?? ''}`.trim()
       : '';
@@ -371,9 +396,17 @@ export function runHiddenBunTest(
     const passedTests = [...combined.matchAll(/(?:^|\n)\s*(\d+) pass\b/gu)].at(-1)?.[1];
     const failedTests = [...combined.matchAll(/(?:^|\n)\s*(\d+) fail\b/gu)].at(-1)?.[1];
     const completed = combined.includes(receipt) && Number(passedTests) > 0 && failedTests === '0';
+    const processDiagnostics = [
+      ...(!result.error && result.status === 0 && completed
+        ? []
+        : [`Hidden child outcome: ${bunChildOutcome(result, hiddenElapsedMs)}`]),
+      ...(publicCompleted || !publicResult
+        ? []
+        : [`Public child outcome: ${bunChildOutcome(publicResult, publicElapsedMs)}`]),
+    ].join('\n');
     return {
       passed: !result.error && result.status === 0 && unchanged && completed && publicCompleted,
-      evidence: `Evaluator integrity: ${unchanged ? 'unchanged' : 'modified'}. Hidden test completion: ${completed ? 'observed' : 'missing or failed'}. Public tests: ${publicCompleted ? 'passed or absent' : 'failed'}.\n${combined.slice(-3_000) || `bun test exited ${String(result.status)}`}\n${publicOutput.slice(-1_000)}`,
+      evidence: `Evaluator integrity: ${unchanged ? 'unchanged' : 'modified'}. Hidden test completion: ${completed ? 'observed' : 'missing or failed'}. Public tests: ${publicCompleted ? 'passed or absent' : 'failed'}.\n${combined.slice(-3_000) || `bun test exited ${String(result.status)}`}\n${publicOutput.slice(-1_000)}${processDiagnostics ? `\n${processDiagnostics}` : ''}`,
     };
   } catch (error) {
     return {

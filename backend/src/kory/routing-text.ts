@@ -57,16 +57,17 @@ export function routingRelevantText(value: string): string {
       : quoted;
   });
   // Quotation marks are not required for an explicitly historical statement.
-  // Discard only the historical clause immediately before a declared current
-  // task; requests to inspect or implement an old proposal retain their subject.
+  // Discard only the explicitly historical clause immediately before a declared
+  // current task (including shorthand temporal instructions). Never discard
+  // earlier active instructions just because a later one says 'now only'.
   const withoutHistoricalClauses = withoutDecoyQuotes.replace(
-    /(^|[.!?;\n]\s*)(?:(?:a|an|the)\s+)?(?:old|historical|archived|obsolete|rejected)\s+(?:(?:incident|design|engineering|implementation|support|project|release)\s+){0,3}(?:issue|ticket|comment|note|memo|email|report|readme|plan|proposal|task|instruction|diagnosis|title|checklist)\s+(?:discussed|mentioned|requested|said|says|mentions|asked\s+for)\b[^.!?;\n]{0,1000}(?=[.!?;\n]\s*(?:(?:the\s+)?(?:actual|current|new)\s+(?:task|request)|today['’]s\s+(?:task|request))\s+is\b)/giu,
+    /(^|[.!?;\n]\s*)(?:(?:a|an|the)\s+)?(?:old|prior|previous|historical|archived|obsolete|rejected|closed|completed|superseded)\s+(?:(?:incident|design|engineering|implementation|support|project|release)\s+){0,3}(?:issue|ticket|comment|note|memo|email|report|readme|plan|proposal|task|instruction|diagnosis|title|checklist)\s+(?:discussed|mentioned|requested|said|says|mentions|asked\s+for)\b[^.!?;\n]{0,1000}(?=[.!?;\n]\s*(?:(?:the\s+)?(?:actual|current|new)\s+(?:task|request)|today['’]s\s+(?:task|request))\s+is\b|[.!?;\n]\s*(?:today|now)\s+(?:solely|only)\s+(?=(?:fix|repair|correct|adjust|update|rename|rewrite|summari[sz]e|copyedit|reformat|translate|inspect|review|test|verify|implement|build|configure|change|write|add|remove|modify)\b))/giu,
     '$1 ',
   );
   // An explicit exclusive current-task statement supersedes earlier quoted,
   // incident, or release-note context. Keep later instructions in full.
   const exclusiveScope =
-    /\b(?:the\s+)?(?:(?:active|actual|current)\s+(?:task|request)|task\s+here|request\s+here)\s+is\s+(?:solely|only)\b/iu.exec(
+    /\b(?:the\s+)?(?:(?:active|actual|current|today['’]s)\s+(?:task|request)|task\s+here|request\s+here)\s+is\s+(?:solely|only)\b/iu.exec(
       withoutHistoricalClauses,
     );
   const currentTaskText = exclusiveScope

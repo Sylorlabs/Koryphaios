@@ -8,7 +8,10 @@ import {
   realFixture,
   runtimeReadinessBlockers,
 } from './skill-eval-external-web-runtime-test-fixtures';
-import { auditSkillEvalExecutionReadiness } from '../../eval/skills/skill-eval-execution';
+import {
+  auditSkillEvalExecutionReadiness,
+  type SkillEvalFixtureMaterializer,
+} from '../../eval/skills/skill-eval-execution';
 import { writeFixtureFile } from '../../eval/skills/skill-eval-fixture-helpers';
 import {
   EXTERNAL_ENVIRONMENT_GATES,
@@ -20,6 +23,28 @@ import {
   BUILTIN_SKILL_EVAL_SCORERS,
 } from '../../eval/skills/skill-eval-fixtures';
 import { loadV1SkillPackages } from '../skill-packages';
+
+// Compare one actual environment observation with the registration audit.
+// A live host command can time out once and succeed on a later invocation.
+function sampleReadiness(materializer: SkillEvalFixtureMaterializer): SkillEvalFixtureMaterializer {
+  let sampled = false;
+  let blockers: readonly string[] | undefined;
+  return {
+    id: materializer.id,
+    realRuntime: materializer.realRuntime,
+    matches: (scenario) => materializer.matches(scenario),
+    materialize: () => {
+      throw new Error('Registration audit must not execute a fixture');
+    },
+    get readinessBlockers() {
+      if (!sampled) {
+        blockers = materializer.readinessBlockers?.slice();
+        sampled = true;
+      }
+      return blockers;
+    },
+  };
+}
 
 describe('external full-task environment gates', () => {
   test('resolves materializer and scorer identities without registry collisions', () => {
@@ -53,9 +78,44 @@ describe('external full-task environment gates', () => {
       expect(gatedScenarioIds, scenarioId).not.toContain(scenarioId);
     }
 
+    const control = packages.find((skill) => skill.sidecar.name === 'debugging')!;
+    const controlTask = control.evaluation.tasks[0]!;
+    const controlPackage = {
+      ...control,
+      evaluation: { ...control.evaluation, tasks: [controlTask] },
+    };
+    const firstBlocker = 'Synthetic runtime probe timed out';
+    let probeReads = 0;
+    const sampledControl = sampleReadiness({
+      id: 'synthetic-readiness-fixture',
+      matches: (scenario) => scenario.id === controlTask.id,
+      materialize: () => {
+        throw new Error('Registration audit must not execute a fixture');
+      },
+      get readinessBlockers() {
+        return ++probeReads === 1 ? [firstBlocker] : [];
+      },
+    });
+    expect(probeReads).toBe(0);
+    const controlRows = auditSkillEvalExecutionReadiness(
+      [controlPackage],
+      [sampledControl],
+      BUILTIN_SKILL_EVAL_SCORERS,
+    );
+    expect(controlRows).toHaveLength(1);
+    expect(controlRows[0]).toMatchObject({
+      scenarioId: controlTask.id,
+      materializerId: sampledControl.id,
+      ready: false,
+      reasons: [firstBlocker],
+    });
+    expect(sampledControl.readinessBlockers).toEqual([firstBlocker]);
+    expect(probeReads).toBe(1);
+
+    const materializers = BUILTIN_SKILL_EVAL_MATERIALIZERS.map(sampleReadiness);
     const rows = auditSkillEvalExecutionReadiness(
       packages,
-      BUILTIN_SKILL_EVAL_MATERIALIZERS,
+      materializers,
       BUILTIN_SKILL_EVAL_SCORERS,
     );
     // Registration coverage is independent of the host's installed runtimes.
@@ -64,9 +124,7 @@ describe('external full-task environment gates', () => {
     expect(rows).toHaveLength(knownScenarios.size);
     expect(new Set(rows.map((row) => row.scenarioId))).toEqual(knownScenarios);
     for (const row of rows) {
-      const materializer = BUILTIN_SKILL_EVAL_MATERIALIZERS.find(
-        (item) => item.id === row.materializerId,
-      );
+      const materializer = materializers.find((item) => item.id === row.materializerId);
       const scorer = BUILTIN_SKILL_EVAL_SCORERS.find(
         (item) => item.id === row.deterministicScorerId,
       );

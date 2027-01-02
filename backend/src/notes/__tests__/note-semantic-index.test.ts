@@ -15,6 +15,7 @@ import {
 import { saveNotesAgentPermissions } from '../notes-settings';
 import { retrieveNoteContext } from '../note-context';
 import { setNoteSearchText } from '../note-search-index';
+import { withAgentPlanNotes } from '../plan-note-access';
 
 let database: Database, root: string, path: string, client: EmbeddingClient;
 let sent: string[];
@@ -23,7 +24,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'note-index-')));
   path = join(root, 'test.sqlite');
   database = new Database(path);
-  database.exec(`CREATE TABLE notes(id TEXT PRIMARY KEY,title TEXT,content TEXT,revision INTEGER DEFAULT 1,project_root TEXT,trashed_at INTEGER,tags TEXT DEFAULT '[]',updated_at INTEGER DEFAULT 1,pinned INTEGER DEFAULT 0,source_path TEXT);
+  database.exec(`CREATE TABLE notes(id TEXT PRIMARY KEY,title TEXT,content TEXT,revision INTEGER DEFAULT 1,project_root TEXT,trashed_at INTEGER,tags TEXT DEFAULT '[]',updated_at INTEGER DEFAULT 1,pinned INTEGER DEFAULT 0,source_path TEXT,folder_path TEXT NOT NULL DEFAULT '/');
  CREATE TABLE note_links(from_note_id TEXT,to_note_id TEXT);
  CREATE TABLE note_relationships(from_note_id TEXT,to_note_id TEXT,project_root TEXT,provenance TEXT DEFAULT 'user',evidence TEXT DEFAULT '',weight REAL DEFAULT 1,revision INTEGER DEFAULT 1,source_revision INTEGER DEFAULT 1,target_revision INTEGER DEFAULT 1,type TEXT DEFAULT 'related_to',status TEXT DEFAULT 'accepted');
  ${NOTE_SEMANTIC_INDEX_DDL}
@@ -611,4 +612,45 @@ test('typed retrieval traverses accepted claims only and labels contradictions/s
     });
     expect(row.explanation).toContain('not independently verified facts');
   }
+});
+
+test('typed retrieval excludes unowned private folder and tagged plan notes', async () => {
+  note('seed', 'quasar');
+  note('folder-plan', 'FOLDER_PRIVATE');
+  note('tagged-plan', 'TAGGED_PRIVATE');
+  database
+    .query("UPDATE notes SET title='Plan private', folder_path='/Plans' WHERE id='folder-plan'")
+    .run();
+  database.query("UPDATE notes SET tags='[\"kory-plan\"]' WHERE id='tagged-plan'").run();
+  for (const id of ['folder-plan', 'tagged-plan']) {
+    database
+      .query(
+        'INSERT INTO note_relationships(from_note_id,to_note_id,project_root,type,status,evidence) VALUES(?,?,?,?,?,?)',
+      )
+      .run('seed', id, root, 'supports', 'accepted', 'Private plan reference');
+  }
+  const input = { query: 'quasar', seedIds: ['seed', 'folder-plan'], semantic: false, limit: 12 };
+
+  // Trusted Notes access can find the exact same rows, including the linked
+  // tagged plan. Their absence in the agent result is not missing fixture data.
+  const trusted = await retrieveNoteContext(input, root, { database });
+  expect(trusted.results.map((row) => row.id).sort()).toEqual([
+    'folder-plan',
+    'seed',
+    'tagged-plan',
+  ]);
+  expect(trusted.results.find((row) => row.id === 'tagged-plan')?.path[0]).toMatchObject({
+    toId: 'tagged-plan',
+    status: 'accepted',
+  });
+
+  // No durable session owner means neither private plan is authorized.
+  const restricted = await withAgentPlanNotes(undefined, undefined, () =>
+    retrieveNoteContext(input, root, { database }),
+  );
+  expect(restricted.results.map((row) => row.id)).toEqual(['seed']);
+  expect(restricted.connections).toEqual([]);
+  expect(JSON.stringify(restricted)).not.toContain('FOLDER_PRIVATE');
+  expect(JSON.stringify(restricted)).not.toContain('TAGGED_PRIVATE');
+  expect(sent).toEqual([]);
 });

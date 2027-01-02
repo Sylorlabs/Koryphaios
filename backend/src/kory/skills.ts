@@ -1786,11 +1786,14 @@ const V1_SKILL_PACKAGES_BY_NAME = new Map<string, V1CompiledSkillPackage>(
   ),
 );
 
-if(EMBEDDED_BUNDLED_V1_PACK&&(
-  V1_SKILL_PACKAGES_BY_NAME.size!==EMBEDDED_BUNDLED_V1_PACK.expectedPackageCount||
-  GENERATED_BUNDLED_SKILL_DEFINITIONS.length!==EMBEDDED_BUNDLED_V1_PACK.expectedPackageCount||
-  GENERATED_BUNDLED_SKILL_DEFINITIONS.some(definition=>!V1_SKILL_PACKAGES_BY_NAME.has(definition.name))
-)){
+if (
+  EMBEDDED_BUNDLED_V1_PACK &&
+  (V1_SKILL_PACKAGES_BY_NAME.size !== EMBEDDED_BUNDLED_V1_PACK.expectedPackageCount ||
+    GENERATED_BUNDLED_SKILL_DEFINITIONS.length !== EMBEDDED_BUNDLED_V1_PACK.expectedPackageCount ||
+    GENERATED_BUNDLED_SKILL_DEFINITIONS.some(
+      (definition) => !V1_SKILL_PACKAGES_BY_NAME.has(definition.name),
+    ))
+) {
   throw new BundledV1PackError('authored packages do not cover the stable bundled skill IDs.');
 }
 
@@ -3924,7 +3927,12 @@ function evaluatePreparedSkillTrigger(
   }
 
   for (const example of skill.metadata.shouldTrigger) {
-    if (containsTokenPhrase(promptTokens, example)) {
+    // A complete authored positive example is a task contract. An embedded
+    // example must be live in its own scope, not told as a negated instruction.
+    const exactTaskExample =
+      promptTokens.length === phraseTokensFor(example).length &&
+      containsTokenPhrase(promptTokens, example);
+    if (exactTaskExample || positivePhrase(example)) {
       return {
         matched: true,
         reason: `Matched trigger example "${example}"`,
@@ -3940,7 +3948,9 @@ function evaluatePreparedSkillTrigger(
       phraseTokensFor(example).filter((word) => word.length > 2 && !TRIGGER_STOP_WORDS.has(word)),
     );
     const specificExampleWords = exampleWords.filter((word) => !GENERIC_TRIGGER_WORDS.has(word));
-    const specificOverlap = specificExampleWords.filter((word) => promptWords.has(word));
+    const specificOverlap = specificExampleWords.filter(
+      (word) => promptWords.has(word) && positivePhrase(word),
+    );
     const threshold = Math.max(1, Math.ceil(specificExampleWords.length * 0.6));
     if (specificExampleWords.length > 0 && specificOverlap.length >= threshold) {
       return {
@@ -4471,7 +4481,6 @@ function representationInstructions(
     .join('\n');
 }
 
-
 /** Read-only editor disclosure using the same formatter as live skill feeding.
  * No selection, activation, usage record, or provider invocation. Default
  * project-over-personal collision resolution is previewed; explicit per-run
@@ -4479,8 +4488,15 @@ function representationInstructions(
 export function skillRepresentationPreview(
   skill: SkillRevision,
   listed: readonly SkillRevision[],
-): { revisionHash: string; name: string; source: SkillSource; state: SkillState;
-    full: string; compact: string; minimal: string } {
+): {
+  revisionHash: string;
+  name: string;
+  source: SkillSource;
+  state: SkillState;
+  full: string;
+  compact: string;
+  minimal: string;
+} {
   const candidates = new Map<string, SkillRevision>();
   for (const candidate of listed) {
     if (candidate.state !== 'active' || !candidate.validation.valid) continue;
@@ -4492,7 +4508,10 @@ export function skillRepresentationPreview(
   candidates.set(skill.name, skill);
   const inventory = [...candidates.values()];
   return {
-    revisionHash: skill.hash, name: skill.name, source: skill.source, state: skill.state,
+    revisionHash: skill.hash,
+    name: skill.name,
+    source: skill.source,
+    state: skill.state,
     full: representationInstructions(skill, 'full', inventory),
     compact: representationInstructions(skill, 'compact', inventory),
     minimal: representationInstructions(skill, 'minimal', inventory),

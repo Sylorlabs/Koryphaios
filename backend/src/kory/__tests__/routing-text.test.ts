@@ -63,6 +63,25 @@ describe('quoted routing evidence boundaries', () => {
       expect(relevant).toMatch(/leader election|worker shutdown|replication lag/u);
     }
   });
+  test('recognizes an explicit exclusive current task in ordinary temporal wording', () => {
+    for (const prompt of [
+      'The prior proposal mentioned a cobalt ledger. Today only rename the report heading.',
+      'A closed sketch says "cobalt ledger"; today’s request is solely to correct the label.',
+      'The completed checklist mentioned a cobalt ledger. Now only verify the new report.',
+    ]) {
+      const relevant = routingRelevantText(prompt);
+      expect(relevant, prompt).not.toContain('cobalt ledger');
+      expect(relevant, prompt).toMatch(/rename|correct|verify/u);
+    }
+    for (const prompt of [
+      'Repair the old "cobalt ledger" as part of today’s task.',
+      'Inspect the cobalt ledger now. Rename only the report heading.',
+      'The retry is now only fifteen seconds. Inspect the cobalt ledger.',
+      'Inspect the cobalt ledger; now only verify the report checkpoint.',
+    ]) {
+      expect(routingRelevantText(prompt), prompt).toContain('cobalt ledger');
+    }
+  });
   test('keeps live work on an archived artifact and explicit adoption of an old proposal', () => {
     for (const prompt of [
       'Implement the API design discussed in an archived proposal.',

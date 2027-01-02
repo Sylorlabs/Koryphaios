@@ -629,7 +629,10 @@ Apply the ${name} procedure and report concise completion evidence.
       'This skill owns visual direction and rendered state critique',
     );
     expect(visualVerification.instructions).toContain(
-      'Mark each visual claim passed, failed, or unavailable',
+      'Mark each product visual claim passed, failed, or unavailable/inconclusive and attach the capture plus environment that supports it.',
+    );
+    expect(visualVerification.instructions).toContain(
+      "Keep the audit's completeness and accuracy separate from the product's condition:",
     );
     expect(visualVerification.instructions).toContain('do not force browser responsiveness');
     expect(routing.instructions).not.toContain('Map entry, orientation, setup');

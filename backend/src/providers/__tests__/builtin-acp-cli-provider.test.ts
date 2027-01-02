@@ -9,7 +9,7 @@ import {
 import { ACP_DEFAULT_MODEL_ID } from '../acp/provider';
 import { createProviderInstance } from '../provider-factory';
 
-import { PROVIDER_MANIFEST } from '@koryphaios/shared';
+import { PROVIDER_MANIFEST, providerSupport } from '@koryphaios/shared';
 import { getProviderDisplay } from '../provider-display';
 
 describe('BuiltinAcpCliProvider', () => {
@@ -64,9 +64,18 @@ describe('BuiltinAcpCliProvider', () => {
     }
   });
 
-  it('gives every API-key provider in the manifest a credentialUrl', () => {
+  it('requires credential links for API-key setup providers, not the retired GitHub Models identity', () => {
+    const retained = PROVIDER_MANIFEST.find((entry) => entry.name === 'github-models');
+    expect(retained).toMatchObject({ authMode: 'api_key', envKeys: [] });
+    expect(providerSupport('github-models')).toMatchObject({
+      tier: 'unavailable',
+      capabilities: [],
+    });
+    expect(getProviderDisplay('github-models')?.credentialUrl).toBeUndefined();
+
     const missing = PROVIDER_MANIFEST.filter(
       (entry) =>
+        entry.name !== 'github-models' &&
         (entry.authMode === 'api_key' || entry.authMode === 'api_key_or_auth') &&
         !getProviderDisplay(entry.name as Parameters<typeof getProviderDisplay>[0])?.credentialUrl,
     ).map((entry) => entry.name);

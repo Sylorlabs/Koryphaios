@@ -29,13 +29,15 @@ import {
   normalizeMemorySettings,
 } from './unified-memory';
 import { effectiveWorkflowPreferences } from '../agent-settings';
+import { canonicalizePath } from '../runtime/platform';
 
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 test('simultaneous exact project/workspace memory and legacy preferences preserve independently', () => {
-  const w = realpathSync(mkdtempSync(join(tmpdir(), 'knowledge-scope-')));
+  const fixtureRoot = realpathSync(mkdtempSync(join(tmpdir(), 'knowledge-scope-')));
+  const w = canonicalizePath(fixtureRoot);
   roots.push(w);
   const a = join(w, 'Alpha');
   const b = join(w, 'Beta');
@@ -49,6 +51,8 @@ test('simultaneous exact project/workspace memory and legacy preferences preserv
   expect(getMemoryScope(a)).toEqual({ kind: 'project', name: 'Alpha' });
   expect(getWorkspaceMemoryScope(a)?.name).toBe(basename(w));
   expect(resolveMemoryRoot(a)).toBe(w);
+  // The original fixture spelling may be a Windows short-name alias.
+  expect(resolveMemoryRoot(join(fixtureRoot, 'Alpha'))).toBe(w);
   expect(readProjectMemory(a).exists).toBe(false);
   expect(readWorkspaceMemory(a)?.content).toBe('LEGACY_SHARED_SENTINEL');
   expect(isUnfilledMemoryTemplate(initializeProjectMemory(a).content)).toBe(true);
@@ -95,7 +99,7 @@ test('simultaneous exact project/workspace memory and legacy preferences preserv
   expect(() => writeWorkspaceMemory(a, 'STALE', rev)).toThrow();
 });
 test('a separate workspace and symlinked data path cannot select another owner', () => {
-  const w = realpathSync(mkdtempSync(join(tmpdir(), 'memory-isolation-')));
+  const w = canonicalizePath(mkdtempSync(join(tmpdir(), 'memory-isolation-')));
   roots.push(w);
   const a = join(w, 'Alpha');
   const other = join(w, 'Separate');
@@ -113,7 +117,7 @@ test('a separate workspace and symlinked data path cannot select another owner',
 });
 
 test('registering a new workspace does not reclassify previously private root memory or preferences', () => {
-  const w = realpathSync(mkdtempSync(join(tmpdir(), 'memory-new-workspace-')));
+  const w = canonicalizePath(mkdtempSync(join(tmpdir(), 'memory-new-workspace-')));
   roots.push(w);
   const child = join(w, 'Child');
   mkdirSync(child);

@@ -335,6 +335,11 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
     const { RelayGuestClient } = await import('../relay-guest-client');
     const { connectToProviderHost, disconnectFromProviderHost } =
       await import('../remote-provider-client');
+    const fixtureTraceStart = performance.now();
+    const trace = (phase: string) =>
+      console.info(
+        `[team-model-fixture] ${phase} elapsedMs=${Math.round(performance.now() - fixtureTraceStart)}`,
+      );
     const registered: any[] = [];
     const statusFrames: any[] = [];
     const providerRequests: StreamRequest[] = [];
@@ -380,6 +385,7 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
         },
         registerRemoteProvider: (provider: any) => registered.push(provider),
         executeWithRetry: async function* (request: StreamRequest) {
+          trace('local fixture provider entered');
           providerRequests.push(request);
           if (request.systemPrompt === 'wait-for-revoke') {
             yield { type: 'content_delta', content: 'Authorized earlier response. '.repeat(100) };
@@ -414,11 +420,22 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
     } as never);
     const guest = new RelayGuestClient();
     const deadline = Date.now() + 45_000;
-    const step = <T>(name: string, work: () => Promise<T>): Promise<T> => {
+    const step = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
+      trace(`begin ${name}`);
       const remaining = deadline - Date.now();
-      if (remaining <= 0)
-        return Promise.reject(new Error(`Model sharing budget reached at ${name}`));
-      return boundedStep(`model sharing: ${name}`, work(), Math.min(10_000, remaining));
+      if (remaining <= 0) throw new Error(`Model sharing budget reached at ${name}`);
+      try {
+        const result = await boundedStep(
+          `model sharing: ${name}`,
+          work(),
+          Math.min(10_000, remaining),
+        );
+        trace(`settled ${name}`);
+        return result;
+      } catch (error) {
+        trace(`rejected ${name}`);
+        throw error;
+      }
     };
     let failed = false;
     try {
@@ -445,9 +462,16 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       )
         await Bun.sleep(10);
       expect(registered[0]?.config.label).toBe('Study group · openai');
+      trace('begin recipient disconnect');
       disconnectFromProviderHost();
+      trace('settled recipient disconnect');
       expect(modelSharingStatus().active).toBe(true);
-      const catalogReady = new Promise<any>((resolveCatalog) => guest.onCatalog(resolveCatalog));
+      const catalogReady = new Promise<any>((resolveCatalog) =>
+        guest.onCatalog((catalog) => {
+          trace('observed guest catalog callback');
+          resolveCatalog(catalog);
+        }),
+      );
       await step('connect guest', () => guest.connect(sharing.joinCode, 'Guest'));
       const catalog = await step('receive guest catalog', () => catalogReady);
       expect(catalog.hostName).toBe('Study group');
@@ -524,7 +548,9 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       const firstChunk = await step('receive revoke stream first chunk', () => running.next());
       expect(firstChunk.value?.type).toBe('content_delta');
       activeAccount = 'fixture-account-b';
+      trace('begin revocation catalog refresh');
       refreshSharedCatalogs();
+      trace('settled revocation catalog refresh');
       expect(buildSharedCatalog('Host', true).providers).toEqual([]);
       let late = '';
       let terminalTimer: ReturnType<typeof setTimeout> | undefined;
@@ -673,21 +699,29 @@ describe.skipIf(!LOOPBACK_AVAILABLE)('team collaboration boundaries', () => {
       });
     } catch (error) {
       failed = true;
+      trace('fixture body rejected');
       throw error;
     } finally {
+      trace('begin cleanup guest disconnect');
       guest.disconnect();
+      trace('settled cleanup guest disconnect');
       disconnectFromProviderHost();
+      trace('settled cleanup recipient disconnect');
       try {
+        trace('begin cleanup model sharing stop');
         await boundedStep('model sharing fixture cleanup', stopModelSharing(), 5_000);
+        trace('settled cleanup model sharing stop');
       } catch (cleanupError) {
         if (!failed) throw cleanupError;
         serverLog.debug({ err: String(cleanupError) }, 'Model sharing fixture cleanup failed');
       } finally {
+        trace('begin cleanup restore fixture settings');
         setSharedProviders([]);
         if (previousUrl === undefined) delete process.env.RELAY_URL;
         else process.env.RELAY_URL = previousUrl;
         if (previousSecret === undefined) delete process.env.RELAY_HOST_SECRET;
         else process.env.RELAY_HOST_SECRET = previousSecret;
+        trace('settled cleanup restore fixture settings');
       }
     }
   });

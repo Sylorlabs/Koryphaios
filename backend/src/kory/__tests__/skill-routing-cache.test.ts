@@ -79,6 +79,36 @@ describe('routing analysis reuse', () => {
     }
   });
 
+  test('requires live scope for exact and fuzzy positive example evidence', () => {
+    const skill = probeSkill();
+    skill.metadata.activation = [];
+    skill.metadata.shouldTrigger = ['Inspect amber journal history.'];
+
+    expect(selected(skill, 'Inspect amber journal history.')).toBe(true);
+    expect(selected(skill, 'Review the amber journal and summarize its history.')).toBe(true);
+    expect(selected(skill, 'Do not inspect amber journal history. Rename the heading.')).toBe(
+      false,
+    );
+    expect(
+      selected(
+        skill,
+        'Do not process the amber journal; its history is frozen. Rename the heading.',
+      ),
+    ).toBe(false);
+    expect(
+      selected(skill, 'Do not inspect amber journal history. Inspect amber journal history now.'),
+    ).toBe(true);
+    expect(
+      selected(
+        skill,
+        'A closed proposal says "Inspect amber journal history". Today only rename the heading.',
+      ),
+    ).toBe(false);
+
+    skill.metadata.shouldTrigger = ['Inspect amber journal history. Report findings only.'];
+    expect(selected(skill, 'Inspect amber journal history. Report findings only.')).toBe(true);
+  });
+
   test('observes edited activation and exclusions even when the revision object and hash are reused', () => {
     const skill = probeSkill();
     const prompt = 'Inspect the cobalt ledger.';

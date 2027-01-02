@@ -100,14 +100,24 @@ export class TurnRuntime {
         input.effects.loopDetected?.(...args);
       },
     };
-    assertActive();
-    const stream = this.dependencies.providers.executeWithRetry(
-      {
-        ...request,
-        signal: streamSignal,
-      },
-      provider,
-    );
+    // The stream's main finally is installed only after construction. An
+    // early admission timeout/ownership loss or synchronous provider failure
+    // must release the already allocated idle clock as well.
+    const stream = (() => {
+      try {
+        assertActive();
+        return this.dependencies.providers.executeWithRetry(
+          {
+            ...request,
+            signal: streamSignal,
+          },
+          provider,
+        );
+      } catch (error) {
+        idle.clear();
+        throw error;
+      }
+    })();
     let assistantContent = '';
     let reasoningContent: string | undefined;
     const toolStream = new ToolCallStream();

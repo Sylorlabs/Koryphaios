@@ -95,10 +95,10 @@ export function currentV1SkillEvaluationContracts(
     // only that materializer's blockers; historical match identities remain
     // in the contract hash so legitimate existing observations stay bound.
     const selected = matched[0];
-    const declared =
-      typeof selected?.readinessBlockers === 'function'
-        ? selected.readinessBlockers()
-        : selected?.readinessBlockers;
+    // A dynamic readiness getter can probe a host runtime. Read it once so
+    // the same contract uses one observation instead of re-running the probe.
+    const readiness = selected?.readinessBlockers;
+    const declared = typeof readiness === 'function' ? readiness.call(selected) : readiness;
     const readinessBlockers = [
       ...new Set(
         (declared ?? []).filter(

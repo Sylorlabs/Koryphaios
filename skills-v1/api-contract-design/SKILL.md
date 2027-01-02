@@ -53,7 +53,7 @@ For a repair with a known defective starting implementation, run the maintained 
 
 ## Failure boundaries
 
-Do not expose persistence tables directly, report a failed operation as a successful operation, or add breaking fields or enum behavior casually. Preserve a supported successful status-read envelope when it accurately reports a previously failed operation with its public failure classification; a read success is distinct from operation success. Do not force callers to infer retryability, use an unauthenticated checksum as tamper protection, hard code token signing material, or add a version dimension without a concrete compatibility need. Do not silently substitute a different transport, schema shape, or reduced contract when the requested mechanism fails. Surface the incompatibility and verify any necessary change against caller obligations.
+Do not expose persistence tables directly, report a failed operation as a successful operation, or add breaking fields or enum behavior casually. Preserve a supported successful status retrieval envelope when it accurately reports a previously failed operation with its public failure classification; a read success is distinct from operation success. Do not force callers to infer retryability, use an unauthenticated checksum as tamper protection, hard code token signing material, or add a version dimension without a concrete compatibility need. Do not silently substitute a different transport, schema shape, or reduced contract when the requested mechanism fails. Surface the incompatibility and verify any necessary change against caller obligations.
 
 ## Hierarchy and routing
 

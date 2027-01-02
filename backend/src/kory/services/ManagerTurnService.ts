@@ -667,7 +667,21 @@ export interface ManagerTurnServiceDependencies {
 }
 
 export class ManagerTurnService {
+  private readonly processDeadlines = new WeakMap<
+    AbortSignal,
+    { at: number; expire: () => void }
+  >();
+
   constructor(private readonly deps: ManagerTurnServiceDependencies) {}
+
+  // A timer cannot run while synchronous prompt preparation owns the JS thread.
+  // Check the same monotonic deadline at provider admission, even before its
+  // timer callback gets a chance to execute. Recovery/no-limit turns have no entry.
+  private expireProcessDeadline(signal?: AbortSignal): void {
+    if (!signal) return;
+    const deadline = this.processDeadlines.get(signal);
+    if (deadline && performance.now() >= deadline.at) deadline.expire();
+  }
 
   private get host(): ManagerTurnHost {
     return this.deps.host;
@@ -1525,21 +1539,31 @@ export class ManagerTurnService {
       this.host.emitThought(sessionId, 'analyzing', `Preparing provider request...`);
 
       // Off unless a limit is configured (see AGENT.PROCESS_TASK_TIMEOUT_MS).
-      const TIMEOUT_MIN = AGENT.PROCESS_TASK_TIMEOUT_MS / 60_000;
+      const timeoutMs = AGENT.PROCESS_TASK_TIMEOUT_MS;
+      const TIMEOUT_MIN = timeoutMs / 60_000;
+      let expired = false;
       const expireTurn = () => {
+        if (expired) return;
+        expired = true;
         // Abort any active LLM stream
         if (!intentAbort.signal.aborted) {
           intentAbort.abort(
             new DOMException(`Process task timed out after ${TIMEOUT_MIN} minutes`, 'TimeoutError'),
           );
         }
-        // Resolve any pending user input so the task doesn't hang forever
-        this.deps.state.resolveUserInput(sessionId, '__timeout__');
+        // Resolve only this owner's pending input; a superseding turn may
+        // already be waiting on its own question.
+        if (this.deps.runtimes.peek(sessionId)?.abort === intentAbort) {
+          this.deps.state.resolveUserInput(sessionId, '__timeout__');
+        }
       };
-      const processTimeout =
-        AGENT.PROCESS_TASK_TIMEOUT_MS > 0
-          ? setTimeout(expireTurn, AGENT.PROCESS_TASK_TIMEOUT_MS)
-          : undefined;
+      if (timeoutMs > 0) {
+        this.processDeadlines.set(intentAbort.signal, {
+          at: performance.now() + timeoutMs,
+          expire: expireTurn,
+        });
+      }
+      const processTimeout = timeoutMs > 0 ? setTimeout(expireTurn, timeoutMs) : undefined;
 
       try {
         await this.host.handleDirectly(
@@ -1562,6 +1586,7 @@ export class ManagerTurnService {
         );
       } finally {
         clearTimeout(processTimeout);
+        this.processDeadlines.delete(intentAbort.signal);
       }
 
       koryLog.debug({ sessionId }, 'handleDirectly completed');
@@ -3503,7 +3528,9 @@ export class ManagerTurnService {
     imageInputMode: ImageInputMode = 'reject',
   ): Promise<LLMTurnResult> {
     const handle = this.host.requireRunHandle(sessionId);
-    if (signal?.aborted) throw new DOMException('Manager run aborted', 'AbortError');
+    this.expireProcessDeadline(signal);
+    if (signal?.aborted)
+      throw signal.reason ?? new DOMException('Manager run aborted', 'AbortError');
 
     // Progressive context shrink for small-route gateways (custom conduit
     // routes 413 even on a one-word message because the full system prompt +
@@ -3603,19 +3630,6 @@ export class ManagerTurnService {
       // Worktree Auto awareness: an in-place folder chat sees its sibling
       // chats each turn so the manager can decide to isolate before edits
       // collide. Dropped with memory context at shrink level 2.
-      let promptSessionBranch: string | undefined;
-      try {
-        const { execSync } = await import('node:child_process');
-        const branchOut = execSync('git rev-parse --abbrev-ref HEAD', {
-          cwd: promptRoot,
-          stdio: ['ignore', 'pipe', 'ignore'],
-          timeout: 2000,
-        });
-        const parsed = branchOut.toString().trim();
-        if (parsed && parsed !== 'HEAD') promptSessionBranch = parsed;
-      } catch {
-        // git unavailable or not a git repo — omit branch line
-      }
       try {
         const promptSession = await this.deps.sessionStore()?.get(sessionId);
         if (promptSession && this.deps.sessionStore()!) {
@@ -3719,6 +3733,8 @@ export class ManagerTurnService {
         },
       });
     } catch (compileError) {
+      this.expireProcessDeadline(signal);
+      signal?.throwIfAborted();
       if (
         compileError instanceof PromptContextWindowExceededError &&
         shrink < 3 &&
@@ -3762,6 +3778,8 @@ export class ManagerTurnService {
       }
       throw compileError;
     }
+    this.expireProcessDeadline(signal);
+    signal?.throwIfAborted();
     {
       // Context changes invalidate what the agent still holds: after a shrink
       // or a fresh conversation the earlier load_skill_detail results are no
@@ -4029,14 +4047,21 @@ export class ManagerTurnService {
     }
     // The legacy Codebuff SDK receives its separate custom-tool list, not
     // this registry catalog. Do not advertise an unsupported inventory there.
-    ctx.capabilityToolNames = new Set(tools.filter(tool =>
-      provider.name !== 'codebuff' || tool.name !== 'describe_capabilities',
-    ).map((tool) => tool.name));
+    ctx.capabilityToolNames = new Set(
+      tools
+        .filter((tool) => provider.name !== 'codebuff' || tool.name !== 'describe_capabilities')
+        .map((tool) => tool.name),
+    );
     ctx.capabilityProvider = provider.name;
-    if (ctx.capabilityToolNames.has('describe_capabilities') && decideToolPermission(ctx.permissionPolicy, 'describe_capabilities').action !== 'deny')
-      systemPrompt += '\n\nUse describe_capabilities to discover current Kory tools, exact schemas, and action approval previews. Availability is not authorization.';
+    if (
+      ctx.capabilityToolNames.has('describe_capabilities') &&
+      decideToolPermission(ctx.permissionPolicy, 'describe_capabilities').action !== 'deny'
+    )
+      systemPrompt +=
+        '\n\nUse describe_capabilities to discover current Kory tools, exact schemas, and action approval previews. Availability is not authorization.';
     if (provider.name === 'codebuff')
-      systemPrompt += '\n\nThe legacy Codebuff SDK exposes a restricted custom-tool catalog. Kory capability inventory is not available on that adapter; use only the delivered SDK tool names.';
+      systemPrompt +=
+        '\n\nThe legacy Codebuff SDK exposes a restricted custom-tool catalog. Kory capability inventory is not available on that adapter; use only the delivered SDK tool names.';
     // If "fallback", we keep it in the list. The model can choose to use it if its native search fails or is unavailable.
 
     const projectContext = await projectCoordinationContext(
@@ -4254,6 +4279,9 @@ export class ManagerTurnService {
         if (this.deps.runCoordinator()! && !durableRunOwnsTurn(durable, owner.runId)) {
           throw new TurnOwnershipLostError();
         }
+        // The runtime rechecks its merged signal outside this ownership callback.
+        // Expire without throwing here so a timeout is not mislabeled as stale ownership.
+        this.expireProcessDeadline(signal);
       },
       archive: getContextArchive(),
       processes: processSupervisor,
@@ -4286,6 +4314,9 @@ export class ManagerTurnService {
     ctx.activeProvider = provider.name;
     ctx.activeModel = modelId;
     ctx.activeAccountId = accountId;
+    const streamWorkingDirectory = await this.host.resolveSessionWorkingDirectory(sessionId);
+    this.expireProcessDeadline(signal);
+    signal?.throwIfAborted();
     const onSteeringReady = bindSteering(this.deps.runtimes.get(sessionId), agentId, sessionId, {
       runId: handle.runId,
       provider: provider.name,
@@ -4391,7 +4422,7 @@ export class ManagerTurnService {
             imageInputOverride: { provider: provider.name, model: modelId },
           }),
           // Agentic CLI providers (claude-code) run + edit files in the session's project directory.
-          workingDirectory: await this.host.resolveSessionWorkingDirectory(sessionId),
+          workingDirectory: streamWorkingDirectory,
           sessionId,
           providerConversationRevision,
           ...(forceFreshConversation && { forceFreshConversation: true }),
