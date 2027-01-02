@@ -1,0 +1,210 @@
+name: V0.5 bounded fixture text diagnostics
+
+# Complete ordinary fixture files only; not a full CI or qualification receipt.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-fixture-text-bound-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  bounded-fixture-text:
+    name: Bounded fixture text (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact fixture sources and runtime
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/checkpoint/koryphaios-v05-fixture-text-bound-diagnostic-20270102
+          test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+          version="$(bun --version)"
+          test "$version" = "$BUN_VERSION"
+          echo "Bun $version"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          base='914be072cbfb11c88be1a103338f2454f4ea796a'
+          core='2e5ec19e957f083946b6b834db4a98278c3a4a5b'
+          workflow='.github/workflows/fixture-text-bound-diagnostic.yml'
+          helper='backend/src/eval/skills/skill-eval-fixture-helpers.ts'
+          new_test='backend/src/eval/skills/skill-eval-fixture-helpers-read-fixture-text.test.ts'
+          test "$(git rev-parse "$base^{tree}")" = '8d75fe368d74a0d4f63b7e3226ee04594a14c762'
+          test "$(git rev-parse "$core^{tree}")" = 'be32e3bc7dc0b3a5cb527fbe625c97f80b2d813a'
+          test "$(git rev-list --parents -n 1 "$core")" = "$core $base"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $core"
+          test "$(git diff --no-renames --name-status "$base" "$core")" = "$(printf 'A\t%s\nM\t%s' "$new_test" "$helper")"
+          test "$(git diff --no-renames --name-status "$core" HEAD)" = "$(printf 'A\t%s' "$workflow")"
+
+          test "$(git ls-tree "$base" -- "$helper")" = "100644 blob 9bab8eb5a53bf8680a6393e09fd633841bb17a4f"$'\t'"$helper"
+          test -z "$(git ls-tree "$base" -- "$new_test")"
+          while IFS=' ' read -r blob p; do
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'NEW_FIXTURE_BLOBS'
+          a192cff93fbb898d376af14ba2379e6c7c9793bd backend/src/eval/skills/skill-eval-fixture-helpers.ts
+          037fba2e8eb9961dca1655389af6dcf0a4bd6111 backend/src/eval/skills/skill-eval-fixture-helpers-read-fixture-text.test.ts
+          NEW_FIXTURE_BLOBS
+
+          while IFS=' ' read -r blob p; do
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'UNCHANGED_CONTROLS'
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          578b688533f15149387ad66bcdbc90e568da17a0 scripts/test-backend-isolated.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts
+          f3d9aeaa048d0ffabcad5707e8021c89d6bc2794 backend/src/security/os-sandbox.ts
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          82ff9a3e350d81fddd8d24d6f5d31c0c3ebcc9c9 backend/src/eval/skills/skill-eval-execution.ts
+          8bef917a1068284728e79138430cec50503371a6 backend/src/kory/__tests__/skill-eval-execution.test.ts
+          UNCHANGED_CONTROLS
+
+          blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$blob"
+          git diff --exit-code HEAD --
+
+          inventory() {
+            git ls-tree -r --name-only "$1" |
+              grep -E '^backend/(__tests__|src|test)/.+[.]test[.]ts$' |
+              LC_ALL=C sort
+          }
+          test "$(inventory "$base" | wc -l | tr -d '[:space:]')" = 825
+          test "$(inventory "$base" | sha256sum | cut -d ' ' -f 1)" = e24fdbd9787b242dccf429822e56c3d92496f21e0bcc1913a16731e5cf64b47c
+          test "$(inventory "$core" | wc -l | tr -d '[:space:]')" = 826
+          test "$(inventory HEAD | wc -l | tr -d '[:space:]')" = 826
+          test "$(inventory HEAD | sha256sum | cut -d ' ' -f 1)" = 391b970f361424720b28befb0ae85dee92cb7cba8e6357713bbf7b25f9303815
+          echo "Diagnostic inventory 826; original full inventory 825. Two complete files selected."
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install OS sandbox engine (Linux)
+        id: sandbox_engine
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
+      - name: Verify frozen install preserved source
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test "$RUNNER_OS" = Linux; then
+            command -v bwrap >/dev/null
+          else
+            test "$RUNNER_OS" = Windows
+          fi
+          git diff --exit-code HEAD --
+          others="$(git ls-files --others -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts')"
+          test -z "$others"
+          tracked="$(git ls-files -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts' | LC_ALL=C sort)"
+          test "$(printf '%s\n' "$tracked" | wc -l | tr -d '[:space:]')" = 826
+          test "$(printf '%s\n' "$tracked" | sha256sum | cut -d ' ' -f 1)" = 391b970f361424720b28befb0ae85dee92cb7cba8e6357713bbf7b25f9303815
+          while IFS= read -r p; do
+            blob="$(git rev-parse --verify "HEAD:$p")"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'VERIFIED_PATHS'
+          backend/src/eval/skills/skill-eval-fixture-helpers.ts
+          backend/src/eval/skills/skill-eval-fixture-helpers-read-fixture-text.test.ts
+          .github/workflows/ci.yml
+          .github/workflows/release-desktop.yml
+          .gitattributes
+          .prettierrc
+          .prettierignore
+          package.json
+          backend/package.json
+          bun.lock
+          tsconfig.json
+          backend/tsconfig.json
+          scripts/test-backend-isolated.ts
+          scripts/test-backend-shards.ts
+          backend/src/runtime/platform.ts
+          backend/src/security/os-sandbox.ts
+          backend/src/__tests__/setup-db.ts
+          backend/src/eval/skills/skill-eval-execution.ts
+          backend/src/kory/__tests__/skill-eval-execution.test.ts
+          .github/workflows/fixture-text-bound-diagnostic.yml
+          VERIFIED_PATHS
+
+      - name: Check exact fixture source formatting
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            .github/workflows/fixture-text-bound-diagnostic.yml \
+            backend/src/eval/skills/skill-eval-fixture-helpers.ts \
+            backend/src/eval/skills/skill-eval-fixture-helpers-read-fixture-text.test.ts
+
+      - name: Type check backend
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      # Typecheck and either actual test failure stay red; collect independent outcomes.
+      - name: Run complete synthetic descriptor fixture
+        id: fixture
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && (steps.sandbox_engine.outcome == 'success' || (runner.os == 'Windows' && steps.sandbox_engine.outcome == 'skipped')) && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/eval/skills/skill-eval-fixture-helpers-read-fixture-text.test.ts
+
+      # Separate ordinary invocation avoids concurrent pressure from the small fixture.
+      - name: Run complete original persistent skill execution file
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && (steps.sandbox_engine.outcome == 'success' || (runner.os == 'Windows' && steps.sandbox_engine.outcome == 'skipped')) && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') && (steps.fixture.outcome == 'success' || steps.fixture.outcome == 'failure') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/skill-eval-execution.test.ts
