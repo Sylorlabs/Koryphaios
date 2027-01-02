@@ -39,6 +39,6 @@ SQLite documentation defines transaction, WAL, foreign-key, and backup behavior.
   - Use: consistent online backup mechanics and alternatives.
 - **SQLite Database File Format**: https://sqlite.org/fileformat.html
   - Scope: current public SQLite documentation checked 2027-01-02.
-  - Use: the documented database and journal file-state boundary, not proof of a particular application's crash recovery.
+  - Use: the documented boundary for the state of the database and journal files, not proof of a particular application's crash recovery.
 
-The official [SQLite documentation index](https://sqlite.org/docs.html) and the specific pages above were reviewed together 2027-01-02 as one source record. This bounded review does not assert an actual linked-library version; recheck within 60 days.
+The official [SQLite documentation index](https://sqlite.org/docs.html) and the specific pages above were reviewed together 2027-01-02 as one source record. This bounded review does not assert the version of the library actually linked; recheck within 60 days.

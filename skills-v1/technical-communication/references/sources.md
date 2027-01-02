@@ -44,10 +44,10 @@
 
 - **OpenAI skill creator reference**: https://github.com/openai/skills/blob/49f948faa9258a0c61caceaf225e179651397431/skills/.system/skill-creator/SKILL.md
   - Type: `reference-implementation`
-  - Scope: Historical public OpenAI skill-creator reference at immutable commit `49f948faa9258a0c61caceaf225e179651397431`; repository archived 2026-12-31.
+  - Scope: Historical public OpenAI skill creator reference at immutable commit `49f948faa9258a0c61caceaf225e179651397431`; repository archived 2026-12-31.
   - Use: focused trigger descriptions and iteration informed by real use and testing.
   - Verified: 2027-01-02, claim relevance of the pinned historical source; refresh after 60 days.
-  - Limit: This frozen reference describes skill authoring patterns, not current maintenance, actual Kory routing or qualification, or domain-specific authority.
+  - Limit: This frozen reference describes skill authoring patterns, not current maintenance, actual Kory routing or qualification, or authority specific to a domain.
 
 ## Interpretation rules
 

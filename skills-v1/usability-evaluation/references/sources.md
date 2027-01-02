@@ -22,5 +22,5 @@ Rampstack's MIT `usability-testing` package contains strong operational patterns
 
 - GOV.UK moderated usability testing: official Service Manual guidance verified 2026-09-04; recheck within 90 days.
 - GOV.UK research-session analysis: official Service Manual guidance verified 2026-09-04; recheck within 90 days.
-- [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/): industry primary-source article by Jakob Nielsen, last reviewed 2024-01-30, reverified 2027-01-02 as a structured expert-inspection vocabulary rather than representative-user evidence or universal severity criteria; recheck within 120 days.
+- [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/): industry primary-source article by Jakob Nielsen, last reviewed 2024-01-30, reverified 2027-01-02 as a structured vocabulary for expert inspection rather than evidence from representative users or universal severity criteria; recheck within 120 days.
 - Rampstack `usability-testing`: GitHub `main` at `e5bc67519991` inspected 2026-10-03; repository license is MIT. Recheck within 30 days.
