@@ -6,17 +6,18 @@ import { verifyBackendShardReceipts } from './test-backend-shards';
 
 const MAX_RECEIPT_BYTES = 1024 * 1024;
 
-function main(): void {
-  const args = process.argv.slice(2);
-  const shardCount = args.length === 1 && /^\d+$/u.test(args[0]!) ? Number(args[0]) : 0;
-  const context = readCiBackendShardContext();
+export function verifyBackendShardArtifacts(
+  context: ReturnType<typeof readCiBackendShardContext>,
+  shardCount: number,
+): ReturnType<typeof verifyBackendShardReceipts> {
   if (
-    context.platform !== 'windows' ||
+    !['windows', 'macos', 'linux'].includes(context.platform) ||
+    !/^[1-9]\d*$/u.test(context.runAttempt) ||
     !Number.isSafeInteger(shardCount) ||
     shardCount < 1 ||
     shardCount > context.inventory.length
   ) {
-    throw new Error('Invalid Windows backend shard coverage request');
+    throw new Error('Invalid backend shard coverage request');
   }
   const root = join(context.runnerTemp, 'kory-backend-shard-receipts');
   const stat = lstatSync(root);
@@ -25,7 +26,7 @@ function main(): void {
   }
   const expected = Array.from(
     { length: shardCount },
-    (_, index) => `windows-backend-shard-${context.runAttempt}-${index}`,
+    (_, index) => `${context.platform}-backend-shard-${context.runAttempt}-${index}`,
   );
   const actual = readdirSync(root).sort();
   const expectedNames = [...expected].sort();
@@ -33,7 +34,7 @@ function main(): void {
     actual.length !== expectedNames.length ||
     actual.some((name, i) => name !== expectedNames[i])
   ) {
-    throw new Error('Missing or extra Windows backend shard artifacts');
+    throw new Error('Missing or extra backend shard artifacts');
   }
   const receipts = expected.map((name, index) => {
     const directory = join(root, name);
@@ -62,7 +63,7 @@ function main(): void {
     }
     return receipt;
   });
-  const result = verifyBackendShardReceipts(
+  return verifyBackendShardReceipts(
     context.inventory,
     context.headSHA,
     context.runId,
@@ -71,8 +72,16 @@ function main(): void {
     shardCount,
     receipts,
   );
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  const shardCount = args.length === 1 && /^\d+$/u.test(args[0]!) ? Number(args[0]) : 0;
+  const context = readCiBackendShardContext();
+  const result = verifyBackendShardArtifacts(context, shardCount);
+  const label = { windows: 'Windows', macos: 'macOS', linux: 'Linux' }[context.platform];
   console.log(
-    `Verified all ${result.files} Windows backend test files across ${shardCount} successful shards (${result.inventorySHA256}).`,
+    `Verified all ${result.files} ${label} backend test files across ${shardCount} successful shards (${result.inventorySHA256}).`,
   );
 }
 

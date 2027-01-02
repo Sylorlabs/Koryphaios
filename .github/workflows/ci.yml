@@ -23,6 +23,8 @@ env:
 
 jobs:
   lint-and-test:
+    needs: linux-backend-shards
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
 
@@ -80,8 +82,28 @@ jobs:
       - name: Verify backend shard coverage planner
         run: bun test scripts/test-backend-shards.test.ts scripts/test-backend-isolated-reconciliation.test.ts
 
-      - name: Run tests
-        run: bun run test:core
+      - name: Require successful Linux backend shards
+        shell: bash
+        env:
+          BACKEND_SHARD_RESULT: ${{ needs.linux-backend-shards.result }}
+        run: |
+          if [ "$BACKEND_SHARD_RESULT" != success ]; then
+            echo "::error::Linux backend shards did not all succeed"
+            exit 1
+          fi
+
+      - name: Download this run's Linux backend shard receipts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: linux-backend-shard-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/kory-backend-shard-receipts
+          merge-multiple: false
+
+      - name: Verify complete Linux backend coverage
+        run: bun run scripts/verify-backend-shards.ts 4
+
+      - name: Run frontend tests
+        run: bun run --filter frontend test
 
       - name: Run shared transcript tests
         run: bun test shared/src/transcript
@@ -128,6 +150,8 @@ jobs:
   # Preserve the existing macOS check name and full test sequence.
   cross-platform-test-macos:
     name: cross-platform-test (macos-latest)
+    needs: macos-backend-shards
+    if: ${{ always() }}
     runs-on: macos-latest
     timeout-minutes: 90
 
@@ -151,11 +175,110 @@ jobs:
       - name: Type check (mcp-server)
         run: bun run --filter @koryphaios/mcp-server typecheck
 
-      - name: Run backend tests
-        run: bun run test:backend:isolated
+      - name: Require successful macOS backend shards
+        shell: bash
+        env:
+          BACKEND_SHARD_RESULT: ${{ needs.macos-backend-shards.result }}
+        run: |
+          if [ "$BACKEND_SHARD_RESULT" != success ]; then
+            echo "::error::macOS backend shards did not all succeed"
+            exit 1
+          fi
+
+      - name: Download this run's macOS backend shard receipts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: macos-backend-shard-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/kory-backend-shard-receipts
+          merge-multiple: false
+
+      - name: Verify complete macOS backend coverage
+        run: bun run scripts/verify-backend-shards.ts 4
 
       - name: Run frontend tests
         run: bun run --filter frontend test
+
+  # Every Linux backend file uses the same exact full-inventory isolated runner.
+  linux-backend-shards:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install OS sandbox engine (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
+      - name: Run exact backend shard
+        run: bun run test:backend:isolated --shard=${{ matrix.shard }}/4
+
+      - name: Upload complete backend shard receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-backend-shard-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/backend-shard-${{ matrix.shard }}.json
+          retention-days: 1
+          if-no-files-found: error
+
+  # Every macOS backend file uses the same exact full-inventory isolated runner.
+  macos-backend-shards:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run exact backend shard
+        run: bun run test:backend:isolated --shard=${{ matrix.shard }}/4
+
+      - name: Upload complete backend shard receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-backend-shard-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/backend-shard-${{ matrix.shard }}.json
+          retention-days: 1
+          if-no-files-found: error
 
   # Every Windows backend file uses the original isolated runner, assigned
   # by the canonical full inventory rather than a selected subset of tests.

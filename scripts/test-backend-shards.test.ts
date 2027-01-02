@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   canonicalBackendTestInventory,
   checkBackendTestDiscovery,
@@ -6,7 +9,9 @@ import {
   parseBackendShardArgument,
   verifyBackendShardReceipts,
   type BackendShardReceipt,
+  type BackendShardPlatform,
 } from './test-backend-shards';
+import { verifyBackendShardArtifacts } from './verify-backend-shards';
 
 const paths = [
   'backend/src/z.test.ts',
@@ -19,7 +24,7 @@ const headSHA = 'a'.repeat(40);
 const runId = '12345';
 const runAttempt = '2';
 
-function receipts(count = 3): BackendShardReceipt[] {
+function receipts(count = 3, platform: BackendShardPlatform = 'windows'): BackendShardReceipt[] {
   return Array.from({ length: count }, (_, shardIndex) => {
     const plan = planBackendTestShard(paths, shardIndex, count);
     return {
@@ -27,7 +32,7 @@ function receipts(count = 3): BackendShardReceipt[] {
       headSHA,
       runId,
       runAttempt,
-      platform: 'windows',
+      platform,
       shardIndex,
       shardCount: count,
       inventorySHA256: plan.inventorySHA256,
@@ -136,5 +141,54 @@ describe('complete backend shard coverage', () => {
     expect(() =>
       verifyBackendShardReceipts(paths, headSHA, runId, runAttempt, 'windows', 3, [...good, first]),
     ).toThrow();
+  });
+
+  test('accepts only actual-platform artifact names and complete receipts for all three platforms', () => {
+    for (const platform of ['windows', 'macos', 'linux'] as const) {
+      const runnerTemp = mkdtempSync(join(tmpdir(), 'backend-shard-artifacts-'));
+      try {
+        const context = { headSHA, runId, runAttempt, platform, inventory: paths, runnerTemp };
+        const root = join(runnerTemp, 'kory-backend-shard-receipts');
+        mkdirSync(root);
+        const good = receipts(3, platform);
+        const write = (receipt: BackendShardReceipt) => {
+          const directory = join(
+            root,
+            `${platform}-backend-shard-${runAttempt}-${receipt.shardIndex}`,
+          );
+          mkdirSync(directory, { recursive: true });
+          writeFileSync(
+            join(directory, `backend-shard-${receipt.shardIndex}.json`),
+            JSON.stringify(receipt),
+          );
+        };
+        for (const receipt of good) write(receipt);
+        const expected = { files: paths.length, inventorySHA256: good[0]!.inventorySHA256 };
+        expect(verifyBackendShardArtifacts(context, 3)).toEqual(expected);
+        expect(() => verifyBackendShardArtifacts({ ...context, runAttempt: 'invalid' }, 3)).toThrow(
+          'Invalid backend shard coverage request',
+        );
+
+        const otherPlatform = platform === 'windows' ? 'macos' : 'windows';
+        write({ ...good[0]!, platform: otherPlatform });
+        expect(() => verifyBackendShardArtifacts(context, 3)).toThrow('receipt identity');
+        write(good[0]!);
+        const foreignName = join(root, `${otherPlatform}-backend-shard-${runAttempt}-0`);
+        mkdirSync(foreignName);
+        expect(() => verifyBackendShardArtifacts(context, 3)).toThrow('Missing or extra');
+        rmSync(foreignName, { recursive: true });
+        expect(verifyBackendShardArtifacts(context, 3)).toEqual(expected);
+
+        const staleName = join(root, `${platform}-backend-shard-1-0`);
+        mkdirSync(staleName);
+        expect(() => verifyBackendShardArtifacts(context, 3)).toThrow('Missing or extra');
+        rmSync(staleName, { recursive: true });
+        const receiptDirectory = join(root, `${platform}-backend-shard-${runAttempt}-0`);
+        rmSync(receiptDirectory, { recursive: true });
+        expect(() => verifyBackendShardArtifacts(context, 3)).toThrow('Missing or extra');
+      } finally {
+        rmSync(runnerTemp, { recursive: true, force: true });
+      }
+    }
   });
 });
