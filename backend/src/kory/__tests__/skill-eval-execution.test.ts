@@ -876,7 +876,13 @@ describe('V1 skill evaluation execution', () => {
   });
 
   test('keeps every executable V1 full-task fixture red before model intervention', async () => {
+    const catalogStartedAt = performance.now();
+    console.log('[fixture-work-phase] catalog:start');
     const packages = loadV1SkillPackages().packages;
+    const auditStartedAt = performance.now();
+    console.log(
+      `[fixture-work-phase] audit:start packages=${packages.length} catalogMs=${Math.round(auditStartedAt - catalogStartedAt)}`,
+    );
     const readiness = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
@@ -884,6 +890,9 @@ describe('V1 skill evaluation execution', () => {
     );
     const readyScenarioIds = new Set(
       readiness.filter((item) => item.ready).map((item) => item.scenarioId),
+    );
+    console.log(
+      `[fixture-work-phase] audit:end rows=${readiness.length} ready=${readyScenarioIds.size} elapsedMs=${Math.round(performance.now() - auditStartedAt)}`,
     );
     // Real-runtime fixtures drive bounded child processes and real browser sessions. They assert
     // red-then-green in their own dedicated suites; sweeping them here would accumulate
@@ -979,6 +988,9 @@ describe('V1 skill evaluation execution', () => {
     expect(registeredRealRuntimeScenarioIds).toEqual(expectedRealRuntimeScenarioIds.sort());
     for (const scenarioId of registeredRealRuntimeScenarioIds) readyScenarioIds.delete(scenarioId);
 
+    const pairSweepStartedAt = performance.now();
+    let completedPairs = 0;
+    console.log(`[fixture-work-phase] pairs:start eligible=${readyScenarioIds.size}`);
     for (const skillPackage of packages) {
       for (const task of skillPackage.evaluation.tasks) {
         if (!readyScenarioIds.has(task.id)) continue;
@@ -1017,8 +1029,17 @@ describe('V1 skill evaluation execution', () => {
         // On assertion failure, afterEach still owns the registered cleanup.
         result.cleanup();
         cleanups.pop();
+        completedPairs++;
+        if (completedPairs === 1 || completedPairs % 8 === 0) {
+          console.log(
+            `[fixture-work-phase] pairs:progress completed=${completedPairs} elapsedMs=${Math.round(performance.now() - pairSweepStartedAt)}`,
+          );
+        }
       }
     }
+    console.log(
+      `[fixture-work-phase] pairs:end completed=${completedPairs} elapsedMs=${Math.round(performance.now() - pairSweepStartedAt)}`,
+    );
     // Ready fixtures now include real-runtime evaluators (bounded local processes and real
     // browser sessions), so the full sweep needs a wider budget than the source-only fixtures.
   }, 240_000);
