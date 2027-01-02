@@ -1,0 +1,83 @@
+name: V0.5 Public Preview Diagnostic
+
+# Restricted sample build only, not a deployment or release check.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-public-demo-ci-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.3.14'
+
+jobs:
+  public-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check frontend TypeScript and Svelte
+        working-directory: frontend
+        run: bun run check
+
+      # These fixtures select preview mode themselves and include desktop-mode
+      # negative controls. Do not force preview mode globally during tests.
+      - name: Run all reviewed public preview regressions
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        working-directory: frontend
+        shell: bash
+        run: |
+          tests=(
+            src/lib/components/PublicPreviewPickerStorage.test.ts
+            src/lib/components/shell/useAgentRail.public-preview.test.ts
+            src/lib/components/shell/workspace-tabs.public-preview.svelte.test.ts
+            src/lib/components/shell/WorkspaceAdd.public-preview.test.ts
+            src/lib/public-preview-runs.svelte.test.ts
+            src/lib/public-preview-workspace.test.ts
+            src/lib/stores/composer-drafts.public-preview.test.ts
+            src/lib/stores/notes-settings.public-preview.test.ts
+            src/lib/stores/theme.public-preview.test.ts
+            src/lib/utils/preview-preference-storage.test.ts
+          )
+          for file in "${tests[@]}"; do
+            test -f "$file"
+          done
+          bun run test "${tests[@]}"
+
+      # Collect independent build diagnostics even if focused tests failed.
+      # No continue-on-error: failures still fail the diagnostic job.
+      - name: Build restricted static demo
+        id: demo-build
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        working-directory: frontend
+        env:
+          BUILD_MODE: static
+          DEMO_BASE: /demo-app
+          VITE_KORY_PUBLIC_PREVIEW: '1'
+        run: bun run build
+
+      - name: Check generated entry and original logo
+        if: ${{ !cancelled() && steps.demo-build.outcome == 'success' }}
+        working-directory: frontend
+        run: |
+          test -s build/client/index.html
+          test -d build/client/_app/immutable
+          test -s build/client/logo-64.png
+          cmp -s static/logo-64.png build/client/logo-64.png
