@@ -18,7 +18,7 @@
   });
 
   async function handleInstall() {
-    if (installing) return;
+    if (installing || updater.installing || updater.checking) return;
     installing = true;
     try {
       const ok = await updater.installUpdateAndRestart();
@@ -39,11 +39,13 @@
   }
 
   function handleDismiss() {
+    if (installing || updater.installing) return;
     updater.closeDialog();
     updater.dismissUpdate();
   }
 
   async function handleRetry() {
+    if (installing || updater.installing || updater.checking) return;
     updater.resetInstallState();
     // Re-run the check so a fixed connection can clear the failure instead
     // of leaving Install disabled behind a stale error.
@@ -176,18 +178,18 @@
           Full changelog
         </button>
         <div class="grow"></div>
-        <button onclick={handleDismiss} disabled={installing} class="btn btn-secondary">
+        <button onclick={handleDismiss} disabled={installing || updater.installing} class="btn btn-secondary">
           Later
         </button>
         {#if updater.error}
-          <button onclick={handleRetry} class="btn btn-secondary"> Retry </button>
+          <button onclick={handleRetry} disabled={installing || updater.installing || updater.checking} class="btn btn-secondary"> Retry </button>
         {/if}
         <button
           onclick={handleInstall}
-          disabled={installing || !!updater.error}
+          disabled={installing || updater.installing || updater.checking || !!updater.error}
           class="btn btn-primary flex items-center gap-1.5"
         >
-          {#if installing}
+          {#if installing || updater.installing}
             <Loader2 size={14} class="animate-spin" />
             {#if updater.downloadProgress > 0}
               {updater.downloadProgress}%

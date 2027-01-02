@@ -60,7 +60,7 @@
 {#if variant === 'button'}
   <button
     onclick={handleCheck}
-    disabled={updater.checking}
+    disabled={updater.checking || updater.installing}
     class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium 
            text-[var(--color-text-secondary)] 
            hover:text-[var(--color-text-primary)] 
@@ -86,7 +86,7 @@
 {:else}
   <button
     onclick={handleCheck}
-    disabled={updater.checking}
+    disabled={updater.checking || updater.installing}
     class="w-full flex items-center gap-3 px-4 py-2 text-left text-sm 
            text-[var(--color-text-secondary)]
            hover:text-[var(--color-text-primary)]

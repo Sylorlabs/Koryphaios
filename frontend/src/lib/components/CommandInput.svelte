@@ -655,6 +655,7 @@
   function findModelDef(
     provider: string,
     model: string | undefined,
+    exactFreebuffReasoning = false,
   ):
     | {
         id: string;
@@ -699,6 +700,12 @@
           aliases?: string[];
         }>
       | undefined;
+    // Freebuff effort metadata belongs to the exact routed model/account, not
+    // a similar-looking or old picker ID. Other model display lookups retain
+    // their existing behavior.
+    if (provider === 'freebuff' && exactFreebuffReasoning) {
+      return catalog?.find((item) => item.id === model);
+    }
     // Tolerant fallback: `:free` routes, a provider name inside the id, and
     // dot/dash/underscore variants all resolve to the catalog entry.
     if (provider === 'codex') return catalog?.find((item) => item.id === model || item.aliases?.includes(model));
@@ -706,12 +713,12 @@
   }
 
   function effectiveReasoningConfig(provider: string, model: string | undefined) {
-    const def = findModelDef(provider, model);
+    const def = findModelDef(provider, model, true);
     // Levels the provider/CLI/models.dev reported for this exact model are
     // authoritative — including an explicit [] meaning "this model has NO
     // effort control". No static fallback; no canReason guess.
     if (Array.isArray(def?.reasoningLevels)) {
-      return buildReasoningConfigFromLevels(def.reasoningLevels);
+      return buildReasoningConfigFromLevels(def.reasoningLevels, 'reasoning.effort', provider);
     }
     return null;
   }
@@ -1479,6 +1486,8 @@
       const opt = config.options.find((o) => o.value === value);
       if (opt) return opt.label;
     }
+    // No display guess for a missing or stale exact Freebuff ladder.
+    if (currentProvider === 'freebuff') return value;
     // Fallback for Auto/None/Max etc
     if (value === 'none') return 'None';
     if (value === 'low') return 'Low';

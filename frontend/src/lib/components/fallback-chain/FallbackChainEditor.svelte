@@ -22,6 +22,7 @@
   import {
     FALLBACK_CHAIN_MAX_STEPS,
     FALLBACK_REASONING_LEVELS,
+    buildReasoningConfigFromLevels,
     createEmptyFallbackChain,
     fallbackStepKey,
     type FallbackChain,
@@ -188,6 +189,25 @@
 
   function reasoningOptions(step: FallbackStep) {
     const reported = optionByValue.get(`${step.provider}:${step.model}`)?.reasoningLevels;
+    if (step.provider === 'freebuff') {
+      // This saved-step schema supports only its existing wire values. Label
+      // them using the full exact account/model ladder, never a guessed list.
+      const config = buildReasoningConfigFromLevels(reported, 'reasoning.effort', 'freebuff');
+      const selectable = config?.options.filter((option) =>
+        (FALLBACK_REASONING_LEVELS as readonly string[]).includes(option.value),
+      ) ?? [];
+      const choices = [
+        { value: '', label: 'Default' },
+        ...selectable.map(({ value, label }) => ({ value, label })),
+      ];
+      if (step.reasoningLevel && !choices.some((option) => option.value === step.reasoningLevel)) {
+        return [
+          ...choices,
+          { value: step.reasoningLevel, label: `${step.reasoningLevel} (not currently offered)`, disabled: true },
+        ];
+      }
+      return choices;
+    }
     const levels = reported?.length
       ? FALLBACK_REASONING_LEVELS.filter((level) => reported.includes(level))
       : [...FALLBACK_REASONING_LEVELS];

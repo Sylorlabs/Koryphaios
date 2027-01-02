@@ -272,6 +272,251 @@ describe('update simulation: manifest to user-visible state', () => {
     expect(invoke).not.toHaveBeenCalledWith('install_update');
   });
 
+  it('shares an overlapping signed check and does not install while it is pending', async () => {
+    mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
+    const { updater } = await loadStore();
+    updater.stopPeriodicChecks();
+    let rejectCheck!: (error: Error) => void;
+    const pendingCheck = new Promise((_resolve, reject) => {
+      rejectCheck = reject;
+    });
+    invoke.mockClear();
+    invoke.mockImplementation((command: string) =>
+      command === 'check_for_updates' ? pendingCheck : Promise.resolve(undefined),
+    );
+
+    const background = updater.checkForUpdates(true);
+    const manual = updater.checkForUpdates(false);
+    try {
+      expect(manual).toBe(background);
+      expect(updater.checking).toBe(true);
+      expect(await updater.installUpdateAndRestart()).toBe(false);
+      expect(invoke.mock.calls).toEqual([['check_for_updates']]);
+    } finally {
+      rejectCheck(new Error('network offline'));
+      await background;
+      await manual;
+    }
+    expect(await background).toBeNull();
+    expect(await manual).toBeNull();
+    expect(updater.checking).toBe(false);
+    expect(updater.error).toContain('Could not reach the update server');
+
+    mockCheck({ available: false, version: null, notes: null, pub_date: null });
+    expect((await updater.checkForUpdates(false))?.available).toBe(false);
+    expect(updater.error).toBeNull();
+  });
+
+  it('publishes a rejected signed check to a late manual join before releasing the lane', async () => {
+    mockCheck({ available: false, version: null, notes: null, pub_date: null });
+    const { updater } = await loadStore();
+    updater.stopPeriodicChecks();
+    let rejectCheck!: (error: Error) => void;
+    const pendingCheck = new Promise((_resolve, reject) => {
+      rejectCheck = reject;
+    });
+    invoke.mockClear();
+    invoke.mockImplementation((command: string) =>
+      command === 'check_for_updates' ? pendingCheck : Promise.resolve(undefined),
+    );
+    const background = updater.checkForUpdates(true);
+    let manual: ReturnType<typeof updater.checkForUpdates> | undefined;
+    const failure = new Error('network offline');
+    try {
+      // Let the independent activity probe settle first. The two microtask
+      // turns then put the join after the native rejection is collected but
+      // before publication of the tagged result. V1 returned null in this gap
+      // and had already discarded the silent diagnostic.
+      await settle();
+      rejectCheck(failure);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(updater.checking).toBe(true);
+      manual = updater.checkForUpdates(false);
+      expect(manual).toBe(background);
+      expect(invoke.mock.calls).toEqual([['check_for_updates']]);
+      expect(await manual).toBeNull();
+      expect(updater.error).toContain('Could not reach the update server');
+      expect(updater.checking).toBe(false);
+    } finally {
+      rejectCheck(failure);
+      await background;
+      await manual;
+    }
+
+    invoke.mockRejectedValueOnce(new Error('signature mismatch'));
+    const next = updater.checkForUpdates(false);
+    expect(next).not.toBe(background);
+    expect(await next).toBeNull();
+    expect(updater.error).toContain('could not be verified');
+    expect(updater.checking).toBe(false);
+    expect(invoke.mock.calls).toEqual([['check_for_updates'], ['check_for_updates']]);
+  });
+
+  it('starts a fresh manual check queued at background publication rather than joining a settled failure', async () => {
+    mockCheck({ available: false, version: null, notes: null, pub_date: null });
+    const { updater } = await loadStore();
+    updater.stopPeriodicChecks();
+    invoke.mockClear();
+    invoke.mockRejectedValueOnce(new Error('network offline'));
+    invoke.mockRejectedValueOnce(new Error('signature mismatch'));
+    let manual: ReturnType<typeof updater.checkForUpdates> | undefined;
+    const warning = vi.spyOn(console, 'warn').mockImplementationOnce(() => {
+      // The warning is the actual background failure publication seam.
+      // This queued call must see the lane released in that same turn.
+      queueMicrotask(() => {
+        manual = updater.checkForUpdates(false);
+      });
+    });
+    const background = updater.checkForUpdates(true);
+    try {
+      expect(await background).toBeNull();
+      await settle();
+      expect(manual).toBeDefined();
+      expect(manual).not.toBe(background);
+      expect(await manual).toBeNull();
+      expect(updater.error).toContain('could not be verified');
+      expect(updater.checking).toBe(false);
+      expect(invoke.mock.calls).toEqual([['check_for_updates'], ['check_for_updates']]);
+    } finally {
+      warning.mockRestore();
+      await background;
+      await manual;
+    }
+  });
+
+  it.each(['check', 'install'] as const)(
+    'does not record a launch auto-attempt when a foreground %s acquires the lane first',
+    async (owner) => {
+      launchAutoUpdate = true;
+      const marker = 'koryphaios.updater.autoInstallAttemptedVersion';
+      const launchOffer = { available: true, version: '0.6.0', notes: 'x', pub_date: null };
+      const nextOffer = { available: true, version: '0.7.0', notes: 'new', pub_date: null };
+      let resolveLaunch!: (value: typeof launchOffer) => void;
+      const launchCheck = new Promise<typeof launchOffer>((resolve) => {
+        resolveLaunch = resolve;
+      });
+      let resolveCheck!: (value: typeof nextOffer) => void;
+      const foregroundCheck = new Promise<typeof nextOffer>((resolve) => {
+        resolveCheck = resolve;
+      });
+      let resolveInstall!: () => void;
+      const foregroundInstall = new Promise<void>((resolve) => {
+        resolveInstall = resolve;
+      });
+      let checks = 0;
+      invoke.mockImplementation((command: string) => {
+        if (command === 'should_auto_update_at_launch') return Promise.resolve(true);
+        if (command === 'check_for_updates') return ++checks === 1 ? launchCheck : foregroundCheck;
+        if (command === 'install_update') return foregroundInstall;
+        return Promise.resolve(undefined);
+      });
+      const { updater } = await loadStore();
+      let foreground: Promise<unknown> | undefined;
+      // Start the competing request in the first microtask that observes
+      // publication. Its microtask is already queued when the initial launch
+      // check fulfills, before the initialization await can resume.
+      const collision = (async () => {
+        for (let i = 0; i < 30; i++) {
+          if (!updater.checking) {
+            foreground =
+              owner === 'check'
+                ? updater.checkForUpdates(false)
+                : updater.installUpdateAndRestart();
+            return;
+          }
+          await Promise.resolve();
+        }
+        throw new Error('Launch check did not publish within the synthetic microtask window');
+      })();
+      try {
+        expect(updater.checking).toBe(true);
+        expect(checks).toBe(1);
+        resolveLaunch(launchOffer);
+        await collision;
+        await settle();
+        expect(foreground).toBeDefined();
+        expect(updater.updateInfo?.version).toBe('0.6.0');
+        expect(updater.checking).toBe(owner === 'check');
+        expect(updater.installing).toBe(owner === 'install');
+        expect(storage.getItem(marker)).toBeNull();
+        expect(updater.launchInstalling).toBe(false);
+        expect(updater.dialogOpen).toBe(false);
+        expect(updater.error).toBeNull();
+        expect(checks).toBe(owner === 'check' ? 2 : 1);
+        expect(invoke.mock.calls.filter(([command]) => command === 'install_update')).toHaveLength(
+          owner === 'install' ? 1 : 0,
+        );
+
+        resolveCheck(nextOffer);
+        resolveInstall();
+        await foreground;
+        await settle();
+        expect(updater.updateInfo?.version).toBe(owner === 'check' ? '0.7.0' : '0.6.0');
+        expect(updater.checking).toBe(false);
+        expect(updater.installing).toBe(false);
+        expect(storage.getItem(marker)).toBeNull();
+        expect(updater.launchInstalling).toBe(false);
+        expect(updater.dialogOpen).toBe(false);
+        expect(updater.error).toBeNull();
+        expect(invoke.mock.calls.filter(([command]) => command === 'install_update')).toHaveLength(
+          owner === 'install' ? 1 : 0,
+        );
+      } finally {
+        resolveLaunch(launchOffer);
+        resolveCheck(nextOffer);
+        resolveInstall();
+        await collision.catch(() => {});
+        await foreground;
+        await settle();
+        updater.stopPeriodicChecks();
+      }
+    },
+  );
+
+  it('preserves the current install offer and progress during concurrent requests', async () => {
+    let handler: ((e: { payload: unknown }) => void) | undefined;
+    listen.mockImplementation((_evt: string, cb: (e: { payload: unknown }) => void) => {
+      handler = cb;
+      return Promise.resolve(() => {});
+    });
+    mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
+    const { updater } = await loadStore();
+    updater.stopPeriodicChecks();
+    await vi.waitFor(() => expect(handler).toBeDefined());
+    let resolveInstall!: () => void;
+    const pendingInstall = new Promise<void>((resolve) => {
+      resolveInstall = resolve;
+    });
+    invoke.mockClear();
+    invoke.mockImplementation((command: string) =>
+      command === 'install_update'
+        ? pendingInstall
+        : Promise.resolve({ available: true, version: '0.7.0', notes: 'new', pub_date: null }),
+    );
+
+    const installation = updater.installUpdateAndRestart();
+    try {
+      expect(updater.installing).toBe(true);
+      handler!({ payload: { chunkLength: 40, contentLength: 100 } });
+      expect(updater.downloadProgress).toBe(40);
+      expect(await updater.checkForUpdates(true)).toBeNull();
+      expect(await updater.checkForUpdates(false)).toBeNull();
+      expect(await updater.installUpdateAndRestart()).toBe(false);
+      updater.resetInstallState();
+      expect(updater.downloadProgress).toBe(40);
+      expect(updater.updateInfo?.version).toBe('0.6.0');
+      expect(invoke.mock.calls).toEqual([['install_update']]);
+    } finally {
+      resolveInstall();
+      await installation;
+    }
+    expect(updater.installing).toBe(false);
+    expect(await installation).toBe(true);
+    expect((await updater.checkForUpdates(true))?.version).toBe('0.7.0');
+    expect(updater.downloadProgress).toBe(0);
+  });
+
   it('surfaces a failed install so the user can retry', async () => {
     // Register the progress listener before loading, so a partial bar can be
     // built up and then proven to reset when the install fails.
@@ -289,6 +534,7 @@ describe('update simulation: manifest to user-visible state', () => {
 
     invoke.mockRejectedValueOnce(new Error('signature mismatch'));
     expect(await updater.installUpdateAndRestart()).toBe(false);
+    expect(updater.installing).toBe(false);
     expect(updater.error).toContain('could not be verified');
     // A failed install must not leave a frozen partial bar behind. The reset
     // happens at the top of installUpdateAndRestart, so it holds regardless of

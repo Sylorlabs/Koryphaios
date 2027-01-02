@@ -11,6 +11,10 @@ export interface UpdateInfo {
   pubDate: string | null;
 }
 
+type SignedCheckResult =
+  | { kind: 'checked'; info: UpdateInfo; activity: UpdateReleaseActivity | null | undefined }
+  | { kind: 'failed'; cause: unknown; activity: UpdateReleaseActivity | null | undefined };
+
 export interface UpdateState {
   checking: boolean;
   updateAvailable: boolean;
@@ -72,10 +76,13 @@ function createUpdaterStore() {
   let releaseActivity = $state<UpdateReleaseActivity | null>(null);
   /** True only while the one launch-time auto-install is in flight. */
   let launchInstalling = $state(false);
+  let installingUpdate = $state(false);
 
   // Private
   let checkInterval: ReturnType<typeof setInterval> | null = null;
   let activityInterval: ReturnType<typeof setInterval> | null = null;
+  let checkInFlight: Promise<UpdateInfo | null> | null = null;
+  let interactiveCheckRequested = false;
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   const updaterEnabled = isTauri && !import.meta.env.DEV;
   let updateDownloaded = false;
@@ -164,7 +171,11 @@ function createUpdaterStore() {
     ) {
       return 'Could not reach the update server. Check your internet connection and try again.';
     }
-    if (text.includes('404') || text.includes('not found') || text.includes('no update available')) {
+    if (
+      text.includes('404') ||
+      text.includes('not found') ||
+      text.includes('no update available')
+    ) {
       return 'No update is available right now.';
     }
     if (text.includes('pem') || text.includes('public key') || text.includes('pubkey')) {
@@ -176,20 +187,32 @@ function createUpdaterStore() {
     return 'The update did not complete. Try again later.';
   }
 
-  async function checkForUpdates(silent = false): Promise<UpdateInfo | null> {
+  function checkForUpdates(silent = false): Promise<UpdateInfo | null> {
     if (!updaterEnabled) {
       // A manual check outside the packaged app must say so instead of going
       // silent. Silent background checks stay quiet.
       if (!silent) error = 'Updates are only available in the installed Koryphaios app.';
-      return null;
+      return Promise.resolve(null);
     }
 
-    checking = true;
-    // A silent background check must not clear or set the error the install
-    // dialog shows: a transient network failure there would otherwise read as
-    // "Update failed" and disable Install until the next successful check.
-    if (!silent) error = null;
+    // Do not change the offered version, native cached update, progress, or
+    // error while the current installation owns them.
+    if (installingUpdate) return Promise.resolve(null);
+    // A manual request can join a background check and must still receive
+    // any actionable error from that one actual signed-manifest check.
+    if (!silent) {
+      interactiveCheckRequested = true;
+      error = null;
+    }
+    if (checkInFlight) return checkInFlight;
 
+    checking = true;
+    checkInFlight = runUpdateCheck().then(publishUpdateCheck);
+    return checkInFlight;
+  }
+
+  async function runUpdateCheck(): Promise<SignedCheckResult> {
+    let activity: UpdateReleaseActivity | null | undefined;
     try {
       const [tauriCheck, activityResult] = await Promise.allSettled([
         invoke<{
@@ -203,7 +226,7 @@ function createUpdaterStore() {
       // The release-activity probe is independent of the signed manifest. A
       // manifest failure must not hide a release that GitHub Actions is still
       // building, and vice versa.
-      if (activityResult.status === 'fulfilled') releaseActivity = activityResult.value;
+      if (activityResult.status === 'fulfilled') activity = activityResult.value;
       if (tauriCheck.status === 'rejected') throw tauriCheck.reason;
       const result = tauriCheck.value;
 
@@ -214,8 +237,31 @@ function createUpdaterStore() {
         pubDate: result.pub_date,
       };
 
+      return { kind: 'checked', info, activity };
+    } catch (cause) {
+      return { kind: 'failed', cause, activity };
+    }
+  }
+
+  /** Publish the signed verdict and release its lane in one synchronous turn. */
+  function publishUpdateCheck(result: SignedCheckResult): UpdateInfo | null {
+    try {
+      if (result.activity !== undefined) releaseActivity = result.activity;
+      if (result.kind === 'failed') {
+        const err = result.cause;
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        if (interactiveCheckRequested) {
+          error = describeUpdateError(errorMsg);
+          console.error('Failed to check for updates:', err, `(raw: ${errorMsg})`);
+        } else {
+          console.warn('Background update check failed:', errorMsg);
+        }
+        return null;
+      }
+
+      const { info } = result;
       updateInfo = info;
-      updateAvailable = result.available;
+      updateAvailable = info.available;
       lastChecked = new Date();
 
       // If update is available, show the banner.
@@ -224,25 +270,17 @@ function createUpdaterStore() {
       // giving the false impression that the update was pre-downloaded. The
       // real download happens during installUpdateAndRestart(), with live
       // progress events wired through to the UI.
-      if (result.available) {
+      if (info.available) {
         showUpdateBanner = true;
         downloadedBytes = 0;
         downloadProgress = 0;
       }
 
       return info;
-    } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      if (!silent) {
-        error = describeUpdateError(errorMsg);
-        console.error('Failed to check for updates:', err, `(raw: ${errorMsg})`);
-      } else {
-        console.warn('Background update check failed:', errorMsg);
-      }
-
-      return null;
     } finally {
       checking = false;
+      interactiveCheckRequested = false;
+      checkInFlight = null;
     }
   }
 
@@ -253,9 +291,10 @@ function createUpdaterStore() {
    * caller can reset its UI state.
    */
   async function installUpdateAndRestart(): Promise<boolean> {
-    if (!updaterEnabled || !updateAvailable) {
+    if (!updaterEnabled || !updateAvailable || checking || installingUpdate) {
       return false;
     }
+    installingUpdate = true;
 
     // Reset progress tracking for this install attempt.
     downloadedBytes = 0;
@@ -276,11 +315,14 @@ function createUpdaterStore() {
       downloadProgress = 0;
       downloadedBytes = 0;
       return false;
+    } finally {
+      installingUpdate = false;
     }
   }
 
   /** Reset the install/error state so the UI can recover after a failure. */
   function resetInstallState(): void {
+    if (installingUpdate) return;
     error = null;
     downloadProgress = 0;
     downloadedBytes = 0;
@@ -435,7 +477,19 @@ function createUpdaterStore() {
       // release on every launch forever. The title-bar pill still offers that
       // release, so the user can install it deliberately.
       const alreadyAttempted = offeredVersion !== null && readStoredVersion() === offeredVersion;
-      if (autoUpdateAtLaunch && info?.available && offeredVersion && !alreadyAttempted) {
+      // Another foreground check or install may acquire the lane after the
+      // launch check publishes, before this continuation runs. Never mark or
+      // display an auto-install attempt for that other owner's operation.
+      if (
+        autoUpdateAtLaunch &&
+        info?.available &&
+        offeredVersion &&
+        !alreadyAttempted &&
+        updateAvailable &&
+        updateInfo?.version === offeredVersion &&
+        !checking &&
+        !installingUpdate
+      ) {
         writeStoredVersion(offeredVersion);
         launchInstalling = true;
         const installed = await installUpdateAndRestart();
@@ -523,6 +577,9 @@ function createUpdaterStore() {
     },
     get launchInstalling() {
       return launchInstalling;
+    },
+    get installing() {
+      return installingUpdate;
     },
 
     // Methods
