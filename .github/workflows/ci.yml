@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'release/koryphaios-v05-reviewed-20270102']
   pull_request:
     branches: [master, main]
+
+permissions:
+  contents: read
 
 # Cancel superseded runs on the same ref so a rapid push series does not queue
 # three full matrix jobs per commit and burn runner minutes. Release workflows

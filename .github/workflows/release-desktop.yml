@@ -184,6 +184,12 @@ jobs:
           path: frontend/build/client
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-compatibility-stamp
+          path: compat-hash.json
+          if-no-files-found: error
+          retention-days: 1
 
   build-backends:
     runs-on: ubuntu-24.04
@@ -432,6 +438,47 @@ jobs:
         with:
           name: backend-x86_64-unknown-linux-gnu
           path: desktop/src-tauri/embedded-backend
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-compatibility-stamp
+          path: ${{ runner.temp }}/kory-release-compatibility
+      - name: Restore exact verified release compatibility stamp
+        env:
+          EXPECTED_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          STAMP="$RUNNER_TEMP/kory-release-compatibility/compat-hash.json"
+          FRONTEND="$GITHUB_WORKSPACE/frontend/build/client/kory-bundle.json"
+          RECEIPT="$GITHUB_WORKSPACE/desktop/src-tauri/embedded-backend/koryphaios-backend-x86_64-unknown-linux-gnu.skill-pack-pin.json"
+          DEST="$GITHUB_WORKSPACE/compat-hash.json"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for file in "$STAMP" "$FRONTEND" "$RECEIPT"; do
+            test -f "$file"
+            test ! -L "$file"
+            test "$(stat -c%s "$file")" -le 4096
+          done
+          jq -es --arg commit "$GITHUB_SHA" '
+            length == 1 and (.[0] |
+              type == "object" and
+              .commit == $commit and .dirty == false and
+              (.hash | type == "string" and length == 16 and test("^[a-f0-9]{16}$")) and
+              .sourceDigest == .hash)
+          ' "$STAMP" >/dev/null
+          HASH=$(jq -er .hash "$STAMP")
+          jq -es --arg version "$EXPECTED_VERSION" --arg hash "$HASH" '
+            length == 1 and (.[0] |
+              .schemaVersion == 1 and .kind == "koryphaios-frontend-bundle" and
+              .version == $version and .bundleHash == $hash)
+          ' "$FRONTEND" >/dev/null
+          jq -es --arg hash "$HASH" '
+            length == 1 and (.[0] |
+              .schemaVersion == 2 and .compile.bunTarget == "bun-linux-x64" and
+              .compile.bundleHash == $hash)
+          ' "$RECEIPT" >/dev/null
+          test ! -e "$DEST"
+          test ! -L "$DEST"
+          cp -- "$STAMP" "$DEST"
+          cmp -s -- "$STAMP" "$DEST"
       - name: Build Linux bundles
         working-directory: ./desktop
         run: bun run tauri build
