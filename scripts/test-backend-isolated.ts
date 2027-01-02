@@ -48,6 +48,26 @@ import {
   type BackendShardPlatform,
   type BackendShardReceipt,
 } from './test-backend-shards';
+import {
+  WINDOWS_OUTER_REPORT_CLOSE_GRACE_MS,
+  WINDOWS_OUTER_REPORT_POLL_MS,
+  WINDOWS_OUTER_REPORT_POST_MS,
+  assertManagedWindowsOuterReportOptions,
+  assertNoManagedWindowsOuterConfig,
+  createWindowsOuterReport,
+  createWindowsOuterReportRoot,
+  expectedWindowsOuterSuitePrefix,
+  inspectWindowsOuterReport,
+  reconcileWindowsOuterReport,
+  removeEmptyWindowsOwnedDirectory,
+  removeWindowsManagedSuite,
+  removeWindowsOuterReport,
+  sameCompletedWindowsOuterReport,
+  windowsOuterReportCleanupSeal,
+  type OuterReportObservation,
+  type WindowsOuterReport,
+  type WindowsOuterReportRoot,
+} from './test-backend-outer-report';
 
 const PROJECT_ROOT = join(import.meta.dir, '..');
 const BACKEND_DIR = join(PROJECT_ROOT, 'backend');
@@ -351,6 +371,7 @@ export function readCiBackendShardContext(root = PROJECT_ROOT): {
     '--',
     ...testRoots,
     'scripts/test-backend-isolated.ts',
+    'scripts/test-backend-outer-report.ts',
     'scripts/test-backend-shards.ts',
     'scripts/verify-backend-shards.ts',
     '.github/workflows/ci.yml',
@@ -406,85 +427,210 @@ function runBackendTests(
   testTargets: string[],
   /** Stream output live (single-process watch) instead of capturing it. */
   captureOutput = true,
+  outerReport?: WindowsOuterReport,
 ): Promise<BackendTestRunResult> {
   // Capture per-file output instead of inheriting it: a flake is only
   // actionable if the failing file's assertion detail survives the scroll past
   // hundreds of files. The caller echoes it and persists it on failure.
+  if (process.platform === 'win32' && captureOutput && !outerReport) {
+    return Promise.resolve({
+      status: 1,
+      output: 'Managed Windows backend test has no private native completion destination.\n',
+    });
+  }
   return new Promise((resolvePromise) => {
-    const child = spawn(
-      process.execPath,
-      [
-        '--no-env-file',
-        'test',
-        '--timeout',
-        String(BACKEND_TEST_TIMEOUT_MS),
-        '--preload',
-        './backend/src/__tests__/setup-db.ts',
-        ...testArguments,
-        ...testTargets,
-      ],
-      {
-        cwd: PROJECT_ROOT,
-        env: { ...env, DATABASE_URL: databaseUrl },
-        stdio: [captureOutput ? 'ignore' : 'inherit', 'pipe', 'pipe'],
-      },
-    );
+    let child: ReturnType<typeof spawn>;
+    const started = performance.now();
+    try {
+      child = spawn(
+        process.execPath,
+        [
+          '--no-env-file',
+          'test',
+          '--timeout',
+          String(BACKEND_TEST_TIMEOUT_MS),
+          '--preload',
+          './backend/src/__tests__/setup-db.ts',
+          ...(outerReport ? ['--reporter=junit', '--reporter-outfile=' + outerReport.path] : []),
+          ...testArguments,
+          ...testTargets,
+        ],
+        {
+          cwd: PROJECT_ROOT,
+          env: { ...env, DATABASE_URL: databaseUrl },
+          stdio: [captureOutput ? 'ignore' : 'inherit', 'pipe', 'pipe'],
+        },
+      );
+    } catch (error) {
+      if (!outerReport) throw error;
+      // The spawn call did not return an owned child. Clean only our private
+      // destination; no report path or exception payload enters logs.
+      const cleaned = removeWindowsOuterReport(outerReport);
+      if (!cleaned) {
+        outerReport.root.cleanupFailed = true;
+        outerReport.root.stop = true;
+      }
+      const result = reconcileWindowsOuterReport(
+        { status: 1, diagnostic: 'Failed to start backend test process.\n' },
+        false,
+        cleaned,
+      );
+      resolvePromise({ status: result.status, output: result.diagnostic });
+      return;
+    }
+    if (outerReport) outerReport.root.active.add(outerReport.path);
     const chunks: Buffer[] = [];
     let capturedBytes = 0;
-    let outputTail = '';
     let summaryTimer: ReturnType<typeof setTimeout> | undefined;
+    let reportPoll: ReturnType<typeof setInterval> | undefined;
+    let closeGrace: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
     let hungAfterSummary = false;
+    let settled = false;
+    let managedError: string | undefined;
+    let firstReport: Extract<OuterReportObservation, { state: 'complete' }> | undefined;
+    let reportInvalid = false;
+
+    function hidePrivateReportPath(output: string): string {
+      return outerReport
+        ? output
+            .replaceAll(outerReport.path, '[private native report]')
+            .replaceAll(outerReport.path.replaceAll('\\', '/'), '[private native report]')
+        : output;
+    }
+
     const forward = (chunk: Buffer, sink: NodeJS.WriteStream) => {
       if (!captureOutput) {
         sink.write(chunk);
         return;
       }
-      // A completed summary does not prove that the test process shut down.
-      // Only noninteractive Windows file runs use the shorter hang backstop.
-      // Continue observing the bounded tail after the captured output cap.
-      if (process.platform === 'win32') {
-        outputTail = (outputTail + chunk.toString()).slice(-8192);
-        if (!summaryTimer && /(?:^|\n)Ran \d+ tests? across \d+ files?[^\n]*\n/u.test(outputTail)) {
-          summaryTimer = setTimeout(() => {
-            hungAfterSummary = true;
-            try {
-              child.kill('SIGKILL');
-            } catch {
-              /* already exited */
-            }
-          }, 5_000);
-          summaryTimer.unref?.();
-        }
-      }
+      // Captured console output is never an outer completion witness.
       if (capturedBytes >= MAX_CAPTURED_OUTPUT_BYTES) return;
       const remaining = MAX_CAPTURED_OUTPUT_BYTES - capturedBytes;
       const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
       chunks.push(slice);
       capturedBytes += slice.length;
     };
+    function readOuterReport(): OuterReportObservation {
+      if (!outerReport) return { state: 'missing' };
+      try {
+        return inspectWindowsOuterReport(outerReport);
+      } catch {
+        // In particular, a descriptor close failure is not a valid witness.
+        return { state: 'invalid' };
+      }
+    }
+    function observeOuterReport() {
+      if (!outerReport || firstReport || reportInvalid || settled) return;
+      // The native reporter appears only at completion. Avoid expensive
+      // ownership/header probes on every poll while the destination is absent.
+      if (!existsSync(outerReport.path)) return;
+      const observed = readOuterReport();
+      if (observed.state === 'invalid') {
+        reportInvalid = true;
+        if (reportPoll) clearInterval(reportPoll);
+      } else if (observed.state === 'complete') {
+        firstReport = observed;
+        if (reportPoll) clearInterval(reportPoll);
+        if (child.exitCode === null && child.signalCode === null) {
+          summaryTimer = setTimeout(() => {
+            hungAfterSummary = true;
+            try {
+              child.kill('SIGKILL');
+            } catch {
+              // The process may already have exited; actual close still decides.
+            }
+          }, WINDOWS_OUTER_REPORT_POST_MS);
+          summaryTimer.unref?.();
+        }
+      }
+    }
     child.stdout?.on('data', (chunk: Buffer) => forward(chunk, process.stdout));
     child.stderr?.on('data', (chunk: Buffer) => forward(chunk, process.stderr));
-    const hardTimeout = setTimeout(() => {
-      timedOut = true;
-      try {
-        child.kill('SIGKILL');
-      } catch {
-        // The process already exited.
-      }
-    }, BACKEND_FILE_HARD_TIMEOUT_MS);
+    const hardTimeout = setTimeout(
+      () => {
+        timedOut = true;
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // The process already exited.
+        }
+        if (outerReport) {
+          if (reportPoll) clearInterval(reportPoll);
+          if (summaryTimer) clearTimeout(summaryTimer);
+          // The absolute hard kill has already fired; no later reporter observation
+          // can start a second post-report watchdog.
+          // Never turn a missing close into successful or unsafe cleanup.
+          // After the original hard kill, bound the additional close observation
+          // and stop starting files. Keep the direct close listener for cleanup.
+          closeGrace = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            outerReport.root.stop = true;
+            if (reportPoll) clearInterval(reportPoll);
+            if (summaryTimer) clearTimeout(summaryTimer);
+            const result = classifyBackendTestExit(null, null, true, hungAfterSummary);
+            resolvePromise({
+              status: result.status,
+              output: hidePrivateReportPath(
+                Buffer.concat(chunks).toString() +
+                  result.diagnostic +
+                  'Owned test process close was not observed; private cleanup is withheld. Not release-green.\n',
+              ),
+            });
+          }, WINDOWS_OUTER_REPORT_CLOSE_GRACE_MS);
+        }
+      },
+      outerReport
+        ? Math.max(0, BACKEND_FILE_HARD_TIMEOUT_MS - (performance.now() - started))
+        : BACKEND_FILE_HARD_TIMEOUT_MS,
+    );
+    if (outerReport) reportPoll = setInterval(observeOuterReport, WINDOWS_OUTER_REPORT_POLL_MS);
     child.once('error', (error) => {
+      if (outerReport) {
+        // Node/Bun emits close after a spawn/child error. The native report
+        // destination remains private until that actual direct close.
+        managedError ??= hidePrivateReportPath(error.message);
+        return;
+      }
       clearTimeout(hardTimeout);
       if (summaryTimer) clearTimeout(summaryTimer);
       resolvePromise({
         status: 1,
-        output: `Failed to start backend test process: ${error.message}`,
+        output: 'Failed to start backend test process: ' + error.message,
       });
     });
     child.once('close', (code, signal) => {
       clearTimeout(hardTimeout);
       if (summaryTimer) clearTimeout(summaryTimer);
-      const result = classifyBackendTestExit(code, signal, timedOut, hungAfterSummary);
+      if (reportPoll) clearInterval(reportPoll);
+      if (closeGrace) clearTimeout(closeGrace);
+      let result = classifyBackendTestExit(code, signal, timedOut, hungAfterSummary);
+      if (outerReport) {
+        const final = readOuterReport();
+        const valid =
+          !reportInvalid &&
+          final.state === 'complete' &&
+          (!firstReport || sameCompletedWindowsOuterReport(firstReport, final));
+        const cleaned = removeWindowsOuterReport(
+          outerReport,
+          windowsOuterReportCleanupSeal(firstReport, final),
+        );
+        outerReport.root.active.delete(outerReport.path);
+        if (!cleaned) {
+          outerReport.root.cleanupFailed = true;
+          outerReport.root.stop = true;
+        }
+        if (managedError !== undefined) {
+          result = {
+            status: result.status || 1,
+            diagnostic: result.diagnostic + 'Backend test process error: ' + managedError + '\n',
+          };
+        }
+        result = reconcileWindowsOuterReport(result, valid, cleaned);
+      }
+      if (settled) return;
+      settled = true;
       if (!captureOutput) {
         if (result.diagnostic) process.stderr.write(result.diagnostic);
         resolvePromise({ status: result.status, output: '' });
@@ -492,7 +638,7 @@ function runBackendTests(
       }
       resolvePromise({
         status: result.status,
-        output: `${Buffer.concat(chunks).toString()}${result.diagnostic}`,
+        output: hidePrivateReportPath(Buffer.concat(chunks).toString() + result.diagnostic),
       });
     });
   });
@@ -587,6 +733,11 @@ async function main() {
   } = parseTestSelection(shard ? [] : args);
   const singleProcess = runnerArguments.includes('--single-process');
   const testArguments = runnerArguments.filter((argument) => argument !== '--single-process');
+  const managedWindows = process.platform === 'win32' && !singleProcess;
+  if (managedWindows) {
+    assertManagedWindowsOuterReportOptions(testArguments, process.env, Bun.version);
+    assertNoManagedWindowsOuterConfig(PROJECT_ROOT);
+  }
   const envConcurrency = process.env.KORY_TEST_CONCURRENCY;
   const concurrencyLimit =
     concurrency ??
@@ -594,10 +745,32 @@ async function main() {
       ? parseConcurrency(envConcurrency)
       : defaultTestConcurrency());
   const testDbDir = mkdtempSync(join(tmpdir(), 'kory-test-'));
+  const managedSuiteCreated = managedWindows ? lstatSync(testDbDir, { bigint: true }) : undefined;
   const testHome = join(testDbDir, 'home');
   let exitCode = 0;
+  let windowsReportRoot: WindowsOuterReportRoot | undefined;
+  let managedCleanupAttempted = false;
+  const cleanupManagedWindows = () => {
+    if (!windowsReportRoot || managedCleanupAttempted) return;
+    managedCleanupAttempted = true;
+    if (!removeWindowsManagedSuite(windowsReportRoot)) {
+      throw new Error(
+        'Managed Windows backend suite cleanup could not be verified. Not release-green.',
+      );
+    }
+  };
 
   try {
+    if (managedWindows) {
+      try {
+        if (!managedSuiteCreated) throw new Error('Initial suite identity unavailable');
+        windowsReportRoot = createWindowsOuterReportRoot(testDbDir, managedSuiteCreated);
+      } catch {
+        throw new Error(
+          'Managed Windows private native report root setup failed. Not release-green.',
+        );
+      }
+    }
     mkdirSync(join(testHome, 'tmp'), { recursive: true });
     mkdirSync(join(testHome, 'project'), { recursive: true });
     const env = createIsolatedTestEnvironment(process.env, testHome);
@@ -635,12 +808,35 @@ async function main() {
       const display = displayTestPath(PROJECT_ROOT, testFile);
       const startedAt = Date.now();
       const fileContext = createIsolatedBackendFileContext(testDbDir, testIndex, env);
-      const result = await runBackendTests(
-        fileContext.env,
-        fileContext.databaseUrl,
-        testArguments,
-        [testFile],
-      );
+      let result: BackendTestRunResult;
+      if (windowsReportRoot) {
+        let report: WindowsOuterReport | undefined;
+        try {
+          report = createWindowsOuterReport(
+            windowsReportRoot,
+            expectedWindowsOuterSuitePrefix(PROJECT_ROOT, testFile),
+          );
+        } catch {
+          // No child is started if the strict destination/path setup fails.
+        }
+        result = report
+          ? await runBackendTests(
+              fileContext.env,
+              fileContext.databaseUrl,
+              testArguments,
+              [testFile],
+              true,
+              report,
+            )
+          : {
+              status: 1,
+              output: 'Private native outer test report setup failed. Not release-green.\n',
+            };
+      } else {
+        result = await runBackendTests(fileContext.env, fileContext.databaseUrl, testArguments, [
+          testFile,
+        ]);
+      }
       const elapsedMs = Date.now() - startedAt;
       durations.push({ display, ms: elapsedMs });
       if (shardPlan) {
@@ -674,13 +870,27 @@ async function main() {
     };
     const worker = async () => {
       for (;;) {
+        if (windowsReportRoot?.stop) return;
         const index = nextFileIndex++;
         const testFile = testFiles[index];
         if (!testFile) return;
         await runOneFile(testFile, index + 1);
       }
     };
-    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    const workers = Array.from({ length: workerCount }, () => worker());
+    if (windowsReportRoot) {
+      const settled = await Promise.allSettled(workers);
+      if (settled.some((worker) => worker.status === 'rejected') || windowsReportRoot.stop) {
+        throw new Error(
+          'Managed Windows backend file processing did not settle cleanly. Not release-green.',
+        );
+      }
+      // The release shard receipt cannot claim successful managed file results
+      // before all private native reports and the suite root are removed.
+      cleanupManagedWindows();
+    } else {
+      await Promise.all(workers);
+    }
 
     if (shard && shardContext && shardPlan) {
       if (shardResults.size !== shardPlan.files.length) {
@@ -722,7 +932,19 @@ async function main() {
       console.log(`\nAll ${testFiles.length} backend test files passed.`);
     }
   } finally {
-    rmSync(testDbDir, { recursive: true, force: true });
+    if (windowsReportRoot) {
+      cleanupManagedWindows();
+    } else if (managedWindows) {
+      // Native report root setup failed before any child started. Only remove
+      // the empty fresh directory; never recurse into an unverified owner.
+      if (!removeEmptyWindowsOwnedDirectory(testDbDir, managedSuiteCreated)) {
+        throw new Error(
+          'Managed Windows empty suite cleanup could not be verified. Not release-green.',
+        );
+      }
+    } else {
+      rmSync(testDbDir, { recursive: true, force: true });
+    }
   }
 
   process.exit(exitCode);
