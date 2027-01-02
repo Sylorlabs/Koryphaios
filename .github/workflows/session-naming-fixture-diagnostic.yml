@@ -1,0 +1,170 @@
+name: V0.5 Session Naming Fixture Diagnostics
+
+# Synthetic naming and existing policy regression; full CI remains the release gate.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-session-naming-fixture-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  session-naming-fixture:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:BUN_VERSION) { throw 'Unexpected Bun version' }
+          Write-Host "Bun $version"
+          $autocrlf = (git config --get core.autocrlf).Trim()
+          if ($LASTEXITCODE -ne 0 -or $autocrlf -cne 'false') { throw 'Unexpected checkout line-ending policy' }
+          $eol = (git config --get core.eol).Trim()
+          if ($LASTEXITCODE -ne 0 -or $eol -cne 'lf') { throw 'Unexpected checkout EOL' }
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected diagnostic head' }
+          Write-Host "Source $head"
+          $base = 'df27e27bba0a667f67309da81d10cb4302b8b706'
+          $staged = '5aed57a8c360b6f82a3962d97c0025c5cefcaf5f'
+          $baseTree = (git rev-parse "$base^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $baseTree -cne 'ad5429e5f77191a8c1d52d639665c0c01782aa6b') { throw 'Unexpected release baseline tree' }
+          $stagedTree = (git rev-parse "$staged^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $stagedTree -cne '6cd5a67993b0580ccd1d9418495ee5930a7f68ce') { throw 'Unexpected staged core tree' }
+          $parents = (git rev-list --parents -n 1 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$head $staged") { throw 'Expected the exact session-naming fixture parent' }
+          $workflowOnly = @(git diff --no-renames --name-status $staged HEAD)
+          if ($LASTEXITCODE -ne 0 -or $workflowOnly.Count -ne 1 -or $workflowOnly[0] -cne "A`t.github/workflows/session-naming-fixture-diagnostic.yml") {
+            throw 'Diagnostic commit must add only its workflow'
+          }
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected source ancestry' }
+          $changed = @(git diff --no-renames --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify source delta' }
+          $expected = @(
+            "A`t.github/workflows/session-naming-fixture-diagnostic.yml",
+            "M`tbackend/src/kory/__tests__/session-naming.test.ts"
+          )
+          if ($changed.Count -ne $expected.Count -or @(Compare-Object $expected $changed -CaseSensitive).Count -ne 0) {
+            throw 'Expected only the session-naming fixture and diagnostic workflow'
+          }
+          $beforeBlobs = @{
+            'backend/src/kory/__tests__/session-naming.test.ts' = '33f46c03789661b12d76745fd2d5f6cd6e106a37'
+          }
+          foreach ($p in $beforeBlobs.Keys) {
+            $actual = (git rev-parse --verify "${base}:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $beforeBlobs[$p]) { throw "Unexpected baseline identity: $p" }
+            $entry = (git ls-tree $base -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -notmatch '^100644 blob ') { throw "Unexpected baseline mode: $p" }
+          }
+          $blobs = @{
+            'backend/src/kory/__tests__/session-naming.test.ts' = '3d811fef7bba2bda96f02677139526e2b7bf836f'
+            'backend/src/kory/manager.ts' = '6f9dd921025b30d62eeb9e60bbf10e27df759c11'
+            'backend/src/tools/registry.ts' = '1b20e8d5b830b618e7ecd01e4bed7aa7a009f045'
+            'backend/src/tools/session.ts' = 'df2d9ae3762134fd827dc915c0048c799306d02b'
+            'backend/src/tools/permission-policy.ts' = '17c12ace2f771649f72d32f557b1805bea1fa008'
+            'shared/src/tool-permission-policy.ts' = '67953a002e4580e0a3e29188d10f70dee176c151'
+            'backend/src/agent-settings.ts' = '817f3298d2990b266b184fe953ad08c4b26f2c44'
+            'backend/src/stores/session-store.ts' = '3ecf52c08f8a4b58393e3e363d328638d7cdf9d5'
+            'backend/src/stores/message-store.ts' = '11698ea03454bd587d0dfd5e89f0feb0eeb17ece'
+            'backend/src/stores/session-agent-overrides.ts' = '4aae3b19925348b10d609d76bb940d270df47f83'
+            'backend/src/billing/provider-memory.ts' = 'c7b6b7e85b4f2f58decf9b3f667971385d53b9a1'
+            'backend/src/constants.ts' = 'db47b7d24e8b056a8bd9808fce3c0540b876c13c'
+            'backend/src/__tests__/setup-db.ts' = '005733d82511607ee58f1df3de69db24ce2c3dfd'
+            'scripts/test-backend-isolated.ts' = '578b688533f15149387ad66bcdbc90e568da17a0'
+            'package.json' = 'cff793e93672cf03d99b26378434c24624f729e0'
+            'backend/package.json' = 'c9ed7f6c6c524833c781e2f6dba1d407cd7cc695'
+            'bun.lock' = '259298f906d0c1d7a417f5ce44056739147429b8'
+            '.github/workflows/ci.yml' = 'dc67a91ac7a9618cd9b66e2bfdc0fbdf2d22a249'
+            '.github/workflows/release-desktop.yml' = 'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058'
+            '.gitattributes' = '368f21ab49c35fcc682acb98e080df63ef80bd4c'
+          }
+          foreach ($p in $blobs.Keys) {
+            $actual = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $blobs[$p]) { throw "Unexpected source identity: $p" }
+          }
+          foreach ($p in @($blobs.Keys) + @('.github/workflows/session-naming-fixture-diagnostic.yml')) {
+            $entry = (git ls-tree HEAD -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -notmatch '^100644 blob ') { throw "Unexpected source mode: $p" }
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw checkout bytes differ: $p" }
+          }
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen installation preserved exact source
+        id: integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen install modified tracked source' }
+          $others = @(git ls-files --others -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify test inventory' }
+          if ($others.Count -ne 0) { throw 'Unexpected untracked backend test after frozen install' }
+          foreach ($p in @(
+            'backend/src/kory/__tests__/session-naming.test.ts',
+            'backend/src/kory/manager.ts',
+            'backend/src/tools/registry.ts',
+            'backend/src/tools/session.ts',
+            'backend/src/tools/permission-policy.ts',
+            'shared/src/tool-permission-policy.ts',
+            'backend/src/agent-settings.ts',
+            'backend/src/stores/session-store.ts',
+            'backend/src/stores/message-store.ts',
+            'backend/src/stores/session-agent-overrides.ts',
+            'backend/src/billing/provider-memory.ts',
+            'backend/src/constants.ts',
+            'backend/src/__tests__/setup-db.ts',
+            'scripts/test-backend-isolated.ts',
+            'package.json',
+            'backend/package.json',
+            'bun.lock',
+            '.github/workflows/ci.yml',
+            '.github/workflows/release-desktop.yml',
+            '.gitattributes',
+            '.github/workflows/session-naming-fixture-diagnostic.yml'
+          )) {
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw source changed during frozen install: $p" }
+          }
+
+      - name: Run complete session-naming fixture with ordinary exit gate
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/session-naming.test.ts
