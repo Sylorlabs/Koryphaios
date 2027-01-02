@@ -9,6 +9,7 @@ import type {
 } from './skill-eval-execution';
 import { packageJson, readJsonArtifact, writeFixtureFile } from './skill-eval-fixture-helpers';
 import { availableHostSpeechEngine } from './skill-eval-speech-engine';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 const INTERVIEW = 'audio-production-full-task-1-individual';
 const NARRATION = 'audio-production-full-task-2-individual';
@@ -104,16 +105,22 @@ function checked(
 function tools(): { voice: 'say' | 'espeak-ng' | null; blockers: string[] } {
   const blockers: string[] = [];
   for (const executable of ['ffmpeg', 'ffprobe']) {
-    const result = run(executable, ['-version'], { timeout: 8_000 });
+    const result = observeHealthPhase('audio-media-version', () =>
+      run(executable, ['-version'], { timeout: 8_000 }),
+    );
     if (result.status !== 0 || !String(result.stdout).includes('version'))
       blockers.push(`${executable} missing: ${result.error ?? result.stderr.slice(0, 100)}`);
   }
   if (blockers.length) return { voice: null, blockers };
-  const filters = String(checked('ffmpeg', ['-hide_banner', '-filters']));
+  const filters = String(
+    observeHealthPhase('audio-filters', () => checked('ffmpeg', ['-hide_banner', '-filters'])),
+  );
   for (const filter of ['amix', 'loudnorm', 'ebur128', 'highpass', 'afftdn', 'volume']) {
     if (!new RegExp(`\\b${filter}\\b`).test(filters)) blockers.push(`FFmpeg missing ${filter}`);
   }
-  const encoders = String(checked('ffmpeg', ['-hide_banner', '-encoders']));
+  const encoders = String(
+    observeHealthPhase('audio-encoders', () => checked('ffmpeg', ['-hide_banner', '-encoders'])),
+  );
   if (!/\baac\b/.test(encoders)) blockers.push('FFmpeg AAC encoder missing');
   if (!/\bpcm_s24le\b/.test(encoders)) blockers.push('FFmpeg 24-bit PCM encoder missing');
   const voice = availableHostSpeechEngine();

@@ -5,6 +5,7 @@ import { EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS } from './skill-eval-emb
 import { currentEmbeddedV1SkillEvaluationContracts } from './skill-eval-embedded-contract-validation';
 import type { SkillEvalScenarioV3 } from './skill-eval-harness';
 import type { V1CompiledSkillPackage } from '../../kory/skill-packages';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 export interface CurrentV1SkillEvaluationContract {
   evaluationContractVersion: number;
@@ -37,7 +38,9 @@ export function currentV1SkillEvaluationContracts(
   const registrySpecifier = `.${sep}skill-eval-fixtures`;
   let registryPath: string;
   try {
-    registryPath = requireRegistry.resolve(registrySpecifier);
+    registryPath = observeHealthPhase('registry-resolve', () =>
+      requireRegistry.resolve(registrySpecifier),
+    );
   } catch (error) {
     if (
       error &&
@@ -55,17 +58,20 @@ export function currentV1SkillEvaluationContracts(
   }
   let registry: typeof import('./skill-eval-fixtures');
   try {
-    registry = requireRegistry(registryPath);
+    registry = observeHealthPhase('registry-load', () => requireRegistry(registryPath));
   } catch {
     return contracts;
   }
-  const registryEntries = Object.entries(registry as Record<string, unknown>);
-  const materializers = registryEntries.find(
-    ([key]) => key.startsWith('BUILTIN_SKILL_EVAL_') && key.endsWith('MATERIALIZERS'),
-  )?.[1];
-  const scorers = registryEntries.find(
-    ([key]) => key.startsWith('BUILTIN_SKILL_EVAL_') && key.endsWith('SCORERS'),
-  )?.[1];
+  const { materializers, scorers } = observeHealthPhase('registry-exports', () => {
+    const registryEntries = Object.entries(registry as Record<string, unknown>);
+    const materializers = registryEntries.find(
+      ([key]) => key.startsWith('BUILTIN_SKILL_EVAL_') && key.endsWith('MATERIALIZERS'),
+    )?.[1];
+    const scorers = registryEntries.find(
+      ([key]) => key.startsWith('BUILTIN_SKILL_EVAL_') && key.endsWith('SCORERS'),
+    )?.[1];
+    return { materializers, scorers };
+  });
   if (!Array.isArray(materializers) || !Array.isArray(scorers)) return contracts;
   const materializerRegistry = materializers as Array<{
     id: string;
@@ -88,7 +94,9 @@ export function currentV1SkillEvaluationContracts(
       adjacentSkills: [],
       tags: ['held-out', 'full-task'],
     };
-    const matched = materializerRegistry.filter((item) => item.matches(scenario));
+    const matched = observeHealthPhase('registry-match', () =>
+      materializerRegistry.filter((item) => item.matches(scenario)),
+    );
     const materializerIds = matched.map((item) => item.id).sort();
     // The evaluator dispatches the first matching materializer and does
     // not fall through to a shadow fixture on readiness failure. Resolve
@@ -97,8 +105,10 @@ export function currentV1SkillEvaluationContracts(
     const selected = matched[0];
     // A dynamic readiness getter can probe a host runtime. Read it once so
     // the same contract uses one observation instead of re-running the probe.
-    const readiness = selected?.readinessBlockers;
-    const declared = typeof readiness === 'function' ? readiness.call(selected) : readiness;
+    const declared = observeHealthPhase('registry-readiness', () => {
+      const readiness = selected?.readinessBlockers;
+      return typeof readiness === 'function' ? readiness.call(selected) : readiness;
+    });
     const readinessBlockers = [
       ...new Set(
         (declared ?? []).filter(
@@ -106,10 +116,12 @@ export function currentV1SkillEvaluationContracts(
         ),
       ),
     ].sort();
-    const scorerIds = scorerRegistry
-      .filter((item) => item.scenarioIds.includes(task.id))
-      .map((item) => item.id)
-      .sort();
+    const scorerIds = observeHealthPhase('registry-match', () =>
+      scorerRegistry
+        .filter((item) => item.scenarioIds.includes(task.id))
+        .map((item) => item.id)
+        .sort(),
+    );
     if (!materializerIds.length || !scorerIds.length) continue;
     contracts.set(task.id, {
       evaluationContractVersion: contractVersion,

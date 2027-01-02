@@ -9,6 +9,7 @@ import type {
 } from './skill-eval-execution';
 import { packageJson, readJsonArtifact, writeFixtureFile } from './skill-eval-fixture-helpers';
 import { availableHostSpeechEngine } from './skill-eval-speech-engine';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 
 const TUTORIAL = 'video-production-full-task-1-individual';
 const MULTICAM = 'video-production-full-task-2-individual';
@@ -130,7 +131,9 @@ function toolchain(): { tools: MediaTools | null; blockers: string[] } {
     captions: 'drawtext',
   };
   for (const name of [tools.ffmpeg, tools.ffprobe]) {
-    const result = invoke(name, ['-version'], { timeout: 8_000 });
+    const result = observeHealthPhase('video-media-version', () =>
+      invoke(name, ['-version'], { timeout: 8_000 }),
+    );
     if (result.status !== 0 || !String(result.stdout).includes('version')) {
       blockers.push(
         name + ' executable/version unavailable: ' + (result.error ?? result.stderr).slice(0, 160),
@@ -139,8 +142,16 @@ function toolchain(): { tools: MediaTools | null; blockers: string[] } {
   }
   if (blockers.length) return { tools: null, blockers };
 
-  const filters = String(requireRun(tools.ffmpeg, ['-hide_banner', '-filters']));
-  const encoders = String(requireRun(tools.ffmpeg, ['-hide_banner', '-encoders']));
+  const filters = String(
+    observeHealthPhase('video-filters', () =>
+      requireRun(tools.ffmpeg, ['-hide_banner', '-filters']),
+    ),
+  );
+  const encoders = String(
+    observeHealthPhase('video-encoders', () =>
+      requireRun(tools.ffmpeg, ['-hide_banner', '-encoders']),
+    ),
+  );
   for (const filter of [
     'drawbox',
     'overlay',
@@ -154,7 +165,9 @@ function toolchain(): { tools: MediaTools | null; blockers: string[] } {
       blockers.push('ffmpeg missing ' + filter + ' filter');
   }
   if (!/\bdrawtext\b/.test(filters)) {
-    const pango = invoke('pango-view', ['--version'], { timeout: 8_000 });
+    const pango = observeHealthPhase('video-aux-version', () =>
+      invoke('pango-view', ['--version'], { timeout: 8_000 }),
+    );
     if (pango.status === 0) tools.captions = 'pango';
     else blockers.push('ffmpeg missing drawtext filter and pango-view rasterizer unavailable');
   }

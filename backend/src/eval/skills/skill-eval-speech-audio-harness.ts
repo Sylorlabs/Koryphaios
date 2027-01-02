@@ -22,6 +22,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { packageJson, writeFixtureFile } from './skill-eval-fixture-helpers';
+import { observeHealthPhase } from './skill-health-phase-diagnostic';
 import type {
   SkillEvalDeterministicScore,
   SkillEvalDeterministicScorer,
@@ -69,19 +70,18 @@ function run(command: string, args: readonly string[], input?: string) {
 export function speechAudioHarnessReadiness(): string[] {
   const blockers: string[] = [];
   if (!existsSync(PYTHON)) blockers.push('Pinned faster-whisper runtime is not installed.');
-  const espeak = run('espeak-ng', ['--version']);
+  const espeak = observeHealthPhase('speech-version', () => run('espeak-ng', ['--version']));
   if (espeak.status !== 0) blockers.push('espeak-ng is not installed.');
-  const ffprobe = run('ffprobe', ['-version']);
+  const ffprobe = observeHealthPhase('speech-media-version', () => run('ffprobe', ['-version']));
   if (ffprobe.status !== 0) blockers.push('ffprobe is not installed.');
   if (espeak.status === 0) {
     const voice = /eSpeak NG[^\d]*([0-9][0-9A-Za-z.\-]*)/u.exec(espeak.stdout ?? '');
     if (!voice) blockers.push('espeak-ng version could not be pinned.');
   }
   if (existsSync(PYTHON)) {
-    const model = run('bash', [
-      '-lc',
-      `"${PYTHON}" -c "import faster_whisper,ctranslate2,av;print('ok')"`,
-    ]);
+    const model = observeHealthPhase('speech-runtime-import', () =>
+      run('bash', ['-lc', `"${PYTHON}" -c "import faster_whisper,ctranslate2,av;print('ok')"`]),
+    );
     if (model.status !== 0) blockers.push('faster-whisper runtime is not importable.');
   }
   return blockers;
