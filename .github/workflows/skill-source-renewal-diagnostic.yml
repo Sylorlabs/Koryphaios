@@ -1,0 +1,115 @@
+name: V0.5 Skill Source Renewal Diagnostics
+
+# Source and evidence-contract regressions only; this does not qualify packages.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-skill-source-renewal-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.3.14'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+
+jobs:
+  skill-source-renewal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(bun --version)"
+          test "$version" = "$BUN_VERSION"
+          echo "Bun $version"
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          echo "Source $head"
+          base='2216bc142fb8c8dfb8bd64e0f3353c0be43c524b'
+          staged='f531595c92d043ad75b7fe9ee537682ef79cd268'
+          test "$(git rev-parse HEAD^)" = "$staged"
+          test "$(git diff --name-only "$staged" HEAD)" = '.github/workflows/skill-source-renewal-diagnostic.yml'
+          git merge-base --is-ancestor "$base" HEAD
+          expected="$(printf '%s\n' \
+            '.github/workflows/skill-source-renewal-diagnostic.yml' \
+            'skills-v1/accessibility-practice/kory.json' \
+            'skills-v1/accessibility-practice/references/sources.md' \
+            'skills-v1/information-architecture/kory.json' \
+            'skills-v1/information-architecture/references/sources.md' \
+            'skills-v1/rust-engineering/kory.json' \
+            'skills-v1/rust-engineering/references/sources.md' \
+            'skills-v1/sqlite-engineering/kory.json' \
+            'skills-v1/sqlite-engineering/references/sources.md' \
+            'skills-v1/usability-evaluation/kory.json' \
+            'skills-v1/usability-evaluation/references/sources.md' \
+            'skills-v1/user-research/kory.json' \
+            'skills-v1/user-research/references/sources.md' | LC_ALL=C sort)"
+          changed="$(git diff --name-only "$base" HEAD | LC_ALL=C sort)"
+          test "$changed" = "$expected"
+          while IFS=' ' read -r blob path; do
+            test "$(git rev-parse --verify "HEAD:$path")" = "$blob"
+          done <<'EXPECTED_BLOBS'
+          6e71fd1d482a515a227005bb6b777cc2b8ae6a28 skills-v1/accessibility-practice/kory.json
+          30d26ed1b9bad77ef5cfc3139318c854eee22384 skills-v1/accessibility-practice/references/sources.md
+          383f1fab3a4b7e239b6f3cf062413e23be4b3567 skills-v1/information-architecture/kory.json
+          ad2595099ad67676ce9609458a060b340ebe8088 skills-v1/information-architecture/references/sources.md
+          38d2160db7e8be4f14c0754dae51cb88733429d6 skills-v1/rust-engineering/kory.json
+          14938cd39a6c383f257ed06932dffdfbc413822a skills-v1/rust-engineering/references/sources.md
+          9ccaadafc825449b81c40688c2d7a00c97ec3ef3 skills-v1/sqlite-engineering/kory.json
+          493f0e511a41ab5db2508c9a27019c7f883d3b69 skills-v1/sqlite-engineering/references/sources.md
+          a0e6589c41e07ad6c5358014309bff0de9a86ede skills-v1/usability-evaluation/kory.json
+          d66fdaa539a4742ad0f9e55a87bba786bff876ac skills-v1/usability-evaluation/references/sources.md
+          2acd9da80dda30a5d628c47300e2e070c67397b4 skills-v1/user-research/kory.json
+          b6c718581028819f23f25758fde0c749b9dcaa3d skills-v1/user-research/references/sources.md
+          d694336eb2c20bca6c1cf95fac355ff46940fd35 backend/src/kory/__tests__/skill-packages.test.ts
+          5b017666fbe4290476e5e59da70fad16c6dfb929 backend/src/kory/__tests__/skill-preview.test.ts
+          c6514b400efd15b34430cb5e214ffb031ef1fd21 backend/src/kory/__tests__/skill-health-ledger.test.ts
+          2dccc55116192c48edfe0e9c8035a71028d76f31 backend/src/kory/__tests__/skill-prose-quality.test.ts
+          578b688533f15149387ad66bcdbc90e568da17a0 scripts/test-backend-isolated.ts
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          c1c793fc4ce7f00b4fe92b938f5e420526a8a43d .github/workflows/ci.yml
+          EXPECTED_BLOBS
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen installation preserved tracked source
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD --
+          others="$(git ls-files --others -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')"
+          test -z "$others"
+
+      - name: Run package schema, source-map and prose regressions
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/skill-packages.test.ts
+          --file backend/src/kory/__tests__/skill-prose-quality.test.ts
+
+      # Collect both ordinary groups without masking an earlier failed step.
+      - name: Run prior-revision preview and ledger integrity regressions
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/skill-preview.test.ts
+          --file backend/src/kory/__tests__/skill-health-ledger.test.ts
