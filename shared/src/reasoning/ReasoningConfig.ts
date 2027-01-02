@@ -57,6 +57,27 @@ const EXTENDED_REASONING_OPTIONS: Record<string, ReasoningOption> = {
   budget_65536: { value: '65536', label: 'xhigh', description: 'Thinking budget: 65,536 tokens' },
 };
 
+// Display-only parity with the Freebuff CLI's official reasoningEffortLabel:
+// CodebuffAI/freebuff 1374fbb951d19ee47eb7f0bf4a76cc6b9f72791c,
+// common/src/constants/reasoning-effort.ts. This names reported wire values;
+// it never determines available efforts or changes the selected value.
+function freebuffReasoningLabel(level: string, levels: readonly string[]): string {
+  if (levels.includes('minimal') && !levels.includes('medium')) {
+    if (level === 'minimal') return 'Instant';
+    if (level === 'low') return 'Balanced';
+  }
+  switch (level) {
+    case 'minimal': return 'Minimal';
+    case 'low': return 'Low';
+    case 'medium': return 'Balanced';
+    case 'high': return 'High';
+    case 'xhigh': return 'Extra high';
+    case 'max': return 'Max';
+    case 'ultra': return 'Ultra';
+    default: return level;
+  }
+}
+
 // No static reasoning rules — reasoning is entirely data-driven.
 // Providers report reasoningLevels per model via live discovery; the frontend
 // builds the picker from those levels using buildReasoningConfigFromLevels().
@@ -70,17 +91,26 @@ export const DEFAULT_REASONING_RULES: ReasoningRule[] = [];
 export function buildReasoningConfigFromLevels(
   levels: string[] | undefined | null,
   parameter = 'reasoning.effort',
+  provider?: string,
 ): ReasoningConfig | null {
   if (!levels || levels.length === 0) return null;
 
-  const options = levels.map(
-    (level) =>
+  const options = levels.map((level) => {
+    if (provider === 'freebuff') {
+      return {
+        value: level,
+        label: freebuffReasoningLabel(level, levels),
+        description: `Freebuff effort: ${level}`,
+      };
+    }
+    return (
       EXTENDED_REASONING_OPTIONS[level] ?? {
         value: level,
         label: level.charAt(0).toUpperCase() + level.slice(1),
         description: `${level} reasoning effort`,
-      },
-  );
+      }
+    );
+  });
 
   const defaultValue = levels.includes('medium') ? 'medium' : levels[Math.floor(levels.length / 2)];
 

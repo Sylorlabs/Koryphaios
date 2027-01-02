@@ -33,6 +33,43 @@ describe('buildReasoningConfigFromLevels (data-driven)', () => {
     expect(config?.options.find((option) => option.value === 'xhigh')?.label).toBe('Xhigh');
   });
 
+  test('matches Freebuff CLI effort labels while retaining exact wire values and order', () => {
+    const deepseek = ['minimal', 'low', 'high', 'max'];
+    const config = buildReasoningConfigFromLevels(deepseek, 'reasoning.effort', 'freebuff');
+    expect(config?.options.map(({ value, label }) => [value, label])).toEqual([
+      ['minimal', 'Instant'],
+      ['low', 'Balanced'],
+      ['high', 'High'],
+      ['max', 'Max'],
+    ]);
+    expect(config?.defaultValue).toBe(buildReasoningConfigFromLevels(deepseek)?.defaultValue);
+    expect(deepseek).toEqual(['minimal', 'low', 'high', 'max']);
+  });
+
+  test('uses the ordinary Freebuff ladder labels for actual offered values', () => {
+    const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+    const config = buildReasoningConfigFromLevels(levels, 'reasoning.effort', 'freebuff');
+    expect(config?.options.map(({ value, label }) => [value, label])).toEqual([
+      ['minimal', 'Minimal'],
+      ['low', 'Low'],
+      ['medium', 'Balanced'],
+      ['high', 'High'],
+      ['xhigh', 'Extra high'],
+      ['max', 'Max'],
+      ['ultra', 'Ultra'],
+    ]);
+    expect(config?.defaultValue).toBe('medium');
+    expect(buildReasoningConfigFromLevels(levels, 'reasoning.effort', 'codex')?.options
+      .find((option) => option.value === 'medium')?.label).toBe('Medium');
+  });
+
+  test('does not add Freebuff efforts or invent metadata for unknown or absent levels', () => {
+    expect(buildReasoningConfigFromLevels(['future-rung'], 'reasoning.effort', 'freebuff')
+      ?.options.map(({ value, label }) => [value, label])).toEqual([['future-rung', 'future-rung']]);
+    expect(buildReasoningConfigFromLevels([], 'reasoning.effort', 'freebuff')).toBeNull();
+    expect(buildReasoningConfigFromLevels(undefined, 'reasoning.effort', 'freebuff')).toBeNull();
+  });
+
   test('builds config from budget-token levels', () => {
     const config = buildReasoningConfigFromLevels(['0', '1024', '8192', '24576']);
     expect(config).not.toBeNull();

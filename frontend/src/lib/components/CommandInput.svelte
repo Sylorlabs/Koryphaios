@@ -619,7 +619,7 @@
     // authoritative — including an explicit [] meaning "this model has NO
     // effort control". No static fallback; no canReason guess.
     if (Array.isArray(def?.reasoningLevels)) {
-      return buildReasoningConfigFromLevels(def.reasoningLevels);
+      return buildReasoningConfigFromLevels(def.reasoningLevels, 'reasoning.effort', provider);
     }
     return null;
   }
