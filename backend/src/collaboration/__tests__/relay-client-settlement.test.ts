@@ -15,9 +15,7 @@ const started = {
 };
 
 type Settlement<T> =
-  | { kind: 'pending' }
-  | { kind: 'resolved'; value: T }
-  | { kind: 'rejected'; error: unknown };
+  { kind: 'pending' } | { kind: 'resolved'; value: T } | { kind: 'rejected'; error: unknown };
 
 function observe<T>(promise: Promise<T>): () => Settlement<T> {
   let result: Settlement<T> = { kind: 'pending' };
