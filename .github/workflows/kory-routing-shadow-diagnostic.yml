@@ -1,0 +1,99 @@
+name: V0.5 inert routing shadow diagnostic
+
+on:
+  push:
+    branches: [checkpoint/koryphaios-v05-routing-shadow-diagnostic-v2-20270102]
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.3.14'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  SHADOW_BASE: '2216bc142fb8c8dfb8bd64e0f3353c0be43c524b'
+
+jobs:
+  routing-shadow:
+    name: Routing shadow (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Require frozen source and exact reviewed shadow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $SHADOW_BASE"
+          expected="$(printf 'A\t%s\n' \
+            .github/workflows/kory-routing-shadow-diagnostic.yml \
+            backend/src/kory/__tests__/routing-obligation-shadow.test.ts \
+            backend/src/kory/routing-obligation-shadow.ts)"
+          test "$(git diff --no-renames --name-status "$SHADOW_BASE" HEAD)" = "$expected"
+          test "$(git rev-parse HEAD:backend/src/kory/routing-obligation-shadow.ts)" = cc543e710f9b81fe256988df3ebce92c4573c919
+          test "$(git rev-parse HEAD:backend/src/kory/__tests__/routing-obligation-shadow.test.ts)" = 0932cc71a9ff77975594b42f1a7b9c113c662514
+          for path in \
+            .github/workflows/kory-routing-shadow-diagnostic.yml \
+            backend/src/kory/__tests__/routing-obligation-shadow.test.ts \
+            backend/src/kory/routing-obligation-shadow.ts; do
+            test "$(git ls-tree HEAD -- "$path" | cut -d ' ' -f 1)" = 100644
+          done
+          git diff --quiet HEAD --
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify actual pinned Bun
+        shell: bash
+        run: test "$(bun --version)" = "$BUN_VERSION"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Require clean tracked sources after dependency install
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD --
+          others="$(git ls-files --others -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts')"
+          test -z "$others"
+
+      - name: Check exact diagnostic source formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            .github/workflows/kory-routing-shadow-diagnostic.yml \
+            backend/src/kory/routing-obligation-shadow.ts \
+            backend/src/kory/__tests__/routing-obligation-shadow.test.ts
+
+      - name: Type check backend
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      - name: Run only inert witness and ordinary routing regressions
+        if: ${{ !cancelled() && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/routing-obligation-shadow.test.ts
+          --file backend/src/kory/__tests__/routing-text.test.ts
+          --file backend/src/kory/__tests__/skill-routing-cache.test.ts
+          --concurrency 2
