@@ -1,0 +1,254 @@
+name: V0.5 Skills Pure Validation Windows Diagnostic
+
+# Whole existing 24-case file only, not release CI or a qualification campaign.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-skills-pure-validation-windows-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  KORY_FREEBUFF_RUNTIME_SMOKE: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  pure-validation-fixture:
+    runs-on: windows-2025
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact test-only source and frozen dependencies
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/checkpoint/koryphaios-v05-skills-pure-validation-windows-diagnostic-20270102
+          test "$RUNNER_OS" = Windows
+          test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+          test "$KORY_FREEBUFF_RUNTIME_SMOKE" = 0
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          base='2c05b293002f10a234a3d3721dcb4886a6da27da'
+          core='3d1baf175bdcdafa3756e880efcce27296b43e7c'
+          fixture='backend/src/kory/__tests__/skills.test.ts'
+          workflow='.github/workflows/skills-pure-validation-windows-diagnostic.yml'
+          before='2bee51ed5512de07d7bb2659085a2512c38cc860'
+          after='7dcef1fcd9d186500ef095e8741967327b802713'
+          fixture_sha='6fdf5e01ff51d418d10489b0da992eaec5d51f75059f468342158eb092322ba4'
+          test "$(git rev-parse "$base^{tree}")" = 'b055400b892ab735ab47804d52f5dd62274962ff'
+          test "$(git rev-parse "$core^{tree}")" = 'dab9eff70e6a1d3676ecabfd8d780a717783baa1'
+          test "$(git rev-list --parents -n 1 "$core")" = "$core $base"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $core"
+          test "$(git diff --no-renames --name-status "$base" "$core")" = "$(printf 'M\t%s' "$fixture")"
+          test "$(git diff --no-renames --name-status "$core" HEAD)" = "$(printf 'A\t%s' "$workflow")"
+          test "$(git ls-tree "$base" -- "$fixture")" = "100644 blob $before"$'\t'"$fixture"
+          test "$(git ls-tree "$core" -- "$fixture")" = "100644 blob $after"$'\t'"$fixture"
+          test -z "$(git ls-tree "$core" -- "$workflow")"
+          workflow_blob="$(git rev-parse --verify "HEAD:$workflow")"
+
+          assert_working_source() {
+            test "$(git rev-parse HEAD)" = "$head"
+            test "$(bun --version)" = "$BUN_VERSION"
+            test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+            test "$KORY_FREEBUFF_RUNTIME_SMOKE" = 0
+            git diff --quiet HEAD --
+            test ! -e bunfig.toml
+            test ! -L bunfig.toml
+            test ! -e .bunfig.toml
+            test ! -L .bunfig.toml
+
+            while IFS=' ' read -r blob p; do
+              test "$(git ls-tree "$base" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+              test "$(git ls-tree "$core" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+              test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+              test "$(git hash-object --no-filters -- "$p")" = "$blob"
+            done <<'EXACT_CONTROLS'
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          bbd52957a76489a00b79468fab1779307b6620c7 backend/src/kory/bundled-v1-pack-pin.ts
+          affa0095a38a24753351b9f3301ade8207c7a954 backend/src/kory/bundled-v1-pack.ts
+          d92a54ab4ce535ee87dcae1f734cf3fa0b358528 backend/src/kory/plan-mode-skill.ts
+          80155f655b574c59730136035a7d74d04f676e6e backend/src/kory/professional-skill-definitions.ts
+          ef650e1f9623f0315f30e8dba5b8ac04e3c1d2b1 backend/src/kory/response-style-skill.ts
+          5192ef17d1edecc2e4c1686219e725b08d068b2f backend/src/kory/routing-text.ts
+          25d7f2646d54f15a1863ea427f9230461fbd91a5 backend/src/kory/skill-evaluations.ts
+          201f77be15904c05d0cea19aa89aaa7536d5eb06 backend/src/kory/skill-health.ts
+          d07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts
+          ba815599215c0793e29d7df365f315432820f049 backend/src/kory/skill-playbooks.ts
+          690b64809f853a276ab72fedc3014aea74501ec6 backend/src/kory/skill-preview.ts
+          f456851d1488a0f79e00b86955caa76f59298287 backend/src/kory/skill-qualifications.ts
+          ec784037cc303d9f63ca8dd834e9feed65528888 backend/src/kory/skill-update-conflicts.ts
+          d1f20315b4331c09c4445758462fdb518873ff3f backend/src/kory/skills.ts
+          798b652d89aa3b02b28c6516b829c43471889e13 backend/src/kory/specialist-skill-definitions.ts
+          4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts
+          f3d9aeaa048d0ffabcad5707e8021c89d6bc2794 backend/src/security/os-sandbox.ts
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          122211e11e41ecbb00e798613ac187b122470d69 scripts/test-backend-isolated-reconciliation.test.ts
+          9364d17670b6426f9a38919468535339c3f40e27 scripts/test-backend-isolated.ts
+          82fae3bd0d477c924236c733174c3c856df6eac4 scripts/test-backend-outer-report.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          d68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts
+          4655ba9b36bc89ab9c3a6f305f09d80c1f8ff752 skills-v1/implementation/SKILL.md
+          79742ef14e9d1edec8a3ba031e48f8824189c083 skills-v1/implementation/evals/routing.jsonl
+          51e97adaf2dbd7f7a48cbd36e7a0db58af05ecc3 skills-v1/implementation/evals/tasks/scenario-1.json
+          c09f3654b7084f27a0845cc4bbfee8e482d63cc4 skills-v1/implementation/evals/tasks/scenario-2.json
+          6ac3b3477f76f91f43be41e9458705ce59cf9e79 skills-v1/implementation/kory.json
+          d0f5fd62b645b7b463391673377395f381fe3891 skills-v1/implementation/references/sources.md
+          c5af61971484dee930fcd7e1c22103768c2f52a8 skills-v1/release.json
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          EXACT_CONTROLS
+
+            test "$(git ls-tree HEAD -- "$fixture")" = "100644 blob $after"$'\t'"$fixture"
+            test "$(git hash-object --no-filters -- "$fixture")" = "$after"
+            test "$(sha256sum "$fixture" | cut -d ' ' -f 1)" = "$fixture_sha"
+            test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $workflow_blob"$'\t'"$workflow"
+            test "$(git hash-object --no-filters -- "$workflow")" = "$workflow_blob"
+            others="$(git ls-files --others -- backend/src/ backend/__tests__/ backend/test/ shared/src/ scripts/ skills-v1/)"
+            test -z "$others"
+            tracked="$(git ls-files -- \
+              ':(glob)backend/__tests__/**/*.test.ts' \
+              ':(glob)backend/src/**/*.test.ts' \
+              ':(glob)backend/test/**/*.test.ts' | LC_ALL=C sort)"
+            test "$(printf '%s\n' "$tracked" | wc -l | tr -d '[:space:]')" = 829
+            test "$(printf '%s\n' "$tracked" | sha256sum | cut -d ' ' -f 1)" = 6aa42ac749f406d3118abb125e74e863428b34215cdbd1a40161c27781919a47
+          }
+
+          inventory() {
+            git ls-tree -r --name-only "$1" |
+              grep -E '^backend/(__tests__|src|test)/.+[.]test[.]ts$' |
+              LC_ALL=C sort
+          }
+          for revision in "$base" "$core" HEAD; do
+            test "$(inventory "$revision" | wc -l | tr -d '[:space:]')" = 829
+            test "$(inventory "$revision" | sha256sum | cut -d ' ' -f 1)" = 6aa42ac749f406d3118abb125e74e863428b34215cdbd1a40161c27781919a47
+          done
+
+          assert_working_source
+          bun install --frozen-lockfile
+          assert_working_source
+          echo "Exact unchanged backend inventory: 829; one whole existing test file."
+
+      - name: Check exact pinned formatting
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            .github/workflows/skills-pure-validation-windows-diagnostic.yml \
+            backend/src/kory/__tests__/skills.test.ts
+
+      - name: Real backend typecheck
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      # Keep the actual whole-file outcome even if typecheck is red; overall remains red.
+      - name: Run whole ordinary skills fixture
+        id: fixture
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.format.outcome == 'success' && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/skills.test.ts
+
+      - name: Verify diagnostic preserved exact tracked source
+        if: ${{ !cancelled() && steps.source.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD --
+          others="$(git ls-files --others -- backend/src/ backend/__tests__/ backend/test/ shared/src/ scripts/ skills-v1/)"
+          test -z "$others"
+          while IFS=' ' read -r blob p; do
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'EXACT_CONTROLS'
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          fdea81c7e20cc46de1573e032b41f11cb0e5a398 backend/bunfig.toml
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          bbd52957a76489a00b79468fab1779307b6620c7 backend/src/kory/bundled-v1-pack-pin.ts
+          affa0095a38a24753351b9f3301ade8207c7a954 backend/src/kory/bundled-v1-pack.ts
+          d92a54ab4ce535ee87dcae1f734cf3fa0b358528 backend/src/kory/plan-mode-skill.ts
+          80155f655b574c59730136035a7d74d04f676e6e backend/src/kory/professional-skill-definitions.ts
+          ef650e1f9623f0315f30e8dba5b8ac04e3c1d2b1 backend/src/kory/response-style-skill.ts
+          5192ef17d1edecc2e4c1686219e725b08d068b2f backend/src/kory/routing-text.ts
+          25d7f2646d54f15a1863ea427f9230461fbd91a5 backend/src/kory/skill-evaluations.ts
+          201f77be15904c05d0cea19aa89aaa7536d5eb06 backend/src/kory/skill-health.ts
+          d07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts
+          ba815599215c0793e29d7df365f315432820f049 backend/src/kory/skill-playbooks.ts
+          690b64809f853a276ab72fedc3014aea74501ec6 backend/src/kory/skill-preview.ts
+          f456851d1488a0f79e00b86955caa76f59298287 backend/src/kory/skill-qualifications.ts
+          ec784037cc303d9f63ca8dd834e9feed65528888 backend/src/kory/skill-update-conflicts.ts
+          d1f20315b4331c09c4445758462fdb518873ff3f backend/src/kory/skills.ts
+          798b652d89aa3b02b28c6516b829c43471889e13 backend/src/kory/specialist-skill-definitions.ts
+          4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts
+          f3d9aeaa048d0ffabcad5707e8021c89d6bc2794 backend/src/security/os-sandbox.ts
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          122211e11e41ecbb00e798613ac187b122470d69 scripts/test-backend-isolated-reconciliation.test.ts
+          9364d17670b6426f9a38919468535339c3f40e27 scripts/test-backend-isolated.ts
+          82fae3bd0d477c924236c733174c3c856df6eac4 scripts/test-backend-outer-report.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          d68150bf619823666212479b115b5dcc29a570ca scripts/verify-backend-shards.ts
+          4655ba9b36bc89ab9c3a6f305f09d80c1f8ff752 skills-v1/implementation/SKILL.md
+          79742ef14e9d1edec8a3ba031e48f8824189c083 skills-v1/implementation/evals/routing.jsonl
+          51e97adaf2dbd7f7a48cbd36e7a0db58af05ecc3 skills-v1/implementation/evals/tasks/scenario-1.json
+          c09f3654b7084f27a0845cc4bbfee8e482d63cc4 skills-v1/implementation/evals/tasks/scenario-2.json
+          6ac3b3477f76f91f43be41e9458705ce59cf9e79 skills-v1/implementation/kory.json
+          d0f5fd62b645b7b463391673377395f381fe3891 skills-v1/implementation/references/sources.md
+          c5af61971484dee930fcd7e1c22103768c2f52a8 skills-v1/release.json
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          EXACT_CONTROLS
+          fixture='backend/src/kory/__tests__/skills.test.ts'
+          workflow='.github/workflows/skills-pure-validation-windows-diagnostic.yml'
+          after='7dcef1fcd9d186500ef095e8741967327b802713'
+          test "$(git ls-tree HEAD -- "$fixture")" = "100644 blob $after"$'\t'"$fixture"
+          test "$(git hash-object --no-filters -- "$fixture")" = "$after"
+          test "$(sha256sum "$fixture" | cut -d ' ' -f 1)" = 6fdf5e01ff51d418d10489b0da992eaec5d51f75059f468342158eb092322ba4
+          workflow_blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $workflow_blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$workflow_blob"
+          tracked="$(git ls-files -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts' | LC_ALL=C sort)"
+          test "$(printf '%s\n' "$tracked" | wc -l | tr -d '[:space:]')" = 829
+          test "$(printf '%s\n' "$tracked" | sha256sum | cut -d ' ' -f 1)" = 6aa42ac749f406d3118abb125e74e863428b34215cdbd1a40161c27781919a47
