@@ -4,11 +4,13 @@
 // pin only controls where its sidebar group sorts. Kept in localStorage so it
 // survives restarts without a schema migration for one boolean per project.
 
+import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
+
 const STORAGE_KEY = 'koryphaios.pinned-projects';
 
 function load(): Set<string> {
   try {
-    const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
+    const raw = previewPreferenceStorage()?.getItem(STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return new Set(
       Array.isArray(parsed)
@@ -25,7 +27,7 @@ let pinnedProjects = $state<Set<string>>(load());
 function persist(next: Set<string>) {
   pinnedProjects = next;
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify([...next]));
+    previewPreferenceStorage()?.setItem(STORAGE_KEY, JSON.stringify([...next]));
   } catch {
     // A blocked or full storage backend must not break the sidebar.
   }
@@ -35,7 +37,7 @@ const PINNED_CHATS_KEY = 'koryphaios.pinned-chats';
 
 function loadChats(): Set<string> {
   try {
-    const raw = globalThis.localStorage?.getItem(PINNED_CHATS_KEY);
+    const raw = previewPreferenceStorage()?.getItem(PINNED_CHATS_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return new Set(
       Array.isArray(parsed)
@@ -52,7 +54,7 @@ let pinnedChats = $state<Set<string>>(loadChats());
 function persistChatPins(next: Set<string>) {
   pinnedChats = next;
   try {
-    globalThis.localStorage?.setItem(PINNED_CHATS_KEY, JSON.stringify([...next]));
+    previewPreferenceStorage()?.setItem(PINNED_CHATS_KEY, JSON.stringify([...next]));
   } catch {
     // A blocked storage backend must not break the sidebar.
   }
@@ -101,7 +103,7 @@ const CHAT_ORDER_KEY = 'koryphaios.chat-order';
 
 function loadOrder(key: string): string[] {
   try {
-    const raw = globalThis.localStorage?.getItem(key);
+    const raw = previewPreferenceStorage()?.getItem(key);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? parsed.filter((value): value is string => typeof value === 'string')
@@ -113,7 +115,7 @@ function loadOrder(key: string): string[] {
 
 function saveOrder(key: string, order: string[]) {
   try {
-    globalThis.localStorage?.setItem(key, JSON.stringify(order));
+    previewPreferenceStorage()?.setItem(key, JSON.stringify(order));
   } catch {
     // ignore
   }
@@ -125,7 +127,7 @@ let chatOrder = $state<Record<string, string[]>>({});
 
 function loadChatOrder() {
   try {
-    const raw = globalThis.localStorage?.getItem(CHAT_ORDER_KEY);
+    const raw = previewPreferenceStorage()?.getItem(CHAT_ORDER_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const out: Record<string, string[]> = {};
@@ -145,7 +147,7 @@ loadChatOrder();
 function persistChatOrder(next: Record<string, string[]>) {
   chatOrder = next;
   try {
-    globalThis.localStorage?.setItem(CHAT_ORDER_KEY, JSON.stringify(next));
+    previewPreferenceStorage()?.setItem(CHAT_ORDER_KEY, JSON.stringify(next));
   } catch {
     // ignore
   }

@@ -12,6 +12,10 @@ import type { ChangeSummary } from '@koryphaios/shared';
 import type { Checklist, ChecklistItem, ChecklistItemStatus } from '@koryphaios/shared';
 import type { FallbackChain, FallbackChainRole } from '@koryphaios/shared';
 import { PUBLIC_PREVIEW_MODEL, PUBLIC_PREVIEW_REASONING, isPublicPreview } from '$lib/demo-flags';
+import {
+  createPublicPreviewWorkspaceSnapshot,
+  isPublicPreviewSessionId,
+} from '$lib/public-preview-workspace';
 
 const now = Date.now();
 
@@ -512,18 +516,13 @@ const BILLING_LIVE = {
   balances: BILLING_CREDITS.balances,
 };
 
-// ─── Public preview: current sample model catalog ───────────────────────────
-// Model IDs and display names come from current app catalog evidence:
-// - GPT-6.2 Sol and GPT-6.2 Astra: Codex CLI and OpenAI API catalog rows
-//   (backend/.koryphaios/codex-home/skills/.system/openai-docs/references/latest-model.md,
-//   backend/koryphaios.json).
-// - Claude Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5: the latest Anthropic
-//   rows in cline-catalog.generated.ts and shared fusion fixtures.
-// - DeepSeek V4.1 Flash: the single DeepSeek row, with its catalog ladder.
-// The primary model is GPT-6.2 Sol on Codex CLI at high reasoning.
+// ─── Public preview: illustrative sample model catalog ─────────────────────
+// These are scripted display choices, not queried model availability or real
+// accounts. The primary Astra 6.3 label is the user's requested sample.
 export const PREVIEW_PRIMARY_MODEL = PUBLIC_PREVIEW_MODEL;
 export const PREVIEW_PRIMARY_REASONING = PUBLIC_PREVIEW_REASONING;
 export const PREVIEW_MODEL_LABELS: Record<string, string> = {
+  'codex:gpt-6.3-astra': 'GPT-6.3 Astra',
   'codex:gpt-6.2-sol': 'GPT-6.2 Sol',
   'codex:gpt-6.2-astra': 'GPT-6.2 Astra',
   'claude:claude-fable-5-2': 'Claude Fable 5.2',
@@ -552,9 +551,10 @@ const PREVIEW_CHECKLIST_ITEM_MAX = 120;
 const PREVIEW_MAX_CHECKLISTS = 3;
 const PREVIEW_MAX_ITEMS = 6;
 
+type PreviewChecklistSeed = { id: string; sessionId: string; title: string; items: string[] };
+
 let previewChecklists: Checklist[] = [];
-let previewChecklistSeed: Array<{ id: string; sessionId: string; title: string; items: string[] }> =
-  [];
+let previewChecklistSeed: PreviewChecklistSeed[] = [];
 let previewChecklistCounter = 0;
 // Set by the preview controller so new checklists attach to the open chat.
 export let sessionStoreActiveSessionId: string | null = null;
@@ -562,9 +562,7 @@ export function setPreviewActiveSessionId(id: string | null): void {
   sessionStoreActiveSessionId = id;
 }
 
-export function seedPreviewChecklists(
-  lists: Array<{ id: string; sessionId: string; title: string; items: string[] }>,
-): void {
+export function seedPreviewChecklists(lists: PreviewChecklistSeed[]): void {
   previewChecklistSeed = lists;
   previewChecklists = lists.map((list) => ({
     id: list.id,
@@ -585,12 +583,20 @@ export function seedPreviewChecklists(
   }));
 }
 
-export function addPreviewChecklists(
-  lists: Array<{ id: string; sessionId: string; title: string; items: string[] }>,
-): void {
+export function addPreviewChecklists(lists: PreviewChecklistSeed[]): void {
   for (const list of lists) {
+    if (!previewChecklistSeed.some((entry) => entry.id === list.id)) {
+      previewChecklistSeed = [...previewChecklistSeed, list];
+    }
     if (previewChecklists.some((entry) => entry.id === list.id)) continue;
-    previewChecklistSeed = [...previewChecklistSeed, list];
+    // Retain visitor-created lists. Scripted examples never exceed the same
+    // active-list cap when a user has removed an initial sample checklist.
+    if (
+      previewChecklists.filter((entry) => entry.sessionId === list.sessionId && !entry.archivedAt)
+        .length >= PREVIEW_MAX_CHECKLISTS
+    ) {
+      continue;
+    }
     previewChecklists.push({
       id: list.id,
       title: list.title,
@@ -655,8 +661,16 @@ function describePreviewChain(chain: FallbackChain | null) {
   };
 }
 
-export function getPreviewFallbackChain(): FallbackChain {
-  return previewFallbackChain;
+export function getPreviewFallbackChain(sessionId?: string): FallbackChain {
+  const chain = (sessionId && previewSessionFallbackChains.get(sessionId)) || previewFallbackChain;
+  // The scripted model review reads a detached list, never a real provider
+  // invocation or a malformed arbitrary step supplied to the demo endpoint.
+  return {
+    ...chain,
+    steps: chain.steps
+      .filter((step) => step && typeof step.provider === 'string' && typeof step.model === 'string')
+      .map((step) => ({ ...step })),
+  };
 }
 
 export function resetPreviewFallbackChain(): void {
@@ -669,6 +683,39 @@ export function resetPreviewFallbackChain(): void {
 }
 
 // ─── Public preview: virtual workspace ─────────────────────────────────────
+
+const previewArtifactPaths: Record<string, readonly string[]> = {
+  'pv-chart': ['src/routes/dashboard/WeeklySignups.svelte', 'tests/weekly-signups.test.ts'],
+  'pv-plan': ['src/lib/exportRows.ts'],
+  'pv-models': [],
+};
+
+/** Restore only one scripted example. Role/session fallback choices and
+ * visitor-created checklists (including those on this chat) stay intact. */
+export function resetPreviewScenario(
+  sessionId: string,
+  initialLists: PreviewChecklistSeed[] = [],
+): boolean {
+  if (
+    !isPublicPreviewSessionId(sessionId) ||
+    initialLists.some((list) => list.sessionId !== sessionId)
+  ) return false;
+  const scriptIds = new Set(
+    previewChecklistSeed.filter((list) => list.sessionId === sessionId).map((list) => list.id),
+  );
+  previewChecklists = previewChecklists.filter(
+    (list) => list.sessionId !== sessionId || !scriptIds.has(list.id),
+  );
+  previewChecklistSeed = previewChecklistSeed.filter((list) => list.sessionId !== sessionId);
+  addPreviewChecklists(initialLists);
+  for (const path of previewArtifactPaths[sessionId] ?? []) virtualFiles.delete(path);
+  return true;
+}
+
+function reviewPreviewChanges(sessionId: string): ChangeSummary[] {
+  const paths = new Set(previewArtifactPaths[sessionId] ?? []);
+  return reviewChanges().filter((change) => paths.has(change.path));
+}
 
 function addVirtualFile(path: string, content: string): void {
   virtualFiles.set(path, { original: null, content, staged: false });
@@ -729,7 +776,7 @@ export function applyPreviewChartArtifacts(): ChangeSummary[] {
       '',
     ].join('\n'),
   );
-  return reviewChanges();
+  return reviewPreviewChanges('pv-chart');
 }
 
 export function applyPreviewExportArtifacts(): ChangeSummary[] {
@@ -753,7 +800,7 @@ export function applyPreviewExportArtifacts(): ChangeSummary[] {
       '',
     ].join('\n'),
   );
-  return reviewChanges();
+  return reviewPreviewChanges('pv-plan');
 }
 
 export function resetPreviewWorkspace(): void {
@@ -774,6 +821,16 @@ export function resetPreviewDemoState(): void {
 
 function previewError(message: string, status = 400): Response {
   return json({ ok: false, error: message }, status);
+}
+
+/** The current checklist store sends the exact chat in a header. Do not
+ * return all samples when a newer scoped request omits the legacy query. */
+function previewChecklistOwner(url: string, init: RequestInit): string | null {
+  const header = new Headers(init.headers).get('X-Koryphaios-Session');
+  const query = new URL(url, 'http://demo.local').searchParams.get('sessionId');
+  if (header && query && header !== query) return null;
+  const sessionId = header ?? query ?? sessionStoreActiveSessionId;
+  return isPublicPreviewSessionId(sessionId) ? sessionId : null;
 }
 
 function updatePreviewChecklistItems(
@@ -934,6 +991,7 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
     const id = sessionMatch[1];
     const existing = demoSessions.get(id);
     if (method === 'PATCH') {
+      if (isPublicPreview && !existing) return previewError('Sample session not available.', 404);
       const body = parseBody(init);
       const updated: Session = {
         ...(existing ?? createDemoSession('Session')),
@@ -1112,6 +1170,7 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
         });
   }
   if (path === '/api/workspace/state') {
+    if (isPublicPreview) return ok(createPublicPreviewWorkspaceSnapshot());
     return ok({
       workspaceRoot: '/demo',
       selectedProject: '/demo/Northstar',
@@ -1122,6 +1181,7 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
     });
   }
   if (path === '/api/workspace/open' || path === '/api/workspace/select') {
+    if (isPublicPreview) return ok(createPublicPreviewWorkspaceSnapshot());
     return ok({
       workspaceRoot: '/demo',
       selectedProject: '/demo/Northstar',
@@ -1132,6 +1192,7 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
     });
   }
   if (path === '/api/workspace/deselect' || path === '/api/workspace/acknowledge-unavailable') {
+    if (isPublicPreview) return ok(createPublicPreviewWorkspaceSnapshot());
     return ok({
       workspaceRoot: '/demo',
       selectedProject: null,
@@ -1349,6 +1410,8 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
 
   // Public preview: checklists (in memory, bounded, allowlisted).
   if (path === '/api/checklists') {
+    const owner = isPublicPreview ? previewChecklistOwner(url, init) : null;
+    if (isPublicPreview && !owner) return previewError('Sample session not available.', 404);
     if (method === 'POST') {
       const body = parseBody(init);
       const title = String(body.title ?? '')
@@ -1358,8 +1421,10 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
       const sessionId =
         typeof body.sessionId === 'string' && body.sessionId
           ? body.sessionId
-          : (sessionStoreActiveSessionId ?? '');
+          : (owner ?? sessionStoreActiveSessionId ?? '');
       if (!sessionId) return previewError('Open a chat before creating a checklist.');
+      if (isPublicPreview && sessionId !== owner)
+        return previewError('Sample session not available.', 404);
       const active = previewChecklists.filter(
         (list) => list.sessionId === sessionId && !list.archivedAt,
       );
@@ -1399,13 +1464,16 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
       previewChecklists.push(created);
       return ok(created);
     }
-    const sessionId = new URL(url, 'http://demo.local').searchParams.get('sessionId') ?? null;
+    const sessionId = isPublicPreview
+      ? owner
+      : new URL(url, 'http://demo.local').searchParams.get('sessionId') ?? null;
     return ok(previewChecklistViews(sessionId));
   }
   const checklistItemMatch = path.match(/^\/api\/checklists\/([^/]+)\/items\/([^/]+)$/);
   if (checklistItemMatch) {
     const list = getPreviewChecklist(checklistItemMatch[1]);
-    if (!list) return previewError('Checklist not found.', 404);
+    if (!list || (isPublicPreview && list.sessionId !== previewChecklistOwner(url, init)))
+      return previewError('Checklist not found.', 404);
     const item = list.items.find((entry) => entry.id === checklistItemMatch[2]);
     if (!item) return previewError('Checklist item not found.', 404);
     if (method === 'PATCH') {
@@ -1424,7 +1492,8 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
   const checklistItemsMatch = path.match(/^\/api\/checklists\/([^/]+)\/items$/);
   if (checklistItemsMatch) {
     const list = getPreviewChecklist(checklistItemsMatch[1]);
-    if (!list) return previewError('Checklist not found.', 404);
+    if (!list || (isPublicPreview && list.sessionId !== previewChecklistOwner(url, init)))
+      return previewError('Checklist not found.', 404);
     const body = parseBody(init);
     if (method === 'PATCH') {
       const items = Array.isArray(body.items) ? body.items : null;
@@ -1456,7 +1525,8 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
   const checklistMatch = path.match(/^\/api\/checklists\/([^/]+)$/);
   if (checklistMatch) {
     const list = getPreviewChecklist(checklistMatch[1]);
-    if (!list) return previewError('Checklist not found.', 404);
+    if (!list || (isPublicPreview && list.sessionId !== previewChecklistOwner(url, init)))
+      return previewError('Checklist not found.', 404);
     if (method === 'PATCH') {
       const body = parseBody(init);
       if (typeof body.title === 'string') {
@@ -1521,6 +1591,8 @@ export function demoFetch(url: string, init: RequestInit = {}): Response {
   const sessionFallbackMatch = path.match(/^\/api\/sessions\/([^/]+)\/fallback-chain$/);
   if (sessionFallbackMatch) {
     const sessionId = sessionFallbackMatch[1];
+    if (isPublicPreview && !isPublicPreviewSessionId(sessionId))
+      return previewError('Sample session not available.', 404);
     if (method === 'PUT') {
       const chain = parseBody(init).chain as FallbackChain | null;
       if (chain && Array.isArray(chain.steps)) {

@@ -12,6 +12,8 @@
  * user instead of pretending the draft is safe.
  */
 
+import { isPreviewPreferenceMode } from '$lib/utils/preview-preference-storage';
+
 export type StoredDraftAttachment = {
   type: 'image' | 'file';
   data: string;
@@ -72,6 +74,7 @@ function isStoredAttachment(value: unknown): value is StoredDraftAttachment {
 
 /** An IndexedDB-backed attachment store, or null where IndexedDB is missing. */
 export function createIndexedDbAttachmentStore(): DraftAttachmentStore | null {
+  if (isPreviewPreferenceMode()) return null;
   const factory = indexedDbFactory();
   if (!factory) return null;
 

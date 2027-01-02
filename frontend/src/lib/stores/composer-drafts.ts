@@ -21,6 +21,7 @@ import {
   type DraftAttachmentStore,
   type StoredDraftAttachment,
 } from './composer-draft-attachments';
+import { isPreviewPreferenceMode } from '$lib/utils/preview-preference-storage';
 
 export type ComposerDraftAttachment = StoredDraftAttachment;
 
@@ -64,11 +65,13 @@ const clearGeneration = new Map<string, number>();
 /** The payload store for this runtime. Injectable so both the disk-backed and
  *  the localStorage-only paths are testable. */
 export function resolveDraftAttachmentStore(): DraftAttachmentStore | null {
+  if (isPreviewPreferenceMode()) return null;
   if (attachmentStore === undefined) attachmentStore = createIndexedDbAttachmentStore();
   return attachmentStore;
 }
 
 export function setDraftAttachmentStore(store: DraftAttachmentStore | null): void {
+  if (isPreviewPreferenceMode()) return;
   attachmentStore = store;
 }
 
@@ -191,6 +194,7 @@ function fitInlineBudget(
 }
 
 export function loadComposerDraft(key?: string, storage?: Storage): ComposerDraft {
+  if (isPreviewPreferenceMode()) return { text: '', attachments: [] };
   const record = parseStoredDrafts(storage)[safeKey(key)];
   if (!record) return { text: '', attachments: [] };
   const store = resolveDraftAttachmentStore();
@@ -208,6 +212,7 @@ export async function loadComposerDraftAttachments(
   key?: string,
   storage?: Storage,
 ): Promise<ComposerDraftAttachment[]> {
+  if (isPreviewPreferenceMode()) return [];
   const store = resolveDraftAttachmentStore();
   if (!store) return [];
   const normalizedKey = safeKey(key);
@@ -232,6 +237,7 @@ export async function saveComposerDraft(
   value: readonly ComposerDraftAttachment[],
   storage?: Storage,
 ): Promise<boolean> {
+  if (isPreviewPreferenceMode()) return false;
   const drafts = parseStoredDrafts(storage);
   const normalizedKey = safeKey(key);
   // Capture the clear generation at call time. If clearComposerDraft runs for
@@ -297,6 +303,7 @@ export async function saveComposerDraft(
 }
 
 export function clearComposerDraft(key?: string, storage?: Storage): void {
+  if (isPreviewPreferenceMode()) return;
   const drafts = parseStoredDrafts(storage);
   const normalizedKey = safeKey(key);
   // Advance the generation so any saveComposerDraft call already in flight for

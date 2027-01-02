@@ -1,3 +1,4 @@
+import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 import type { ProviderInfo } from '@koryphaios/shared';
 
 function formatProviderName(provider: string): string {
@@ -79,9 +80,10 @@ export function parseProviderModelSelection(
 
 export const ACCOUNT_STORAGE_KEY = 'koryphaios-selected-accounts';
 export function loadStoredAccounts(): Record<string, string> {
-  if (typeof localStorage === 'undefined') return {};
+  const storage = previewPreferenceStorage();
+  if (!storage) return {};
   try {
-    const parsed = JSON.parse(localStorage.getItem(ACCOUNT_STORAGE_KEY) || '{}');
+    const parsed = JSON.parse(storage.getItem(ACCOUNT_STORAGE_KEY) || '{}');
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return Object.fromEntries(
         Object.entries(parsed).filter(

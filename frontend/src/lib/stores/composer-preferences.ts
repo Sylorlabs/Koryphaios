@@ -8,6 +8,7 @@ import type {
   ModelSpeedTier,
 } from '@koryphaios/shared';
 import { isFusionPairingAvailable, sanitizeModelParameterValues } from '@koryphaios/shared';
+import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 
 type ModelPreference = {
   reasoningLevel?: string;
@@ -28,8 +29,7 @@ const STORAGE_KEY = 'koryphaios-composer-preferences-v1';
 const MAX_MODELS = 48;
 
 function storage(): Storage | undefined {
-  if (typeof localStorage === 'undefined') return undefined;
-  return localStorage;
+  return previewPreferenceStorage();
 }
 
 function readAll(): Record<string, ModelPreference> {

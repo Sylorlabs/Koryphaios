@@ -11,6 +11,7 @@
   import Check from 'lucide-svelte/icons/check';
   import SquarePen from 'lucide-svelte/icons/square-pen';
   import { isPublicPreview, isGuidedDemo } from '$lib/demo-flags';
+  import { sampleMachine } from '$lib/public-preview-ui';
 
   let {
     children,
@@ -36,7 +37,27 @@
   }
 </script>
 
-{#if !desktops.length && !nodes.length}
+{#if isPublicPreview}
+  <MachineBranch
+    kind="local"
+    target={sampleMachine('local')}
+    onedit={() => {}}
+    sample
+    hint="Fictional local machine"
+    bind:expanded={localExpanded}
+  >
+    {@render children(true)}
+  </MachineBranch>
+  <MachineBranch
+    kind="desktop"
+    target={sampleMachine('linked')}
+    onedit={() => {}}
+    sample
+    hint="Fictional second machine"
+  >
+    <p>Example linked machine. No device is connected in this preview.</p>
+  </MachineBranch>
+{:else if !desktops.length && !nodes.length}
   {@render children(false)}
 {:else}
   <MachineBranch

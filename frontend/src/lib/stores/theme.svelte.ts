@@ -103,10 +103,12 @@ function hexToRgb(hex: string): string {
 }
 
 function createThemeStore() {
-  const defaults = THEME_DEFAULTS;
+  const defaults: ThemeConfig = isPublicPreview
+    ? { ...THEME_DEFAULTS, mode: 'dark' }
+    : THEME_DEFAULTS;
 
   let savedConfig: ThemeConfig = defaults;
-  if (browser) {
+  if (browser && !isPublicPreview) {
     try {
       const stored = localStorage.getItem('koryphaios-theme');
       if (stored) savedConfig = normalizeAppearance(JSON.parse(stored));
@@ -129,7 +131,7 @@ function createThemeStore() {
    * "not light" so the dark scheme stays the default.
    */
   function lightSchemeQuery(): MediaQueryList | null {
-    if (!browser || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    if (isPublicPreview || !browser || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return null;
     }
     return window.matchMedia('(prefers-color-scheme: light)') ?? null;
@@ -213,13 +215,13 @@ function createThemeStore() {
     };
   }
 
-  async function persistToBackend(config: ThemeConfig = snapshot()) {
-    if (!browser) return;
+  async function persistToBackend(config?: ThemeConfig) {
+    if (isPublicPreview || !browser) return;
     try {
       const response = await apiFetch(apiUrl('/api/appearance'), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(config),
+        body: JSON.stringify(config ?? snapshot()),
       });
       if (!response.ok) {
         console.debug(`Appearance settings backend write returned ${response.status}`);
@@ -230,7 +232,7 @@ function createThemeStore() {
   }
 
   async function hydrateFromBackend(refresh = false) {
-    if (!browser || (!refresh && backendHydrated)) return;
+    if (isPublicPreview || !browser || (!refresh && backendHydrated)) return;
     const request = ++hydrationRequest;
     const revisionAtStart = mutationRevision;
     try {
@@ -267,6 +269,12 @@ function createThemeStore() {
 
   function save() {
     mutationRevision += 1;
+    if (isPublicPreview) {
+      // The sample may change its appearance for this tab only. Never serialize
+      // it into desktop browser preferences or notify the appearance backend.
+      applyToDOM();
+      return;
+    }
     if (browser) {
       localStorage.setItem('koryphaios-theme', JSON.stringify(snapshot()));
     }

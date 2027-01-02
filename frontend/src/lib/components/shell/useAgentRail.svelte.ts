@@ -3,6 +3,7 @@ import { agentStore } from '$lib/stores/agents.svelte';
 import { sessionStore } from '$lib/stores/sessions.svelte';
 import { ACTIVE_AGENT_STATUSES } from '$lib/stores/run-state-core';
 import { onMount } from 'svelte';
+import { isPublicPreview } from '$lib/demo-flags';
 import {
   OPEN_AGENT_THREAD_EVENT,
   type AgentThreadNavigation,
@@ -71,7 +72,7 @@ export function useAgentRail() {
   $effect(() => {
     const activeId = sessionStore.activeSessionId;
     const selectedId = selectedAgentId;
-    if (!activeId || !selectedId) return;
+    if (isPublicPreview || !activeId || !selectedId) return;
     const key = `${activeId}:${selectedId}`;
     if (key === lastLoadedAgentThreadKey) return;
     lastLoadedAgentThreadKey = key;
@@ -92,6 +93,7 @@ export function useAgentRail() {
   }
 
   function selectAgent(agentId: string) {
+    if (isPublicPreview) return;
     const sessionId = sessionStore.activeSessionId;
     if (!sessionId || !activityAgents.some((agent) => agent.identity.id === agentId)) return;
     selectedAgentId = agentId;
@@ -103,6 +105,7 @@ export function useAgentRail() {
   }
 
   onMount(() => {
+    if (isPublicPreview) return;
     const openThread = (event: Event) => {
       const detail = (event as CustomEvent<AgentThreadNavigation>).detail;
       if (detail?.sessionId !== sessionStore.activeSessionId) return;
@@ -117,6 +120,7 @@ export function useAgentRail() {
   /** Close/hide the rail tab only. Running agents keep working and stay
    * visible in Activity and delegation history. Stop remains an explicit action. */
   async function closeAgent(agentId: string): Promise<void> {
+    if (isPublicPreview) return;
     const sessionId = sessionStore.activeSessionId;
     const agent = agentStore.getAgent(sessionId, agentId);
     if (!agent) return;
@@ -126,6 +130,7 @@ export function useAgentRail() {
   }
 
   async function stopAgent(agentId: string): Promise<void> {
+    if (isPublicPreview) throw new Error('Subagent controls are available in the desktop app.');
     const sessionId = sessionStore.activeSessionId;
     if (!sessionId || !activityAgents.some((agent) => agent.identity.id === agentId))
       throw new Error('The subagent does not belong to this chat.');
@@ -144,7 +149,7 @@ export function useAgentRail() {
       return selectedAgentId;
     },
     set selectedAgentId(value: string) {
-      selectedAgentId = value;
+      selectedAgentId = isPublicPreview ? '' : value;
     },
     get activityAgents() {
       return activityAgents;

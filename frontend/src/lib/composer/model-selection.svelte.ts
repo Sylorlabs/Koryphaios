@@ -1,5 +1,6 @@
 import { carryContextEstimate } from '@koryphaios/shared';
 import { sessionStore } from '$lib/stores/sessions.svelte';
+import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 import { wsStore } from '$lib/stores/websocket.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 import { parseProviderModelSelection } from '$lib/utils/model-config';
@@ -112,7 +113,7 @@ export function createModelSelection(deps: ModelSelectionDeps) {
     }
     deps.setSelectedModel(value);
     pickerOpen = false;
-    if (typeof localStorage !== 'undefined') localStorage.setItem(MODEL_STORAGE_KEY, value);
+    previewPreferenceStorage()?.setItem(MODEL_STORAGE_KEY, value);
     // The selectedModel effect is the single owner of preview requests. A
     // second call here used to race the effect and briefly replace the new
     // model's context meter with an older response.

@@ -6,6 +6,8 @@
  * against the authenticated backend session list before it can be selected.
  */
 
+import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
+
 export type StoredSessionScope = 'project' | 'all';
 
 const STORAGE_KEY = 'koryphaios-navigation-preferences-v1';
@@ -45,8 +47,7 @@ function writePreferences(next: NavigationPreferences, storage: Storage | undefi
 }
 
 function safeStorage(): Storage | undefined {
-  if (typeof localStorage === 'undefined') return undefined;
-  return localStorage;
+  return previewPreferenceStorage();
 }
 
 export function loadLastSessionId(storage?: Storage): string {

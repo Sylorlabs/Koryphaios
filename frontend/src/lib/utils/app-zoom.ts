@@ -6,6 +6,7 @@
 import { ZOOM_DEFAULT, ZOOM_STEPS, clampZoom, toZoomScale } from '@koryphaios/shared';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isPreviewPreferenceMode } from '$lib/utils/preview-preference-storage';
 export { ZOOM_DEFAULT, ZOOM_MIN, ZOOM_MAX, ZOOM_STEPS, clampZoom } from '@koryphaios/shared';
 
 let nativeZoomUpdate = Promise.resolve();
@@ -20,7 +21,7 @@ export function windowZoomMultiplier(width: number, height: number): number {
 }
 
 export function observeAppZoom(root: HTMLElement): () => void {
-  const isDesktop = '__TAURI_INTERNALS__' in window;
+  const isDesktop = !isPreviewPreferenceMode() && '__TAURI_INTERNALS__' in window;
   let frame = 0;
   let revision = 0;
 
@@ -71,7 +72,7 @@ export function applyAppZoom(root: HTMLElement, preference: number): void {
   if (root.style.getPropertyValue('--app-render-zoom') === scale) return;
   root.style.setProperty('--app-render-zoom', scale);
 
-  if (!('__TAURI_INTERNALS__' in window)) {
+  if (isPreviewPreferenceMode() || !('__TAURI_INTERNALS__' in window)) {
     root.style.setProperty('--app-css-zoom', scale);
     return;
   }

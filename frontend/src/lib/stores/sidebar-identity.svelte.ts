@@ -13,6 +13,7 @@ import type {
   LinkedDevice,
 } from '@koryphaios/shared/src/devices';
 import { apiFetch, parseJsonResponse } from '$lib/api.svelte';
+import { isPreviewPreferenceMode, previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 import { apiUrl } from '$lib/utils/api-url';
 import { machineFamily } from '$lib/utils/platform';
 import { osIconLabel } from '$lib/utils/os-icons';
@@ -36,7 +37,7 @@ export interface IdentityTarget {
 const prefix = 'koryphaios.sidebar-appearance.v1.';
 let version = $state(0);
 const cache = new Map<string, Partial<SidebarIdentity>>();
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !isPreviewPreferenceMode()) {
   const changed = (event: StorageEvent) => {
     if (event.key && !event.key.startsWith(prefix)) return;
     cache.clear();
@@ -60,7 +61,7 @@ function preferences(key: string) {
   if (saved) return saved;
   saved = {};
   try {
-    const entry = JSON.parse(localStorage.getItem(prefix + key) || 'null');
+    const entry = JSON.parse(previewPreferenceStorage()?.getItem(prefix + key) || 'null');
     if (entry) {
       const icon = normalizeProjectIconSpec(entry.icon);
       if (label(entry.name)) saved.name = label(entry.name);
@@ -109,9 +110,11 @@ export function saveIdentity(
     saved.icon = { ...normalized, assetId: 'local-image' };
   }
   try {
+    const storage = previewPreferenceStorage();
+    if (!storage) throw new Error('Storage unavailable');
     if (saved.name || saved.icon || saved.systemIcon)
-      localStorage.setItem(prefix + target.key, JSON.stringify(saved));
-    else localStorage.removeItem(prefix + target.key);
+      storage.setItem(prefix + target.key, JSON.stringify(saved));
+    else storage.removeItem(prefix + target.key);
   } catch {
     throw new Error('Could not save this appearance on this device. Check available storage.');
   }

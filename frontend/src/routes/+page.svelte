@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base as appBase } from '$app/paths';
   import { sendNoteTarget } from '$lib/utils/note-target-handoff';
   import { onMount, tick, untrack } from 'svelte';
   import type { NoteLinkTarget } from '$lib/utils/kory-link-favicon';
@@ -34,6 +35,7 @@
   import PendingResumeBanner from '$lib/components/PendingResumeBanner.svelte';
   import { checklistStore } from '$lib/stores/checklists.svelte';
   import { useWorkspaceTabs, workspacePlan, requestsPlanOpen, sessionPlanFeed } from '$lib/components/shell/workspace-tabs.svelte';
+  import { isSampleWorkspace } from '$lib/public-preview-ui';
   import AgentThreadFeed from '$lib/components/AgentThreadFeed.svelte';
   import CommandInput from '$lib/components/CommandInput.svelte';
   import ProjectMailbox from '$lib/components/ProjectMailbox.svelte';
@@ -95,6 +97,7 @@
     insertPromptTemplate,
   } from '$lib/utils/projectManager';
   import { loadLastSessionId } from '$lib/stores/navigation-preferences';
+  import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
   import { registerEligibleEscape } from '$lib/utils/double-escape';
   import {
     implementationPrompt,
@@ -207,17 +210,22 @@
   let panelCompact = $state(false);
   let addMenuOpen = $state(false);
   const hasWorkspace = $derived(canShowBottomPanel && !!activeChatSession);
+  const sampleWorkspace = $derived(
+    isPublicPreview && !!activeChatSession && !deviceStore.activeChat &&
+      !collaborationStore.activeJoinedSession &&
+      isSampleWorkspace(projectStore.currentPath, sessionStore.activeSessionId),
+  );
   const planEntry = $derived(
-    hasWorkspace ? workspacePlan(planFeed, interactionMode === 'plan') : undefined,
+    hasWorkspace || sampleWorkspace ? workspacePlan(planFeed, interactionMode === 'plan') : undefined,
   );
   const sessionChecklist = $derived(
     checklistStore.active.find((list) => list.sessionId === sessionStore.activeSessionId),
   );
   const tabs = useWorkspaceTabs(
     agentRail,
-    () => (hasWorkspace ? sessionStore.activeSessionId : ''),
+    () => (hasWorkspace || sampleWorkspace ? sessionStore.activeSessionId : ''),
     () => planEntry?.id || sessionChecklist?.id || (interactionMode === 'plan' ? 'planning' : ''),
-    () => sessionStore.createSideChat(sessionStore.activeSessionId),
+    () => isPublicPreview ? Promise.resolve(null) : sessionStore.createSideChat(sessionStore.activeSessionId),
     (kind) => {
       if (kind === 'terminal' || kind === 'changes') bottomPanelStore.hide();
     },
@@ -233,7 +241,7 @@
       !collaborationStore.activeJoinedSession &&
       !deviceStore.activeChat,
   );
-  const workspaceVisible = $derived(hasWorkspace && !zenMode && !notesScreenVisible);
+  const workspaceVisible = $derived((hasWorkspace || sampleWorkspace) && !zenMode && !notesScreenVisible);
   $effect(() => {
     if (showWorkflows && workflowHostSessionId &&
       (workflowHostSessionId !== sessionStore.activeSessionId ||
@@ -243,7 +251,7 @@
       workflowHostSessionId = '';
     }
   });
-  const agentInPanel = $derived(workspaceVisible && !!agentRail.selectedAgent);
+  const agentInPanel = $derived(hasWorkspace && workspaceVisible && !!agentRail.selectedAgent);
 
   // The bottom drawer and a tab must never attach two terminals to one PTY.
   $effect(() => {
@@ -1141,7 +1149,7 @@
 
   function loadLayoutPrefs() {
     try {
-      const raw = localStorage.getItem(LAYOUT_PREFS_KEY);
+      const raw = previewPreferenceStorage()?.getItem(LAYOUT_PREFS_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as unknown;
       if (typeof parsed !== 'object' || parsed === null) return;
@@ -1160,8 +1168,9 @@
   }
 
   $effect(() => {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(
+    const storage = previewPreferenceStorage();
+    if (!storage) return;
+    storage.setItem(
       LAYOUT_PREFS_KEY,
       JSON.stringify({
         showSidebar,
@@ -1285,7 +1294,7 @@
   {showSidebar}
   {zenMode}
   modalOpen={showSettings || showOnboarding}
-  panelOpen={workspaceVisible && tabs.openPane}
+  panelOpen={workspaceVisible && (hasWorkspace ? tabs.openPane : tabs.selected?.kind === 'plan')}
   panelExpanded={tabs.expanded}
   panelAgent={agentInPanel}
   panelWide={workspaceVisible && tabs.selected?.kind === 'chat'}
@@ -1320,21 +1329,23 @@
   {/snippet}
 
   {#snippet fileInputs()}
-    <input
-      bind:this={projectFileInput}
-      type="file"
-      class="hidden"
-      accept=".txt,.md,.json,.yaml,.yml,.toml,.csv"
-      onchange={projects.handleProjectFileSelected}
-    />
-    <input
-      bind:this={projectFolderInput}
-      type="file"
-      class="hidden"
-      webkitdirectory
-      multiple
-      onchange={projects.handleProjectFolderSelected}
-    />
+    {#if !isPublicPreview}
+      <input
+        bind:this={projectFileInput}
+        type="file"
+        class="hidden"
+        accept=".txt,.md,.json,.yaml,.yml,.toml,.csv"
+        onchange={projects.handleProjectFileSelected}
+      />
+      <input
+        bind:this={projectFolderInput}
+        type="file"
+        class="hidden"
+        webkitdirectory
+        multiple
+        onchange={projects.handleProjectFolderSelected}
+      />
+    {/if}
   {/snippet}
 
   {#snippet agentRailSlot()}
@@ -1343,7 +1354,7 @@
         rail={agentRail}
         visible={showAgents}
         forceHidden={agentsDismissed}
-        workspace={hasWorkspace ? tabs : undefined}
+        workspace={hasWorkspace || sampleWorkspace ? tabs : undefined}
         title={activeChatSession?.title || 'Main chat'}
         notesEnabled={notesStore.settings.enabled}
         compact={panelCompact}
@@ -1394,7 +1405,15 @@
         {/if}
       </ScopedErrorBoundary>
     {/if}
-    {#if hasWorkspace && tabs.tabs.length}
+    {#if sampleWorkspace && tabs.selected?.kind === 'plan'}
+      {#await import('$lib/components/shell/WorkspacePlan.svelte')}
+        <p class="m-auto text-xs" role="status">Opening example plan…</p>
+      {:then module}
+        <module.default sessionId={sessionStore.activeSessionId} text={planEntry?.text ?? ''} busy={runStateStore.isBusy(sessionStore.activeSessionId)} ready={false} approve={async () => {}} />
+      {:catch error}
+        <p class="m-auto text-xs" role="alert">{error instanceof Error ? error.message : 'Could not load example plan'}</p>
+      {/await}
+    {:else if hasWorkspace && tabs.tabs.length}
       {#await import('$lib/components/shell/WorkspaceViews.svelte')}
         {#if tabs.selected}<p class="m-auto text-xs" role="status">Opening {tabs.selected.title}…</p>{/if}
       {:then module}
@@ -1483,7 +1502,7 @@
         >
           <div class="mb-4">
             <img
-              src="/logo-64.png"
+              src={`${appBase}/logo-64.png`}
               alt="Koryphaios"
               class="mx-auto rounded-lg opacity-90"
               style="width: 48px; height: 48px;"
@@ -1677,7 +1696,7 @@
       />
     {:else}
       {#if !startWindowOnly && !deviceStore.activeChat && activeChatSession}
-        {#if workspaceVisible}
+        {#if hasWorkspace && workspaceVisible}
           {#if activeChatSession.forkedFromSessionId}<ForkLineageBar session={activeChatSession} />{/if}
           <PendingResumeBanner sessionId={activeChatSession.id} />
         {:else}

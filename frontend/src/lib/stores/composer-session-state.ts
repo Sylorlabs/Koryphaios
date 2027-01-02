@@ -1,3 +1,4 @@
+import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 import type { FusionSelection } from '@koryphaios/shared';
 /**
  * Per-chat composer control state.
@@ -110,8 +111,7 @@ function isEmpty(state: ComposerSessionState): boolean {
 }
 
 function safeStorage(): Storage | undefined {
-  if (typeof localStorage === 'undefined') return undefined;
-  return localStorage;
+  return previewPreferenceStorage();
 }
 
 /** Loose shape check for a stored Fusion selection — the composer validates

@@ -45,6 +45,8 @@
   import type { AgentRailState } from './useAgentRail.svelte';
   import { portalToBody } from '$lib/utils/portal';
   import { viewNames, type ViewKind, type WorkspaceTabs } from './workspace-tabs.svelte';
+  import { isPublicPreview } from '$lib/demo-flags';
+  import { isSampleWorkspaceView } from '$lib/public-preview-ui';
 
   let {
     workspace,
@@ -83,6 +85,7 @@
   const agentMenuId = hintId + '-agents';
 
   async function stopAgent(id: string) {
+    if (isPublicPreview) return;
     const session = rail.sessionId;
     agentError = '';
     try {
@@ -109,6 +112,7 @@
   // Leave editors, terminal paste and the chat attachment area in charge of
   // their own files. The tab strip is available even above a native webview.
   function fileTarget(event: Event) {
+    if (isPublicPreview) return false;
     const el = event.target;
     return (
       !event.defaultPrevented &&
@@ -119,6 +123,10 @@
   }
 
   function drag(event: DragEvent) {
+    if (isPublicPreview) {
+      if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+      return;
+    }
     dropping = fileTarget(event) && !!event.dataTransfer?.types.includes('Files');
     if (!dropping || !event.dataTransfer) return;
     event.preventDefault();
@@ -127,6 +135,11 @@
 
   function receive(event: DragEvent | ClipboardEvent) {
     dropping = false;
+    if (isPublicPreview) {
+      const types = 'clipboardData' in event ? event.clipboardData?.types : event.dataTransfer?.types;
+      if (types?.includes('Files')) event.preventDefault();
+      return;
+    }
     if (!fileTarget(event)) return;
     const files = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.files;
     if (!files?.length) return;
@@ -169,6 +182,7 @@
   }
 </script>
 
+{#if !isPublicPreview}
 <input
   bind:this={picker}
   type="file"
@@ -181,6 +195,7 @@
     picked = undefined;
   }}
 />
+{/if}
 <svelte:window
   ondragover={drag}
   ondragleave={(event) => {
@@ -198,7 +213,7 @@
   }}
 />
 <span class="sr-only" id={hintId}
-  >Drop files on the tab bar or paste a file with a tab focused.</span
+  >{isPublicPreview ? 'View the example plan. Other tabs require the desktop app.' : 'Drop files on the tab bar or paste a file with a tab focused.'}</span
 >
 <button
   type="button"
@@ -238,8 +253,10 @@
         type="button"
         role="menuitem"
         tabindex="-1"
-        disabled={kind === 'chat' && workspace.creating}
+        disabled={(isPublicPreview && !isSampleWorkspaceView(kind)) || (kind === 'chat' && workspace.creating)}
+        title={isPublicPreview && !isSampleWorkspaceView(kind) ? 'Available in the desktop app' : undefined}
         onclick={() => {
+          if (isPublicPreview && !isSampleWorkspaceView(kind)) return;
           close(true);
           if (kind === 'file') {
             picked = workspace.filePicker();
@@ -251,6 +268,7 @@
         {kind === 'chat' && workspace.creating ? 'Creating chat…' : names[kind]}
       </button>
     {/each}
+    {#if !isPublicPreview}
     <div role="separator"></div>
     <button
       type="button"
@@ -302,6 +320,7 @@
         <small>Archive and delete are not yet available.</small>
         {#if agentError}<p role="alert">{agentError}</p>{/if}
       </div>
+    {/if}
     {/if}
   </div>
 {/if}

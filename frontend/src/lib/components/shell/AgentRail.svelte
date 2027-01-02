@@ -12,6 +12,7 @@
   import WorkspaceAdd, { tabIcon } from './WorkspaceAdd.svelte';
   import type { WorkspaceTabs } from './workspace-tabs.svelte';
   import type { AgentRailState } from './useAgentRail.svelte';
+  import { isPublicPreview } from '$lib/demo-flags';
 
   let {
     rail,
@@ -37,10 +38,10 @@
 
   const desktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   const hasAgents = $derived(
-    (rail.activityAgents ?? rail.sessionAgentChats).length > 0 && !forceHidden,
+    !isPublicPreview && (rail.activityAgents ?? rail.sessionAgentChats).length > 0 && !forceHidden,
   );
   const agents = $derived(
-    rail.sessionAgentChats.filter(
+    isPublicPreview ? [] : rail.sessionAgentChats.filter(
       (agent) =>
         (!forceHidden &&
           (!['done', 'idle'].includes(agent.status) ||
@@ -48,7 +49,7 @@
         agent.identity.id === rail.selectedAgentId,
     ),
   );
-  const mainSelected = $derived(!rail.selectedAgentId && !workspace?.selected);
+  const mainSelected = $derived((isPublicPreview || !rail.selectedAgentId) && !workspace?.selected);
   const showTabs = $derived(!!workspace || agents.length > 0);
   let strip = $state<HTMLDivElement>();
   let draggedView = $state('');
@@ -147,7 +148,9 @@
   });
 
   async function closeFocused(tab: HTMLElement) {
-    if (tab.dataset.segId) await rail.closeAgent(tab.dataset.segId);
+    if (tab.dataset.segId) {
+      if (!isPublicPreview) await rail.closeAgent(tab.dataset.segId);
+    }
     else if (tab.dataset.viewId) workspace?.close(tab.dataset.viewId);
     await tick();
     strip?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
@@ -292,7 +295,7 @@
     {/if}
     <div class="bar-end">
       {#if hasAgents}<AgentActivity {rail} expanded={visible} />{/if}
-      {#if workspace?.openPane}
+      {#if workspace?.openPane && (!isPublicPreview || workspace.selected?.kind === 'plan')}
         <button
           type="button"
           class="action expand"

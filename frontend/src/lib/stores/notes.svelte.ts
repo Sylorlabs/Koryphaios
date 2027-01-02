@@ -46,6 +46,7 @@ import { apiUrl } from '$lib/utils/api-url';
 import { toastStore } from './toast.svelte';
 import { apiFetch } from '$lib/api.svelte';
 import { projectStore } from './project.svelte';
+import { isPreviewPreferenceMode } from '$lib/utils/preview-preference-storage';
 
 // ============================================================================
 // Constants
@@ -167,6 +168,9 @@ let _visibleNotes = $derived.by(() => {
 // ============================================================================
 
 function loadSettingsFromStorage(): NotesSettings {
+  if (isPreviewPreferenceMode()) {
+    return { ...DEFAULT_NOTES_SETTINGS, graphPhysics: { ...DEFAULT_NOTES_SETTINGS.graphPhysics } };
+  }
   if (!hasBrowserEnvironment()) return { ...DEFAULT_NOTES_SETTINGS };
   try {
     const raw = localStorage.getItem(NOTES_SETTINGS_KEY);
@@ -190,7 +194,7 @@ function loadSettingsFromStorage(): NotesSettings {
 }
 
 function saveSettingsToStorage(s: NotesSettings): void {
-  if (!hasBrowserEnvironment()) return;
+  if (isPreviewPreferenceMode() || !hasBrowserEnvironment()) return;
   try {
     localStorage.setItem(NOTES_SETTINGS_KEY, JSON.stringify(s));
   } catch (err: unknown) {
@@ -2126,6 +2130,7 @@ function clearTagAppearance(tag: string): Promise<boolean> {
  *  Server values win over the localStorage mirror. */
 let _settingsFetched = $state(false);
 async function fetchSettings(): Promise<void> {
+  if (isPreviewPreferenceMode()) return;
   try {
     const res = await apiFetch(apiUrl('/api/notes/settings'));
     if (!res.ok) return;
@@ -2152,6 +2157,7 @@ async function fetchSettings(): Promise<void> {
 /** Update settings — persisted to the BACKEND (which honors them when building
  *  agent context) with localStorage as a fast-boot mirror. */
 async function updateSettings(patch: Partial<NotesSettings>): Promise<boolean> {
+  if (isPreviewPreferenceMode()) return false;
   const previous = _settings;
   const revision = ++_settingsRevision;
   _settings = {

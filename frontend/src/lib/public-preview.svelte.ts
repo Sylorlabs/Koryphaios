@@ -17,7 +17,11 @@ import { wsStore } from '$lib/stores/websocket.svelte';
 import { checklistStore } from '$lib/stores/checklists.svelte';
 import { fallbackChainStore } from '$lib/stores/fallback-chain.svelte';
 import type { FeedEntry, FeedEntryType } from '$lib/types';
-import type { Session } from '@koryphaios/shared';
+import type { ModelSpeedTier, Session } from '@koryphaios/shared';
+import {
+  createPublicPreviewWorkspaceSnapshot,
+  PUBLIC_PREVIEW_PROJECT_PATH,
+} from '$lib/public-preview-workspace';
 import {
   PREVIEW_MODEL_LABELS,
   PREVIEW_PRIMARY_MODEL,
@@ -27,6 +31,7 @@ import {
   getPreviewFallbackChain,
   registerDemoSessions,
   resetPreviewDemoState,
+  resetPreviewScenario,
   seedPreviewChecklists,
   setPreviewActiveSessionId,
   setPreviewChecklistItemStatus,
@@ -52,7 +57,7 @@ export const publicPreview = $state({
   ready: false,
 });
 
-const PROJECT = '/demo/Northstar';
+const PROJECT = PUBLIC_PREVIEW_PROJECT_PATH;
 
 const META: Record<
   PreviewScenarioId,
@@ -111,16 +116,17 @@ const initialLogs: Record<PreviewScenarioId, StoredEntry[]> = {
   models: [],
 };
 let logs: Record<PreviewScenarioId, StoredEntry[]> = cloneLogs();
-const completed: Record<PreviewScenarioId, boolean> = {
-  chart: false,
-  plan: false,
-  models: false,
+const scenarioStatus: Record<PreviewScenarioId, PreviewStatus> = {
+  chart: 'ready',
+  plan: 'ready',
+  models: 'ready',
 };
 
 let runId = 0;
 let timers: number[] = [];
 let toolCounter = 0;
 let bridgeStarted = false;
+let bridgeReady = false;
 let seeded = false;
 
 function cloneLogs(): Record<PreviewScenarioId, StoredEntry[]> {
@@ -228,7 +234,13 @@ const PLAN_CHECKLISTS = [
   },
 ];
 
-function previewModel(provider: string, id: string, name: string, reasoningLevels: string[]) {
+function previewModel(
+  provider: string,
+  id: string,
+  name: string,
+  reasoningLevels: string[],
+  speedTiers?: ModelSpeedTier[],
+) {
   return {
     id,
     name,
@@ -238,6 +250,7 @@ function previewModel(provider: string, id: string, name: string, reasoningLevel
     contextVerified: true,
     canReason: true,
     reasoningLevels,
+    ...(speedTiers?.length ? { supportsFastMode: true, speedTiers } : {}),
   };
 }
 
@@ -275,14 +288,30 @@ function previewProvider(input: {
   };
 }
 
-// Latest models from the app catalog evidence. The primary model is GPT-6.2
-// Sol on Codex CLI; the fallback chain uses Claude, OpenAI and DeepSeek.
+// Scripted sample catalog, never a declaration of live model availability.
+// The primary Astra 6.3 label, Medium initial choice, and Fast control are
+// illustrative (user-requested, observed UI). The effort ladder reuses the
+// existing Astra sample and the 'fast' id/label are the app's real tier schema;
+// do not infer a live tier or claim a speed/credit rate for this sample.
 const PREVIEW_PROVIDERS = [
   previewProvider({
     name: 'codex',
     label: 'Codex CLI',
     authMode: 'auth_only',
     models: [
+      previewModel(
+        'codex',
+        'gpt-6.3-astra',
+        'GPT-6.3 Astra',
+        ['low', 'medium', 'high', 'xhigh', 'max'],
+        [
+          {
+            id: 'fast',
+            label: 'Fast',
+            description: 'Example Fast setting; no provider calls in this preview.',
+          },
+        ],
+      ),
       previewModel('codex', 'gpt-6.2-sol', 'GPT-6.2 Sol', ['low', 'medium', 'high']),
       previewModel('codex', 'gpt-6.2-astra', 'GPT-6.2 Astra', [
         'low',
@@ -393,18 +422,32 @@ function clearTimers(): void {
   timers = [];
 }
 
-function at(ms: number, fn: () => void): void {
-  const myRun = runId;
+type PreviewRun = Readonly<{ id: number; scenario: PreviewScenarioId }>;
+
+function currentRun(scenario: PreviewScenarioId): PreviewRun {
+  return { id: runId, scenario };
+}
+
+function beginRun(scenario: PreviewScenarioId): PreviewRun {
+  clearTimers();
+  return { id: ++runId, scenario };
+}
+
+function ownsRun(run: PreviewRun): boolean {
+  return (
+    run.id === runId &&
+    publicPreview.scenario === run.scenario &&
+    sessionStore.activeSessionId === META[run.scenario].sessionId
+  );
+}
+
+function at(run: PreviewRun, ms: number, fn: () => void): void {
+  if (!ownsRun(run)) return;
   const timer = window.setTimeout(() => {
-    if (myRun !== runId) return;
+    if (!ownsRun(run)) return;
     fn();
   }, ms);
   timers.push(timer);
-}
-
-function newRun(): number {
-  clearTimers();
-  return ++runId;
 }
 
 function plainGuide(): PreviewGuide | null {
@@ -437,11 +480,13 @@ function emitState(): void {
   }
 }
 
-function setStatus(status: PreviewStatus, extra: Partial<typeof publicPreview> = {}): void {
+function setStatus(status: PreviewStatus): void {
+  scenarioStatus[publicPreview.scenario] = status;
   publicPreview.status = status;
-  publicPreview.canSkip = status === 'running' || status === 'waiting';
+  // A plan's choice or approval must not be bypassed by a 'skip' command.
+  publicPreview.canSkip =
+    publicPreview.scenario !== 'plan' && (status === 'running' || status === 'waiting');
   publicPreview.canReplay = status === 'complete' || status === 'stopped' || status === 'error';
-  Object.assign(publicPreview, extra);
   emitState();
 }
 
@@ -471,11 +516,13 @@ function tokenize(text: string): string[] {
 /** Stream a response word by word. Logs one final content entry so switching
  *  back to the thread restores the exact full answer. */
 function streamContent(
-  scenario: PreviewScenarioId,
+  run: PreviewRun,
   fullText: string,
   onDone: () => void,
   options: { delayMs?: number } = {},
 ): void {
+  if (!ownsRun(run)) return;
+  const scenario = run.scenario;
   const placeholder = kory('content', '');
   logs[scenario].push(placeholder);
   const sessionId = META[scenario].sessionId;
@@ -483,6 +530,7 @@ function streamContent(
   const delayMs = options.delayMs ?? 90;
   let index = 0;
   const step = () => {
+    if (!ownsRun(run)) return;
     if (index >= tokens.length) {
       placeholder.text = fullText;
       onDone();
@@ -493,18 +541,21 @@ function streamContent(
     if (sessionId === sessionStore.activeSessionId) {
       feedStore.accumulateFeedEntry(sessionId, kory('content', chunk));
     }
-    at(delayMs, step);
+    at(run, delayMs, step);
   };
   step();
 }
 
 async function markChecklistItem(
+  run: PreviewRun,
   listId: string,
   itemId: string,
   status: 'done' | 'pending' = 'done',
-): Promise<void> {
-  if (!setPreviewChecklistItemStatus(listId, itemId, status)) return;
-  await checklistStore.refresh();
+): Promise<boolean> {
+  if (!ownsRun(run)) return false;
+  if (setPreviewChecklistItemStatus(listId, itemId, status))
+    await checklistStore.refresh(META[run.scenario].sessionId);
+  return ownsRun(run);
 }
 
 function seedChartChecklists(): void {
@@ -515,18 +566,33 @@ function seedPlanChecklistsOnce(): void {
   addPreviewChecklists(PLAN_CHECKLISTS);
 }
 
-async function restoreScenarioFeed(scenario: PreviewScenarioId): Promise<void> {
+async function restoreScenarioFeed(run: PreviewRun): Promise<boolean> {
+  const scenario = run.scenario;
   const sessionId = META[scenario].sessionId;
   await tick();
+  if (!ownsRun(run)) return false;
   // The session sync effect loads an empty history asynchronously. Wait for
   // that handoff, then restore this scenario's own feed rows.
   await new Promise((resolve) => window.setTimeout(resolve, 140));
-  if (sessionStore.activeSessionId !== sessionId) return;
+  if (!ownsRun(run)) return false;
   feedStore.clearFeed(sessionId);
   for (const entry of logs[scenario]) {
     feedStore.addFeedEntryForSession(sessionId, { ...entry });
   }
-  await checklistStore.refresh();
+  await checklistStore.refresh(sessionId);
+  return ownsRun(run);
+}
+
+function announcePreviewReady(): void {
+  if (bridgeReady) return;
+  bridgeReady = true;
+  if (window.parent !== window) {
+    window.parent.postMessage(
+      { source: 'koryphaios-preview', type: 'ready' },
+      window.location.origin,
+    );
+  }
+  void fallbackChainStore.loadRoleChains();
 }
 
 function setPrompt(prompt: string): void {
@@ -543,13 +609,13 @@ export function seedPublicPreview(): void {
 
   authStore.setUser({ id: 'preview', email: 'demo@koryphaios.com', name: 'Demo' } as never);
   providersStore.setProviderStatusList(PREVIEW_PROVIDERS as never);
-  projectStore.setProject(PROJECT);
+  projectStore.reconcile(createPublicPreviewWorkspaceSnapshot());
 
   const sessions = [
     mkSession('pv-chart', 'Weekly signups', 2),
-
+    mkSession('pv-plan', 'Plan a change', 1, 'plan'),
+    mkSession('pv-models', 'Switch models', 1),
   ];
-  seedChartChecklists();
   resetPreviewDemoState();
   seedChartChecklists();
   registerDemoSessions(sessions as never);
@@ -565,122 +631,154 @@ export function seedPublicPreview(): void {
   setPrompt(META.chart.prompt);
   publicPreview.ready = true;
 
-  void restoreScenarioFeed('chart').then(() => {
+  const run = beginRun('chart');
+  void restoreScenarioFeed(run).then((current) => {
+    if (!current || !ownsRun(run)) return;
     emitState();
-    if (window.parent !== window) {
-      window.parent.postMessage(
-        { source: 'koryphaios-preview', type: 'ready' },
-        window.location.origin,
-      );
-    }
-    void fallbackChainStore.loadRoleChains();
+    announcePreviewReady();
   });
   startPreviewBridge();
 }
 
 export async function selectPreviewScenario(scenario: PreviewScenarioId): Promise<void> {
-  if (scenario !== 'chart') return;
-  newRun();
-  publicPreview.scenario = scenario;
-  publicPreview.started = completed[scenario];
-  publicPreview.guide = null;
-  publicPreview.status = completed[scenario] ? 'complete' : 'ready';
-  publicPreview.canSkip = false;
-  publicPreview.canReplay = completed[scenario];
-  setPrompt(completed[scenario] ? '' : META[scenario].prompt);
-  const sessionId = META[scenario].sessionId;
-  if (sessionStore.activeSessionId !== sessionId) {
-    sessionStore.activeSessionId = sessionId;
+  if (!isScenarioId(scenario)) return;
+  const previous = publicPreview.scenario;
+  if (previous === scenario && sessionStore.activeSessionId === META[scenario].sessionId) return;
+  const run = beginRun(scenario);
+  if (scenarioStatus[previous] === 'running' || scenarioStatus[previous] === 'waiting') {
+    // A cancelled scripted run cannot leave claims of work whose artifacts
+    // were never committed. Reset only this run, not another example.
+    resetScenarioArtifacts(previous);
+    // Invalidate pending GETs for the departing owner immediately, rather
+    // than relying on a later visit to replace that chat's cached checklists.
+    void checklistStore.refresh(META[previous].sessionId);
+    appendEntry(
+      previous,
+      kory('system', 'Stopped when you switched examples. Use Replay to start this sample again.'),
+    );
+    scenarioStatus[previous] = 'stopped';
   }
+  publicPreview.scenario = scenario;
+  const status = scenarioStatus[scenario];
+  publicPreview.started = status !== 'ready';
+  publicPreview.guide = null;
+  const sessionId = META[scenario].sessionId;
+  sessionStore.activeSessionId = sessionId;
   setPreviewActiveSessionId(sessionId);
+  setPrompt(status === 'ready' ? META[scenario].prompt : '');
+  setStatus(status);
+  if (!(await restoreScenarioFeed(run)) || !ownsRun(run)) return;
   emitState();
-  await restoreScenarioFeed(scenario);
-  emitState();
+  announcePreviewReady();
+}
+
+/** Route sidebar selection through the same exact three fictional sessions.
+ * Unknown IDs must not clear or redirect the current sample. */
+export async function selectPreviewSession(sessionId: string): Promise<void> {
+  const scenario = SCENARIO_LIST.find((item) => META[item.id].sessionId === sessionId)?.id;
+  if (
+    !scenario ||
+    (publicPreview.scenario === scenario && sessionStore.activeSessionId === sessionId)
+  ) return;
+  await selectPreviewScenario(scenario);
 }
 
 function initialFeedForScenario(scenario: PreviewScenarioId): void {
   logs[scenario] = initialLogs[scenario].map((entry) => ({ ...entry }));
-  completed[scenario] = false;
+  scenarioStatus[scenario] = 'ready';
   const sessionId = META[scenario].sessionId;
   if (sessionStore.activeSessionId === sessionId) {
     feedStore.clearFeed(sessionId);
     for (const entry of logs[scenario]) {
       feedStore.addFeedEntryForSession(sessionId, { ...entry });
     }
-    wsStore.setDemoSessionChanges(sessionId, []);
   }
+  wsStore.setDemoSessionChanges(sessionId, []);
+}
+
+function resetScenarioArtifacts(scenario: PreviewScenarioId): void {
+  resetPreviewScenario(META[scenario].sessionId, scenario === 'chart' ? CHART_CHECKLISTS : []);
+  initialFeedForScenario(scenario);
 }
 
 export async function resetPreview(): Promise<void> {
-  newRun();
   const scenario = publicPreview.scenario;
-  const sessionId = META[scenario].sessionId;
-  resetPreviewDemoState();
-  seedChartChecklists();
-  initialFeedForScenario(scenario);
-  publicPreview.status = 'ready';
+  if (!ownsRun(currentRun(scenario))) return;
+  const run = beginRun(scenario);
+  resetScenarioArtifacts(scenario);
   publicPreview.started = false;
   publicPreview.guide = null;
-  publicPreview.canSkip = false;
-  publicPreview.canReplay = false;
   setPrompt(META[scenario].prompt);
-  await checklistStore.refresh();
-  await fallbackChainStore.loadRoleChains();
-  emitState();
+  setStatus('ready');
+  await checklistStore.refresh(META[scenario].sessionId);
+  if (ownsRun(run)) {
+    emitState();
+    announcePreviewReady();
+  }
 }
 
 export async function previewStop(): Promise<void> {
   if (publicPreview.status !== 'running' && publicPreview.status !== 'waiting') return;
-  newRun();
+  const scenario = publicPreview.scenario;
+  if (!ownsRun(currentRun(scenario))) return;
+  const run = beginRun(scenario);
+  resetScenarioArtifacts(scenario);
+  publicPreview.started = true;
   publicPreview.guide = null;
-  appendEntry(
-    publicPreview.scenario,
-    kory('system', 'Stopped. Use Replay to run this sample again.'),
-  );
+  setPrompt('');
+  appendEntry(scenario, kory('system', 'Stopped. Use Replay to run this sample again.'));
   setStatus('stopped');
+  await checklistStore.refresh(META[scenario].sessionId);
+  if (ownsRun(run)) {
+    emitState();
+    announcePreviewReady();
+  }
 }
 
 export function previewSend(): void {
   if (publicPreview.status === 'running' || publicPreview.status === 'waiting') return;
+  if (publicPreview.status !== 'ready') {
+    void replayPreview();
+    return;
+  }
   const scenario = publicPreview.scenario;
+  if (!ownsRun(currentRun(scenario))) return;
+  const run = beginRun(scenario);
   initialFeedForScenario(scenario);
   publicPreview.started = true;
   publicPreview.guide = null;
   setPrompt('');
-  startScenarioRun(scenario);
+  startScenarioRun(run);
 }
 
 export async function replayPreview(): Promise<void> {
   if (publicPreview.status === 'running' || publicPreview.status === 'waiting') return;
   const scenario = publicPreview.scenario;
-  const replayId = newRun();
+  if (!ownsRun(currentRun(scenario))) return;
+  const run = beginRun(scenario);
+  // Restore only this example's scripted feed/checklists/artifacts. The
+  // visitor's fallback choices and other chats remain intact.
+  resetScenarioArtifacts(scenario);
   publicPreview.started = true;
-  setStatus('running');
-  // Replay keeps the visitor's fallback chain order but restores this
-  // scenario's own feed, checklists and review changes.
-  if (scenario !== 'models') {
-    resetPreviewDemoState();
-    seedChartChecklists();
-    if (scenario === 'plan') seedPlanChecklistsOnce();
-    await checklistStore.refresh();
-  } else {
-    wsStore.setDemoSessionChanges(META.models.sessionId, []);
-  }
-  if (runId !== replayId) return;
-  initialFeedForScenario(scenario);
   publicPreview.guide = null;
   setPrompt('');
-  startScenarioRun(scenario);
+  setStatus('running');
+  await checklistStore.refresh(META[scenario].sessionId);
+  if (!ownsRun(run)) return;
+  startScenarioRun(run);
 }
 
 export function skipPreview(): void {
+  if (!publicPreview.canSkip || publicPreview.scenario === 'plan') return;
   if (publicPreview.status !== 'running' && publicPreview.status !== 'waiting') return;
-  const scenario = publicPreview.scenario;
-  newRun();
-  finishImmediately(scenario);
+  if (!ownsRun(currentRun(publicPreview.scenario))) return;
+  const run = beginRun(publicPreview.scenario);
+  finishImmediately(run);
 }
 
-function finishImmediately(scenario: PreviewScenarioId): void {
+function finishImmediately(run: PreviewRun): void {
+  if (!ownsRun(run)) return;
+  const scenario = run.scenario;
   if (scenario === 'chart') {
     if (!logs.chart.some((entry) => entry.text === CHART_RESPONSE)) {
       // Rebuild the finished feed so skipping at any point, including mid-stream,
@@ -716,15 +814,9 @@ function finishImmediately(scenario: PreviewScenarioId): void {
         }
       }
     }
-    void completeChart();
-  } else if (scenario === 'plan') {
-    if (publicPreview.guide?.kind === 'choice') {
-      void choosePreviewOption('Visible rows', true);
-    } else if (publicPreview.guide?.kind === 'approval') {
-      void approvePreviewPlan(true);
-    }
+    void completeChart(run);
   } else if (scenario === 'models') {
-    const chain = getPreviewFallbackChain();
+    const chain = getPreviewFallbackChain(META.models.sessionId);
     if (!chain.steps.length) {
       appendEntry(
         'models',
@@ -751,33 +843,37 @@ function finishImmediately(scenario: PreviewScenarioId): void {
   }
 }
 
-async function markChecklistItems(pairs: Array<[listId: string, itemId: string]>): Promise<void> {
-  // Sequential so the shared in-memory checklist state never races between
-  // refresh responses.
+async function markChecklistItems(
+  run: PreviewRun,
+  pairs: Array<[listId: string, itemId: string]>,
+): Promise<boolean> {
+  // Sequential, and every continuation must belong to the same sample run.
   for (const [listId, itemId] of pairs) {
-    await markChecklistItem(listId, itemId);
+    if (!(await markChecklistItem(run, listId, itemId))) return false;
   }
+  return ownsRun(run);
 }
 
-async function completeChart(): Promise<void> {
-  await markChecklistItems([
+async function completeChart(run: PreviewRun): Promise<void> {
+  if (!(await markChecklistItems(run, [
     ['pv-chart-build', 'pv-chart-build-item-1'],
     ['pv-chart-build', 'pv-chart-build-item-2'],
     ['pv-chart-build', 'pv-chart-build-item-3'],
     ['pv-chart-check', 'pv-chart-check-item-1'],
     ['pv-chart-check', 'pv-chart-check-item-2'],
-  ]);
+  ])) || !ownsRun(run)) return;
   wsStore.setDemoSessionChanges(META.chart.sessionId, applyPreviewChartArtifacts());
-  completed.chart = true;
   setStatus('complete');
 }
 
-function startScenarioRun(scenario: PreviewScenarioId): void {
-  newRun();
+function startScenarioRun(run: PreviewRun): void {
+  if (!ownsRun(run)) return;
+  announcePreviewReady();
+  const scenario = run.scenario;
   setStatus('running');
   if (scenario === 'chart') {
     appendEntry('chart', user(META.chart.prompt));
-    at(800, () => {
+    at(run, 800, () => {
       appendEntry(
         'chart',
         tool(
@@ -785,9 +881,9 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
           'Read the Northstar project note: Show weekly signups in the visitor’s local time.',
         ),
       );
-      void markChecklistItem('pv-chart-build', 'pv-chart-build-item-1');
+      void markChecklistItem(run, 'pv-chart-build', 'pv-chart-build-item-1');
     });
-    at(1700, () => {
+    at(run, 1700, () => {
       appendEntry(
         'chart',
         tool(
@@ -795,9 +891,9 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
           'Updated src/routes/dashboard/WeeklySignups.svelte (+42 -0)\n- groups signups by local date\n- shows “No signups this week” when the week is empty',
         ),
       );
-      void markChecklistItem('pv-chart-build', 'pv-chart-build-item-2');
+      void markChecklistItem(run, 'pv-chart-build', 'pv-chart-build-item-2');
     });
-    at(2600, () => {
+    at(run, 2600, () => {
       appendEntry(
         'chart',
         tool(
@@ -805,10 +901,10 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
           'Added tests/weekly-signups.test.ts (+24)\n- an empty week shows the empty state\n- a signup near midnight stays on its local day',
         ),
       );
-      void markChecklistItem('pv-chart-build', 'pv-chart-build-item-3');
+      void markChecklistItem(run, 'pv-chart-build', 'pv-chart-build-item-3');
     });
-    at(3500, () => {
-      streamContent('chart', CHART_RESPONSE, () => {
+    at(run, 3500, () => {
+      streamContent(run, CHART_RESPONSE, () => {
         appendEntry(
           'chart',
           tool(
@@ -817,7 +913,7 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
             'Tests',
           ),
         );
-        at(500, () => void completeChart());
+        at(run, 500, () => void completeChart(run));
       });
     });
     return;
@@ -825,13 +921,13 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
 
   if (scenario === 'plan') {
     appendEntry('plan', user(META.plan.prompt));
-    at(900, () => {
+    at(run, 900, () => {
       appendEntry(
         'plan',
         kory('content', 'I’ll plan the CSV export for the Dashboard view. One question first.'),
       );
     });
-    at(1600, () => {
+    at(run, 1600, () => {
       publicPreview.guide = {
         kind: 'choice',
         prompt: 'Which rows should the export include?',
@@ -843,8 +939,8 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
   }
 
   appendEntry('models', user(META.models.prompt));
-  const chain = getPreviewFallbackChain();
-  at(800, () => {
+  const chain = getPreviewFallbackChain(META.models.sessionId);
+  at(run, 800, () => {
     if (!chain.steps.length) {
       appendEntry(
         'models',
@@ -869,29 +965,31 @@ function startScenarioRun(scenario: PreviewScenarioId): void {
       ),
     );
   });
-  at(1600, () => {
+  at(run, 1600, () => {
     if (!chain.steps.length) return;
     const step = chain.steps[0];
     const label =
       PREVIEW_MODEL_LABELS[`${step.provider}:${step.model}`] ?? `${step.provider} / ${step.model}`;
     appendEntry('models', kory('thought', `Continuing the review with ${label}.`));
-    streamContent('models', MODELS_RESPONSE, () => {
+    streamContent(run, MODELS_RESPONSE, () => {
       appendEntry('models', kory('system', `Completed with ${label}.`));
-      completed.models = true;
       setStatus('complete');
     });
   });
 }
 
-export async function choosePreviewOption(value: string, instant = false): Promise<void> {
+export async function choosePreviewOption(value: string): Promise<void> {
   if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'choice') return;
   if (!publicPreview.guide.options.includes(value)) return;
-  if (instant) newRun();
+  const run = currentRun('plan');
+  if (!ownsRun(run)) return;
   publicPreview.guide = null;
+  setStatus('running');
   appendEntry('plan', user(value));
   appendEntry('plan', kory('thought', `Export scope: ${value}.`));
   seedPlanChecklistsOnce();
-  await checklistStore.refresh();
+  await checklistStore.refresh(META.plan.sessionId);
+  if (!ownsRun(run)) return;
   appendEntry(
     'plan',
     kory(
@@ -903,11 +1001,20 @@ export async function choosePreviewOption(value: string, instant = false): Promi
   setStatus('waiting');
 }
 
-export async function approvePreviewPlan(instant = false): Promise<void> {
+export async function approvePreviewPlan(): Promise<void> {
   if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'approval') return;
-  if (instant) newRun();
+  const run = currentRun('plan');
+  if (!ownsRun(run)) return;
   publicPreview.guide = null;
   setStatus('running');
+  if (!(await markChecklistItems(run, [
+    ['pv-plan-prepare', 'pv-plan-prepare-item-1'],
+    ['pv-plan-prepare', 'pv-plan-prepare-item-2'],
+    ['pv-plan-prepare', 'pv-plan-prepare-item-3'],
+    ['pv-plan-verify', 'pv-plan-verify-item-1'],
+    ['pv-plan-verify', 'pv-plan-verify-item-2'],
+  ])) || !ownsRun(run)) return;
+  wsStore.setDemoSessionChanges(META.plan.sessionId, applyPreviewExportArtifacts());
   appendEntry(
     'plan',
     tool(
@@ -922,32 +1029,23 @@ export async function approvePreviewPlan(instant = false): Promise<void> {
       'Export helper added. Sample CSV:\n\n```csv\nName,Signups\n"North, Inc.",24\n```\n\nVisible rows are exported in the current column order.\n\n',
     ),
   );
-  await markChecklistItems([
-    ['pv-plan-prepare', 'pv-plan-prepare-item-1'],
-    ['pv-plan-prepare', 'pv-plan-prepare-item-2'],
-    ['pv-plan-prepare', 'pv-plan-prepare-item-3'],
-    ['pv-plan-verify', 'pv-plan-verify-item-1'],
-    ['pv-plan-verify', 'pv-plan-verify-item-2'],
-  ]);
-  wsStore.setDemoSessionChanges(META.plan.sessionId, applyPreviewExportArtifacts());
-  streamContent('plan', 'I added the CSV export and checked both sample cases.', () => {
-    completed.plan = true;
+  streamContent(run, 'I added the CSV export and checked both sample cases.', () => {
     setStatus('complete');
   });
 }
 
 export function declinePreviewPlan(): void {
   if (publicPreview.scenario !== 'plan' || publicPreview.guide?.kind !== 'approval') return;
+  if (!ownsRun(currentRun('plan'))) return;
   publicPreview.guide = { kind: 'declined' };
   appendEntry('plan', kory('content', 'The plan is saved. No files changed.'));
-  completed.plan = true;
   setStatus('complete');
 }
 
 // ─── Parent bridge ──────────────────────────────────────────────────────────
 
 function isScenarioId(value: unknown): value is PreviewScenarioId {
-  return value === 'chart';
+  return value === 'chart' || value === 'plan' || value === 'models';
 }
 
 function onParentMessage(event: MessageEvent): void {
@@ -998,7 +1096,7 @@ export function startPreviewBridge(): void {
 }
 
 export function disposePublicPreview(): void {
-  newRun();
+  beginRun(publicPreview.scenario);
   if (bridgeStarted && typeof window !== 'undefined') {
     window.removeEventListener('message', onParentMessage);
     window.removeEventListener('keydown', escapePreview);

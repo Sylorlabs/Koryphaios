@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base as appBase } from '$app/paths';
   import { readableForeground } from '$lib/theme-contrast';
   import { desktopCustomization } from '$lib/stores/desktop-customization.svelte';
   import type { Component, Snippet } from 'svelte';
@@ -194,7 +195,7 @@
       >
         <div class="flex items-center gap-3 min-w-0 pointer-events-none">
           <img
-            src="/logo-64.png"
+            src={`${appBase}/logo-64.png`}
             alt="Koryphaios"
             class="rounded-lg shrink-0"
             style="width: var(--size-8); height: var(--size-8);"
@@ -309,7 +310,7 @@
     >
       <div class="flex items-center gap-3 min-w-0 pointer-events-none">
         <img
-          src="/logo-64.png"
+          src={`${appBase}/logo-64.png`}
           alt="Koryphaios"
           class="rounded-lg shrink-0"
           style="width: var(--size-8); height: var(--size-8);"

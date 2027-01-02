@@ -360,7 +360,7 @@
   let lastLoadedSessionId = $state<string>('');
 
   function loadSidebarBillingPreferences() {
-    if (typeof localStorage === 'undefined') return;
+    if (isPublicPreview || typeof localStorage === 'undefined') return;
     try {
       const parsed = JSON.parse(
         localStorage.getItem(SESSION_BILLING_PREFERENCES_STORAGE_KEY) ?? '{}',
@@ -379,7 +379,7 @@
   }
 
   function loadTeamUiPreferences() {
-    if (typeof localStorage === 'undefined') return;
+    if (isPublicPreview || typeof localStorage === 'undefined') return;
     try {
       const parsed = JSON.parse(localStorage.getItem(TEAM_UI_PREFERENCES_STORAGE_KEY) ?? '{}') as {
         showTeamSidebarShortcut?: boolean;
@@ -1350,6 +1350,8 @@
   $effect(() => {
     const path = projectStore.currentPath;
     void path;
+    // The scripted preview controller owns its fixed session selection.
+    if (isPublicPreview) return;
     untrack(() => {
       if (!path) return;
       const active = sessionStore.sessions.find((s) => s.id === sessionStore.activeSessionId);
@@ -1395,6 +1397,11 @@
   }
 
   async function selectSession(id: string) {
+    if (isPublicPreview) {
+      const { selectPreviewSession } = await import('$lib/public-preview.svelte');
+      await selectPreviewSession(id);
+      return;
+    }
     deviceStore.closeChat();
     collaborationStore.closeJoinedSession();
     if (sessionStore.activeSessionId === id) return;

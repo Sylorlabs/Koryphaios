@@ -20,6 +20,7 @@
   import Mic from 'lucide-svelte/icons/mic';
   import Workflow from 'lucide-svelte/icons/workflow';
   import { isDemoMode, isPublicPreview } from '$lib/demo.svelte';
+  import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
   import { composerControlSync } from '$lib/composer/composer-control-api';
   import { selectionEquals, type ComposerControlSelection, type ControlSyncState, type RevisionedComposerSelection } from '$lib/composer/composer-control-sync';
   import { wsStore } from '$lib/stores/websocket.svelte';
@@ -278,10 +279,9 @@
     durableApplied = key;
     untrack(() => restoreDurableControls(confirmed));
   });
-  let _storedModel =
-    typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null;
+  let _storedModel = isPublicPreview ? null : previewPreferenceStorage()?.getItem(MODEL_STORAGE_KEY) ?? null;
   if (_storedModel === 'auto') {
-    localStorage.removeItem(MODEL_STORAGE_KEY);
+    previewPreferenceStorage()?.removeItem(MODEL_STORAGE_KEY);
     _storedModel = null;
   }
   // Bindable selectedModel: seeded from localStorage once, then kept in sync
@@ -341,7 +341,7 @@
     if (!composerUnmounted && hydratedDraftKey === key) {
       if (observeDraft(key) === submitted) clearCurrentDraft();
     } else if (draftVersions.get(key) === submitted) {
-      clearComposerDraft(key);
+      if (!isPublicPreview) clearComposerDraft(key);
       draftVersions.delete(key);
     }
   }
@@ -349,7 +349,7 @@
   function clearCurrentDraft() {
     value = '';
     media.items = [];
-    void clearComposerDraft(currentDraftKey());
+    if (!isPublicPreview) void clearComposerDraft(currentDraftKey());
     resizeToMin();
   }
 
@@ -359,6 +359,16 @@
   $effect(() => {
     const nextKey = currentDraftKey();
     if (hydratedDraftKey === nextKey) return;
+    // The restricted preview's parent owns the scripted, in-memory prompt.
+    // Never restore or save a browser draft, open attachments, or replace that
+    // prompt with an ambient draft when switching fictional sample chats.
+    if (isPublicPreview) {
+      hydratedDraftKey = nextKey;
+      draftPayloadsReady = true;
+      media.items = [];
+      if (!forcedModel) restoreComposerControls(nextKey);
+      return;
+    }
     const previousKey = hydratedDraftKey;
     hydratedDraftKey = nextKey;
     if (previousKey !== null && draftPayloadsReady) {
@@ -412,8 +422,7 @@
       // This chat never picked a model: fall back to the last model used
       // anywhere so the picker isn't empty, matching brand-new chats.
       try {
-        const lastUsed =
-          typeof localStorage !== 'undefined' ? localStorage.getItem(MODEL_STORAGE_KEY) : null;
+        const lastUsed = previewPreferenceStorage()?.getItem(MODEL_STORAGE_KEY) ?? null;
         if (lastUsed && lastUsed !== selectedModel) selectedModel = lastUsed;
       } catch {}
     }
@@ -484,6 +493,7 @@
   });
 
   $effect(() => {
+    if (isPublicPreview) return;
     const key = currentDraftKey();
     if (hydratedDraftKey !== key || !draftPayloadsReady) return;
     // A save in flight must not be abandoned on the next keystroke: the draft
@@ -1838,15 +1848,18 @@
 
       <!-- Reasoning toggle - shows/hides based on provider+model -->
       {#if reasoningSupported && reasoningConfig && !fusion.catalog}
-        <ComposerReasoningControl
-          bind:open={showReasoningMenu}
-          config={reasoningConfig}
-          level={reasoningLevel}
-          isValid={reasoningIsValid}
-          label={reasoningLabel}
-          {modelDisplayName}
-          onSelect={selectReasoning}
-        />
+        {#key isPublicPreview ? JSON.stringify([selectedModel, activeAccountId ?? null, reasoningConfig.options]) : 'desktop'}
+          <ComposerReasoningControl
+            bind:open={showReasoningMenu}
+            config={reasoningConfig}
+            level={reasoningLevel}
+            isValid={reasoningIsValid}
+            label={reasoningLabel}
+            {modelDisplayName}
+            sampleOrderScope={isPublicPreview ? JSON.stringify([selectedModel, activeAccountId ?? null]) : undefined}
+            onSelect={selectReasoning}
+          />
+        {/key}
       {/if}
 
       {#if speed.tiers.length > 0 && !fusion.catalog}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base as appBase } from '$app/paths';
   import { onMount, tick, untrack } from 'svelte';
   import { captureSkillEditScope,isCurrentSkillScope,skillScopeKey } from '$lib/utils/skill-edit-scope';
   import { initialDraft,updateDraft,settleDraft,storedSource,skillRevisionKey,skillLaneKey,type DraftBuffer } from '$lib/utils/skill-draft-buffer';
@@ -784,7 +785,7 @@
               >
                 <span class="skill-row-main"
                   ><strong class="skill-display-name"
-                    >{skill.name.replaceAll('-', ' ')}{#if isBundled(skill)}<span class="bundled-badge" title="Bundled by Koryphaios"><img src="/logo-64.png" alt="Koryphaios bundled skill" /></span>{:else if skill.storageVersion === 2}<span
+                    >{skill.name.replaceAll('-', ' ')}{#if isBundled(skill)}<span class="bundled-badge" title="Bundled by Koryphaios"><img src={`${appBase}/logo-64.png`} alt="Koryphaios bundled skill" /></span>{:else if skill.storageVersion === 2}<span
                         class="native-badge"
                         role="img"
                         title="Koryphaios native skill"
@@ -839,7 +840,7 @@
               <span class="unsaved-label" class:save-error={selectedBuffer?.error} role="status">{saveLabel}</span>
             </div>
             <h2 class="skill-display-name"
-              >{selectedSkill.name.replaceAll('-', ' ')}{#if isBundled(selectedSkill)}<span class="bundled-badge" title="Bundled by Koryphaios"><img src="/logo-64.png" alt="Koryphaios bundled skill" /></span>{:else if selectedSkill.storageVersion === 2}<span
+              >{selectedSkill.name.replaceAll('-', ' ')}{#if isBundled(selectedSkill)}<span class="bundled-badge" title="Bundled by Koryphaios"><img src={`${appBase}/logo-64.png`} alt="Koryphaios bundled skill" /></span>{:else if selectedSkill.storageVersion === 2}<span
                   class="native-badge native-badge-large"
                   role="img"
                   title="Koryphaios native skill"

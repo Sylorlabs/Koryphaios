@@ -1,6 +1,8 @@
 import type { AgentRailState } from './useAgentRail.svelte';
 import { untrack } from 'svelte';
 import type { FeedEntry } from '$lib/types';
+import { isPublicPreview } from '$lib/demo-flags';
+import { isSampleWorkspaceView } from '$lib/public-preview-ui';
 
 export const viewNames = {
   chat: 'Side chat',
@@ -125,8 +127,9 @@ export function useWorkspaceTabs(
   const owned = $derived(owner === session() && !!owner);
   function eligibleTab(parentId: string, tab: WorkspaceTab): boolean {
     return (
-      tab.kind !== 'chat' ||
-      (!!tab.chatId && (!persistence || persistence.ownsChild(parentId, tab.chatId)))
+      (!isPublicPreview || isSampleWorkspaceView(tab.kind)) &&
+      (tab.kind !== 'chat' ||
+        (!!tab.chatId && (!persistence || persistence.ownsChild(parentId, tab.chatId))))
     );
   }
 
@@ -327,7 +330,7 @@ export function useWorkspaceTabs(
   // User-selected Files stay in the renderer. No uploads, persisted paths or
   // reads are needed until a file's preview becomes visible.
   function openFiles(files: Iterable<File>) {
-    if (!owned) return;
+    if (isPublicPreview || !owned) return;
     let first = '';
     for (const file of files) {
       const id = 'view-' + ++serial;
@@ -345,7 +348,7 @@ export function useWorkspaceTabs(
   }
 
   async function open(kind: Exclude<ViewKind, 'file'>) {
-    if (!session()) return;
+    if ((isPublicPreview && !isSampleWorkspaceView(kind)) || !session()) return;
     if (!owned) switchSession(session());
     if (kind === 'chat') {
       if (creating) return;
@@ -373,7 +376,7 @@ export function useWorkspaceTabs(
   }
 
   function openChanges(section: 'files' | 'pull-request') {
-    if (!session()) return;
+    if (isPublicPreview || !session()) return;
     if (!owned) switchSession(session());
     const id = tabs.find((tab) => tab.kind === 'changes')?.id ?? add('changes');
     setChangesSection(id, section);

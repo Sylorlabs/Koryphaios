@@ -15,6 +15,7 @@
     status = 'online',
     hint,
     expanded = $bindable(false),
+    sample = false,
     children,
     actions,
   }: {
@@ -24,6 +25,7 @@
     status?: MachineStatus;
     hint?: string;
     expanded?: boolean;
+    sample?: boolean;
     children: Snippet;
     actions?: Snippet;
   } = $props();
@@ -40,20 +42,23 @@
       aria-expanded={expanded}
       aria-controls={branch}
       aria-label={(expanded ? 'Collapse' : 'Expand') + ' machine ' + name}
-      aria-describedby={branch + '-status'}
+      aria-describedby={sample ? undefined : branch + '-status'}
       onclick={() => (expanded = !expanded)}
       oncontextmenu={(event) => {
-        if (isPublicPreview) return;
+        if (isPublicPreview || sample) return;
         event.preventDefault();
         onedit(target.key);
       }}
     >
       <span class="arrow" class:expanded><ChevronRight size={14} /></span>
       <SidebarIdentityIcon {target} size={17} />
-      <strong><MachineName {name} {status} statusId={branch + '-status'} /></strong>
+      <strong>
+        {#if sample}<span class="truncate">{name}</span>
+        {:else}<MachineName {name} {status} statusId={branch + '-status'} />{/if}
+      </strong>
       {#if kind === 'compute'}<small>Compute</small>{/if}
     </button>
-    {#if !isPublicPreview && kind !== 'local'}
+    {#if !isPublicPreview && !sample && kind !== 'local'}
       <button
         type="button"
         class="edit"

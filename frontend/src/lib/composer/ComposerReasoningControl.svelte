@@ -10,6 +10,8 @@
   import { dragHandle, dragHandleZone, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
   import BrainIcon from '$lib/components/icons/BrainIcon.svelte';
   import { applyOptionOrder, mergeOptionOrder } from '$lib/utils/option-order';
+  import { isPreviewPreferenceMode, previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
+  import { onDestroy } from 'svelte';
 
   type OrderItem = ReasoningConfig['options'][number] & { id: string };
   const ORDER_STORAGE_KEY = 'koryphaios-composer-reasoning-order-v1';
@@ -21,6 +23,7 @@
     isValid,
     label,
     modelDisplayName,
+    sampleOrderScope,
     onSelect,
   }: {
     open?: boolean;
@@ -29,12 +32,17 @@
     isValid: boolean;
     label: (value: string) => string;
     modelDisplayName: string;
+    sampleOrderScope?: string;
     onSelect: (value: string) => void;
   } = $props();
 
+  let destroyed = false;
+  onDestroy(() => { destroyed = true; });
+  const orderKey = () => isPreviewPreferenceMode() ? ORDER_STORAGE_KEY + ':' + (sampleOrderScope ?? 'sample') : ORDER_STORAGE_KEY;
+
   function loadOrder(): string[] {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) ?? 'null');
+      const saved: unknown = JSON.parse(previewPreferenceStorage()?.getItem(orderKey()) ?? 'null');
       return Array.isArray(saved) ? saved.filter((key): key is string => typeof key === 'string') : [];
     } catch {
       return [];
@@ -59,12 +67,14 @@
   });
 
   function previewOrder(event: CustomEvent<DndEvent<OrderItem>>) {
+    if (destroyed) return;
     preview = event.detail.info.trigger === TRIGGERS.DRAG_STOPPED
       ? null
       : { catalog, items: event.detail.items };
   }
 
   function saveOrder(event: CustomEvent<DndEvent<OrderItem>>) {
+    if (destroyed) return;
     preview = null;
     const visibleOrder = event.detail.items.map((item) => item.id);
     if (
@@ -73,7 +83,7 @@
     ) return;
     savedOrder = mergeOptionOrder(savedOrder, visibleOrder);
     try {
-      localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(savedOrder));
+      previewPreferenceStorage()?.setItem(orderKey(), JSON.stringify(savedOrder));
     } catch {
       // Keep the current order when device storage is unavailable.
     }

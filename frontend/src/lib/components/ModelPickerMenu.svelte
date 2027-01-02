@@ -22,6 +22,7 @@
   } from '$lib/utils/model-picker-options';
   import { modelPriceLabel } from '$lib/utils/model-price';
   import { applyOptionOrder, mergeOptionOrder } from '$lib/utils/option-order';
+  import { previewPreferenceStorage } from '$lib/utils/preview-preference-storage';
 
   const ORDER_STORAGE_KEY = 'koryphaios-composer-model-order';
   const FLIP_MS = 140;
@@ -44,7 +45,7 @@
 
   function loadOrder(): PickerOrder {
     try {
-      const saved = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) ?? 'null') as
+      const saved = JSON.parse(previewPreferenceStorage()?.getItem(ORDER_STORAGE_KEY) ?? 'null') as
         | Partial<PickerOrder>
         | null;
       if (saved) {
@@ -164,7 +165,7 @@
 
   function storeOrder() {
     try {
-      localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(order));
+      previewPreferenceStorage()?.setItem(ORDER_STORAGE_KEY, JSON.stringify(order));
     } catch {
       // Keep the in-memory order usable when storage is unavailable.
     }
