@@ -1,0 +1,131 @@
+name: V0.5 Windows Shard 3 Regression Diagnostics
+
+# Only the observed five failed files; ordinary full CI remains the release gate.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-windows-shard3-regression-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.3.14'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+
+jobs:
+  shard3-regressions:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:BUN_VERSION) {
+            throw "Unexpected Bun version: $version"
+          }
+          Write-Host "Bun $version"
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) {
+            throw "Unexpected checkout: $head"
+          }
+          Write-Host "Source $head"
+          $base = '2216bc142fb8c8dfb8bd64e0f3353c0be43c524b'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected source ancestry' }
+          $changed = @(git diff --name-only $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify source delta' }
+          $expected = @(
+            '.github/workflows/windows-shard3-regression.yml',
+            'backend/src/providers/__tests__/opencode-scoped-dispatch.test.ts',
+            'backend/src/providers/__tests__/opencode-acp.test.ts',
+            'backend/src/runtime/data-retention.ts',
+            'backend/src/terminal/terminal-session.ts',
+            'backend/src/tools/__tests__/note-workspace.test.ts',
+            'docs/notes-workspace.md',
+            'backend/src/providers/__tests__/freebuff-cli-lifecycle.test.ts'
+          )
+          if ($changed.Count -ne $expected.Count -or @(Compare-Object $expected $changed -CaseSensitive).Count -ne 0) {
+            throw 'Diagnostic source delta contains an unexpected path'
+          }
+          $blobs = @{
+            'backend/src/providers/__tests__/opencode-scoped-dispatch.test.ts' = 'a71112ad324739d4e034960a49ba4988becdf611'
+            'backend/src/providers/__tests__/opencode-acp.test.ts' = '7004ffd3c8431012d1954f03da63b32d507c2906'
+            'backend/src/runtime/data-retention.ts' = 'a455e46a87212768565a64557da4035df5ef2300'
+            'backend/src/terminal/terminal-session.ts' = '2427e102f9e81acb7c723b620816c514a7027613'
+            'backend/src/tools/__tests__/note-workspace.test.ts' = '70e7bfa2dd7a8006f0240a931c5f1649b0984832'
+            'docs/notes-workspace.md' = '6628298d1a3dafcc0afb75f2be839ef93193d253'
+            'backend/src/providers/__tests__/freebuff-cli-lifecycle.test.ts' = 'b66f9c0fd47f4eeb56e12274cc6fae3c54e8c729'
+            'backend/src/runtime/__tests__/platform-usage-guard.test.ts' = '05470f15dfdd88dc1ed8c0e06b77dace7b12b3f1'
+            'scripts/test-backend-isolated.ts' = '578b688533f15149387ad66bcdbc90e568da17a0'
+            'package.json' = 'cff793e93672cf03d99b26378434c24624f729e0'
+            'bun.lock' = '259298f906d0c1d7a417f5ce44056739147429b8'
+            '.github/workflows/ci.yml' = 'c1c793fc4ce7f00b4fe92b938f5e420526a8a43d'
+          }
+          foreach ($p in $blobs.Keys) {
+            $actual = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $blobs[$p]) {
+              throw "Unexpected source identity: $p"
+            }
+          }
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen installation preserved tracked source
+        id: integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen install modified tracked source' }
+          $testGlobs = @(':(glob)backend/__tests__/**/*.test.ts', ':(glob)backend/src/**/*.test.ts', ':(glob)backend/test/**/*.test.ts')
+          $others = @(git ls-files --others -- $testGlobs)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify test inventory' }
+          if ($others.Count -ne 0) {
+            throw 'Unexpected untracked backend test after frozen install'
+          }
+
+      - name: Run OpenCode, platform and Notes regressions
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/providers/__tests__/opencode-scoped-dispatch.test.ts
+          --file backend/src/providers/__tests__/opencode-acp.test.ts
+          --file backend/src/runtime/__tests__/platform-usage-guard.test.ts
+          --file backend/src/tools/__tests__/note-workspace.test.ts
+
+      # Preserve each observed result even when an earlier diagnostic fails.
+      # A failed step remains a failed job. No continue-on-error.
+      - name: Run Freebuff mocked lifecycle regression
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/providers/__tests__/freebuff-cli-lifecycle.test.ts
+
+      - name: Type check (backend + frontend)
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: bun run typecheck:ci
+
+      - name: Type check (mcp-server)
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' }}
+        run: bun run --filter @koryphaios/mcp-server typecheck
