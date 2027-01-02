@@ -171,12 +171,12 @@
       "verifiedAt": "2026-11-03"
     },
     {
-      "url": "https://github.com/openai/skills/blob/main/skills/.system/skill-creator/SKILL.md",
+      "url": "https://github.com/openai/skills/blob/49f948faa9258a0c61caceaf225e179651397431/skills/.system/skill-creator/SKILL.md",
       "sourceType": "reference-implementation",
-      "versionScope": "OpenAI public skill-creator guidance on main as inspected 2026-09-05",
+      "versionScope": "Historical OpenAI public skill-creator reference at commit 49f948faa9258a0c61caceaf225e179651397431; repository archived 2026-12-31; claim relevance reverified 2027-01-02",
       "staleAfterDays": 60,
-      "notes": "Bounded specialist triggers and behavioral evaluation.",
-      "verifiedAt": "2026-11-03"
+      "notes": "Focused trigger descriptions and iteration informed by real use and testing. Historical authoring reference only.",
+      "verifiedAt": "2027-01-02"
     }
   ],
   "authoringMaturity": "individual"

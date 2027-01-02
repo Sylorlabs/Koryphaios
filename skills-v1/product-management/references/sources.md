@@ -36,10 +36,11 @@
   - Scope: Agent Skills specification as available 2026-09-05.
   - Use: Portable skill metadata and progressive disclosure constraints for this package itself.
   - Verified: 2026-11-03; refresh after 90 days.
-- **OpenAI public skill-creator reference**: https://github.com/openai/skills/blob/main/skills/.system/skill-creator/SKILL.md
-  - Scope: OpenAI skill-creator guidance on `main` as inspected 2026-11-03.
-  - Use: Narrow activation, explicit boundaries, progressive disclosure, and behavior-based evaluation of specialist skills.
-  - Verified: 2026-11-03; refresh after 60 days.
+- **OpenAI public skill-creator reference**: https://github.com/openai/skills/blob/49f948faa9258a0c61caceaf225e179651397431/skills/.system/skill-creator/SKILL.md
+  - Scope: Historical public OpenAI skill-creator reference at immutable commit `49f948faa9258a0c61caceaf225e179651397431`; repository archived 2026-12-31.
+  - Use: focused trigger descriptions, progressive disclosure, and iteration informed by real use and testing.
+  - Verified: 2027-01-02, claim relevance of the pinned historical source; refresh after 60 days.
+  - Limit: This frozen reference describes skill authoring patterns, not current maintenance, actual Kory routing or qualification, or domain-specific authority.
 
 ## Interpretation rules
 

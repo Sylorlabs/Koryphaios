@@ -152,12 +152,12 @@
       "verifiedAt": "2026-11-03"
     },
     {
-      "url": "https://github.com/openai/skills/blob/main/skills/.system/skill-creator/SKILL.md",
+      "url": "https://github.com/openai/skills/blob/49f948faa9258a0c61caceaf225e179651397431/skills/.system/skill-creator/SKILL.md",
       "sourceType": "reference-implementation",
-      "versionScope": "OpenAI skill-creator guidance on main as inspected 2026-09-04",
+      "versionScope": "Historical OpenAI public skill-creator reference at commit 49f948faa9258a0c61caceaf225e179651397431; repository archived 2026-12-31; claim relevance reverified 2027-01-02",
       "staleAfterDays": 60,
-      "notes": "Trigger information in description, focused execution body, and validation workflow.",
-      "verifiedAt": "2026-11-03"
+      "notes": "Trigger information in the description, focused instruction body, and structural validation workflow. Historical authoring reference only.",
+      "verifiedAt": "2027-01-02"
     },
     {
       "url": "https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills",

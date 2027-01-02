@@ -41,12 +41,13 @@
   - Provenance: open Agent Skills documentation; paraphrased.
   - Relevance: concise stepwise instructions, moderate detail, and explicit on demand reference loading are preferred to exhaustive always loaded prose.
 
-- **OpenAI skill creator reference skill**: https://github.com/openai/skills/blob/main/skills/.system/skill-creator/SKILL.md
+- **OpenAI skill creator reference skill**: https://github.com/openai/skills/blob/49f948faa9258a0c61caceaf225e179651397431/skills/.system/skill-creator/SKILL.md
   - Type: `reference-implementation`
-  - Scope: OpenAI's public skill creator guidance on `main` as inspected 2026-11-03.
-  - Verified: 2026-11-03; refresh after 60 days.
+  - Scope: Historical public OpenAI skill-creator reference at immutable commit `49f948faa9258a0c61caceaf225e179651397431`; repository archived 2026-12-31.
+  - Verified: 2027-01-02, claim relevance of the pinned historical source; refresh after 60 days.
   - Provenance: OpenAI public repository; pattern comparison only.
-  - Relevance: puts all trigger conditions in the description, keeps the body focused on execution, and validates skill structure after edits.
+  - Relevance: trigger information in description, focused execution body, and structural validation.
+  - Limit: This frozen reference describes skill authoring patterns, not current maintenance, actual Kory routing or qualification, or domain-specific authority.
 
 - **Anthropic: Equipping agents for the real world with Agent Skills**: https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills
   - Type: `official-docs`

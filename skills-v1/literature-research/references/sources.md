@@ -54,11 +54,12 @@
   - Verified: 2026-11-03; refresh after 90 days.
   - Relevance: keeps discovery metadata discriminating and detailed execution guidance inside the skill body.
 
-- **OpenAI skill creator reference**: https://github.com/openai/skills/blob/main/skills/.system/skill-creator/SKILL.md
+- **OpenAI skill creator reference**: https://github.com/openai/skills/blob/49f948faa9258a0c61caceaf225e179651397431/skills/.system/skill-creator/SKILL.md
   - Type: `reference-implementation`
-  - Scope: OpenAI public skill-authoring guidance on `main` as inspected 2026-11-03.
-  - Verified: 2026-11-03; refresh after 60 days.
-  - Relevance: supports focused triggers, progressive disclosure, narrow corrections from observed failures, and behavioral validation rather than prose-only checks.
+  - Scope: Historical public OpenAI skill-creator reference at immutable commit `49f948faa9258a0c61caceaf225e179651397431`; repository archived 2026-12-31.
+  - Verified: 2027-01-02, claim relevance of the pinned historical source; refresh after 60 days.
+  - Relevance: focused trigger descriptions, progressive disclosure, and iteration informed by real use and testing.
+  - Limit: This frozen reference describes skill authoring patterns, not current maintenance, actual Kory routing or qualification, or domain-specific authority.
 
 - **Anthropic: Agent Skills architecture**: https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills
   - Type: `official-docs`
