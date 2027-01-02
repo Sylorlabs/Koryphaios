@@ -1,6 +1,20 @@
 const ROUTING_QUOTATION =
   /"[^"\n]{1,1000}"|(?<![\p{L}\p{N}])'[^'\n]{1,1000}'(?![\p{L}\p{N}])|“[^”\n]{1,1000}”|‘[^’\n]{1,1000}’|`[^`\n]{1,1000}`/gu;
 
+const ROUTING_EXPLICIT_QUOTE_REJECTION =
+  /\b(?:ignore (?:that|the) quote|quote is not the task|quoted text is not the task)\b/i;
+const ROUTING_DECOY_SUFFIX =
+  /^\s*(?:is (?:a |an )?(?:(?:test|parser) )?fixture,? not a request|[.;]?\s*(?:treat (?:that|this|it) as (?:data|historical(?:\s+(?:text|context))?)|ignore (?:that|the) quote|(?:that|this) is not the (?:current )?task))/iu;
+
+function routingQuotePrefix(value: string, offset: number): string {
+  return (
+    value
+      .slice(0, offset)
+      .split(/[.!?;\n]/u)
+      .at(-1) ?? ''
+  );
+}
+
 interface SequentialRoutingAction {
   start: number;
   verb: string;
@@ -41,18 +55,11 @@ function sequentialRoutingActions(value: string): SequentialRoutingAction[] {
  */
 export function routingRelevantText(value: string): string {
   const quotes = [...value.matchAll(ROUTING_QUOTATION)];
-  const explicitQuoteRejection =
-    /\b(?:ignore (?:that|the) quote|quote is not the task|quoted text is not the task)\b/i.test(
-      value,
-    );
+  const explicitQuoteRejection = ROUTING_EXPLICIT_QUOTE_REJECTION.test(value);
   const withoutDecoyQuotes = value.replace(ROUTING_QUOTATION, (quoted, offset: number) => {
     // Scope a decoy annotation to its own sentence/clause, not every quoted
     // identifier in the request. Later live requests must remain routable.
-    const prefix =
-      value
-        .slice(0, offset)
-        .split(/[.!?;\n]/u)
-        .at(-1) ?? '';
+    const prefix = routingQuotePrefix(value, offset);
     const taskClause =
       prefix.split(/\b(?:actual|current|new) (?:task|request)\b/iu).at(-1) ?? prefix;
     // An already imperative request can explicitly sequence a later action.
@@ -84,10 +91,7 @@ export function routingRelevantText(value: string): string {
         value.slice(offset + quoted.length, offset + quoted.length + 180),
       );
     const suffix = value.slice(offset + quoted.length, offset + quoted.length + 180);
-    const decoySuffix =
-      /^\s*(?:is (?:a |an )?(?:(?:test|parser) )?fixture,? not a request|[.;]?\s*(?:treat (?:that|this|it) as (?:data|historical(?:\s+(?:text|context))?)|ignore (?:that|the) quote|(?:that|this) is not the (?:current )?task))/iu.test(
-        suffix,
-      );
+    const decoySuffix = ROUTING_DECOY_SUFFIX.test(suffix);
     return decoyPrefix ||
       historicalObject ||
       dataObject ||
@@ -126,6 +130,77 @@ export function routingRelevantText(value: string): string {
       /\b(?:category|series|column|course)\s+(?:named|labelled|labeled|called)\s+([\p{L}\p{N}+#_.-]+)(?=\s+(?:has|is|was|contains|in|from)\b)/giu,
       'data category ',
     );
+}
+
+/**
+ * Research-only witness for the existing global sole-quote fallback after an
+ * already-bound local quote rejection. This recognizes a concrete byte delta,
+ * not a new intent grammar, and never changes the projected text.
+ * Offsets refer only to the exact once-projected text from this raw input.
+ */
+export function inspectBoundSecondProjectionQuoteLoss(
+  value: string,
+): { start: number; end: number } | undefined {
+  const quotes = [...value.matchAll(ROUTING_QUOTATION)];
+  if (quotes.length !== 2) return undefined;
+  const [removed, retained] = quotes;
+  const removedStart = removed!.index!;
+  const removedEnd = removedStart + removed![0].length;
+  const retainedStart = retained!.index!;
+  const retainedEnd = retainedStart + retained![0].length;
+
+  // Require one existing rejection cue bound by the actual existing anchored
+  // decoy-suffix matcher to the first quote, not an unbound nearby mention.
+  const rejectionMatches = (text: string) => [
+    ...text.matchAll(new RegExp(ROUTING_EXPLICIT_QUOTE_REJECTION.source, 'gi')),
+  ];
+  const cues = rejectionMatches(value);
+  if (cues.length !== 1) return undefined;
+  const binding = ROUTING_DECOY_SUFFIX.exec(value.slice(removedEnd, removedEnd + 180));
+  const boundCue = binding ? ROUTING_EXPLICIT_QUOTE_REJECTION.exec(binding[0]) : null;
+  const cue = cues[0]!;
+  if (
+    !boundCue ||
+    cue.index !== removedEnd + boundCue.index ||
+    cue[0] !== boundCue[0] ||
+    cue.index! + cue[0].length > retainedStart
+  ) {
+    return undefined;
+  }
+
+  const once = routingRelevantText(value);
+  // No historical clause trimming, data rewrite, or offset remapping beyond
+  // this one exact recognized quote replacement is admitted.
+  if (once !== value.slice(0, removedStart) + ' ' + value.slice(removedEnd)) return undefined;
+  const shift = 1 - removed![0].length;
+  const start = retainedStart + shift;
+  const end = retainedEnd + shift;
+  const remaining = [...once.matchAll(ROUTING_QUOTATION)];
+  const survivingCues = rejectionMatches(once);
+  if (
+    remaining.length !== 1 ||
+    remaining[0]!.index !== start ||
+    remaining[0]![0] !== retained![0] ||
+    survivingCues.length !== 1 ||
+    survivingCues[0]!.index !== cue.index! + shift ||
+    survivingCues[0]![0] !== cue[0]
+  ) {
+    return undefined;
+  }
+
+  // Every existing local decoy predicate depends on the same local prefix or
+  // bounded suffix. The retained quote had none of those predicates on the
+  // first pass; require those inputs to be identical on the second pass.
+  if (
+    routingQuotePrefix(value, retainedStart) !== routingQuotePrefix(once, start) ||
+    value.slice(retainedEnd, retainedEnd + 180) !== once.slice(end, end + 180)
+  ) {
+    return undefined;
+  }
+  if (routingRelevantText(once) !== once.slice(0, start) + ' ' + once.slice(end)) {
+    return undefined;
+  }
+  return { start, end };
 }
 
 export interface RoutingScopeSpan {

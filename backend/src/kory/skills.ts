@@ -30,7 +30,13 @@ import {
   DEFAULT_RESPONSE_STYLE_INSTRUCTIONS,
   RESPONSE_STYLE_SKILL_NAME,
 } from './response-style-skill';
-import { isSuppliedArtifactOnlyTask, routingClauses, routingRelevantText } from './routing-text';
+import {
+  inspectBoundSecondProjectionQuoteLoss,
+  isSuppliedArtifactOnlyTask,
+  routingClauses,
+  routingRelevantText,
+  routingScopeSpans,
+} from './routing-text';
 import { PROJECT_ROOT } from '../runtime/paths';
 import { EMBEDDED_BUNDLED_V1_PACK } from './bundled-v1-pack-pin';
 import { BundledV1PackError } from './bundled-v1-pack';
@@ -936,6 +942,109 @@ export function compareSkillPromptMediumObservations(prompt: string): {
     canonical: mediumEvidenceFromObservation(observation),
     legacyCollected: legacyCollectedMediumEvidence(observation),
   };
+}
+
+type MediumRestorationShadow =
+  | { status: 'no-change'; reason: 'same-projection' | 'explicit-target-already-declared' }
+  | {
+      status: 'hold';
+      reason:
+        | 'negative-delta'
+        | 'mixed-medium'
+        | 'non-monotone-positive'
+        | 'explicit-target'
+        | 'unbound-quote-loss'
+        | 'unproven-phrase';
+    }
+  | { status: 'bound-positive-only'; medium: string };
+
+/**
+ * Inert compatibility research only. A bound quote-loss observation is not
+ * user authorization, a selected skill, or permission to modify its bundle.
+ * This returns no candidate evidence and is not called by the resolver.
+ */
+export function inspectBoundMediumRestorationShadow(
+  prompt: string,
+  targetMedium?: string,
+): MediumRestorationShadow {
+  const observation = observeMediumRoutingPrompt(prompt);
+  const canonical = mediumEvidenceFromObservation(observation);
+  const legacy = legacyCollectedMediumEvidence(observation);
+  const normalize = (value: string) => (value === 'mobile' ? 'native' : value);
+  const same = (left: readonly string[], right: readonly string[]) =>
+    left.length === right.length && left.every((value, index) => value === right[index]);
+
+  const canonicalPositive = unique(canonical.positive.map(normalize));
+  const legacyPositive = unique(legacy.positive.map(normalize));
+  const canonicalNegative = canonical.negated.map(normalize);
+  const legacyNegative = legacy.negated.map(normalize);
+
+  if (same(canonicalPositive, legacyPositive) && same(canonicalNegative, legacyNegative)) {
+    return { status: 'no-change', reason: 'same-projection' };
+  }
+  // Positive restoration only. Preserve every original negative, including
+  // ordering and raw aliases, and refuse all normalized mixed polarity.
+  if (!same(canonical.negated, legacy.negated)) {
+    return { status: 'hold', reason: 'negative-delta' };
+  }
+  if (canonicalPositive.some((medium) => canonicalNegative.includes(medium))) {
+    return { status: 'hold', reason: 'mixed-medium' };
+  }
+  const rawAdded = canonical.positive.filter((medium) => !legacy.positive.includes(medium));
+  const normalizedAdded = canonicalPositive.filter((medium) => !legacyPositive.includes(medium));
+  if (
+    rawAdded.length !== 1 ||
+    normalizedAdded.length !== 1 ||
+    !same(
+      canonical.positive.filter((medium) => legacy.positive.includes(medium)),
+      legacy.positive,
+    ) ||
+    !same(
+      canonicalPositive.filter((medium) => legacyPositive.includes(medium)),
+      legacyPositive,
+    ) ||
+    normalize(rawAdded[0]!) !== normalizedAdded[0] ||
+    legacyNegative.includes(normalizedAdded[0]!)
+  ) {
+    return { status: 'hold', reason: 'non-monotone-positive' };
+  }
+
+  const medium = normalizedAdded[0]!;
+  if (targetMedium !== undefined && targetMedium.toLowerCase() !== 'any') {
+    return targetMedium.toLowerCase() === medium
+      ? { status: 'no-change', reason: 'explicit-target-already-declared' }
+      : { status: 'hold', reason: 'explicit-target' };
+  }
+
+  // Derive the structural witness from the same raw text and its actual
+  // existing normalization, never from an externally supplied proof object.
+  const bound = inspectBoundSecondProjectionQuoteLoss(prompt);
+  if (!bound) return { status: 'hold', reason: 'unbound-quote-loss' };
+  const interior = normalizeSkillTokens(observation.slice(bound.start + 1, bound.end - 1));
+  const matches = Object.entries(MEDIUM_PHRASES).flatMap(([rawMedium, phrases]) =>
+    phrases
+      .filter((phrase) => same(phraseTokensFor(phrase), interior))
+      .map((phrase) => ({ rawMedium, phrase })),
+  );
+  if (matches.length !== 1 || matches[0]!.rawMedium !== rawAdded[0]) {
+    return { status: 'hold', reason: 'unproven-phrase' };
+  }
+  const phrase = matches[0]!.phrase;
+  const spans = routingScopeSpans(observation);
+  const clauses = spans.map((span) => normalizeSkillTokens(span.text));
+  const owners = spans
+    .map((span, index) => ({ span, index }))
+    .filter(({ span }) => span.start <= bound.start && span.end >= bound.end);
+  if (owners.length !== 1) return { status: 'hold', reason: 'unproven-phrase' };
+  const owned = clauses[owners[0]!.index]!;
+  if (
+    latestPhraseScope(clauses, phrase) !== owned ||
+    phraseStarts(owned, phrase).length !== 1 ||
+    isPhraseNegated(owned, phrase)
+  ) {
+    return { status: 'hold', reason: 'unproven-phrase' };
+  }
+  return { status: 'bound-positive-only', medium };
 }
 
 /** Return a medium only when the task itself establishes one unambiguously. */
