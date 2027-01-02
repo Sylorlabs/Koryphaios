@@ -12,6 +12,7 @@ import {
 import { currentV1SkillEvaluationContracts } from '../eval/skills/skill-eval-current-contract';
 import { externalEnvironmentBlockerFor } from '../eval/skills/skill-eval-external-environment-boundaries';
 import type { HealthReadinessObservationScope } from '../eval/skills/skill-eval-health-readiness-observation';
+import type { SkillHealthPhaseObservation } from './skill-health-phase-observation';
 
 export const SKILL_PREVIEW_RELEASE = Object.freeze(manifest);
 export type SkillPreviewStatus = 'qualified' | 'evaluating' | 'blocked' | 'unmeasured';
@@ -93,6 +94,7 @@ function packageFor(name: string) {
 function executionBoundaries(
   skillPackage: NonNullable<ReturnType<typeof packageFor>>,
   healthReadinessScope?: HealthReadinessObservationScope,
+  healthPhaseObservation?: SkillHealthPhaseObservation,
 ) {
   const name = skillPackage.sidecar.name;
   const cached = environments.get(name);
@@ -101,11 +103,13 @@ function executionBoundaries(
   const reasons: string[] = [];
   let unavailable = 0;
   const previousHealthObservations = healthReadinessScope?.uses ?? 0;
+  const contractsStartedAt = healthPhaseObservation?.begin('contracts');
   try {
     const contracts = currentV1SkillEvaluationContracts(
       skillPackage,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
       healthReadinessScope,
+      healthPhaseObservation,
     );
     for (const task of tasks) {
       const contract = contracts.get(task.id);
@@ -129,6 +133,9 @@ function executionBoundaries(
   } catch {
     unavailable = tasks.length;
     reasons.push('The current evaluator contract is unavailable.');
+  } finally {
+    if (contractsStartedAt !== undefined)
+      healthPhaseObservation?.finish('contracts', contractsStartedAt);
   }
   const value = {
     at: Date.now(),
@@ -154,9 +161,16 @@ export function previewAssessmentFor(
   priorRevisionRuns?: number,
   priorRevisionFailures?: number,
   healthReadinessScope?: HealthReadinessObservationScope,
+  healthPhaseObservation?: SkillHealthPhaseObservation,
 ): SkillPreviewAssessment | undefined {
+  // The optional diagnosis is UI-only, never default execution admission.
+  const observation = knownGate === undefined ? undefined : healthPhaseObservation;
+  const previewStartedAt = observation?.begin('preview');
   const skillPackage = packageFor(skill.name);
-  if (!skillPackage) return;
+  if (!skillPackage) {
+    if (previewStartedAt !== undefined) observation?.finish('preview', previewStartedAt);
+    return;
+  }
   const stamp = ledgerStamp(root);
   const key = JSON.stringify([root, skill.name, skill.source, skill.state, skill.hash]);
   const cached = assessments.get(key);
@@ -181,6 +195,7 @@ export function previewAssessmentFor(
   const execution = executionBoundaries(
     skillPackage,
     knownGate === undefined ? undefined : healthReadinessScope,
+    observation,
   );
   const stale = skillPackage.sidecar.sources.filter(
     (source) => sourceFreshness(source) === 'stale',
@@ -224,6 +239,7 @@ export function previewAssessmentFor(
     if (assessments.size >= MAX_CACHE) assessments.delete(assessments.keys().next().value!);
     assessments.set(key, { stamp, at: Date.now(), value });
   }
+  if (previewStartedAt !== undefined) observation?.finish('preview', previewStartedAt);
   return value;
 }
 export function previewBlockReason(root: string, skill: SkillRevision): string | undefined {

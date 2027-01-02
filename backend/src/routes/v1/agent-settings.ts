@@ -89,6 +89,7 @@ import {
   recordSkillEvaluationRun,
 } from '../../kory/skill-evaluations';
 import { buildSkillHealthSnapshot } from '../../kory/skill-health';
+import { currentSkillHealthPhaseObservation } from '../../kory/skill-health-phase-observation';
 import { syncSkillStewardRegistry } from '../../kory/skill-stewards';
 import {
   analyzeSkillGaps,
@@ -629,8 +630,16 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
   .get('/skills/invocations', async ({ request, set }) => {
     if (!requireLocalRouteAuth(request, set)) return { ok: false, error: 'Unauthorized' };
     const root = getRequestProjectRoot(request);
+    const healthPhaseObservation = currentSkillHealthPhaseObservation();
+    healthPhaseObservation?.mark('route:start');
+    const catalogStartedAt = healthPhaseObservation?.begin('route-catalog');
     const catalog = listSkillInvocationCatalog(root, loadAgentSettings(root).skillCollisionChoices);
-    const health = await buildSkillHealthSnapshot(root);
+    if (catalogStartedAt !== undefined)
+      healthPhaseObservation?.finish('route-catalog', catalogStartedAt);
+    healthPhaseObservation?.mark('route:catalog-end', catalog.length);
+    const health = await buildSkillHealthSnapshot(root, healthPhaseObservation);
+    healthPhaseObservation?.mark('route:health-end', health.records.length);
+    const assemblyStartedAt = healthPhaseObservation?.begin('route-assembly');
     const data = catalog.map((entry) => {
       const revision = health.records.find(
         (r) => r.name === entry.name && r.source === entry.source && r.state === 'active',
@@ -659,6 +668,9 @@ export const agentSettingsRoutes = new Elysia({ prefix: '/api/agent' })
         },
       });
     }
+    if (assemblyStartedAt !== undefined)
+      healthPhaseObservation?.finish('route-assembly', assemblyStartedAt);
+    healthPhaseObservation?.mark('route:end', data.length);
     return { ok: true, data, release: SKILL_PREVIEW_RELEASE };
   })
   .post(

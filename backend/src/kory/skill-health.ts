@@ -17,6 +17,7 @@ import {
   createHealthReadinessObservationScope,
   type HealthReadinessObservationScope,
 } from '../eval/skills/skill-eval-health-readiness-observation';
+import type { SkillHealthPhaseObservation } from './skill-health-phase-observation';
 
 export interface SkillHealthRecord {
   name: string;
@@ -80,14 +81,25 @@ function healthKey(root: string, revisions: SkillRevision[]) {
  * so it yields between skills, and callers asking while one is being built share
  * it instead of parsing a second copy of the ledger.
  */
-export function buildSkillHealthSnapshot(projectRoot: string): Promise<SkillHealthSnapshot> {
+export function buildSkillHealthSnapshot(
+  projectRoot: string,
+  healthPhaseObservation?: SkillHealthPhaseObservation,
+): Promise<SkillHealthSnapshot> {
+  const revisionsStartedAt = healthPhaseObservation?.begin('revision-catalog');
   const revisions = listSkills(projectRoot);
+  if (revisionsStartedAt !== undefined)
+    healthPhaseObservation?.finish('revision-catalog', revisionsStartedAt);
+  const keyStartedAt = healthPhaseObservation?.begin('health-key');
   const key = healthKey(projectRoot, revisions);
+  if (keyStartedAt !== undefined) healthPhaseObservation?.finish('health-key', keyStartedAt);
   const cached = recent.get(projectRoot);
-  if (cached?.key === key && Date.now() - cached.at < 15_000) return Promise.resolve(cached.value);
+  if (cached?.key === key && Date.now() - cached.at < 15_000) {
+    healthPhaseObservation?.mark('health:recent', cached.value.records.length);
+    return Promise.resolve(cached.value);
+  }
   let pending = inFlight.get(projectRoot + '|' + key);
   if (!pending) {
-    pending = healthSnapshot(projectRoot, revisions)
+    pending = healthSnapshot(projectRoot, revisions, healthPhaseObservation)
       .then((value) => {
         if (recent.size >= 16) recent.delete(recent.keys().next().value!);
         recent.set(projectRoot, { key, at: Date.now(), value });
@@ -95,6 +107,8 @@ export function buildSkillHealthSnapshot(projectRoot: string): Promise<SkillHeal
       })
       .finally(() => inFlight.delete(projectRoot + '|' + key));
     inFlight.set(projectRoot + '|' + key, pending);
+  } else {
+    healthPhaseObservation?.mark('health:coalesced');
   }
   return pending;
 }
@@ -118,10 +132,13 @@ export function buildSkillHealthRecord(
 function createHealthRecordScorer(
   projectRoot: string,
   healthReadinessScope?: HealthReadinessObservationScope,
+  healthPhaseObservation?: SkillHealthPhaseObservation,
 ): (skill: SkillRevision) => SkillHealthRecord {
   const stewards = new Map(listSkillStewards(projectRoot).map((item) => [item.skill, item]));
   const usage = new Map(listSkillUsage(projectRoot).map((item) => [item.skill, item]));
+  const ledgerStartedAt = healthPhaseObservation?.begin('ledger');
   const ledger = loadSkillEvaluationSnapshot(projectRoot);
+  if (ledgerStartedAt !== undefined) healthPhaseObservation?.finish('ledger', ledgerStartedAt);
   const runs = ledger.all;
   const runsByRevision = new Map<string, typeof runs>();
   const runsByName = new Map<string, number>();
@@ -141,9 +158,12 @@ function createHealthRecordScorer(
 
   return (skill: SkillRevision): SkillHealthRecord => {
     const revisionRuns = runsByRevision.get(`${skill.name}:${skill.hash}`) ?? [];
+    const qualificationStartedAt = healthPhaseObservation?.begin('qualification');
     const gate = revisionRuns.length
       ? useSkillEvaluationSnapshot(ledger, () => buildSkillEvaluationCard(projectRoot, skill).gate)
       : null;
+    if (qualificationStartedAt !== undefined)
+      healthPhaseObservation?.finish('qualification', qualificationStartedAt);
     const lastBenchmarkAt = revisionRuns.length
       ? revisionRuns
           .map((run) => run.recordedAt)
@@ -185,6 +205,7 @@ function createHealthRecordScorer(
         (runsByName.get(skill.name) ?? 0) - revisionRuns.length,
         (failuresByName.get(skill.name) ?? 0) - revisionRuns.filter(unsuccessful).length,
         healthReadinessScope,
+        healthPhaseObservation,
       ),
     };
   };
@@ -193,8 +214,16 @@ function createHealthRecordScorer(
 async function healthSnapshot(
   projectRoot: string,
   revisions: SkillRevision[],
+  healthPhaseObservation?: SkillHealthPhaseObservation,
 ): Promise<SkillHealthSnapshot> {
-  const score = createHealthRecordScorer(projectRoot, createHealthReadinessObservationScope());
+  const setupStartedAt = healthPhaseObservation?.begin('scorer-setup');
+  const score = createHealthRecordScorer(
+    projectRoot,
+    createHealthReadinessObservationScope(),
+    healthPhaseObservation,
+  );
+  if (setupStartedAt !== undefined) healthPhaseObservation?.finish('scorer-setup', setupStartedAt);
+  healthPhaseObservation?.mark('health:score-start', 0, revisions.length);
   const records: SkillHealthRecord[] = [];
   let sliceStartedAt = performance.now();
   for (const skill of revisions) {
@@ -204,7 +233,11 @@ async function healthSnapshot(
       sliceStartedAt = performance.now();
     }
     records.push(score(skill));
+    if (healthPhaseObservation && (records.length === 1 || records.length % 16 === 0)) {
+      healthPhaseObservation.mark('health:score-progress', records.length, revisions.length);
+    }
   }
+  healthPhaseObservation?.mark('health:score-end', records.length, revisions.length);
   const firstParty = new Map<string, SkillHealthRecord>();
   for (const row of records) {
     if (

@@ -12,6 +12,8 @@ const { buildLocalBearerToken } = await import('../../auth/local-route-auth');
 const { localAuth } = await import('../../auth/local-auth');
 const { listSkills, BUNDLED_SKILL_DEFINITIONS } = await import('../../kory/skills');
 const { bundledV1SkillsRoot } = await import('../../kory/skill-packages');
+const { withSkillHealthPhaseObservation } =
+  await import('../../kory/skill-health-phase-observation');
 const { errorHandler } = await import('../../middleware/error-handling');
 const { agentSettingsRoutes } = await import('./agent-settings');
 
@@ -69,9 +71,12 @@ describe('agent settings skill routes', () => {
     );
     // At the exact UTC deadline the source is still fresh. Only if the
     // request itself crosses that instant may either phase be observed.
-    const requestedAt = Date.now();
-    const res = await app.handle(getRequest('/api/agent/skills/invocations'));
-    const receivedAt = Date.now();
+    const { requestedAt, res, receivedAt } = await withSkillHealthPhaseObservation(async () => {
+      const requestedAt = Date.now();
+      const res = await app.handle(getRequest('/api/agent/skills/invocations'));
+      const receivedAt = Date.now();
+      return { requestedAt, res, receivedAt };
+    });
     expect(res.status).toBe(200);
     const payload = (await res.json()) as any;
     expect(payload.release).toMatchObject({
