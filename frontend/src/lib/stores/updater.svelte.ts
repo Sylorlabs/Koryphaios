@@ -68,6 +68,7 @@ function createUpdaterStore() {
   let downloadProgress = $state(0);
   let showUpdateBanner = $state(false);
   let dialogOpen = $state(false);
+  let dialogOffer = $state<UpdateInfo | null>(null);
   /** A GitHub Actions release that is preparing/building but not installable yet. */
   let releaseActivity = $state<UpdateReleaseActivity | null>(null);
   /** True only while the one launch-time auto-install is in flight. */
@@ -144,6 +145,9 @@ function createUpdaterStore() {
    */
   function describeUpdateError(raw: string): string {
     const text = raw.toLowerCase();
+    if (text.includes('update offer changed')) {
+      return 'The available update changed. Check for updates again before installing.';
+    }
     if (
       text.includes('signature') ||
       text.includes('minisign') ||
@@ -252,8 +256,12 @@ function createUpdaterStore() {
    * downloads + verifies + installs + restarts), and surfaces errors so the
    * caller can reset its UI state.
    */
-  async function installUpdateAndRestart(): Promise<boolean> {
+  async function installUpdateAndRestart(expectedVersion: string): Promise<boolean> {
     if (!updaterEnabled || !updateAvailable) {
+      return false;
+    }
+    if (!expectedVersion || expectedVersion !== updateInfo?.version) {
+      error = 'The available update changed. Check for updates again before installing.';
       return false;
     }
 
@@ -263,7 +271,7 @@ function createUpdaterStore() {
     error = null;
 
     try {
-      await invoke('install_update');
+      await invoke('install_update', { expectedVersion });
       // On Linux/macOS the app restarts via request_restart() inside the
       // Rust command, so this line rarely executes. On Windows the NSIS/MSI
       // installer handles relaunch. Return true either way.
@@ -438,7 +446,7 @@ function createUpdaterStore() {
       if (autoUpdateAtLaunch && info?.available && offeredVersion && !alreadyAttempted) {
         writeStoredVersion(offeredVersion);
         launchInstalling = true;
-        const installed = await installUpdateAndRestart();
+        const installed = await installUpdateAndRestart(offeredVersion);
         if (installed) {
           // The Rust side requests the restart itself. If this document is still
           // alive after the grace period, the relaunch never happened; release
@@ -453,7 +461,7 @@ function createUpdaterStore() {
           // next step (fix the connection, retry).
           launchInstalling = false;
           writeStoredVersion(null);
-          dialogOpen = true;
+          showDialogForOffer(info);
         }
       }
 
@@ -462,18 +470,35 @@ function createUpdaterStore() {
     })();
   }
 
-  function openDialog(): void {
+  function showDialogForOffer(info: UpdateInfo | null): void {
+    if (!info?.available || !info.version) return;
+    // Snapshot only the presented update metadata; live checks may now change.
+    dialogOffer = { ...info };
     dialogOpen = true;
     showUpdateBanner = false;
   }
+
+  function openDialog(): void {
+    if (dialogOpen) return;
+    showDialogForOffer(updateInfo);
+  }
+
+  /** A separate explicit review action, never an installation. */
+  function reviewDialogOffer(): void {
+    if (dialogOpen && updateAvailable && updateInfo?.version) {
+      showDialogForOffer(updateInfo);
+    }
+  }
+
   function closeDialog(): void {
     dialogOpen = false;
+    dialogOffer = null;
   }
 
   /** Release notes → clean, readable sections. Strips the CHANGES_JSON HTML
    *  comment, the download boilerplate, and horizontal rules. */
-  function getCleanNotes(): string {
-    const raw = updateInfo?.notes ?? '';
+  function getCleanNotes(notes = updateInfo?.notes): string {
+    const raw = notes ?? '';
     if (!raw.trim()) return '';
     return raw
       .replace(/<!--[\s\S]*?-->/g, '') // CHANGES_JSON block
@@ -493,6 +518,9 @@ function createUpdaterStore() {
     // State getters
     get dialogOpen() {
       return dialogOpen;
+    },
+    get dialogOffer() {
+      return dialogOffer;
     },
     get checking() {
       return checking;
@@ -536,6 +564,7 @@ function createUpdaterStore() {
     openReleaseRun,
     getReleaseActivityLabel,
     openDialog,
+    reviewDialogOffer,
     closeDialog,
     getCleanNotes,
     getLastCheckedText,

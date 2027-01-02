@@ -9,6 +9,7 @@
 // verify is artifact signature validity or a real install.
 
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 
 const invoke = vi.hoisted(() => vi.fn());
 const listen = vi.hoisted(() => vi.fn());
@@ -102,6 +103,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   delete (globalThis as Record<string, unknown>).__TAURI_INTERNALS__;
@@ -155,7 +157,7 @@ describe('update simulation: manifest to user-visible state', () => {
     // Discovery happened...
     expect(invoke).toHaveBeenCalledWith('check_for_updates');
     // ...but an in-session check never installs. Only the launch gate can.
-    expect(invoke).not.toHaveBeenCalledWith('install_update');
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
   });
 
   it('auto-installs once when an interactive launch finds an update', async () => {
@@ -164,7 +166,7 @@ describe('update simulation: manifest to user-visible state', () => {
     const { updater } = await loadStore();
 
     expect(invoke).toHaveBeenCalledWith('should_auto_update_at_launch');
-    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.6.0' });
     expect(updater.launchInstalling).toBe(true);
   });
 
@@ -172,7 +174,7 @@ describe('update simulation: manifest to user-visible state', () => {
     launchAutoUpdate = true;
     mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
     const first = await loadStore();
-    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.6.0' });
     expect(first.updater.launchInstalling).toBe(true);
 
     // The relaunch still finds v0.6.0 available (the installed bundle did not
@@ -180,7 +182,7 @@ describe('update simulation: manifest to user-visible state', () => {
     invoke.mockClear();
     const second = await loadStore();
     expect(invoke).toHaveBeenCalledWith('check_for_updates');
-    expect(invoke).not.toHaveBeenCalledWith('install_update');
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
     expect(second.updater.launchInstalling).toBe(false);
     // The ordinary offer stands, so the pill can install it deliberately.
     expect(second.updater.updateAvailable).toBe(true);
@@ -195,7 +197,7 @@ describe('update simulation: manifest to user-visible state', () => {
     mockCheck({ available: true, version: '0.7.0', notes: 'x', pub_date: null });
     const next = await loadStore();
 
-    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.7.0' });
     expect(next.updater.launchInstalling).toBe(true);
   });
 
@@ -221,7 +223,7 @@ describe('update simulation: manifest to user-visible state', () => {
     failInstall = false;
     invoke.mockClear();
     const retried = await loadStore();
-    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.6.0' });
     expect(retried.updater.launchInstalling).toBe(true);
   });
 
@@ -252,24 +254,135 @@ describe('update simulation: manifest to user-visible state', () => {
 
     expect(updater.releaseActivity?.version).toBe('0.6.0');
     expect(updater.getReleaseActivityLabel()).toBe('v0.6.0 building');
-    expect(invoke).not.toHaveBeenCalledWith('install_update');
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
   });
 
   it('installs only after the user confirms, then restarts', async () => {
     mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
     const { updater } = await loadStore();
 
-    await updater.installUpdateAndRestart();
+    await updater.installUpdateAndRestart('0.6.0');
 
-    expect(invoke).toHaveBeenCalledWith('install_update');
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.6.0' });
   });
 
   it('refuses to install when no update is available', async () => {
     mockCheck({ available: false, version: null, notes: null, pub_date: null });
     const { updater } = await loadStore();
 
-    expect(await updater.installUpdateAndRestart()).toBe(false);
-    expect(invoke).not.toHaveBeenCalledWith('install_update');
+    expect(await updater.installUpdateAndRestart('0.6.0')).toBe(false);
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
+  });
+
+  it('refuses an install without a version from the actual offer', async () => {
+    mockCheck({ available: true, version: null, notes: null, pub_date: null });
+    const { updater } = await loadStore();
+
+    expect(await updater.installUpdateAndRestart('0.6.0')).toBe(false);
+    expect(updater.error).toContain('Check for updates again');
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
+  });
+
+  it('refuses a previously captured version if the current offer is different', async () => {
+    mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
+    const { updater } = await loadStore();
+
+    mockCheck({ available: true, version: '0.7.0', notes: 'y', pub_date: null });
+    await updater.checkForUpdates(false);
+    expect(await updater.installUpdateAndRestart('0.6.0')).toBe(false);
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
+    expect(await updater.installUpdateAndRestart('0.7.0')).toBe(true);
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.7.0' });
+  });
+
+  it('surfaces a native refusal when the official offer changed before installation', async () => {
+    mockCheck({ available: true, version: '0.6.0', notes: 'x', pub_date: null });
+    const { updater } = await loadStore();
+
+    invoke.mockRejectedValueOnce(new Error('Update offer changed. Check for updates again before installing.'));
+    expect(await updater.installUpdateAndRestart('0.6.0')).toBe(false);
+    expect(updater.error).toContain('Check for updates again');
+  });
+
+
+  it('keeps the actual dialog on the reviewed version and notes until a separate review and confirmation', async () => {
+    mockCheck({ available: true, version: '0.6.0', notes: 'Alpha release notes', pub_date: '2027-01-01T00:00:00Z' });
+    const { updater } = await loadStore();
+    const { default: UpdateDialog } = await import('../components/UpdateDialog.svelte');
+    render(UpdateDialog);
+    updater.openDialog();
+    await screen.findByRole('dialog');
+    expect(screen.getByText(/Koryphaios v0\.6\.0/)).toBeTruthy();
+    expect(screen.getByText('Alpha release notes')).toBeTruthy();
+    expect(updater.dialogOffer?.pubDate).toBe('2027-01-01T00:00:00Z');
+
+    mockCheck({ available: true, version: '0.7.0', notes: 'Beta release notes', pub_date: '2027-01-02T00:00:00Z' });
+    await updater.checkForUpdates(true);
+    await screen.findByText('Update offer changed');
+    expect(screen.getByText(/Koryphaios v0\.6\.0/)).toBeTruthy();
+    expect(screen.getByText('Alpha release notes')).toBeTruthy();
+    expect(screen.queryByText('Beta release notes')).toBeNull();
+    expect(updater.dialogOffer?.pubDate).toBe('2027-01-01T00:00:00Z');
+    expect((screen.getByRole('button', { name: 'Install & Restart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Review latest update' }));
+    await screen.findByText(/Koryphaios v0\.7\.0/);
+    expect(screen.getByText('Beta release notes')).toBeTruthy();
+    expect(screen.queryByText('Alpha release notes')).toBeNull();
+    expect(updater.dialogOffer?.pubDate).toBe('2027-01-02T00:00:00Z');
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Install & Restart' }));
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.7.0' });
+    expect(invoke.mock.calls.filter(([command]) => command === 'install_update')).toHaveLength(1);
+    updater.stopPeriodicChecks();
+  });
+
+  it('keeps native refusal visible in the actual dialog and requires a new review before installing a replacement', async () => {
+    mockCheck({ available: true, version: '0.6.0', notes: 'Alpha release notes', pub_date: null });
+    const { updater } = await loadStore();
+    const { default: UpdateDialog } = await import('../components/UpdateDialog.svelte');
+    render(UpdateDialog);
+    updater.openDialog();
+    await screen.findByRole('dialog');
+
+    invoke.mockRejectedValueOnce(new Error('Update offer changed. Check for updates again before installing.'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Install & Restart' }));
+    await screen.findByText('The available update changed. Check for updates again before installing.');
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.6.0' });
+    expect((screen.getByRole('button', { name: 'Install & Restart' }) as HTMLButtonElement).disabled).toBe(true);
+
+    mockCheck({ available: true, version: '0.7.0', notes: 'Beta release notes', pub_date: null });
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText(/Koryphaios v0\.7\.0/);
+    expect(screen.getByText('Beta release notes')).toBeTruthy();
+    expect(invoke.mock.calls.filter(([command]) => command === 'install_update')).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Install & Restart' }));
+    expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.7.0' });
+    expect(invoke.mock.calls.filter(([command]) => command === 'install_update')).toHaveLength(2);
+    updater.stopPeriodicChecks();
+  });
+
+  it('does not install a withdrawn offer in the actual dialog', async () => {
+    mockCheck({ available: true, version: '0.6.0', notes: 'Alpha release notes', pub_date: null });
+    const { updater } = await loadStore();
+    const { default: UpdateDialog } = await import('../components/UpdateDialog.svelte');
+    render(UpdateDialog);
+    updater.openDialog();
+    await screen.findByRole('dialog');
+
+    mockCheck({ available: false, version: null, notes: null, pub_date: null });
+    await updater.checkForUpdates(true);
+    await screen.findByText('Update offer changed');
+    expect(screen.getByText(/Koryphaios v0\.6\.0/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Install & Restart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
+    updater.stopPeriodicChecks();
   });
 
   it('surfaces a failed install so the user can retry', async () => {
@@ -288,7 +401,7 @@ describe('update simulation: manifest to user-visible state', () => {
     expect(updater.downloadProgress).toBe(30);
 
     invoke.mockRejectedValueOnce(new Error('signature mismatch'));
-    expect(await updater.installUpdateAndRestart()).toBe(false);
+    expect(await updater.installUpdateAndRestart('0.6.0')).toBe(false);
     expect(updater.error).toContain('could not be verified');
     // A failed install must not leave a frozen partial bar behind. The reset
     // happens at the top of installUpdateAndRestart, so it holds regardless of
@@ -311,12 +424,12 @@ describe('update simulation: manifest to user-visible state', () => {
 
     // First attempt fails partway through a download.
     invoke.mockRejectedValueOnce(new Error('network dropped'));
-    await updater.installUpdateAndRestart();
+    await updater.installUpdateAndRestart('0.6.0');
     handler!({ payload: { chunkLength: 45, contentLength: 100 } });
     expect(updater.downloadProgress).toBe(45);
 
     // Retrying must start from a clean bar, not resume the stale 45%.
-    expect(await updater.installUpdateAndRestart()).toBe(true);
+    expect(await updater.installUpdateAndRestart('0.6.0')).toBe(true);
     expect(updater.downloadProgress).toBe(0);
     expect(updater.error).toBeNull();
   });
@@ -413,7 +526,7 @@ describe('update simulation: manifest to user-visible state', () => {
       await settle();
 
       expect(updater.releaseActivity?.version).toBe('0.6.0');
-      expect(invoke).not.toHaveBeenCalledWith('install_update');
+      expect(invoke.mock.calls.some(([command]) => command === 'install_update')).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -484,7 +597,7 @@ describe('update simulation: manifest to user-visible state', () => {
       await vi.advanceTimersByTimeAsync(5000);
       const { updater } = await pending;
       expect(checks).toBeGreaterThanOrEqual(2);
-      expect(invoke).toHaveBeenCalledWith('install_update');
+      expect(invoke).toHaveBeenCalledWith('install_update', { expectedVersion: '0.6.0' });
       expect(updater.updateAvailable).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -501,7 +614,7 @@ describe('update simulation: manifest to user-visible state', () => {
     });
     const { updater } = await loadStore();
     await updater.checkForUpdates(true);
-    await updater.installUpdateAndRestart();
+    await updater.installUpdateAndRestart('0.6.0');
     expect(updater.error).toContain('could not be verified');
 
     invoke.mockRejectedValueOnce(new Error('network unreachable'));

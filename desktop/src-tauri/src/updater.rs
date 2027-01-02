@@ -1,16 +1,11 @@
 // Self-update machinery: manifest check, download progress, install, and the
-// restart handoff. The cached Update is shared between `check_for_updates`
-// and `install_update` so the install click does not re-fetch the manifest.
+// restart handoff. Discovery is advisory; installation rechecks the configured
+// official manifest and confirms it still offers the exact displayed version.
 
-use std::sync::Mutex;
 use tauri::Emitter;
 
 use crate::backend_runtime::kill_backend;
 use crate::{background_service, desktop_lifecycle};
-
-// Cached updater so install_update doesn't re-fetch the manifest every click.
-// tauri_plugin_updater::Update is not Clone, so we hold it behind a Mutex.
-static CACHED_UPDATE: Mutex<Option<tauri_plugin_updater::Update>> = Mutex::new(None);
 
 // Download timeout: 137 MB at 1 Mbps takes roughly 18 minutes; allow 30
 // minutes while still preventing a stalled download from hanging forever
@@ -56,25 +51,13 @@ pub(crate) async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateChe
         .map_err(|e| e.to_string())?;
     let update = updater.check().await.map_err(|e| e.to_string())?;
     if let Some(update) = update {
-        // Cache the Update so install_update can use it without re-fetching
-        // the manifest (saves ~0.5–2s and a network round-trip per install click).
-        if let Ok(mut cache) = CACHED_UPDATE.lock() {
-            *cache = Some(update);
-        }
-        // Re-acquire to read version/notes/date for the response.
-        let cache = CACHED_UPDATE.lock().map_err(|e| e.to_string())?;
-        let cached = cache.as_ref().ok_or("update vanished from cache")?;
         Ok(UpdateCheckResult {
             available: true,
-            version: Some(cached.version.clone()),
-            notes: cached.body.clone(),
-            pub_date: cached.date.as_ref().map(|d| d.to_string()),
+            version: Some(update.version.clone()),
+            notes: update.body.clone(),
+            pub_date: update.date.as_ref().map(|d| d.to_string()),
         })
     } else {
-        // No update — clear any stale cache.
-        if let Ok(mut cache) = CACHED_UPDATE.lock() {
-            *cache = None;
-        }
         Ok(UpdateCheckResult {
             available: false,
             version: None,
@@ -84,32 +67,36 @@ pub(crate) async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateChe
     }
 }
 
+fn require_expected_update_version(expected: &str, offered: &str) -> Result<(), String> {
+    if expected.is_empty() || expected != offered {
+        return Err("Update offer changed. Check for updates again before installing.".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub(crate) async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+pub(crate) async fn install_update(
+    app: tauri::AppHandle,
+    expected_version: String,
+) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("updates are disabled in development builds".to_string());
     }
     use tauri_plugin_updater::UpdaterExt;
 
-    // Try the cached Update from check_for_updates first; only re-fetch if the
-    // cache is empty (e.g. the user clicked Install without a prior check, or
-    // the app was restarted and the static was cleared).
-    let update_opt = CACHED_UPDATE.lock().ok().and_then(|mut c| c.take());
-    let mut update = match update_opt {
-        Some(u) => u,
-        None => {
-            let updater = app
-                .updater_builder()
-                .on_before_exit(prepare_desktop_update)
-                .build()
-                .map_err(|e| e.to_string())?;
-            updater
-                .check()
-                .await
-                .map_err(|e| e.to_string())?
-                .ok_or("no update available")?
-        }
-    };
+    // The official offer may have changed or been withdrawn since discovery.
+    // Never install an older cached offer or silently substitute a new version.
+    let updater = app
+        .updater_builder()
+        .on_before_exit(prepare_desktop_update)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("no update available")?;
+    require_expected_update_version(&expected_version, &update.version)?;
 
     // tauri-plugin-updater 2.10.1 hardcodes `Update.timeout = None` when it
     // builds the Update in check(). The field is pub, so we set it here to
@@ -158,4 +145,17 @@ pub(crate) async fn install_update(app: tauri::AppHandle) -> Result<(), String> 
     app.request_restart();
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::require_expected_update_version;
+
+    #[test]
+    fn installation_requires_the_exact_offered_version() {
+        assert!(require_expected_update_version("0.5.0", "0.5.0").is_ok());
+        assert!(require_expected_update_version("0.5.0", "0.5.1").is_err());
+        assert!(require_expected_update_version("0.5.1", "0.5.0").is_err());
+        assert!(require_expected_update_version("", "0.5.0").is_err());
+    }
 }

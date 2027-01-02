@@ -7,6 +7,16 @@
   import { tick } from 'svelte';
 
   let installing = $state(false);
+  let reviewing = $state(false);
+  let offer = $derived(updater.dialogOffer);
+  let offerChanged = $derived(
+    !!offer && (
+      !updater.updateAvailable ||
+      offer.version !== updater.updateInfo?.version ||
+      offer.notes !== updater.updateInfo?.notes ||
+      offer.pubDate !== updater.updateInfo?.pubDate
+    ),
+  );
   let dialogElement = $state<HTMLElement>();
   let previouslyFocused: HTMLElement | null = null;
 
@@ -18,10 +28,11 @@
   });
 
   async function handleInstall() {
-    if (installing) return;
+    const version = offer?.version;
+    if (installing || reviewing || offerChanged || !version || updater.error) return;
     installing = true;
     try {
-      const ok = await updater.installUpdateAndRestart();
+      const ok = await updater.installUpdateAndRestart(version);
       // On success the app restarts (Linux/macOS) or the installer relaunches
       // (Windows), so we usually never reach here. If we do and it failed,
       // the error is already in updater.error — the finally block resets UI.
@@ -39,16 +50,26 @@
   }
 
   function handleDismiss() {
+    if (installing) return;
     updater.closeDialog();
     updater.dismissUpdate();
   }
 
   async function handleRetry() {
+    if (installing || reviewing) return;
+    reviewing = true;
+    const reviewed = updater.dialogOffer;
     updater.resetInstallState();
-    // Re-run the check so a fixed connection can clear the failure instead
-    // of leaving Install disabled behind a stale error.
-    const info = await updater.checkForUpdates(false);
-    if (info && !info.available) updater.closeDialog();
+    try {
+      // A check can replace the offer, but this action only reviews it.
+      // Installation always needs a separate confirmation click.
+      const info = await updater.checkForUpdates(false);
+      if (!updater.dialogOpen || updater.dialogOffer !== reviewed) return;
+      if (info && !info.available) updater.closeDialog();
+      else if (info?.available) updater.reviewDialogOffer();
+    } finally {
+      reviewing = false;
+    }
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -84,7 +105,7 @@
     text: string;
   }
   let noteBlocks = $derived.by<NoteBlock[]>(() => {
-    const notes = updater.getCleanNotes();
+    const notes = updater.getCleanNotes(offer?.notes ?? null);
     if (!notes) return [];
     return notes.split('\n').map((line) => {
       const t = line.trim();
@@ -96,7 +117,7 @@
 
   // Guard against missing/invalid pubDate ("Invalid Date").
   let releasedText = $derived.by(() => {
-    const p = updater.updateInfo?.pubDate;
+    const p = offer?.pubDate;
     if (!p) return '';
     const d = new Date(p);
     if (Number.isNaN(d.getTime())) return '';
@@ -111,7 +132,7 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-{#if updater.dialogOpen && updater.updateAvailable && updater.updateInfo}
+{#if updater.dialogOpen && offer}
   <div
     class="dialog-overlay"
     onmousedown={(e) => e.target === e.currentTarget && handleDismiss()}
@@ -130,12 +151,21 @@
         <div class="min-w-0">
           <h2 class="update-title" id="update-dialog-title">Update available</h2>
           <p class="update-subtitle">
-            Koryphaios v{updater.updateInfo.version}{releasedText ? ` · ${releasedText}` : ''}
+            Koryphaios v{offer.version}{releasedText ? ` · ${releasedText}` : ''}
           </p>
         </div>
       </div>
 
       <div class="update-body">
+        {#if offerChanged && !installing}
+          <div class="install-error" role="status">
+            <AlertCircle size={16} class="shrink-0" />
+            <div class="min-w-0">
+              <p class="error-title">Update offer changed</p>
+              <p class="error-msg">Review the latest available update before installing.</p>
+            </div>
+          </div>
+        {/if}
         {#if updater.error}
           <div class="install-error">
             <AlertCircle size={16} class="shrink-0" />
@@ -179,12 +209,18 @@
         <button onclick={handleDismiss} disabled={installing} class="btn btn-secondary">
           Later
         </button>
-        {#if updater.error}
-          <button onclick={handleRetry} class="btn btn-secondary"> Retry </button>
+        {#if offerChanged}
+          <button onclick={handleRetry} disabled={reviewing || installing} class="btn btn-secondary">
+            {updater.updateAvailable ? 'Review latest update' : 'Check again'}
+          </button>
+        {:else if updater.error}
+          <button onclick={handleRetry} disabled={reviewing || installing} class="btn btn-secondary">
+            Retry
+          </button>
         {/if}
         <button
           onclick={handleInstall}
-          disabled={installing || !!updater.error}
+          disabled={installing || reviewing || offerChanged || !offer.version || !!updater.error}
           class="btn btn-primary flex items-center gap-1.5"
         >
           {#if installing}
