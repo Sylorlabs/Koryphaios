@@ -1,0 +1,312 @@
+name: V0.5 Preview Health Observation Diagnostics
+
+# Ordinary UI readiness integration only; full CI remains the release gate.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-preview-health-observation-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  preview-health-observation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout exact diagnostic commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact source and runtime
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (bun --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cne $env:BUN_VERSION) { throw 'Unexpected Bun version' }
+          Write-Host "Bun $version"
+          $autocrlf = (git config --get core.autocrlf).Trim()
+          if ($LASTEXITCODE -ne 0 -or $autocrlf -cne 'false') { throw 'Unexpected checkout line-ending policy' }
+          $eol = (git config --get core.eol).Trim()
+          if ($LASTEXITCODE -ne 0 -or $eol -cne 'lf') { throw 'Unexpected checkout EOL' }
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected diagnostic head' }
+          Write-Host "Source $head"
+          $base = '54b00b181b760dec39bb2c81279c625850d620ae'
+          $staged = '04292c1878a006d699ccaada9f6702fd17f0bb4c'
+          $baseTree = (git rev-parse "$base^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $baseTree -cne '8a31a648d7cfa06d756353350a745ee999ee587d') { throw 'Unexpected release baseline tree' }
+          $stagedTree = (git rev-parse "$staged^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $stagedTree -cne '300430a0ffd3a43ead13ff70eb1c04ad66f801d6') { throw 'Unexpected staged core tree' }
+          $uiBase = '914be072cbfb11c88be1a103338f2454f4ea796a'
+          $uiParent = 'ffdb38dff4aae72904542fc7f6b4cd6c80d96b85'
+          $uiBaseTree = (git rev-parse "$uiBase^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $uiBaseTree -cne '8d75fe368d74a0d4f63b7e3226ee04594a14c762') { throw 'Unexpected UI baseline tree' }
+          $uiParentTree = (git rev-parse "$uiParent^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $uiParentTree -cne 'ec27a82c4af3e3bbd6097d6fb18276f08d48f546') { throw 'Unexpected UI parent tree' }
+          $stagedParents = (git rev-list --parents -n 1 $staged).Trim()
+          if ($LASTEXITCODE -ne 0 -or $stagedParents -cne "$staged $uiParent") { throw 'Unexpected UI core parent' }
+          $uiParentParents = (git rev-list --parents -n 1 $uiParent).Trim()
+          if ($LASTEXITCODE -ne 0 -or $uiParentParents -cne "$uiParent $uiBase") { throw 'Unexpected production candidate parent' }
+          $parents = (git rev-list --parents -n 1 HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$head $staged") { throw 'Expected the exact UI integration core parent' }
+          $workflowOnly = @(git diff --no-renames --name-status $staged HEAD)
+          if ($LASTEXITCODE -ne 0 -or $workflowOnly.Count -ne 1 -or $workflowOnly[0] -cne "A`t.github/workflows/preview-health-observation-diagnostic.yml") {
+            throw 'Diagnostic commit must add only its workflow'
+          }
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected source ancestry' }
+          $changed = @(git diff --no-renames --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify source delta' }
+          $expected = @(
+            "A`t.github/workflows/preview-health-observation-diagnostic.yml",
+            "M`tbackend/src/eval/skills/skill-eval-android-compose-native-runtime.ts",
+            "M`tbackend/src/eval/skills/skill-eval-current-contract.ts",
+            "M`tbackend/src/eval/skills/skill-eval-execution.ts",
+            "M`tbackend/src/eval/skills/skill-eval-gpu-compute-runtime.ts",
+            "A`tbackend/src/eval/skills/skill-eval-health-readiness-observation.test.ts",
+            "A`tbackend/src/eval/skills/skill-eval-health-readiness-observation.ts",
+            "M`tbackend/src/kory/__tests__/skill-eval-concept-fixtures.test.ts",
+            "M`tbackend/src/kory/__tests__/skill-eval-current-contract.test.ts",
+            "M`tbackend/src/kory/__tests__/skill-eval-execution.test.ts",
+            "M`tbackend/src/kory/__tests__/skill-eval-model-data-concept-fixtures.test.ts",
+            "A`tbackend/src/kory/__tests__/skill-preview-health-observation.test.ts",
+            "M`tbackend/src/kory/skill-health.ts",
+            "M`tbackend/src/kory/skill-preview.ts",
+            "M`tbackend/src/notes/__tests__/note-semantic-index.test.ts",
+            "M`tbackend/src/services/cli-chat-porting.test.ts"
+          )
+          if ($changed.Count -ne $expected.Count -or @(Compare-Object $expected $changed -CaseSensitive).Count -ne 0) {
+            throw 'Expected only the fifteen reviewed cumulative changes and diagnostic workflow'
+          }
+          $uiChanged = @(git diff --no-renames --name-status $uiBase HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify UI source delta' }
+          $expectedUI = @(
+            "A`t.github/workflows/preview-health-observation-diagnostic.yml",
+            "M`tbackend/src/eval/skills/skill-eval-android-compose-native-runtime.ts",
+            "M`tbackend/src/eval/skills/skill-eval-current-contract.ts",
+            "M`tbackend/src/eval/skills/skill-eval-execution.ts",
+            "M`tbackend/src/eval/skills/skill-eval-gpu-compute-runtime.ts",
+            "A`tbackend/src/eval/skills/skill-eval-health-readiness-observation.test.ts",
+            "A`tbackend/src/eval/skills/skill-eval-health-readiness-observation.ts",
+            "A`tbackend/src/kory/__tests__/skill-preview-health-observation.test.ts",
+            "M`tbackend/src/kory/skill-health.ts",
+            "M`tbackend/src/kory/skill-preview.ts"
+          )
+          if ($uiChanged.Count -ne $expectedUI.Count -or @(Compare-Object $expectedUI $uiChanged -CaseSensitive).Count -ne 0) {
+            throw 'Expected only the nine UI candidate paths and diagnostic workflow'
+          }
+          foreach ($p in @(
+            'backend/src/eval/skills/skill-eval-health-readiness-observation.test.ts',
+            'backend/src/eval/skills/skill-eval-health-readiness-observation.ts',
+            'backend/src/kory/__tests__/skill-preview-health-observation.test.ts'
+          )) {
+            $entry = @(git ls-tree $base -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry.Count -ne 0) { throw "Expected absent baseline path: $p" }
+          }
+          $beforeBlobs = @{
+            'backend/src/eval/skills/skill-eval-android-compose-native-runtime.ts' = 'df62ca9114d9ce3219e16691ff22cabae3b3917e'
+            'backend/src/eval/skills/skill-eval-current-contract.ts' = 'a1788a0cd1b647561dde095446cdce4b1c1e2032'
+            'backend/src/eval/skills/skill-eval-execution.ts' = '82ff9a3e350d81fddd8d24d6f5d31c0c3ebcc9c9'
+            'backend/src/eval/skills/skill-eval-gpu-compute-runtime.ts' = 'b066b9b5ab1dbe02644edf3002a8285e12b92a10'
+            'backend/src/kory/__tests__/skill-eval-concept-fixtures.test.ts' = '5ae9269c90e4d3ce23423131c02b3655e658a10e'
+            'backend/src/kory/__tests__/skill-eval-current-contract.test.ts' = 'f16fd43a043b1cbca9f8fe45d56b9a08719b75c7'
+            'backend/src/kory/__tests__/skill-eval-execution.test.ts' = '68d75c986b468651faeb7ebad1d6191dd3ef74c5'
+            'backend/src/kory/__tests__/skill-eval-model-data-concept-fixtures.test.ts' = 'dc30ce58628495e39906a75f27e7ea6b9cb0cc5c'
+            'backend/src/kory/skill-health.ts' = '044b064ff4ebbeca99c21e533888a91885299995'
+            'backend/src/kory/skill-preview.ts' = '690b64809f853a276ab72fedc3014aea74501ec6'
+            'backend/src/notes/__tests__/note-semantic-index.test.ts' = 'd413c693229667b86165506cfae0deb7ff0fba19'
+            'backend/src/services/cli-chat-porting.test.ts' = 'abf4a42ea41a75648b1f3d9e6fb330fbbbd29239'
+          }
+          foreach ($p in $beforeBlobs.Keys) {
+            $actual = (git rev-parse --verify "${base}:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $beforeBlobs[$p]) { throw "Unexpected baseline identity: $p" }
+            $entry = (git ls-tree $base -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -notmatch '^100644 blob ') { throw "Unexpected baseline mode: $p" }
+          }
+          $blobs = @{
+            'backend/src/eval/skills/skill-eval-android-compose-native-runtime.ts' = '3299c4297032e1af8e55667b9d00b0d3ed91ae30'
+            'backend/src/eval/skills/skill-eval-current-contract.ts' = 'd957c29dc3df61a0b0c005a08c36c310da167e03'
+            'backend/src/eval/skills/skill-eval-execution.ts' = '06ecb5385fe7ed3f8b2503e0b9108f06bf28ddf1'
+            'backend/src/eval/skills/skill-eval-gpu-compute-runtime.ts' = '16de7d43da049ef636b3bb790fb04f9d71c1b8ee'
+            'backend/src/eval/skills/skill-eval-health-readiness-observation.test.ts' = 'a9588c985442a3629a99d1c00c9be59800748db8'
+            'backend/src/eval/skills/skill-eval-health-readiness-observation.ts' = '94dc85f973f9324e40b1565934f3d97b73f4226a'
+            'backend/src/kory/__tests__/skill-eval-concept-fixtures.test.ts' = '1886b0b64965d4e797cdd888c15401fda5db7e1e'
+            'backend/src/kory/__tests__/skill-eval-current-contract.test.ts' = '1a5ea03b259b9bef7e19d927d2a9a31c389a8fcf'
+            'backend/src/kory/__tests__/skill-eval-execution.test.ts' = '8bef917a1068284728e79138430cec50503371a6'
+            'backend/src/kory/__tests__/skill-eval-model-data-concept-fixtures.test.ts' = '3eae8c52322b06397860b7fae07ce0b22919cf9a'
+            'backend/src/kory/__tests__/skill-preview-health-observation.test.ts' = 'a3d9b0131cab324823a25e1f34ab40fcccafd466'
+            'backend/src/kory/skill-health.ts' = '8624961c1fc6bf1a10ebb951672162c0f9d752e6'
+            'backend/src/kory/skill-preview.ts' = 'e4a82a982b5c98fd9677764d82e7f745dacf84f3'
+            'backend/src/notes/__tests__/note-semantic-index.test.ts' = 'b152812fbef8264f8c3e666ffafcfbe024b3e540'
+            'backend/src/services/cli-chat-porting.test.ts' = '87233963d7f95a9625613cdd6fbfd055c280a44d'
+            'backend/src/routes/v1/agent-settings.ts' = 'dc1574d8b562b187f100ebe3b733c6e53d859d88'
+            'backend/src/routes/v1/agent-settings-skills.test.ts' = '9b6056900c39915b9bc9e766bb3bd249d4c0621c'
+            'backend/src/tools/skills.ts' = 'ea65747ce469be0263d22b91bb5b27f5e2155d6e'
+            'backend/src/kory/skill-packages.ts' = 'd07457e8246c777488ce08dad3d3ef01b4fec94c'
+            'backend/src/kory/skills.ts' = '5dd681a01c84c37581a7312025c5bb64af37f6c0'
+            'backend/src/kory/skill-stewards.ts' = '26e3ce7ef33a0d1dc1f19975b1b8bee3a284d53d'
+            'backend/src/kory/skill-evaluations.ts' = '25d7f2646d54f15a1863ea427f9230461fbd91a5'
+            'backend/src/eval/skills/skill-eval-fixtures.ts' = '75bcf9d100d8424df5642e4b6346102e67a4deb8'
+            'backend/src/eval/skills/skill-eval-harness.ts' = '8345bc9006ab01e45a24d8c6329b969db66b47ab'
+            'backend/src/eval/skills/skill-eval-contract-hash.ts' = 'dc79859f900e3eb3378519cc3dbbc530cf2ffd73'
+            'backend/src/eval/skills/skill-eval-embedded-contracts.ts' = 'b6f945aae2a2d82e30601efdb7eed7c460b1d513'
+            'backend/src/eval/skills/skill-eval-embedded-contract-validation.ts' = 'a25c623370b59cbca90e42cd654d2b39ffbdf6e2'
+            'backend/src/eval/skills/skill-eval-external-environment-boundaries.ts' = '727c4234b608b75928154acd1dc30d9ff7ed99b3'
+            'backend/src/eval/skills/skill-eval-speech-audio-harness.ts' = '78b3e1290a6fab15bd1d7a07b30f12917f6a08f3'
+            'backend/src/eval/skills/skill-eval-computer-use-desktop.ts' = 'f8cbdee86bb969046c24b54f4e8cb0e980b52b60'
+            'backend/src/__tests__/setup-db.ts' = '005733d82511607ee58f1df3de69db24ce2c3dfd'
+            'scripts/test-backend-isolated.ts' = '578b688533f15149387ad66bcdbc90e568da17a0'
+            'scripts/test-backend-shards.ts' = '07adf69892d72ed2f18ea9e7d9dabb3d00dfce19'
+            'scripts/verify-backend-shards.ts' = 'd68150bf619823666212479b115b5dcc29a570ca'
+            'scripts/test-backend-shards.test.ts' = 'ad82dd730c8969a0f257dcf2ebd20680e9abeb2e'
+            'scripts/check-changed-format.ts' = '447daf97f15ea707b8e084b145ffd1ae7aceca18'
+            'package.json' = 'cff793e93672cf03d99b26378434c24624f729e0'
+            'backend/package.json' = 'c9ed7f6c6c524833c781e2f6dba1d407cd7cc695'
+            'backend/tsconfig.json' = 'c1f17140055553c9c71299f0ccdf0002de2f6e00'
+            'bun.lock' = '259298f906d0c1d7a417f5ce44056739147429b8'
+            '.github/workflows/ci.yml' = '1444706aa090c3a8c4d1afc410fe4ac7abbce236'
+            '.github/workflows/release-desktop.yml' = 'afbfbebe5b6ad1cc7085aee103ee45a4ff88d058'
+            '.gitattributes' = '368f21ab49c35fcc682acb98e080df63ef80bd4c'
+          }
+          foreach ($p in $blobs.Keys) {
+            $actual = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -cne $blobs[$p]) { throw "Unexpected source identity: $p" }
+          }
+          foreach ($p in @($blobs.Keys) + @('.github/workflows/preview-health-observation-diagnostic.yml')) {
+            $entry = (git ls-tree HEAD -- $p)
+            if ($LASTEXITCODE -ne 0 -or $entry -notmatch '^100644 blob ') { throw "Unexpected source mode: $p" }
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw checkout bytes differ: $p" }
+          }
+          [string[]]$testPaths = @(git ls-files --cached -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0 -or $testPaths.Count -ne 827) { throw 'Unexpected complete backend test count' }
+          [Array]::Sort($testPaths, [StringComparer]::Ordinal)
+          $inventoryText = ($testPaths -join "`n") + "`n"
+          $inventoryBytes = [System.Text.Encoding]::UTF8.GetBytes($inventoryText)
+          $sha256 = [System.Security.Cryptography.SHA256]::Create()
+          try {
+            $inventoryHash = [BitConverter]::ToString($sha256.ComputeHash($inventoryBytes)).Replace('-', '').ToLowerInvariant()
+          } finally {
+            $sha256.Dispose()
+          }
+          if ($inventoryHash -cne '574410ac89a9fc7c0fbd3d73f48bd54940abaff0213b31ef644ad00fde5f6b1c') { throw 'Unexpected complete backend test inventory' }
+          Write-Host "Complete tracked backend inventory: 827 ($inventoryHash)"
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install OS sandbox engine (Linux)
+        id: sandbox
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
+
+      - name: Verify frozen installation preserved exact source
+        id: integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code HEAD --
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen install modified tracked source' }
+          $others = @(git ls-files --others -- ':(glob)backend/__tests__/**/*.test.ts' ':(glob)backend/src/**/*.test.ts' ':(glob)backend/test/**/*.test.ts')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify test inventory' }
+          if ($others.Count -ne 0) { throw 'Unexpected untracked backend test after frozen install' }
+          foreach ($p in @(
+            'backend/src/eval/skills/skill-eval-android-compose-native-runtime.ts',
+            'backend/src/eval/skills/skill-eval-current-contract.ts',
+            'backend/src/eval/skills/skill-eval-execution.ts',
+            'backend/src/eval/skills/skill-eval-gpu-compute-runtime.ts',
+            'backend/src/eval/skills/skill-eval-health-readiness-observation.test.ts',
+            'backend/src/eval/skills/skill-eval-health-readiness-observation.ts',
+            'backend/src/kory/__tests__/skill-eval-concept-fixtures.test.ts',
+            'backend/src/kory/__tests__/skill-eval-current-contract.test.ts',
+            'backend/src/kory/__tests__/skill-eval-execution.test.ts',
+            'backend/src/kory/__tests__/skill-eval-model-data-concept-fixtures.test.ts',
+            'backend/src/kory/__tests__/skill-preview-health-observation.test.ts',
+            'backend/src/kory/skill-health.ts',
+            'backend/src/kory/skill-preview.ts',
+            'backend/src/notes/__tests__/note-semantic-index.test.ts',
+            'backend/src/services/cli-chat-porting.test.ts',
+            'backend/src/routes/v1/agent-settings.ts',
+            'backend/src/routes/v1/agent-settings-skills.test.ts',
+            'backend/src/tools/skills.ts',
+            'backend/src/kory/skill-packages.ts',
+            'backend/src/kory/skills.ts',
+            'backend/src/kory/skill-stewards.ts',
+            'backend/src/kory/skill-evaluations.ts',
+            'backend/src/eval/skills/skill-eval-fixtures.ts',
+            'backend/src/eval/skills/skill-eval-harness.ts',
+            'backend/src/eval/skills/skill-eval-contract-hash.ts',
+            'backend/src/eval/skills/skill-eval-embedded-contracts.ts',
+            'backend/src/eval/skills/skill-eval-embedded-contract-validation.ts',
+            'backend/src/eval/skills/skill-eval-external-environment-boundaries.ts',
+            'backend/src/eval/skills/skill-eval-speech-audio-harness.ts',
+            'backend/src/eval/skills/skill-eval-computer-use-desktop.ts',
+            'backend/src/__tests__/setup-db.ts',
+            'scripts/test-backend-isolated.ts',
+            'scripts/test-backend-shards.ts',
+            'scripts/verify-backend-shards.ts',
+            'scripts/test-backend-shards.test.ts',
+            'scripts/check-changed-format.ts',
+            'package.json',
+            'backend/package.json',
+            'backend/tsconfig.json',
+            'bun.lock',
+            '.github/workflows/ci.yml',
+            '.github/workflows/release-desktop.yml',
+            '.gitattributes',
+            '.github/workflows/preview-health-observation-diagnostic.yml'
+          )) {
+            $blob = (git rev-parse --verify "HEAD:$p").Trim()
+            if ($LASTEXITCODE -ne 0) { throw "Could not resolve source blob: $p" }
+            $raw = (git hash-object --no-filters -- $p).Trim()
+            if ($LASTEXITCODE -ne 0 -or $raw -cne $blob) { throw "Raw source changed during frozen install: $p" }
+          }
+
+      - name: Type check modified production backend
+        run: bun run --filter backend typecheck
+
+      # Preserve actual independent outcomes; earlier failures remain red.
+      - name: Run complete readiness helper and default-admission integration
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' && (runner.os != 'Linux' || steps.sandbox.outcome == 'success') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/eval/skills/skill-eval-health-readiness-observation.test.ts
+          --file backend/src/kory/__tests__/skill-preview-health-observation.test.ts
+
+      - name: Run complete current-contract regression
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' && (runner.os != 'Linux' || steps.sandbox.outcome == 'success') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/skill-eval-current-contract.test.ts
+
+      - name: Run complete authenticated agent-settings-skills route
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' && (runner.os != 'Linux' || steps.sandbox.outcome == 'success') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/routes/v1/agent-settings-skills.test.ts
