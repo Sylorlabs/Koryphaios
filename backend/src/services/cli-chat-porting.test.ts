@@ -905,24 +905,28 @@ describe('CLI chat import fidelity (regressions found porting real transcripts)'
     );
     // 600 assistant steps, each with step parts and a tool whose id restarts at call_0.
     const steps = 600;
-    for (let i = 0; i < steps; i++) {
-      t += 10;
-      const id = `m_a${String(i).padStart(4, '0')}`;
-      msg.run(id, t, JSON.stringify({ role: 'assistant', modelID: 'zen-1' }));
-      part.run(`p${partId++}`, id, t, JSON.stringify({ type: 'step-start' }));
-      part.run(
-        `p${partId++}`,
-        id,
-        t + 1,
-        JSON.stringify({
-          type: 'tool',
-          tool: 'bash',
-          callID: 'call_0',
-          state: { status: 'completed', input: { command: `step ${i}` }, output: `ok ${i}` },
-        }),
-      );
-      part.run(`p${partId++}`, id, t + 2, JSON.stringify({ type: 'step-finish' }));
-    }
+    // Commit the synthetic bulk seed once. Discovery still opens the same
+    // 600-step database only after the fixture connection is closed.
+    db.transaction(() => {
+      for (let i = 0; i < steps; i++) {
+        t += 10;
+        const id = `m_a${String(i).padStart(4, '0')}`;
+        msg.run(id, t, JSON.stringify({ role: 'assistant', modelID: 'zen-1' }));
+        part.run(`p${partId++}`, id, t, JSON.stringify({ type: 'step-start' }));
+        part.run(
+          `p${partId++}`,
+          id,
+          t + 1,
+          JSON.stringify({
+            type: 'tool',
+            tool: 'bash',
+            callID: 'call_0',
+            state: { status: 'completed', input: { command: `step ${i}` }, output: `ok ${i}` },
+          }),
+        );
+        part.run(`p${partId++}`, id, t + 2, JSON.stringify({ type: 'step-finish' }));
+      }
+    })();
     t += 10;
     msg.run('m_final', t, JSON.stringify({ role: 'assistant', modelID: 'zen-1' }));
     part.run(
