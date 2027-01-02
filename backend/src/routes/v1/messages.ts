@@ -15,7 +15,7 @@ import { nanoid } from 'nanoid';
 import { ID, MESSAGE } from '../../constants';
 import { requireLocalRouteAuth } from '../../auth/local-route-auth';
 import { serverLog } from '../../logger';
-import { resolveImageModelSelection, runImageJob } from './images';
+import { resolveImageModelSelection, runImageJob } from '../../services/image-jobs';
 import { normalizeSpeedTier } from '../../providers/speed-tiers';
 import { ConflictError } from '../../errors/types';
 import { TurnOwnershipLostError } from '../../kory/services/TurnRuntime.types';

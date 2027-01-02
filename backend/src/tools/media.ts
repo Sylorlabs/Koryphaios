@@ -59,7 +59,7 @@ export class ListMediaModelsTool implements Tool {
     const started = Date.now();
     try {
       requireLocalMediaScope();
-      const { listImageGenerationProviders } = await import('../routes/v1/images');
+      const { listImageGenerationProviders } = await import('../services/image-jobs');
       const { listVideoGenerationProviders } = await import('../services/video-jobs');
       const modality = mediaString(call.input.modality);
       if (modality && modality !== 'image' && modality !== 'video') {
@@ -170,7 +170,7 @@ export class GenerateImageTool implements Tool {
       if (!prompt || !provider || !model)
         return failure('Choose an image provider, model and prompt from the available catalog.');
       const accountId = agentMediaAccount(ctx, provider, mediaString(call.input.accountId));
-      const { runImageJob } = await import('../routes/v1/images');
+      const { runImageJob } = await import('../services/image-jobs');
       const response = await runImageJob({ prompt, provider, model, accountId }, undefined, {
         signal: ctx.signal,
         history: 'none',
