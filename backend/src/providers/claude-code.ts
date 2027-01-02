@@ -1339,13 +1339,36 @@ export class ClaudeCodeProvider implements Provider {
     // and runs the SIGTERM → grace → SIGKILL escalation in parallel — the
     // generator finishes even if the child never exits.
     let terminationRequested = false;
+    let inputInterruptedBeforeFinish = false;
+    let childExited = false;
+    let childExitedBeforeTermination = false;
+    let observedChildExitCode: number | undefined;
+    const recordChildExit = (code: number | null) => {
+      if (childExited) return;
+      childExited = true;
+      childExitedBeforeTermination = !terminationRequested;
+      observedChildExitCode = typeof code === 'number' ? code : undefined;
+    };
+    const observeChildExit = (): boolean => {
+      // The ChildProcess properties can already be set even when buffered
+      // stdout is not yet drained or the exit listener has not run.
+      if (typeof child.exitCode === 'number') {
+        recordChildExit(child.exitCode);
+      } else if (typeof child.signalCode === 'string') {
+        recordChildExit(null);
+      }
+      return childExited;
+    };
+    child.once('exit', recordChildExit);
     let resolveTerminated!: () => void;
     const terminated = new Promise<void>((resolve) => {
       resolveTerminated = resolve;
     });
     const onAbort = () => {
       if (terminationRequested) return;
+      observeChildExit();
       terminationRequested = true;
+      inputInterruptedBeforeFinish = !child.stdin.writableFinished;
       resolveTerminated();
       try {
         child.stdout?.destroy();
@@ -1385,20 +1408,91 @@ export class ClaudeCodeProvider implements Provider {
       stderr = appendPrivateDiagnostic(stderr, chunk);
     });
 
+    let emittedComplete = false;
+    let emittedProviderError = false;
+    let deferredComplete: ProviderEvent | undefined;
+    let turnFinished = false;
+    const finishTurn = () => {
+      if (turnFinished) return;
+      turnFinished = true;
+      timeout.clear();
+      request.signal?.removeEventListener('abort', onAbort);
+      softCleanup?.();
+      if (researchRoot) discardTree(researchRoot);
+    };
+    const privateInput: { failure?: ReturnType<typeof safeProviderDiagnostic> } = {};
+    const unfinishedPrivateInput = () =>
+      safeProviderDiagnostic(
+        'claude',
+        'spawn',
+        'Claude Code private input did not finish before the turn ended.',
+      );
+    const failPrivateInput = (
+      reason:
+        | 'EPIPE'
+        | 'ERR_STREAM_DESTROYED'
+        | 'ERR_STREAM_PREMATURE_CLOSE'
+        | 'write-error'
+        | 'closed-before-finish',
+    ) => {
+      // A failure after an already requested termination or terminal result is
+      // cleanup of this same child, not a new turn result.
+      if (
+        terminationRequested ||
+        emittedComplete ||
+        emittedProviderError ||
+        turnFinished ||
+        privateInput.failure ||
+        observeChildExit()
+      ) {
+        return;
+      }
+      if (request.signal?.aborted) {
+        onAbort();
+        return;
+      }
+      privateInput.failure = safeProviderDiagnostic(
+        'claude',
+        'spawn',
+        `Claude Code private input failed (${reason}).`,
+      );
+      onAbort();
+      providerLog.error(privateInput.failure, 'Failed to write prompt to Claude Code stdin');
+    };
+    const onPrivateInputError = (error: unknown) => {
+      // Never include the raw write error, private prompt, path, or payload.
+      let code: unknown;
+      try {
+        code =
+          error && typeof error === 'object'
+            ? Object.getOwnPropertyDescriptor(error, 'code')?.value
+            : undefined;
+      } catch {
+        // An unreadable code is no extra diagnostic evidence.
+      }
+      failPrivateInput(
+        code === 'EPIPE' || code === 'ERR_STREAM_DESTROYED' || code === 'ERR_STREAM_PREMATURE_CLOSE'
+          ? code
+          : 'write-error',
+      );
+    };
+    // This is the owned child stream, not a shared/global listener. Keep the
+    // error observer for its lifetime: teardown can finish the generator
+    // before a pending writable callback reports its late failure.
+    child.stdin.on('error', onPrivateInputError);
+    child.stdin.once('close', () => {
+      if (!child.stdin.writableFinished) failPrivateInput('closed-before-finish');
+    });
     // Feed the prompt via stdin (no arg-length limits, no shell escaping).
     try {
       writePrivatePromptToStdin(child, prompt);
     } catch (err) {
-      providerLog.error(
-        safeProviderDiagnostic('claude', 'spawn', err),
-        'Failed to write prompt to Claude Code stdin',
-      );
+      onPrivateInputError(err);
     }
 
     const decoder = new TextDecoder();
     let buffer = '';
     let sawContent = false;
-    let emittedComplete = false;
     // Correlate tool_use (assistant msg) → tool_result (user msg) for non-file tools.
     const pendingTools = new Map<
       string,
@@ -1412,115 +1506,189 @@ export class ClaudeCodeProvider implements Provider {
 
     let substitutedModel = false;
     try {
-      readStream: for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
-        const bounded = appendBoundedProviderFrames(
-          buffer,
-          decoder.decode(chunk, { stream: true }),
-        );
-        buffer = bounded.remainder;
+      try {
+        readStream: for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
+          if (privateInput.failure) break readStream;
+          const bounded = appendBoundedProviderFrames(
+            buffer,
+            decoder.decode(chunk, { stream: true }),
+          );
+          buffer = bounded.remainder;
 
-        for (const line of bounded.frames) {
-          // A complete newline-terminated frame is progress. Partial bytes
-          // stay in the remainder and never re-arm the idle clock, so a
-          // child drip-feeding newline-less bytes cannot stall forever.
-          timeout.reset();
-          const raw = line.trim();
-          if (!raw) continue;
-          let envelope: ClaudeStreamEnvelope;
-          try {
-            envelope = JSON.parse(raw) as ClaudeStreamEnvelope;
-          } catch {
-            providerLog.debug(
-              safeProviderDiagnostic('claude', 'stdout', raw),
-              'claude-code: skipping non-JSON stream line',
-            );
-            continue;
-          }
-          const actual = selected && claudeRootModel(envelope);
-          if (
-            selected &&
-            actual &&
-            (selected.family !== actual.family ||
-              (selected.version && actual.version && selected.version !== actual.version) ||
-              (selected.date && actual.date && selected.date !== actual.date))
-          ) {
-            substitutedModel = true;
-            onAbort();
-            break readStream;
-          }
-          for (const event of this.mapEnvelope(
-            envelope,
-            pendingTools,
-            thinkingBlocks,
-            assistantText,
-          )) {
-            if (
-              event.type === 'content_delta' ||
-              event.type === 'thinking_delta' ||
-              event.type === 'file_edit' ||
-              event.type === 'tool_executed'
-            ) {
-              sawContent = true;
+          for (const line of bounded.frames) {
+            // A complete newline-terminated frame is progress. Partial bytes
+            // stay in the remainder and never re-arm the idle clock, so a
+            // child drip-feeding newline-less bytes cannot stall forever.
+            timeout.reset();
+            const raw = line.trim();
+            if (!raw) continue;
+            let envelope: ClaudeStreamEnvelope;
+            try {
+              envelope = JSON.parse(raw) as ClaudeStreamEnvelope;
+            } catch {
+              providerLog.debug(
+                safeProviderDiagnostic('claude', 'stdout', raw),
+                'claude-code: skipping non-JSON stream line',
+              );
+              continue;
             }
-            if (event.type === 'complete') emittedComplete = true;
-            yield event;
+            const actual = selected && claudeRootModel(envelope);
+            if (
+              selected &&
+              actual &&
+              (selected.family !== actual.family ||
+                (selected.version && actual.version && selected.version !== actual.version) ||
+                (selected.date && actual.date && selected.date !== actual.date))
+            ) {
+              substitutedModel = true;
+              onAbort();
+              break readStream;
+            }
+            for (const event of this.mapEnvelope(
+              envelope,
+              pendingTools,
+              thinkingBlocks,
+              assistantText,
+            )) {
+              if (privateInput.failure) break readStream;
+              if (
+                event.type === 'content_delta' ||
+                event.type === 'thinking_delta' ||
+                event.type === 'file_edit' ||
+                event.type === 'tool_executed'
+              ) {
+                sawContent = true;
+              }
+              if (event.type === 'complete') {
+                if (emittedProviderError || terminationRequested) continue;
+                if (deferredComplete || !child.stdin.writableFinished) {
+                  // Keep draining stdout: an unread tool_result could otherwise
+                  // indefinitely defer the existing idle deadline. Decide only
+                  // at the existing exit/termination boundary, never await stdin.
+                  deferredComplete ??= event;
+                  continue;
+                }
+                emittedComplete = true;
+              } else if (event.type === 'error') {
+                // Mark this before yielding: the caller may pause or return here.
+                emittedProviderError = true;
+                deferredComplete = undefined;
+              }
+              yield event;
+            }
           }
         }
+      } catch (err: unknown) {
+        if (emittedProviderError) {
+          onAbort();
+          finishTurn();
+          return;
+        }
+        if (privateInput.failure || inputInterruptedBeforeFinish) {
+          finishTurn();
+          if (!request.signal?.aborted) {
+            const diagnostic = privateInput.failure ?? unfinishedPrivateInput();
+            yield { type: 'error', error: safeProviderFailureMessage('claude', diagnostic) };
+          }
+        } else if (!(err instanceof Error && err.name === 'AbortError')) {
+          onAbort();
+          const diagnostic = safeProviderDiagnostic('claude', 'stream', err);
+          providerLog.error(diagnostic, 'Claude Code harness stream failed');
+          finishTurn();
+          yield { type: 'error', error: safeProviderFailureMessage('claude', diagnostic) };
+        }
+        finishTurn();
+        return;
       }
-    } catch (err: unknown) {
-      if (!(err instanceof Error && err.name === 'AbortError')) {
-        onAbort();
-        const diagnostic = safeProviderDiagnostic('claude', 'stream', err);
-        providerLog.error(diagnostic, 'Claude Code harness stream failed');
-        yield { type: 'error', error: safeProviderFailureMessage('claude', diagnostic) };
-      }
-      timeout.clear();
-      request.signal?.removeEventListener('abort', onAbort);
-      softCleanup?.();
-      if (researchRoot) discardTree(researchRoot);
-      return;
-    }
 
-    // Exit-code wait is raced against termination: after abort/timeout the
-    // exit event may never arrive, and this await must not re-park the turn.
-    const exitCode: number = await Promise.race([
-      new Promise<number>((resolve) => {
-        if (child.exitCode !== null) return resolve(child.exitCode);
-        child.once('exit', (code) => resolve(code ?? 0));
-      }),
-      terminated.then(() => -1),
-    ]);
-
-    timeout.clear();
-    request.signal?.removeEventListener('abort', onAbort);
-    softCleanup?.();
-    if (researchRoot) discardTree(researchRoot);
-
-    if (request.signal?.aborted) return;
-
-    if (substitutedModel) {
-      yield {
-        type: 'error',
-        error: 'Claude Code selected a different model. Refresh models and retry.',
-        errorTransient: false,
-      };
-      return;
-    }
-
-    if (exitCode !== 0 && !sawContent) {
-      const diagnostic = safeProviderDiagnostic('claude', 'stderr', stderr, { exitCode });
-      providerLog.warn(diagnostic, 'Claude Code CLI exited unsuccessfully');
-      yield {
-        type: 'error',
-        error: safeProviderFailureMessage('claude', diagnostic, {
-          authenticationAction: 'Run "claude login", then reconnect.',
+      // Exit-code wait is raced against termination: after abort/timeout the
+      // exit event may never arrive, and this await must not re-park the turn.
+      const exitCode: number = await Promise.race([
+        new Promise<number>((resolve) => {
+          if (child.exitCode !== null) return resolve(child.exitCode);
+          child.once('exit', (code) => resolve(code ?? 0));
         }),
-      };
-      return;
-    }
+        terminated.then(() => -1),
+      ]);
 
-    if (!emittedComplete) {
-      yield { type: 'complete', finishReason: 'end_turn' };
+      // No private-input wait at or after the existing process/termination boundary.
+      observeChildExit();
+      finishTurn();
+
+      if (request.signal?.aborted || emittedProviderError) return;
+
+      if (privateInput.failure) {
+        yield { type: 'error', error: safeProviderFailureMessage('claude', privateInput.failure) };
+        return;
+      }
+
+      if (substitutedModel) {
+        yield {
+          type: 'error',
+          error: 'Claude Code selected a different model. Refresh models and retry.',
+          errorTransient: false,
+        };
+        return;
+      }
+
+      // A genuine nonzero exit without content retains its existing stderr
+      // classification even if the private write never finished. A first
+      // active input failure has already returned above; a late write failure
+      // cannot replace this observed exit or destroy its buffered stdout.
+      const actualRefusalExitCode =
+        childExitedBeforeTermination &&
+        observedChildExitCode !== undefined &&
+        observedChildExitCode !== 0 &&
+        !sawContent
+          ? observedChildExitCode
+          : undefined;
+      if (
+        actualRefusalExitCode === undefined &&
+        !emittedComplete &&
+        (inputInterruptedBeforeFinish || !child.stdin.writableFinished)
+      ) {
+        yield {
+          type: 'error',
+          error: safeProviderFailureMessage('claude', unfinishedPrivateInput()),
+        };
+        return;
+      }
+      if (actualRefusalExitCode === undefined && deferredComplete && terminationRequested) {
+        const diagnostic = safeProviderDiagnostic(
+          'claude',
+          'stream',
+          'Claude Code turn ended before its pending completion could be confirmed.',
+        );
+        yield { type: 'error', error: safeProviderFailureMessage('claude', diagnostic) };
+        return;
+      }
+
+      const classifiedExitCode = actualRefusalExitCode ?? exitCode;
+      if (classifiedExitCode !== 0 && !sawContent) {
+        const diagnostic = safeProviderDiagnostic('claude', 'stderr', stderr, {
+          exitCode: classifiedExitCode,
+        });
+        providerLog.warn(diagnostic, 'Claude Code CLI exited unsuccessfully');
+        yield {
+          type: 'error',
+          error: safeProviderFailureMessage('claude', diagnostic, {
+            authenticationAction: 'Run "claude login", then reconnect.',
+          }),
+        };
+        return;
+      }
+
+      if (!emittedComplete) {
+        emittedComplete = true;
+        yield deferredComplete ?? { type: 'complete', finishReason: 'end_turn' };
+      }
+    } finally {
+      // The consumer can return while paused at any yielded event. Release
+      // this turn's own timer/listener/artifacts and stop only its own child.
+      if (!turnFinished) {
+        onAbort();
+        finishTurn();
+      }
     }
   }
 
