@@ -2,6 +2,9 @@ import { expect, test } from 'bun:test';
 import { managedTextTurn } from '../managed-text-turn';
 import { usesTextToolProtocol, getProviderHarnessCapabilities } from '../provider-harness';
 import type { StreamRequest, ProviderEvent } from '../types';
+import { resolveToolPermissionPolicy } from '@koryphaios/shared';
+import { RecallTool } from '../../tools/external-memory';
+import { buildExposedToolset, filterEmergencyContextTools } from '../../tools/tool-exposure';
 
 const request: StreamRequest = {
   model: 'fixture',
@@ -132,5 +135,79 @@ test('text-tool clients retain linked results and omit orphaned messages and for
         yield done;
       }),
     );
+  }
+});
+
+test('text-tool clients receive admitted emergency recall but do not invent missing or blocked recall', async () => {
+  const recall = new RecallTool();
+  const declared = buildExposedToolset(
+    [
+      ...(request.tools ?? []),
+      recall,
+      ...['remember', 'forget', 'manage_memory'].map((name) => ({
+        name,
+        description: 'Fixture',
+        inputSchema: { type: 'object' },
+      })),
+    ],
+    'emergency',
+  );
+  const admitted = new Set(['read_file', 'recall', 'remember', 'forget', 'manage_memory']);
+  const absent = new Set(['read_file', 'remember', 'forget', 'manage_memory']);
+  const policy = resolveToolPermissionPolicy({
+    permissionMode: 'guarded',
+    autoRunTools: true,
+    autoApplySafeFixes: false,
+    confirmRuleViolations: true,
+    autonomyLimitsEnabled: false,
+    approvalThresholdFiles: 2,
+    approvalThresholdLines: 20,
+  });
+  const denied = { ...policy, toolBlocklist: ['recall'] };
+  const recallCall =
+    '<<TOOL_CALL>>{"tool":"recall","arguments":{"query":"fixture preference","scope":"session"}}<<END_TOOL_CALL>>';
+
+  for (const provider of ['qoder', 'hermes', 'deepai-code']) {
+    for (const [allowed, currentPolicy, expectedRecall] of [
+      [admitted, policy, true],
+      [absent, policy, false],
+      [admitted, denied, false],
+    ] as const) {
+      const tools = filterEmergencyContextTools(declared, allowed, currentPolicy);
+      const events = await Array.fromAsync(
+        managedTextTurn(
+          provider,
+          { ...request, harnessRole: 'manager', tools, allowedToolNames: [...allowed] },
+          async function* (turn) {
+            expect(turn.tools?.map((entry) => entry.name)).toEqual(
+              expectedRecall ? ['read_file', 'recall'] : ['read_file'],
+            );
+            if (expectedRecall) {
+              expect(turn.systemPrompt).toContain('recall');
+              expect(turn.systemPrompt).toContain('params: query, scope?, kind?, limit?');
+            } else {
+              expect(turn.systemPrompt).not.toContain('recall');
+            }
+            yield chunk(recallCall);
+            yield done;
+          },
+        ),
+      );
+      if (expectedRecall) {
+        expect(events.map((event) => event.type)).toEqual([
+          'tool_use_start',
+          'tool_use_delta',
+          'tool_use_stop',
+          'complete',
+        ]);
+        expect(events[2]).toMatchObject({
+          toolName: 'recall',
+          toolInput: '{"query":"fixture preference","scope":"session"}',
+        });
+        expect(events.at(-1)?.finishReason).toBe('tool_use');
+      } else {
+        expect(events).toEqual([chunk(recallCall), done]);
+      }
+    }
   }
 });
