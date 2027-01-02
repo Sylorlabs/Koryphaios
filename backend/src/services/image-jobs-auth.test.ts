@@ -49,7 +49,10 @@ test('the shared Studio wrapper rejects unauthenticated requests before register
       spyOn(ledger, 'recordApiUsageRequired').mockImplementation(forbidden('usage')),
     );
     const save = track(spyOn(history, 'saveImageHistory').mockImplementation(forbidden('history')));
-    const network = track(spyOn(globalThis, 'fetch').mockImplementation(forbidden('network')));
+    const noNetwork: typeof globalThis.fetch = Object.assign(forbidden('network'), {
+      preconnect: forbidden('network preconnect'),
+    });
+    const network = track(spyOn(globalThis, 'fetch').mockImplementation(noNetwork));
 
     for (const [index, authorization] of [undefined, 'not-an-auth-header'].entries()) {
       const id = 'unauthenticated-studio-fixture-' + index;
