@@ -23,6 +23,8 @@ Start with the operational decision that telemetry must support. Define the user
 - Bound metric cardinality, event/log volume, trace sampling, and retention cost. Cardinality and sampling are correctness concerns because they can silently remove the evidence needed during an incident.
 - Keep symptom and cause panels distinct. A database saturation metric may explain a user-latency page, but it should not replace the user-impact signal as the paging contract unless the service has a specific capacity-risk objective.
 - Version dashboards, rules, semantic conventions, and collector configuration with the service so changes can be correlated with telemetry drift.
+- Encode telemetry provenance as structured fields, not prose alone. For each dashboard signal record the signal id, provenance kind (unsampled metric or sampler metric), and an explicit `usesRetainedTracesAsDenominator: false` flag; include a `forbiddenMetricLabels` list and a structured retained-count versus incident-retained breakdown.
+- Keep the privacy field map internally consistent: each field allowed in metrics must name only a bounded operation or similar low-cardinality label. Raw route, path, or URL values must be marked `allowedInMetrics: false` even when a bounded operation template is permitted.
 
 ## Boundaries
 

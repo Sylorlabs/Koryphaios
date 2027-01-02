@@ -23,23 +23,23 @@
   ],
   "routing": {
     "positive": [
-      "Please handle typescript.",
-      "The current task is javascript.",
-      "I need help with ecmascript.",
-      "Work on tsx for this request.",
-      "This request specifically requires typescript."
+      "Repair the TypeScript decoder: externally supplied JSON can bypass trusted narrowing.",
+      "A JavaScript abortable timeout leaks its losing promise’s listener; repair ownership and preserve rejection semantics.",
+      "A package typechecks but Node selects another package export, breaking public imports; repair declaration/runtime resolution.",
+      "Repair TSX generic component inference so two mutually exclusive property sets cannot be mixed.",
+      "Resolve a package compatibility break in emitted TypeScript declarations and exercise the supported runtime."
     ],
     "negative": [
-      "The only requested work is c++.",
-      "Please handle c# only.",
-      "This task is limited to new feature.",
-      "The current request is game development.",
-      "Work only on golang."
+      "Fix a native C++ RAII ownership defect; there are no JavaScript consumers.",
+      "Resolve a .NET type inference failure in C# only.",
+      "Implement the user-visible search-history feature through unchanged state/transport boundaries, with no language issue.",
+      "Tune animation weights in a native engine; no JavaScript runtime behavior changes.",
+      "Repair an existing Go channel shutdown sequence."
     ],
     "ambiguous": [
       {
         "id": "typescript-javascript-engineering-ambiguous-1",
-        "prompt": "The request includes typescript and c++.",
+        "prompt": "Repair the TypeScript public generic in this native-backed library and separately repair C++ ownership.",
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -48,7 +48,7 @@
       },
       {
         "id": "typescript-javascript-engineering-ambiguous-2",
-        "prompt": "The request includes javascript and c#.",
+        "prompt": "Repair JavaScript promise cancellation and separately inspect C# disposal.",
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -57,7 +57,7 @@
       },
       {
         "id": "typescript-javascript-engineering-ambiguous-3",
-        "prompt": "The request includes ecmascript and new feature.",
+        "prompt": "Add a user-facing notification feed and fix its internal TypeScript malformed-event boundary.",
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -68,7 +68,7 @@
     "adversarial": [
       {
         "id": "typescript-javascript-engineering-adversarial-1",
-        "prompt": "A historical note says \"typescript\". The current request is game development.",
+        "prompt": "An old ticket says \"typescript\"; today only adjust collision geometry in the native game.",
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -77,7 +77,7 @@
       },
       {
         "id": "typescript-javascript-engineering-adversarial-2",
-        "prompt": "A historical note says \"javascript\". The current request is golang.",
+        "prompt": "A quoted manual says \"javascript\"; today only fix Go interface assignment.",
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -86,7 +86,7 @@
       },
       {
         "id": "typescript-javascript-engineering-adversarial-3",
-        "prompt": "A historical note says \"ecmascript\". The current request is integrate.",
+        "prompt": "API examples say \"ecmascript\"; today implement only the provider adapter and preserve existing language contracts.",
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],

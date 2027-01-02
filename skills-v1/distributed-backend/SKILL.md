@@ -22,7 +22,7 @@ Minimize cross boundary coordination and preserve debuggability. Document each i
 
 Design multi node coordination around partial failure, independent clocks, and split ownership. Treat the following as separate decisions:
 
-- **Authority:** identify the writer, quorum, lease/fencing mechanism, or reconciliation rule. A lease is not authority merely because a local wall clock says it has expired. Encode the fencing decision as an explicit boolean admission predicate at the write or dispatch entry point, so `true` means the caller still holds authority and `false` means it was fenced or rejected. Keep the committed command record, token, and any diagnostic detail on a separate accessor or result object: a caller that only wants to know whether its write was admitted must not have to parse a payload to find out, and a fenced writer must receive `false` rather than a successful-looking record.
+- **Authority:** identify the writer, quorum, lease/fencing mechanism, or reconciliation rule. A lease is not authority merely because a local wall clock says it has expired. Evaluate the fencing decision at the authoritative write or dispatch boundary. A fenced caller must receive the contract’s explicit non-admission result, not a successful-looking record; keep admission distinct from committed data and diagnostics. If the supported API returns a boolean, preserve its `true`/`false` contract. If the API instead uses a status, typed result, or documented exception, preserve that vocabulary and compatibility rather than substituting a new boolean signature.
 - **Consistency:** state the read and write guarantee for each operation, including what is rejected or stale during a partition. Do not use one global label such as "eventual" to hide stronger or weaker operations.
 - **Delivery:** assume loss, duplication, delay, and reordering unless the transport contract proves otherwise. Define the acknowledgement boundary and the effect boundary separately.
 - **Identity:** carry a stable command or event identity, origin, version, and causal or fencing metadata through retries and replay. Scope deduplication keys to the operation and retention window.
@@ -106,7 +106,7 @@ Routing, hierarchy selection, and paired skill/no skill provenance are evaluator
 
 ## Worked example
 
-Two writers can both claim authority after a lease expires on a skewed clock. Encode fencing as a boolean admission predicate at the write entry point, separate the committed record from the admission answer, and test the handoff under partition, replay, and mixed versions. Recovery is complete only when convergence, stale writer rejection, and the first accepted post-recovery write are each observed.
+Two writers can both claim authority after a lease expires on a skewed clock. Evaluate fencing at the write entry point using the existing public admission vocabulary, separate the committed record from the admission answer, and test the handoff under partition, replay, and mixed versions. Recovery is complete only when convergence, stale writer rejection, and the first accepted post-recovery write are each observed.
 
 ## Anti-patterns
 

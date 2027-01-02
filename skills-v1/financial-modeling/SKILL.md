@@ -25,7 +25,7 @@ Define operating drivers at the causal grain available: price × volume, custome
 
 For a three-statement model, link income statement, balance sheet and cash flow consistently. Model working capital, capex/depreciation, taxes, debt/interest, equity/financing and retained earnings as appropriate to scope. The balance sheet must balance for economic reasons, not because an unexplained plug absorbs every error.
 
-For DCF or project cash-flow models, define free-cash-flow construction, investment timing, taxes, working capital, terminal or residual assumptions, discounting dates/convention, and nominal/real consistency. For debt models, state opening balances, draws, repayments, rates, fees, covenants and cash sweeps where relevant.
+For DCF or project cash flow models, define how free cash flow is calculated, investment timing, taxes, working capital, terminal or residual assumptions, discounting dates/convention, and nominal/real consistency. For debt models, state opening balances, draws, repayments, rates, fees, covenants and cash sweeps where relevant.
 
 Make circularity explicit. Use a documented iterative/circular approach, controlled approximation, or clearly justified simplifying assumption; do not disguise a broken link with a plug.
 
@@ -60,20 +60,22 @@ Output: state purpose, horizon, periods, currency, units and nominal/real basis 
 
 ## Anti-patterns
 
-| Temptation | Reality |
-| --- | --- |
-| Hard-code a forecast result into a formula region | Outputs must trace to assumption cells another analyst can audit |
-| Balance the sheet with an unexplained plug | A plug hides missing links; the balance must hold for economic reasons |
-| Mix nominal and real values, or monthly and annual units | Inconsistent basis silently corrupts every downstream number |
-| Treat a scenario output as a prediction | Scenarios are conditional cases unless probabilities are separately justified |
-| Present a checklist as reconciliation evidence | Report each check as executed, failed, blocked or unavailable |
+| Temptation                                               | Reality                                                                       |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Hard-code a forecast result into a formula region        | Outputs must trace to assumption cells another analyst can audit              |
+| Balance the sheet with an unexplained plug               | A plug hides missing links; the balance must hold for economic reasons        |
+| Mix nominal and real values, or monthly and annual units | Inconsistent basis silently corrupts every downstream number                  |
+| Treat a scenario output as a prediction                  | Scenarios are conditional cases unless probabilities are separately justified |
+| Present a checklist as reconciliation evidence           | Report each check as executed, failed, blocked or unavailable                 |
 
 ## Completion checklist
 
 - [ ] Purpose, horizon, periods, currency, units, basis and scenario set are stated before importing data.
 - [ ] Historical inputs are reconciled to authoritative source records for the correct period definitions.
 - [ ] Forecast drivers are explicit and causal-grained, with assumptions separated from calculations and outputs.
-- [ ] Linked statements balance without a plug, and circularity is explicit where present.
+- [ ] Linked statements balance without a plug, and circularity is explicit where present; the period-bridge method and circularity convergence expectations are stated, and scenario assumptions stay coherent with sensitivity guidance.
+- [ ] Three-statement linkage covers rollforwards, depreciation, working capital, debt, tax, and cash tie, with reversibility and opportunity-cost framing where the decision asks for it.
+- [ ] Verification separates success, negative, and recovery branches with granular evidence.
 - [ ] Audit checks (balance, rollforwards, units/sign, dates, scenario switch, formula drift) are reported with executed/failed/blocked status.
 - [ ] Every headline output traces to source data and assumption cells, with limitations and uncertainty preserved.
 

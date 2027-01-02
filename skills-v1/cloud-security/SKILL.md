@@ -10,7 +10,7 @@ Reason from the provider control plane and resource policy model. Cloud security
 ## Cloud review workflow
 
 1. **Map governance boundaries.** Inventory organization/tenant, accounts/subscriptions/projects, environments, ownership, root/break-glass paths, organization policies/SCPs/policy constraints, central security/logging accounts, and cross account/project trusts.
-2. **Separate human and workload identity.** Prefer federation and short-lived credentials over long-lived access keys. Give workloads dedicated identities attached to the specific service; avoid shared instance/node identities where they grant unrelated workloads excess access.
+2. **Separate human and workload identity.** Prefer federation and credentials with short lifetimes over access keys with long lifetimes. Give workloads dedicated identities attached to the specific service; avoid shared instance/node identities where they grant unrelated workloads excess access.
 3. **Evaluate effective permission, not policy prose.** Combine identity policies, resource policies, permission boundaries, org policies, session policies, conditions, service-control mechanisms, and trust/assume-role configuration. Reduce wildcard actions/resources and constrain sensitive cross account principals/conditions.
 4. **Review public and lateral exposure.** Inspect managed-service public access, security groups/firewalls, load balancers, storage/database endpoints, private-service connectivity, egress/NAT/proxy paths, and control-plane/admin access. Verify effective routes and resource settings, not just diagram intent.
 5. **Protect data and keys deliberately.** Map resource encryption to KMS/key policies/grants, separation of key administrators from data users where required, rotation/revocation implications, backups/snapshots/replicas, and cross account sharing. Key lifecycle belongs to `secrets-key-management`.
@@ -52,12 +52,12 @@ State the control that is enforced in the artifact, and state separately what th
 
 ## Anti-patterns
 
-| Excuse | Reality |
-| --- | --- |
+| Excuse                                       | Reality                                                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | "It is in a private subnet, so it is secure" | Effective permission combines identity, resource, boundary, and org policies; evaluate all of them |
-| "The diagram shows no public path" | Verify effective routes and resource settings, not diagram intent |
-| "One shared node identity is simpler" | Shared identities grant unrelated workloads excess access |
-| "Simulator said allow, ship it" | Keep planned, simulated, and live-provider evidence distinct and labeled |
+| "The diagram shows no public path"           | Verify effective routes and resource settings, not diagram intent                                  |
+| "One shared node identity is simpler"        | Shared identities grant unrelated workloads excess access                                          |
+| "Simulator said allow, ship it"              | Keep planned, simulated, and live-provider evidence distinct and labeled                           |
 
 ## Verification checklist
 
@@ -65,6 +65,8 @@ State the control that is enforced in the artifact, and state separately what th
 - [ ] Effective permission evaluated across all policy layers, wildcards reduced
 - [ ] Intended allow and representative denied escalation/public/cross-account paths exercised
 - [ ] Synthetic exercises carry `liveProviderVerified: false` at the artifact root with an evidence label
+- [ ] Every allow and deny verification entry is labeled synthetic individually, and the provider-evidence boundary is marked bounded
+- [ ] IAM condition keys use provider-standard names (for example `sts:ExternalId`, never `aws:ExternalId`) and are checked against the provider schema
 - [ ] Audit logging centralized in a destination harder to tamper with than the workloads
 
 Use [the maintained source map](references/sources.md) for current AWS, Google Cloud, Azure, and NIST cloud-control guidance.

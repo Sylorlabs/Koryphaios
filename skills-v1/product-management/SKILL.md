@@ -45,7 +45,7 @@ Compose with those skills when the user asks for both outputs, but keep the prod
 
 Use research, usage data, feasibility evidence, prototypes, experiments, or operational results as appropriate to the decision. Do not convert a requested solution directly into a requirement, use story-point totals as value, double-count correlated evidence in a score, maintain roadmaps detached from evidence, invent certainty where evidence is missing, or declare success from shipping alone.
 
-When the task specifies result, verification, or evidence-map outputs, complete the smallest usable artifact set early and refine it afterward. Target each output path once per edit operation; if a batched edit is rejected, switch to independent writes instead of retrying the same operation across multiple targets. Re-open the outputs before claiming completion. Treat an authored procedure, evidence-map entry, or local checklist as a plan or structural check unless the corresponding command, result, and captured artifact are present. Keep live product, customer, analytics, feasibility, and paired-evaluation checks explicitly unavailable when they were not executed.
+When the task specifies result, verification, or evidence-map outputs, complete the smallest usable artifact set early and refine it afterward without modifying fixed inputs. Re-open the outputs before claiming completion. Treat an authored procedure, evidence-map entry, or local checklist as a plan or structural check unless the corresponding command, result, and captured artifact are present. Keep live product, customer, analytics, feasibility, and paired-evaluation checks explicitly unavailable when they were not executed.
 
 ## Worked example
 

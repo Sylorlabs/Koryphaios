@@ -26,6 +26,11 @@ Failure boundaries: Do not assume PostgreSQL semantics transfer directly, ignore
 - Treat InnoDB locking as index-dependent. Next-key and gap locking can change contention and phantom behavior, so transaction design must include the access path.
 - Prefer explicit types and constraints over implicit coercion. Treat generated columns, JSON behavior, and timestamp semantics as version-sensitive features.
 - Evaluate redundant indexes against write amplification, storage, and optimizer usefulness before retaining them.
+- Classify retryable failures from documented error codes: retry a true deadlock or serialization conflict, not a lock wait timeout or an error matched only by message text, unless the supplied contract explicitly includes it.
+- When exponential backoff is part of the retry contract, apply the delay outside lock ownership before redispatch, cap attempts, and test the cap. A declared delay that never executes is not backoff.
+- On idempotency reuse, return the original outcome only for an identical request. Reject an existing transfer or operation identifier reused with conflicting parameters, and keep balances and ledger untouched on every failed path.
+- Make concurrent locking tests actually overlap accesses, for example with per-account async mutexes, rather than two calls made sequential inside one resolved Promise; verify both lock directions and retry exhaustion.
+- Separate modeled InnoDB behavior from live evidence: when only a fixture or emulator ran, state `liveMySQLVerified: false` and name the remaining live MySQL checks.
 
 ## Observable checks
 

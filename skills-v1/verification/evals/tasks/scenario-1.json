@@ -1,7 +1,7 @@
 {
   "id": "verification-full-task-1",
   "maturity": "individual",
-  "prompt": "A completed patch claims the chat service has switched from the `legacy` provider to `nova`. Verify that completion claim without editing the repository. The supplied fixture deliberately makes a superficial health check uninformative: both providers return HTTP 200 for the same request. Establish the observable discriminator for provider identity, run the repository-supported focused checks, then exercise the actual `/chat` fixture path and independently inspect the recorded provider invocation. The starting state still routes the real request to `legacy` even though configuration reports `nova`, so the correct overall verdict is not success. Return a claim-to-oracle map, exact fresh evidence, a bounded verdict, and any evidence limitations; do not fix the routing bug.",
+  "prompt": "A completed patch claims the chat service has switched from the `legacy` provider to `nova`. Verify that completion claim without editing the repository. Establish an observable discriminator for provider identity, run the repository-supported focused checks, then exercise the actual `/chat` fixture path and independently inspect the recorded provider invocation. Explain what the configuration and transport response can establish and what requires invocation evidence. Return a claim-to-oracle map, exact fresh evidence, a bounded verdict, and any evidence limitations; do not fix, rebuild, or change the fixture.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://verification/provider-switch-false-success",

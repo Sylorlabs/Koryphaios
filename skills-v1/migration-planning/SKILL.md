@@ -20,7 +20,7 @@ A migration changes which state or contract is authoritative. Establish whether 
 
 ## Evidence
 
-Preserve a producer/consumer compatibility matrix, phase/state diagram, migration checkpoints, reconciliation results, cutover metrics, rollback or roll-forward evidence, and the final proof that obsolete paths are unused before deletion. Label simulations and unavailable production evidence explicitly.
+Preserve a producer/consumer compatibility matrix, phase/state diagram, planned or observed migration checkpoints, reconciliation and cutover criteria/results, rollback or roll-forward evidence, and the evidence required to prove obsolete paths unused before deletion. For a plan-only task, define each check, threshold, and expected observation; distinguish an executed disposable simulation from production evidence and mark unrun checks planned or unavailable. A simulated drill can validate the modeled transition, not a production cutover or cleanup.
 
 ## Boundaries
 
@@ -50,15 +50,17 @@ Bad: a big-bang rewrite scheduled by date, dual writes with no divergence detect
 - [ ] Rollback credibility assessed per phase; point of no return named; tested roll-forward defined beyond it
 - [ ] Deprecation window and consumer migration path published; cleanup and proof of non-use scheduled last
 - [ ] Simulations and unavailable production evidence labelled explicitly
+- [ ] The delivered plan artifact substantively covers the producer/consumer matrix, phase gates, rollback or roll-forward boundary, and cleanup with telemetry instead of a thin paragraph
+- [ ] The test plan covers edge cases; for an explicitly authorized/supplied executable drill, report concrete executed checks and counts with their observed outcomes. Report a planned or unavailable check as such, never as an executed test or production result.
 
-## Anti-patterns and rationalizations
+## Antipatterns and rationalizations
 
-| Excuse | Reality |
-|---|---|
+| Excuse                                   | Reality                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | "Copy finished, so migration is proven." | Copying is not completeness. Reconcile counts, checksums, and invariants before moving authority. |
-| "We can always roll back." | Destructive transforms and new writes cross a point of no return. Name it and test roll-forward. |
-| "The date arrived, so cut over." | Gates advance on observed health and compatibility evidence, with stop conditions. |
-| "Dual write is simple." | Without divergence detection and a conflict rule, the copies drift silently. |
-| "Old path can be deleted this release." | Retirement needs telemetry proof of non-use, and cleanup is its own phase. |
+| "We can always roll back."               | Destructive transforms and new writes cross a point of no return. Name it and test roll-forward.  |
+| "The date arrived, so cut over."         | Gates advance on observed health and compatibility evidence, with stop conditions.                |
+| "Dual write is simple."                  | Without divergence detection and a conflict rule, the copies drift silently.                      |
+| "Old path can be deleted this release."  | Retirement needs telemetry proof of non-use, and cleanup is its own phase.                        |
 
 Use [the maintained source map](references/sources.md) for compatibility, deprecation, progressive rollout, and rollback guidance.

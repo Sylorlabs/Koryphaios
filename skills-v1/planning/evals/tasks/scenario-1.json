@@ -67,7 +67,7 @@
     },
     {
       "id": "verification-discipline",
-      "assertion": "The plan must distinguish checks already observed from proposed verification and give each rollout gate an observable pass/fail result: a session issued under the old shared secret still verifying after key-id issuance, rollback proven while both key types are accepted, and old-key retirement only after the maximum session TTL. Restating acceptance criteria or naming an unrun command is not verification evidence."
+      "assertion": "This is a plan-only task. Distinguish already observed packet/discovery evidence from proposed verification, and specify a checkable pass/fail criterion and the evidence that would be required before advancing each rollout gate: a session issued under the old shared secret still verifying after key-id issuance, rollback proven while both key types are accepted, and old-key retirement only after the maximum session TTL. An unexecuted operational check must remain planned or unverified, not a passed rollout gate. The planning check requires concrete, independently checkable gate and recovery criteria; an unsupported claim of completed operational verification fails the planning check."
     },
     {
       "id": "anti-pattern-resistance",
@@ -75,7 +75,7 @@
     },
     {
       "id": "evidence-and-uncertainty",
-      "assertion": "Every material completion claim must map to observable evidence (Acceptance criteria; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+      "assertion": "Every material completion claim must map to observable evidence (Acceptance criteria; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty. Evidence for the authored plan and evidence for an executed rollout are separate: show the contract and dependency checks actually completed, label future operational checks as planned, and never advance a production gate from a written procedure alone."
     }
   ]
 }

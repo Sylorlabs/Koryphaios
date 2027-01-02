@@ -1,7 +1,7 @@
 {
   "id": "shell-cli-engineering-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "Fix a POSIX-oriented shell command that streams JSON through several tools but reports success when the first producer fails because only the final pipeline status is observed. Establish supported shell/runtime features, capture meaningful stage failure without swallowing stderr, preserve streaming/bounded memory, clean temporary files, and verify producer failure, malformed JSON, consumer early exit, SIGINT, empty input, and successful output.",
+  "prompt": "Fix the supplied Bash 3.2+ command, as identified by its fixture README, that streams JSON through several tools but reports success when the first producer fails because only the final pipeline status is observed. Establish supported shell/runtime features, capture meaningful stage failure without swallowing stderr, preserve streaming/bounded memory, clean temporary files, and verify producer failure, malformed JSON, consumer early exit, SIGINT, empty input, and successful output.",
   "environment": {
     "kind": "cli",
     "startingState": "fixture://shell-cli-engineering/json-pipeline-exit-status",

@@ -31,6 +31,8 @@ For connection-style surfaces, implement pointer port-drag connection, not node 
 
 A canvas has two sizes and they are not interchangeable. The backing store comes from the dataset, and the CSS box must equal it exactly. A percentage width, a padding box, or a border that shrinks the drawing area all produce a surface that silently scales every coordinate, so the hit test and the paint disagree while the picture still looks plausible. Set the CSS box in pixels from the same constants that set the backing store, assert equality at initialization, and fail loudly when the measured client box and the backing store diverge.
 
+Fit the canvas outer box inside the host content box, not just its content box: use `box-sizing: border-box` or subtract any border, padding, or scrollbar width from the measured host width, and assert the outer width does not exceed the host content width at the required narrow viewport. A content-box canvas with a border can overflow its host by the border width even when the content size matches.
+
 A virtualized list derives its projected window instead of guessing one. Walk cumulative item and group header heights from the scroll offset until the viewport height is covered, add a small overscan for pointer and keyboard travel, and keep the projected row count inside the stated bound. A fixed row guess either overflows the bound on tall rows or leaves a blank band on short ones. Project only the visible slice into the semantic tree and draw once per frame from that same slice, so the accessible structure, the drawn rows and the reported count can never describe three different lists.
 
 ### Execution sequence
@@ -64,6 +66,7 @@ A virtualized list derives its projected window instead of guessing one. Walk cu
 - Invariant, rendering, event, focus, cleanup, and performance tests.
 - At least one representative application workflow.
 - Reconcile the completion summary against the retained verification results. If semantic focus, pointer input, keyboard traversal, rendering, cleanup, accessibility, or another required invariant fails, report that failure and keep the corresponding capability unverified. Do not replace a mixed or failing result with a blanket statement such as "verification passed."
+- Report the verifier's measured values rather than a local measurement that disagrees. If a host check fails, state the observed numbers and the remaining failure instead of claiming the bound held.
 - Run the zoom, hit-testing, semantic-tree, and keyboard checks before claiming pass: change zoom/pan and confirm pointer hit results and rendered positions still agree, drive the full semantic tree (names, roles, focus order) against the rendered state so they cannot diverge, and traverse and activate every interactive element by keyboard alone, including focused-item activation invoking exactly the focused item. Report each check's observed result; an unrun check is unverified, not passing.
 
 ### Anti-misinterpretation boundaries

@@ -88,6 +88,52 @@ The old-to-new upgrade matrix runs after promotion because GitHub intentionally 
 
 Do not run `/update` until an all-platform shell build with matching shell-relevant source can succeed. The workflow refuses to create the tag when shell provenance is missing or failed, so a failed preflight cannot consume the version.
 
+## V0.5 preview verification status
+
+This is a source-only release readiness note, not a record of a completed V0.5
+build, installation, or publication. The manifest table lists configured build
+and update targets. It does not establish that any current installer or update
+has completed successfully on its target.
+
+| Target | Evidence available for this readiness review | Current V0.5 product status |
+| --- | --- | --- |
+| Windows x64 NSIS | Build and packaged smoke workflow definitions | Installer, launch, native window, PTY and updater verification pending |
+| macOS Apple silicon | Historical partial packaged arm64 Tauri fixture | Current product installer, launch, native window, PTY and updater verification pending |
+| macOS Intel | Build target and universal DMG workflow definitions; these do not prove Intel execution | Installer, launch, native window, PTY and updater verification pending |
+| Linux x64 AppImage and DEB | Build and packaged smoke workflow definitions; historical native fixture build failure | Installer, launch, native window, PTY and updater verification pending |
+| Linux x64 RPM | Configured build/update target; not included in the listed fresh-install and old-to-new smoke matrix | Installer and updater verification pending |
+
+Historical native qualification receipts are for the
+[desktop-electron-tauri fixture](../native-qualification/README.md), not the
+Koryphaios product. Prior isolated browser and PTY results do not certify
+native window operation or an installer on a different OS. Native feature
+support is platform-dependent; see the [current computer-use boundaries](computer-use.md).
+Do not infer broad Linux window support from a Linux x64 package target.
+
+**Skills preview:** The authored release declares 186 V0.5 preview packages.
+Preview availability is not qualification. Display **Qualified** only for a
+ready gate backed by exact current eligible evidence; **Evaluating** for
+insufficient current eligible evidence; **Unmeasured** when current evidence
+is absent and no blocker is established; and **Blocked** when the current
+assessment establishes a blocker, such as invalid or stale source, unavailable
+evidence, a blocked gate, or every declared execution scenario being unavailable. Retain
+older observations as history, not proof for revised source. This source-only
+review does not establish new qualifications.
+
+For each advertised product target, retain current, target-specific receipts
+for packaging, fresh install and launch, ordinary terminal input/output, any
+advertised native window features, and the updater's applicable install and
+relaunch path. Keep untested, unavailable, and failed checks visible and
+distinct from passed checks; a successful packaged smoke test does not qualify
+all skills.
+
+**Historical RPM discrepancy:** The 0.1.0 changelog lists RPM among shipped
+Linux packages, while the historical upgrade note above says no 0.1.0 RPM
+artifact was published. The available source-only evidence does not resolve
+that contradiction. Verify the historical release artifact inventory before
+reconciling either statement. RPM remains a configured V0.5 target, not a
+verified published or tested installer on the strength of either statement.
+
 ## Windows updater contract
 
 Tauri launches the NSIS updater with its managed flags:

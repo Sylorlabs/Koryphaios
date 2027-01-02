@@ -21,7 +21,7 @@ If a field is unknown, label it `unavailable`, `inferred`, `stale`, `simulated`,
 
 ## Workflow
 
-1. **Resolve the training surface before designing the run.** Identify provider/runtime, exact base model or commit, tokenizer/chat template, supported fine-tuning methods, context/example limits, account/model eligibility, serving lifetime, licenses and current deprecations. For managed providers, verify availability from current documentation and the account/API rather than assuming an API still accepts new training jobs.
+1. **Resolve the training surface before designing the run.** Identify provider/runtime, exact base model or commit, tokenizer/chat template, supported fine-tuning methods, context/example limits, account/model eligibility, serving lifetime, licenses and current deprecations. For managed providers, verify availability from current documentation and the account/API rather than assuming an API still accepts new training jobs. OpenAI self-serve fine-tuning closed on 2026-12-15; do not propose creating a new self-serve job there. Compare existing fine-tuned inference with a supported alternative or choose another explicitly verified training runtime.
 2. **Require a reason to train backed by evaluation.** Record the base model baseline, task distribution, failure slices, uncertainty and decision threshold. Try the cheaper/control alternatives appropriate to the problem: prompt/context changes for instruction behavior, RAG for changing/private knowledge, tools or deterministic code for precise actions, or another model for capability gaps. Train only when the remaining gap is repeatable and relevant to the decision.
 3. **Choose an objective that matches the signal.** Use supervised fine-tuning when high quality demonstrations encode the desired output/task behavior. Use preference optimization only when chosen/rejected pairs represent a coherent, independently checked preference and the provider's format matches the run. Use reinforcement fine-tuning only when outputs can be graded robustly, the grader has a meaningful score range, and the base model already succeeds often enough to provide a learning signal. Use LoRA/PEFT when local/open weight adaptation and resource, portability, or serving constraints justify training only a small parameter subset.
 4. **Govern labels and provenance before splitting.** Record source, license/consent, privacy/PII handling, collection time, annotation instructions, labeler identity/quality where appropriate, source/entity IDs, and every transformation. Treat reference answers, preference labels, reward/grader outputs, post outcome fields, and teacher prompts as protected targets. Remove features derived from those targets, unauthorized examples, and examples whose source cannot be traced. Keep synthetic/distilled examples labeled and traceable to the teacher/model/revision/prompt and filter criteria that produced them.
@@ -63,13 +63,13 @@ Output: first record the measured base-model failure per slice and try the cheap
 
 ## Anti-patterns
 
-| Temptation | Reality |
-| --- | --- |
-| Fine-tune as the first response to poor behavior | Training is an intervention; prove cheaper controls insufficient first |
-| Split randomly when examples share a customer, document or conversation | Leakage across partitions inflates validation and certifies nothing |
-| Let protected targets (answers, preferences, post-outcome fields) into inputs or grader prompts | The model or grader learns the answer key, not the task |
-| Select checkpoints on the final holdout | The holdout stops being a decision boundary the moment it guides selection |
-| Claim a win from a training curve or a synthetic fixture | Promotion needs untouched-holdout results, fresh-process reload, serving cost and rollback evidence |
+| Temptation                                                                                      | Reality                                                                                             |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Fine-tune as the first response to poor behavior                                                | Training is an intervention; prove cheaper controls insufficient first                              |
+| Split randomly when examples share a customer, document or conversation                         | Leakage across partitions inflates validation and certifies nothing                                 |
+| Let protected targets (answers, preferences, post-outcome fields) into inputs or grader prompts | The model or grader learns the answer key, not the task                                             |
+| Select checkpoints on the final holdout                                                         | The holdout stops being a decision boundary the moment it guides selection                          |
+| Claim a win from a training curve or a synthetic fixture                                        | Promotion needs untouched-holdout results, fresh-process reload, serving cost and rollback evidence |
 
 ## Completion checklist
 
@@ -80,5 +80,6 @@ Output: first record the measured base-model failure per slice and try the cheap
 - [ ] A small pilot was inspected (curves and generations) before any scaled run.
 - [ ] Base and adapted artifacts were compared on the untouched holdout under identical conditions.
 - [ ] Fresh-process reload, serving measurements and rollback were exercised before any promotion claim.
+- [ ] Intervention labels are matched by exact canonical identity, not fuzzy substring containment, so a conflicting substring cannot select the wrong intervention.
 
 Use [the maintained source map](references/sources.md) for current provider, evaluator and PEFT behavior. Refresh managed fine-tuning availability, model shutdown dates and evaluator migration status immediately before planning a hosted training run.

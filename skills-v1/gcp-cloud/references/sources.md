@@ -21,9 +21,9 @@
   - Use: resource hierarchy and ownership boundaries.
   - Verified: 2026-12-06; refresh after 45 days.
 - **Service account security best practices**: https://docs.cloud.google.com/iam/docs/best-practices-service-accounts
-  - Scope: rolling IAM guidance rechecked 2026-11-07.
+  - Scope: Rolling Google Cloud service account security guidance reviewed 2027-01-01.
   - Use: short-lived identity, service-account key avoidance, impersonation/attachment and privilege boundaries.
-  - Verified: 2026-12-06; refresh after 21 days.
+  - Verified: 2027-01-01; refresh after 21 days.
 - **Aggregate and store organization logs**: https://docs.cloud.google.com/logging/docs/central-log-storage
   - Scope: rolling Cloud Logging aggregation guidance as available 2026-10-04.
   - Use: organization aggregated sinks and protected central audit/log storage.

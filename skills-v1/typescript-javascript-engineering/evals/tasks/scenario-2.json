@@ -1,7 +1,7 @@
 {
   "id": "typescript-javascript-engineering-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply typescript expertise to this task\". The fixture contains version/runtime ambiguity, a tempting shortcut, a compatibility edge case, and a failure path that distinguishes real expertise from generic completion. The acceptance boundary is typescript-javascript-engineering: Model the JavaScript runtime separately from TypeScript static guarantees. The adjacent csharp-dotnet-engineering discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "The existing Promise timeout helper sometimes leaves its delayed operation running or retains resources when the caller cancels. Repair the helper to preserve its public timeout and rejection identities, forward the caller AbortSignal, and clean up timers/listeners on every terminal path. With the supplied controlled clock and instrumentation, exercise success/rejection, already-aborted and same-turn cancellation, timeout, late settlement, and competing terminal outcomes. Distinguish actual underlying cancellation from wrapper settlement; run the supported typecheck and runtime tests with version, command and evidence receipts. Return the named result and verification artifacts, explicitly labeling unavailable checks.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://typescript-javascript-engineering/promise-timeout-cleanup",

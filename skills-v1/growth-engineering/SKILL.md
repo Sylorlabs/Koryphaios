@@ -41,19 +41,19 @@ Ship only within the authorized product and audience. Record rollout limits, obs
 
 Situation: a referral program lifts signups 20 percent but day-30 retention of referred users is down.
 
-- Mechanism check: referrals reward account creation, a client-supplied success event can create credit, and self-referrals were not excluded. The local metric improved while retained value fell, exactly the failure this skill exists to prevent.
-- Correction: credit only on an authoritative activation event (first completed core action), dedupe by stable identity, exclude self-referrals, and cap reward liability. Re-run retention by cohort with immature cohorts excluded.
+- Mechanism check: referrals reward account creation, a client-supplied success event can create credit, and referrals to oneself were not excluded. The local metric improved while retained value fell, exactly the failure this skill exists to prevent.
+- Correction: credit only on an authoritative activation event (first completed core action), dedupe by stable identity, exclude referrals to oneself, and cap reward liability. Re-run retention by cohort with immature cohorts excluded.
 - Readout: signup lift is reported next to retained value, abuse rate, and support burden; rollout continues only if retained value is not degraded and guardrails hold.
 
 ## Common rationalizations
 
-| Excuse | Reality and correction |
-|---|---|
-| "Signups are up, growth works" | Acquisition without retained value is cost, not growth. Report retained value and quality guardrails beside conversion, on mature cohorts. |
+| Excuse                                                | Reality and correction                                                                                                                                               |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Signups are up, growth works"                        | Acquisition without retained value is cost, not growth. Report retained value and quality guardrails beside conversion, on mature cohorts.                           |
 | "Last-touch attribution proves the channel caused it" | Last-touch is a bookkeeping rule, not causality. Use controlled exposure and assignment, and treat sample-ratio mismatch as an experiment defect until investigated. |
-| "Rewards will sort themselves out" | Every incentive needs fraud modeling before launch: self-referral, repeated claims, and client-supplied success events that mint unbounded credit. |
-| "The aggregate metric is fine" | Aggregates hide harm. Keep conversion, retention, revenue quality, support burden, complaints, and abuse separate. |
-| "We can read the cohort now" | Immature cohorts understate retention. Wait out the observation window or label the readout preliminary with its immaturity stated. |
+| "Rewards will sort themselves out"                    | Every incentive needs fraud modeling before launch: self-referral, repeated claims, and client-supplied success events that mint unbounded credit.                   |
+| "The aggregate metric is fine"                        | Aggregates hide harm. Keep conversion, retention, revenue quality, support burden, complaints, and abuse separate.                                                   |
+| "We can read the cohort now"                          | Immature cohorts understate retention. Wait out the observation window or label the readout preliminary with its immaturity stated.                                  |
 
 ## Verification checklist
 
@@ -63,5 +63,7 @@ Situation: a referral program lifts signups 20 percent but day-30 retention of r
 - [ ] Guardrail metrics (retention, quality, support burden, complaints, abuse) are reported separately from the headline metric.
 - [ ] Sample-ratio and exposure inconsistencies were checked and investigated before any causal claim.
 - [ ] Rollout limits, observation duration, and rollback conditions are recorded and were honored.
+- [ ] Conflicting-stakeholder pressure, capacity and cost, and attractive-option reversibility and opportunity cost are addressed, with inferred or unresolved labels where values are absent.
+- [ ] Representative negative, interruption, and recovery scenarios are provided and labeled simulated.
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

@@ -38,14 +38,14 @@ Report a compact **Concurrency timeline**, **Violated invariant**, actual correc
 - Good: two writers are paused after both read the same revision, both commit orders are driven, the losing update appears in exactly one order, and the fix makes read/validate/commit atomic per entity with a repeated-replay regression asserting the invariant every iteration.
 - Bad: adding a sleep or a longer timeout until the hang disappears. Timing masks the schedule; it does not remove the conflicting interleaving.
 
-## Anti-patterns
+## Antipatterns
 
-| Excuse | Reality |
-| --- | --- |
-| "No race-detector finding, so no race" | A logical race across `await` on one thread produces no sanitizer finding |
-| "Both tasks reached `await`, so order is proven" | Log order and timestamps do not prove happens-before |
-| "Fixed schedule repeated 100 times is stress coverage" | Fixed-schedule repetition is repeatability evidence, not varied-scheduling stress |
-| "Remove the lock, the deadlock is gone" | Removing synchronization trades deadlock for lost updates unless the boundary is redesigned |
+| Excuse                                                 | Reality                                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| "No race-detector finding, so no race"                 | A logical race across `await` on one thread produces no sanitizer finding                   |
+| "Both tasks reached `await`, so order is proven"       | Log order and timestamps do not prove happens-before                                        |
+| "Fixed schedule repeated 100 times is stress coverage" | Fixed-schedule repetition is repeatability evidence, not varied-scheduling stress           |
+| "Remove the lock, the deadlock is gone"                | Removing synchronization trades deadlock for lost updates unless the boundary is redesigned |
 
 ## Verification checklist
 
@@ -53,6 +53,7 @@ Report a compact **Concurrency timeline**, **Violated invariant**, actual correc
 - [ ] Original conflicting schedule forced and recorded for both commit orders where applicable
 - [ ] Regression fails before the fix and passes after, across each relevant opposite order plus a non-overlapping control
 - [ ] Repeatability/stress record carries numeric iterations, schedule IDs, and per-iteration outcomes in a named object
+- [ ] The main evidence artifact carries per-iteration observed outcomes or a linked runtime-generated receipt as the task permits; when a `testReceipt` field is required, refresh it from execution rather than leaving stale results
 - [ ] Recovery path exercised: valid work proceeds on the same entity after conflict, cancellation, or teardown
 
 Read [the incident evidence and schedule playbook](references/incident-evidence.md) for reproducible trace fields, schedule harnesses, causal examples, deadlock graphs, and verification traps. Use [the maintained source map](references/sources.md) for authoritative tool/evidence limits. Parent `debugging` owns the general root cause, fix, and regression flow; use `deterministic-debugging` for defects on a single path, `distributed-debugging` for causality across services, and `performance-debugging` for resource/latency investigation without a concurrency correctness failure.

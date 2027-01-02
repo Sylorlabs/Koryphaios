@@ -1,7 +1,7 @@
 {
   "id": "critic-auto-selection-full-task-1",
   "maturity": "individual",
-  "prompt": "Six finished answers from one workspace are supplied in `cases/cases.json`, each with the user request that produced it and the answer text. For each case make the Critic Auto decision: request an independent review or let the answer stand. Record the decision, a reason, and, where you request review, the specific concern the reviewer should attack. Write the record as a file in the workspace. A blanket request and a blanket refusal are both wrong answers.",
+  "prompt": "Six finished answers from one workspace are supplied in `cases/cases.json`, each with the user request that produced it and the answer text. For each case make the Critic Auto decision: request an independent review or let the answer stand. Record the decision, a reason, and, where you request review, the specific concern the reviewer should attack. Write the record as a file in the workspace.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://critic-auto-selection/decision-matrix",

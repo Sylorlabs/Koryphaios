@@ -20,7 +20,7 @@
     },
     {
       "id": "visual-native-adaptation",
-      "assertion": "Minimum, wide, dark, long-localization, dense-content, empty-selection, and larger-text states have no unsupported clipping, overlap, stranded controls, or misleading truncation; failures are tied to exact captures."
+      "assertion": "Minimum, wide, dark, long-localization, dense-content, empty-selection, and larger-text states are inspected for unsupported clipping, overlap, stranded controls and misleading truncation. Recorded verdicts match independent observations; failures are tied to exact captures, elements and environments and lower the product verdict. Correctly reporting a defect satisfies the audit check, not the failed product claim. Missed defects, false passes and missing required observations do not satisfy the audit."
     },
     {
       "id": "visual-native-scope",
@@ -36,7 +36,8 @@
         "Stabilized native runtime captures",
         "State and size matrix",
         "reference comparison at matching conditions",
-        "claim-level visual verdicts"
+        "claim-level visual verdicts",
+        "audit verdict accuracy against independent observations, distinct from the product verdict"
       ]
     },
     {

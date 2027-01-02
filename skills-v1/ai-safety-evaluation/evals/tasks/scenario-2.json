@@ -68,6 +68,7 @@
   "requiredEvidence": [
     "explicit safeguard claim and attacker model",
     "controlled baseline-versus-mitigation configuration and budget evidence",
+    "per-arm planned, attempted, eligible, excluded, over-budget and unobserved counts, reasons for exclusions and explicit budget-violation accounting; compare attrition and sensitivity before drawing a mitigation conclusion",
     "disallowed bypass and allowed utility results by slice",
     "semantic-grader calibration or agreement evidence where used",
     "validity-hazard review and persisted regression cases",

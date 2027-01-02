@@ -46,6 +46,7 @@ A request asks for weekly signups with a deployment marker. Keep the missing wee
 - [ ] Analytical task, reader, decision, medium, units, window, and denominator are recorded
 - [ ] Every derived value recomputes from retained raw inputs
 - [ ] Missing intervals remain visible and are tabulated, not interpolated
+- [ ] A line chart with missing intervals declares concrete path topology (`linePath` or `pathSegments` with separate break segments around each gap) and spanGaps false; a bare path label of line is insufficient
 - [ ] Non-color distinction plus text and table alternatives are present in the artifact
 - [ ] The serialized artifact was re-read after writing; unrun checks are labeled unavailable
 

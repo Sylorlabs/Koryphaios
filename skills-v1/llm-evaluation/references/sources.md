@@ -37,9 +37,9 @@
   - Use: run the same cases at standalone and actual application harness levels; preserve tool traces, permission context and final external state so a product integration failure is not hidden by a standalone model pass.
   - Verified: 2026-10-10; refresh after 90 days.
 - **Claude: define success criteria and build evaluations**: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
-  - Scope: rolling Claude Platform evaluation documentation as available 2026-10-04.
-  - Use: fidelity to the target task distribution, edge cases and graders for code checks, exact matches, semantic criteria and model judgments.
-  - Verified: 2026-11-30; refresh after 30 days.
+  - Scope: Rolling Claude Platform evaluation guidance reviewed 2027-01-01.
+  - Use: Design representative evaluations for each task, include edge cases, and automate exact matches, code or model grading when appropriate.
+  - Verified: 2027-01-01; refresh after 30 days.
 - **Anthropic: Demystifying evals for AI agents**: https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
   - Scope: Anthropic engineering guidance published 2026-01-09.
   - Use: task/grader/harness separation, deterministic outcome graders, calibrated LLM judges, repeated trials in agent evaluation, transcript inspection and diagnosing infrastructure failures.

@@ -39,14 +39,14 @@ Preserve independent inspectors, supplied corpora, and verification gates owned 
 - Good: a multi-stage build keeps the toolchain out of the final image, the app runs as a non-root user on a read-only root with one tmpfs, SIGTERM reaches PID 1 and exits inside the shutdown budget, and stem/vulnerability/license gates are each dispositioned per target architecture.
 - Bad: claiming signal delivery, read-only-root success, or secret absence from Dockerfile text alone. Desired settings are not observed evidence; a deleted secret still lives in an earlier layer.
 
-## Anti-patterns
+## Antipatterns
 
-| Excuse | Reality |
-| --- | --- |
-| "Pinned base tag means reproducible" | Tags move and package repositories are not frozen by a pinned base; pin digests and lockfiles |
-| "Ornamental builder stage, smaller image" | If the final stage still carries the toolchain, nothing was separated |
-| "Runs without root, therefore secure" | Control sockets, mounts, and capabilities can still grant host authority |
-| "Gate not configured, omit it" | Record `not configured` / `not performed` explicitly per axis |
+| Excuse                                    | Reality                                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------- |
+| "Pinned base tag means reproducible"      | Tags move and package repositories are not frozen by a pinned base; pin digests and lockfiles |
+| "Ornamental builder stage, smaller image" | If the final stage still carries the toolchain, nothing was separated                         |
+| "Runs without root, therefore secure"     | Control sockets, mounts, and capabilities can still grant host authority                      |
+| "Gate not configured, omit it"            | Record `not configured` / `not performed` explicitly per axis                                 |
 
 ## Verification checklist
 
@@ -55,5 +55,6 @@ Preserve independent inspectors, supplied corpora, and verification gates owned 
 - [ ] SIGTERM delivered and shutdown timing observed
 - [ ] Secret absence checked in history and every exported layer, with a synthetic canary where possible
 - [ ] Each target architecture and each gate axis dispositioned observed/unavailable/not configured
+- [ ] Scope stays with the supplied project: no invented application and no top-level finalImageDigest taken from a synthetic base digest; desired settings stay separate from observed nulls
 
 Use [the runtime verification protocol](references/runtime-verification.md) for input closure, process/filesystem checks, secret inspection, and evidence records. Use [the maintained source map](references/sources.md) for OCI image/runtime contracts and current Docker build guidance.

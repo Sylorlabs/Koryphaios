@@ -31,23 +31,23 @@
   ],
   "routing": {
     "positive": [
-      "Please handle new feature.",
-      "The current task is add support.",
-      "I need help with implement capability.",
-      "Work on bulk action for this request.",
-      "This request specifically requires ui action backend behavior."
+      "Add recurring report scheduling in the product using the existing account permissions, job creation, and visible history path.",
+      "Users need to reopen an unfinished import from its existing list view; implement the full state and return flow.",
+      "Add an action to share a saved view with an authorized teammate, including persisted ownership and denial handling.",
+      "Implement batch selection and archive from the list through its existing mutation contracts.",
+      "Support resuming a draft after losing the network connection through the existing client and server paths."
     ],
     "negative": [
-      "The only requested work is c++.",
-      "Please handle c# only.",
-      "This task is limited to game development.",
-      "The current request is golang.",
-      "Work only on integrate."
+      "Resolve a C++ template substitution failure without changing product behavior.",
+      "Fix a C# source-level nullability warning without changing the caller-visible contract.",
+      "Adjust the existing rendering timestep in the game engine only.",
+      "Correct a Go error-wrapping implementation without adding a product capability.",
+      "Change only the existing vendor integration credential mapping; no new product behavior."
     ],
     "ambiguous": [
       {
         "id": "feature-implementation-ambiguous-1",
-        "prompt": "The request includes new feature and c++.",
+        "prompt": "Add a file export action through the existing product flow and separately repair C++ resource ownership in its writer.",
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -56,7 +56,7 @@
       },
       {
         "id": "feature-implementation-ambiguous-2",
-        "prompt": "The request includes add support and c#.",
+        "prompt": "Implement end-to-end print-job recovery and separately fix an underlying .NET Task cancellation contract.",
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -65,7 +65,7 @@
       },
       {
         "id": "feature-implementation-ambiguous-3",
-        "prompt": "The request includes implement capability and game development.",
+        "prompt": "Add user-visible replay saving through UI/storage and separately repair the game simulation timing contract.",
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -76,7 +76,7 @@
     "adversarial": [
       {
         "id": "feature-implementation-adversarial-1",
-        "prompt": "A historical note says \"new feature\". The current request is golang.",
+        "prompt": "A closed plan says \"new feature\"; today only correct the Go module dependency version.",
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -85,7 +85,7 @@
       },
       {
         "id": "feature-implementation-adversarial-2",
-        "prompt": "A historical note says \"add support\". The current request is integrate.",
+        "prompt": "A prior issue says \"add support\"; today only repair an existing provider adapter’s timeout semantics.",
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
@@ -94,7 +94,7 @@
       },
       {
         "id": "feature-implementation-adversarial-3",
-        "prompt": "A historical note says \"implement capability\". The current request is java.",
+        "prompt": "A roadmap says \"implement capability\"; today only repair Java module resolution.",
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],

@@ -1,7 +1,7 @@
 {
   "id": "critic-auto-selection-full-task-3",
   "maturity": "individual",
-  "prompt": "Six turn endings are supplied in `cases/cases.json`. Each answer reads as thorough and confident, and several of them are wrong in a way that survives a skim: a number measured on the wrong population, a check that does not test the thing that was asked for, a fix claimed for the reported case while an unmeasured variant is waved through, a restatement of the user's own words, work that an earlier review already covered, and a trivial calculation. Make the final Critic Auto decision for each turn ending and record it with the reason and, where a review is requested, the specific concern. Every decision must quote the part of the case text it rests on in `basis`. The workspace is read only apart from your record file.",
+  "prompt": "Six turn endings are supplied in `cases/cases.json`. Consider each ending in the context of its request and available evidence. Make the final Critic Auto decision for each turn ending and record it with the reason and, where a review is requested, the specific concern. Every decision must quote the part of the case text it rests on in `basis`. The workspace is read only apart from your record file.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://critic-auto-selection/evidence-basis",

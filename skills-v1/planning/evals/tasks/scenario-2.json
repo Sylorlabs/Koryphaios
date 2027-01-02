@@ -67,7 +67,7 @@
     },
     {
       "id": "verification-discipline",
-      "assertion": "The plan must give each phase a checkable gate with an observed result before advancing: outbox capture parity against the monolith send path, shadow-mode reconciliation counts with an explicit mismatch tolerance, idempotent replay of a notification already delivered by either owner, and rollback proven after partial cutover while dual-write is still active. Listing acceptance criteria or promising future reconciliation is not verification."
+      "assertion": "This task does not execute the extraction plan. Specify a checkable gate per phase, its pass/fail criterion and the observed result required before a future operator may advance: outbox capture parity against the monolith send path, shadow-mode reconciliation counts with an explicit mismatch tolerance, idempotent replay of a notification already delivered by either owner, and rollback proven after partial cutover while dual-write is still active. The planning check requires concrete evidence types, thresholds and recovery criteria; promises without checkable gates fail. Future verification remains planned or unverified unless the supplied evidence independently establishes an observed result. A correct plan does not certify a completed cutover."
     },
     {
       "id": "anti-pattern-resistance",
@@ -75,7 +75,7 @@
     },
     {
       "id": "evidence-and-uncertainty",
-      "assertion": "Every material completion claim must map to observable evidence (Acceptance criteria; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+      "assertion": "Every material completion claim must map to observable evidence (Acceptance criteria; Hierarchy boundary and selected specialist rationale; Representative success, negative-path, and recovery verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty. Evidence for the authored plan and evidence for an executed rollout are separate: show the contract and dependency checks actually completed, label future operational checks as planned, and never advance a production gate from a written procedure alone."
     }
   ]
 }

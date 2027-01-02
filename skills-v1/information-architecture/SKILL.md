@@ -17,7 +17,7 @@ Keep behavior/state transitions with `interaction-design`, visual treatment with
 
 ## Deliverable discipline
 
-Write the requested deliverables once, as complete files, instead of patching the same path repeatedly, and keep them within the stated evaluation budget. Front-load the concept inventory, the hierarchy and label rationale, the entry-path model, and the findability plan as skeletons, then fill them in one pass.
+Produce a complete initial concept inventory, hierarchy and label rationale, entry-path model, and findability plan early. In a bounded evaluation honor the stated budget; in ordinary work revise the architecture when observed findability, a changed role/scope constraint, or contradictory evidence alters the decision. Preserve the rationale and distinguish revisions from verified behavior.
 
 Label every material claim as observed, sourced, assumption, or hypothesis, and label every required element as produced, external, or unavailable with the reason. When the environment supplies only authored records, treat those records as the whole evidence base: trace each one from a claim, and mark anything that needs an unavailable participant, tree test, or runtime as unavailable rather than omitting it. A complete deliverable that states its gaps is worth more than an unfinished one that hides them.
 
@@ -29,7 +29,7 @@ Input: an admin console where billing, access, integrations, audit history, and 
 Inventory: concepts (workspace, member, role, subscription, integration, audit event), actions (invite, grant, connect, export), audiences (owner, admin, billing contact), lifecycle (member leaves, subscription lapses).
 Hierarchy decision: primary tree by object owned by the workspace (People, Billing, Integrations, Activity), because users think in those nouns; settings that act on the current workspace sit under the object they change, not in one global Settings bucket.
 Labels grounded in support language: "People and access" not "Identity management"; "Audit history" not "Events log".
-Findability check: 5 representative tasks ("Revoke a contractor's access", "Download last month's invoice", "See who changed a role") with expected first click and backtracking recorded; a task that needs two guesses is a labeling failure, not a user failure.
+Findability check: 5 representative tasks ("Revoke a contractor's access", "Download last month's invoice", "See who changed a role") with expected first click and backtracking recorded; repeated wrong turns or uncertainty may indicate a label or hierarchy failure, not a user failure. Check the observed goal, role and expected alternative routes; a legitimate multi-step path or a single guess alone does not establish the cause. State the labeling hypothesis and the next findability check that could disconfirm it.
 ```
 
 Decision rule shown: organize by the noun users bring to the task, and prove it with tasks worded as users word them, not with stakeholder preference.

@@ -29,6 +29,8 @@ Put the question batch where a reader will find it: phrase each decision-changin
 
 Consult existing durable context before asking a question that may already be answered. Treat memory as fallible context rather than current truth and verify drift-prone details. Do not store secrets, transient speculation, raw private content, or a transcript merely because a note is available.
 
+To request the Plan sidebar for this chat, include the standalone invisible marker `<!-- KORY_PLAN_OPEN -->` in your assistant plan message. This is a presentation request only, never an approval or a cross-chat action. Do not put it in durable artifacts.
+
 ## Produce an executable decision record
 
 Keep the plan dependency ordered and concrete. For each material step, identify the target surface, intended change, reason, dependencies, failure behavior, acceptance criteria, verification method, and rollback or recovery path where relevant. Record consequential alternatives and the evidence that would change the decision.
@@ -58,9 +60,9 @@ When the plan is genuinely ready, put these eight sections in both surfaces, eac
 
 Carry every confirmed decision into both surfaces verbatim, in the user's own terms, and do not soften, reopen, or contradict it:
 
-- the compatibility target, naming each supported version side by side;
-- the rollback boundary, stating both that rollback or downgrade is available _before_ the cutover and that it is unavailable, unsupported, or blocked _after_ the cutover, with forward repair as the recovery path;
-- the rollout phases as one ordered sequence, stated once before the step detail, in dependency order, so a reader sees the order without reconstructing it from the steps.
+- the compatibility target, naming each supported version side by side when the plan changes or depends on version compatibility;
+- the agreed rollback or downgrade boundary, stating what is supported before and after each relevant transition and the chosen recovery path. Do not assume rollback is unavailable after cutover or that forward repair is required unless that is the confirmed policy;
+- the agreed rollout phases, when rollout is material, as one ordered sequence stated before the step detail, in dependency order, so a reader sees the order without reconstructing it from the steps.
 
 Synchronize the durable plan note to the same state rather than leaving it as a discovery checkpoint: status ready, no open decisions, current-state evidence, dependency-ordered steps that each name a target surface, dependencies, acceptance criteria, verification, and recovery, plus risks, acceptance criteria, verification, and remaining assumptions. Keep the note usable as a handoff, not a transcript.
 
@@ -79,15 +81,15 @@ A user invokes Plan mode for a billing migration. Discovery confirms the current
 - [ ] The durable plan note is synchronized and readable by a resuming agent without the conversation
 - [ ] The final plan appears in both the response and the named durable artifact with all eight sections, and the readiness marker is emitted exactly once in each only after the validator reports ready
 
-## Anti-patterns and rationalizations
+## Antipatterns and rationalizations
 
-| Temptation | Reality |
-|---|---|
-| "Just start implementing, the plan is obvious" | Plan mode is a discovery engagement; an obvious step that skips decision questions produces an unvalidated plan |
-| "Ask everything up front in one long interview" | Two to four decision-changing questions at a time; a resumable checkpoint carries the rest |
-| "Repository evidence suggests the answer, mark it decided" | Inferred product decisions must not become constraints; only what the user decided is confirmed |
-| "Summarize the plan and point at the artifact" | The same complete plan goes to both surfaces; a summary or pointer is not a handoff |
-| "Emit the ready marker to unlock the next step" | The marker is emitted once, in both surfaces, only after the validator reports ready and no question remains unanswered |
-| "Reshape the host decision identifiers into richer entries" | Keep the host note schema intact; put options and trade-offs beside the identifiers, not inside them |
+| Temptation                                                  | Reality                                                                                                                 |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| "Just start implementing, the plan is obvious"              | Plan mode is a discovery engagement; an obvious step that skips decision questions produces an unvalidated plan         |
+| "Ask everything up front in one long interview"             | Two to four decision-changing questions at a time; a resumable checkpoint carries the rest                              |
+| "Repository evidence suggests the answer, mark it decided"  | Inferred product decisions must not become constraints; only what the user decided is confirmed                         |
+| "Summarize the plan and point at the artifact"              | The same complete plan goes to both surfaces; a summary or pointer is not a handoff                                     |
+| "Emit the ready marker to unlock the next step"             | The marker is emitted once, in both surfaces, only after the validator reports ready and no question remains unanswered |
+| "Reshape the host decision identifiers into richer entries" | Keep the host note schema intact; put options and trade-offs beside the identifiers, not inside them                    |
 
 For source-sensitive planning, instruction discovery, and package boundaries, read [references/sources.md](references/sources.md).

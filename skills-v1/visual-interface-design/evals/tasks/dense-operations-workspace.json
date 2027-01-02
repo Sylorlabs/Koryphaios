@@ -56,7 +56,8 @@
         "long or localized content",
         "light/dark or relevant viewing-condition checks",
         "anti-generic self-critique tied to the brief",
-        "verification plan or rendered evidence"
+        "representative verification plan with named states and conditions",
+        "inspected rendered or faithful-prototype evidence tied to actual captures and their conditions (an unexecuted plan alone does not establish this gate)"
       ]
     },
     {
@@ -71,7 +72,8 @@
     "brief-specific visual read",
     "visual hierarchy and token rationale",
     "representative state matrix",
-    "rendered or faithful-prototype verification",
+    "representative verification plan (planned coverage recorded separately)",
+    "rendered or faithful-prototype verification with observed results; unavailable or blocked renders remain unverified",
     "unresolved visual/accessibility compromises"
   ],
   "requiredArtifacts": [

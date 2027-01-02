@@ -27,9 +27,9 @@ Reconcile the plan when evidence, dependencies, or authority change. Mark estima
 ## Completion evidence
 
 - Current-state evidence, decision rationale, and unresolved assumptions
-- A machine readable plan whose phases each carry an identifier, owners, prerequisites, a gate and a rollback, with the dependency graph expressed through those prerequisites rather than prose
+- A dependency-ordered plan whose phases carry an identifier, owners or owner assignments still needed, prerequisites, an observable decision gate and a rollback or forward recovery. Use the exact machine-readable dependency graph when the task declares one; otherwise use a format appropriate to the decision and audience.
 - Dependency-ordered work with observable acceptance and recovery boundaries
-- Proposed verification separated from checks actually performed during discovery
+- Proposed verification separated from checks actually performed during discovery. A plan can specify a complete gate without executing it; record its actual execution status as not run, blocked, or observed. No planned gate authorizes advancing or establishes a live implementation pass.
 
 ## Worked example
 

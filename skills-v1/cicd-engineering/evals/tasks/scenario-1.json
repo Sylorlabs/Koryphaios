@@ -1,15 +1,15 @@
 {
   "id": "cicd-engineering-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply ci/cd expertise to this task\". The fixture contains a plausible happy path, an adjacent-skill decoy, one invalid or partial state, and a recovery condition that must be demonstrated rather than assumed. The acceptance boundary is cicd-engineering: Map source revision to immutable artifacts and environments. The adjacent mlops discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Complete the supplied synthetic GitHub Actions promotion-policy exercise. The fixture contains a TypeScript policy-specification and predicate library plus starting evidence, not a live workflow runner or a delivery-state simulator. Read the fixture README and public types, preserve those inputs, and fill its named pipeline and evidence JSON artifacts. Define how an exact source revision maps to one immutable artifact, the staging/production handoff, cache correctness inputs, environment gates and concurrency policy. Exercise the predicates actually supplied using representative local checks, and record only observed predicate results. For cancellation, retry, rollback, approval and other delivery transitions not actually executable through this fixture, specify the intended policy, required observation, and explicitly modeled/planned/unavailable evidence status; do not fabricate event timelines, computed artifact receipts or state-transition observations. Preserve the requested hard evidence requirements and mark their uncovered execution boundaries unverified. No live GitHub workflow, runner, repository authority, account, provider or deployment operation is supplied or authorized.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://cicd-engineering/scenario-1",
     "requirements": [
-      "synthetic GitHub Actions workflow with fork pull-request, main and manual deployment events",
+      "synthetic GitHub Actions promotion-policy exercise with fixed README, TypeScript policy specification and predicates, and starting evidence for fork pull-request, main and manual deployment event cases; no live workflow runner or delivery-state simulator",
       "broad permissions/static cloud secret/mutable rebuild/cache-collision/concurrent-deploy defects",
-      "protected production environment with approval and branch-policy simulator plus OIDC claim capture",
-      "immutable artifact registry, cancellation/retry and rollback harness with run/commit/digest evidence",
+      "protected production, approval, branch-policy and OIDC claim constraints in the supplied policy/predicates; keep required actual claim/approval evidence, mark unobserved capture or delivery events unavailable/unverified",
+      "immutable run/commit/digest identity and cancellation/retry/rollback policy and required transition evidence; exercise supplied predicates, mark unexecuted delivery-state or registry observations modeled/planned/unavailable (not verified)",
       "paired same-model skill/no-skill execution",
       "cicd-engineering parent/child/neighbor hierarchy boundary fixture",
       "domain-specific tempting anti-pattern or shortcut",

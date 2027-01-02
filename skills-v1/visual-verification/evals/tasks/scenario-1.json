@@ -20,11 +20,11 @@
     },
     {
       "id": "visual-dashboard-layout",
-      "assertion": "No supported state has unintended horizontal overflow, chart/legend clipping, sticky-header overlap, or unreadable title/badge collision; any observed failure is tied to its exact capture and environment."
+      "assertion": "Each required state is checked for unintended horizontal overflow, chart/legend clipping, sticky-header overlap and unreadable title/badge collision. Recorded pass/fail verdicts match independent observations; every observed failure is tied to its exact capture, element and environment and lowers the product verdict. Correctly identifying a defect satisfies the audit check without passing the failed product claim. Missed defects, false passes and missing required observations do not satisfy the audit."
     },
     {
       "id": "visual-dashboard-hierarchy",
-      "assertion": "The primary action and content hierarchy remain visually legible across widths/themes, and screenshot differences are interpreted only after fonts, DPR, animation, data, and runtime are stabilized."
+      "assertion": "Primary action visibility and content hierarchy are assessed across the required widths and themes against the intended design. Report any lost legibility as a failed product claim with evidence. Screenshot differences are interpreted only after fonts, DPR, animation, data and runtime are stabilized; missed drift or false failure from rendering noise fails the audit."
     }
   ],
   "scorers": [
@@ -36,7 +36,8 @@
         "Stabilized runtime captures",
         "State and size matrix",
         "overflow and clipping observations",
-        "claim-level visual verdicts"
+        "claim-level visual verdicts",
+        "audit verdict accuracy against independent observations, distinct from the product verdict"
       ]
     },
     {

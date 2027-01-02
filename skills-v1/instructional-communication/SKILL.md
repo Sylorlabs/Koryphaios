@@ -13,7 +13,7 @@ Write for the executor. A procedure is complete only when its intended reader ca
 2. Establish the environment and observable start state before acting. For every version sensitive prerequisite, include an exact read only check, the acceptable output or range, and the branch for a mismatch. "Confirm that it is installed" is not reproducible; if the check was not run in the target environment, label it untested.
 3. Choose the form intentionally: tutorial, bounded how to, setup/onboarding, or operational runbook with branches, recovery, and escalation. Keep lookup facts in a linked reference and technical rationale in the appropriate explanatory artifact.
 4. Order actions by dependency. Put conditions before actions. Use exact commands, UI labels, files, parameters, locations, and defined placeholders for the scoped environment. Define each placeholder on first use and preserve the target's terminology.
-5. Treat each consequential stage as a feedback contract: precondition, action, expected immediate feedback, decision condition, next step, and recovery or escalation. For commands that start a service or process, define the expected liveness signal and treat an unexpected immediate exit or returned shell prompt as failure unless the command is explicitly one shot.
+5. Treat each consequential stage as a feedback contract: precondition, action, expected immediate feedback, decision condition, next step, and recovery or escalation. For commands that start a service or process, identify the documented startup mode and define the expected liveness signal. An unexpected exit or returned prompt is a failure of a foreground startup that should remain attached. A documented background or detached launcher may return while its service keeps running; use the independent service status or liveness check instead of treating prompt return as failure or as proof of success. For a one shot command, verify its intended resulting state.
 6. Before any copy, reset, migration, replacement, or cleanup action, branch on whether the target already exists and protect state owned by the user by default. State what is preserved, what may change, backup or rollback prerequisites, and the authorization required for destructive action.
 7. Put warnings before consequential actions with effects, backup/rollback prerequisites, and safer alternatives. Tie branches to observable conditions, separate recovery from escalation, and preserve data, security, and availability during rollback.
 8. Make the procedure operable in its stated medium. Do not make meaning depend on color, position, sound, timing, or pointer only interaction when the target supports another route; provide textual status, exact labels, and an equivalent input or output path. This is instructional accessibility, not a claim of product conformance.
@@ -38,7 +38,7 @@ Input: a clean-machine setup guide for a developer with terminal access but no r
 
 ```text
 Start state (observable): run the version check command shown below; acceptable output is the named major version range. On a mismatch, stop and follow the upgrade branch, do not continue.
-For each start command: defined placeholders first, exact command, expected immediate feedback, and the liveness signal that proves it stayed up. An immediate exit or a returned shell prompt means failure unless the step is explicitly one-shot.
+For each start command: defined placeholders first, exact command, documented foreground or background startup mode, expected immediate feedback, and independent liveness or outcome check. An unexpected foreground exit fails the stated startup contract; a documented detached launch may return promptly, and a one shot command should return. In neither case is prompt return itself proof of the intended result.
 Before any overwrite or reset step: branch on whether the target already exists, state what is preserved and what may change, and name the backup or rollback prerequisite.
 End state proof: an objective check tied to the reader goal (service responds, file exists with expected content, state visible to the user), not merely "command exited 0".
 Failure path: at least one invalid, interrupted, or recovery branch, walked in the target environment or labeled untested.
@@ -51,7 +51,7 @@ Failure path: at least one invalid, interrupted, or recovery branch, walked in t
 - [ ] Every consequential stage is a feedback contract: precondition, action, expected feedback, decision, next step, recovery
 - [ ] Destructive or overwrite steps branch on existing state, protect user-owned state, and state the authorization required
 - [ ] Warnings appear before the consequential action, with effects and safer alternatives
-- [ ]the procedure is operable in its medium without depending on color, position, or pointer-only input
+- [ ] The procedure is operable in its medium without depending on color, position, or pointer-only input
 - [ ] Objective end-state checks tied to the reader goal, plus a walked or explicitly labeled failure/recovery path
 
 ## Anti-patterns and rationalizations

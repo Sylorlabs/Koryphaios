@@ -45,9 +45,9 @@
   - Use: retry behavior configured on Eventarc/Pub/Sub delivery rather than the function alone, reinforcing trigger-specific delivery semantics and idempotent handlers.
   - Verified: 2026-10-16; refresh after 14 days.
 - **Cloudflare Workers limits**: [https://developers.cloudflare.com/workers/platform/limits/](https://developers.cloudflare.com/workers/platform/limits/)
-  - Scope: Cloudflare documentation last updated 2026-10-12, reviewed 2026-10-23; distinguishes Workers Free/Paid plans and HTTP, Cron, queues, Durable Object and Workflow invocation lifetimes.
-  - Use: HTTP CPU time is 10 ms on Free, up to 5 min on Paid (30 s default); 128 MB memory is per isolate, not per invocation; subrequests are 50/10,000 per invocation on Free/Paid by default, with the Paid ceiling configurable. Each invocation may have 6 simultaneous connections waiting for response headers; subsequent response-body streaming no longer counts toward that quota. HTTP wall time has no hard cap while connected and `waitUntil()` adds up to 30 s after response/disconnect; Cron and queue invocations have a 15 min wall limit. One isolate can process multiple concurrent requests.
-  - Verified: 2026-10-23; refresh after 7 days. These limits depend on plan and invocation type; verify the deployed configuration before relying on them.
+  - Scope: Cloudflare Workers limits page updated 2026-12-22; reviewed 2027-01-01.
+  - Use: HTTP CPU allowance: 10 ms Free; Paid defaults to 30 s and may be raised to 5 min. Memory is 128 MB per isolate, which can serve concurrent requests. Subrequest limits vary by plan. Six outgoing connections may wait for headers simultaneously; streaming after headers does not count against that limit. HTTP remains active while connected, and waitUntil may extend execution by 30 s after completion or disconnect. Confirm deployed limits.
+  - Verified: 2027-01-01; refresh after 7 days. These limits depend on plan and invocation type; verify the deployed configuration before relying on them.
 - **Cloudflare Workers Context / waitUntil**: [https://developers.cloudflare.com/workers/runtime-apis/context/](https://developers.cloudflare.com/workers/runtime-apis/context/)
   - Scope: runtime Context documentation updated 2026-10-12.
   - Use: `ctx.waitUntil()` semantics and current bounded post-response lifetime; floating promises can be canceled and must not carry required business effects.

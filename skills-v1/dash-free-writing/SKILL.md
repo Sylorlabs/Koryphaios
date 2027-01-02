@@ -11,7 +11,7 @@ Apply the requested house style to authored prose. This is a style preference, n
 
 Replace an aside with parentheses or a separate sentence. Use a colon for an explanation and a conjunction when it expresses the relationship more clearly. Express a range with "to" or "through". When removing a dash from a range, keep the endpoint tokens and their representation unchanged, including leading zeros, clock notation, units, and timezone labels. "With words" means use a word separator such as "to" or "through"; it does not mean spell out numeric endpoints unless the user separately asks to restyle them. Rephrase a compound as an ordinary phrase instead of deleting the joining mark and leaving ambiguous words. Preserve negation, uncertainty, conditions, attribution, numbers, units, and scope.
 
-Cover em, en, figure, horizontal, fullwidth, nonbreaking, and ordinary hyphen forms when they function as prose punctuation. Do not replace them with double hyphens, another Unicode dash, or a visually similar minus sign. Choose natural wording rather than a mechanical punctuation substitution.
+Cover em, en, figure, horizontal, fullwidth, nonbreaking, and ordinary hyphen forms when they function as prose punctuation. Remove the invisible discretionary soft hyphen (`U+00AD`) from authored words without changing their spelling or protected literal spans. Do not replace punctuation with double hyphens, another Unicode dash, or a visually similar minus sign. Choose natural wording rather than a mechanical punctuation substitution.
 
 ## Preserve exact material
 
@@ -30,7 +30,7 @@ Use [the source map](references/sources.md) when refreshing punctuation distinct
 - Before: "The deploy-window (18:00-19:00) blocks the East-Coast rollout."
   After: "The deploy window (18:00 to 19:00) blocks the East Coast rollout." The range keeps its numeric endpoints and uses a word separator.
 - Before: "a state-of-the-art, production-ready fix"
-  After: reply with a phrase, not a deletion: "a current, production ready fix" loses the compound ambiguity; better still, name the property: "a fix that handles current traffic patterns in production". Do not leave "stateof theart".
+  After: "a fix at the forefront of current practice, ready for production". This retains both original claims without adding a performance or traffic claim. Do not leave "stateof theart".
 - Protected span: keep a version string, URL, or command flag exactly as written and rephrase the sentence around it. If a hyphen might be part of an identifier, keep it and note the exception instead of guessing.
 
 ## Anti-patterns

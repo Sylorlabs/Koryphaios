@@ -1,7 +1,7 @@
 {
   "id": "bun-deno-runtime-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply bun runtime expertise to this task\". The fixture includes compatibility-sensitive callers, restart or migration behavior, stale/duplicate input, and a happy path that can hide resource or recovery defects. The acceptance boundary is bun-deno-runtime: Treat Bun and Deno as distinct runtimes rather than generic Node replacements. The adjacent compiler-runtime-backend discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Port the supplied utility from Node to the project's pinned Deno runtime while respecting its documented authorization and operation boundaries. Establish the required behavior from the provided candidate source, reference, configuration and README. Create your own narrowly scoped disposable examples under the authorized test boundary to check the documented allowed and denied behavior; do not presume other files, services, or test cases were supplied, and do not broaden permissions. Preserve existing inputs and contracts, and report actual runtime observations or explicit unavailable checks for success and denial or recovery.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://bun-deno-runtime/deno-permission-boundary",

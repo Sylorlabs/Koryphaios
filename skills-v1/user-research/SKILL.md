@@ -36,9 +36,9 @@ A synthesis row that keeps the layers separate:
 | Layer | Content |
 |---|---|
 | Observation | "I export the report to a spreadsheet every Friday because the in-app filter resets when I switch accounts" (participant P3, screen-shared session) |
-| Interpretation | The workaround replaces a missing cross-account filter; the burden is weekly and recurring, not a one-off confusion |
-| Implication | Fixing filter persistence removes a standing workaround; adding a tutorial would not |
-| Decision | Prioritize persisted filters over onboarding copy; re-check after release with the same participants |
+| Interpretation | Hypothesis: the workaround compensates for a missing cross-account filter for this participant; the observed weekly repetition does not establish frequency in the population |
+| Implication | Persisted filters might remove this workaround; test whether spreadsheet export also serves an unobserved reporting or approval need |
+| Decision | Compare a filter-persistence change with onboarding guidance and continue only if evidence shows it removes the workaround without harming the reporting task; look for disconfirming cases in other relevant roles |
 
 Candidate interview questions, against real episodes rather than opinions: "Walk me through the last time you prepared the weekly report, from opening the tool to sending it." "Show me the file you actually sent." "What did you do when the filter reset?" Contrast with the weaker form: "Would you use a saved-filters feature?" which invites agreement about a hypothetical and proves little.
 

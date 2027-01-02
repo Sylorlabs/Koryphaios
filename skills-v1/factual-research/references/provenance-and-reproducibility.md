@@ -27,7 +27,7 @@ Keep one row for every source used to support or reject a material claim. Preser
 | `url`                           | Exact HTTPS URL requested and verified                   |
 | `status`                        | Observed HTTP status                                     |
 | `retrievedAt`                   | UTC retrieval time                                       |
-| `sha256`                        | SHA256 of the raw response body when available           |
+| `sha256`                        | SHA-256 of the saved body representation declared by the task when available           |
 | `lastModified`                  | HTTP value, or `null` when absent                        |
 | `publishedAt` / `effectiveDate` | Date asserted by the source, not the retrieval date      |
 | `scope`                         | What the source actually covers                          |
@@ -39,13 +39,13 @@ The URL, response identity, body digest, and excerpt serve different purposes. A
 ## 3. Verification sequence
 
 1. Confirm the response URL remains on the expected HTTPS origin and has the expected content type.
-2. Preserve the raw response digest and retrieval time before interpreting the body.
+2. Preserve the response body in the declared representation, plus its digest and retrieval time, before interpreting it. For the bundled public-web fixture the saved representation is UTF-8 decoded HTTP response text; original binary or archival bytes are a distinct representation.
 3. Confirm the source identity and quote the relevant passage verbatim.
 4. Compare publication, effective, and retrieval dates separately.
 5. Corroborate consequential claims with an independent authority or a source that tests a different failure mode.
 6. Mark the claim `unverified` when a required source, date, scope, or contradiction remains unresolved.
 
-For the public research evaluation, the runtime independently refetches declared sources and checks exact URLs, status, recent UTC timestamps, raw response hashes, last modified values, and excerpts. Its controlled transport is validation input only. It cannot certify a live run.
+For the public research evaluation, the runtime independently refetches declared sources and checks exact URLs, status, recent UTC timestamps, hashes of the decoded response text encoded as UTF-8, last modified values, and excerpts. The current strict comparison may reject a changed body even if the cited fact remains consistent. Keep the exact-match verdict separate from a fresh substantive claim check; do not claim the strict gate passed or edit the earlier observation to match newer bytes. Its controlled transport is validation input only. It cannot certify a live run.
 
 For historical research evaluation, the source corpus sidecar checks the required role inventory, original bytes, archive or Git provenance, cutoff, source hashes, and verbatim quotations. A Git commit date is not a dated retrieval of a different public URL. An archive outage, an empty inventory observed later, a candidate URL, or generated controlled bytes is not a historical snapshot.
 

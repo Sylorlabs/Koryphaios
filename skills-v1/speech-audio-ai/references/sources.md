@@ -17,13 +17,13 @@
   - Use: current transcription model surfaces, context/keyword/language hints and supported file/realtime behavior.
   - Verified: 2026-12-06; refresh after 14 days.
 - **OpenAI model catalog**: https://developers.openai.com/api/docs/models
-  - Scope: OpenAI model catalog reviewed 2026-10-23 via its Markdown documentation variant for realtime, transcription and speech-generation families. This catalog review does not establish live account eligibility.
-  - Use: the catalog lists GPT-Realtime-2.1, GPT-Live-Transcribe and GPT-Transcribe alongside older models; inclusion does not establish account access, retirement dates or continued availability. Verify aliases and snapshots against the separate deprecations schedule before migrating.
-  - Verified: 2026-12-06; refresh after 7 days. The catalog does not establish live account eligibility or successful inference.
+  - Scope: Rolling OpenAI model catalog reviewed 2027-01-01.
+  - Use: Current catalog includes `GPT-Realtime-2.1`, `GPT-Live-1.2`, `GPT-Live-Transcribe`, `GPT-Transcribe` and `GPT-Realtime-Whisper`. Catalog entries do not prove project access or model lifetime; check the separate shutdown schedule and exact model ID.
+  - Verified: 2027-01-01; refresh after 7 days. The catalog does not establish live account eligibility or successful inference.
 - **OpenAI deprecations**: https://developers.openai.com/api/docs/deprecations
-  - Scope: dated speech synthesis and transcription retirement notices reviewed 2026-10-27 via the Markdown documentation variant.
-  - Use: `tts-1`, `tts-1-hd` and listed `gpt-4o-mini-tts` snapshots shut down 2027-01-06. `whisper-1` and listed GPT-4o transcription variants shut down 2027-02-26; the v1 audio translation endpoint also closes then. Verify the exact snapshot rows and migration endpoint before relying on a model alias.
-  - Verified: 2026-12-06; refresh after 3 days. This dated schedule does not verify any account's access or a live inference run.
+  - Scope: Official OpenAI speech synthesis, realtime and transcription retirement notices reviewed 2027-01-01.
+  - Use: `tts-1`, `tts-1-hd` and listed `gpt-4o-mini-tts` snapshots retire 2027-01-06; the recommended `gpt-realtime-2.1-mini` replacement requires the Realtime API, not the audio speech endpoint. The listed `gpt-4o-mini-transcribe-2025-03-20` snapshot retires 2027-01-20; `whisper-1` and other listed transcription models/snapshots and `/v1/audio/translations` retire 2027-02-26. Check exact IDs and migrate translation to the Realtime endpoint. No account access or live inference verified.
+  - Verified: 2027-01-01; refresh after 3 days. This dated schedule does not verify any account's access or a live inference run.
 - **Google Cloud streaming Speech-to-Text**: https://docs.cloud.google.com/speech-to-text/docs/streaming-recognize
   - Scope: Google Cloud Speech-to-Text streaming guide as available 2026-10-04.
   - Use: current bidirectional streaming recognition workflow and transport/streaming constraints.

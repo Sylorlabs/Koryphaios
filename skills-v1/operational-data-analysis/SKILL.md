@@ -22,11 +22,13 @@ Turn production or process evidence into a bounded operational decision. Begin w
 
 Validate event coverage and timing against independent signals where possible. Separate demand changes, configuration changes, deployments, incidents, and instrumentation changes from behavior changes. Compare like exposure, meaningful segments, and stable baselines; inspect both tail behavior and aggregates. Make late, duplicate, missing, and backfilled records visible. Turn a finding into an action only when its threshold, owner, expected effect, and verification plan are clear. If the metric is too weak for the decision, recommend instrumentation or a smaller claim instead of a confident chart.
 
+Treat instance count as confounded with work mix rather than a standalone saturation predictor. State why capacity comparisons such as `c * mu` depend on work mix, define a predeclared reproducible knee criterion such as a slope ratio between intervals, and carry source-limited extrapolations into the method.
+
 Preserve aggregation semantics. An average of instance-level percentiles is not a fleet percentile. Compute the required quantile from raw observations or a compatible merged distribution, keeping windows, bucket resolution, and population aligned. When only precomputed percentiles survive, report that limitation rather than fabricating a global tail estimate.
 
 ## Evidence and failure modes
 
-Return metric lineage, data-quality caveats, baseline rationale, segment results, operational recommendation, and follow-up verification. Do not assume a particular telemetry stack, database, or dashboard. Frequent failures are alerting on ratios with changing denominators, comparing releases with unequal traffic, averaging away severe tails, treating retries as demand, using deploy time as exposure time, and reporting an incident correlation as root cause without a supporting trace.
+Return metric lineage, data-quality caveats, baseline rationale, segment results, operational recommendation, and follow-up verification. Ground verification notes in observable artifact checks such as packet inspection, traceability, and negative paths, and state plainly when no runnable test suite exists. Do not claim a validation command ran unless the packet retains its output or receipt; otherwise label it unverified or rerun with captured output. Do not assume a particular telemetry stack, database, or dashboard. Frequent failures are alerting on ratios with changing denominators, comparing releases with unequal traffic, averaging away severe tails, treating retries as demand, using deploy time as exposure time, and reporting an incident correlation as root cause without a supporting trace.
 
 ## Completion evidence
 

@@ -27,15 +27,15 @@ Cancellation stops local waiting only when that is all the provider supports. St
 
 ## Authenticate before you remember
 
-An inbound event is untrusted until its signature over the raw body verifies against the current secret, and its timestamp falls inside the accepted replay window. Run both checks before deduplication, before canonical reconciliation, and before any durable write. A dedupe store that records an unauthenticated payload lets a forged delivery claim an identifier the genuine event will need later, so the real event is then discarded as a duplicate.
+For inbound events, validate authenticity and any replay protection required by the actual provider contract before recording event identity or applying effects. For a signed webhook whose signature covers raw bytes and a timestamp, verify those bytes against allowed secrets and check the declared replay window before deduplication or canonical reconciliation triggered by the event. An unauthenticated payload must not occupy an identifier that a genuine event needs later. Outbound polling and other transports use their documented credential, transport, and version contracts instead of inventing a webhook signature requirement.
 
-Reject on the raw bytes, never a re serialised body. A stale timestamp and an invalid signature are both rejections, and each carries its own reason in the result so an operator can tell a forged delivery from a delayed one. Only an authenticated identifier enters the dedupe store; a repeated authenticated delivery does nothing further and is neither an acceptance nor a rejection. Rotate secrets so that a previous secret stays acceptable for the overlap window.
+For raw-byte signatures, never reserialize the body before verification. Preserve distinct invalid-signature and stale-timestamp evidence without disclosing sensitive details. Only an authenticated identity enters the dedupe store. A repeated authenticated event follows the documented replay/acknowledgment contract without additional business effects. Support secret rotation overlap only as the provider contract permits; consult the webhook specialist for its delivery and authentication semantics.
 
 ## Recover a gap from canonical state
 
-When a delivery is missed, a cursor is skipped, or ordering cannot be trusted, recover from the provider's canonical collection: read the authoritative list from the last position that is still valid and reconcile the local rows against it. Replaying increments from a local cache, or trusting that every identifier arrived, reproduces the gap and can silently drop the events that fell inside it.
+When a delivery is missed, a cursor is skipped, or ordering cannot be trusted, use the provider’s available authoritative recovery contract: a canonical collection, snapshot, status lookup, or durable replay API. For a supported list recovery, read from the last position that is still valid and reconcile local rows against it. Replaying increments from a local cache, or trusting that every identifier arrived, can silently reproduce a gap. If no authoritative recovery API exists, preserve the unresolved state and document the recovery limitation.
 
-Reconciliation must be safe to repeat and must run even when no event arrived, because a quiet period is exactly when a missed delivery stays invisible. The canonical value is authoritative for the final state once the collection read succeeds, so an accepted event updates a row and the reconciliation then confirms or corrects it. Report whether reconciliation ran, and do not report a reconciled state from a cached or unreadable collection.
+Reconciliation must be safe to repeat. When events may be missed without a gap signal, schedule or trigger an authorized recovery check even during quiet periods. Apply the provider’s authoritative identity, ordering/version, and completeness guarantees so stale snapshots cannot overwrite newer state. Report whether reconciliation ran; do not report a reconciled state from a cached or unreadable collection.
 
 Compare by stable provider identity, mark absent rows as removed only when the provider says the collection is complete, and advance the checkpoint after the reconciled page commits. Treat the local cache as an accelerator that a full read can always rebuild.
 
@@ -69,19 +69,21 @@ Retries: bound total deadline and count, name the retry-owning layer, inspect SD
 - [ ] Boundary mapped from caller to provider and back: identities, units, null versus missing, ordering, version negotiation, authoritative state
 - [ ] Translation isolated in the adapter; unknown values stay unknown and provider errors are preserved, never converted to empty success
 - [ ] Ambiguous outcomes (timeout after possible commit) resolved through idempotency or status/reconciliation before replay
-- [ ] Inbound events authenticated on raw bytes (signature plus replay window) before dedupe, reconciliation, or durable writes
-- [ ] Gap recovery reads canonical provider state, is safe to repeat, and runs even with no new events
-- [ ] Pagination commits mutations and checkpoint atomically; checkpoint lives in durable shared state
+- [ ] Inbound events, if present, authenticated under the actual provider contract before effect/dedupe; raw bytes and replay window checked for the signed-webhook contract
+- [ ] When gap recovery is part of the contract, it reads authoritative provider state or replay, is safe to repeat, covers silent gaps where applicable, and labels unsupported recovery
+- [ ] If paginated sync advances a checkpoint, mutations and checkpoint commit atomically in the authoritative durable state
+- [ ] For paginated sync, duplicate pages do not repeat logical effects, newer corrected records apply under the version policy, and interruption resumes from the last fully committed page rather than memory-only progress
+- [ ] When present, provider Retry-After, documented version rejection, and resume contracts are exercised; distinct error classes are verified against deterministic vectors
 - [ ] Success, malformed payload, denied access, duplicate, timeout, cancellation, and recovery exercised; mocked boundaries labeled
 
 ## Anti-patterns and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "Dedupe first, then verify the signature." | An unauthenticated payload can claim an identifier the genuine event needs later, and the real event is then discarded as a duplicate. Authenticate on raw bytes first. |
-| "A timeout means it failed, so retry the mutation." | A timeout does not say whether the side effect committed. Reconcile through the provider contract before replaying. |
-| "Backoff and jitter make retries safe." | They spread transient retries. They do not make a non-idempotent operation safe or fix a permanent validation error. |
-| "Just replay the missed increments from cache." | Replaying from a local cache reproduces the gap. Recover from the canonical collection and advance the checkpoint after commit. |
-| "Cancellation stops the operation." | Cancellation stops local waiting when that is all the provider supports. State whether remote work was canceled, is still running, or needs reconciliation. |
+| Excuse                                              | Reality                                                                                                                                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Dedupe first, then verify the signature."          | An unauthenticated payload can claim an identifier the genuine event needs later, and the real event is then discarded as a duplicate. Authenticate on raw bytes first. |
+| "A timeout means it failed, so retry the mutation." | A timeout does not say whether the side effect committed. Reconcile through the provider contract before replaying.                                                     |
+| "Backoff and jitter make retries safe."             | They spread transient retries. They do not make a non-idempotent operation safe or fix a permanent validation error.                                                    |
+| "Just replay the missed increments from cache."     | Replaying from a local cache reproduces the gap. Recover from the canonical collection and advance the checkpoint after commit.                                         |
+| "Cancellation stops the operation."                 | Cancellation stops local waiting when that is all the provider supports. State whether remote work was canceled, is still running, or needs reconciliation.             |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

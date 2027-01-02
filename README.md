@@ -60,8 +60,10 @@ Manually clearing quarantine on an app you already copied is also possible:
 xattr -dr com.apple.quarantine /Applications/Koryphaios.app
 ```
 
-In-app updates are not quarantined and need no further approval. Unsupported architectures
-fail with a clear message. Inspect the scripts before running them:
+In-app updates depend on the installed package and a compatible signed release artifact.
+OS approval, install, and relaunch behavior must be verified on each supported target;
+see the [V0.5 preview verification status](docs/UPDATES.md#v05-preview-verification-status).
+Unsupported architectures fail with a clear message. Inspect the scripts before running them:
 [macOS/Linux](https://koryphaios.com/install) and [Windows](https://koryphaios.com/install.ps1)
 (source: [`scripts/install/`](scripts/install/)).
 
@@ -179,6 +181,22 @@ Koryphaios is a native desktop application.
 **Dev shell behavior.** During development Tauri loads the UI from an internal Vite dev server. That localhost URL exists only to feed the native webview.
 
 For local tooling the backend writes the active runtime address to `.koryphaios/.active-port.json` after startup.
+
+### Local chat CLI
+
+With Koryphaios running, launch a chat and use the returned session ID for later commands.
+
+```sh
+bun scripts/kory-agent.ts launch --workspace . --prompt-file task.md --receipt receipt.json
+bun scripts/kory-agent.ts send --session-id "$SESSION_ID" --prompt-file follow-up.md
+bun scripts/kory-agent.ts status --session-id "$SESSION_ID"
+```
+
+Launch keeps the project's approval, delegation and Critic settings. Prompt commands use the configured route unless you supply `--model PROVIDER:MODEL`. A receipt reports admission or delivery. Use `status` and `messages` to check progress and results.
+
+During active execution with an unpaused queue, `send` follows the chat's saved preference, initially **Steer**. With a paused queue, `send` requests direct admission and keeps the queue paused. Use `steer` to offer a correction to the live turn or queue it with priority when live delivery is unavailable, `queue` to wait for a later turn, or `interrupt` to stop the observed turn and start the new prompt. Check the receipt for queued or uncertain delivery.
+
+Use `bun scripts/kory-agent.ts stop --session-id "$SESSION_ID"` to cancel an active or waiting turn and pause the queue while preserving pending prompts. This replaces the old promptless `steer` command. To replace a blocked turn with a prompt in one command, use `interrupt`.
 
 ## Project structure
 

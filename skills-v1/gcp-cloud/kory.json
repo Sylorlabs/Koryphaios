@@ -137,10 +137,10 @@
     {
       "url": "https://docs.cloud.google.com/iam/docs/best-practices-service-accounts",
       "sourceType": "official-docs",
-      "versionScope": "Rolling Google Cloud service-account security guidance rechecked 2026-11-07",
+      "versionScope": "Rolling Google Cloud service-account security guidance reviewed 2027-01-01",
       "staleAfterDays": 21,
       "notes": "Avoid service-account keys where possible; scope impersonation/attachment and workload identities deliberately.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://docs.cloud.google.com/logging/docs/central-log-storage",

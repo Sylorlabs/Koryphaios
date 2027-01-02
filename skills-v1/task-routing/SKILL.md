@@ -19,7 +19,7 @@ Use for every incoming request before specialist work. This skill classifies onl
 
 ## Workflow
 
-1. Read the requested outcome, not incidental mentions. 2. Classify task kind, medium, topology, language or runtime, toolkit, domain, and repository state from positive evidence. 3. Ignore quoted, historical, pasted, negated, or fixture-only technology mentions. 4. Select the smallest specific bundle: one primary skill plus only its required dependencies and any facet that adds a material perspective. 5. Preserve near-neighbor boundaries and surface conflicts instead of merging them. 6. Re-route only after a material task or evidence change, and say what changed.
+1. Read the requested outcome, not incidental mentions. 2. Classify task kind, medium, topology, language or runtime, toolkit, domain, and repository state from positive evidence. 3. Ignore quoted, historical, pasted, negated, or fixture-only technology mentions. 4. Select the smallest specific bundle: one primary skill per independently requested outcome, plus only the required dependencies and facets that add a material perspective. Use a single primary when one owner can cover the outcome, and keep distinct owners explicit for compound requests. 5. Preserve near-neighbor boundaries and surface conflicts instead of merging them. 6. Re-route only after a material task or evidence change, and say what changed.
 
 ## Worked examples
 

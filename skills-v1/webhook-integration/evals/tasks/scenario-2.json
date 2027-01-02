@@ -1,7 +1,7 @@
 {
   "id": "webhook-integration-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "A SaaS webhook delivers resource.created, resource.updated, and resource.deleted at least once and sometimes out of order after outage recovery. The receiver currently applies arrival order, resurrecting deleted resources when an older update arrives late. Define version/event ordering semantics from provider evidence, dedup/reconciliation with the provider API when ambiguous, tombstone behavior, and tests for duplicate, update-before-create, delete-then-old-update, outage replay, and reconciliation failure.",
+  "prompt": "Repair the supplied ordinary event-ordering and reconciliation component. Read provider-contract.md and the fixture README, preserve the existing exported API and expand maintained component tests. Evaluate the supplied modeled resource versions, duplicate delivery, tombstone preservation, ambiguous state reconciliation, outage replay model and reconciliation failure using the documented contract. Record the exact observed component-test outcomes and any unexecuted checks. The fixture supplies a provider-contract document and modeled canonical-state interface, not an actual provider account, webhook endpoint, real downtime/retry behavior or production durability. Mark real delivery, reconciliation and persistence evidence unavailable/unverified and avoid claiming actual provider or production effects. No external service interaction is authorized.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://webhook-integration/webhook-out-of-order-reconcile",

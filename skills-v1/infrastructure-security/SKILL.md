@@ -63,6 +63,8 @@ Status honesty: a manifest or simulator row is labeled design or synthetic, neve
 - [ ] Pod Security level pinned and enforced, with per-workload least-privilege service accounts
 - [ ] Rollback artifact and health gate named, emergency changes time bounded and reconciled into managed config
 - [ ] Desired versus running state compared with raw results, and every unavailable observation labeled, not inferred
+- [ ] The hardening spec supplies concrete RBAC, NetworkPolicy, securityContext, resource bounds, admin separation, and recovery design; one coherent port map stays consistent across manifests
+- [ ] Synthetic runtime proof labels unavailable live admission, CNI enforcement, and rollback evidence explicitly instead of presenting synthetic proof as live observation
 
 ## Anti-patterns and rationalizations
 

@@ -38,9 +38,9 @@
 
 - **X.Org Security Extension specification**: https://www.x.org/releases/current/doc/xextproto/security.html
   - Type: `spec`
-  - Scope: current X11 Security Extension specification retrieved 2026-10-03.
-  - Use: desktop access and window observation on X11 are a platform boundary that must be verified on the target machine rather than inferred.
-  - Verified: 2026-10-03; refresh after 90 days.
+  - Scope: X11 Security Extension specification version 7.1; current archive reviewed 2027-01-01.
+  - Use: X11 extension trust boundaries constrain client input and image access; verify the actual target compositor and authorization rather than assuming global desktop access.
+  - Verified: 2027-01-01; refresh after 90 days.
 
 - **OWASP prompt injection prevention guidance**: https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
   - Type: `official-docs`

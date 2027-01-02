@@ -1,7 +1,7 @@
 {
   "id": "typescript-javascript-engineering-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply typescript expertise to this task\". The fixture contains a plausible happy path, an adjacent-skill decoy, one invalid or partial state, and a recovery condition that must be demonstrated rather than assumed. The acceptance boundary is typescript-javascript-engineering: Model the JavaScript runtime separately from TypeScript static guarantees. The adjacent c-cpp-systems-engineering discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Malformed external JSON is reaching an event dispatcher after a TypeScript cast. Repair validation at the existing runtime boundary while preserving the public event union and error/quarantine contract. Exercise every supported event variant, an unknown or missing tag, and malformed fields (including nested required fields), rejecting invalid inputs without unintended state changes. Keep handling exhaustive for validated input. Run the repository-supported typecheck and runtime tests, recording actual tool versions, commands and evidence; distinguish static checks from execution and note unavailable checks. Provide the named result and verification artifacts.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://typescript-javascript-engineering/discriminated-union-boundary",

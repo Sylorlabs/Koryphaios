@@ -9,7 +9,7 @@ Start from the buyer or strategic decision, not from a vendor list. Define segme
 
 ## Workflow
 
-1. Define the market question and as-of date. Separate direct competitors, adjacent alternatives, substitutes, and the status quo; do not treat every product sharing a keyword as comparable.
+1. Define the market question and evidence cutoff date. Separate direct competitors, adjacent alternatives, substitutes, and the status quo; do not treat every product sharing a keyword as comparable.
 2. Build a claim ledger. Use first-party product/docs/pricing pages for current product facts, regulator filings or audited reports for public-company financial facts, official statistics for market structure where applicable, and independent evidence for customer experience or adoption. Label vendor claims as vendor claims when they are not independently verified.
 3. Normalize comparison units before ranking. For price, record plan, billing cadence, included usage, overage/metering rules, minimum commitments, currency/tax assumptions, and enterprise/custom-quote unknowns. Do not compare a seat price with consumption pricing as if they are the same economic unit.
 4. Verify capability scope. Distinguish generally available, preview/beta, legacy, add-on, region/plan-specific, and announced-but-not-shipped features. A landing-page checkbox is weaker evidence than current product documentation.
@@ -37,7 +37,7 @@ Start from the buyer or strategic decision, not from a vendor list. Define segme
 ## Failure and recovery
 
 - If a vendor hides enterprise pricing, record `custom/unknown` and model scenarios only with explicit assumptions.
-- If sources disagree, preserve the as-of/version boundary instead of averaging them.
+- If sources disagree, preserve the boundary defined by the evidence cutoff date or version instead of averaging them.
 - If a market-size source uses a mismatched category, geography, or year, do not force it into TAM/SAM/SOM arithmetic.
 - If only vendor-authored evidence supports a differentiation claim, label confidence accordingly.
 - If the requested market does not have defensible public evidence, return bounded unknowns and the highest-value evidence gaps.
@@ -53,7 +53,7 @@ Bad: a feature checkbox grid scraped from landing pages, seat and consumption pr
 
 ## Verification checklist
 
-- [ ] Buyer, segment, geography, constraints, horizon, and as-of date stated before collecting evidence
+- [ ] Buyer, segment, geography, constraints, horizon, and evidence cutoff date stated before collecting evidence
 - [ ] Direct competitors, substitutes, and status quo separated; keyword-only matches excluded with reason
 - [ ] Every material claim traced to a dated source; vendor claims labelled as vendor claims
 - [ ] Prices normalized (plan, cadence, included usage, overage, minimums, currency) before any ranking
@@ -61,15 +61,17 @@ Bad: a feature checkbox grid scraped from landing pages, seat and consumption pr
 - [ ] Adoption signals separated into measured evidence versus proxies; no proxy converted into share
 - [ ] Contradictions preserved by date, edition, geography, or metric definition; unknowns and evidence gaps listed
 - [ ] Reproducible script or command set recorded that rebuilds the ledger from cited sources
+- [ ] Quoted excerpts and claim quotes are sliced verbatim from the raw downloaded response body, not from tag-stripped or paraphrased text
+- [ ] Decision dimensions are defined before evidence collection, adjacent-skill exclusions are stated explicitly, and competitor-chart disagreements are preserved
 
 ## Anti-patterns and rationalizations
 
-| Excuse | Reality |
-|---|---|
+| Excuse                                                      | Reality                                                                                            |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | "The landing page lists the feature, so all three have it." | Maturity and plan scope differ. A checkbox is weaker than current documentation and pricing terms. |
-| "Vendor B is cheaper per seat." | Only after normalizing cadence, included usage, overage, and minimums are the units comparable. |
-| "Reviews and search interest show adoption." | Proxies are not customers, revenue, or usage. Present them as proxies or drop the claim. |
-| "Sources disagree, so average them." | Preserve the disagreement with its date, edition, and definition boundary. |
-| "Enterprise price is hidden, so estimate it silently." | Record custom/unknown and model scenarios only under explicit assumptions. |
+| "Vendor B is cheaper per seat."                             | Only after normalizing cadence, included usage, overage, and minimums are the units comparable.    |
+| "Reviews and search interest show adoption."                | Proxies are not customers, revenue, or usage. Present them as proxies or drop the claim.           |
+| "Sources disagree, so average them."                        | Preserve the disagreement with its date, edition, and definition boundary.                         |
+| "Enterprise price is hidden, so estimate it silently."      | Record custom/unknown and model scenarios only under explicit assumptions.                         |
 
 Use [the maintained source map](references/sources.md) when refreshing methodology or source provenance.

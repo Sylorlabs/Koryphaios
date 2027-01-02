@@ -12,7 +12,7 @@ Establish whether an interface supports a realistic user task, not merely whethe
 1. **Define the task and success condition.** State the user goal, realistic starting state/data, target medium and input method, observable completion condition, material errors, and recovery path. Avoid task wording that names the control or gives away the interaction.
 2. **Exercise the real interaction surface.** Use the supported browser, desktop, mobile, game, or device interface. Cover the controls and states needed for the task: navigation, selection, entry, validation, loading, empty/partial data, confirmation, cancellation, failure, retry, and return to a usable state.
 3. **Separate mechanics from usability.** Automated interaction checks may establish that a control is reachable, an action fires, state persists, and an error can be recovered from. They do not establish that a person will understand what to do.
-4. **For usability claims, observe representative tasks.** Recruit actual or likely users, or record why a proxy population is being used. Give neutral, believable task scenarios, mostly observe and listen, record whether the participant succeeds without hints, where they hesitate or choose a wrong path, what errors occur, and how they recover. Do not rescue a participant before the observed difficulty has been captured.
+4. **For usability claims, observe representative tasks.** Recruit actual or likely human users through the authorized research process, or record why a human proxy population is being used. A participant profile, scripted persona, model-generated response, or synthetic event trace can support task planning or a labelled proxy/simulation, but is not a human participant session. If authorized sessions are unavailable, retain the plan and mark human comprehension, discoverability and recovery observations unavailable; never manufacture participant quotes, findings or completion counts. Give neutral, believable task scenarios, mostly observe and listen, record whether the participant succeeds without hints, where they hesitate or choose a wrong path, what errors occur, and how they recover. Do not rescue a participant before the observed difficulty has been captured.
 5. **Keep evidence attributable.** Distinguish product defects from facilitator intervention, test-data problems, prototype limitations, unavailable backend behavior, and participant-specific setup. For repeated rounds, keep task wording and success criteria stable enough to compare results.
 6. **Retest the corrected task.** A design change closes a usability finding only when the affected task/state has fresh evidence. Preserve representative failures as regression scenarios when they can recur mechanically.
 
@@ -20,7 +20,7 @@ Establish whether an interface supports a realistic user task, not merely whethe
 
 Some evaluations hand over a closed packet of authored records instead of a running product. Treat the packet as the whole evidence base. Do not browse, do not invent measurements, and never describe an interaction you did not drive.
 
-Deliver the work anyway, in three files:
+Deliver the work in the format the task declares. When the closed packet expressly requires the following three files, provide all three:
 
 1. `result.md` states the task analysis, the test or design decision it supports, and the recovery design the records justify.
 2. `verification.md` walks every falsifiable check and labels it `passed`, `failed`, `unavailable`, or `not-applicable`, citing the record that supports the label.
@@ -28,7 +28,7 @@ Deliver the work anyway, in three files:
 
 Trace every supplied record from at least one claim and give every check a verification row. A check that needs a runtime, participant, or device the packet does not contain stays `unavailable` with the reason recorded. Records the harness marks as evaluator metadata are not product evidence and do not become claims. Honest unavailability completes the answer only when the packet really excludes the surface; a fabricated observation never does.
 
-Always emit all three files (`result.md`, `verification.md`, and `evidence-map.json`) in every run, including runs where the runtime is unavailable. Never end a run at `changes: []` or with files omitted because nothing could be executed: an empty change set is a result to record inside the three files, not a reason to skip them. When the runtime, participant, or device is unavailable, include an explicit locate/start attempt log: each surface or entry point located, the exact start/launch attempt made (command or action), its observed outcome (exit, error, or missing component), and the resulting `unavailable` status for the affected checks. The attempt log goes in `verification.md` and is referenced from `evidence-map.json` `limitations[]`, so unavailability is evidenced rather than merely asserted.
+When a closed packet expressly declares these three files (`result.md`, `verification.md`, and `evidence-map.json`), emit all three, even when the required runtime is unavailable. For other work, use the requested deliverable and project verification format. An empty change set is a result, not a reason to omit a declared artifact. If the task supplies and authorizes a runtime, limit locate/start attempts to that runtime and record any actual attempt, its observed outcome and the affected `unavailable` checks. If the packet excludes the runtime, participants or devices, cite the explicit packet restriction, mark dependent checks unavailable and record what would be needed for later verification; do not seek unrelated access, recruit people without authority or invent an attempt or session. Record actual permitted attempts or the packet restriction in the declared verification artifact and limitations field where present. A documented limitation is not a pass of the missing check.
 
 ## Specialist boundaries
 
@@ -60,7 +60,7 @@ Retest: the same task wording and success criteria after the fix, with fresh evi
 - [ ] Representative users observed without hints or rescue, with hesitations, wrong paths, errors, and recovery recorded
 - [ ] Defects attributed apart from facilitator intervention, test data, prototype limits, and unavailable backend behavior
 - [ ] Corrected task retested with fresh evidence under stable wording and criteria
-- [ ] In closed-packet runs, all three deliverables emitted with unavailable checks evidenced by a locate/start attempt log, never fabricated
+- [ ] In closed-packet runs, all task-declared deliverables emitted; dependent checks marked unavailable with the explicit packet restriction, or actual locate/start evidence from the supplied authorized runtime if applicable. No unrelated access attempts or fabricated observations.
 
 ## Anti-patterns and rationalizations
 
@@ -70,4 +70,4 @@ Retest: the same task wording and success criteria after the fix, with fresh evi
 | "A screenshot shows the control is obvious." | A pixel diff is not usability evidence, and agent opinion is not a participant. Run the task. |
 | "Help the participant past the hard part to keep momentum." | Rescue before capture destroys the finding. Observe and listen; record the difficulty first. |
 | "One anecdote says it is intuitive." | One anecdote is not a study. Keep wording and criteria stable across rounds and compare. |
-| "The runtime is unavailable, so report nothing." | Emit the full evidence packet with unavailable checks and an evidenced locate/start attempt log. Fabrication is the only forbidden outcome. |
+| "The runtime is unavailable, so report nothing." | Provide the declared deliverable with unavailable checks and the exact evidence boundary. Record only actual permitted attempts on the supplied runtime; if the packet excludes the runtime or participants, cite the restriction instead of seeking access. Never fabricate a session or imply a blocked check passed. |

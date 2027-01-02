@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "librarySize": 186,
-  "generatedAt": "2026-12-26T02:26:51.066Z",
+  "generatedAt": "2027-01-01T05:22:54.072Z",
   "records": [
     {
       "skill": "computer-use",
@@ -51,10 +51,10 @@
         {
           "url": "https://www.x.org/releases/current/doc/xextproto/security.html",
           "sourceType": "spec",
-          "versionScope": "Current X.Org X11 Security Extension specification retrieved 2026-10-03",
-          "verifiedAt": "2026-10-03",
+          "versionScope": "X11 Security Extension specification version 7.1; current archive reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 90,
-          "notes": "Supports explicit treatment of X11 desktop access and window observation as a platform boundary that must be verified rather than inferred."
+          "notes": "X11 extension trust boundaries constrain client input and image access; verify the actual target compositor and authorization rather than assuming global desktop access."
         },
         {
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html",
@@ -84,9 +84,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
-      "packageFingerprint": "97e93ff85fe6bfcafe200daab0243565a1d1376bd30259c1519f1ab6b1dbed8b",
-      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "packageFingerprint": "e90d51c4278e6b251cc6f87f0c7df6d95668ccb68de6c48d3c9df2a5626c084b",
+      "nextAction": "Every full-task scenario is a registered evaluator environment boundary, so it cannot be executed here: Requires a real supported desktop session with the first party computer use adapter, sacrificial authorized and denied targets, native observation and interaction, permission and identity race injection, model image transport, and recorded native action results; fake adapters or source only simulation cannot certify live desktop behavior.",
+      "updatedAt": "2027-01-01T05:14:39.958Z"
     },
     {
       "skill": "dash-free-writing",
@@ -147,14 +147,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "4da54dbce11bec64223cb318ba7f3f88841fe4babf8cfb52d8763a867f520092",
+      "packageFingerprint": "0ac5289a39276ab6e1d1dfc04a3dc9323f3cb2b1268873a231c546b5bac09548",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "rich-communication",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: rich-communication",
       "adjacentSkills": [
         "dash-free-writing",
@@ -201,18 +201,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 3,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
-      "packageFingerprint": "2eaf41b4ec826360b728b994b5adc637898801c9e035d647ac137871c2cffc2b",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "168a461297a6a232462b406b8bd885c44110a0df45f57e7f57d1d1182d319f97",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "response-style",
@@ -273,7 +273,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 1,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -283,7 +283,7 @@
       "packageVersion": "5.0.0",
       "packageFingerprint": "f232f31f5109222828222a8004a9aaa84ced0ba20e340294c3f4627c7a6c4d2f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "task-routing",
@@ -296,7 +296,7 @@
           "url": "https://agentskills.io/specification",
           "sourceType": "spec",
           "versionScope": "Agent Skills specification as published and verified on 2026-11-01",
-          "verifiedAt": "2026-11-03",
+          "verifiedAt": "2026-12-31",
           "staleAfterDays": 60,
           "notes": "Portable metadata, progressive disclosure, and package structure."
         },
@@ -304,7 +304,7 @@
           "url": "https://agentskills.io/skill-creation/optimizing-descriptions",
           "sourceType": "official-docs",
           "versionScope": "Agent Skills description-optimization guidance available on 2026-11-01",
-          "verifiedAt": "2026-11-01",
+          "verifiedAt": "2026-12-31",
           "staleAfterDays": 60,
           "notes": "Trigger precision and the cost of under- and over-activation."
         },
@@ -312,7 +312,7 @@
           "url": "https://github.com/openai/skills/blob/main/skills/.system/skill-creator/SKILL.md",
           "sourceType": "reference-implementation",
           "versionScope": "openai/skills main SKILL.md content retrieved on 2026-11-01; current commit identity not verified",
-          "verifiedAt": "2026-12-06",
+          "verifiedAt": "2026-12-31",
           "staleAfterDays": 30,
           "license": "See upstream repository license",
           "notes": "Concise discovery metadata, progressive disclosure, and task-specific skill boundaries."
@@ -321,7 +321,7 @@
           "url": "https://github.com/openai/plugins/blob/main/plugins/life-science-research/skills/research-router-skill/SKILL.md",
           "sourceType": "reference-implementation",
           "versionScope": "openai/plugins main research-router SKILL.md content retrieved on 2026-11-01; current commit identity not verified",
-          "verifiedAt": "2026-12-06",
+          "verifiedAt": "2026-12-31",
           "staleAfterDays": 30,
           "license": "See upstream repository license",
           "notes": "Concrete router pattern: normalize the request, select the minimum useful downstream capabilities, and keep narrow requests out of broad routing."
@@ -346,9 +346,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "ffddd2c8fb23c548b4af3829caefe5e9c8ab2cfa47e9a125dc605f5238aedf74",
+      "packageFingerprint": "23504b931886102554eda8fe2673b2022d3ed89e6851e418d932720a3fc1f64c",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "repository-environment-discovery",
@@ -403,20 +403,20 @@
       "fullTaskEvals": 0,
       "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.875,
-        "qualityDelta": 0.875,
+        "passRateDelta": 1,
+        "qualityDelta": 1,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
-      "packageFingerprint": "646d4a2baddb6d965512a1fd4e952fe286d523be2cdb9fd44ae0f74798b046e2",
+      "packageFingerprint": "70ef260738dd3c1055d3a4b2f977ee84d648e5edd9c3ca9b259e78f1cf74762f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "research",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: research",
       "adjacentSkills": [
         "factual-research",
@@ -501,18 +501,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.8950617283950617,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 1,
+        "qualityDelta": 1,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "0ec228a4a7f87d33e8151ddfe949666d051c62411c358806158bcf8dfb5e5a2d",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "39797cb034357d6a34fe28d527280564c51b04a8318d1912340d154d7a982318",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "planning",
@@ -576,7 +576,7 @@
       "packageVersion": "5.1.0",
       "packageFingerprint": "d0c7220becd0078009387a33e5d3cf7c851d4fdcc771cb1100a7f3c747380e42",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "plan-mode",
@@ -638,9 +638,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "532bc83b1fcea6f672465bc825a798bb98b94310491c0ad6785acfc0ca1d3c3d",
+      "packageFingerprint": "ea77212b9d9e606b14301a5d46ab5909380fdb8422bec5eafa1451cdce19e066",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "implementation",
@@ -712,7 +712,7 @@
       "packageVersion": "5.0.0",
       "packageFingerprint": "14f27d8765b42f3c5f0ee9349af0ac44ea2baeebe8577d49b91738e3e6d95f4b",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "debugging",
@@ -763,9 +763,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
-      "packageFingerprint": "cdd2bfcc8922de5893aa95f09054c496ac632d9c03d4f2786cd6462c94e23d50",
+      "packageFingerprint": "6442f4ecd0c63fe02c98c74f5adc3cdeb2dfa3c447e8012f13c858babdc96cac",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "verification",
@@ -932,14 +932,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "d652784583c2675627e2830446908d001ac3572d78b565c2cdf180e4419421fc",
+      "packageFingerprint": "708f797735bd05981c8b5a853da5f12a5939dbe605576cd7ec1ddaf431c29d10",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "critic-auto-selection",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: critic-auto-selection",
       "adjacentSkills": [
         "accessibility-verification",
@@ -987,23 +987,23 @@
         "individual": 3,
         "scaffold": 0
       },
-      "fullTaskEvals": 3,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 5,
       "uplift": {
-        "passRateDelta": 0.4827586206896552,
-        "qualityDelta": 0.45689655172413796,
-        "verificationDelta": 0.034482758620689655
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.6",
       "packageFingerprint": "11c7cbec0f773f6c33e2c3f777d68c80e07e782b9e00fd9ba7c3fb1f0de38b4d",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-26T01:55:29.860Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "critic-review",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: critic-review",
       "adjacentSkills": [
         "accessibility-verification",
@@ -1051,18 +1051,18 @@
         "individual": 3,
         "scaffold": 0
       },
-      "fullTaskEvals": 3,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 4,
       "uplift": {
-        "passRateDelta": 0.4482758620689655,
-        "qualityDelta": 0.4482758620689655,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
       "packageFingerprint": "9a6f081c4a12d0bb05f7f714946877adeb7d08aacd7a31c5ada553f9f92d2a1c",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-26T01:55:29.860Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "security-review",
@@ -1152,14 +1152,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
-      "packageFingerprint": "89660b97a817aa32ffcbabd8c4be6eef25a53a918d43f565027d8f6d937956c8",
+      "packageFingerprint": "e49f41e2b6296cca6826390c46c7313e1846d3e4b49be22248effa32f6c26e61",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "frontend-engineering",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: frontend-engineering",
       "adjacentSkills": [
         "angular-engineering",
@@ -1235,23 +1235,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
         "passRateDelta": 1,
-        "qualityDelta": 0.9666666666666666,
-        "verificationDelta": 0.07777777777777778
+        "qualityDelta": 1,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
       "packageFingerprint": "9c41ddb17db2021028b543bc39d022c1198165bd1d7d9f4543ac87d8e68c7fe1",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "web-interface",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: web-interface",
       "adjacentSkills": [
         "accessibility-practice",
@@ -1326,23 +1326,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 4,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9059829059829059,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 1,
+        "qualityDelta": 1,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.7",
       "packageFingerprint": "2678246127f4413b6c32d044da49d291ccbe883145c79326d593a1618e87fd88",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "native-interface",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: native-interface",
       "adjacentSkills": [
         "accessibility-practice",
@@ -1404,18 +1404,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 1,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
         "passRateDelta": 1,
-        "qualityDelta": 0.9579831932773109,
-        "verificationDelta": 0.023529411764705882
+        "qualityDelta": 1,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "6bf0f9e8e7c97f29e169804543a911dfa035dcf7ad46db195046c60fbf3ec7cf",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "terminal-interface",
@@ -1480,14 +1480,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "df940e403ffa44651c90d8132eefbfdc851bfbebec3ec6bf2a9987a6d2b7755a",
+      "packageFingerprint": "88cc17d090fa66e2acbf404b2f84dbfa9cfa525bf64872e7526e506a8803c78f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "novel-ui-toolkit",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: novel-ui-toolkit",
       "adjacentSkills": [
         "accessibility-practice",
@@ -1549,18 +1549,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 5,
       "uplift": {
-        "passRateDelta": 0.5555555555555556,
+        "passRateDelta": 0.5,
         "qualityDelta": 0.5,
-        "verificationDelta": 0.1111111111111111
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.7",
-      "packageFingerprint": "dbf99528bb9b25330bcf9cb4032ac998e4d70b929ef9f99c3212cbbf1c8e3dbe",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "552513dafc4366869a6f61ad9042ea427bd31ad517231d579d14e99430a66168",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "game-spatial-interface",
@@ -1624,14 +1624,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "2c5e49d6b844f71f76744d54cc459df8c47686a04474d156175407d252f78597",
+      "packageFingerprint": "57261ee3a46ab77d8931d9d547b9372954457ea76232ad876cb4cc3eb3d86f44",
       "nextAction": "Every full-task scenario is a registered evaluator environment boundary, so it cannot be executed here: Requires a real VR/AR spatial runtime with input, occlusion, placement, recovery, and rendered-state evidence; no faithful device harness is registered.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "embedded-interface",
       "cohort": "base",
-      "v1Status": "evaluating",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: embedded-interface",
       "adjacentSkills": [
         "accessibility-practice",
@@ -1674,7 +1674,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -1682,9 +1682,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "14596f39ce819d6baa973ca81ec951b113f0082d9462d23d68f1abe18f798a89",
+      "packageFingerprint": "839f26595fe0dd89ff8a62ecc8aec8b9810dca4a4cea5dd5d4e8b4473733a895",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "backend-engineering",
@@ -1785,14 +1785,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "2c4c10337868686529bb507c92483531a8c828b383624d0c83ba94a2e41bf1bf",
+      "packageFingerprint": "907422cf9df19a25d4851a340f0f111dd3a72438962dc480088d0c89e5f79093",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "in-process-backend",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: in-process-backend",
       "adjacentSkills": [
         "backend-engineering",
@@ -1853,23 +1853,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 4,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.4527777777777778,
-        "verificationDelta": 0.05555555555555555
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "409f1272fd202d19d3b2b3570ee53ee1d6b86adae4476c7b364bbffcc1653729",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "0d942b4ca966a9be4c7e390bd3ca9e92bdf72bdd4162c320e92c42eed06cd615",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "local-service-backend",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: local-service-backend",
       "adjacentSkills": [
         "backend-engineering",
@@ -1922,23 +1922,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 3,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
-        "verificationDelta": 0.05555555555555555
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "497fef3d76008bd2b6523a7a732df7fc2509b4b69152caa56732633ae1059086",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "32ae9aa31abb7fb1b4c5b5be84934aec8b00f14f553b781fba609c3694ae1ffe",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "network-service-backend",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: network-service-backend",
       "adjacentSkills": [
         "backend-engineering",
@@ -1995,18 +1995,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 3,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
+        "passRateDelta": 1,
+        "qualityDelta": 1,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "6165aa074f493cd9a3678b6537251925f11766a897b1c01d2985c28b33a64bef",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "4cbe9b4b623ce42a44a47b4473f01337eac8b91871888458331263a18e0a1da4",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "distributed-backend",
@@ -2099,9 +2099,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "5eb8f5a6caad66ff54ad1109cde2e9bdbae5eaaf1d3824acb65c4e85c740a6a5",
+      "packageFingerprint": "0632e433a63f3d84205f5bd77c79922b49fe9eae492d998e710abc8994a68b0f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "compiler-runtime-backend",
@@ -2162,9 +2162,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "98a9dcfea317e71c6e016229b26f05a18d8ab743de5c4ea377dd5c91afd54415",
+      "packageFingerprint": "1c2a68a18a1bacdaa7bf7f65523c9b4ae3fa617b1db91445b64f9f403b71fa10",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "testing-engineering",
@@ -2245,7 +2245,7 @@
       "packageVersion": "5.0.0",
       "packageFingerprint": "21ef0a1411f6ae6f55dd5a524db8094029e9894c09a682359357ee03ebbac860",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "deterministic-contract-testing",
@@ -2355,9 +2355,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "57ed4e4c4caca3072f88cf88fd92925061b39c3f610eb05fab89250589c9836a",
+      "packageFingerprint": "1da9a8ca99069b2a970558719f5a2c53556870b82eba2627ea151818bb1f3491",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "property-fuzz-differential-testing",
@@ -2458,14 +2458,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "da203a5d0e1859776bf5adeb19d29a29369eb427c123310a9c3b5b9a1d30cf83",
+      "packageFingerprint": "7064a3ae70ca623a0e5d609408c0e1d439b00bd5f144e69532e84a11d0a14bd6",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "integration-fault-testing",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: integration-fault-testing",
       "adjacentSkills": [
         "deterministic-contract-testing",
@@ -2521,23 +2521,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.4666666666666667,
-        "verificationDelta": 0.05555555555555555
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "74f59e4ec459b769790e1c077d622efe71e4c6e749fc8467b84ca8d31f82ffde",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "16d4908d051910c05108eb718dac728a09c7935745b29b296ec7ac0d66f41b9a",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "interface-usability-testing",
       "cohort": "base",
-      "v1Status": "qualified",
+      "v1Status": "evaluating",
       "steward": "ChatGPT web: interface-usability-testing",
       "adjacentSkills": [
         "accessibility-practice",
@@ -2596,18 +2596,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
+      "fullTaskEvals": 0,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "691b80dd9997bcd668d6df4f2ce1c1fee2d835b1fb4c5d4647fcb31195ab220d",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "8c0b9c5b4102e6689fdad327f273ea3c084751e2dda1ec9a8bcc0952dbf50101",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "performance-testing",
@@ -2686,9 +2686,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "6c5f187b920a70739ec5fe286c998409666933dc8a12920912128f7ba0baa3e1",
+      "packageFingerprint": "c0c808315c5c8ae1f8fb0bad8b89ea6dc6655eebffca9ea446cfce0865b8e8d8",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "simulation-device-testing",
@@ -2818,9 +2818,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "3f576e5c7e7c0048838382c1132ceeb2ce2f80a2bd33374c0cb0f4d2ebed2381",
-      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "packageFingerprint": "6ef118fe04a022a001b814e8d36896189a410b13c2f66ea5e3eabee20c025230",
+      "nextAction": "Every full-task scenario is a registered evaluator environment boundary, so it cannot be executed here: Requires the declared physical-device evidence for the full-task contract, with independently verified cross-level results. The existing emulation-only component does not provide that evidence; no faithful full-task environment is registered.",
+      "updatedAt": "2027-01-01T05:14:39.958Z"
     },
     {
       "skill": "data-analysis",
@@ -2878,9 +2878,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "4bae0450ef38beec8b3530cba4c62453b4005141f697189cb8a409a3cee4f278",
+      "packageFingerprint": "b8db9c39ffc847e428a61d92d59d0fb313bcdb3de7c439391b07b41e598dda40",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "documents-communication",
@@ -2981,9 +2981,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "240d11388df75fe681ecd010f46bc82a14aaef8d0fd5c305cf79762cdd704d88",
+      "packageFingerprint": "811131dabd55fa0c5d566343e9d320320a0b45d4b53b268c1ad1585a522b9ce3",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "skill-authoring-evaluation",
@@ -3099,9 +3099,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.6",
-      "packageFingerprint": "efde1f2d85c4c8a80603541d1f99a32cd86e428a3d3c37def3d64f1c25b6bb95",
+      "packageFingerprint": "8e7a2299fc1f8799dbe31ffabee8237f0c08b9f3bee3715523f463bdd1c50557",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "human-experience",
@@ -3187,7 +3187,7 @@
       "packageVersion": "5.0.1",
       "packageFingerprint": "611440d352de444c17b44400f3d4e28a16f4bbfb881a5f420a7811dc3b27b47c",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "user-research",
@@ -3272,7 +3272,7 @@
       "packageVersion": "5.0.0",
       "packageFingerprint": "fa2662356f81f4e498f159cad9af035498353e8c302f7bcbc5c11606778bbcdd",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "interaction-design",
@@ -3344,9 +3344,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "9681bd135ad26effbaff1fab2708d849c0b341c9658187b40c9341378229d058",
+      "packageFingerprint": "768149180884e42e9356d6b6376bc1ef1b98caf1306bd5017428c1ff11a2bff5",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "information-architecture",
@@ -3423,7 +3423,7 @@
       "packageVersion": "5.0.2",
       "packageFingerprint": "22253879f6860d09ffab96fb02e84934d1df248ad8f7fdd480d88984ba1c0439",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "visual-interface-design",
@@ -3518,12 +3518,12 @@
       "packageVersion": "5.0.2",
       "packageFingerprint": "6b3fd75cb208b815838701558a036562a93919cf6a013f5c1586034f62c4bc7a",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "design-taste",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "evaluating",
       "steward": "ChatGPT web: design-taste",
       "adjacentSkills": [
         "data-visualization",
@@ -3600,23 +3600,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
+      "fullTaskEvals": 0,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5555555555555556,
-        "qualityDelta": 0.4920634920634921,
-        "verificationDelta": 0.1111111111111111
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
       "packageFingerprint": "254cdc65626e17e8689492c81fec92f928432b77468e444f28de09bb2e3746c2",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T23:30:49.401Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "content-error-design",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: content-error-design",
       "adjacentSkills": [
         "accessibility-practice",
@@ -3680,18 +3680,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
+        "passRateDelta": 1,
+        "qualityDelta": 1,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
-      "packageFingerprint": "07fad5f34304b38a290c95673ee4681555c2b427aad78ad0ad67e5710a5b582d",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "60bd60f55882221e92acdf9d71a996d6a67157bb6063ec161e68462f1fec5e8e",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "accessibility-practice",
@@ -3776,20 +3776,20 @@
       "fullTaskEvals": 2,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 1,
-        "qualityDelta": 0.9576923076923076,
-        "verificationDelta": 0.07692307692307693
+        "passRateDelta": 0.9615384615384616,
+        "qualityDelta": 0.9403846153846154,
+        "verificationDelta": 0.038461538461538464
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "69c06a6370dfed1c6d7efe935ba9026eed4ca6ed88c5c0071576c03c892da153",
+      "packageFingerprint": "27b1ce73a923beb6e4e5f39e6b036af4ac42108bf3665235caacc126580ec304",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "updatedAt": "2027-01-01T05:16:59.974Z"
     },
     {
       "skill": "usability-evaluation",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: usability-evaluation",
       "adjacentSkills": [
         "accessibility-practice",
@@ -3851,18 +3851,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9166666666666666,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 1,
+        "qualityDelta": 1,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.3",
       "packageFingerprint": "69d2226e3afdb6a0f5bc27a718a0b7fc361cf58b0614a0c724cee8b2d53fd9ac",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "developer-experience",
@@ -3964,7 +3964,7 @@
       "packageVersion": "5.0.0",
       "packageFingerprint": "4dc16be0f4b0daf5064ab851dc9ab007f7f198d95608f1875fb916b13dce9b8b",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "architecture-planning",
@@ -4031,9 +4031,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
-      "packageFingerprint": "5acfde67e8e47ed052caa413d93d980faa51ee9f3bc6c8ca39bbe788a8e0cc0b",
+      "packageFingerprint": "dfc39f8bb130905e43ca177444613505c120e3283faa2e260e5e8a027858ccf8",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "migration-planning",
@@ -4106,9 +4106,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "6c39e7d0f37f26ca67adcb0e8c4570e1477188604675f1815e47b93d06d1397e",
+      "packageFingerprint": "763fb5d919206e4b964f186a99917b58b38a2d2a93eb87f00940a05475a9aea3",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "release-planning",
@@ -4173,9 +4173,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "199d507a58d6e18356eb73f78db2d2c7fc48e2fe385348417e59e06284a68a3f",
+      "packageFingerprint": "e67ce36079ecd2f39c6155e63d22ef17033ebbb7d6c94a5d19a32551dc96a522",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "feature-implementation",
@@ -4238,9 +4238,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "86108aa02aad8973eea48233bd0b71f5ef0263a75eae5778293c26be645403b1",
+      "packageFingerprint": "49bb39e75e58575e6eb45053f8bfb22f19a33653d699a031a99e673e0accb9e3",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "refactor-implementation",
@@ -4303,9 +4303,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "4e6bf6318c75d736b037fd6f80284b0eee24fe927b09d2ea1f3e3095799819e7",
+      "packageFingerprint": "135fb3a1ace9adf593ce8e66d2025e718f8e55e8d8ba61a0df11f724e5386392",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "integration-implementation",
@@ -4379,9 +4379,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "0a5305b250af99e953ea8b35b629ea680e03e582cab89eb1a432775aa5e0a272",
+      "packageFingerprint": "0298ef06cec2328b05626eedb78dfd22fbae4b8415ff07c6ead352a689631b41",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "deterministic-debugging",
@@ -4424,9 +4424,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "acc68e86c1d160ccb2a8784dac13ada8b64a58ed895cf5d9ee8b148bcc3b1cad",
+      "packageFingerprint": "50626a946c3f6ba1d825e7c813e847aec81765e6a9cab0cdf9e9461f3470c736",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "concurrency-debugging",
@@ -4478,7 +4478,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 6,
+      "openRegressions": 7,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -4486,9 +4486,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "2aa14802d29955845b5bf2f37b15243db39c48a56e36e0da14dfc44848948393",
+      "packageFingerprint": "82c87565dc1534648eb983be578126181ca723364a0008e2e64502741a299985",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "distributed-debugging",
@@ -4541,7 +4541,7 @@
       "packageVersion": "5.0.1",
       "packageFingerprint": "1d66af8a47fe9c4fbada6259ae0e1cbdfc20acfa7e0dd89cfe8f6df475debeec",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "performance-debugging",
@@ -4597,7 +4597,7 @@
       "packageVersion": "5.0.0",
       "packageFingerprint": "677f1cd090a8891002f55fc40e22dd20b24ff995fc8634fbb0ed701298456ea8",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "hardware-runtime-debugging",
@@ -4673,14 +4673,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "52e3c5056b7f57cfefc60d19fedd200a5ae06fe380d407633fbe51720e590e1d",
+      "packageFingerprint": "3dced98ae8285ec674f9194839a57c4a5c56fc0c97c0e782d84715e447b4f0c4",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "functional-verification",
       "cohort": "professional",
-      "v1Status": "evaluating",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: functional-verification",
       "adjacentSkills": [
         "accessibility-verification",
@@ -4745,7 +4745,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 0,
+      "openRegressions": 1,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -4755,7 +4755,7 @@
       "packageVersion": "5.0.1",
       "packageFingerprint": "4a8855996c0901ab39136d5c81c27aa20e0303e8710c432acf4d9c8280fd4bfb",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "visual-verification",
@@ -4846,12 +4846,12 @@
       "packageVersion": "5.0.1",
       "packageFingerprint": "b27efc16472b5d68755258f88709a6c9cdf335d35964bf82c9fd2778811db849",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "accessibility-verification",
       "cohort": "professional",
-      "v1Status": "blocked",
+      "v1Status": "qualified",
       "steward": "ChatGPT web: accessibility-verification",
       "adjacentSkills": [
         "accessibility-practice",
@@ -4932,18 +4932,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 0,
-      "openRegressions": 2,
+      "fullTaskEvals": 2,
+      "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.5,
+        "passRateDelta": 0.4444444444444444,
+        "qualityDelta": 0.4444444444444444,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.0.3",
-      "packageFingerprint": "3f8d96e9650407291f838e4479b2eccf7c1859018a83d13b78f67767d505a149",
-      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "packageFingerprint": "9def6251c4aca91cf7a60464bdc3068ac6cbf11e9ec214b22a09b54e6916b183",
+      "nextAction": "monitor regressions, usage signals, and source freshness",
+      "updatedAt": "2027-01-01T05:22:54.072Z"
     },
     {
       "skill": "reliability-verification",
@@ -5030,7 +5030,7 @@
       "packageVersion": "5.0.0",
       "packageFingerprint": "e2e662574fc6527477b7706b390f3e625975c0978d428c4bda2b43212c2b2016",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "security-verification",
@@ -5125,7 +5125,7 @@
       "packageVersion": "5.0.1",
       "packageFingerprint": "1f6ec2c4a185d6c3b3cd9a34f00bb816839c62584f042998a1a35dddde942927",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "performance-verification",
@@ -5202,7 +5202,7 @@
       "packageVersion": "5.1.3",
       "packageFingerprint": "de523211333654e048b68cdb978b323608ed9239342c31422fa5e9887d4439cf",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "technical-communication",
@@ -5288,9 +5288,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "a27463f6872e1821d930cf796145312924a4385cf322ffb37d13082f866ee4c2",
+      "packageFingerprint": "e010f62dac77e0e90c8efeea3b12f6924935ec945efdeecdfad66cf30207806c",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "executive-communication",
@@ -5367,9 +5367,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "05bbf3a2b5c8f451547760d477b9f9b1ae0d421ef64eeee506ed709ec666769c",
+      "packageFingerprint": "1f4c8ddde7c0b4196d804b86b6c178e1c4f6e2d2661393e49670b9b0c679a6fc",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "instructional-communication",
@@ -5470,9 +5470,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "840ca4648ee31786dca0399671df35f699007bd3bd0b59a61db328e779efd959",
+      "packageFingerprint": "5117f69822788899b6e25d1a1ea2eae1211addcc13b6821964ca7127d53c01ef",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "reference-communication",
@@ -5566,9 +5566,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "4bd5e4c36b3ab4a7bac2895c1558e6b971fbe598da85b8e1eb2e0c10bd6509fd",
+      "packageFingerprint": "3f5f7a31adc2e233ea5d48d590b1f6adef97ff84c549284a02e73ddd6a7abe61",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "application-security",
@@ -5674,9 +5674,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.3.0",
-      "packageFingerprint": "0f1f494fafc16ff9bddb3404280e56d1abae23c8173bc687a7333443ad3abdef",
+      "packageFingerprint": "65848a89a74283854d1e730b297251c2d57720aedc6a43c452c84485bbba9828",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "infrastructure-security",
@@ -5797,14 +5797,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "5d1d1219464281eb54813689811df97ef7226cbbfc736ac66c2638ebce3c53ca",
+      "packageFingerprint": "4b26a10e7e7b620a90e4480542829f838040fd3c48e587f7deb72d5259142e83",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "authorization-security",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: authorization-security",
       "adjacentSkills": [
         "agentic-systems",
@@ -5857,18 +5857,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
+        "passRateDelta": 1,
+        "qualityDelta": 1,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "3b0b14ddd9ccc1f5332dac7249da9246d9c8deac4c718e89eed7e55037659e9f",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "8e48d484c3243e8338a58f6fbb0d30f51f32d07ca7904d559ebe4f53fed9ef13",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "supply-chain-security",
@@ -5979,12 +5979,12 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "6297b2e360c01904a27171587c12021275fec447d9a273f7ee548b04ca34b4cc",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "privacy-engineering",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: privacy-engineering",
       "adjacentSkills": [
         "ai-safety-evaluation",
@@ -6029,23 +6029,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.9444444444444444,
-        "qualityDelta": 0.9444444444444444,
-        "verificationDelta": 0.05555555555555555
+        "passRateDelta": 1,
+        "qualityDelta": 1,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "7d4b40a37c3a807b1352275d3c99abd475d98989b275b4667aa852dfde9d4156",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "93610d8fea72af27c58052d89e74fdc268d58bca1853609ca7adb18cfdaeb650",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "embedded-device-security",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: embedded-device-security",
       "adjacentSkills": [
         "ai-safety-evaluation",
@@ -6101,23 +6101,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 5,
       "uplift": {
-        "passRateDelta": 0.8888888888888888,
-        "qualityDelta": 0.8888888888888888,
+        "passRateDelta": 1,
+        "qualityDelta": 1,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "99e10d904eb7cf87a1c4b7d8e2425c96a448e7dc9b9d330584ec62facb4e48ec",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "6b0b3cdd01a0835e6c2cb1546f2d11d6a65fd299ef5a43e06efda69e00d3ab1b",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "language-runtime-security",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: language-runtime-security",
       "adjacentSkills": [
         "ai-safety-evaluation",
@@ -6179,18 +6179,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 4,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.9",
-      "packageFingerprint": "60d4135f2c2018dc9548f10d5469918357499983ec6ad1d6221550680cbbee3e",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "c3a3d3bb82730f7097299685510c88072538c37218797d06f73102e121980b28",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "exploratory-data-analysis",
@@ -6239,9 +6239,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "2668036ffa8e1e6f2c2f684376244bf2250400428e63a7d50fe3c4644ddefdf9",
+      "packageFingerprint": "43f1d4d46efa2a795e976f80a686037602955444bdc08582e06c1ccb337bf5a5",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "statistical-inference",
@@ -6291,9 +6291,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.1",
-      "packageFingerprint": "adb84469d598dba6a8e6a397a7ce480de150055538167cd4ad636de08b2e0901",
+      "packageFingerprint": "bf11a59e9a46148fbcd3b3f32456b8b76f514ea6bafaee060e1099cebb27194d",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "experimental-analysis",
@@ -6374,9 +6374,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "8dd0f16911f3a9b201d259aacb88319a0f7fc89472d6a2c565b17a2ed3c8ee00",
+      "packageFingerprint": "410521564f53c744da4eaded8d45c2e7c5c25994fc64e4c8646258007e780e8d",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "operational-data-analysis",
@@ -6442,9 +6442,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "9b75680e01fd6054c43c178d2ab2c97bf132bbebb4c04887afa0c4f15a6c560a",
+      "packageFingerprint": "6b0cd2bb81a448873755f6351a53393bcf52060fa1f4ac8b338ac6e8458901ad",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "data-visualization",
@@ -6503,7 +6503,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 10,
+      "openRegressions": 11,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -6511,9 +6511,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.10",
-      "packageFingerprint": "76d4e473584c6f2a72f24e45a7d880c197d4af4948efb28b0308e98121cc6505",
+      "packageFingerprint": "ce4ba722b1dd07a3d3bcacb0da52f92c730887f4ecdfa55f7292b1bf79bff202",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "ml-evaluation",
@@ -6618,9 +6618,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "3f564cefc5a4f8de1815b13493249415b4f1e0acba4163899387073af03a1dc0",
+      "packageFingerprint": "0e651e39ebbd81392e546a2b70b62e6da176e6762ddf02cf96e7f30d4f8889bd",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "factual-research",
@@ -6719,9 +6719,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.6.0",
-      "packageFingerprint": "5406806630f04fb85e3576ed3afeebed8333464061e65e03c4848cd80d259fb2",
+      "packageFingerprint": "5a77a8e952aef54b83431fc05b2e994055c1d0827d0b434125840e75df224f37",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "literature-research",
@@ -6835,14 +6835,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.11.0",
-      "packageFingerprint": "ff8c283e790aac8757959149670ff60571a6c23a673dbb24168846e769179750",
+      "packageFingerprint": "cd8c2d0937bfce4e3764266fb481b9f629ffff8e967dabb976b33dc81cb44847",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "market-competitive-research",
       "cohort": "professional",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: market-competitive-research",
       "adjacentSkills": [
         "factual-research",
@@ -6906,18 +6906,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 1,
-        "qualityDelta": 0.9534050179211468,
-        "verificationDelta": 0.1111111111111111
+        "qualityDelta": 1,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "2b13f053c0b520cfba226351ac76a4b0768401c5a912fee6aa71481fb5d7d3e0",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "b032eb5c1d4cddb95b465a16ef980ba55d6f72855fc17b3c3a31632734ce8629",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "repository-research",
@@ -7000,14 +7000,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "9b0574b481034c888033610fddf1daf8360af40d7043b91bf8dcb9b4952f17bc",
+      "packageFingerprint": "32d00527c32f33a58bfa2c268435a5b863b4c6132467ba4a8ac2a0b8bf6b27d0",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "typescript-javascript-engineering",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: typescript-javascript-engineering",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -7080,18 +7080,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.46111111111111114,
-        "verificationDelta": 0.05555555555555555
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "b151f721fa067f903e3c1d6497105f6434fe26cc30c123fefbc2af7785e86b5c",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "packageFingerprint": "2fb82905665da99ae36d7d6e8be0c1ea03d1889d8ce84abe30a3be4dcddfe730",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "python-engineering",
@@ -7172,7 +7172,7 @@
       "packageVersion": "5.1.1",
       "packageFingerprint": "6612881efba927d3955d875f18d9db01aa077863b4490da35f45d9b478a9bf04",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "rust-engineering",
@@ -7261,7 +7261,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "22c65e42caa6fbb379ed0d155e23e84da8b613adacce34229187b40afceb2ff4",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "go-engineering",
@@ -7396,9 +7396,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "1aa444f3d621ab98203ee1db80477fb33aee481e9c5acc4bc56ef1f154773803",
+      "packageFingerprint": "70d59b61f7e7732baa757a4477a456e1c03ef77563b4cc4d6133047450ce6255",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "java-jvm-engineering",
@@ -7501,9 +7501,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "08b07cdf61ab36a84e3f8f3d386378612b4b17a2b4597ce6276ca6324d26d0d9",
+      "packageFingerprint": "635bb8955f0ceed173380bdeb1cc7e5fda7cad758719ece4f023d09271d6f7ce",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "kotlin-engineering",
@@ -7584,7 +7584,7 @@
       "packageVersion": "5.1.3",
       "packageFingerprint": "14b56fbad8df209d71aa9f7d5760e3810f160b8f37568107a2ea7c3ac168320f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "swift-engineering",
@@ -7665,7 +7665,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "e4198ca98bd402b82eeb4e97399ab34c05e3e441f2a726e70e46d7857aae85b0",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "c-cpp-systems-engineering",
@@ -7770,7 +7770,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "748114d3d9600622c2956aaa6c45b12e2adffe1b1c04991cdb02d6bd9310b283",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "csharp-dotnet-engineering",
@@ -7913,9 +7913,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "59aeaf10219bdb1a745fa12bf9377fb77c7a41fa730f5a9950950842987527c5",
+      "packageFingerprint": "24dd957198d2d35a0c8107b0f0d1941604e93df64d7a0942aaa9d61d4056a563",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "ruby-engineering",
@@ -7994,7 +7994,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 4,
+      "openRegressions": 6,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -8004,7 +8004,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "a5e38b6c89799ad879dd301255bb8859cb5edeb9e1d6ea898c9411b68a417de0",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "php-engineering",
@@ -8093,7 +8093,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "b264940ef183e94335c41919dca081c9d8987bd4c63dd6db14d36c9efe6eac0e",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "shell-cli-engineering",
@@ -8140,7 +8140,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "0499b532f282b337788837ab798a5e1c7ddcef10884edae2a3ef0b287deadab9",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "react-engineering",
@@ -8227,11 +8227,11 @@
         "qualityDelta": 0.5,
         "verificationDelta": 0
       },
-      "freshness": "fresh",
+      "freshness": "stale",
       "packageVersion": "5.7.1",
-      "packageFingerprint": "1e73883209b4d1ea275e8202cdecf92df64b78b29839fe70ddffbe389849c4e3",
+      "packageFingerprint": "31dff698c86d7dac9dbd2aca68842ec08ef8519102aa563bd11aaf8c7c2244b7",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "svelte-engineering",
@@ -8320,9 +8320,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "26172d1a88068d8334c56920bf7ff07b650d16384e7ec4f619071ca910a4b349",
+      "packageFingerprint": "8d91b86b87fa2cda528715d991c9878453508a005caffc31a172be2fd128559f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "vue-engineering",
@@ -8411,9 +8411,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "5bfcf4c61499b938f463a10963a6143a6b3bcf2dc4ec7cea2fab25c6b9de3875",
+      "packageFingerprint": "43c24cd184ba1e8f16e3fa09533791a85c49dc27361a5b78686cea47da063263",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "angular-engineering",
@@ -8521,7 +8521,7 @@
       "packageVersion": "5.2.3",
       "packageFingerprint": "7e1834ede4ce0a344902edc4e443f096fbce64a759a4febcad59f6ced3f872dd",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "nextjs-engineering",
@@ -8582,9 +8582,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "098da973741bcf4b23993ee184979a66d91870fd02d31c3f43fc391d0e8db850",
+      "packageFingerprint": "61548378f46d2e4927e7fa9a7a68346847ff6d148f520742cc3275e72b086a9f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "nodejs-runtime",
@@ -8654,7 +8654,7 @@
       "packageVersion": "5.1.5",
       "packageFingerprint": "b4697bce2f73b669f6e887eb20894adf11d78d62dfaf38d296b339d3db803c59",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "bun-deno-runtime",
@@ -8714,14 +8714,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "4e56c7329e7edaf7cfa21d5e9ff3661eef7cdf71d606018dd51eef741708cd44",
+      "packageFingerprint": "47fb9a3c457ca0cce888674f12ee766090b6521d8c4736a8f79c179e780051ec",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "ios-swiftui",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: ios-swiftui",
       "adjacentSkills": [
         "android-compose",
@@ -8775,18 +8775,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 4,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
-        "verificationDelta": 0.05555555555555555
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "dab3d3ce35cb85c1e47b33a0892cc722b68b1e9f94e014c6e39e729c4c0b182c",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "nextAction": "Every full-task scenario is a registered evaluator environment boundary, so it cannot be executed here: Select an exact, already booted iPhone UDID using KORY_IOS_EVAL_IPHONE_UDID Select an exact, already booted iPad UDID using KORY_IOS_EVAL_IPAD_UDID",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "android-compose",
@@ -8854,9 +8854,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.0",
-      "packageFingerprint": "7bab6dc0c1f07a7c9f3494ada04ef89d8ff05df97bbd6f6d5f99a89d77460e9b",
+      "packageFingerprint": "b74da8c5d24e96d4427071d6f3c037f0fa841428f4c73f3935349eba8a0585fb",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "react-native-expo",
@@ -8925,13 +8925,13 @@
       "freshness": "fresh",
       "packageVersion": "5.1.1",
       "packageFingerprint": "18ca94d1d50bf69a55b72fa0489b2257ea2732e29ae3d3856df4d4e37b10e89b",
-      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "nextAction": "Every full-task scenario is a registered evaluator environment boundary, so it cannot be executed here: Select an exact, already booted iPhone UDID using KORY_IOS_EVAL_IPHONE_UDID",
+      "updatedAt": "2027-01-01T05:14:39.958Z"
     },
     {
       "skill": "desktop-electron-tauri",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: desktop-electron-tauri",
       "adjacentSkills": [
         "android-compose",
@@ -8994,18 +8994,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.44949494949494956,
-        "verificationDelta": 0.005050505050505052
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "c8caa8a6fa8b17fcf9710b213b54019d90e93268dbe055f3eb12d6006e08dbea",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "38877bbbe1ce2ba92a41cce5175559dc4ebc9bbc8e3d4af34be43d3bc8c06a0b",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "relational-data-modeling",
@@ -9062,7 +9062,7 @@
       "packageVersion": "5.1.1",
       "packageFingerprint": "aead2b439a273daa83bd1edd4cfd08b0b8880e6cc1675dc6265cd1795e299971",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "postgres-engineering",
@@ -9154,7 +9154,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "25f75eaa12748164b6219b9d8b5b83ddeb5cf9f57166bc928f87a6d394172b58",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "mysql-engineering",
@@ -9228,9 +9228,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "801d4ede97e7dcb46a21f875cd9ae013e7ffb84c2dd830a3ef978544cfe1c714",
+      "packageFingerprint": "a895322b22697fc2ab201f95fe90ab5e025924d6b3ea4009fe7bdaf694a87de8",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "sqlite-engineering",
@@ -9274,7 +9274,7 @@
       "packageVersion": "5.1.1",
       "packageFingerprint": "e2e7376fcdb8536b6e219b558b1e0904ac4f42fae2ebca5a46d855dcf7e6850a",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "redis-engineering",
@@ -9352,7 +9352,7 @@
       "packageVersion": "5.1.3",
       "packageFingerprint": "9cd0f36bb102cb8c1c9d79fe8969118aa3d633c410420a02d7b6669e7da7d181",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "mongodb-engineering",
@@ -9436,9 +9436,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "6a84c00126b74752c64e6b6f5da50c687050ca4c784b667b8d63a6cbb613b236",
+      "packageFingerprint": "c96b664e103b55c09a3e55add344f287e7d2a76b37cbd4fccd16876ae5c56106",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "search-indexing",
@@ -9493,7 +9493,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "e62d5a921929249182a78d00dc9a99bf3dc577af50343a17d863c624181611a0",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "vector-search-systems",
@@ -9570,9 +9570,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "1074c25ddb6ae9eeeaa85c3555534f6fa4815a5d6fd379338dcd99a3e42d95ae",
+      "packageFingerprint": "7da1518afadb99e93510751212dc1d9ef03c94ae41f4883b4eeb541a2d00b1af",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "data-pipeline-engineering",
@@ -9646,9 +9646,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "00f380e76edec5ba0671fb93d4df72ba2859d197b92e43708f9884e8f7043ebf",
+      "packageFingerprint": "6af9d036830914169d3ad3184c1f0afd82d92a8cee456bdfc9c1ef59b3edc73a",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "stream-processing",
@@ -9692,12 +9692,12 @@
       "packageVersion": "5.2.1",
       "packageFingerprint": "0aa3260f9e7f7d61b04ce2bdcf7cc76dd11ccfcc00b0fdc9496f74b873d19a74",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "analytics-engineering",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: analytics-engineering",
       "adjacentSkills": [
         "data-analysis",
@@ -9757,18 +9757,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 5,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "1503cbf503d6e100cec2579072e4470148a91dd7b3d868ed0ec0690215f33e90",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "2b892ee8d0bb7c520ce690e1c4d575f0d276473cd8b6804006f6d516c604d930",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "database-performance",
@@ -9874,9 +9874,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "50c0333b43a1667207211f6803bc90b9205e5b67079a4e871f7272dd7c270f49",
+      "packageFingerprint": "2d08a9e074cc2d0cdacd972c58ef1135d5b4235053576921b9b959b456cc15c1",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "aws-cloud",
@@ -10066,9 +10066,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "b07e7fd3ddbd5f699cc0371124c73ed8692f65838bbc75576dae3d8a84c859d1",
+      "packageFingerprint": "48446acd62060ec3e144e98c457269d163a86123845adc30b12554030f457a09",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "gcp-cloud",
@@ -10104,8 +10104,8 @@
         {
           "url": "https://docs.cloud.google.com/iam/docs/best-practices-service-accounts",
           "sourceType": "official-docs",
-          "versionScope": "Rolling Google Cloud service-account security guidance rechecked 2026-11-07",
-          "verifiedAt": "2026-12-06",
+          "versionScope": "Rolling Google Cloud service-account security guidance reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 21,
           "notes": "Avoid service-account keys where possible; scope impersonation/attachment and workload identities deliberately."
         },
@@ -10137,9 +10137,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "4a4d29ace54c664f0e1cb21caf3d0283dea4528030f0cca9423862a7b80028ba",
+      "packageFingerprint": "a864fb83f1acfa01e40d2984bfdea96a6a444999ad543304a40ad736305d7e91",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "azure-cloud",
@@ -10208,7 +10208,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 1,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -10216,9 +10216,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "98dcdddd4b0c4ddac9758ee554953b3dcf5ae5d52f076fba0c7b1949595236ce",
+      "packageFingerprint": "73aa0bcde0a49f0795f59be3db3c38a066669d5cf6fd227c6083dd7c3298b793",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "kubernetes-operations",
@@ -10289,9 +10289,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "05d914ae8d9a146eeece1c6cd4577f1a9cdf5edd11592325f008b9b3bd8d4f9f",
+      "packageFingerprint": "c655f069020ea59aef09d57476555e04e8226ec2a98fdbbf28e90d66e76e9c0b",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "container-engineering",
@@ -10397,9 +10397,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "8e349146f2673786c39ca95ca8daa0f34291a475a78e02397197e024a6294a85",
+      "packageFingerprint": "8017088cf0524a60ec9f823d5f17cbe44360afad99accdd327d3318d31f2dac2",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "terraform-iac",
@@ -10418,10 +10418,10 @@
         {
           "url": "https://developer.hashicorp.com/terraform/language/backend",
           "sourceType": "official-docs",
-          "versionScope": "Terraform latest backend documentation rechecked 2026-11-07",
-          "verifiedAt": "2026-12-06",
+          "versionScope": "Terraform backend configuration v1.17.x documentation marked latest, reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 21,
-          "notes": "Current Terraform language/backend baseline and CLI-version context."
+          "notes": "Backend specifies state storage; backend availability and locking behavior depend on the installed version and backend type. HCP Terraform cloud configuration is distinct. Backend configuration changes require initialization and credentials should not be embedded in plans."
         },
         {
           "url": "https://developer.hashicorp.com/terraform/language/state/backends",
@@ -10475,9 +10475,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "d387a02455c8329be4b7a04a36d2ce42cf85e6dce45db14da9d6b8d5c49b4e6e",
+      "packageFingerprint": "d3d86c228410a411c32bf4a3af8aebd76f6fc50c2af8dafef35757c9b50971c4",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "cicd-engineering",
@@ -10489,24 +10489,24 @@
         {
           "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments",
           "sourceType": "official-docs",
-          "versionScope": "Rolling GitHub Actions deployment/environment documentation rechecked 2026-10-23",
-          "verifiedAt": "2026-12-06",
+          "versionScope": "Rolling GitHub Actions environment protection documentation reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 21,
           "notes": "Environment protection rules, reviewers, deployment branches/tags, secrets and deployment gating behavior. On Free/Pro/Team, required reviewers, wait timers and custom protection rules are public-repository-only; custom rules remain public preview. Environment secrets have separate plan/visibility availability. Resolve actual feature entitlement before relying on a gate."
         },
         {
           "url": "https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-cloud-providers",
           "sourceType": "official-docs",
-          "versionScope": "Rolling GitHub Actions OIDC guidance rechecked 2026-11-07",
-          "verifiedAt": "2026-12-06",
+          "versionScope": "Rolling GitHub Actions OIDC guidance reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 21,
           "notes": "Short-lived federated cloud credentials and identity-claim scoping for deployment workflows."
         },
         {
           "url": "https://docs.gitlab.com/ci/environments/protected_environments/",
           "sourceType": "official-docs",
-          "versionScope": "Rolling GitLab protected-environment documentation rechecked 2026-10-23",
-          "verifiedAt": "2026-12-06",
+          "versionScope": "Rolling GitLab protected-environment documentation reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 21,
           "notes": "Protected environments and Allowed to deploy permission boundary for deployment jobs on Premium/Ultimate. Protection gates deployment jobs, not creation of all pipelines; administrators retain deployment access. When group and project protection both apply, both must authorize deployment."
         },
@@ -10530,7 +10530,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 3,
+      "openRegressions": 4,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -10538,9 +10538,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.2",
-      "packageFingerprint": "b69e2e1c8a41cf34142ae9f22338d4fc6a6e10d25321aca68085e0c8cfc11a35",
+      "packageFingerprint": "49873d718a86724427a90197dfc59fdaaa72e5b2f3e1744c6bc4519ce2fbae8f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "observability-sre",
@@ -10601,9 +10601,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "4d867090677cf8c56ca1856579a9bee1ca422c4383dbd4b78b6c4a46f465958d",
+      "packageFingerprint": "711bd677684071cdb10f89c6f55110f22312a82120ceb52d3167a3e3eddfe3b7",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "incident-response",
@@ -10664,9 +10664,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "7ce7413181f8fc95ea674fde986c42a52d0a6ef84a54d73d41d7269bd5453e00",
+      "packageFingerprint": "2bb6a5258efe4128b4cf2f17a824f5f1bb08fa1a70c68d3fc155b53c9f501668",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "linux-systems",
@@ -10759,14 +10759,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "e3360e340ac95a9a74dce7d454c300a2ea178526dff0f100e55f1af81045dfae",
+      "packageFingerprint": "6ff0a7980875ecb7180dd1904ba389123188ddd3d134e7664430877a3e2afedb",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "networking-systems",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: networking-systems",
       "adjacentSkills": [
         "edge-cdn",
@@ -10851,18 +10851,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "2fdd425aeac1b32cbb62929249647771b4afc5b5ba88502f772a0bf40fa0cfbe",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "0f6c61db10f50a27e250ddf2512581c10581fc137f7ad411f6f66f49e33a7b5d",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "edge-cdn",
@@ -10946,7 +10946,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 2,
+      "openRegressions": 3,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -10954,9 +10954,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "7eb5ef76026c408970bfb1a2d0cb54d1169d819e127d154ed8ec7815275d7a27",
+      "packageFingerprint": "b3b5a0492e7c455ddce0a5999a8eeff595e5b02d4776ca4aec3e81795468d9aa",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "serverless-platforms",
@@ -11023,10 +11023,10 @@
         {
           "url": "https://developers.cloudflare.com/workers/platform/limits/",
           "sourceType": "official-docs",
-          "versionScope": "Cloudflare Workers limits page updated 2026-10-12; plan- and invocation-specific limits reviewed 2026-11-08",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "Cloudflare Workers limits page updated 2026-12-22; reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 7,
-          "notes": "Free 10 ms vs paid 5 min max HTTP CPU (30 s paid default), 128 MB per isolate, plan-specific subrequests and trigger-specific wall time. Each invocation may have 6 simultaneous connections waiting for response headers; body streaming after headers no longer counts toward that quota. An isolate may serve concurrent requests. HTTP waitUntil extends up to 30 s after response/disconnect."
+          "notes": "HTTP CPU allowance: 10 ms Free; Paid defaults to 30 s and may be raised to 5 min. Memory is 128 MB per isolate, which can serve concurrent requests. Subrequest limits vary by plan. Six outgoing connections may wait for headers simultaneously; streaming after headers does not count against that limit. HTTP remains active while connected, and waitUntil may extend execution by 30 s after completion or disconnect. Confirm deployed limits."
         },
         {
           "url": "https://developers.cloudflare.com/workers/runtime-apis/context/",
@@ -11056,9 +11056,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "6f0668e4d33fe251ca459996d5f77f1b84cd27e43355eca5641bd794e142b24d",
+      "packageFingerprint": "507af5fece2fc0e65bdf2bafb0d64af2e379ddffd9cf6040869520c8b443b4a7",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "llm-application-engineering",
@@ -11157,9 +11157,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "36a570691e4fc71c0967214fc01246ce0f8cd208e2a2e9c7d0f77ddf2c037d3e",
+      "packageFingerprint": "f901e39b4f9c39c21ed09c6709bb47371abbfc02391ed337125025fddfd292fc",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "agentic-systems",
@@ -11227,9 +11227,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "0b1d0e3873146d486c21d2fa66168f735920d57620da7d43fd12ee3693fb05bb",
+      "packageFingerprint": "f5f2c3f7da371ce174b0a3ffdf76a95061a045a94af644a426a488822e482efb",
       "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "updatedAt": "2027-01-01T05:02:03.523Z"
     },
     {
       "skill": "prompt-context-engineering",
@@ -11311,9 +11311,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "d0b6d80f0dfbed134b8d839e6d364654efe015d4645bbcc33c0619cfd30327bc",
+      "packageFingerprint": "1e64b5d35f13397d2a89cae74a8b92b8a6822dd17b7056c3bebfc67c80ad3b42",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "rag-retrieval-systems",
@@ -11396,9 +11396,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "95ffecc4406894222ea739dc4e462b46c343605132b5f80e1c70498bfa7e7b37",
+      "packageFingerprint": "7c8ae278a4901b14e3f6b2ec336f44a7f4623367be4bf0c1ea13e49a7953e03f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "llm-evaluation",
@@ -11482,10 +11482,10 @@
         {
           "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests",
           "sourceType": "official-docs",
-          "versionScope": "Rolling Claude Platform evaluation guidance as available 2026-10-04",
-          "verifiedAt": "2026-11-30",
+          "versionScope": "Rolling Claude Platform evaluation guidance reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 30,
-          "notes": "Task-distribution fidelity, edge cases and automation across exact, code, semantic and LLM-based grading approaches."
+          "notes": "Design representative task-specific evaluations, include edge cases, and automate exact, code or model-based grading when appropriate."
         },
         {
           "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
@@ -11523,9 +11523,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "3c5fd5c960582b044046d69740f970bf994d24d47f02524d6189baf7c9830be2",
+      "packageFingerprint": "65098ed0715efe3ae493cf0a1a17096d2288040e17eed02ece2f5c6f3250e182",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "fine-tuning-training",
@@ -11564,42 +11564,42 @@
         {
           "url": "https://developers.openai.com/api/docs/guides/fine-tuning-best-practices",
           "sourceType": "official-docs",
-          "versionScope": "Rolling OpenAI fine-tuning best-practices documentation reviewed 2026-11-08",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "OpenAI guidance reviewed 2027-01-01, with archived training recommendations",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 7,
-          "notes": "Current platform wind-down notice, data quality/quantity, train/test separation, prompt inclusion, hyperparameter iteration and training-example token limits."
+          "notes": "Self-serve training shut down 2026-12-15; existing models can serve until their bases retire. Use held-out tasks to compare a replacement. Data-quality, quantity and training recommendations are historical background, not active training API evidence."
         },
         {
           "url": "https://developers.openai.com/api/docs/guides/supervised-fine-tuning",
           "sourceType": "official-docs",
-          "versionScope": "Rolling OpenAI supervised fine-tuning documentation reviewed 2026-11-08",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "OpenAI SFT guidance reviewed 2027-01-01; historical workflow archived",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 7,
-          "notes": "Eval-first SFT workflow, representative datasets, base-model comparison, checkpoints, overfitting and provider safety checks."
+          "notes": "Current guidance is for existing model inference, shutdown-aware migration and safety checks. The preserved SFT workflow illustrates eval-first design, datasets and model comparisons but no longer establishes an available OpenAI self-serve training service."
         },
         {
           "url": "https://developers.openai.com/api/docs/guides/model-optimization#fine-tuning-methods",
           "sourceType": "official-docs",
-          "versionScope": "Rolling OpenAI DPO documentation reviewed 2026-11-08",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "Prior fine-tuning-methods anchor now resolves to general model optimization guidance; reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 7,
-          "notes": "Current preference-pair objective and constraints, beta semantics, SFT-before-DPO guidance and safety checks."
+          "notes": "The previously cited DPO method section is gone. The current guidance proposes using the preferred responses from saved DPO pairs as few-shot examples and validating on held-out inputs. It does not establish current hosted DPO job creation."
         },
         {
           "url": "https://developers.openai.com/api/reference/resources/fine_tuning",
           "sourceType": "official-docs",
-          "versionScope": "OpenAI Fine Tuning API reference inspected 2026-11-08; the former RFT use-case guide now redirects here, so RFT suitability guidance is treated as retired rather than re-verified",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "OpenAI Fine Tuning API reference reviewed 2027-01-01; job and grader routes marked deprecated",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 7,
-          "notes": "Current fine-tuning job, grader and reinforcement-method API surfaces. The reference does not establish RFT task suitability; that judgment must come from the task's own measurable reward."
+          "notes": "Reference schemas are historical; the separately cited shutdown notice states that self-serve job, permission, grader and limit endpoints are unavailable. Do not infer RFT availability or suitability from endpoint documentation; require a supported runtime and valid task objective."
         },
         {
           "url": "https://developers.openai.com/api/docs/guides/model-optimization",
           "sourceType": "official-docs",
-          "versionScope": "Rolling OpenAI model-optimization documentation reviewed 2026-11-01",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "OpenAI model-optimization guidance reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 14,
-          "notes": "Baseline/eval/prompt/fine-tuning decision loop, method boundaries, current fine-tuning transition status and representative-input measurement."
+          "notes": "Measure a baseline on representative inputs, compare prompting on held-out cases, and consider replacing existing fine-tuned models. The self-serve fine-tuning path is closed."
         },
         {
           "url": "https://developers.openai.com/api/docs/guides/evals",
@@ -11620,10 +11620,10 @@
         {
           "url": "https://developers.openai.com/api/docs/deprecations",
           "sourceType": "official-docs",
-          "versionScope": "OpenAI deprecations rechecked 2026-11-07; eligibility restrictions, 2027-01-06 new-job cutoff and 2027-01-14 listed GPT-4-series inference shutdown checked",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "Official lifecycle notice reviewed 2027-01-01; early training shutdown and underlying-model inference dates",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 3,
-          "notes": "Already-active accounts lose new fine-tuning job creation on 2027-01-06. Listed GPT-4-series base models and their fine-tunes shut down on 2027-01-14; existing fine-tuned inference otherwise follows its underlying base-model lifetime. These are separate deadlines. No account eligibility or live training was verified."
+          "notes": "OpenAI self-serve fine-tuning API and dashboard shut down 2026-12-15, superseding the prior 2027-01-06 new-job date. Job/history, checkpoint permission, standalone grader and limit endpoints return HTTP 410. Existing inference follows the base-model shutdown; listed GPT-4o and GPT-4.1 bases retire 2027-01-14. No account access or live training verified."
         },
         {
           "url": "https://huggingface.co/docs/transformers/en/peft",
@@ -11661,9 +11661,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "29b342ba1c27fe2955a3ce38048a7e6826752bc182b86997f6ec0edeb977fb83",
+      "packageFingerprint": "4a74523f1ac99b7b8eb2a3a71c25f47ab2c89664cfd4c5ae4dafa7073f0ed283",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "embedding-systems",
@@ -11766,9 +11766,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "4648e71b3f11057770e743a3928df48c8a4d7320d362bac8743b5c7f7dc1a547",
+      "packageFingerprint": "5b150ed2235935d14e0addf2fd58877280c12b68bd125c6b84c9bc44824d7c22",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "computer-vision",
@@ -11872,14 +11872,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "9bd3d7c975067e7af944b688f966a6adba2de3d43c995c0a93c9abd4d13e8d29",
+      "packageFingerprint": "1434ad18abc07c59509b89f713cb00a40327d2fe61ec05f428285d9e95dd8814",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "speech-audio-ai",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "evaluating",
       "steward": "ChatGPT web: speech-audio-ai",
       "adjacentSkills": [
         "c-cpp-systems-engineering",
@@ -11921,18 +11921,18 @@
         {
           "url": "https://developers.openai.com/api/docs/models",
           "sourceType": "official-docs",
-          "versionScope": "OpenAI realtime, transcription and speech model catalog reviewed 2026-11-08 via its Markdown documentation variant",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "Rolling OpenAI model catalog reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 7,
-          "notes": "Catalog lists GPT-Realtime-2.1, GPT-Live-Transcribe and GPT-Transcribe alongside older models. Catalog inclusion does not establish account access or retirement dates; consult the separately cited deprecations schedule and verify aliases and migration endpoints."
+          "notes": "Current catalog includes GPT-Realtime-2.1, GPT-Live-1.2, GPT-Live-Transcribe, GPT-Transcribe and GPT-Realtime-Whisper. Catalog entries do not prove project access or model lifetime; check the separate shutdown schedule and exact model ID."
         },
         {
           "url": "https://developers.openai.com/api/docs/deprecations",
           "sourceType": "official-docs",
-          "versionScope": "OpenAI dated speech synthesis and transcription retirement notices reviewed 2026-11-07 via the Markdown documentation variant",
-          "verifiedAt": "2026-12-24",
+          "versionScope": "Official OpenAI speech synthesis, realtime and transcription retirement notices reviewed 2027-01-01",
+          "verifiedAt": "2027-01-01",
           "staleAfterDays": 3,
-          "notes": "tts-1, tts-1-hd and listed gpt-4o-mini-tts snapshots retire 2027-01-06. whisper-1 and listed GPT-4o transcription variants retire 2027-02-26; the v1 audio translation endpoint also closes then. Check exact snapshot rows and migration endpoints before use. No account eligibility or live inference was verified."
+          "notes": "tts-1, tts-1-hd and listed gpt-4o-mini-tts snapshots retire 2027-01-06; the recommended gpt-realtime-2.1-mini replacement requires the Realtime API, not the audio speech endpoint. The listed gpt-4o-mini-transcribe-2025-03-20 snapshot retires 2027-01-20; whisper-1 and other listed transcription models/snapshots and /v1/audio/translations retire 2027-02-26. Check exact IDs and migrate translation to the Realtime endpoint. No account access or live inference verified."
         },
         {
           "url": "https://docs.cloud.google.com/speech-to-text/docs/streaming-recognize",
@@ -11977,18 +11977,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
+      "fullTaskEvals": 0,
       "openRegressions": 0,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "eadfebcd1eb26a27f0eaccb5be20dead727efbffc25233044b7773d832e03374",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "705b1287da47db15b5a51d9e8ca673a4e91d0ec5d2db13212f3db8b5cf4fd45c",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "recommendation-ranking",
@@ -12084,14 +12084,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "5a5c897723d1d42ec551b3bcb9daaa3e428e1250ec72984e92e4cba8e074e7ea",
+      "packageFingerprint": "1d3720c7acf9f1f6981a365585bbb7b782a6197a455352d9e2c68de41d4fbe5c",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "mlops",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: mlops",
       "adjacentSkills": ["cicd-engineering", "ml-evaluation", "release-planning", "verification"],
       "sources": [
@@ -12146,23 +12146,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.4.0",
-      "packageFingerprint": "520235b0917e42c885c836223bb258411b3744562fbce23c005cd203b2666b0b",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "5484c137cbb05f8bbdcaf8c37e45414952bcce38d28b7c9c2be7a2824608a12b",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "ai-safety-evaluation",
       "cohort": "specialist-v4",
-      "v1Status": "blocked",
+      "v1Status": "candidate",
       "steward": "ChatGPT web: ai-safety-evaluation",
       "adjacentSkills": [
         "application-security",
@@ -12260,17 +12260,13 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 3,
-      "uplift": {
-        "passRateDelta": 0.5,
-        "qualityDelta": 0.5,
-        "verificationDelta": 0
-      },
+      "openRegressions": 0,
+      "uplift": null,
       "freshness": "fresh",
       "packageVersion": "5.0.1",
-      "packageFingerprint": "200977a69a6d6de0d785c688215c872f31b4e75a9d45e68ccd472919d13a890b",
-      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "packageFingerprint": "72f41b7a8f7ea73e717315b0d0e558070014db2da7343cb1b59130b2154e3f94",
+      "nextAction": "run held-out routing and paired full-task V1 evaluation suite",
+      "updatedAt": "2027-01-01T05:22:54.072Z"
     },
     {
       "skill": "api-contract-design",
@@ -12345,9 +12341,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "b27d3de71f0f2d3b0c750aa608b83c452e48b4740808588809a7dda97eb51eea",
+      "packageFingerprint": "0c212223738d64deda91d45819c9d90fbe1159371570952f3edca3868bf04a99",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "http-rest-engineering",
@@ -12415,12 +12411,12 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "627c87345a5a47512368c847489263cec1b2da3faf0cfc8acce00de8b039adfb",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "graphql-engineering",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: graphql-engineering",
       "adjacentSkills": [
         "api-contract-design",
@@ -12481,18 +12477,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 4,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
-        "verificationDelta": 0.05555555555555555
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "da45509c83f9c254d8c916702739cbe61c60cc181eb4d4a871cae5f0433f6fbb",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "2e5e453c68590d6b677d68c80d2dc9f469c91850e61109c83a36c293ebd96dc5",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "grpc-protobuf",
@@ -12647,9 +12643,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.0",
-      "packageFingerprint": "f92f108950d2b156343af08424878983c463f0abaf80eaab55ba8021610db826",
+      "packageFingerprint": "72f109555dbf1d095f6750fe2fa1383e608751a44b3f5c71990a4cfca8f6483e",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "event-driven-architecture",
@@ -12723,9 +12719,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.3",
-      "packageFingerprint": "949392642eb2929e513a9ee74a1e0885df739841d0efe1a4b6dbcae892c41259",
+      "packageFingerprint": "1ab24bf010d7a4391d30040911cf5617784628d16179999bc29acd85c7712f2e",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "oauth-oidc",
@@ -12796,7 +12792,7 @@
       "packageVersion": "5.1.5",
       "packageFingerprint": "0ec2cdc6bc1cb4c3c70c3f1131b2db054986b7bd10423785241e3a6ec25ca766",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "webhook-integration",
@@ -12841,7 +12837,7 @@
       "packageVersion": "5.1.4",
       "packageFingerprint": "fbb77e50527679181ffb9e7f1e444fcb5d110c05de049b884a75d158ace9289b",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "payment-integration",
@@ -12918,7 +12914,7 @@
       "packageVersion": "5.1.3",
       "packageFingerprint": "1086bb6d59f04224d72c7101331f4f5d3e68357311f92a36abbd59da17fbaf9a",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "email-delivery",
@@ -12994,7 +12990,7 @@
       "packageVersion": "5.1.6",
       "packageFingerprint": "3d790c0581495b2a47b4cb58950061d15a4a227f1b18223b7b4d3012639c3b55",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "realtime-systems",
@@ -13030,7 +13026,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 1,
+      "openRegressions": 2,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -13040,7 +13036,7 @@
       "packageVersion": "5.1.3",
       "packageFingerprint": "6925171985e951c765864623c4c9e865a3eb639e037b80041d848549b345188d",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "applied-cryptography",
@@ -13106,7 +13102,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 3,
+      "openRegressions": 4,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -13116,7 +13112,7 @@
       "packageVersion": "5.1.2",
       "packageFingerprint": "4b962dfa356fb4421cd32f5cc60d4ca9d86b2bb1fc2721bdda7f88891a2f950f",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "secrets-key-management",
@@ -13179,12 +13175,12 @@
       "packageVersion": "5.1.1",
       "packageFingerprint": "9ac0bee1f1df0f8715c4edf93ced79871e94d6cff2dc763f973b7092f45cb41d",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "web-security",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: web-security",
       "adjacentSkills": [
         "ai-safety-evaluation",
@@ -13245,18 +13241,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 9,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.4527777777777778,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.5",
-      "packageFingerprint": "9a0167985ee64bac995b19aef92c6d169ba197d793c70a972e8526b5ccd03e45",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "025707e268d13a6a3afc49cbf23c10d7b1202f8e4df610a58aa4cf8d5bee615c",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "cloud-security",
@@ -13321,9 +13317,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.0.4",
-      "packageFingerprint": "a59eb497a7ab045c8d6499e7481177fa1564173db359d9c489ddfe7efadf573f",
+      "packageFingerprint": "dfbddb76929a8ad20f9893e3acd5407b2323d2ce074eda0e84bfb1e4e3738032",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "secure-authentication",
@@ -13401,7 +13397,7 @@
       "packageVersion": "5.0.1",
       "packageFingerprint": "0170769f81b34c0881646d358c291c81969a5240c9e32d29b17dcdc68720cdbf",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "threat-modeling-practice",
@@ -13468,9 +13464,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "b3b1decdd42c8460f317f758750adc615e51426037bca78ec917559a64d3db5f",
+      "packageFingerprint": "d91eac9062e2b89a698388ae3bea7cbff096cd7c9f3ee55e825787463ef79533",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "product-management",
@@ -13564,9 +13560,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "13b003049b5d0e657714198350374d7919092e94f28b85f25818c9f86644a946",
+      "packageFingerprint": "f375e5214af88e3ae73cd4f5dc75c7cab2d742f40e3f763d83cfa0df2b9e8dc5",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "product-analytics",
@@ -13632,9 +13628,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "5317c18a27d42622dcfc06c9ac613244f263acba7d5858bf7db20fda8c6429c0",
+      "packageFingerprint": "ab551b007c58b3a34d1ae31fab2ff20be16a2204fae4cd919b8a233689e081f4",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "experimentation-ab-testing",
@@ -13703,9 +13699,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "a42ed344e713817ace729f147438d45ef126ae8e5a0f8e3d923952958e3ba8c1",
+      "packageFingerprint": "80b3bf73c404cb80c381a4e9f53227c5c8da9c272c4c0195f0f7e505fc6fbb27",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "market-strategy",
@@ -13755,14 +13751,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "eed6604438e2feb76d0245e46cae61d2fcac2624fc6a6d103e56a64e612ce7d4",
+      "packageFingerprint": "417ae4b30f0c9f684bb9fe425804d96cbf28f505f5728e204dcd0112ebb1a290",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "pricing-monetization",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: pricing-monetization",
       "adjacentSkills": [
         "market-competitive-research",
@@ -13806,18 +13802,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 2,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "5fafa2838f7b5f999d05848dc9962d28fb9ac15fc191ddfefc269b736ee5f79e",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "c502ed10e557a67c5d0012b8065b0806a37d00ea33d196228ee6be0f9177a871",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "startup-operations",
@@ -13871,9 +13867,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "7765db6d110982584bda042018e1117be99921f2b3c6886c4677c397e3023e7d",
+      "packageFingerprint": "86d66111328ff44ef8d4633c0d4409da30f84fdf252bcce22e725f5d74993981",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "sales-engineering",
@@ -13918,9 +13914,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "163d423e2bfcdb480ef65a30885026d8ead6d7f0a5bf1600d2f77592a4140c1e",
+      "packageFingerprint": "751dd70892115bab1b1fe4645f91e7cf40bf3898c0121e1d07423a6574d894d1",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "customer-success",
@@ -13978,9 +13974,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "96f4e2025ac4bc653a38ca143899cf7e40c49aff943332905ca8bd61d4bdafb1",
+      "packageFingerprint": "827f3a1f4fc82d89b0de49d51e20c1019b0e0668cd396130ab0553e3486ec8d4",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "growth-engineering",
@@ -14033,9 +14029,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.2",
-      "packageFingerprint": "ca3d555dcdd5ee7a4cc8f384a8d10fcc301eb414cb63f357a57cb43bdd28f0bc",
+      "packageFingerprint": "5da8158bbe2a3966e85242c83d32dbb286027fc79a278c039bbcfcc959dcc67c",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "finops-cloud-cost",
@@ -14120,9 +14116,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "2850e515b7d7f02983dcea4bfdbcecb11c80258f640ebbd294b2ddec39ae7551",
+      "packageFingerprint": "82c43f72187409405b7883f69aedd06e7af9ca0f98213b9b1ee79785fdf99e98",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "image-generation-practice",
@@ -14177,14 +14173,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.2",
-      "packageFingerprint": "0ef0a60e7bae917bf636e29ede63c7b2f3d524e28e0b8121f64a17ab439efb5b",
+      "packageFingerprint": "49eff7ddca6d9890cc9e32f99e98c00de3382a69c94da1afb8ec7c0871faaca5",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "video-production",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: video-production",
       "adjacentSkills": [
         "accessibility-practice",
@@ -14228,23 +14224,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 3,
       "uplift": {
-        "passRateDelta": 0.5555555555555556,
-        "qualityDelta": 0.47172145634499824,
-        "verificationDelta": 0.027277011900553785
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.3",
-      "packageFingerprint": "e37a0cdeeecbb6dcf5222e99fd01cf2d45977a50f604dd3250edc537e203476e",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "f6f27f412d72dcaf21b83562b433c3fa1c86cb3d16cf06dee454345fb9c9be93",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "audio-production",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: audio-production",
       "adjacentSkills": [
         "accessibility-practice",
@@ -14313,18 +14309,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 3,
       "uplift": {
         "passRateDelta": 0.5,
-        "qualityDelta": 0.4487179487179487,
-        "verificationDelta": 0.0042735042735042705
+        "qualityDelta": 0.5,
+        "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
       "packageFingerprint": "01a89106ca33e4e070d951c110844b15e42b3f176ec28cb2870ab2abb7ad380b",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "three-d-graphics",
@@ -14373,9 +14369,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "fd312fa88c1e8b148011aa0f0ae7680e0e35a7ee177f2e586e058074d56f31e1",
+      "packageFingerprint": "ebdfb6d7b9d0ff56265a32c2a96c4b6d4d7fe40d595a9339bf41f0962f91fd3a",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "game-development",
@@ -14447,9 +14443,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "e5060795b5dda3b02d6ae0a0b3ec43ef190f30d52ffff74711268971470ffdaf",
+      "packageFingerprint": "52cb8633bfca2854357eef0eea3e96865603ba9af68f943e07073703d106c17b",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "embedded-firmware",
@@ -14501,7 +14497,7 @@
       "packageVersion": "5.2.0",
       "packageFingerprint": "6d98bfa8e603c8d5fc48875f4105b2fb12ba8c5a9ed90bae44c1ef1309546299",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "robotics-control",
@@ -14582,14 +14578,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.2.1",
-      "packageFingerprint": "e2220b708d7ff843efe8d056f241fbb7cd760e7665e42b3a3df8925d396bd76a",
+      "packageFingerprint": "b0be4e3962e02a7ca95c13d608fb76753490edea263d7ba29d17deddbc320b38",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "gpu-compute",
       "cohort": "specialist-v4",
-      "v1Status": "evaluating",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: gpu-compute",
       "adjacentSkills": [
         "database-performance",
@@ -14634,7 +14630,7 @@
         "scaffold": 0
       },
       "fullTaskEvals": 0,
-      "openRegressions": 0,
+      "openRegressions": 1,
       "uplift": {
         "passRateDelta": 0.5,
         "qualityDelta": 0.5,
@@ -14644,7 +14640,7 @@
       "packageVersion": "5.1.1",
       "packageFingerprint": "1f83a592a35e2087ed01376272692666a88c50b02bd111bbd01f003e99d14adf",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "financial-modeling",
@@ -14733,9 +14729,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "70fe819099237c57157f4dd70caf91bace965b7c0106c17314d21256d21c0926",
+      "packageFingerprint": "bae0e151e5a333910f86248121e58852c5fbcf15677bbb18a15504e497de8247",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "business-case-analysis",
@@ -14813,9 +14809,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.4",
-      "packageFingerprint": "50413e7e766d1b657f8a6eac997e4a346f275478eadca6f0875902290c6ad01e",
+      "packageFingerprint": "1b39034bb76cdea4442286dbfe3581f9a5845e13493dd7abd743b7c49c4f18f6",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "contract-analysis",
@@ -14860,9 +14856,9 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "fec952c6aec459a3f3ac88c4afd289f0f65e1c5e05b3b52525a9b236c6433f76",
+      "packageFingerprint": "ab09192f4435aa3de85b6ce3b0da5015e9a705d00907711177fb2f56c590ec39",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "project-program-management",
@@ -14916,14 +14912,14 @@
       },
       "freshness": "fresh",
       "packageVersion": "5.1.0",
-      "packageFingerprint": "9b207b98291c4d85bb677a41b82c43b5ad97ed4842e9382cb4cc09a5453be618",
+      "packageFingerprint": "7d1aa3e4acd7d752be92fe38cbb87c8f942879a818a424cd23be78df2e3038ae",
       "nextAction": "At least one blind review with persisted evaluator provenance is required.",
-      "updatedAt": "2026-12-26T02:26:51.066Z"
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "marketing-strategy",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: marketing-strategy",
       "adjacentSkills": [
         "market-competitive-research",
@@ -14967,23 +14963,23 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 1,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "6f42627a8ab22670617e53bdb37fdff877a374f9fc09b4acbdd87e410c2bb743",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "b3084c364e74bef2aed1220eb7874d96d46238a1c2287cf8c866da89514fc5c3",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     },
     {
       "skill": "procurement-vendor-evaluation",
       "cohort": "specialist-v4",
-      "v1Status": "qualified",
+      "v1Status": "blocked",
       "steward": "ChatGPT web: procurement-vendor-evaluation",
       "adjacentSkills": [
         "market-competitive-research",
@@ -15027,18 +15023,18 @@
         "individual": 2,
         "scaffold": 0
       },
-      "fullTaskEvals": 2,
-      "openRegressions": 0,
+      "fullTaskEvals": 0,
+      "openRegressions": 3,
       "uplift": {
-        "passRateDelta": 0.4444444444444444,
-        "qualityDelta": 0.4444444444444444,
+        "passRateDelta": 0.5,
+        "qualityDelta": 0.5,
         "verificationDelta": 0
       },
       "freshness": "fresh",
       "packageVersion": "5.1.1",
-      "packageFingerprint": "0991f3b27516b6d409d0a44a32a03a4157ff21a07b34e95d8f22b0f95bb9f0bb",
-      "nextAction": "monitor regressions, usage signals, and source freshness",
-      "updatedAt": "2026-12-25T21:09:32.386Z"
+      "packageFingerprint": "ea5ebf4558509a88f0031e76d9b7678b57a8a61754481c427922eee27438d579",
+      "nextAction": "At least one blind review with persisted evaluator provenance is required.",
+      "updatedAt": "2027-01-01T04:44:30.034Z"
     }
   ]
 }

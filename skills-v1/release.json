@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "displayVersion": "V0.5",
+  "channel": "preview",
+  "expectedPackageCount": 186,
+  "preserveIndividualVersions": true,
+  "qualificationPolicy": "exact-current-eligible-evidence",
+  "automaticAdmissionPolicy": "deny-blocked-or-unavailable"
+}

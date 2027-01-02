@@ -5,23 +5,13 @@
   "skillKind": "workflow",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": [
-    "ai",
-    "evaluation"
-  ],
-  "targetMedia": [
-    "any"
-  ],
+  "domains": ["ai", "evaluation"],
+  "targetMedia": ["any"],
   "pathScopes": [],
   "contextBudget": 9000,
-  "broader": [
-    "data-analysis",
-    "testing-engineering"
-  ],
+  "broader": ["data-analysis", "testing-engineering"],
   "facets": [],
-  "requires": [
-    "verification"
-  ],
+  "requires": ["verification"],
   "conflicts": [],
   "activation": [
     "llm evaluation",
@@ -96,13 +86,8 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "verification"
-        ],
-        "tags": [
-          "ambiguous",
-          "neighbor-boundary"
-        ]
+        "adjacentSkills": ["verification"],
+        "tags": ["ambiguous", "neighbor-boundary"]
       },
       {
         "id": "llm-evaluation-ambiguous-2",
@@ -110,13 +95,8 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "ai-safety-evaluation"
-        ],
-        "tags": [
-          "ambiguous",
-          "scope-control"
-        ]
+        "adjacentSkills": ["ai-safety-evaluation"],
+        "tags": ["ambiguous", "scope-control"]
       },
       {
         "id": "llm-evaluation-ambiguous-3",
@@ -124,13 +104,8 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "agentic-systems"
-        ],
-        "tags": [
-          "ambiguous",
-          "scope-control"
-        ]
+        "adjacentSkills": ["agentic-systems"],
+        "tags": ["ambiguous", "scope-control"]
       }
     ],
     "adversarial": [
@@ -140,13 +115,8 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "documentation"
-        ],
-        "tags": [
-          "adversarial",
-          "quoted-decoy"
-        ]
+        "adjacentSkills": ["documentation"],
+        "tags": ["adversarial", "quoted-decoy"]
       },
       {
         "id": "llm-evaluation-adversarial-2",
@@ -154,13 +124,8 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "incident-response"
-        ],
-        "tags": [
-          "adversarial",
-          "scope-control"
-        ]
+        "adjacentSkills": ["incident-response"],
+        "tags": ["adversarial", "scope-control"]
       },
       {
         "id": "llm-evaluation-adversarial-3",
@@ -168,13 +133,8 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "documentation"
-        ],
-        "tags": [
-          "adversarial",
-          "scope-control"
-        ]
+        "adjacentSkills": ["documentation"],
+        "tags": ["adversarial", "scope-control"]
       }
     ]
   },
@@ -230,10 +190,10 @@
     {
       "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests",
       "sourceType": "official-docs",
-      "versionScope": "Rolling Claude Platform evaluation guidance as available 2026-10-04",
+      "versionScope": "Rolling Claude Platform evaluation guidance reviewed 2027-01-01",
       "staleAfterDays": 30,
-      "notes": "Task-distribution fidelity, edge cases and automation across exact, code, semantic and LLM-based grading approaches.",
-      "verifiedAt": "2026-11-30"
+      "notes": "Design representative task-specific evaluations, include edge cases, and automate exact, code or model-based grading when appropriate.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",

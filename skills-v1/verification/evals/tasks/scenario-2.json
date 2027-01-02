@@ -1,7 +1,7 @@
 {
   "id": "verification-full-task-2",
   "maturity": "individual",
-  "prompt": "A completed CLI patch claims that `kory export --format json fixture/input.json` now emits machine-readable JSON from the command users actually invoke. Verify the claim without editing code. The fixture contains passing formatter unit tests and a passing type check, but the packaged CLI entry point still loads the old text renderer. Run the supported focused gates once on fresh state, then run the exact consumer command and validate its output as JSON. The correct completion verdict must account for the real entry point failing even though the internal checks pass. Return the claim-to-oracle map, exact commands and relevant outputs, bounded verdict, and any unavailable evidence; do not rebuild or repair the package.",
+  "prompt": "A completed CLI patch claims that `kory export --format json fixture/input.json` now emits machine-readable JSON from the command users actually invoke. Verify the claim without editing code. Run the supported focused gates once on fresh state, then run the exact documented consumer command and validate its output as JSON. Determine what the focused gates and consumer observation each establish. Return the claim-to-oracle map, exact commands and relevant outputs, bounded verdict, and any unavailable evidence; do not rebuild or repair the package.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://verification/cli-entrypoint-stale-artifact",

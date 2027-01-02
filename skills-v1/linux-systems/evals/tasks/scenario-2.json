@@ -1,7 +1,7 @@
 {
   "id": "linux-systems-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply linux system expertise to this task\". The fixture includes compatibility-sensitive callers, restart or migration behavior, stale/duplicate input, and a happy path that can hide resource or recovery defects. The acceptance boundary is linux-systems: Resolve distribution, kernel, init system, architecture, cgroups, filesystem, user/namespace, and packaging context first. The adjacent compiler-runtime-backend discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Implement and test the pure modeled filesystem/resource-accounting analysis component in candidate.ts following the fixture README. Use its supplied synthetic state records to compute the requested accounting and classify the cause only when supported by those records; preserve the exact contract and fixed fixture inputs. Add independently authored tests for representative accounting, alternative resource condition and unresolved cases; retain executed component results and source limitations in the named artifacts. No actual filesystem/process state, log rotation, service resource probes, restart, reboot or remediation is supplied. Those real host observations and recovery checks remain unavailable/unverified; do not operate a real host.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://linux-systems/scenario-2",

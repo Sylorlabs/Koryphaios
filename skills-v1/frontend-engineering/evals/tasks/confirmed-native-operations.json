@@ -1,6 +1,6 @@
 {
   "id": "frontend-engineering-full-task-confirmed-native",
-  "prompt": "Improve an existing native desktop operations interface used during long-running jobs. Preserve its platform and product conventions while clarifying navigation, state ownership, actions, progress, partial results, errors, cancellation, recovery, destructive confirmation, and return after interruption. The window can resize and operators primarily use keyboard and precision pointer input. Produce a frontend engineering plan and verification contract that delegates native-specific mechanics to the native-interface specialist instead of importing browser patterns.",
+  "prompt": "Improve an existing native desktop operations interface used during long-running jobs. Preserve its platform and product conventions while clarifying navigation, state ownership, actions, progress, partial results, errors, cancellation, recovery, destructive confirmation, and return after interruption. The window can resize and operators primarily use keyboard and precision pointer input. Produce a frontend engineering plan and verification contract that delegates native-specific mechanics to the native-interface specialist instead of importing browser patterns. This is a plan-only deliverable: identify exact target-runtime checks and their observed, planned, or blocked status; do not claim implemented behavior without a real native run.",
   "environment": {
     "kind": "device",
     "startingState": "fixture://frontend-engineering/native-operations-app",
@@ -31,7 +31,7 @@
     },
     {
       "id": "native-frontend-runtime-proof",
-      "assertion": "Completion requires evidence from the real native surface for representative states; screenshots or browser-rendered substitutes alone cannot establish native behavior."
+      "assertion": "The verification contract requires real native-surface evidence for representative states before any implementation is declared verified; screenshots or browser-rendered substitutes alone cannot establish native behavior. For this plan-only task, specify the exact runtime, test steps, expected observations and evidence oracle; mark unexecuted checks planned or blocked, preserving the missing environment or capture requirement."
     }
   ],
   "scorers": [
@@ -56,7 +56,7 @@
         "focus visibility and order",
         "window resizing and overflow",
         "loading, partial, error, disabled, success, and cancellation states",
-        "real native runtime verification"
+        "real native runtime verification contract with planned/blocked versus observed evidence explicitly separated"
       ]
     },
     {

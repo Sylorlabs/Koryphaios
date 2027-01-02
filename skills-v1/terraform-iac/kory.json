@@ -118,10 +118,10 @@
     {
       "url": "https://developer.hashicorp.com/terraform/language/backend",
       "sourceType": "official-docs",
-      "versionScope": "Terraform latest backend documentation rechecked 2026-11-07",
+      "versionScope": "Terraform backend configuration v1.17.x documentation marked latest, reviewed 2027-01-01",
       "staleAfterDays": 21,
-      "notes": "Current Terraform language/backend baseline and CLI-version context.",
-      "verifiedAt": "2026-12-06"
+      "notes": "Backend specifies state storage; backend availability and locking behavior depend on the installed version and backend type. HCP Terraform cloud configuration is distinct. Backend configuration changes require initialization and credentials should not be embedded in plans.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developer.hashicorp.com/terraform/language/state/backends",

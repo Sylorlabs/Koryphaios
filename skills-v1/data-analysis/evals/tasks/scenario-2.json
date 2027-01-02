@@ -1,7 +1,7 @@
 {
   "id": "data-analysis-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"analyze this dataset\". The evidence packet contains a surprising subgroup result, a stale or weak source field, and uncertainty that must not be converted into unsupported precision. The acceptance boundary is data-analysis: Turn data into a reproducible, bounded conclusion without exceeding its provenance. The adjacent mongodb-engineering discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Compare the retention cohorts before and after the tracking-schema change. Determine whether the apparent device-group difference is robust enough to inform a decision, and state the limitations of the available activity and identity data. Use the supplied fixture and preserve its source data and contracts. Deliver reproducible results and representative negative or recovery evidence; identify checks that cannot actually be performed.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://data-analysis/subgroup-retention-uncertainty",

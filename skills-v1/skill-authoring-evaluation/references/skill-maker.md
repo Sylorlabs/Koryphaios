@@ -114,9 +114,9 @@ Use three layers when the task warrants them:
 2. Blind semantic review for qualities such as clarity, judgment, communication, architecture, or visual fit that cannot be reduced to state checks.
 3. Direct review of disagreements to diagnose the skill, model, fixture, or verifier.
 
-Blind review must hide the candidate or baseline identity and the intended winner. Persist evaluator identity, evidence considered, and any information that could break blindness.
+Blind quality review must hide the candidate or baseline identity, the intended winner, and any delivery metadata or guidance that would disclose the variant. An independent reviewer sees anonymized actual artifacts and fresh evidence, records the judgment and evidence considered, and locks that judgment before any unblinding. Persist reviewer identity, artifact identity or digest, and any information that could break blindness; missing independent provenance or a compromised blind review leaves that gate unverified.
 
-The critic must review the actual artifact and fresh evidence. When a worker received skills, the critic must receive a host generated delivery record with skill name, revision hash, and delivered guidance. Receipt proves delivery only. The critic must separately judge adherence and whether the guidance improved, harmed, or failed to affect the result.
+A separate adherence review uses the actual artifact, fresh evidence, and the host generated delivery record with skill name, revision hash, and delivered guidance when a worker received skills. Receipt proves delivery only. This reviewer judges adherence to the delivered revision and diagnoses whether observed differences plausibly came from the guidance, without recategorizing the unblinded judgment as independent blind quality evidence. A manager may reconcile the locked blind quality result with the separate adherence evidence afterward; neither review alone replaces the other, and no promotion claim may treat the missing blind gate as passed.
 
 Critics use their own review guidance. The default `verification` skill owns claim to evidence review. Managers may assign additional critic skills when the task needs specialist judgment. Worker skills do not become critic instructions merely because the critic is reviewing them.
 

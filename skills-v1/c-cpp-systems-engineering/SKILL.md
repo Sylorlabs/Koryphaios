@@ -48,7 +48,7 @@ Use this skill when native language, toolchain, ABI, ownership, or object lifeti
 
 ## Examples
 
-- Good: an exported function returning `std::string_view` into a temporary buffer is changed to return an owned string (or a view whose lifetime contract is documented and enforced), then a real consumer is rebuilt and run against the artifact.
+- Good: an exported function returning a borrowed view is repaired at its ownership boundary while preserving the supported lifetime and public signature. If a different return type or lifetime contract is genuinely required, treat it as an explicit public API/ABI transition: inspect affected consumers, establish compatibility or an authorized versioned transition, and verify a real consumer against the produced artifact.
 - Bad: silencing a sanitizer report or a `-W` warning until the build is clean. The warning-free build says nothing about aliasing, bounds, or lifetime validity.
 
 ## Anti-patterns

@@ -43,6 +43,8 @@ Handoff: a collaborator who owns some items sees a request, not a deletion; the 
 - [ ] Cross role flows followed through each handoff to the human outcome, not stopped at submission
 - [ ] AI or generated output modeled with provenance, inspect/edit/reject/confirm controls, and the side effecting action named
 - [ ] Transition model walked on success, error, cancel, retry, interruption, and recovery paths; implementation gaps surfaced as contract gaps
+- [ ] For consequential actions with an arming/confirmation step, preconditions at arm time are rechecked at commit and invalidation while armed blocks commit; states blocked by a precondition offer an explicit path out rather than a dead end
+- [ ] Unknown side-effect outcomes are reconciled before unsafe retry; consequential or non-repeatable actions require the appropriate fresh deliberate confirmation and rechecked preconditions. Do not insert unnecessary arming into a harmless refresh or a verified idempotent recovery path.
 
 ## Antipatterns and rationalizations
 

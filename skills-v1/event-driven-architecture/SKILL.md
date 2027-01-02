@@ -81,15 +81,15 @@ Input: an order service must publish `OrderPlaced` reliably with exactly one vis
 
 Output: commit the order row and an outbox record in one transaction, or leave neither. Publish from the outbox under a stable logical `event_id`; a retry after broker acknowledgement but before cleanup republishes the same identity and version, so the consumer records a duplicate observation and applies the effect once. State plainly that transport is at least once and no exactly-once business effect is claimed from the broker alone. Verify with the crash matrix: failure before commit, after commit, after publish before acknowledgement, and after acknowledgement before cleanup, plus a poison event that dead-letters without blocking unrelated keys.
 
-## Anti-patterns
+## Antipatterns
 
-| Temptation | Reality |
-| --- | --- |
-| Claim exactly-once effects from a broker setting | Broker guarantees cover one hop; end to end safety needs durable consumer idempotency or reconciliation |
-| Publish before the authoritative state commits, with no recovery model | The missing-event window must be observable and recoverable, for example through an outbox |
-| Treat a transport offset or timestamp as event identity | Logical identity stays stable across retries, replay and schema representation changes |
-| Delete an outbox record on enqueue rather than acknowledgement | Cleanup happens only when the declared publication confirmation holds |
-| Retry a poison event forever in the ordered path | Bound attempts, dead-letter with the original envelope, and keep unrelated keys moving |
+| Temptation                                                             | Reality                                                                                                 |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Claim exactly-once effects from a broker setting                       | Broker guarantees cover one hop; end to end safety needs durable consumer idempotency or reconciliation |
+| Publish before the authoritative state commits, with no recovery model | The missing-event window must be observable and recoverable, for example through an outbox              |
+| Treat a transport offset or timestamp as event identity                | Logical identity stays stable across retries, replay and schema representation changes                  |
+| Delete an outbox record on enqueue rather than acknowledgement         | Cleanup happens only when the declared publication confirmation holds                                   |
+| Retry a poison event forever in the ordered path                       | Bound attempts, dead-letter with the original envelope, and keep unrelated keys moving                  |
 
 ## Completion checklist
 
@@ -98,6 +98,7 @@ Output: commit the order row and an outbox record in one transaction, or leave n
 - [ ] Consumer idempotency covers externally visible effects across restart, replay and schema changes.
 - [ ] Schema evolution defines old-reader behavior for unknown fields and enums, tested with historical replay.
 - [ ] Poison, dead-letter and redrive behavior preserves the original `event_id` and attempt history.
+- [ ] A second-order-key regression shows a crash on one key leaves an unrelated key unaffected, and durable consumer restart after effect-before-ack plus poison dead-letter quarantine and redrive are exercised.
 - [ ] Every unexercised check is labeled unavailable, simulated, inferred, stale or not applicable.
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on the version and source conflicts.

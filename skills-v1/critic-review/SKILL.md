@@ -64,7 +64,7 @@ Report findings, not preferences. Write each one so the producer can act on it: 
 ## Examples
 
 - Finding: "Claim: suite passes. Evidence: the recorded run output shows 1 failure and exit code 0 came from an unrelated cleanup step. Severity: blocking. To support the claim, produce a run whose output shows zero failures."
-- Supported, no finding: "Claim: build compiles in 40s. Evidence: the build log at the cited path ends with success at 41s. Marked supported."
+- Supported, no finding: "Claim: build compiles in about 40s. Evidence: the build log at the cited path ends with success at 41s. Marked supported."
 
 ## Anti-patterns
 

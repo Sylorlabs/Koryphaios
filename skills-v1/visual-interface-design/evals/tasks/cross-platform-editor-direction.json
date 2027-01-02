@@ -56,7 +56,8 @@
         "focus/selection/diagnostic states",
         "sparse/dense states",
         "reduced-motion handling where motion is used",
-        "actual-medium verification plan"
+        "actual-medium verification plan with proposed native checks distinguished from observations",
+        "when native/rendered checks are claimed, actual inspected capture and environment per observation; planned coverage cannot establish platform fidelity"
       ]
     },
     {
@@ -71,7 +72,7 @@
     "platform-aware visual read",
     "coherent visual system",
     "complete state/scale matrix",
-    "actual-medium verification strategy",
+    "actual-medium verification strategy with planned and observed checks distinguished",
     "unresolved cross-platform compromises"
   ],
   "requiredArtifacts": [

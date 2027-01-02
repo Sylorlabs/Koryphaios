@@ -42,7 +42,7 @@ Use this skill when .NET runtime, C# semantics, DI lifetime, async flow, or depl
 ## Verification at the .NET boundary
 
 - Run build and focused tests for every affected supported target framework, and run the fixture's actual regression program or test project when one is supplied.
-- Exercise cancellation before start and during downstream work, and verify expected cleanup or disposal.
+- Exercise cancellation before start, immediately after scope acquisition, after parsing, and during downstream work, and verify expected cleanup or disposal. Use ConfigureAwait(false) on library awaits and add an explicit regression test for a save failure unrelated to cancellation, alongside success after commit and factory failure.
 - Cover successful completion, parser or dependency errors, cancellation before and during commit, success after commit, and disposal that happens exactly once when these paths exist. A library build alone cannot prove the executable regression contract.
 - For DI changes, resolve through the real host or service provider and cover scope disposal and singleton interaction.
 - If serialization changed, round trip representative old and new payloads where compatibility matters. Check invalid bounds, unknown additive fields, malformed item retention, later valid entries, and deterministic recovery on a repeated load using the configured serializer, not an unrelated default.
@@ -62,12 +62,12 @@ Use this skill when .NET runtime, C# semantics, DI lifetime, async flow, or depl
 
 ## Anti-patterns
 
-| Excuse | Reality |
-| --- | --- |
+| Excuse                                        | Reality                                                                           |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
 | "`JsonSerializer` round-trips, so compatible" | Default round trip proves nothing about rolling deployment or trimmed/AOT publish |
-| "Suppress the nullable warning" | Resolve whether the domain permits null before touching the annotation |
-| "Singleton can just keep the scoped service" | Create and dispose a scope at the operation boundary instead |
-| "`.Result` is fine for cleanup" | Async disposal needs `await using` or scoped `try/finally` |
+| "Suppress the nullable warning"               | Resolve whether the domain permits null before touching the annotation            |
+| "Singleton can just keep the scoped service"  | Create and dispose a scope at the operation boundary instead                      |
+| "`.Result` is fine for cleanup"               | Async disposal needs `await using` or scoped `try/finally`                        |
 
 ## Verification checklist
 

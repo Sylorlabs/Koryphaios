@@ -9,7 +9,7 @@ Compress evidence into the smallest artifact that still lets the intended decisi
 
 ## Workflow
 
-1. Identify the audience, decision or status question, decision deadline, expected action, and evidence cutoff/as-of date. Preserve the organization's established format when one exists.
+1. Identify the audience, decision or status question, decision deadline, expected action, and evidence cutoff date. Preserve the organization's established format when one exists.
 2. Lead with the outcome: recommended decision, current status, material change, or required ask. A reader should not need to search the document to learn why it exists.
 3. Tie evidence to business/mission impact. Use the few metrics, customer/user effects, delivery facts, cost/capacity implications, and dependencies that materially change the decision. Do not dump implementation detail merely because it is available.
 4. Separate evidence classes explicitly:
@@ -49,21 +49,22 @@ Output: lead with the outcome and the ask: the decision needed, its deadline, an
 
 ## Anti-patterns
 
-| Temptation | Reality |
-| --- | --- |
+| Temptation                                               | Reality                                                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Present forecast or scenario numbers as realized results | Developers of the brief must keep evidence classes separate; a forecast dressed as fact corrupts the decision |
-| Bury the ask after background and detail | A reader should learn why the document exists in the first lines |
-| Label something simply high risk | Name probability support, impact, trigger, mitigation, owner and residual risk, or label the gap |
-| average incompatible forecasts into one number | Show the range and the assumptions that explain the disagreement |
-| Invent an ask when no decision is due | Lead with status and the next expected decision instead |
+| Bury the ask after background and detail                 | A reader should learn why the document exists in the first lines                                              |
+| Label something simply high risk                         | Name probability support, impact, trigger, mitigation, owner and residual risk, or label the gap              |
+| average incompatible forecasts into one number           | Show the range and the assumptions that explain the disagreement                                              |
+| Invent an ask when no decision is due                    | Lead with status and the next expected decision instead                                                       |
 
 ## Completion checklist
 
-- [ ] Audience, decision question, deadline, expected action and evidence as-of date are stated up front.
+- [ ] Audience, decision question, deadline, expected action and date through which evidence is current are stated up front.
 - [ ] Every material number, date and status traces to the source packet, with evidence class labeled.
 - [ ] Options show criteria, cost and benefit, risk, reversibility and timing; dominated options are excluded with a reason.
 - [ ] Risks carry trigger or leading indicator, mitigation, owner and residual risk where known.
 - [ ] The ask names the exact decision or resource, its owner, due date and consequence of delay.
+- [ ] The brief opens with the actual decision, outcome, or status; when a decision or escalation is pending, make the ask explicit. Present the materially relevant impact, options, risk, timing, ownership, and cost dimensions compactly. Enumerate concrete risks and end with a leader-facing bottom line without fabricating an ask or hiding unavailable evidence.
 - [ ] Uncertainty, dissent and unresolved dependencies that could change the decision remain visible.
 
 Use [the maintained source map](references/sources.md) when refreshing executive-writing or skill-authoring guidance.

@@ -1,7 +1,7 @@
 {
   "id": "network-service-backend-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"build a network service\". The fixture includes partial failure, cancellation, retry/idempotency pressure, concurrency, and an attractive topology assumption that is not established by evidence. The acceptance boundary is network-service-backend: Build a network-reachable service with explicit protocol, identity, policy, and failure semantics. The adjacent bun-deno-runtime discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Repair and verify the supplied in-process component model for message framing and output queue lifecycle. Follow its README, preserve existing public behavior and maintained tests, and exercise the documented partial/complete message, queue, cleanup and recovery contracts using the supplied synthetic component harness. Record actual test commands, observed state outcomes, resource-limit evidence from the model and unavailable checks in the named artifact. This fixture supplies component classes and deterministic inputs, not a running network listener, real socket clients, actual transport resource measurements or deployed service. Keep those real transport and deployment claims unavailable/unverified; no live network activity is authorized.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://network-service-backend/tcp-framing-backpressure",

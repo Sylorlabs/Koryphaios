@@ -1,7 +1,7 @@
 {
   "id": "repository-research-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"trace the live prompt path\". The fixture contains version/runtime ambiguity, a tempting shortcut, a compatibility edge case, and a failure path that distinguishes real expertise from generic completion. The acceptance boundary is repository-research: Trace declarations to callers, configuration, generated artifacts, tests, runtime adapters, persistence, and visible behavior. The adjacent literature-research discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Trace how an MCP bridge tool request reaches the tool registry in this Koryphaios repository. Identify how the active provider bridge configuration and grant set its scope, where the request's authorization is enforced, and whether that same policy controls native provider tools. Follow declarations to callers, configuration, generated artifacts, runtime adapters, and observable results. Trace an allowed path and a denied or mismatched path using existing repository evidence. Resolve version/runtime ambiguity, distinguish observed from static or unavailable evidence, and preserve user-owned state without implementing changes.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://repository-research/kory-mcp-enforcement",

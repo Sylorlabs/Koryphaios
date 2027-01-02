@@ -15,7 +15,7 @@ For consequential recommendations, identify the evidence that would falsify the 
 
 ## Deliverable discipline
 
-Write the requested deliverables once, as complete files, instead of patching the same path repeatedly. A fixed evaluation budget is part of the conditions of use, so front-load the journey map, the evidence matrix, and the decision record as skeletons, then fill them in a single pass.
+Produce complete requested deliverables early: the journey map, evidence matrix and decision record should expose gaps from the first usable draft. In a bounded fixture with a fixed budget, avoid repeated changes that do not advance the decision. In ordinary work, revise the artifacts when contradictory observations, a changed constraint or a newly discovered handoff alters the conclusion; preserve the decision and evidence history.
 
 Label every material claim as observed, sourced, assumption, or hypothesis, and label every required element as produced, external, or unavailable with the reason. When the environment supplies only authored records, treat those records as the whole evidence base: trace each one from a claim, and mark anything that needs an unavailable channel, participant, or runtime as unavailable rather than omitting it. An incomplete deliverable hides its own gaps, which is worse than a complete one that states them.
 

@@ -5,24 +5,13 @@
   "skillKind": "workflow",
   "selectionMode": "conditional",
   "invocationMode": "model-invoked",
-  "domains": [
-    "ai",
-    "ml",
-    "training"
-  ],
-  "targetMedia": [
-    "any"
-  ],
+  "domains": ["ai", "ml", "training"],
+  "targetMedia": ["any"],
   "pathScopes": [],
   "contextBudget": 8000,
-  "broader": [
-    "implementation"
-  ],
+  "broader": ["implementation"],
   "facets": [],
-  "requires": [
-    "verification",
-    "ml-evaluation"
-  ],
+  "requires": ["verification", "ml-evaluation"],
   "conflicts": [],
   "activation": [
     "fine tuning",
@@ -99,13 +88,8 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "llm-evaluation"
-        ],
-        "tags": [
-          "ambiguous",
-          "neighbor-boundary"
-        ]
+        "adjacentSkills": ["llm-evaluation"],
+        "tags": ["ambiguous", "neighbor-boundary"]
       },
       {
         "id": "fine-tuning-training-ambiguous-2",
@@ -113,13 +97,8 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "rag-retrieval-systems"
-        ],
-        "tags": [
-          "ambiguous",
-          "scope-control"
-        ]
+        "adjacentSkills": ["rag-retrieval-systems"],
+        "tags": ["ambiguous", "scope-control"]
       },
       {
         "id": "fine-tuning-training-ambiguous-3",
@@ -127,13 +106,8 @@
         "expectedSelection": true,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "mlops"
-        ],
-        "tags": [
-          "ambiguous",
-          "scope-control"
-        ]
+        "adjacentSkills": ["mlops"],
+        "tags": ["ambiguous", "scope-control"]
       }
     ],
     "adversarial": [
@@ -143,13 +117,8 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "documentation"
-        ],
-        "tags": [
-          "adversarial",
-          "quoted-decoy"
-        ]
+        "adjacentSkills": ["documentation"],
+        "tags": ["adversarial", "quoted-decoy"]
       },
       {
         "id": "fine-tuning-training-adversarial-2",
@@ -157,13 +126,8 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "incident-response"
-        ],
-        "tags": [
-          "adversarial",
-          "scope-control"
-        ]
+        "adjacentSkills": ["incident-response"],
+        "tags": ["adversarial", "scope-control"]
       },
       {
         "id": "fine-tuning-training-adversarial-3",
@@ -171,13 +135,8 @@
         "expectedSelection": false,
         "expectedSkills": [],
         "forbiddenSkills": [],
-        "adjacentSkills": [
-          "documentation"
-        ],
-        "tags": [
-          "adversarial",
-          "scope-control"
-        ]
+        "adjacentSkills": ["documentation"],
+        "tags": ["adversarial", "scope-control"]
       }
     ]
   },
@@ -185,42 +144,42 @@
     {
       "url": "https://developers.openai.com/api/docs/guides/fine-tuning-best-practices",
       "sourceType": "official-docs",
-      "versionScope": "Rolling OpenAI fine-tuning best-practices documentation reviewed 2026-11-08",
+      "versionScope": "OpenAI guidance reviewed 2027-01-01, with archived training recommendations",
       "staleAfterDays": 7,
-      "notes": "Current platform wind-down notice, data quality/quantity, train/test separation, prompt inclusion, hyperparameter iteration and training-example token limits.",
-      "verifiedAt": "2026-12-24"
+      "notes": "Self-serve training shut down 2026-12-15; existing models can serve until their bases retire. Use held-out tasks to compare a replacement. Data-quality, quantity and training recommendations are historical background, not active training API evidence.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/supervised-fine-tuning",
       "sourceType": "official-docs",
-      "versionScope": "Rolling OpenAI supervised fine-tuning documentation reviewed 2026-11-08",
+      "versionScope": "OpenAI SFT guidance reviewed 2027-01-01; historical workflow archived",
       "staleAfterDays": 7,
-      "notes": "Eval-first SFT workflow, representative datasets, base-model comparison, checkpoints, overfitting and provider safety checks.",
-      "verifiedAt": "2026-12-24"
+      "notes": "Current guidance is for existing model inference, shutdown-aware migration and safety checks. The preserved SFT workflow illustrates eval-first design, datasets and model comparisons but no longer establishes an available OpenAI self-serve training service.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/model-optimization#fine-tuning-methods",
       "sourceType": "official-docs",
-      "versionScope": "Rolling OpenAI DPO documentation reviewed 2026-11-08",
+      "versionScope": "Prior fine-tuning-methods anchor now resolves to general model optimization guidance; reviewed 2027-01-01",
       "staleAfterDays": 7,
-      "notes": "Current preference-pair objective and constraints, beta semantics, SFT-before-DPO guidance and safety checks.",
-      "verifiedAt": "2026-12-24"
+      "notes": "The previously cited DPO method section is gone. The current guidance proposes using the preferred responses from saved DPO pairs as few-shot examples and validating on held-out inputs. It does not establish current hosted DPO job creation.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developers.openai.com/api/reference/resources/fine_tuning",
       "sourceType": "official-docs",
-      "versionScope": "OpenAI Fine Tuning API reference inspected 2026-11-08; the former RFT use-case guide now redirects here, so RFT suitability guidance is treated as retired rather than re-verified",
+      "versionScope": "OpenAI Fine Tuning API reference reviewed 2027-01-01; job and grader routes marked deprecated",
       "staleAfterDays": 7,
-      "notes": "Current fine-tuning job, grader and reinforcement-method API surfaces. The reference does not establish RFT task suitability; that judgment must come from the task's own measurable reward.",
-      "verifiedAt": "2026-12-24"
+      "notes": "Reference schemas are historical; the separately cited shutdown notice states that self-serve job, permission, grader and limit endpoints are unavailable. Do not infer RFT availability or suitability from endpoint documentation; require a supported runtime and valid task objective.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/model-optimization",
       "sourceType": "official-docs",
-      "versionScope": "Rolling OpenAI model-optimization documentation reviewed 2026-11-01",
+      "versionScope": "OpenAI model-optimization guidance reviewed 2027-01-01",
       "staleAfterDays": 14,
-      "notes": "Baseline/eval/prompt/fine-tuning decision loop, method boundaries, current fine-tuning transition status and representative-input measurement.",
-      "verifiedAt": "2026-12-24"
+      "notes": "Measure a baseline on representative inputs, compare prompting on held-out cases, and consider replacing existing fine-tuned models. The self-serve fine-tuning path is closed.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developers.openai.com/api/docs/guides/evals",
@@ -241,10 +200,10 @@
     {
       "url": "https://developers.openai.com/api/docs/deprecations",
       "sourceType": "official-docs",
-      "versionScope": "OpenAI deprecations rechecked 2026-11-07; eligibility restrictions, 2027-01-06 new-job cutoff and 2027-01-14 listed GPT-4-series inference shutdown checked",
+      "versionScope": "Official lifecycle notice reviewed 2027-01-01; early training shutdown and underlying-model inference dates",
       "staleAfterDays": 3,
-      "notes": "Already-active accounts lose new fine-tuning job creation on 2027-01-06. Listed GPT-4-series base models and their fine-tunes shut down on 2027-01-14; existing fine-tuned inference otherwise follows its underlying base-model lifetime. These are separate deadlines. No account eligibility or live training was verified.",
-      "verifiedAt": "2026-12-24"
+      "notes": "OpenAI self-serve fine-tuning API and dashboard shut down 2026-12-15, superseding the prior 2027-01-06 new-job date. Job/history, checkpoint permission, standalone grader and limit endpoints return HTTP 410. Existing inference follows the base-model shutdown; listed GPT-4o and GPT-4.1 bases retire 2027-01-14. No account access or live training verified.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://huggingface.co/docs/transformers/en/peft",

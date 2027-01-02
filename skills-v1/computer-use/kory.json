@@ -149,10 +149,10 @@
     {
       "url": "https://www.x.org/releases/current/doc/xextproto/security.html",
       "sourceType": "spec",
-      "versionScope": "Current X.Org X11 Security Extension specification retrieved 2026-10-03",
-      "verifiedAt": "2026-10-03",
+      "versionScope": "X11 Security Extension specification version 7.1; current archive reviewed 2027-01-01",
+      "verifiedAt": "2027-01-01",
       "staleAfterDays": 90,
-      "notes": "Supports explicit treatment of X11 desktop access and window observation as a platform boundary that must be verified rather than inferred."
+      "notes": "X11 extension trust boundaries constrain client input and image access; verify the actual target compositor and authorization rather than assuming global desktop access."
     },
     {
       "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html",

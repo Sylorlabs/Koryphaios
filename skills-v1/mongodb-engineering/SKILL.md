@@ -34,6 +34,10 @@ Failure boundaries: Do not model every relation as embedded, use unbounded array
 - Test migrations against realistic document sizes and array cardinalities, including documents near known growth limits.
 - Verify configured read and write concerns, transaction retry behavior, and shard routing where those features are part of the design.
 - Record any claim that depends on production distribution, cluster topology, or workload as unverified until measured in that environment.
+- Use the exact baseline counts and plan values supplied by the fixture. Never restate a fixture-modeled explain as a live measurement or invent an examined-document count that conflicts with the supplied baseline. Label modeled baseline values as modeled and list live explain, statistics, and topology measurements explicitly as unverified.
+- Keep every structured field consistent with its prose and with the chosen index: when a partial-index predicate does not apply to a neighboring query, mark `servedByChosenIndex` false and state the scan or blocking sort fallback rather than leaving the field true.
+- Derive `sortCovered` from the actual index order and equality predicates. An equality prefix followed by the sort key can satisfy ordering without a blocking sort, so do not mark an index not sort-covered without checking the prefix.
+- Keep concerns distinct: writeConcern governs durability acknowledgment, readConcern governs visibility and freshness, and neither substitutes for a transaction or an atomic single-document update boundary.
 
 ## Completion evidence
 

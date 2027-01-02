@@ -33,6 +33,7 @@ Do not trade one obligation for another. Hidden checks, ad hoc probes, generated
 - Make validation, error identity, retryability, pagination ordering, concurrency behavior, authorization context, defaults, optionality, nullability, and server owned values explicit so callers do not infer conflicting semantics.
 - Keep the public failure surface closed over the published taxonomy. A caller visible failure carries only the contract's own error code, retryability and terminality markers, and a message written for a caller. Internal dependency identities such as driver, datastore, shard, queue or table names, hostnames, ports, upstream status text, driver error codes, and stack traces never reach the payload; map them to the public code at the boundary and keep the internal detail in server side telemetry. When an internal component is temporarily unavailable, report the public transient failure for the operation, not the name of the component that failed.
 - For idempotent mutations, specify which request fields determine semantic identity, whether equivalent optional values normalize together, what a replay returns, and the conflict behavior for key reuse with different requests. A retry must not create a second logical operation.
+- Preserve the existing success envelope of every public operation, including polling or status reads of failed work. If the prior contract returns a success result carrying the failed operation and its failure classification, keep that success shape and expose retryable and terminal markers inside the result instead of converting a stored failure into an error result. Enumerate cancellation states, retryable versus terminal polling outcomes, and safe errors for missing resources in the semantic partition, and make maintained tests and caller guides teach the preserved shape.
 - Treat a change as breaking when an interaction that was valid under the prior contract can become invalid or change meaning. For staged migrations, state the old and new supported surfaces, coexistence window, deprecation signal, telemetry used to decide removal, and removal condition.
 - For pagination, define a stable total order, tie breakers, concurrent write semantics, cursor scope, expiry, and invalid cursor behavior. A continuation cursor should encode or reference the position needed for stable traversal rather than depend on a shifting offset.
 - For combined retry, cursor, enum, or staged client migrations, read [caller compatibility and continuation procedures](references/caller-compatibility.md) before implementation. Preserve the existing callers and the new behavior in different test partitions.
@@ -52,7 +53,7 @@ For a repair with a known defective starting implementation, run the maintained 
 
 ## Failure boundaries
 
-Do not expose persistence tables directly, collapse semantic failures into success shaped responses, add breaking fields or enum behavior casually, force callers to infer retryability, use an unauthenticated checksum as tamper protection, hard code token signing material, or add a version dimension without a concrete compatibility need. Do not silently substitute a different transport, schema shape, or reduced contract when the requested mechanism fails. Surface the incompatibility and verify any necessary change against caller obligations.
+Do not expose persistence tables directly, report a failed operation as a successful operation, or add breaking fields or enum behavior casually. Preserve a supported successful status-read envelope when it accurately reports a previously failed operation with its public failure classification; a read success is distinct from operation success. Do not force callers to infer retryability, use an unauthenticated checksum as tamper protection, hard code token signing material, or add a version dimension without a concrete compatibility need. Do not silently substitute a different transport, schema shape, or reduced contract when the requested mechanism fails. Surface the incompatibility and verify any necessary change against caller obligations.
 
 ## Hierarchy and routing
 
@@ -72,7 +73,7 @@ The evaluator owns routing observations, paired experiments, and independent rev
 
 ## Worked example
 
-Adding an optional field is compatible; removing an enum value that installed clients decode strictly is breaking. Keep both behaviors covered: request in the old shape against the new server, and request in the new shape against the old server during the coexistence window, with the removal condition stated.
+Adding an optional field may be compatible if installed clients accept unknown additions and the prior semantics remain intact; prove that with the supported old caller. Removing an enum value, or introducing an unknown value for a strict decoder, can break installed clients. Keep both behaviors covered: request in the old shape against the new server, and request in the new shape against the old server during the coexistence window, with the removal condition stated.
 
 ## Antipatterns
 

@@ -1,7 +1,7 @@
 {
   "id": "cicd-engineering-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply ci/cd expertise to this task\". The fixture contains version/runtime ambiguity, a tempting shortcut, a compatibility edge case, and a failure path that distinguishes real expertise from generic completion. The acceptance boundary is cicd-engineering: Map source revision to immutable artifacts and environments. The adjacent aws-cloud discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Complete the supplied synthetic GitLab CI immutable-promotion exercise. Follow the fixture README and simulator types, leave fixed simulator inputs unchanged, and write its named pipeline and evidence artifacts. Tie the protected release revision to the built artifact and its promotion chain, record cache correctness inputs, stage gates, cancellation, retry identity and prior-known-good rollback policy. Exercise the supplied modeled success and failure paths and retain actual simulator observations. A policy simulation is not a live GitLab pipeline, runner, account, deployment or provider check; report these external boundaries as unavailable/unverified. No real environment or production changes are authorized.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://cicd-engineering/scenario-2",

@@ -1,7 +1,7 @@
 {
   "id": "bun-deno-runtime-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply bun runtime expertise to this task\". The fixture includes partial failure, cancellation, retry/idempotency pressure, concurrency, and an attractive topology assumption that is not established by evidence. The acceptance boundary is bun-deno-runtime: Treat Bun and Deno as distinct runtimes rather than generic Node replacements. The adjacent nodejs-runtime discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Move the supplied Node package and CLI workflow to the project's pinned Bun runtime while preserving the package's published exports, generated-file lifecycle, child-process behavior, exit codes and interruption contract. Use the supplied baseline and fixtures to demonstrate compatibility in successful and failed or interrupted runs. Preserve existing inputs and contracts, and label checks that cannot be executed.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://bun-deno-runtime/bun-node-compat-migration",

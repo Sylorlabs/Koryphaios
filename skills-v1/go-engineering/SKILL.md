@@ -162,6 +162,7 @@ live trigger.
 
 Use [the maintained source map](references/sources.md) for version sensitive
 facts, freshness policy, and source conflicts.
+
 ## Worked example
 
 Situation: a background worker occasionally leaks goroutines when requests are cancelled.
@@ -172,13 +173,13 @@ Situation: a background worker occasionally leaks goroutines when requests are c
 
 ## Common rationalizations
 
-| Excuse | Reality and correction |
-|---|---|
+| Excuse                                                     | Reality and correction                                                                                                                                                           |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "I wrapped the call in a goroutine, so cancellation works" | A wrapper lets the caller return while the blocked call still runs. Enforce a real deadline, fix the dependency, or isolate it, and label stall cleanup unproven until observed. |
-| "The race detector was clean once" | A clean run proves only the paths exercised. Drive the actual shared state, cancellation, delivery, and shutdown paths under `-race`. |
-| "Tests hang, so I added a timeout" | A timeout masks blocked ownership. Distinguish channel ownership, missing cancellation, lock ordering, and a missing join before adding guards. |
-| "I returned a typed nil error, callers check loosely" | A typed nil inside `error` is non-nil and breaks caller checks unpredictably. Return literal nil on success and test identity at the boundary. |
-| "`main` exited, so background work finished" | Process exit does not prove owned work completed. Wait from the owner and observe terminal signals for every goroutine. |
+| "The race detector was clean once"                         | A clean run proves only the paths exercised. Drive the actual shared state, cancellation, delivery, and shutdown paths under `-race`.                                            |
+| "Tests hang, so I added a timeout"                         | A timeout masks blocked ownership. Distinguish channel ownership, missing cancellation, lock ordering, and a missing join before adding guards.                                  |
+| "I returned a typed nil error, callers check loosely"      | A typed nil inside `error` is non-nil and breaks caller checks unpredictably. Return literal nil on success and test identity at the boundary.                                   |
+| "`main` exited, so background work finished"               | Process exit does not prove owned work completed. Wait from the owner and observe terminal signals for every goroutine.                                                          |
 
 ## Verification checklist
 
@@ -188,3 +189,4 @@ Situation: a background worker occasionally leaks goroutines when requests are c
 - [ ] Error identity (sentinel or typed condition via `errors.Is` or `errors.As`) is asserted, not error text.
 - [ ] Module, build-tag, generated-code, and public API diffs were checked against a standalone consumer at the declared minimum Go version.
 - [ ] Every goroutine has a named owner, stop condition, and terminal observation path in the evidence.
+- [ ] Every started worker is joined with an explicit WaitGroup wait before returning; polling the goroutine count using sleeps is not termination evidence, and cancellation tests signal worker entry and exit.

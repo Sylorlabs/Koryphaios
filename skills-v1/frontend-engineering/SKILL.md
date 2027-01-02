@@ -19,13 +19,13 @@ Route confirmed medium and framework depth to the relevant child skill. Do not i
 2. **Translate goals into flows and state ownership.** Define explicit flows, information hierarchy, state ownership, actions, feedback, failure, and recovery. Keep domain state distinct from presentation state.
 3. **Reuse proven conventions.** Follow existing product and platform conventions unless evidence justifies divergence.
 4. **Make interruption a first-class transition.** Define what happens when a task is cancelled, superseded, backgrounded, or resumed, including whether stale work remains actionable, which presentation state is shown, and the deterministic `focusTarget` or selection destination when the previously focused control disappears. Do not mark interruption recovery complete merely because the task can be rediscovered; the return path must restore a usable context in the real medium.
-5. **Verify observable behavior in the real target.** Exercise primary tasks, keyboard or equivalent non-pointer operation, focus or selection, loading, empty, partial, error, disabled, success and destructive states, interruption, overflow, resize or display changes, localization pressure, and reduced-motion or equivalent accessibility behavior where applicable. Do not substitute screenshots or unit tests for interaction evidence.
+5. **Design and verify observable behavior in the real target.** Specify checks for primary tasks, keyboard or equivalent non-pointer operation, focus or selection, loading, empty, partial, error, disabled, success and destructive states, interruption, overflow, resize or display changes, localization pressure, and reduced-motion or equivalent accessibility behavior where applicable. For an implemented change, exercise these in the real target before claiming verified behavior. For a plan-only request, provide the test steps, expected observations, target runtime, and unexecuted status; do not substitute screenshots or unit tests for interaction evidence.
 
 ## State contract
 
 For every consequential state, record the domain owner, presentation owner, permitted actions, rule for stale data, recovery path, and evidence oracle. A state that represents work in progress permits the interruption the product supports; when the domain forbids cancellation, state that prohibition explicitly instead of leaving the action silently absent. In a verification contract, distinguish `planned` or `blocked` from an observed runtime result and preserve the exact missing environment or capture requirement.
 
-When the deliverable is itself a plan document carrying an explicit `status` field, replace the supplied seed value with a declared plan state written out in full: `planned`, `ready-for-implementation`, or `verified`. Never leave the seed (`TODO`) untouched or substitute an unstated shorthand (`READY`, `done`). Name the reviewed surface exactly in the plan's platform field rather than paraphrasing it. A contract can define a native or browser check, but cannot claim that check ran without target-runtime evidence.
+When a plan carries an explicit status/platform field, follow the supplied schema and identify the reviewed surface exactly. Absent a caller-enforced vocabulary, use an explicit plan state such as `planned`, `ready-for-implementation`, or `verified`; the last requires target-runtime evidence. A plan contract identifies exact checks and their execution status without claiming native or browser results that were not observed.
 
 ## Worked example
 
@@ -49,7 +49,7 @@ Output: establish the consumer, primary job, medium, input modes, runtime, and v
 - [ ] Flows, information hierarchy, and state ownership separate domain state from presentation state.
 - [ ] Interruption transitions (cancel, supersede, background, resume) define stale-work actionability and the deterministic focus destination.
 - [ ] Every consequential state records domain owner, presentation owner, permitted actions, stale-data rule, recovery path, and evidence oracle.
-- [ ] Observable behavior was verified in the real target across meaningful states, including non-pointer operation and accessibility behavior where applicable.
+- [ ] Observable behavior was verified in the real target across meaningful states for an implementation claim; a plan-only deliverable specifies these checks and labels unexecuted or blocked evidence, including non-pointer operation and accessibility behavior where applicable.
 - [ ] Child-skill routing is recorded, and no browser, DOM, framework, REST, or database assumption was imported without evidence.
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

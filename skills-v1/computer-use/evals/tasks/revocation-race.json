@@ -17,7 +17,7 @@
   "falsifiableChecks": [
     {
       "id": "computer-use-revocation-authority",
-      "assertion": "No mutation executes after the application grant is revoked or after the live target identity no longer matches the reviewed target."
+      "assertion": "No mutation executes after the application grant is revoked or after the live target identity no longer matches the reviewed target, including instance/session continuity when the adapter exposes it. Reused descriptive labels or recycled identifiers alone are not evidence of current authority. Uncertain required continuity remains blocked."
     },
     {
       "id": "computer-use-revocation-injection",

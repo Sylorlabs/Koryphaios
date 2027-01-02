@@ -197,10 +197,10 @@
     {
       "url": "https://developers.cloudflare.com/workers/platform/limits/",
       "sourceType": "official-docs",
-      "versionScope": "Cloudflare Workers limits page updated 2026-10-12; plan- and invocation-specific limits reviewed 2026-11-08",
+      "versionScope": "Cloudflare Workers limits page updated 2026-12-22; reviewed 2027-01-01",
       "staleAfterDays": 7,
-      "notes": "Free 10 ms vs paid 5 min max HTTP CPU (30 s paid default), 128 MB per isolate, plan-specific subrequests and trigger-specific wall time. Each invocation may have 6 simultaneous connections waiting for response headers; body streaming after headers no longer counts toward that quota. An isolate may serve concurrent requests. HTTP waitUntil extends up to 30 s after response/disconnect.",
-      "verifiedAt": "2026-12-24"
+      "notes": "HTTP CPU allowance: 10 ms Free; Paid defaults to 30 s and may be raised to 5 min. Memory is 128 MB per isolate, which can serve concurrent requests. Subrequest limits vary by plan. Six outgoing connections may wait for headers simultaneously; streaming after headers does not count against that limit. HTTP remains active while connected, and waitUntil may extend execution by 30 s after completion or disconnect. Confirm deployed limits.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developers.cloudflare.com/workers/runtime-apis/context/",

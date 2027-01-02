@@ -42,7 +42,7 @@ Use dated, attributed notes to identify the current state, decisions, decision o
 
 Record what was actually checked: reader and format contract; source to claim reconciliation; structure and reader action; factual, version, and format QA. For release notes, check that every confirmed item retains its source ID and exact recognizable name, and that each claimed outcome has evidence beyond an intention or title. Separately parse evidence maps and validate field and element types against the supplied contract. Exercise an available negative or partial state (for example an incomplete starter document, missing tag, ambiguous impact, conflicting owner, or missing source), show the observed safe result, and specify the evidence needed to recover. When fixing an incomplete artifact, rerun the same checks to show which failures were repaired. Recheck the affected artifact after recovery; if inputs are still missing, report recovery as pending or unobserved. Structural checks, compilation, an authored validator, and evidence map schema validation do not prove semantic accuracy. Never report an independently verified pass from an authored checklist or unexecuted procedure.
 
-From this skill directory, run the local contract check before handing off changes: `bun scripts/check-contract.ts`. It checks the package's local metadata, routing counts and polarity, held-out leakage, task check IDs, scorer weights, source references, and required resource links. A pass proves package shape only; it does not prove a document's factual accuracy or promotion qualification.
+When editing this reusable skill package itself, run its local contract check from the skill directory before handing off the package change: `bun scripts/check-contract.ts`. It checks the package's local metadata, routing counts and polarity, held-out leakage, task check IDs, scorer weights, source references, and required resource links. If the package check is unavailable, name the missing package evidence. A pass proves package shape only; it does not prove a document's factual accuracy or promotion qualification. For an ordinary document task, perform the document's own evidence and format checks, not this unrelated package check.
 
 ## Specialist boundaries
 
@@ -76,6 +76,6 @@ A release note draft lists an internal refactor under customer features. Reconci
 - [ ] Every confirmed in-scope fact has a destination; every exclusion has a reason
 - [ ] Release identity and tag or commit boundary were checked against the actual range
 - [ ] Uncertain items sit in a draft editorial hold, not under known limitations
-- [ ] `bun scripts/check-contract.ts` was run and reported as package shape evidence only
+- [ ] If this reusable skill package itself was edited, `bun scripts/check-contract.ts` was run and reported as package shape evidence only, or its unavailable result was named
 
 Use [the maintained source map](references/sources.md) when refreshing writing, release note, or skill authoring guidance.

@@ -28,7 +28,7 @@ Request a review when at least one of these is true, and say which one:
 - The answer changes something irreversible or expensive: a migration, a deletion, a permission boundary, a released artifact, money, or a credential.
 - The answer states a security, privacy, or safety conclusion. These are the claims a second reader earns their keep on.
 - The answer reconciles conflicting evidence, or reports that a previous failure is now fixed.
-- The answer is long or spans several subsystems, so a single reader plausibly lost the thread.
+- The answer has materially interdependent claims or spans several subsystems where a missed interaction or omission could change what the user does next. Length alone is not a signal.
 - The user asked for a review of the answer itself.
 
 ## Signals that do not

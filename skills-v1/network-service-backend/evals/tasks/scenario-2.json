@@ -1,7 +1,7 @@
 {
   "id": "network-service-backend-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"design an HTTP API\". The fixture includes compatibility-sensitive callers, restart or migration behavior, stale/duplicate input, and a happy path that can hide resource or recovery defects. The acceptance boundary is network-service-backend: Build a network-reachable service with explicit protocol, identity, policy, and failure semantics. The adjacent compiler-runtime-backend discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Repair and verify the supplied synthetic daemon lifecycle component, following the documented candidate API and preserving its maintained tests. Exercise modeled admitted work, shutdown and completion transitions, draining deadline and subsequent recovery under the supplied contract. Record actual component-test outcomes and the modeled active-work/terminal-state evidence in the named artifact, making supported assumptions explicit. This fixture models daemon state and does not contain a running listener, TLS connection, real process restart or independent persistent side-effect store. Keep actual transport, deployment, process and durable recovery checks unavailable/unverified; no live network action is authorized.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://network-service-backend/tls-drain-restart",

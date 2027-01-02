@@ -124,26 +124,26 @@
     {
       "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments",
       "sourceType": "official-docs",
-      "versionScope": "Rolling GitHub Actions deployment/environment documentation rechecked 2026-10-23",
+      "versionScope": "Rolling GitHub Actions environment protection documentation reviewed 2027-01-01",
       "staleAfterDays": 21,
       "notes": "Environment protection rules, reviewers, deployment branches/tags, secrets and deployment gating behavior. On Free/Pro/Team, required reviewers, wait timers and custom protection rules are public-repository-only; custom rules remain public preview. Environment secrets have separate plan/visibility availability. Resolve actual feature entitlement before relying on a gate.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-cloud-providers",
       "sourceType": "official-docs",
-      "versionScope": "Rolling GitHub Actions OIDC guidance rechecked 2026-11-07",
+      "versionScope": "Rolling GitHub Actions OIDC guidance reviewed 2027-01-01",
       "staleAfterDays": 21,
       "notes": "Short-lived federated cloud credentials and identity-claim scoping for deployment workflows.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://docs.gitlab.com/ci/environments/protected_environments/",
       "sourceType": "official-docs",
-      "versionScope": "Rolling GitLab protected-environment documentation rechecked 2026-10-23",
+      "versionScope": "Rolling GitLab protected-environment documentation reviewed 2027-01-01",
       "staleAfterDays": 21,
       "notes": "Protected environments and Allowed to deploy permission boundary for deployment jobs on Premium/Ultimate. Protection gates deployment jobs, not creation of all pipelines; administrators retain deployment access. When group and project protection both apply, both must authorize deployment.",
-      "verifiedAt": "2026-12-06"
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://sre.google/sre-book/release-engineering/",

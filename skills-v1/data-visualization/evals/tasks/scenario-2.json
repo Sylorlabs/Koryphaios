@@ -1,7 +1,7 @@
 {
   "id": "data-visualization-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"choose a chart for these results\". The supplied regional conversion data has extreme denominator imbalance, two low-sample regions, one unresolved region label, and binomial uncertainty that must not be converted into unsupported precision. No reader persona or downstream product decision is supplied, so keep those unspecified instead of inventing product strategy. The acceptance boundary is data-visualization: identify the rate-comparison/uncertainty task before choosing an encoding. The adjacent data-pipeline-engineering discipline is a routing decoy unless its separate responsibility is actually requested. Resolve only environment facts actually supplied by the fixture, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. Any claim that a success, negative-path, or recovery check ran must have persisted artifact-bound evidence; otherwise label it unobserved or unavailable. A happy path alone is insufficient.",
+  "prompt": "Make an accessible, accurate comparison of regional conversion from the supplied session and conversion counts, suitable for static and narrow-screen reading. Represent uncertainty without inventing a reader persona or a downstream product strategy. Use the supplied fixture and preserve its source data and contracts. Deliver reproducible results and representative negative or recovery evidence; identify checks that cannot actually be performed.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://data-visualization/regional-conversion-denominator",

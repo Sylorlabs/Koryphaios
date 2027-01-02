@@ -35,12 +35,12 @@ Before a renewal or expansion recommendation, reconcile product evidence, unreso
 
 ## Anti-patterns
 
-| Pattern | Why it fails | Correction |
-| --- | --- | --- |
-| Optimizing touch count (calls, emails sent) | Activity substitutes for outcome evidence | Track milestone completion and customer-verified outcomes |
-| Treating feature availability as adoption | Shipped is not used, and used is not valuable | Separate proposed, accepted, delivered, and customer-verified states |
-| Hiding product gaps behind relationship management | Renewal risk compounds silently | Surface gaps with ownership in the handoff |
-| Imposing a vendor CRM ritual or tier scheme universally | Cadence becomes theater | Match cadence to the decisions it must support |
+| Pattern                                                 | Why it fails                                  | Correction                                                                  |
+| ------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------- |
+| Optimizing touch count (calls, emails sent)             | Activity substitutes for outcome evidence     | Track milestone completion and outcomes verified by the customer            |
+| Treating feature availability as adoption               | Shipped is not used, and used is not valuable | Separate proposed, accepted, delivered, and states verified by the customer |
+| Hiding product gaps behind relationship management      | Renewal risk compounds silently               | Surface gaps with ownership in the handoff                                  |
+| Imposing a vendor CRM ritual or tier scheme universally | Cadence becomes theater                       | Match cadence to the decisions it must support                              |
 
 ## Verification checklist
 
@@ -49,5 +49,7 @@ Before a renewal or expansion recommendation, reconcile product evidence, unreso
 - [ ] Adoption barriers traced to a specific workflow, stakeholder, gap, or dependency
 - [ ] Renewal/expansion recommendation reconciles product evidence, incidents, commitments, and customer priorities
 - [ ] Plan revisited on sponsor, user, objective, or environment change
+- [ ] Verification discipline is labeled unavailable when live tracking is unobserved; never marked passed from a plan alone
+- [ ] The brief includes a numbered phased execution sequence, a health-signal table, stakeholder-conflict handling, and an explicit reversibility comparison of rejected commercial options
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

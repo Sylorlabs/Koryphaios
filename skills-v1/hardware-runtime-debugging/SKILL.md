@@ -16,7 +16,7 @@ Debug the observed failure without collapsing the stack into "hardware." Record 
    When the artifact is a captured exception record, report the recorded register values verbatim before interpreting them: the fault status word and its individual status bits, which fault-address registers are valid for that class, and the stacked frame entries the core wrote. Resolve the stacked PC and LR against the exact image's symbol table, naming the function that contained the faulting instruction and the function that called it; do not name a symbol from a different build. State whether the fault is precise or imprecise and what that implies about whether the recorded instruction caused the fault or merely surfaced a pending access. Then name one cause, phrased as something in the configuration or code that can be changed, and prove the repair by building the changed source and running it on the same target until the original failure path completes. A record that was captured on one image cannot be explained by a patched image's symbols, and a repair that was never executed is a hypothesis, not a fix.
 
 5. **Instrument narrowly.** Use breakpoints/watchpoints, trace, sanitizer/validation features, debug markers, or hardware trace where they can identify the first corrupting access or invalid command. Account for perturbation: software watchpoints, halting debug, instrumentation, and GPU validation can change timing/performance.
-6. **Prove the layer.** A fix is supported when the same failing stimulus no longer produces the original signature and a targeted negative/perturbation test would still fail if the suspected layer were wrong. Re-run on the real target when the claim depends on physical timing, power, sensor/actuator behavior, or a production driver.
+6. **Prove the layer.** A fix is supported when the same failing stimulus no longer produces the original signature and a targeted negative/perturbation test would still fail if the suspected layer were wrong. Rerun on the real target when the claim depends on physical timing, power, sensor/actuator behavior, or a production driver.
 
 ## Safety and recovery
 
@@ -42,13 +42,13 @@ Situation: a Cortex-M4 board hard-faults intermittently in the field and the tea
 
 ## Common rationalizations
 
-| Excuse | Reality and correction |
-|---|---|
-| "It is probably the driver" | "Hardware" is not a layer. Partition into application/firmware, runtime/API misuse, driver, transport, power/clock/thermal, and device, then choose an observation that discriminates two layers. |
-| "I reproduced a crash, so I reproduced the bug" | A different crash signature is a different failure. Hold identity fixed and record whether the signature matches the original. |
-| "Symbols from my patched build explain the fault" | A record captured on one image cannot be explained by another image's symbols. Resolve against the exact crashing image and report register values verbatim first. |
-| "It passes in the simulator now" | Simulation cannot establish a physical-device fix where timing, power, or production drivers matter. Re-run on the real target. |
-| "I power-cycled to clear it, then investigated" | Resetting first destroys the artifact. Preserve registers, logs, dumps, and workload input before any state-changing recovery. |
+| Excuse                                            | Reality and correction                                                                                                                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "It is probably the driver"                       | "Hardware" is not a layer. Partition into application/firmware, runtime/API misuse, driver, transport, power/clock/thermal, and device, then choose an observation that discriminates two layers. |
+| "I reproduced a crash, so I reproduced the bug"   | A different crash signature is a different failure. Hold identity fixed and record whether the signature matches the original.                                                                    |
+| "Symbols from my patched build explain the fault" | A record captured on one image cannot be explained by another image's symbols. Resolve against the exact crashing image and report register values verbatim first.                                |
+| "It passes in the simulator now"                  | Simulation cannot establish a physical-device fix where timing, power, or production drivers matter. Re-run on the real target.                                                                   |
+| "I power-cycled to clear it, then investigated"   | Resetting first destroys the artifact. Preserve registers, logs, dumps, and workload input before any state-changing recovery.                                                                    |
 
 ## Verification checklist
 
@@ -56,6 +56,7 @@ Situation: a Cortex-M4 board hard-faults intermittently in the field and the tea
 - [ ] The failure artifact was preserved before reset, reflash, or power-cycling, with missing evidence marked rather than reconstructed.
 - [ ] Hypotheses per stack layer were discriminated by an observation, with one variable changed at a time and signatures compared.
 - [ ] Captured exception records report register values verbatim and resolve symbols against the exact crashing image.
+- [ ] Every fault-status bit is decoded by bit position and name against the architecture manual; addresses are reported consistently with no placeholder values or unresolved log references.
 - [ ] The repair was built and run on the same target until the original failure path completes, plus a negative or perturbation case.
 - [ ] Safety state was enforced and any authorized device mutation has a known-good image and recovery evidence.
 

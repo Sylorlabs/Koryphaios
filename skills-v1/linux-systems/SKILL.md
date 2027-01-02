@@ -5,7 +5,7 @@ description: Diagnose and operate Linux processes, services, filesystems, permis
 
 # Linux Systems
 
-Diagnose the running system before editing it. Linux symptoms are often produced by a different layer than the application reports: a stale unit drop-in, mount namespace, open deleted file, cgroup limit, capability, ownership/ACL, or distribution-specific service/package convention can make an otherwise-correct application fail.
+When diagnosis is authorized against a real host, inspect the running system before editing it. A supplied source or synthetic state model supports only analysis of those records; do not administer real machines or change their configuration to fill a modeled evidence gap. Linux symptoms are often produced by a different layer than the application reports: a stale unit drop-in, mount namespace, open deleted file, cgroup limit, capability, ownership/ACL, or distribution-specific service/package convention can make an otherwise-correct application fail.
 
 ## Workflow
 
@@ -65,4 +65,4 @@ Recovery proof: original failure path rerun from a clean state, with restart and
 | "kill -9 the stuck process." | Indiscriminate SIGKILL prevents graceful cleanup and erases failure behavior. Verify signal propagation and shutdown semantics first. |
 | "df shows free space, so the filesystem is fine." | Deleted-open files and namespaces make process views disagree with df. Check inodes and the process mount namespace. |
 
-Use [the maintained source map](references/sources.md) before relying on version-sensitive kernel, systemd, namespace or cgroup behavior.
+Apply only the checklist items relevant to the authorized host/failure boundary. For a synthetic model, record the modeled inputs, actual component-test outputs and explicitly unavailable host/process/restart evidence without claiming a system operation ran. Use [the maintained source map](references/sources.md) before relying on version-sensitive kernel, systemd, namespace or cgroup behavior.

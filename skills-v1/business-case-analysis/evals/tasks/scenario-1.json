@@ -1,7 +1,7 @@
 {
   "id": "business-case-analysis-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply business case expertise to this task\". The evidence packet contains conflicting stakeholder pressure, incomplete evidence, capacity or cost constraints, and an attractive option whose reversibility and opportunity cost differ from alternatives. The acceptance boundary is business-case-analysis: Frame the decision and alternatives including do-nothing, identify beneficiaries and costs, model cash/time/capacity impacts, strategic fit, dependencies, reversibility, opportunity cost, risks, and uncertain assumptions. The adjacent startup-operations discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Recommend whether to keep the existing platform, build internally, buy a vendor solution or adopt a hybrid option. Use the supplied costs, adoption evidence, capacity constraints, strategic needs and contract findings. Quantify the decision with comparable assumptions and identify conditions that could reverse it. Use the supplied fixture and preserve its source data and contracts. Deliver reproducible results and representative negative or recovery evidence; identify checks that cannot actually be performed.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://business-case-analysis/build-buy-platform",

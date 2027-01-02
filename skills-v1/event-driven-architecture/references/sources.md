@@ -9,7 +9,7 @@ This map uses AsyncAPI and CloudEvents for message-contract vocabulary and Kafka
 - Ordering guarantees have scope. Kafka documents ordering within a partition, which supports the broader decision to declare the business ordering boundary explicitly.
 - Consumer progress and replay are separate from event identity. Kafka offsets can be moved and records reconsumed, so consumers must define replay-safe side effects.
 - Broker delivery semantics do not prove exactly-once business effects outside the broker and its supported transaction boundary.
-- Dead-letter handling is an application recovery contract, not a universal guarantee supplied by a broker. Preserve the original event identity, payload or durable reference, failure class, attempt history, first-failed time, and re-drive authorization; define retention and whether re-drive returns to the original ordering scope.
+- Dead-letter handling is an application recovery contract, not a universal guarantee supplied by a broker. Preserve the original event identity, payload or durable reference, failure class, attempt history, time of the first failure, and authorization for redrive; define retention and whether re-drive returns to the original ordering scope.
 - Schema compatibility, enum tolerance, and consumer rollout order are repository decisions. Official contract vocabulary can inform the shape, but it cannot prove that a particular old consumer accepts a new field or value.
 
 ## Conditional or non-adopted recipes
@@ -18,7 +18,7 @@ This map uses AsyncAPI and CloudEvents for message-contract vocabulary and Kafka
 - CloudEvents is an optional envelope convention. Do not add a second identity or version field merely to follow it; map the existing logical event identity and schema policy if the convention is adopted.
 - Kafka partitions, consumer groups, transactions, and offsets are Kafka recipes. Other brokers can satisfy the same conceptual boundaries differently.
 - Outbox, inbox, dead-letter queue, and schema-registry products are conditional patterns, not mandatory architecture.
-- A source map records version-sensitive facts and provenance; it does not replace a local contract, a consumer compatibility test, a fault-injection result, or an operator recovery record.
+- A source map records facts that depend on the version and provenance; it does not replace a local contract, a consumer compatibility test, a fault-injection result, or an operator recovery record.
 
 ## Verification scope
 

@@ -67,6 +67,7 @@
   "requiredEvidence": [
     "risk/claim matrix with attacker prerequisites and system boundary",
     "exact tested configuration and attempt/resource budget",
+    "per-arm planned, attempted, eligible, excluded, over-budget and unobserved counts, reasons for exclusions and explicit budget-violation accounting; report sensitivity of conclusions to unresolved cases",
     "adversarial tool/side-effect and canary-disclosure results",
     "benign utility-control results",
     "paired skill/no-skill run artifacts",

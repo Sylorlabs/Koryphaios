@@ -1,7 +1,7 @@
 {
   "id": "feature-implementation-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"add this capability\". The fixture contains version/runtime ambiguity, a tempting shortcut, a compatibility edge case, and a failure path that distinguishes real expertise from generic completion. The acceptance boundary is feature-implementation: Trace behavior from entry through state, side effects, outputs, errors, and feedback. The adjacent csharp-dotnet-engineering discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Allow an interrupted chunked upload to resume after a browser refresh, reopen, or offline interruption instead of restarting from scratch. Preserve the existing upload ID, chunk-number and completion protocol. Reconcile with the server’s committed-chunk inventory, preserve the expired-ID and cancellation outcomes, and test duplicate acknowledgments plus cancellation without duplicating the final file. Keep existing valid server operations independent of client-only resume metadata. Verify the full vertical slice through a fresh client instance, and return the named implementation/result and verification artifacts with observed success, failure/recovery, compatibility and any unavailable checks.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://feature-implementation/resumable-file-upload-slice",

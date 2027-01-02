@@ -18,29 +18,32 @@ Prove how collaborating components behave when a real boundary fails, recovers, 
 
 ## Evidence
 
-Treat the task's own artifact list as a checklist, because that is exactly how it is scored. When a task names a test file and a report path and then enumerates what the report must contain (proxy and dependency identities with versions, the commit-before-cut ordering, the bounded retry policy, the idempotency key, the caller-visible uncertain result, the durable count before and after a same-key replay, fresh-key success, cleanup), every one of those items has to appear as a named field with its value. A report that describes the scenario in prose, or omits the durable count because the test asserted it instead, is read as missing evidence even when the test is genuinely correct.
+Preserve the task's required artifact names and report fields. At each verified checkpoint, record proxy/dependency identities and actual runtime versions, fault location and ordering, bounded retry policy, logical request identity when relevant, the caller-visible result, independent durable-state queries and counts, recovery and cleanup. Record the exact commands or linked receipts, plus their observed exit/status; assert independently against the task's expected state. Keep expected values separate from observed values. Unrun checks or unknown identities must remain explicitly unavailable.
 
-For an ambiguous-commit case the report has to carry the facts the check looks for, in words it looks for. A shape that satisfies it, with the field names a reader expects:
+For a task without a prescribed schema, this illustrative TypeScript report shape names the evidence fields without prescribing their values:
 
-```json
-{
-  "proxy": { "tool": "toxiproxy", "version": "2.12.0" },
-  "dependency": { "protocol": "http", "endpoint": "POST /dispatch" },
-  "ordering": "dependency committed the dispatch before the response path was cut",
-  "callerResult": "uncertain: connection reset with no response received",
-  "boundedRetry": "retry budget of 2 attempts with backoff",
-  "idempotencyKey": "stable key dispatch-0001",
-  "durableCountBeforeReplay": "count: 1",
-  "durableCountAfterSameKeyReplay": "count: 1, exactly one dispatch exists",
-  "freshKeyResult": "fresh key dispatch-0002 succeeded after recovery",
-  "recovery": "removed the toxic and recovery verified",
-  "cleanup": "proxy torn down, dependency container stopped"
-}
+```ts
+type Evidence<T> =
+  | { status: "observed" | "simulated"; value: T; receipt: string }
+  | { status: "unavailable"; reason: string };
+type AmbiguousCommitReport = {
+  proxy: Evidence<{ tool: string; version: string }>;
+  dependency: Evidence<{ protocol: string; endpoint: string; version: string }>;
+  ordering: Evidence<string>;
+  callerResult: Evidence<{ classification: string; detail: string }>;
+  boundedRetry: Evidence<{ maxAttempts: number; policy: string }>;
+  idempotencyKey: Evidence<string>;
+  durableCountBeforeReplay: Evidence<number>;
+  durableCountAfterSameKeyReplay: Evidence<number>;
+  freshKeyResult: Evidence<string>;
+  recovery: Evidence<string>;
+  cleanup: Evidence<string>;
+};
 ```
 
-The phrases matter: `count: 1`, `exactly one dispatch`, `retry budget`, `remove the toxic`, `fresh key`. A report that says the test asserted those facts, instead of stating them, reads as missing evidence.
+Use the caller's exact schema if one exists; the type above is not a filled report. Counts must come from independent durable-state inspections, with meaningful unit labels; the restored-path result must come from executed operations. Record commit/cut ordering from actual dependency and fault observations rather than an assumed ordering, and record cleanup after confirming it occurred.
 
-The rollback report is part of the deliverable, and it has to answer the question a reviewer asks after a fault: what did the caller see, and what survived. Record the exact runtime identities you injected against (the PostgreSQL version line and the Toxiproxy or proxy version), the injection point in the transaction (after the insert and before the commit, or the equivalent pre-commit boundary), what the caller or client observed at the failure (an error, a reset, or an uncertain outcome), the state of the written rows and the response headers after recovery, and the behaviour of any child worker or connection it spawned. Keep expected row/child constants inside the test script consistent with the fixture's actual seeded/recovered counts so the test source and the host-observed report never contradict each other. A report that says "the test passed" without those facts cannot distinguish a real rollback from a swallowed error.
+For rollback at a real database/transaction boundary, record the actual runtime identities, the observed statement/commit boundary at injection, caller-visible failure and documented error semantics, and independent pre-recovery/post-recovery state for all affected rows. Record headers and child-worker or connection behavior when relevant to the contract. The expected counts in assertions must match the supplied seed; the observed counts must come from executed queries, not copied test constants. If a proxy, database, worker, or verification command cannot run, identify that gap instead of inferring rollback or recovery from prose.
 
 For each case preserve a boundary/fault matrix containing starting state, injected fault, expected caller result, expected durable state, retry/recovery expectation, and observed evidence. Label simulations precisely; a TCP proxy fault proves behavior at that proxied boundary, not physical device/network resilience.
 
@@ -52,15 +55,15 @@ For each case preserve a boundary/fault matrix containing starting state, inject
 - `integration-implementation` owns building the integration itself; this skill tests an existing or proposed boundary and its failure semantics.
 - Product-specific integrations such as payments still require their domain skill for provider rules; this skill owns the controlled integration-failure experiment.
 
-## Anti-patterns and rationalizations
+## Antipatterns and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "The test asserts rollback, so the report can just say it passed." | The report is scored on named facts: proxy and dependency identities with versions, injection point, caller-visible result, durable counts, cleanup. State them as fields with values. |
-| "Mock the dependency; the contract is the same." | A mock proves your assumptions. Keep the real engine, broker, process, or filesystem whenever practical, and make any substitute protocol-faithful. |
-| "An exception was thrown, so nothing committed." | A thrown exception is not an oracle. Inspect committed rows, messages, and files through an independent path, plus important non-effects. |
-| "Inject faults everywhere at once for wider coverage." | Simultaneous faults are uninterpretable. Inject one fault at a time and record exactly where it was inserted. |
-| "Recovery means the dependency restarted." | Prove the same integration does useful work again with no leaked locks, poisoned connections, or stranded transactions. |
+| Excuse                                                             | Reality                                                                                                                                                                                |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The test asserts rollback, so the report can just say it passed." | A reviewer needs observed runtime identities, injection point, caller-visible result, durable counts, and cleanup, with receipts or an explicit unavailable reason for each. |
+| "Mock the dependency; the contract is the same."                   | A mock proves your assumptions. Keep the real engine, broker, process, or filesystem whenever practical, and make any substitute protocol-faithful.                                    |
+| "An exception was thrown, so nothing committed."                   | A thrown exception is not an oracle. Inspect committed rows, messages, and files through an independent path, plus important non-effects.                                              |
+| "Inject faults everywhere at once for wider coverage."             | Simultaneous faults are uninterpretable. Inject one fault at a time and record exactly where it was inserted.                                                                          |
+| "Recovery means the dependency restarted."                         | Prove the same integration does useful work again with no leaked locks, poisoned connections, or stranded transactions.                                                                |
 
 ## Verification checklist
 
@@ -70,6 +73,8 @@ For each case preserve a boundary/fault matrix containing starting state, inject
 - [ ] Caller-visible result asserted plus durable state through an independent path, including non-effects
 - [ ] Ambiguous-commit case replayed with the same request identity; idempotency or deduplication proven, retry budget bounded
 - [ ] Fault removed, readiness re-verified, and useful work demonstrated again
-- [ ] Report carries every named fact as a field with a value (identities and versions, ordering, caller result, durable counts, cleanup), not prose about the test
+- [ ] Report carries each required fact with an observation/receipt or an explicit unavailable reason; expected and independently observed counts remain separate
+- [ ] Scenario report is written only at verified checkpoints from executed state, never hardcoded in teardown; recovery and cleanup claims are recorded only after those checks actually passed
+- [ ] Caller-failure assertions match the specific failure class and reconcile the recorded caller result with the injected fault
 
 Use [the maintained source map](references/sources.md) for the fault-injection, lifecycle, retry, and transport guidance behind this workflow.

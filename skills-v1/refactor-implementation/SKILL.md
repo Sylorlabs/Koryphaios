@@ -29,33 +29,11 @@ Define external behavior and compatibility invariants before editing. Characteri
 - Verify the highest-value invalid, partial, compatibility, interruption, or recovery path for the actual environment.
 - Do not claim success from compilation, a screenshot, a happy-path example, or source documentation alone when runtime or operational evidence is required.
 
-## Supplied pure refactor evaluator
+## Component exercises and real refactors
 
-When the registered task provides a fixed `candidate.ts` boundary and an
-evaluator-owned `contract.json`, implement the supplied public behavior before
-attempting a structural refactor. Do not edit `README.md`, `contract.json`, or
-`package.json` in that fixture. For the parser contract, the input shape is
-exactly `{source: string, knownKeys: string[]}`. Process each nonempty source
-line in input order and split only at the first `=`. The diagnostic object key
-is **`code`**, not `kind` or `type`. Missing `=` returns exactly
-`{line: N, code: "expected-equals", message: "Expected key=value"}` with no
-value field. A key outside `knownKeys` returns exactly
-`{line: N, code: "unknown-key", message: "Unknown key: <key>"}`. Preserve
-string values and object insertion order. For example, source
-`port=8080\nmode=fast` with known keys `port,mode` returns
-`{ok:true,value:{port:"8080",mode:"fast"},diagnostics:[]}`; source
-`port=8080\nbadline` returns
-`{ok:false,value:null,diagnostics:[{line:2,code:"expected-equals",message:"Expected key=value"}]}`.
-Return exactly `{ok:false,value:null,diagnostics}` when any diagnostic exists.
-Do not replace a stable diagnostic with a parser exception or a different field
-name. Add focused characterization tests for valid input, syntax failure, and
-semantic unknown-key failure before claiming the extraction preserves behavior.
+When a task supplies a fixed public component contract, preserve evaluator-owned inputs and implement or characterize the requested behavior at the supplied boundary. Derive diagnostic fields, ordering and state transitions from the task's own contract rather than assuming a single parser or transaction format. Add independently authored characterization and regression checks for the observable results, including failure and recovery where applicable.
 
-For the supplied transaction exercise, implement `begin` as a snapshot,
-`set` only while active, `error` as restore plus `rollbacks + 1`, and `commit`
-as durable current state plus `commits + 1`. A second transaction must start
-from the committed state, so two commits over `x=1` then `y=2` return
-`{state:{x:1,y:2},commits:2,rollbacks:0}`.
+For a stateful interface extraction, characterize the unit's initial state, admitted operations, successful commit, error/rollback, repeated operations and subsequent recovery. Preserve the original contract when moving that unit. A pure modeled component can establish only the component transitions it exercises; it does not demonstrate a real existing codebase was structurally improved, actual persistence transactions occurred, or old production callers remain compatible. If the fixture lacks the incumbent or target adapter, explicitly leave structural, performance and integration claims unverified.
 
 ## Worked example
 

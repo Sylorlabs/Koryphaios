@@ -52,12 +52,12 @@ Use this skill when Python language, packaging, interpreter, typing, or asyncio 
 
 Async worker shutdown hangs after a deploy:
 
-- Check cancellation first: a broad `except Exception` around an `await` may be swallowing `CancelledError`, which breaks `TaskGroup` and timeout behavior. Cleanup runs, then `CancelledError` must propagate.
+- Check cancellation first: in Python 3.8 and later, `asyncio.CancelledError` inherits from `BaseException`, not `Exception`, so an ordinary `except Exception` does not catch it. An explicit cancellation handler, a bare `except`, or an `except BaseException` that suppresses cancellation can break structured-concurrency and timeout behavior. Perform required cleanup and propagate cancellation unless the API defines a different, correctly implemented cancellation contract.
 - Check blocking work: synchronous CPU or file work inside a coroutine stalls the loop even though no task is orphaned.
 - Check orphan tasks: tasks created without a tracked owner outlive the shutdown path.
 - Check cleanup: resources released in the wrong owner boundary never close on the exception path.
 
-Contrast: `except Exception` that logs and continues after cancellation is the bug pattern. The correct shape catches the specific expected errors, and re-raises `CancelledError` after cleanup in `finally` or an async context manager at the owner boundary.
+Contrast: on modern Python, explicitly catching `asyncio.CancelledError` or catching `BaseException` and then logging and continuing without an intentional cancellation contract is the bug pattern. Catch expected operational errors specifically, and allow cancellation to propagate after cleanup in `finally` or an async context manager at the owner boundary. Check the project's actual supported interpreter before relying on inheritance or structured-concurrency behavior.
 
 ## Anti-patterns
 

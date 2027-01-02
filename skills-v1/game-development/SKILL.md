@@ -63,5 +63,6 @@ Situation: a platformer character moves differently at 30 fps and 144 fps.
 - [ ] Online authority, and delayed, duplicate, rejected, and reordered input handling, are defined and tested if networking is in scope.
 - [ ] Frame cost, memory, and responsiveness were measured on representative content and target hardware class, including a long session.
 - [ ] Pause, focus loss, controller change, and scene transition recovery were exercised.
+- [ ] Malformed or partial input returns a safe `hit: false` result with no simulated hit; missing target coordinates or radius are never defaulted to zero in a way that can manufacture hits.
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

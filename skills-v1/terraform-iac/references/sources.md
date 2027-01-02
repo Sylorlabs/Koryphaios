@@ -13,9 +13,9 @@
 ## Maintained sources
 
 - **Terraform backend configuration**: https://developer.hashicorp.com/terraform/language/backend
-  - Scope: Terraform latest backend documentation rechecked 2026-11-07.
-  - Use: backend/state-location baseline and current CLI/language version context.
-  - Verified: 2026-12-06; refresh after 21 days.
+  - Scope: Terraform backend configuration v1.17.x documentation marked latest, reviewed 2027-01-01.
+  - Use: Backend specifies state storage; backend availability and locking behavior depend on the installed version and backend type. HCP Terraform cloud configuration is distinct. Backend configuration changes require initialization and credentials should not be embedded in plans.
+  - Verified: 2027-01-01; refresh after 21 days.
 - **Terraform state storage and locking**: https://developer.hashicorp.com/terraform/language/state/backends
   - Scope: Terraform v1.16.x state/backend guidance checked 2026-10-20.
   - Use: remote state behavior, backend locking, and state recovery risk boundaries.

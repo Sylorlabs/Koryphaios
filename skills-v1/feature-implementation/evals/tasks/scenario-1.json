@@ -1,7 +1,7 @@
 {
   "id": "feature-implementation-full-task-1-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"add this capability\". The fixture contains a plausible happy path, an adjacent-skill decoy, one invalid or partial state, and a recovery condition that must be demonstrated rather than assumed. The acceptance boundary is feature-implementation: Trace behavior from entry through state, side effects, outputs, errors, and feedback. The adjacent c-cpp-systems-engineering discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Users need to save a filter from the existing issue-list URL filters and reuse it later. Add a saved-filter vertical slice through the current persistence, API, and UI boundaries. Use the authenticated workspace/user model and supplied policy for private versus shared filters; verify the permitted path, denied or missing ownership cases, and that existing ad-hoc URL filtering with no saved filter still works. Preserve the current result vocabulary and data contracts. Run the supplied checks and provide the named implementation/result and verification artifacts with entry-to-output traces, observable success and negative/compatibility evidence, and any unavailable checks.",
   "environment": {
     "kind": "repository",
     "startingState": "fixture://feature-implementation/saved-filter-vertical-slice",

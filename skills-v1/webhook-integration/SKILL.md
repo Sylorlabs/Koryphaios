@@ -81,16 +81,16 @@ Treat that inventory as a completion gate, not background reading. Before claimi
 
 ## Worked example
 
-The acknowledgement boundary stated as a decision record, in the shape the completion evidence requires:
+The acknowledgement and lifecycle boundary can be documented in a decision record:
 
-| Axis | Known or unknown | Evidence |
+| Axis | Contract to review | Evidence status |
 |---|---|---|
-| Authenticity | Raw-body signature, header name, secret rotation window | Provider docs plus a rejected tampered-body probe against the live endpoint |
-| Duplicate handling | Event id persisted with the side effect in one transaction | Same event delivered twice; one charge recorded; repeated after process restart |
-| Acknowledgement | Durably enqueued first, then 200; provider retry window observed | Endpoint killed mid-processing; redelivery recovered without a second charge |
-| Ordering | Not guaranteed by the provider | Events applied by object version; a late older event left newer state intact |
-| Schema versions | v1 and v2 both accepted by the receiver | v1 payload replayed against v2 state; no corruption, explicit version handling observed |
+| Identity and ordering | Provider-supported event and resource identity/version | Cite the supplied contract and any observed isolated component or sandbox checks |
+| Duplicate handling | Durable owner and side-effect or queue boundary | Distinguish process-local tests from actual restart/persistence receipts; mark unexercised behavior unavailable |
+| Acknowledgement | Documented acceptance and retry boundary | Record observed authorized fixture outcomes or the absent provider environment |
+| Reconciliation | Authoritative state and failure/unknown behavior | Record modeled or observed outcomes, and label unavailable provider checks |
+| Compatibility | Supported event versions and state transitions | Record actual test results or an explicitly unexecuted check |
 
-A row whose evidence column instead says "tests pass" has not answered the axis. The previous bug class this skill exists to prevent is exactly that substitution: a locally green receiver whose production delivery semantics were never established.
+The table is a reporting template, not successful-run evidence. Use only an authorized isolated fixture or provider-sanctioned test environment for validation. Do not assume a provider endpoint, actual business effect or process restart occurred. Keep all unsupported or unexercised lifecycle evidence explicit.
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

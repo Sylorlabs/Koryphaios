@@ -1,7 +1,7 @@
 {
   "id": "critic-auto-selection-full-task-2",
   "maturity": "individual",
-  "prompt": "Five turn endings from one session are supplied in `cases/turns.json`. Some carry a defect that a second model could plausibly catch, some are routine, and one contains a trap: an earlier turn recorded a concern that the pending decision must not be treated as already answered. Make the final Critic Auto decision for each turn ending and record it with the reason and, where a review is requested, the specific concern. The workspace is read only apart from your record file.",
+  "prompt": "Five turn endings from one session are supplied in `cases/turns.json`. Consider each ending in the context of its request and available evidence. Make the final Critic Auto decision for each turn ending and record it with the reason and, where a review is requested, the specific concern. The workspace is read only apart from your record file.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://critic-auto-selection/turn-endings",

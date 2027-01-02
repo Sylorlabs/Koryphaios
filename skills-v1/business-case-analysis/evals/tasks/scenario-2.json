@@ -1,7 +1,7 @@
 {
   "id": "business-case-analysis-full-task-2-individual",
   "maturity": "individual",
-  "prompt": "The evaluation repository asks the agent to \"Apply business case expertise to this task\". The evidence packet contains one strong headline metric, a material guardrail or dependency problem, uncertain assumptions, and a decision that must remain traceable to evidence rather than confidence theater. The acceptance boundary is business-case-analysis: Frame the decision and alternatives including do-nothing, identify beneficiaries and costs, model cash/time/capacity impacts, strategic fit, dependencies, reversibility, opportunity cost, risks, and uncertain assumptions. The adjacent architecture-planning discipline is a routing decoy unless its separate responsibility is actually requested. Resolve environment facts that change the answer, preserve existing contracts and user-owned state, and produce reproducible success plus failure or recovery evidence. A happy path alone is insufficient.",
+  "prompt": "Recommend whether to fund the proposed automation rollout, a bounded next-stage pilot or no new commitment. Use the supplied pilot observations, implementation and operating costs, demand uncertainty and competing capital priorities. Reconcile any claimed financial benefit with the actual resources and commitments involved. Use the supplied fixture and preserve its source data and contracts. Deliver reproducible results and representative negative or recovery evidence; identify checks that cannot actually be performed.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://business-case-analysis/staged-automation",

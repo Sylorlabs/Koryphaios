@@ -56,6 +56,7 @@ Situation: a workload in project `app-prod` must call a storage bucket owned by 
 - [ ] Effective IAM was verified with at least one allowed and one denied result from the real principal.
 - [ ] Network reachability and denied paths were proven through the actual VPC, endpoint, and firewall configuration.
 - [ ] Regional or zonal behavior, quotas, scaling, and recovery were exercised, or explicitly labeled unverified.
+- [ ] Workload shape, operational requirements, and cost drivers are recorded, and unavailable checks are listed individually, including real quota API lookups and live scaling or failover.
 - [ ] Audit-log routing, key and secret ownership, material cost drivers, and the reviewed change plus rollback artifact are recorded.
 
 Use [the maintained source map](references/sources.md) for current Google Cloud framework and IAM guidance.

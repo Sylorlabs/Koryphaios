@@ -1,13 +1,13 @@
 {
   "id": "performance-testing-full-task-1",
   "maturity": "individual",
-  "prompt": "Design and run a reusable performance test for an HTTP search API that product traffic models as 300 new search requests per second, independent of response time. Use the supplied fixed 1M-record dataset and exact service/load-generator images. Use an open arrival-rate workload, separate a warmup phase from three measured repetitions, and preserve offered, started, completed, and dropped iterations. For each measured run report p50/p95/p99 successful-request latency, achieved throughput, error/check rate, CPU, memory, and connection-pool/resource saturation while independently validating response correctness. Record the load-generator resource headroom so client saturation is not mistaken for server saturation. Preserve raw per-run output and environment identity; do not diagnose any regression or issue a release pass/fail budget verdict in this task.",
+  "prompt": "Construct the load-test plan for the supplied fixed HTTP search service and 1M-record deterministic oracle. Read the fixture README; load-plan.json is the actor deliverable, and the fixed service, corpus and harness are evaluator-owned. Express the required open arrival-rate model of 300 requests per second, discarded warm-up, three measured repetitions, bounded generator-drop handling, validation of response correctness and separate service/generator resource accounting within the supplied schema and limits. The independent evaluator executes the service and load harness in bounded local child processes and produces per-run metrics, raw artifacts and correctness evidence; they are not pre-observed actor measurements and no service/load-generator images are supplied. Provide the valid measurement plan without inventing p50/p95/p99, throughput, error, resource or variance values; distinguish any actor-executed checks from evaluator-owned run receipts. Do not diagnose a regression or issue a release pass/fail budget verdict.",
   "environment": {
     "kind": "synthetic",
     "startingState": "fixture://performance-testing/scenario-1",
     "requirements": [
       "fixed 1M-record service dataset and deterministic search corpus",
-      "versioned service image and k6-compatible load-generator image",
+      "fixed service source, corpus/oracle and evaluator-owned open-arrival load harness with recorded source/runtime/toolchain identity; service and generator execute in separate bounded local processes, not container images or a supplied k6 image",
       "dedicated resource metrics for both system under test and load generator",
       "isolated warmup followed by three measured repetitions",
       "paired same-model skill/no-skill execution"

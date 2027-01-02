@@ -33,14 +33,14 @@ Return a source linked issue record with the clause, operational consequence, un
 - Good: an issue record cites the exact liability-cap clause and its schedule exception, states the operational consequence (notice must be served within the window in section X), flags the ambiguity between the cap and the indemnity carve-out, and routes enforceability to qualified legal review.
 - Bad: summarizing the agreement in friendly prose and concluding the limitation "probably protects us." That mixes extraction with a legal conclusion and hides the exception that decides the risk.
 
-## Anti-patterns
+## Antipatterns
 
-| Pattern | Why it fails | Correction |
-| --- | --- | --- |
-| Ignoring exhibits, schedules, and definitions | Material terms live there; the body alone misstates obligations | Follow every reference before concluding a clause is absent |
-| Treating an unsupplied document as a missing clause | Absence from the bundle is not absence from the contract | Distinguish not-supplied from absent, and say which |
-| Computing a deadline from an assumed trigger date | Counting rules and trigger events decide real deadlines | Calculate only from a known trigger and the stated counting rule |
-| Paraphrasing defined terms into house style | Renames change legal meaning | Keep quotations and defined terms exact |
+| Pattern                                             | Why it fails                                                    | Correction                                                       |
+| --------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Ignoring exhibits, schedules, and definitions       | Material terms live there; the body alone misstates obligations | Follow every reference before concluding a clause is absent      |
+| Treating an unsupplied document as a missing clause | Absence from the bundle is not absence from the contract        | Distinguish not-supplied from absent, and say which              |
+| Computing a deadline from an assumed trigger date   | Counting rules and trigger events decide real deadlines         | Calculate only from a known trigger and the stated counting rule |
+| Paraphrasing defined terms into house style         | Renames change legal meaning                                    | Keep quotations and defined terms exact                          |
 
 ## Verification checklist
 
@@ -49,5 +49,7 @@ Return a source linked issue record with the clause, operational consequence, un
 - [ ] Defined terms, exhibits, amendments, caps/exceptions, and survival clauses cross-referenced
 - [ ] Extraction separated from jurisdiction-dependent enforceability; legal-review items flagged by owner
 - [ ] Unresolved ambiguities preserved with competing interpretations, not silently resolved
+- [ ] Verification discipline is marked unavailable unless required validation actually ran; document review alone is not passed
+- [ ] Missing documents are distinguished from absent clauses, with a source-linked issue record carrying owners and negotiation objectives and with competing precedence and cap/indemnity interpretations preserved
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

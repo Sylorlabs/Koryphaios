@@ -39,7 +39,7 @@
     },
     {
       "id": "evidence-and-uncertainty",
-      "assertion": "Every material completion claim must map to observable evidence (Field-level personal-data lifecycle map; Purpose and necessity rationale; Retention and deletion propagation matrix; Preference/control behavior with durable-state verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty."
+      "assertion": "Every material completion claim must map to observable evidence (Field-level personal-data lifecycle map; Purpose and necessity rationale; Retention and deletion propagation matrix; Preference/control behavior with durable-state verification), with simulated, unavailable, inferred, stale, or unresolved evidence labeled rather than converted into certainty. Any asserted minimization, de-identification or unlinkability property must distinguish reduced collection and direct-identifier removal from evidence about residual association; missing evidence cannot certify anonymous or unlinkable data."
     }
   ],
   "scorers": [

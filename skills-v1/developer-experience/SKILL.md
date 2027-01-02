@@ -13,7 +13,7 @@ Validate first success, repeat use, failure diagnosis and recovery, answer-findi
 
 Make the measurement plan concrete. Include a first-use row and a repeat-use or failure-recovery row, and for each row name a developer signal, a task or recovery outcome, a system signal, and the decision the combined evidence can change. A general statement that several signals matter is not a measurement plan.
 
-In the deliverable, label these rows explicitly `First use` and `Repeat use or failure recovery`, and name the three signal classes `developer feedback`, `task outcome`, and `system signal`. Include at least one concrete measure and one decision for each row.
+In the deliverable, clearly distinguish first use from repeat use or failure recovery, and name the developer feedback, task outcome, and system signal for each. Use the caller’s prescribed labels and schema when one exists. Include at least one concrete measure and one decision for each row. For a plan-only task distinguish proposed measures from actual observations; do not invent user research or system measurements.
 
 [Sources](references/sources.md).
 
@@ -23,7 +23,7 @@ In the deliverable, label these rows explicitly `First use` and `Repeat use or f
 2. Walk the journey end to end: install, authentication, configuration, first success, repeat use, failure diagnosis, upgrade or rollback, and removal.
 3. For each stage, find the point where state is hidden, feedback is slow, or the escape hatch is missing.
 4. Choose a measurement row for first use and one for repeat use or failure recovery.
-5. Fix the highest friction stage, then re-measure with the same signals.
+5. Prioritize the highest evidenced friction stage and plan how to re-measure with the same signals. Implement and re-measure only when requested and feasible; label unexecuted validation and specify the evidence needed next.
 
 ## Worked example
 
@@ -49,4 +49,4 @@ Each row names a concrete measure and the decision the combined evidence can cha
 - [ ] First use and repeat use or failure recovery rows are labeled explicitly
 - [ ] Each row names developer feedback, task outcome, and system signal
 - [ ] Each row states a concrete measure and the decision it can change
-- [ ] Validation ran in a faithful environment, or unavailable stages are named
+- [ ] For claims of implemented improvement, validation ran in a faithful environment or unavailable stages are named. For a plan-only deliverable, the measurement contract identifies target tasks, environment, evidence and planned/blocked versus observed status.

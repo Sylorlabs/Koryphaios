@@ -146,18 +146,18 @@
     {
       "url": "https://developers.openai.com/api/docs/models",
       "sourceType": "official-docs",
-      "versionScope": "OpenAI realtime, transcription and speech model catalog reviewed 2026-11-08 via its Markdown documentation variant",
+      "versionScope": "Rolling OpenAI model catalog reviewed 2027-01-01",
       "staleAfterDays": 7,
-      "notes": "Catalog lists GPT-Realtime-2.1, GPT-Live-Transcribe and GPT-Transcribe alongside older models. Catalog inclusion does not establish account access or retirement dates; consult the separately cited deprecations schedule and verify aliases and migration endpoints.",
-      "verifiedAt": "2026-12-24"
+      "notes": "Current catalog includes GPT-Realtime-2.1, GPT-Live-1.2, GPT-Live-Transcribe, GPT-Transcribe and GPT-Realtime-Whisper. Catalog entries do not prove project access or model lifetime; check the separate shutdown schedule and exact model ID.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://developers.openai.com/api/docs/deprecations",
       "sourceType": "official-docs",
-      "versionScope": "OpenAI dated speech synthesis and transcription retirement notices reviewed 2026-11-07 via the Markdown documentation variant",
+      "versionScope": "Official OpenAI speech synthesis, realtime and transcription retirement notices reviewed 2027-01-01",
       "staleAfterDays": 3,
-      "notes": "tts-1, tts-1-hd and listed gpt-4o-mini-tts snapshots retire 2027-01-06. whisper-1 and listed GPT-4o transcription variants retire 2027-02-26; the v1 audio translation endpoint also closes then. Check exact snapshot rows and migration endpoints before use. No account eligibility or live inference was verified.",
-      "verifiedAt": "2026-12-24"
+      "notes": "tts-1, tts-1-hd and listed gpt-4o-mini-tts snapshots retire 2027-01-06; the recommended gpt-realtime-2.1-mini replacement requires the Realtime API, not the audio speech endpoint. The listed gpt-4o-mini-transcribe-2025-03-20 snapshot retires 2027-01-20; whisper-1 and other listed transcription models/snapshots and /v1/audio/translations retire 2027-02-26. Check exact IDs and migrate translation to the Realtime endpoint. No account access or live inference verified.",
+      "verifiedAt": "2027-01-01"
     },
     {
       "url": "https://docs.cloud.google.com/speech-to-text/docs/streaming-recognize",
