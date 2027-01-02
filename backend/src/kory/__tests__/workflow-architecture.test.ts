@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compilePrompt, createTaskContract } from '../prompts';
@@ -65,6 +65,64 @@ describe('workflow architecture', () => {
     expect(google.systemPrompt).toContain('--- KORY SECTION');
     expect(anthropic.systemPrompt).toContain(contract.goal);
     expect(google.systemPrompt).toContain(contract.goal);
+  });
+
+  test('memory guidance is relevance- and catalog-aware across prompt roles and routes', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kory-memory-guidance-'));
+    try {
+      mkdirSync(join(root, '.git'));
+      const routes = [
+        ['manager', 'openai'],
+        ['worker', 'codex'],
+        ['critic', 'claude'],
+        ['manager', 'ollama'],
+        ['worker', 'freebuff'],
+        ['critic', 'opencode'],
+        ['manager', 'hermes'],
+        ['worker', 'qoder'],
+        ['critic', 'capy'],
+        ['manager', 'freecode-desktop'],
+        ['worker', 'deepai-code'],
+        ['critic', 'acp:fixture'],
+      ] as const;
+      for (const [role, provider] of routes) {
+        const compiled = compilePrompt({
+          role,
+          provider,
+          workingDirectory: root,
+          taskContract: createTaskContract('Check an earlier project decision'),
+        });
+        const prompt = compiled.systemPrompt;
+        expect(prompt).toContain('Before re-asking about a relevant earlier decision');
+        expect(prompt).toContain('if the current role and route actually expose it');
+        expect(prompt).toContain('Ask a narrow query in the smallest applicable local scope');
+        expect(prompt).toContain('Local scope="session" selects the current chat file');
+        expect(prompt).toContain(
+          'scope="project" selects the resolved project or its inherited shared workspace',
+        );
+        expect(prompt).toContain('scope="universal" is only for genuinely cross-project facts');
+        expect(prompt).toContain('Project memory can be workspace-shared');
+        expect(prompt).toContain(
+          'Optional external memory uses its configured connector scope',
+        );
+        expect(prompt).toContain('scope unverified');
+        expect(prompt).toContain('Local scope alone does not guarantee chat-only storage or retrieval');
+        expect(prompt).toContain(
+          'Do not include private or limited-audience details in a recall query or memory write',
+        );
+        expect(prompt).toContain('Do not claim private retention');
+        expect(prompt).toContain(
+          'Use only relevant supplied context when safe scoped retrieval or persistence cannot be established',
+        );
+        expect(prompt).toContain(
+          'If the current catalog does not expose the needed memory tool, or the host denies it',
+        );
+        expect(prompt).toContain('rather than claiming success or looking through unrelated files');
+        expect(prompt).not.toContain('so project memories never bleed across projects');
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test('every provider remains role-capable while reporting actual isolation', () => {

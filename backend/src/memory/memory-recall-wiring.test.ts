@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -7,7 +7,9 @@ import {
   formatMemoryForContext,
   formatMemoryForContextDetailed,
   formatMemoryForContextWithRecall,
+  loadMemorySettings,
   mergeCompactionMemoryForRetry,
+  resolveMemoryRoot,
   type MemoryContext,
   type MemoryFile,
 } from './unified-memory';
@@ -128,6 +130,66 @@ describe('query-aware memory recall wiring', () => {
       writeFileSync(join(root, '.koryphaios', 'memory', 'project.md'), files.project);
     if (files.rules) writeFileSync(join(root, '.koryphaios', 'rules', 'rules.md'), files.rules);
   }
+
+  it('keeps isolated worker automatic memory on the parent chat settings root', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'kory-worker-memory-root-'));
+    roots.push(root);
+    seedProject(root, {
+      session: 'Current chat decision: align the chart to UTC.',
+      project: 'Project decision: use the shared chart schema.',
+    });
+    // No live universal memory, semantic endpoint, external store, or rule
+    // file participates in this fixture.
+    writeFileSync(
+      join(root, '.koryphaios', 'memory-settings.json'),
+      JSON.stringify({
+        universalMemoryEnabled: false,
+        rulesEnabled: false,
+        externalMemoryEnabled: false,
+        semanticMemoryMode: 'off',
+      }),
+    );
+    mkdirSync(join(root, '.koryphaios', 'sessions', 's2'), { recursive: true });
+    writeFileSync(
+      join(root, '.koryphaios', 'sessions', 's2', 'memory.md'),
+      'Private other-chat decision: use local time.',
+    );
+    const worktree = join(root, '.trees', 'worker-a');
+    mkdirSync(worktree, { recursive: true });
+
+    // Ordinary isolated worktrees of a standalone project are not registered
+    // session-owned checkouts or ancestor workspaces. The old root is wrong;
+    // even memory settings would have fallen back to their defaults.
+    expect(resolveMemoryRoot(worktree)).toBe(worktree);
+    expect(loadMemorySettings(worktree).universalMemoryEnabled).toBe(true);
+
+    // This is the same settingsRoot already used by the worker memory tools.
+    const context = assembleMemoryContext(root, 's1');
+    expect(context.settings.universalMemoryEnabled).toBe(false);
+    expect(context.universal).toBeNull();
+    expect(context.rules).toBeNull();
+    const formatted = await formatMemoryForContextWithRecall(
+      context,
+      root,
+      's1',
+      'What chart decision should I follow?',
+    );
+    expect(formatted).toContain('Current chat decision: align the chart to UTC.');
+    expect(formatted).toContain('Project decision: use the shared chart schema.');
+    expect(formatted).not.toContain('Private other-chat decision');
+
+    // Assert the exact ordinary worker call sites use that canonical tool
+    // root while the execution directory remains the isolated worktree.
+    const source = readFileSync(join(import.meta.dir, '../kory/manager.ts'), 'utf8');
+    expect(source).toContain('const workerMemoryRoot = ctx.settingsRoot ?? workerWorkingDirectory;');
+    expect(source).toContain('assembleAgentContext(workerMemoryRoot, workerSettings)');
+    expect(source).toContain('assembleMemoryContext(workerMemoryRoot, sessionId)');
+    expect(source).toMatch(
+      /formatMemoryForContextWithRecall\(\s*workerMemory,\s*workerMemoryRoot,\s*sessionId,/,
+    );
+    expect(source).toContain('workingDirectory: workerWorkingDirectory,');
+    expect(source).not.toContain('assembleMemoryContext(workerWorkingDirectory, sessionId)');
+  });
 
   it('recovers relevant overflow content instead of silently truncating it away', async () => {
     const root = mkdtempSync(join(tmpdir(), 'kory-recall-test-'));

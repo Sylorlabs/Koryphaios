@@ -4255,11 +4255,15 @@ export class KoryManager implements WorkerPipelineHost {
     const messages: InternalMessage[] = [{ role: 'user', content: userMessage }];
     const workerSettings = this.settingsForSession(sessionId);
     let workerSupplementalContext = '';
-    const workerGuidance = assembleAgentContext(workerWorkingDirectory, workerSettings);
+    // The worker may execute in a disposable .trees worktree, while its
+    // memory tools read the parent chat's authorized settings root. Keep
+    // automatic memory and preferences on that same root, not the worktree.
+    const workerMemoryRoot = ctx.settingsRoot ?? workerWorkingDirectory;
+    const workerGuidance = assembleAgentContext(workerMemoryRoot, workerSettings);
     if (workerGuidance.preferences.trim()) {
       workerSupplementalContext += `\n\n## Durable user preferences\n${workerGuidance.preferences.trim()}`;
     }
-    const workerMemory = assembleMemoryContext(workerWorkingDirectory, sessionId);
+    const workerMemory = assembleMemoryContext(workerMemoryRoot, sessionId);
     // Small-window parity with the manager: context-shrink hints are learned
     // per route and shared across the session, so a worker on a route that
     // already overflowed gets the same memory floor instead of repeating the
@@ -4274,7 +4278,7 @@ export class KoryManager implements WorkerPipelineHost {
         ? formatMemoryForContext(workerMemory, { maxCharsOverride: workerFloorChars })
         : await formatMemoryForContextWithRecall(
             workerMemory,
-            workerWorkingDirectory,
+            workerMemoryRoot,
             sessionId,
             userMessage,
             { signal: abort.signal },
