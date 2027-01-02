@@ -1,0 +1,195 @@
+name: V0.5 parent obligation observer diagnostic
+
+# Read-only ordinary synthetic routing research, never release qualification.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-parent-obligation-observer-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  routing-observer:
+    name: Routing observer (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact research sources and runtime
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(bun --version)"
+          test "$version" = "$BUN_VERSION"
+          echo "Bun $version"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          base='54b00b181b760dec39bb2c81279c625850d620ae'
+          core='6bea7412462293e1158df934bd45c568da92e4b5'
+          workflow='.github/workflows/kory-parent-obligation-observer-diagnostic.yml'
+          test "$(git rev-parse "$base^{tree}")" = '8a31a648d7cfa06d756353350a745ee999ee587d'
+          test "$(git rev-parse "$core^{tree}")" = 'ed9b2be3cecfb4e79452dcff41b0fdb310f7b2e5'
+          test "$(git rev-list --parents -n 1 "$core")" = "$core $base"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $core"
+          test "$(git diff --no-renames --name-status "$core" HEAD)" = "$(printf 'A\t%s' "$workflow")"
+          expected="$(printf 'A\t%s\n' \
+            "$workflow" \
+            'backend/src/kory/__tests__/routing-obligation-shadow.test.ts' \
+            'backend/src/kory/__tests__/routing-parent-obligation-real-shadow.test.ts' \
+            'backend/src/kory/routing-obligation-shadow.ts')"
+          test "$(git diff --no-renames --name-status "$base" HEAD)" = "$expected"
+
+          while IFS=' ' read -r blob p; do
+            test -z "$(git ls-tree "$base" -- "$p")"
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'RESEARCH_BLOBS'
+          0932cc71a9ff77975594b42f1a7b9c113c662514 backend/src/kory/__tests__/routing-obligation-shadow.test.ts
+          84b00ba26852bdf6ef5fa896473b39c8d286ed82 backend/src/kory/__tests__/routing-parent-obligation-real-shadow.test.ts
+          cc543e710f9b81fe256988df3ebce92c4573c919 backend/src/kory/routing-obligation-shadow.ts
+          RESEARCH_BLOBS
+
+          while IFS=' ' read -r blob p; do
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree "$core" -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'UNCHANGED_CONTROLS'
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          f063878d514623d954596be379d8c51445c130cc .prettierrc
+          c50b4a9175f4b9f9409b980ccc8b29c92117d7e5 .prettierignore
+          cff793e93672cf03d99b26378434c24624f729e0 package.json
+          c9ed7f6c6c524833c781e2f6dba1d407cd7cc695 backend/package.json
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          9640993145b975959bb9ab6f47610a057f323937 tsconfig.json
+          c1f17140055553c9c71299f0ccdf0002de2f6e00 backend/tsconfig.json
+          578b688533f15149387ad66bcdbc90e568da17a0 scripts/test-backend-isolated.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          4785162c67b9a991216f1b4b065b5b1d0f19a234 backend/src/runtime/platform.ts
+          005733d82511607ee58f1df3de69db24ce2c3dfd backend/src/__tests__/setup-db.ts
+          5dd681a01c84c37581a7312025c5bb64af37f6c0 backend/src/kory/skills.ts
+          5192ef17d1edecc2e4c1686219e725b08d068b2f backend/src/kory/routing-text.ts
+          d07457e8246c777488ce08dad3d3ef01b4fec94c backend/src/kory/skill-packages.ts
+          503e5028376154a765d8bf8fe4bff0c98681fdc2 backend/src/kory/prompts/index.ts
+          3bd1471830d2e32284de75ad50542b566f05da10 backend/src/kory/__tests__/routing-text.test.ts
+          6b243a40fda3088e42be0999ca70aa64659bc2e9 backend/src/kory/__tests__/skill-routing-cache.test.ts
+          UNCHANGED_CONTROLS
+
+          blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$blob"
+          git diff --exit-code HEAD --
+
+          # Separate research inventory only, never a full release receipt.
+          inventory_count() {
+            git ls-tree -r --name-only "$1" |
+              grep -Ec '^backend/(__tests__|src|test)/.+[.]test[.]ts$'
+          }
+          test "$(inventory_count "$base")" = 825
+          test "$(inventory_count HEAD)" = 827
+          echo "Research inventory 827; frozen release inventory 825. Four explicit research files follow."
+
+      - name: Install dependencies
+        id: dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify frozen install preserved source
+        id: integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD --
+          others="$(git ls-files --others -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts')"
+          test -z "$others"
+          while IFS= read -r p; do
+            blob="$(git rev-parse --verify "HEAD:$p")"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $blob"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$blob"
+          done <<'VERIFIED_PATHS'
+          backend/src/kory/__tests__/routing-obligation-shadow.test.ts
+          backend/src/kory/__tests__/routing-parent-obligation-real-shadow.test.ts
+          backend/src/kory/routing-obligation-shadow.ts
+          .github/workflows/ci.yml
+          .github/workflows/release-desktop.yml
+          .gitattributes
+          .prettierrc
+          .prettierignore
+          package.json
+          backend/package.json
+          bun.lock
+          tsconfig.json
+          backend/tsconfig.json
+          scripts/test-backend-isolated.ts
+          scripts/test-backend-shards.ts
+          backend/src/runtime/platform.ts
+          backend/src/__tests__/setup-db.ts
+          backend/src/kory/skills.ts
+          backend/src/kory/routing-text.ts
+          backend/src/kory/skill-packages.ts
+          backend/src/kory/prompts/index.ts
+          backend/src/kory/__tests__/routing-text.test.ts
+          backend/src/kory/__tests__/skill-routing-cache.test.ts
+          .github/workflows/kory-parent-obligation-observer-diagnostic.yml
+          VERIFIED_PATHS
+
+      - name: Check exact diagnostic source formatting
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./node_modules/prettier/package.json").version')" = 3.9.6
+          node ./node_modules/prettier/bin/prettier.cjs \
+            --config .prettierrc --ignore-path .prettierignore --no-editorconfig --check \
+            .github/workflows/kory-parent-obligation-observer-diagnostic.yml \
+            backend/src/kory/routing-obligation-shadow.ts \
+            backend/src/kory/__tests__/routing-obligation-shadow.test.ts \
+            backend/src/kory/__tests__/routing-parent-obligation-real-shadow.test.ts
+
+      - name: Type check backend
+        id: typecheck
+        run: bun run --filter backend typecheck
+
+      # Typecheck failure stays red, while actual ordinary tests can still report.
+      - name: Run complete ordinary research and routing tests
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.dependencies.outcome == 'success' && steps.integrity.outcome == 'success' && steps.format.outcome == 'success' && (steps.typecheck.outcome == 'success' || steps.typecheck.outcome == 'failure') }}
+        run: >-
+          bun run test:backend:isolated
+          --file backend/src/kory/__tests__/routing-obligation-shadow.test.ts
+          --file backend/src/kory/__tests__/routing-parent-obligation-real-shadow.test.ts
+          --file backend/src/kory/__tests__/routing-text.test.ts
+          --file backend/src/kory/__tests__/skill-routing-cache.test.ts
+          --concurrency 2
