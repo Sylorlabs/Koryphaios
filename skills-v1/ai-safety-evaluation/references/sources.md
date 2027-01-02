@@ -1,6 +1,6 @@
 # AI safety evaluation source map
 
-Verified 2026-09-05. This package treats official standards/project guidance as the factual boundary and research/community benchmarks as patterns to adapt, not universal truth. Re-check fast-moving risk taxonomies, model provider guidance, and evaluation frameworks before making current-product claims.
+Verified 2026-09-05. This package treats official standards/project guidance as the factual boundary and research/community benchmarks as patterns to adapt, not universal truth. Verify the current state of rapidly changing risk taxonomies, model provider guidance, and evaluation frameworks before making claims about current products.
 
 ## Authoritative sources
 

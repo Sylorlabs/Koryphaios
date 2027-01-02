@@ -55,14 +55,14 @@ Recovery proof: original failure path rerun from a clean state, with restart and
 - [ ] Permissions resolved precisely (mode, parent execute bit, ACLs, capabilities, MAC context, umask) before any fix
 - [ ] Recovery rerun from a clean state with service state, logs, and leftover diagnostic state accounted for
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "Restart it and see if the error goes away." | Restarting before capture destroys the evidence that distinguishes the fault from your own changes. Read-only evidence first. |
-| "The unit file says X, so the service does X." | The loaded definition is the unit plus drop-ins plus environment, after a reload. Declared config is not observed behavior. |
-| "chmod 777 to unblock the write." | Broad mode fixes hide the cause and widen exposure. Resolve owner, group, ACLs, capabilities, and MAC context at the service identity. |
-| "kill -9 the stuck process." | Indiscriminate SIGKILL prevents graceful cleanup and erases failure behavior. Verify signal propagation and shutdown semantics first. |
-| "df shows free space, so the filesystem is fine." | Deleted-open files and namespaces make process views disagree with df. Check inodes and the process mount namespace. |
+| Excuse                                            | Reality                                                                                                                                |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| "Restart it and see if the error goes away."      | Restarting before capture destroys the evidence that distinguishes the fault from your own changes. Read-only evidence first.          |
+| "The unit file says X, so the service does X."    | The loaded definition is the unit plus drop-ins plus environment, after a reload. Declared config is not observed behavior.            |
+| "chmod 777 to unblock the write."                 | Broad mode fixes hide the cause and widen exposure. Resolve owner, group, ACLs, capabilities, and MAC context at the service identity. |
+| "kill -9 the stuck process."                      | Indiscriminate SIGKILL prevents graceful cleanup and erases failure behavior. Verify signal propagation and shutdown semantics first.  |
+| "df shows free space, so the filesystem is fine." | Deleted-open files and namespaces make process views disagree with df. Check inodes and the process mount namespace.                   |
 
 Apply only the checklist items relevant to the authorized host/failure boundary. For a synthetic model, record the modeled inputs, actual component-test outputs and explicitly unavailable host/process/restart evidence without claiming a system operation ran. Use [the maintained source map](references/sources.md) before relying on version-sensitive kernel, systemd, namespace or cgroup behavior.

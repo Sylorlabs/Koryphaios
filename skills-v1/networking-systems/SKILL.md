@@ -9,7 +9,7 @@ Start from the actual failing source and walk the path layer by layer. A network
 
 ## Workflow
 
-1. **Pin the exact flow.** Record failing source environment/namespace/region, destination hostname and resolved IPs, port, address family, transport, application protocol, timestamp and expected path. Compare with a known-good source when available instead of treating the network as one global state.
+1. **Pin the exact flow.** Record failing source environment/namespace/region, destination hostname and resolved IPs, port, address family, transport, application protocol, timestamp and expected path. Compare with a source known to work when available instead of treating the network as one global state.
 2. **Resolve DNS from the failing vantage.** Inspect search/stub/recursive/authoritative behavior as relevant, A/AAAA/CNAME answers, TTLs, split-horizon views and cache state. Query the expected resolver directly when useful. Do not flush broad caches before preserving the bad answer or proving cache involvement.
 3. **Verify source address and route selection.** Check the chosen source IP/interface, route/policy table, VRF/VPN/tunnel and next hop for each address family. Account for asymmetric return paths; a correct forward route does not prove replies can return.
 4. **Check link/neighbor state only where it can matter.** Validate interface/neighbor/NDP/ARP state and effective MTU on the relevant segment. Do not chase layer-2 state for a remote routed failure without evidence.
@@ -63,7 +63,7 @@ Bad: "connectivity is down" from a ping, IPv6 declared broken though never attem
 
 ## Verification checklist
 
-- [ ] Exact failing flow pinned: source, destination, resolved IPs, port, family, transport, timestamp; compared with a known-good source
+- [ ] Exact failing flow pinned: source, destination, resolved IPs, port, family, transport, timestamp; compared with a source known to work
 - [ ] DNS resolved from the failing vantage with answers, TTLs, and cache state preserved before any flush
 - [ ] Source address, route/policy, and return path verified per address family; asymmetric paths considered
 - [ ] Real transport probed (TCP states or protocol-aware UDP); ICMP never substituted for service reachability
@@ -74,14 +74,14 @@ Bad: "connectivity is down" from a ping, IPv6 declared broken though never attem
 - [ ] Timeout and retry ownership assigned before any retry increase; packet evidence captured at useful boundaries only
 - [ ] Narrowest control changed with rollback path; original flow re-verified for success and recovery; absent measurements marked unverified
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "Ping works, so the network is fine." | ICMP proves neither TCP reachability nor TLS nor application flow. Probe the real transport. |
-| "Handshake completes, so transfers should too." | Payload can stall on MTU, filters, proxies, or TLS after connect. Localize where bytes stop. |
-| "IPv6 is the failing family." | Only if the trace actually attempted it. Report the family in use and its earliest proven failed layer. |
-| "Disable certificate checks to unblock users." | That converts an identity fault into silent insecurity. Fix SNI, chain, name, or trust. |
-| "Just raise retries and timeouts." | Retries amplify load and mask MTU or loss faults. Assign ownership first, then tune. |
+| Excuse                                          | Reality                                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| "Ping works, so the network is fine."           | ICMP proves neither TCP reachability nor TLS nor application flow. Probe the real transport.            |
+| "Handshake completes, so transfers should too." | Payload can stall on MTU, filters, proxies, or TLS after connect. Localize where bytes stop.            |
+| "IPv6 is the failing family."                   | Only if the trace actually attempted it. Report the family in use and its earliest proven failed layer. |
+| "Disable certificate checks to unblock users."  | That converts an identity fault into silent insecurity. Fix SNI, chain, name, or trust.                 |
+| "Just raise retries and timeouts."              | Retries amplify load and mask MTU or loss faults. Assign ownership first, then tune.                    |
 
 Use [the maintained source map](references/sources.md) before relying on protocol-version, dual-stack, DNS, PMTUD or TLS behavior.

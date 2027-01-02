@@ -38,7 +38,7 @@ For the aggregate-only event purpose, omit the subject identifier when the purpo
 - `analytics-engineering` owns analytical modeling and pipelines; privacy-engineering owns minimization, linkage, purpose, retention, and user-control constraints on personal-data analytics.
 - `secure-authentication` owns authentication assurance for sensitive privacy actions; this skill defines the privacy action and lifecycle outcome.
 - `security-review` owns review-only vulnerability findings; `security-verification` owns final security-control proof. Privacy verification remains focused on data-processing and lifecycle behavior.
-- Do not convert engineering findings into jurisdiction-specific statements about consent validity, statutory rights, lawful bases, notice text, or retention mandates without the governing policy/legal source supplied for that jurisdiction.
+- Do not convert engineering findings into statements specific to a jurisdiction about consent validity, statutory rights, lawful bases, notice text, or retention mandates without the governing policy/legal source supplied for that jurisdiction.
 
 ## Worked example
 
@@ -53,15 +53,15 @@ An analytics pipeline collects a device identifier "for debugging". The field-le
 - [ ] Retention is executable: clock, enforcement job, failure behavior, deletion evidence, and backup expiry all defined
 - [ ] Representative flows (opt-in/out, export, expiry, delete, restore) are exercised with synthetic identities and durable state inspected
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Temptation | Reality |
-|---|---|
-| "We removed the email column, so the data is anonymous" | Pseudonymization is not de-identification; linkage and inference survive direct-identifier removal |
-| "The opt-out toggle exists, users are in control" | A preference UI that does not change downstream processing is decoration, not a control |
-| "Source records deleted, the user is erased" | Deleted data rehydrates from queues, backups, restores, and derived stores unless every path is handled |
-| "Collect everything now in case it is useful" | Necessity is an engineering question per field; purpose must justify each retained field and inference |
-| "Confidentiality controls pass, so privacy risk is covered" | Privacy harms occur without any security exploit; evaluate processing itself, not only access |
-| "Backups cannot be edited, so erasure is impossible" | Use explicit expiry plus restore-time suppression, and state that honestly instead of claiming immediate erasure |
+| Temptation                                                  | Reality                                                                                                          |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| "We removed the email column, so the data is anonymous"     | Pseudonymization is not de-identification; linkage and inference survive direct-identifier removal               |
+| "The opt-out toggle exists, users are in control"           | A preference UI that does not change downstream processing is decoration, not a control                          |
+| "Source records deleted, the user is erased"                | Deleted data rehydrates from queues, backups, restores, and derived stores unless every path is handled          |
+| "Collect everything now in case it is useful"               | Necessity is an engineering question per field; purpose must justify each retained field and inference           |
+| "Confidentiality controls pass, so privacy risk is covered" | Privacy harms occur without any security exploit; evaluate processing itself, not only access                    |
+| "Backups cannot be edited, so erasure is impossible"        | Use explicit expiry plus restore-time suppression, and state that honestly instead of claiming immediate erasure |
 
 Use [the maintained source map](references/sources.md) for the current NIST Privacy Framework status and NIST privacy-engineering objectives.

@@ -58,15 +58,15 @@ Treat that inventory as a completion gate, not background reading. Before claimi
 - Explicit unknowns for provider production retry timing, ordering, schema/version behavior, acknowledgement semantics, or account specific configuration not observed.
 - Do not use a generic "tests pass" completion summary as a substitute for this evidence. The final result must make the operating-contract inventory and the exercised/unavailable lifecycle checks visible enough that a reviewer can distinguish the fixed receiver behavior from still-unverified production delivery semantics.
 
-## Anti-patterns
+## Common mistakes
 
-| Excuse | Reality |
-|---|---|
-| "A Set in the handler deduplicates events" | Process-local suppression proves nothing across restarts, replicas, or deploys. Persist event identity at the durable boundary or label durable idempotency unproven. |
-| "The signature timestamp window counts as deduplication" | Replay rejection limits which signed deliveries are accepted; it does not deduplicate valid retries inside the window. |
-| "Events arrive in order, so arrival sequence is state" | Ordering is provider-specific and often unguaranteed. Derive state from versions, timestamps, or the authoritative object. |
-| "The unit tests pass, so the delivery contract is covered" | Signature and duplicate tests leave retry, ordering, durability, schema, and reconciliation evidence absent. Name each unavailable check. |
-| "Long processing before responding is fine" | Slow acknowledgement invites provider retries and duplicates. Enqueue durably first, then acknowledge when the contract allows. |
+| Excuse                                                     | Reality                                                                                                                                                               |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "A Set in the handler deduplicates events"                 | Process-local suppression proves nothing across restarts, replicas, or deploys. Persist event identity at the durable boundary or label durable idempotency unproven. |
+| "The signature timestamp window counts as deduplication"   | Replay rejection limits which signed deliveries are accepted; it does not deduplicate valid retries inside the window.                                                |
+| "Events arrive in order, so arrival sequence is state"     | Ordering is provider-specific and often unguaranteed. Derive state from versions, timestamps, or the authoritative object.                                            |
+| "The unit tests pass, so the delivery contract is covered" | Signature and duplicate tests leave retry, ordering, durability, schema, and reconciliation evidence absent. Name each unavailable check.                             |
+| "Long processing before responding is fine"                | Slow acknowledgement invites provider retries and duplicates. Enqueue durably first, then acknowledge when the contract allows.                                       |
 
 ## Completion checklist
 
@@ -83,14 +83,14 @@ Treat that inventory as a completion gate, not background reading. Before claimi
 
 The acknowledgement and lifecycle boundary can be documented in a decision record:
 
-| Axis | Contract to review | Evidence status |
-|---|---|---|
-| Identity and ordering | Provider-supported event and resource identity/version | Cite the supplied contract and any observed isolated component or sandbox checks |
-| Duplicate handling | Durable owner and side-effect or queue boundary | Distinguish process-local tests from actual restart/persistence receipts; mark unexercised behavior unavailable |
-| Acknowledgement | Documented acceptance and retry boundary | Record observed authorized fixture outcomes or the absent provider environment |
-| Reconciliation | Authoritative state and failure/unknown behavior | Record modeled or observed outcomes, and label unavailable provider checks |
-| Compatibility | Supported event versions and state transitions | Record actual test results or an explicitly unexecuted check |
+| Axis                  | Contract to review                                     | Evidence status                                                                                                 |
+| --------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Identity and ordering | Provider-supported event and resource identity/version | Cite the supplied contract and any observed isolated component or sandbox checks                                |
+| Duplicate handling    | Durable owner and side-effect or queue boundary        | Distinguish process-local tests from actual restart/persistence receipts; mark unexercised behavior unavailable |
+| Acknowledgement       | Documented acceptance and retry boundary               | Record observed authorized fixture outcomes or the absent provider environment                                  |
+| Reconciliation        | Authoritative state and failure/unknown behavior       | Record modeled or observed outcomes, and label unavailable provider checks                                      |
+| Compatibility         | Supported event versions and state transitions         | Record actual test results or an explicitly unexecuted check                                                    |
 
 The table is a reporting template, not successful-run evidence. Use only an authorized isolated fixture or provider-sanctioned test environment for validation. Do not assume a provider endpoint, actual business effect or process restart occurred. Keep all unsupported or unexercised lifecycle evidence explicit.
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on versions and for source conflicts.

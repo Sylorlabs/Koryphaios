@@ -52,15 +52,15 @@ An availability drop is traced from the metric back to its event source. Lineage
 - [ ] Late, duplicate, missing, and backfilled records are made visible with their handling stated
 - [ ] Each finding carries a threshold, owner, expected effect, and an observable follow-up check
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Temptation | Reality |
-|---|---|
+| Temptation                                           | Reality                                                                                               |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | "Average the per-instance p95s for the fleet number" | An average of percentiles is not a fleet percentile; recompute from raw data or report the limitation |
-| "Retries look like demand growth" | Trace the metric to its events; retries and backfills inflate counts without any behavior change |
-| "The ratio moved, so behavior changed" | Check whether the denominator, population, or instrumentation changed first |
-| "Deploy time is when users were exposed" | Exposure starts when traffic reaches the change, not at deploy time |
-| "This incident correlates, so it caused the drop" | Correlation needs a supporting trace before it becomes root cause |
-| "Severe tails are outliers, safe to drop" | The tail is often the user-visible failure; report it alongside the aggregate |
+| "Retries look like demand growth"                    | Trace the metric to its events; retries and backfills inflate counts without any behavior change      |
+| "The ratio moved, so behavior changed"               | Check whether the denominator, population, or instrumentation changed first                           |
+| "Deploy time is when users were exposed"             | Exposure starts when traffic reaches the change, not at deploy time                                   |
+| "This incident correlates, so it caused the drop"    | Correlation needs a supporting trace before it becomes root cause                                     |
+| "Severe tails are outliers, safe to drop"            | The tail is often the user-visible failure; report it alongside the aggregate                         |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

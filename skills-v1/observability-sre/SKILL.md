@@ -30,7 +30,7 @@ Start with the operational decision that telemetry must support. Define the user
 
 - `incident-response` owns command, containment, communications, timeline, handoffs, and restoration during an active production incident. This skill supplies and repairs the observability needed by responders.
 - `reliability-verification` owns the explicit resilience/recovery verdict under controlled disturbance or soak. Observability supplies its measurement system.
-- `verification` owns the broader completion verdict; observability claims still need direct end-to-end evidence through the telemetry path.
+- `verification` owns the broader completion verdict; observability claims still need direct evidence across the full telemetry path.
 - `operational-data-analysis` analyzes operational datasets for a question; this skill designs and verifies the production measurement system itself.
 
 ## Worked example
@@ -46,15 +46,15 @@ A checkout service defines a 99.9% good-event objective over payment-attempt out
 - [ ] Every page has an owner, severity, threshold and window, and a responder action
 - [ ] A replayed failure proves the raw event becomes the expected metric, dashboard value, alert, and clear; pipeline failure itself is monitored
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Temptation | Reality |
-|---|---|
-| "Alert on every internal cause so nothing slips through" | Pages are for actionable user-impacting symptoms; cause panels explain, they do not page by default |
-| "Add the user ID label so we can slice anything later" | Unbounded labels explode cardinality and cost, and can silently drop the evidence needed in an incident |
-| "Sampled counts are close enough to report as totals" | Sampled counts need an estimator and a stated qualification, or they misstate the population |
-| "The dashboard is flat, so the service is healthy" | A dead collector also looks flat; monitor the telemetry pipeline itself |
-| "Average latency under target means users are fine" | Averages hide tails; check the distribution and the error budget burn, not one mean |
-| "More signals will eventually reveal the answer" | Start from the operational decision and keep the smallest signal set that answers it |
+| Temptation                                               | Reality                                                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| "Alert on every internal cause so nothing slips through" | Pages are for actionable user-impacting symptoms; cause panels explain, they do not page by default     |
+| "Add the user ID label so we can slice anything later"   | Unbounded labels explode cardinality and cost, and can silently drop the evidence needed in an incident |
+| "Sampled counts are close enough to report as totals"    | Sampled counts need an estimator and a stated qualification, or they misstate the population            |
+| "The dashboard is flat, so the service is healthy"       | A dead collector also looks flat; monitor the telemetry pipeline itself                                 |
+| "Average latency under target means users are fine"      | Averages hide tails; check the distribution and the error budget burn, not one mean                     |
+| "More signals will eventually reveal the answer"         | Start from the operational decision and keep the smallest signal set that answers it                    |
 
 Use [the maintained source map](references/sources.md) for SRE monitoring/alerting principles and the current OpenTelemetry semantic/sampling contracts.

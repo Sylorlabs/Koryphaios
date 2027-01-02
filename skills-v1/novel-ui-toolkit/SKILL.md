@@ -104,14 +104,14 @@ Bad: percentage-sized canvas silently scaling coordinates, DOM/CSS concepts clon
 - [ ] Connection-style flows proven end to end (pointer drag with preview, keyboard creation and removal) where the surface requires them
 - [ ] Event burst coalescing proven (one paint per frame); resize, scaling, cleanup, and performance tested; failed checks reported as failed, unrun checks as unverified
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
+| Excuse                                             | Reality                                                                                                              |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | "Clone the DOM model, developers already know it." | DOM/CSS assumptions may not fit the language or runtime. Choose the model from constraints, with tradeoffs recorded. |
-| "The demo renders, so the substrate works." | A toy demo avoiding lifecycle, text, and accessibility proves only rendering. Build the vertical slice. |
-| "Percentage sizing is responsive." | A CSS box smaller than the backing store silently scales every coordinate and breaks hit-testing. Assert equality. |
-| "Fixed window size keeps it simple." | Tall rows overflow the bound and short rows blank. Derive the window from cumulative heights. |
-| "Pointer support exists, so the flow is complete." | Connection surfaces also need live preview, cancel-on-release-outside, and keyboard creation and removal. |
+| "The demo renders, so the substrate works."        | A toy demo avoiding lifecycle, text, and accessibility proves only rendering. Build the vertical slice.              |
+| "Percentage sizing is responsive."                 | A CSS box smaller than the backing store silently scales every coordinate and breaks hit-testing. Assert equality.   |
+| "Fixed window size keeps it simple."               | Tall rows overflow the bound and short rows blank. Derive the window from cumulative heights.                        |
+| "Pointer support exists, so the flow is complete." | Connection surfaces also need live preview, cancel-on-release-outside, and keyboard creation and removal.            |
 
 Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.

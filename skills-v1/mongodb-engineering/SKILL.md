@@ -43,7 +43,7 @@ Failure boundaries: Do not model every relation as embedded, use unbounded array
 
 - Document-model decision with ownership, cardinality, growth, and atomicity rationale.
 - Representative query or aggregation plans plus migration and concurrency results when applicable.
-- Explicit unresolved evidence for cluster topology, production distribution, or workload-dependent claims.
+- Explicit unresolved evidence for cluster topology, production distribution, or claims that depend on the workload.
 
 ## Worked example
 
@@ -57,22 +57,22 @@ Bad: every customer relation embedded into one unbounded array, a compound index
 ## Verification checklist
 
 - [ ] Embed versus reference decided from ownership, lifecycle, cardinality, and growth limits, stated explicitly
-- [ ] Document growth and array bounds tested at realistic and worst-case sizes
+- [ ] Document growth and array bounds tested at realistic sizes and sizes in the worst case
 - [ ] Atomicity boundary matches the design; multi-document transactions used only where an invariant spans documents
 - [ ] Indexes derived from predicates, sort order, and cardinality, with storage and write amplification accounted
 - [ ] Explain plans captured for representative reads and aggregations: index use, examined counts, sort and stage shape
 - [ ] Concurrent updates exercised where lost updates matter; transaction retry behaviour verified if used
 - [ ] Validation, read concern, write concern, and shard-key assumptions explicit where they affect correctness
-- [ ] Production-distribution or topology claims marked unverified until measured in that environment
+- [ ] Claims about production distribution or topology marked unverified until measured in that environment
 
-## Anti-patterns and rationalizations
+## Common mistakes and rationalizations
 
-| Excuse | Reality |
-|---|---|
-| "Embedding everything is fastest to query." | Unbounded growth and duplication cost more than a reference. Bound the embedded data or reference it. |
-| "The pipeline returns results, so it is fine." | Syntax-valid says nothing about memory, index use, or stage shape at real cardinalities. |
-| "Add an index for every slow field." | Each index taxes writes and storage. Derive indexes from access patterns and measure. |
-| "Transactions will fix the modelling." | Transactions are costly; fix the atomicity boundary first and use them only across real invariants. |
-| "It worked on the sample dump." | Sample cardinalities hide growth and multikey blowups. Test near stated limits. |
+| Excuse                                         | Reality                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| "Embedding everything is fastest to query."    | Unbounded growth and duplication cost more than a reference. Bound the embedded data or reference it. |
+| "The pipeline returns results, so it is fine." | Syntax-valid says nothing about memory, index use, or stage shape at real cardinalities.              |
+| "Add an index for every slow field."           | Each index taxes writes and storage. Derive indexes from access patterns and measure.                 |
+| "Transactions will fix the modelling."         | Transactions are costly; fix the atomicity boundary first and use them only across real invariants.   |
+| "It worked on the sample dump."                | Sample cardinalities hide growth and multikey blowups. Test near stated limits.                       |
 
-Use [the maintained source map](references/sources.md) for version-sensitive facts and source conflicts.
+Use [the maintained source map](references/sources.md) for facts that depend on versions and for source conflicts.

@@ -95,10 +95,25 @@ export function buildSkillHealthSnapshot(projectRoot: string): Promise<SkillHeal
   return pending;
 }
 
-async function healthSnapshot(
+/** Score one exact current revision with the same ledger/usage/steward view as full health.
+ * Missing or replaced revisions are not scored from a caller's stale copy. */
+export function buildSkillHealthRecord(
   projectRoot: string,
-  revisions: SkillRevision[],
-): Promise<SkillHealthSnapshot> {
+  revision: Pick<SkillRevision, 'name' | 'source' | 'state' | 'hash'>,
+): SkillHealthRecord | undefined {
+  const current = listSkills(projectRoot).find(
+    (skill) =>
+      skill.name === revision.name &&
+      skill.source === revision.source &&
+      skill.state === revision.state &&
+      skill.hash === revision.hash,
+  );
+  return current ? createHealthRecordScorer(projectRoot)(current) : undefined;
+}
+
+function createHealthRecordScorer(
+  projectRoot: string,
+): (skill: SkillRevision) => SkillHealthRecord {
   const stewards = new Map(listSkillStewards(projectRoot).map((item) => [item.skill, item]));
   const usage = new Map(listSkillUsage(projectRoot).map((item) => [item.skill, item]));
   const ledger = loadSkillEvaluationSnapshot(projectRoot);
@@ -119,7 +134,7 @@ async function healthSnapshot(
     else runsByRevision.set(key, [run]);
   }
 
-  const score = (skill: SkillRevision): SkillHealthRecord => {
+  return (skill: SkillRevision): SkillHealthRecord => {
     const revisionRuns = runsByRevision.get(`${skill.name}:${skill.hash}`) ?? [];
     const gate = revisionRuns.length
       ? useSkillEvaluationSnapshot(ledger, () => buildSkillEvaluationCard(projectRoot, skill).gate)
@@ -167,6 +182,13 @@ async function healthSnapshot(
       ),
     };
   };
+}
+
+async function healthSnapshot(
+  projectRoot: string,
+  revisions: SkillRevision[],
+): Promise<SkillHealthSnapshot> {
+  const score = createHealthRecordScorer(projectRoot);
   const records: SkillHealthRecord[] = [];
   let sliceStartedAt = performance.now();
   for (const skill of revisions) {

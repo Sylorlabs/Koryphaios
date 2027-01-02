@@ -53,12 +53,12 @@ Worked case: explain why a feature flag changes desktop behavior. Good: trace th
 
 ## Anti-patterns and rationalizations
 
-| Excuse | Reality |
-| --- | --- |
-| The documentation describes it, so the repository does it. | Documentation is a lead. Executable and configured behavior on the active path is the claim. |
-| Symbol search found nothing, so the path does not exist. | Generated and dynamic registration hide from symbol search. Inspect registries, string keys, config maps, and build steps before concluding absence. |
-| Blame shows who wrote the line, so blame proves why it exists. | Blame establishes provenance of a line, not design intent. |
-| A test passed against a mock, so the integration is observed. | A mocked boundary proves only the mocked contract. Label it static or mocked evidence. |
+| Excuse                                                         | Reality                                                                                                                                              |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The documentation describes it, so the repository does it.     | Documentation is a lead. Executable and configured behavior on the active path is the claim.                                                         |
+| Symbol search found nothing, so the path does not exist.       | Generated and dynamic registration hide from symbol search. Inspect registries, string keys, config maps, and build steps before concluding absence. |
+| Blame shows who wrote the line, so blame proves why it exists. | Blame establishes provenance of a line, not design intent.                                                                                           |
+| A test passed against a mock, so the integration is observed.  | A mocked boundary proves only the mocked contract. Label it static or mocked evidence.                                                               |
 
 ## Verification checklist
 

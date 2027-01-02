@@ -1,6 +1,6 @@
 # Source map
 
-`privacy-engineering` is individually authored for V1; empirical qualification is tracked separately in the audit/evaluation ledger. These sources bound privacy-engineering concepts and version-sensitive framework status; product behavior and data-store evidence still determine whether a concrete privacy claim is true.
+`privacy-engineering` is individually authored for V1; empirical qualification is tracked separately in the audit/evaluation ledger. These sources bound privacy-engineering concepts and the status of frameworks by version; product behavior and evidence from data stores still determine whether a concrete privacy claim is true.
 
 ## Qualification basis
 

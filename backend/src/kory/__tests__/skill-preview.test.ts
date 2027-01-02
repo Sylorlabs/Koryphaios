@@ -7,7 +7,7 @@ import { createTaskContract, compilePrompt } from '../prompts';
 import { previewAssessmentFor, previewBlockReason } from '../skill-preview';
 import { recordSkillEvaluationRun } from '../skill-evaluations';
 import { LoadSkillDetailTool } from '../../tools/skills';
-import { buildSkillHealthSnapshot } from '../skill-health';
+import { buildSkillHealthRecord } from '../skill-health';
 const root = mkdtempSync(join(tmpdir(), 'preview-eligibility-'));
 const home = mkdtempSync(join(tmpdir(), 'preview-skill-home-'));
 const previous = process.env.KORYPHAIOS_SKILLS_HOME;
@@ -41,13 +41,27 @@ test('current blocked integrity evidence blocks automatic prompt and agent detai
   run('historical', 'old-shipping-hash', false);
   const first = previewAssessmentFor(root, active)!;
   expect(first.qualification).toBe('unmeasured');
-  const initial = await buildSkillHealthSnapshot(root);
-  expect(initial.records.find((x) => x.name === active.name)?.preview?.priorRevisionRuns).toBe(1);
+  // This integrity test concerns one revision. The full-library health tests
+  // separately cover the complete inventory and snapshot coalescing.
+  const initial = buildSkillHealthRecord(root, active);
+  expect(initial?.preview).toMatchObject({
+    qualification: 'unmeasured',
+    priorRevisionRuns: 1,
+    priorRevisionFailures: 0,
+  });
+  expect(buildSkillHealthRecord(root, { ...active, hash: 'old-shipping-hash' })).toBeUndefined();
   run('current-integrity', active.hash, true);
   const assessment = previewAssessmentFor(root, active)!;
   expect(assessment.qualification).toBe('blocked');
   expect(assessment.automaticAllowed).toBe(false);
   expect(previewBlockReason(root, active)).toBeTruthy();
+  expect(buildSkillHealthRecord(root, active)?.preview).toMatchObject({
+    status: 'blocked',
+    qualification: 'blocked',
+    automaticAllowed: false,
+    priorRevisionRuns: 1,
+    priorRevisionFailures: 0,
+  });
   const goal = 'Build frontend component';
   const resolution = resolveSkills(root, goal, createTaskContract(goal), {
     pins: [active.name],
