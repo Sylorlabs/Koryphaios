@@ -304,8 +304,64 @@ describe('language runtime skill fixtures', () => {
     writeFixtureFile(root, '.kory-eval/node-reload.json', JSON.stringify(report));
     const passing = await scorer.score(input);
     if (!passing.passed) {
+      const finalStatus = fixedStatusLabels.map((allowed, index) => {
+        const value = passing.evidence[index];
+        return value === allowed[0] || value === allowed[1]
+          ? value
+          : `status ${index + 1}: unavailable`;
+      });
+      // Compare only fixed fields of the two already-observed native samples.
+      // Equality of the varying measurements is not a tolerance verdict.
+      let sampleComparison = 'second native receipt unavailable';
+      const marker = 'KORY_NODE_RELOAD_PROBE=';
+      const secondNativeEvidence = passing.evidence[4];
+      const line =
+        typeof secondNativeEvidence === 'string'
+          ? secondNativeEvidence.split(/\r?\n/u).findLast((item) => item.startsWith(marker))
+          : undefined;
+      const record = (value: unknown): Record<string, unknown> | undefined =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? (value as Record<string, unknown>)
+          : undefined;
+      const compare = (
+        first: Record<string, unknown> | undefined,
+        second: Record<string, unknown> | undefined,
+        fields: readonly string[],
+        kind: 'string' | 'number',
+      ): 'same' | 'different' | 'unavailable' => {
+        if (!first || !second) return 'unavailable';
+        const valid = (value: unknown) =>
+          kind === 'number'
+            ? typeof value === 'number' && Number.isFinite(value)
+            : typeof value === 'string';
+        if (fields.some((field) => !valid(first[field]) || !valid(second[field]))) {
+          return 'unavailable';
+        }
+        return fields.every((field) => first[field] === second[field]) ? 'same' : 'different';
+      };
+      if (line) {
+        try {
+          const second = record(JSON.parse(line.slice(marker.length)) as unknown);
+          if (second) {
+            const secondRuntime = record(second.runtime);
+            const secondWorker = record(second.worker);
+            const secondLoop = record(second.eventLoop);
+            sampleComparison = [
+              `runtime version equality: ${compare(record(runtime), secondRuntime, ['nodeVersion'], 'string')}`,
+              `worker counter equality: ${compare(worker, secondWorker, ['created', 'completed', 'exited', 'aborted', 'distinctThreads', 'liveAfterShutdown'], 'number')}`,
+              `worker CPU sample equality: ${compare(worker, secondWorker, ['cpuMs'], 'number')}`,
+              `event-loop tick sample equality: ${compare(loop, secondLoop, ['ticks'], 'number')}`,
+              `event-loop gap sample equality: ${compare(loop, secondLoop, ['maxGapMs'], 'number')}`,
+              `event-loop wall sample equality: ${compare(loop, secondLoop, ['wallMs'], 'number')}`,
+              'sample equality only; no tolerance verdict',
+            ].join('; ');
+          }
+        } catch {
+          // Never print raw receipt data or parse errors.
+        }
+      }
       throw new Error(
-        `Native Node reload verification unexpectedly failed:\n${passing.evidence.join('\n')}`,
+        `Native Node reload verification unexpectedly failed: ${finalStatus.join('; ')}; ${sampleComparison}`,
       );
     }
     expect(passing.passed).toBe(true);
