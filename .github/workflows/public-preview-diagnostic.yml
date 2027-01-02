@@ -10,6 +10,7 @@ permissions:
 
 env:
   BUN_VERSION: '1.3.14'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
 
 jobs:
   public-preview:
@@ -49,8 +50,12 @@ jobs:
             src/lib/components/shell/useAgentRail.public-preview.test.ts
             src/lib/components/shell/workspace-tabs.public-preview.svelte.test.ts
             src/lib/components/shell/WorkspaceAdd.public-preview.test.ts
+            src/lib/components/shell/PublicPreviewWorkspaceViews.test.ts
+            src/lib/components/CommandInput.public-preview-model-session.test.ts
+            src/lib/components/NoteAppearances.public-preview.test.ts
             src/lib/public-preview-runs.svelte.test.ts
             src/lib/public-preview-workspace.test.ts
+            src/lib/public-preview-export.test.ts
             src/lib/stores/composer-drafts.public-preview.test.ts
             src/lib/stores/notes-settings.public-preview.test.ts
             src/lib/stores/theme.public-preview.test.ts
